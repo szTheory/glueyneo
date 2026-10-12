@@ -110,6 +110,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | `LSL.W #n,Dn` (plan 05-11, guest-observed) | 6+2n (1 read: opcode; 0 writes) | UM Table 8-7 (Shift/Rotate), printed p. 8-6: byte/word register 6+2n(1/0), n = 1..8; operation and condition codes from PRM section 4 LSL, pp. 4-113 to 4-115 |
 | `MOVEA.L (d8,PC,Xn),An` (plan 05-11, guest-observed) | 18 (4 reads: opcode, extension word, two operand words; 0 writes) | UM Table 8-3 (Move Long), printed p. 8-3: (d8,PC,Xn) source, An destination 18(4/0); operation from PRM section 4 MOVEA, pp. 4-119 to 4-120; effective address from PRM section 2.2.12, p. 2-14 |
 | `JSR (An)` (plan 05-11, guest-observed) | 16 (2 reads, 2 writes: opcode and target prefetch; return PC pushed high then low) | UM Table 8-10 (JMP, JSR, LEA, PEA, MOVEM), printed p. 8-8: JSR (An) 16(2/2); operation from PRM section 4 JSR, p. 4-109 |
+| `MOVE.W (An)+,Dn` (plan 05-11, guest-observed) | 8 (2 reads: opcode, operand word; 0 writes) | UM Table 8-2 (Move Byte and Word), printed p. 8-2: (An)+ source, Dn destination 8(2/0); operation and condition codes from PRM section 4 MOVE, pp. 4-116 to 4-118; postincrement from PRM section 2.2.4, p. 2-6 |
 
 Those per-operation expectations are checked as separate completed events.
 The core intentionally accounts reset, IRQ, exception, instruction, and STOP

@@ -1113,6 +1113,48 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->address_registers[(*opcode >> 9) & 7u] =
             ((uint32_t)value_high << 16) | (uint32_t)value_low;
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3018)) {
+        /* MOVE.W (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
+         * source modes and other destinations stay unsupported. Operation and
+         * condition codes: PRM section 4 MOVE, pp. 4-116 to 4-118 (only Dn's
+         * low word changes; N/Z from the word, V/C cleared, X unchanged);
+         * postincrement by two: PRM section 2.2.4, p. 2-6. Timing: User's
+         * Manual Rev. 9.1 Table 8-2 (printed p. 8-2), (An)+ source to Dn
+         * destination: 8(2/0). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[source_register];
+        if ((address & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = UINT64_C(94);
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->address_registers[source_register] = address + UINT32_C(2);
+        if (source_register == 7u) {
+            if ((cpu->sr & SR_S) != 0u) cpu->ssp = cpu->address_registers[7];
+            else cpu->usp = cpu->address_registers[7];
+        }
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+            (uint32_t)value;
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);

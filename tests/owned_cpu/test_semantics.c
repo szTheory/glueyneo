@@ -1571,9 +1571,11 @@ static void move_word_address_indirect_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), observation.address_registers[4]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_postincrement[] = {0x36, 0x1c};
+    /* MOVE.W (A4)+,D3 was admitted in plan 05-11; this control moved to the
+     * still-unsupported predecrement source. */
+    const uint8_t unsupported_predecrement[] = {0x36, 0x24};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_postincrement, sizeof(unsupported_postincrement)));
+        unsupported_predecrement, sizeof(unsupported_predecrement)));
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 
