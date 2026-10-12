@@ -119,6 +119,29 @@ static void set_move_byte_flags(owned_cpu *cpu, uint8_t result) {
     if ((result & UINT8_C(0x80)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
 }
 
+/* ADDQ/SUBQ byte arithmetic shared by the admitted memory forms. Computes the
+ * new byte and the X, N, Z, V, C flags (PRM section 4, ADDQ pp. 4-11 to 4-12
+ * and SUBQ); the caller commits `*sr_out` only after the write succeeds. */
+static uint8_t addsubq_byte(uint16_t sr, uint8_t before, unsigned quick,
+                            int subtract, uint16_t *sr_out) {
+    const uint16_t full_result = subtract
+        ? (uint16_t)((uint16_t)before - (uint16_t)quick)
+        : (uint16_t)((uint16_t)before + (uint16_t)quick);
+    const uint8_t after = (uint8_t)full_result;
+    uint16_t flags = (uint16_t)(sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (after == 0u) flags = (uint16_t)(flags | SR_Z);
+    if ((after & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+    const uint8_t quick_byte = (uint8_t)quick;
+    const uint8_t overflow_bits = subtract
+        ? (uint8_t)((before ^ quick_byte) & (before ^ after))
+        : (uint8_t)(~(before ^ quick_byte) & (before ^ after));
+    if ((overflow_bits & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_V);
+    if ((subtract && before < quick_byte) || (!subtract && full_result > UINT8_MAX))
+        flags = (uint16_t)(flags | SR_C | SR_X);
+    *sr_out = flags;
+    return after;
+}
+
 static owned_cpu_status fetch_word(owned_cpu *cpu, uint32_t *cursor, uint16_t *word) {
     const uint32_t prefetch_pc = *cursor;
     owned_cpu_status status = read_word(cpu, *cursor, word);
@@ -842,6 +865,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x5039)) {
+        /* ADDQ.B #<1..8>,(xxx).L (guest demanded, plan 05-11). SUBQ, word and
+         * long sizes and every other mode stay unsupported. */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t address = ((uint32_t)high << 16) | (uint32_t)low;
+        /* Timing: User's Manual Rev. 9.1 Table 8-5 (printed p. 8-5) ADDQ
+         * byte memory 8(1/1) plus Table 8-1 (printed p. 8-2) (xxx).L byte
+         * 12(3/0) = 20 clocks; the operand is read, then written. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t before = 0u;
+        status = read_byte(cpu, address, &before);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        unsigned quick = (unsigned)((*opcode >> 9) & 7u);
+        if (quick == 0u) quick = 8u;
+        uint16_t flags = 0u;
+        const uint8_t after = addsubq_byte(cpu->sr, before, quick, 0, &flags);
+        status = write_byte(cpu, address, after);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->sr = flags;
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
@@ -1118,26 +1178,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         unsigned quick = (unsigned)((*opcode >> 9) & 7u);
         if (quick == 0u) quick = 8u;
-        const uint16_t full_result = subtract
-            ? (uint16_t)((uint16_t)before - (uint16_t)quick)
-            : (uint16_t)((uint16_t)before + (uint16_t)quick);
-        const uint8_t after = (uint8_t)full_result;
+        uint16_t flags = 0u;
+        const uint8_t after = addsubq_byte(cpu->sr, before, quick, subtract, &flags);
         status = write_byte(cpu, address, after);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-        if (after == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((after & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
-        const uint8_t quick_byte = (uint8_t)quick;
-        const uint8_t overflow_bits = subtract
-            ? (uint8_t)((before ^ quick_byte) & (before ^ after))
-            : (uint8_t)(~(before ^ quick_byte) & (before ^ after));
-        if ((overflow_bits & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_V);
-        if ((subtract && before < quick_byte) || (!subtract && full_result > UINT8_MAX))
-            flags = (uint16_t)(flags | SR_C | SR_X);
         cpu->sr = flags;
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
