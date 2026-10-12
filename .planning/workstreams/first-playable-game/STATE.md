@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Completed 05-08-PLAN.md
-last_updated: "2026-10-12T19:16:11.509Z"
+stopped_at: Completed 05-09-PLAN.md
+last_updated: "2026-10-12T19:41:54.917Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: 42946f982032d41441e082ae32ba015f6ccb42d4
+state_head: 475faf58c37905aecf90eb91cddca888957fca12
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 79
-  completed_plans: 70
+  completed_plans: 71
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 3
+Current Plan: 4
 Total Plans in Phase: 17
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
@@ -42,7 +42,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 3
+**Current Plan:** 4
 
 ## Performance Metrics
 
@@ -108,6 +108,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 04 P58 | 52 min | 5 tasks | 16 files |
 | Phase 05 P07 | 21 min | 3 tasks | 14 files |
 | Phase 05 P08 | 25min | 3 tasks | 14 files |
+| Phase 05 P09 | 60 min | 3 tasks | 9 files |
 
 ### Backlog
 
@@ -117,9 +118,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T19:16:06.109Z
+**Last session:** 2026-10-12T19:41:54.843Z
 
-**Stopped At:** Completed 05-08-PLAN.md
+**Stopped At:** Completed 05-09-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -223,6 +224,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-07: predicate sources fetched and gated (wiki oldid 9321/9154, pinned MAME); no element contradicted; GAME-02 stays Pending
 - [Phase 05]: 05-07: owned_cpu_current_instruction_pc adds no state field (pc while active, previous_pc otherwise); P1 window writes keep the dropped-write path
 - [Phase 05]: 05-08: attract/start predicate implemented exactly per docs/mvs-media.md (BIOS-region USER_REQUEST write then USER-entry start); overflow rule unchanged, selected run blind after a stuck BIOS fills the 64-event ring
+- [Phase 05]: 05-09: selected importer exit codes 8-12 appended (missing input, unsupported set, BIOS missing, BIOS incompatible, output failed); BIOS archive verified before game archive; adapter logs four fixed rejection lines
 
 ### Blockers
 
