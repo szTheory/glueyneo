@@ -902,6 +902,61 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(20);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb1f9)) {
+        /* CMPA.L (xxx).L,An (guest demanded, plan 05-11). CMPA.W, CMP.L to Dn
+         * and every other source mode stay unsupported. */
+        uint16_t address_high = 0u;
+        uint16_t address_low = 0u;
+        status = fetch_word(cpu, &cursor, &address_high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t address = ((uint32_t)address_high << 16) | (uint32_t)address_low;
+        if ((address & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = UINT64_C(94);
+            return OWNED_CPU_OK;
+        }
+        /* Timing: User's Manual Rev. 9.1 Table 8-4 (printed p. 8-4) CMP/CMPA
+         * long to An 6(1/0) plus Table 8-1 (printed p. 8-2) (xxx).L long
+         * 16(4/0) = 22 clocks. Operation and condition codes: PRM section 4
+         * CMPA, pp. 4-77 to 4-78 (An minus source; X unchanged; the register
+         * is not written). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(22), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t source_high = 0u;
+        uint16_t source_low = 0u;
+        status = read_word(cpu, address, &source_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &source_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = ((uint32_t)source_high << 16) | (uint32_t)source_low;
+        const uint32_t destination = cpu->address_registers[(*opcode >> 9) & 7u];
+        const uint32_t difference = destination - source;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT32_C(0x80000000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT32_C(0x80000000)) != 0u) {
+            flags = (uint16_t)(flags | SR_V);
+        }
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(22);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);

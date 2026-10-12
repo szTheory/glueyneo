@@ -785,6 +785,17 @@ static void cmpa_long_absolute_long_sets_negative_and_borrow(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     /* 1 - 2 = $ffffffff: N and C set; Z, V clear; X untouched (clear). */
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2709), observation.sr);
+
+    /* An odd operand address is a word-access address error, not a read. */
+    const uint8_t odd[] = {0xb1, 0xf9, 0x00, 0x00, 0x01, 0xe1};
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(odd, sizeof(odd)));
+    const size_t reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(3u, memory.reads - reads_before);
 }
 
 /* Unobserved neighbors of CMPA.L (xxx).L,An must stay unsupported. */
