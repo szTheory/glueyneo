@@ -101,7 +101,7 @@ static int report_attract_start(const gn_instance *instance, unsigned chunk) {
 }
 
 /* Privacy-safe stall diagnosis for a budget-exhausted run (docs/mvs-media.md
- * "Stall diagnosis"): counts, public register addresses inside the two public
+ * "Stall diagnosis"), emitted as the report key "diagnosis": counts, public register addresses inside the two public
  * windows, and public BIOS protocol values. No PCs, words or program bytes. */
 static void print_histogram(const char *name, const uint64_t *values, size_t count) {
     printf("\"%s\":[", name);
