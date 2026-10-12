@@ -559,7 +559,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                (*opcode & UINT16_C(0x00ff)) != 0u) {
         /* BRA byte (plan 05-20, guest-observed): PC + 2 + sign-extended 8-bit
          * displacement, condition codes unaffected (PRM section 4 BRA,
-         * pp. 4-54 to 4-55). Displacement byte 0 is the word form (BRA.W) and
+         * p. 4-55). Displacement byte 0 is the word form (BRA.W) and
          * condition 1 is BSR; both stay unsupported. User's Manual Rev. 9.1
          * Table 8-9 (p. 8-7): BRA byte 10(2/0), the second read being the
          * target refill. */
@@ -1069,6 +1069,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] =
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         cpu->sr = flags;
+        *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0240)) {
+        /* ANDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
+         * the SR/CCR forms and every memory destination stay unsupported. PRM
+         * section 4 ANDI, pp. 4-18 to 4-19: low word ANDed, Dn[31:16]
+         * preserved, N/Z from the word, V/C cleared, X unchanged. User's
+         * Manual Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte/word to Dn 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint16_t result =
+            (uint16_t)((uint16_t)cpu->data_registers[destination_register] & extension);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
+        set_move_word_flags(cpu, result);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c00)) {
         /* CMPI.B #<data>,Dn (guest demanded, plan 05-11). Word and long sizes
