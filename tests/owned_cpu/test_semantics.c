@@ -1820,6 +1820,70 @@ static void move_long_immediate_to_address_indirect_neighbors_stay_unsupported(v
     }
 }
 
+/* Guest-observed encoding (05-20): CLR.B (xxx).L. PRM section 4 CLR, pp. 4-73
+ * to 4-74 (the MC68000 reads the byte before clearing it; N=0, Z=1, V=0, C=0,
+ * X unchanged); UM Rev. 9.1 Table 8-6 (p. 8-6) CLR byte memory 8(1/1) plus
+ * Table 8-1 (p. 8-2) (xxx).L byte 12(3/0) = 20(4/1): the fixture sees three
+ * word reads (opcode, two address words), one operand byte read and one write. */
+static void clr_byte_absolute_long_reads_then_clears_in_20_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {0x42, 0x39, 0x00, 0x00, 0x01, 0xe0}; /* CLR.B ($0001e0).L */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x1e0] = 0x5au;
+    memory.rom[0x1e1] = 0xa5u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x271f); /* X N Z V C beforehand -> N, V, C cleared; Z set */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.byte_read_addresses[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.rom[0x1e0]);
+    TEST_ASSERT_EQUAL_HEX8(0xa5u, memory.rom[0x1e1]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+
+    /* A write that is rejected after the read is a host fault. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.fail_write_on = 1u;
+    result = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+}
+
+static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        const char *name;
+    } neighbors[] = {
+        {{0x42, 0x79, 0x00, 0x00, 0x01, 0xe0}, "CLR.W (xxx).L"},
+        {{0x42, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "CLR.L (xxx).L"},
+        {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
+        {{0x42, 0x15, 0x00, 0x00, 0x00, 0x00}, "CLR.B (A5)"},
+        {{0x42, 0x00, 0x00, 0x00, 0x00, 0x00}, "CLR.B D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     create_cpu();
     const uint8_t program[] = {0x18, 0x83}; /* MOVE.B D3,(A4) */
@@ -3424,6 +3488,8 @@ int main(void) {
     RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_address_indirect_writes_two_words_in_20_cycles);
     RUN_TEST(move_long_immediate_to_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
+    RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
