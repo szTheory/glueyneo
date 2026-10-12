@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 6
+current_plan: 19
 status: executing
-stopped_at: Completed 05-11-PLAN.md
-last_updated: "2026-10-12T21:36:44.637Z"
+stopped_at: Completed 05-18-PLAN.md
+last_updated: "2026-10-12T22:35:22.391Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 05 planning complete — 20 plans ready
-state_head: 160777cfaffd9092bd5d06dc46551066ebbc28b9
+last_activity_desc: Phase 05 execution started
+state_head: c186556cc468dba96e54866b7a5fcc1d939fa5ef
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 82
-  completed_plans: 73
+  completed_plans: 74
   percent: 25
 ---
 
@@ -30,19 +30,19 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
-Current Plan: 6
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 19
 Total Plans in Phase: 20
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
-Last Activity Description: Phase 05 planning complete — 20 plans ready
+Last Activity Description: Phase 05 execution started
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 6
+**Current Plan:** 19
 
 ## Performance Metrics
 
@@ -111,6 +111,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P09 | 60 min | 3 tasks | 9 files |
 | Phase 05 P10 | 35 min | 3 tasks | 8 files |
 | Phase 05 P11 | 2h 10m | 3 tasks | 10 files |
+| Phase 05 P18 | n/a | 3 tasks | 28 files |
 
 ### Backlog
 
@@ -120,9 +121,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T20:37:28.750Z
+**Last session:** 2026-10-12T22:35:22.334Z
 
-**Stopped At:** Completed 05-11-PLAN.md
+**Stopped At:** Completed 05-18-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -232,6 +233,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-10: banked P2 window, LSPC line counter, timer interrupt and power-on IRQ3 not implemented; no recorded run demanded them — D-07 demand gating; sources S11/S12b/S16/S17 pinned for the first run that does
 - [Phase 05]: 05-11: admit only guest-observed owned 68000 encodings (12), each with neighbor controls; stop at the 12-rerun bound with BRA byte displacement unsupported (replan-required)
 - [Phase 05]: 05-11: exception-entry charges (64/72/94/62) are the 8-bit-bus UM Table 7-15; MC68000 values are Table 8-14 (40/44/50/34); baseline unchanged, open item for a gap plan
+- [Phase 05]: 05-18: Exception-entry clocks corrected to MC68000 Table 8-14 (reset 40, IRQ 44, address error 50, illegal/privilege/TRAP 34) as one intentional test-first baseline change; diagnostic run is 172 cycles
 
 ### Blockers
 
