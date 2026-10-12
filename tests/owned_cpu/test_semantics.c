@@ -1587,6 +1587,80 @@ static void addi_word_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-20): ANDI.W #<data>,Dn. PRM section 4 ANDI,
+ * pp. 4-18 to 4-19 (low word ANDed, Dn[31:16] preserved; N/Z from the word,
+ * V/C clear, X preserved); UM Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte/word to
+ * Dn 8(2/0), both reads (opcode and immediate word) seen by the fixture. */
+static void andi_word_immediate_to_data_register_ands_in_8_cycles(void) {
+    static const struct {
+        uint8_t program[4];
+        unsigned destination;
+        uint32_t before;
+        uint16_t sr_before;
+        uint32_t after;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x02, 0x40, 0x00, 0xf0}, 0u, UINT32_C(0x1234abcd), UINT16_C(0x2700),
+         UINT32_C(0x123400c0), UINT16_C(0x2700)},
+        {{0x02, 0x43, 0xff, 0x00}, 3u, UINT32_C(0xaaaa00ff), UINT16_C(0x271f),
+         UINT32_C(0xaaaa0000), UINT16_C(0x2714)},
+        {{0x02, 0x47, 0x80, 0x00}, 7u, UINT32_C(0x0000ffff), UINT16_C(0x2713),
+         UINT32_C(0x00008000), UINT16_C(0x2718)},
+        {{0x02, 0x41, 0xff, 0xff}, 1u, UINT32_C(0xdeadbeef), UINT16_C(0x2710),
+         UINT32_C(0xdeadbeef), UINT16_C(0x2718)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].before;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].after,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void andi_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x02, 0x00, 0x00, 0x01}, "ANDI.B #1,D0"},
+        {{0x02, 0x80, 0x00, 0x00}, "ANDI.L #imm,D0"},
+        {{0x02, 0x50, 0x00, 0x01}, "ANDI.W #1,(A0)"},
+        {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
+        {{0x00, 0x40, 0x00, 0x01}, "ORI.W #1,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     create_cpu();
     const uint8_t program[] = {0x18, 0x83}; /* MOVE.B D3,(A4) */
@@ -3185,6 +3259,8 @@ int main(void) {
     RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(addi_word_immediate_to_data_register_adds_in_8_cycles);
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
+    RUN_TEST(andi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
