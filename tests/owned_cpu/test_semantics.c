@@ -367,8 +367,10 @@ static void movea_long_address_register_to_address_register_uses_4_cycles(void) 
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678), observation.address_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
 
-    /* A neighboring MOVE.L An,Dn encoding is outside this MOVEA-only slice. */
-    const uint8_t wrong_destination[] = {0x24, 0x0a};
+    /* A neighboring MOVE.L (An),Dn encoding is outside this MOVEA-only slice.
+     * (MOVE.L An,Dn itself was admitted in plan 05-11; this control moved to
+     * the still-unsupported (An) source.) */
+    const uint8_t wrong_destination[] = {0x24, 0x12};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(wrong_destination, sizeof(wrong_destination)));
     result = owned_cpu_run(cpu, UINT64_C(4));
@@ -814,6 +816,72 @@ static void cmpa_neighbors_stay_unsupported(void) {
         memset(&memory, 0, sizeof(memory));
         create_cpu();
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed encoding (05-11): MOVE.L An,Dn. */
+static void move_long_address_register_to_data_register_uses_4_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x28, 0x09,  /* MOVE.L A1,D4 */
+        0x28, 0x09,  /* MOVE.L A1,D4 */
+        0x2a, 0x0f}; /* MOVE.L A7,D5 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x80000001);
+    state.data_registers[4] = UINT32_C(0x11111111);
+    state.sr = UINT16_C(0x271f); /* X N Z V C all set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x80000001), observation.data_registers[4]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x80000001), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr); /* N set; Z V C clear; X kept */
+
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = 0u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(0u, observation.data_registers[4]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* Z set; X kept */
+
+    /* A7 is the active stack pointer register and moves like any An. */
+    result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2000), observation.data_registers[5]);
+}
+
+/* Unobserved neighbors of MOVE.L An,Dn must stay unsupported. */
+static void move_long_address_register_to_data_register_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x18, 0x09}, "MOVE.B A1,D4"},
+        {{0x28, 0x11}, "MOVE.L (A1),D4"},
+        {{0x28, 0x01}, "MOVE.L D1,D4"},
+        {{0x28, 0x39}, "MOVE.L (xxx).L,D4"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
                                   neighbors[index].name);
@@ -2272,6 +2340,8 @@ int main(void) {
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
     RUN_TEST(cmpa_neighbors_stay_unsupported);
+    RUN_TEST(move_long_address_register_to_data_register_uses_4_cycles);
+    RUN_TEST(move_long_address_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
