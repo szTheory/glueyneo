@@ -472,6 +472,161 @@ static void check_attract_predicate(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Stall diagnosis (plan 05-08, D-07, docs/mvs-media.md "Stall diagnosis"):
+ * observation only. Each guest below is rights-clear synthetic code; the report
+ * carries counts and public register addresses, never PCs or program bytes. */
+static uint8_t *emit_move_w_from(uint8_t *at, uint32_t address) {
+    return emit32(emit16(at, 0x3039u), address);          /* MOVE.W (xxx).L,D0 */
+}
+static uint8_t *emit_jmp(uint8_t *at, uint32_t address) {
+    return emit32(emit16(at, 0x4ef9u), address);
+}
+static uint8_t *emit_move_to_sr(uint8_t *at, uint16_t value) {
+    return emit16(emit16(at, 0x46fcu), value);
+}
+
+static uint64_t histogram_sum(const uint64_t *values, size_t count) {
+    uint64_t total = 0u;
+    for (size_t index = 0u; index < count; ++index) total += values[index];
+    return total;
+}
+
+static gn_status run_for_diagnosis(guest_media *media, uint64_t cycles,
+                                   gn_run_result *run, gn_mvs_stall_diagnosis *diagnosis) {
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media->manifest) == GN_STATUS_OK);
+    const gn_status status = gn_run_mvs(instance, cycles, run);
+    assert(gn_private_mvs_stall_diagnosis(instance, diagnosis) == GN_STATUS_OK);
+    gn_destroy(instance);
+    return status;
+}
+
+static void check_stall_diagnosis(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    gn_run_result run;
+    gn_mvs_stall_diagnosis diagnosis;
+    uint8_t *code;
+    uint8_t *loop;
+
+    /* A guest spinning on one I/O read with interrupts masked (reset SR 0x2700). */
+    open_guest_media(bundle, size, &media);
+    loop = media.bios + 0x100u;
+    code = emit_move_w_from(loop, UINT32_C(0x3c0000));
+    emit_jmp(code, UINT32_C(0xc00100));
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) == GN_STATUS_OK);
+    assert(run.instructions > 20u);
+    assert(diagnosis.polled_count == 1u);
+    assert(diagnosis.polled[0].address == UINT32_C(0x3c0000));
+    assert(diagnosis.polled[0].reads >= 10u);
+    assert(diagnosis.interrupts_taken == 0u && diagnosis.irq_ack_writes == 0u);
+    assert(diagnosis.sr_mask_histogram[7] == run.instructions);
+    assert(histogram_sum(diagnosis.sr_mask_histogram, GN_MVS_SR_MASK_BUCKETS) ==
+           run.instructions);
+    assert(diagnosis.pc_region_histogram[GN_MVS_PC_BIOS] == run.instructions);
+    assert(histogram_sum(diagnosis.pc_region_histogram, GN_MVS_PC_REGION_BUCKETS) ==
+           run.instructions);
+    assert(diagnosis.low_program_window_reads == 0u);
+    assert(diagnosis.unmapped_read_count == 0u);
+    free(media.copy);
+
+    /* Lowering the mask moves later instructions to bucket 0; the MOVE to SR
+     * itself still executes at mask 7. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_to_sr(media.bios + 0x100u, 0x2000u);
+    loop = code;
+    code = emit_move_w_from(code, UINT32_C(0x3c0002));
+    emit_jmp(code, UINT32_C(0xc00100) + (uint32_t)(loop - (media.bios + 0x100u)));
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) == GN_STATUS_OK);
+    assert(diagnosis.sr_mask_histogram[7] == 1u);
+    assert(diagnosis.sr_mask_histogram[0] == run.instructions - 1u);
+    free(media.copy);
+
+    /* A read from the cartridge window below the work RAM increments the
+     * program-window counter; BIOS fetches and vector reads do not. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_w_from(media.bios + 0x100u, UINT32_C(0x000100));
+    emit_stop(code);
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) == GN_STATUS_OK);
+    assert(diagnosis.low_program_window_reads == 1u);
+    assert(diagnosis.polled_count == 0u);
+    free(media.copy);
+
+    /* Execution inside the cartridge fixed window lands in its PC bucket. */
+    open_guest_media(bundle, size, &media);
+    emit_jmp(media.bios + 0x100u, UINT32_C(0x000200));
+    code = emit_move_w_from(media.program + 0x200u, UINT32_C(0x3c0004));
+    emit_jmp(code, UINT32_C(0x000200));
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) == GN_STATUS_OK);
+    assert(diagnosis.pc_region_histogram[GN_MVS_PC_BIOS] == 1u);
+    assert(diagnosis.pc_region_histogram[GN_MVS_PC_CART_FIXED] == run.instructions - 1u);
+    free(media.copy);
+
+    /* An unmapped public-window read stops the run, is counted, and names the
+     * register (the first demanded board behavior in a real stall). */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_w_from(media.bios + 0x100u, UINT32_C(0x320000));
+    emit_stop(code);
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) != GN_STATUS_OK);
+    assert(diagnosis.unmapped_read_count == 1u);
+    assert(diagnosis.polled_count == 1u);
+    assert(diagnosis.polled[0].address == UINT32_C(0x320000));
+    assert(diagnosis.polled[0].reads == 1u);
+    free(media.copy);
+
+    /* A write of the interrupt acknowledge register ($3C000C) is counted, and
+     * the last BIOS variable values and the pending rejection are reported. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_w_imm(media.bios + 0x100u, 7u, UINT32_C(0x3c000c));
+    code = emit_move_b_imm(code, 2u, GN_MVS_BIOS_USER_REQUEST);
+    emit_stop(code);
+    assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) == GN_STATUS_OK);
+    assert(diagnosis.irq_ack_writes == 1u);
+    assert(diagnosis.bios_user_request == 2u && diagnosis.bios_system_mode == 0u &&
+           diagnosis.bios_user_mode == 0u);
+    assert(diagnosis.attract_rejection == GN_MVS_ATTRACT_NONE);
+    free(media.copy);
+
+    /* The polled table is bounded: at most 8 rows, only public windows, ranked
+     * by read count, with reads that do not fit counted as untracked. */
+    gn_mvs_protocol protocol;
+    gn_mvs_protocol_reset(&protocol);
+    protocol.guest_active = 1u;
+    for (unsigned repeat = 0u; repeat < 100u; ++repeat)
+        gn_mvs_protocol_note_read(&protocol, UINT32_C(0x380000));
+    const uint32_t outside[] = {GN_MVS_BIOS_USER_REQUEST, UINT32_C(0x2fffde),
+                                UINT32_C(0x400000), UINT32_C(0x000100),
+                                UINT32_C(0xc00000)};
+    for (size_t index = 0u; index < sizeof(outside) / sizeof(outside[0]); ++index)
+        gn_mvs_protocol_note_read(&protocol, outside[index]);
+    gn_mvs_protocol_note_read(&protocol, UINT32_C(0x2fffe0));
+    gn_mvs_protocol_note_read(&protocol, UINT32_C(0x3fffff));
+    gn_mvs_protocol_diagnose(&protocol, &diagnosis);
+    assert(diagnosis.polled_count == 3u);
+    assert(diagnosis.polled[0].address == UINT32_C(0x380000) &&
+           diagnosis.polled[0].reads == 100u);
+    assert(diagnosis.polled[1].address == UINT32_C(0x2fffe0) &&
+           diagnosis.polled[2].address == UINT32_C(0x3fffff));
+    assert(diagnosis.low_program_window_reads == 1u);
+    gn_mvs_protocol_reset(&protocol);
+    protocol.guest_active = 1u;
+    for (unsigned repeat = 0u; repeat < 100u; ++repeat)
+        gn_mvs_protocol_note_read(&protocol, UINT32_C(0x380000));
+    for (uint32_t index = 0u; index < 40u; ++index)
+        gn_mvs_protocol_note_read(&protocol, UINT32_C(0x300000) + 2u * index);
+    gn_mvs_protocol_diagnose(&protocol, &diagnosis);
+    assert(diagnosis.polled_count == GN_MVS_POLLED_REPORT_ROWS);
+    assert(diagnosis.polled[0].address == UINT32_C(0x380000));
+    for (size_t index = 0u; index < diagnosis.polled_count; ++index) {
+        const uint32_t address = diagnosis.polled[index].address;
+        assert((address >= UINT32_C(0x300000) && address <= UINT32_C(0x3fffff)) ||
+               (address >= UINT32_C(0x2fffe0) && address <= UINT32_C(0x2fffff)));
+        if (index > 0u) assert(diagnosis.polled[index - 1u].reads >= diagnosis.polled[index].reads);
+    }
+    /* 1 hot row + 31 single-read rows fill the 32-row table; 9 reads are lost. */
+    assert(diagnosis.polled_untracked_reads == 9u);
+}
+
 static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     gn_mvs_manifest manifest = bundle_manifest(bundle, size, NULL);
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
@@ -1138,6 +1293,7 @@ int main(int argc, char **argv) {
         check_boot_checkpoint(bundle, bundle_size);
         check_cartridge_p1_window(bundle, bundle_size);
         check_attract_predicate(bundle, bundle_size);
+        check_stall_diagnosis(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
@@ -1148,6 +1304,7 @@ int main(int argc, char **argv) {
         check_mvs_bus_fault_observation(bundle, bundle_size);
     } else if (strcmp(argv[1], "--attract-predicate") == 0) {
         check_attract_predicate(bundle, bundle_size);
+        check_stall_diagnosis(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
         check_callbacks(bundle, bundle_size);
     } else if (strcmp(argv[1], "--bus-fault-observation") == 0) {

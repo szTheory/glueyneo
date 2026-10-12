@@ -158,6 +158,15 @@ gn_status gn_private_mvs_attract_verdict(const gn_instance *instance,
     return GN_STATUS_OK;
 }
 
+gn_status gn_private_mvs_stall_diagnosis(const gn_instance *instance,
+                                         gn_mvs_stall_diagnosis *out) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u || out == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_mvs_protocol_diagnose(&instance->image->mvs_protocol, out);
+    return GN_STATUS_OK;
+}
+
 static void *gn_system_allocate(void *userdata, size_t bytes) {
     (void)userdata;
     return malloc(bytes);

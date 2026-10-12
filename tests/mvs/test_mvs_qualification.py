@@ -476,6 +476,68 @@ class ImporterTests(unittest.TestCase):
                 self.assertIsNot(result.get("guest_executed"), True)
                 self.assertNotIn("checkpoint", result)
 
+    def test_diagnosis_keeps_only_the_whitelisted_public_shape(self) -> None:
+        diagnosis = {
+            "interrupts_taken": 0, "irq_ack_writes": 3,
+            "sr_mask_histogram": [0, 0, 0, 0, 0, 0, 0, 900],
+            "pc_region_histogram": [900, 0, 0, 0, 0],
+            "low_program_window_reads": 12, "unmapped_read_count": 0,
+            "polled_registers": [
+                {"address": "0x3c0006", "reads": 400},
+                {"address": "0x320000", "reads": 300},
+                {"address": "0x10fdae", "reads": 200},      # BIOS RAM: outside both windows
+                {"address": "0x400000", "reads": 100},      # palette RAM: outside both windows
+                {"address": "0x2fffdf", "reads": 90},       # just below the 0x2fffe0 window
+                {"address": "0x00100", "reads": 80},        # cartridge program, private-adjacent
+                {"address": "0x3c0008", "reads": 70, "pc": 4660},  # extra key
+                {"address": 3932160, "reads": 60},          # wrong type
+                {"address": "0x2fffe1", "reads": True},     # bool is not a count
+            ],
+            "polled_untracked_reads": 0,
+            "bios_variables": {"system_mode": 0, "user_request": 2, "user_mode": 0,
+                               "rom_word": 4660},
+            "attract_rejection": "NONE",
+            "recent_pc": 4660,                               # unknown key
+        }
+        safe = safe_result({
+            "status": "guest_instruction_budget_exhausted", "guest_executed": True,
+            "diagnosis": diagnosis})
+        self.assertEqual(safe["diagnosis"], {
+            "interrupts_taken": 0, "irq_ack_writes": 3,
+            "sr_mask_histogram": [0, 0, 0, 0, 0, 0, 0, 900],
+            "pc_region_histogram": [900, 0, 0, 0, 0],
+            "low_program_window_reads": 12, "unmapped_read_count": 0,
+            "polled_registers": [{"address": "0x3c0006", "reads": 400},
+                                 {"address": "0x320000", "reads": 300}],
+            "polled_untracked_reads": 0,
+            "bios_variables": {"system_mode": 0, "user_request": 2, "user_mode": 0},
+            "attract_rejection": "NONE",
+        })
+        many = dict(diagnosis, polled_registers=[
+            {"address": f"0x{0x300000 + 2 * index:x}", "reads": 100 - index}
+            for index in range(12)])
+        rows = safe_result({"status": "guest_instruction_budget_exhausted",
+                            "guest_executed": True,
+                            "diagnosis": many})["diagnosis"]["polled_registers"]
+        self.assertEqual(len(rows), 8)
+        for label, broken in {
+            "short histogram": {"sr_mask_histogram": [1] * 7},
+            "long pc histogram": {"pc_region_histogram": [1] * 6},
+            "negative count": {"irq_ack_writes": -1},
+            "bool count": {"interrupts_taken": True},
+            "unknown rejection": {"attract_rejection": "private word"},
+            "bad variable": {"bios_variables": {"system_mode": 256, "user_request": 0,
+                                                "user_mode": 0}},
+        }.items():
+            with self.subTest(label):
+                result = safe_result({"status": "guest_instruction_budget_exhausted",
+                                      "guest_executed": True,
+                                      "diagnosis": dict(diagnosis, **broken)})
+                self.assertNotIn(next(iter(broken)), result.get("diagnosis", {}))
+        self.assertNotIn("diagnosis", safe_result({
+            "status": "guest_instruction_budget_exhausted", "guest_executed": True,
+            "diagnosis": "private guest signal"}))
+
     def test_selected_bios_rejects_corrupt_flat_extra_without_output(self) -> None:
         game, bios = make_split_archives(
             bios_extras=(("synthetic-corrupt-extra.bin", bytes(range(64))),))
@@ -678,6 +740,7 @@ def main() -> int:
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
+            ImporterTests("test_diagnosis_keeps_only_the_whitelisted_public_shape"),
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),

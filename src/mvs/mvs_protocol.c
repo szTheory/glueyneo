@@ -166,3 +166,21 @@ const char *gn_private_mvs_attract_rejection_name(unsigned rejection) {
     default: return "UNKNOWN";
     }
 }
+
+/* RED-phase stubs: the diagnosis observers are added in the GREEN commit. */
+void gn_mvs_protocol_note_read(gn_mvs_protocol *protocol, uint32_t address) {
+    (void)protocol; (void)address;
+}
+void gn_mvs_protocol_note_read_fault(gn_mvs_protocol *protocol) { (void)protocol; }
+void gn_mvs_protocol_note_irq_ack(gn_mvs_protocol *protocol) { (void)protocol; }
+void gn_mvs_protocol_note_step(gn_mvs_protocol *protocol, unsigned sr_mask,
+                               gn_mvs_pc_region pc_region,
+                               uint64_t instructions, int interrupt_taken) {
+    (void)protocol; (void)sr_mask; (void)pc_region; (void)instructions;
+    (void)interrupt_taken;
+}
+void gn_mvs_protocol_diagnose(const gn_mvs_protocol *protocol,
+                              gn_mvs_stall_diagnosis *out) {
+    (void)protocol;
+    if (out != NULL) memset(out, 0, sizeof(*out));
+}

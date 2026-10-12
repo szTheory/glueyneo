@@ -22,6 +22,10 @@ gn_status gn_private_mvs_fetch_trace(
 #define GN_MVS_REQUEST_TITLE 3u
 #define GN_MVS_USER_MODE_TITLE_DEMO 1u
 #define GN_MVS_PROTOCOL_TRACE_CAPACITY 64u
+#define GN_MVS_POLLED_TABLE_CAPACITY 32u
+#define GN_MVS_POLLED_REPORT_ROWS 8u
+#define GN_MVS_SR_MASK_BUCKETS 8u
+#define GN_MVS_PC_REGION_BUCKETS 5u
 
 typedef enum {
     GN_MVS_PROTOCOL_BIOS_VAR_WRITE = 1,
@@ -65,6 +69,30 @@ typedef struct {
     uint64_t entry_total_cycles;
 } gn_mvs_attract_verdict;
 
+typedef struct {
+    uint32_t address;
+    uint64_t reads;
+} gn_mvs_polled_register;
+
+/* Stall diagnosis (docs/mvs-media.md "Stall diagnosis"): counts and public
+ * register addresses only, never program bytes or PCs. polled[] holds at most
+ * the 8 most-read registers inside $300000-$3FFFFF and $2FFFE0-$2FFFFF. */
+typedef struct {
+    uint64_t interrupts_taken;
+    uint64_t irq_ack_writes;
+    uint64_t sr_mask_histogram[GN_MVS_SR_MASK_BUCKETS];
+    uint64_t pc_region_histogram[GN_MVS_PC_REGION_BUCKETS];
+    uint64_t low_program_window_reads;
+    uint64_t unmapped_read_count;
+    uint32_t polled_count;
+    gn_mvs_polled_register polled[GN_MVS_POLLED_REPORT_ROWS];
+    uint64_t polled_untracked_reads;
+    uint8_t bios_system_mode;
+    uint8_t bios_user_request;
+    uint8_t bios_user_mode;
+    uint8_t attract_rejection;
+} gn_mvs_stall_diagnosis;
+
 /* Per-instance mutable state, embedded in the instance image. */
 typedef struct {
     gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
@@ -75,6 +103,15 @@ typedef struct {
     uint8_t guest_active;
     uint8_t decided;
     uint8_t corroborated;
+    gn_mvs_polled_register polled[GN_MVS_POLLED_TABLE_CAPACITY];
+    uint32_t polled_count;
+    uint64_t polled_untracked_reads;
+    uint64_t interrupts_taken;
+    uint64_t irq_ack_writes;
+    uint64_t sr_mask_histogram[GN_MVS_SR_MASK_BUCKETS];
+    uint64_t pc_region_histogram[GN_MVS_PC_REGION_BUCKETS];
+    uint64_t low_program_window_reads;
+    uint64_t unmapped_read_count;
 } gn_mvs_protocol;
 
 gn_mvs_pc_region gn_mvs_classify_pc(uint32_t pc);
@@ -83,7 +120,15 @@ void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
                                 unsigned width_bytes, uint16_t value,
                                 gn_mvs_pc_region writer_region);
 void gn_mvs_protocol_note_user_entry(gn_mvs_protocol *protocol);
+void gn_mvs_protocol_note_read(gn_mvs_protocol *protocol, uint32_t address);
+void gn_mvs_protocol_note_read_fault(gn_mvs_protocol *protocol);
+void gn_mvs_protocol_note_irq_ack(gn_mvs_protocol *protocol);
+void gn_mvs_protocol_note_step(gn_mvs_protocol *protocol, unsigned sr_mask,
+                               gn_mvs_pc_region pc_region,
+                               uint64_t instructions, int interrupt_taken);
 gn_mvs_attract_verdict gn_mvs_protocol_verdict(const gn_mvs_protocol *protocol);
+void gn_mvs_protocol_diagnose(const gn_mvs_protocol *protocol,
+                              gn_mvs_stall_diagnosis *out);
 const char *gn_private_mvs_attract_rejection_name(unsigned rejection);
 
 gn_status gn_private_mvs_protocol_trace(
@@ -91,6 +136,8 @@ gn_status gn_private_mvs_protocol_trace(
     size_t capacity, size_t *out_count, uint32_t *out_dropped);
 gn_status gn_private_mvs_attract_verdict(const gn_instance *instance,
                                          gn_mvs_attract_verdict *out);
+gn_status gn_private_mvs_stall_diagnosis(const gn_instance *instance,
+                                         gn_mvs_stall_diagnosis *out);
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 typedef struct {
