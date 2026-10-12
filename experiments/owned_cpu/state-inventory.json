@@ -1312,8 +1312,8 @@
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
     "experiments/owned_cpu/CMakeLists.txt": "57f96d4a16b708f0db9eddba953654551b7f089a70694eea1faa6e791e1db9fb",
-    "experiments/owned_cpu/cpu.c": "4c2a06f22cddccfb7e344ddbeb6de20e710ede514fa5d00bee7fa75577de6f77",
-    "experiments/owned_cpu/cpu.h": "0e3c864ee5a1aa5cc1ebf5a433b6c1e4914e7b078f9a27d521f3d1d69fcee920",
+    "experiments/owned_cpu/cpu.c": "1b3eef57bf20060249da2450c96636f7f3bc3cd5425e56b2adb4f859ecd105a8",
+    "experiments/owned_cpu/cpu.h": "65fe66082bd4e0256b8367e2599d0dc6d34f007e14f5798009549e05f231560c",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",

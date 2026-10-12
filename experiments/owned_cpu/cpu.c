@@ -501,9 +501,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cursor = ((uint32_t)return_high << 16) | (uint32_t)return_low;
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4ed0)) {
-        /* JMP (An). M68000 User's Manual Rev. 9.1, Table 9-16
-         * (printed p. 9-10): 8 clocks/2 reads/0 writes. The target is
-         * selected without fetching the instruction at that target. */
+        /* JMP (An). MC68000 User's Manual Rev. 9.1, Table 8-10
+         * (printed p. 8-8): 8(2/0). The target is selected without fetching
+         * the instruction at that target. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cursor = cpu->address_registers[(unsigned)(*opcode & 7u)];
@@ -538,11 +538,12 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint16_t count = (uint16_t)cpu->data_registers[reg];
         const uint16_t decremented = (uint16_t)(count - UINT16_C(1));
         const int expired = decremented == UINT16_MAX;
-        const uint64_t instruction_cycles = expired ? UINT64_C(16) : UINT64_C(10);
+        const uint64_t instruction_cycles = expired ? UINT64_C(14) : UINT64_C(10);
         /* Motorola M68000 Family PRM §4 DBcc, pp. 4-90–4-91: DBF always
          * decrements Dn[15:0], preserves the upper word and flags, and branches
          * from opcode address+2 unless the result is -1. User's Manual
-         * Table 9-15, p. 9-10: taken 10 clocks/2 reads, expired 16/3 reads. */
+         * Table 8-9, p. 8-7: cc false and count not expired 10(2/0), counter
+         * expired 14(3/0). (Section 9 is the MC68010.) */
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[reg] =
@@ -558,9 +559,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                ((*opcode >> 8) & 15u) >= 2u && (*opcode & UINT16_C(0x00ff)) != 0u) {
         const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
         const int taken = condition_true(cpu->sr, condition);
-        const uint64_t instruction_cycles = taken ? UINT64_C(10) : UINT64_C(6);
-        /* Bcc byte: User's Manual Rev. 9.1 Table 9-15 (p. 9-10):
-         * 10 clocks/2 reads taken, 6 clocks/1 read not taken. */
+        const uint64_t instruction_cycles = taken ? UINT64_C(10) : UINT64_C(8);
+        /* Bcc byte: MC68000 User's Manual Rev. 9.1 Table 8-9 (p. 8-7):
+         * 10(2/0) taken, 8(1/0) not taken. */
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         if (taken) {
@@ -579,19 +580,21 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        /* Bcc word: Motorola/NXP M68000 User's Manual Rev. 9.1,
-         * Table 9-15 (printed p. 9-10), 10 clocks/2 reads whether taken
-         * or not. Displacement is relative to the extension-word address. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
+        /* Bcc word: MC68000 User's Manual Rev. 9.1, Table 8-9 (printed
+         * p. 8-7): 10(2/0) taken, 12(2/0) not taken. Displacement is
+         * relative to the extension-word address. */
         const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
-        if (condition_true(cpu->sr, condition)) {
+        const int taken = condition_true(cpu->sr, condition);
+        const uint64_t instruction_cycles = taken ? UINT64_C(10) : UINT64_C(12);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (taken) {
             uint32_t displacement = (uint32_t)encoded_displacement;
             if ((displacement & UINT32_C(0x8000)) != 0u)
                 displacement |= UINT32_C(0xffff0000);
             cursor = instruction_pc + UINT32_C(2) + displacement;
         }
-        *cycles = UINT64_C(10);
+        *cycles = instruction_cycles;
     } else if (*opcode == UINT16_C(0x6100)) {
         uint16_t encoded_displacement = 0u;
         status = fetch_word(cpu, &cursor, &encoded_displacement);
@@ -642,8 +645,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
-        /* MOVE.L #<data>,(An)+: User's Manual Rev. 9.1 Table 9-4
-         * (printed p. 9-4) gives 20 clocks, 4 reads, 2 writes. */
+        /* MOVE.L #<data>,(An)+: MC68000 User's Manual Rev. 9.1 Table 8-3
+         * (printed p. 8-3): 20(3/2). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, value_high);
@@ -686,8 +689,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
-        /* MOVE.L #<data>,(xxx).L: User's Manual Rev. 9.1 Table 9-4
-         * (printed p. 9-4) gives 28 clocks, 5 reads, 2 writes. */
+        /* MOVE.L #<data>,(xxx).L: MC68000 User's Manual Rev. 9.1 Table 8-3
+         * (printed p. 8-3): 28(5/2). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(28), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, value_high);
@@ -731,8 +734,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | (uint32_t)value_low;
-        /* MOVE.L #<data>,(d16,An): User's Manual Rev. 9.1 Table 9-4
-         * (printed p. 9-4) gives 24 clocks, 4 reads, 2 writes. */
+        /* MOVE.L #<data>,(d16,An): MC68000 User's Manual Rev. 9.1 Table 8-3
+         * (printed p. 8-3): 24(4/2). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(24), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, value_high);
@@ -757,8 +760,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const uint32_t value = ((uint32_t)high << 16) | (uint32_t)low;
         /* MOVE.L #<data>,Dn sets N/Z/V/C and preserves X. Motorola/NXP
-         * M68000 User's Manual Rev. 9.1 Table 9-4 (printed p. 9-4):
-         * 12 clocks, 3 reads, no writes. */
+         * MC68000 User's Manual Rev. 9.1 Table 8-3 (printed p. 8-3):
+         * 12(3/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[(*opcode >> 9) & 7u] = value;
@@ -769,7 +772,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         /* MOVEA.L Dn,An copies the full data register without changing flags.
          * Motorola M68000 Family PRM §4 MOVEA, pp. 4-119–4-120; User's Manual
-         * Table 9-2, p. 9-3: Dn to An costs 4 clocks (1 read, 0 writes). */
+         * Table 8-3, p. 8-3: Dn to An costs 4(1/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         write_address_register(cpu, destination_register,
@@ -1176,7 +1179,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t source = cpu->address_registers[source_register];
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         uint16_t high = 0u;
         uint16_t low = 0u;
@@ -1193,8 +1196,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_register, value);
         /* Motorola M68000 Family PRM §4 MOVEA, pp. 4-119–4-120:
          * full longword to An, condition codes unchanged. User's Manual
-         * Table 8-3, p. 8-4: MOVEA.L (An)+,An is 14 clocks (3 reads). */
-        *cycles = UINT64_C(14);
+         * Table 8-3, p. 8-3: MOVE.L (An)+,An is 12(3/0). */
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4e90)) {
         /* JSR (An) (guest demanded, plan 05-11). Pushes the address of the next
          * instruction, then continues at An. Other JSR modes stay unsupported
@@ -1223,7 +1226,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         /* JSR absolute-long pushes the return PC after both extension words.
          * Motorola M68000 Family PRM §4 JSR, p. 4-109; User's Manual
-         * Table 9-16, p. 9-10: 20 clocks (3 reads, 2 writes). */
+         * Table 8-10, p. 8-8: JSR (xxx).L is 20(3/2). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = push_long(cpu, cursor);
@@ -1323,8 +1326,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const uint32_t destination = ((uint32_t)high << 16) | (uint32_t)low;
         const uint8_t value = (uint8_t)immediate;
-        /* M68000 PRM §4 MOVE and User's Manual Table 9-2, p. 9-3:
-         * immediate byte to absolute-long is 20 clocks, 4 reads/1 write. */
+        /* M68000 PRM §4 MOVE and MC68000 User's Manual Table 8-2, p. 8-2:
+         * immediate byte to absolute-long is 20(4/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_byte(cpu, destination, value);
@@ -1349,7 +1352,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned base_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         /* LEA (d16,An),An does not touch condition codes. User's Manual
-         * Rev. 9.1 Table 9-16 (printed p. 9-10): 8 clocks, 2 reads. */
+         * Rev. 9.1 Table 8-10 (printed p. 8-8): LEA (d16,An) is 8(2/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         write_address_register(cpu, destination_register,
@@ -1377,8 +1380,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t destination = cpu->address_registers[address_register];
         const uint8_t value = (uint8_t)cpu->data_registers[source_register];
-        /* Motorola M68000 PRM §4 MOVE and User's Manual Table 9-2, p. 9-3:
-         * Dn to (An) byte store is 8 clocks (1 read, 1 write). */
+        /* Motorola M68000 PRM §4 MOVE and MC68000 User's Manual Table 8-2,
+         * p. 8-2: Dn to (An) byte store is 8(1/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_byte(cpu, destination, value);
@@ -1402,10 +1405,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint32_t destination = ((uint32_t)high << 16) | (uint32_t)low;
         const unsigned reg = (unsigned)(*opcode & 7u);
         const uint8_t value = (uint8_t)cpu->data_registers[reg];
-        /* M68000 PRM §4 MOVE and MC68000 User's Manual Table 9-2, p. 9-3:
-         * Dn to absolute-long byte move; 12 clocks. Data-register upper bits
-         * are unaffected; board timing remains subject to hardware validation. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        /* M68000 PRM §4 MOVE and MC68000 User's Manual Table 8-2, p. 8-2:
+         * Dn to (xxx).L byte move is 16(3/1). Data-register upper bits are
+         * unaffected; board timing remains subject to hardware validation. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_byte(cpu, destination, value);
         if (status != OWNED_CPU_OK) {
@@ -1414,7 +1417,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(12);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf100)) == UINT16_C(0x7000)) {
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -1427,8 +1430,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_flags(cpu, immediate);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5040)) {
-        /* ADDQ.W #<quick>,Dn. User's Manual Rev. 9.1 Table 9-8 (p. 9-6):
-         * 4 clocks/1 read; update the low word and preserve the upper word. */
+        /* ADDQ.W #<quick>,Dn. MC68000 User's Manual Rev. 9.1 Table 8-5
+         * (p. 8-5): 4(1/0); update the low word and preserve the upper word. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         unsigned quick = (unsigned)((*opcode >> 9) & 7u);
@@ -1451,8 +1454,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned address_register = (unsigned)(*opcode & 7u);
         const uint32_t address = cpu->address_registers[address_register] + displacement;
         /* ADDQ/SUBQ.B #<quick>,(d16,An) uses the byte EA's read-modify-write
-         * form. User's Manual Rev. 9.1 Table 9-8 (p. 9-6) gives 8(1/2) plus
-         * EA time; Table 9-1 (p. 9-2) adds 8(2/0): 16 clocks total. */
+         * form. MC68000 User's Manual Rev. 9.1 Table 8-5 (p. 8-5) gives
+         * 8(1/1) plus EA time; Table 8-1 (p. 8-2) adds (d16,An) byte 8(2/0):
+         * 16(3/1) total. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         uint8_t before = 0u;
@@ -1475,8 +1479,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->sr = flags;
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
-        /* ADDQ.B #<quick>,Dn. User's Manual Rev. 9.1 Table 9-8 (p. 9-6):
-         * 4 clocks/1 read; only the low byte is modified. */
+        /* ADDQ.B #<quick>,Dn. MC68000 User's Manual Rev. 9.1 Table 8-5
+         * (p. 8-5): 4(1/0); only the low byte is modified. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         unsigned quick = (unsigned)((*opcode >> 9) & 7u);
@@ -1512,8 +1516,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return OWNED_CPU_OK;
         }
         /* Motorola M68000 PRM §4 MOVE: word postincrement advances An by two.
-         * User's Manual Table 9-2, p. 9-3: Dn to (An)+ is 8 clocks
-         * (1 read, 1 write). */
+         * MC68000 User's Manual Table 8-2, p. 8-2: Dn to (An)+ is 8(1/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, value);
@@ -1552,8 +1555,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         /* Motorola M68000 PRM §4 MOVE: word writes preserve Dn[31:16] and
-         * update N/Z/V/C while preserving X. User's Manual Table 9-2, p. 9-3:
-         * (An) to Dn word is 8 clocks (2 reads, 0 writes). */
+         * update N/Z/V/C while preserving X. MC68000 User's Manual Table 8-2,
+         * p. 8-2: (An) to Dn word is 8(2/0). */
         cpu->data_registers[destination_register] =
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
             (uint32_t)value;
@@ -1570,8 +1573,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         const uint32_t source = ((uint32_t)high << 16) | (uint32_t)low;
-        /* MOVE.B (xxx).L,Dn. User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
-         * 16 clocks/4 reads/0 writes. Byte callback preserves bus access width. */
+        /* MOVE.B (xxx).L,Dn. MC68000 User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
+         * 16(4/0). Byte callback preserves bus access width. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         uint8_t value = 0u;
@@ -1603,8 +1606,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        /* MOVE.W Dn,(An). User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
-         * 8 clocks, 1 read, 1 write. */
+        /* MOVE.W Dn,(An). MC68000 User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
+         * 8(1/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const uint16_t value = (uint16_t)cpu->data_registers[data_register];
@@ -1641,8 +1644,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        /* MOVE.W Dn,(d16,An). User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
-         * 12 clocks, 2 reads, 1 write. */
+        /* MOVE.W Dn,(d16,An). MC68000 User's Manual Rev. 9.1 Table 8-2
+         * (p. 8-2): 12(2/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const uint16_t value = (uint16_t)cpu->data_registers[data_register];
@@ -1658,8 +1661,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint16_t value = (uint16_t)cpu->address_registers[source_register];
-        /* MOVE.W An,Dn. User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
-         * 4 clocks/1 read/0 writes; only Dn's low word is replaced. */
+        /* MOVE.W An,Dn. MC68000 User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
+         * 4(1/0); only Dn's low word is replaced. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[destination_register] =
@@ -1672,8 +1675,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint16_t value = (uint16_t)cpu->data_registers[source_register];
         /* Motorola M68000 PRM §4 MOVE: word writes preserve Dn[31:16], update
-         * N/Z/V/C, and preserve X. User's Manual Table 9-2, p. 9-3: Dn→Dn
-         * word is 4 clocks (1 read, 0 writes). */
+         * N/Z/V/C, and preserve X. MC68000 User's Manual Table 8-2, p. 8-2:
+         * Dn to Dn word is 4(1/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[destination_register] =
@@ -1707,8 +1710,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        /* MOVE.W #<data>,(d16,An). User's Manual Rev. 9.1 Table 9-2
-         * (p. 9-3) specifies 16 clocks, 3 reads and 1 write. */
+        /* MOVE.W #<data>,(d16,An). MC68000 User's Manual Rev. 9.1 Table 8-2
+         * (p. 8-2) specifies 16(3/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, immediate);
@@ -1728,7 +1731,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         /* M68000 PRM §4 MOVE: word immediate to Dn replaces only its low
-         * word. User's Manual Table 9-2, p. 9-3: 8 clocks (2 reads). */
+         * word. MC68000 User's Manual Table 8-2, p. 8-2: 8(2/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned reg = (unsigned)((*opcode >> 9) & 7u);
@@ -1762,7 +1765,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return OWNED_CPU_OK;
         }
         /* Motorola M68000 PRM §4 MOVE permits immediate source and absolute-long
-         * data-alterable destination. User's Manual Table 9-2, p. 9-3: 20 clocks. */
+         * data-alterable destination. MC68000 User's Manual Table 8-2, p. 8-2:
+         * MOVE.W #<data>,(xxx).L is 20(4/1). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = write_word(cpu, destination, immediate);
@@ -1948,8 +1952,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((value & UINT16_C(0x8000)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5088)) {
-        /* ADDQ.L #<quick>,An. M68000 User's Manual Rev. 9.1,
-         * Table 9-8 (printed p. 9-6): 8 clocks for address-register long.
+        /* ADDQ.L #<quick>,An. MC68000 User's Manual Rev. 9.1,
+         * Table 8-5 (printed p. 8-5): ADDQ.L to An is 8(1/0).
          * Address-register quick arithmetic does not affect condition codes. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -1960,7 +1964,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb040)) {
         /* CMP.W Dn,Dn: Motorola/NXP M68000 User's Manual Rev. 9.1,
-         * Table 9-6 (printed p. 9-5), Dn direct compare: 4 clocks.
+         * Table 8-4 (printed p. 8-4), CMP word op<ea>,Dn with Dn direct: 4(1/0).
          * CMP subtracts for flags and never writes the destination. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -2050,7 +2054,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * User's Manual Rev. 9.1 §6.3.6 selects illegal-instruction vector 4;
          * Table 6-2 (p. 6-7) places it at offset 0x10. The group-1 short frame
          * stores the unexecuted instruction PC and old SR on SSP (§§6.2.4-5).
-         * Table 7-15 (p. 7-11) gives 62 clocks, 8 reads, 6 writes. Other
+         * Table 8-14 (p. 8-11) gives 34(4/3). Other
          * unsupported encodings remain fail-closed until classified. */
         status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
