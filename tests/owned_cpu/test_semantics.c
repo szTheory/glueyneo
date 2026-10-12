@@ -1119,6 +1119,78 @@ static void lsl_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
+static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x26, 0x7b, 0x18, 0x20,  /* MOVEA.L (32,PC,D1.L),A3 : extension word at $102 */
+        0x26, 0x7b, 0xa0, 0xfc,  /* MOVEA.L (-4,PC,A2.W),A3 : extension word at $106 */
+        0x26, 0x7b, 0x08, 0x21}; /* MOVEA.L (33,PC,D0.L),A3 : odd address */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memcpy(memory.rom + 0x132, (const uint8_t[]){0xde, 0xad, 0xbe, 0xef}, 4u);
+    memcpy(memory.rom + 0xf6, (const uint8_t[]){0x00, 0x11, 0x22, 0x33}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[1] = UINT32_C(0x00000010);
+    state.address_registers[2] = UINT32_C(0x1234fff0); /* word index is -16 */
+    state.address_registers[3] = UINT32_C(0x55555555);
+    state.sr = UINT16_C(0x271f); /* every flag set: MOVEA must not touch them */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    /* Opcode, extension word and a two-word operand read; no write. */
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xdeadbeef), observation.address_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(18));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00112233), observation.address_registers[3]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1234fff0), observation.address_registers[2]);
+
+    /* An odd effective address is a word-access address error. */
+    set_vector(12u, UINT32_C(0x140));
+    result = owned_cpu_run(cpu, UINT64_C(18));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+}
+
+/* Unobserved neighbors of MOVEA.L (d8,PC,Xn),An must stay unsupported. */
+static void movea_pc_index_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x36, 0x7b, 0x18, 0x20}, "MOVEA.W (d8,PC,Xn),A3"},
+        {{0x26, 0x7a, 0x00, 0x20}, "MOVEA.L (d16,PC),A3"},
+        {{0x26, 0x3b, 0x18, 0x20}, "MOVE.L (d8,PC,Xn),D3"},
+        {{0x26, 0x70, 0x18, 0x20}, "MOVEA.L (d8,A0,Xn),A3"},
+        {{0x26, 0x7b, 0x19, 0x20}, "MOVEA.L (bd,PC,Xn),A3 with extension bit 8 set"},
+        {{0x26, 0x7b, 0x1a, 0x20}, "MOVEA.L (d8,PC,Xn*scale),A3 with scale bits set"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -2577,6 +2649,8 @@ int main(void) {
     RUN_TEST(cmpi_neighbors_stay_unsupported);
     RUN_TEST(lsl_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsl_neighbors_stay_unsupported);
+    RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
+    RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
