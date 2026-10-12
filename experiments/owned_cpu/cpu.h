@@ -90,7 +90,12 @@ owned_cpu_status owned_cpu_reset(owned_cpu *cpu);
 owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget);
 owned_cpu_status owned_cpu_set_irq(owned_cpu *cpu, unsigned level);
 owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *out);
-/* RED stub: replaced by the callback-safe accessor in the following commit. */
+/* Callback-safe: returns the PC latched at the start of the executing
+ * instruction. It is one field read with no bus access and no state change, and
+ * unlike owned_cpu_observe it is permitted while the CPU is active, so bus
+ * callbacks can attribute an access to the instruction that made it. Outside a
+ * run it returns the PC of the last started instruction (exception entry reports
+ * the interrupted PC). A NULL or never-reset CPU returns 0. */
 uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu);
 owned_cpu_status owned_cpu_copy_fetch_trace(
     const owned_cpu *cpu, owned_cpu_fetch_trace_event *events,
@@ -109,7 +114,7 @@ typedef union {
  * not a public ABI, wire format, emulator snapshot, replay, or durable save. */
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
-    "21e81df57f6adb091014b1e824ce908cce4b675c2cf9c6cff9c6b4e269727d53"
+    "f47615649436ef1a2e27acbcc8af47b06f2f28892b66342ea777e6b1dfc6217d"
 #define OWNED_CPU_STATE_FIELD_DATA_REGISTERS (UINT64_C(1) << 0)
 #define OWNED_CPU_STATE_FIELD_ADDRESS_REGISTERS (UINT64_C(1) << 1)
 #define OWNED_CPU_STATE_FIELD_PC_AND_PREVIOUS_PC (UINT64_C(1) << 2)

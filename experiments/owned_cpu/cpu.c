@@ -1846,8 +1846,13 @@ owned_cpu_status owned_cpu_set_irq(owned_cpu *cpu, unsigned level) {
 }
 
 uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu) {
-    (void)cpu;
-    return 0u;
+    if (cpu == NULL || cpu->ready == 0u) {
+        return 0u;
+    }
+    /* While executing, cpu->pc still holds the instruction start: the run loop
+     * assigns next_pc only after execute_one returns and moves the old value to
+     * previous_pc. */
+    return cpu->active != 0u ? cpu->pc : cpu->previous_pc;
 }
 
 owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *out) {

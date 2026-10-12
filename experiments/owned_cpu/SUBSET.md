@@ -34,6 +34,14 @@ must outlive it. Calls on one instance must not overlap or reenter. Separate
 instances have no mutable runtime globals. Test-only state/counter hooks are
 compiled into the private experiment targets and are not product API.
 
+`owned_cpu_current_instruction_pc` is the one call permitted from a bus callback
+while the CPU is running (plan 05-07). It is a single field read: no bus access,
+no state change, and no effect on the continuation record. It returns the PC
+latched at the start of the executing instruction (the run loop only assigns the
+next PC after the instruction completes), and outside a run the PC of the last
+started instruction. It lets a host classify which code region performed a guest
+write; it does not widen the supported instruction subset.
+
 Reset reads the initial SSP and PC as four ordered big-endian 16-bit transfers
 from vector bytes 0 through 7. It sets supervisor SR to `0x2700`, retains a
 single 40-cycle reset event for the next positive run request, and initializes
