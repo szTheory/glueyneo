@@ -15,7 +15,10 @@
 #define SR_INTERRUPT_MASK UINT16_C(0x0700)
 #define SR_ARITHMETIC_FLAGS (SR_X | SR_N | SR_Z | SR_V | SR_C)
 #define SR_MOVE_FLAGS (SR_N | SR_Z | SR_V | SR_C)
-#define RESET_EVENT_CYCLES UINT64_C(64)
+/* MC68000 (16-bit bus) reset recovery: M68000 User's Manual Rev. 9.1 Section 8,
+ * Table 8-14, printed p. 8-11, RESET 40(6/0). Table 7-15 (64) is the 8-bit-bus
+ * (MC68008) table and does not describe the selected processor. */
+#define RESET_EVENT_CYCLES UINT64_C(40)
 #define MINIMUM_COUNTED_INSTRUCTION_CYCLES UINT64_C(4)
 
 typedef enum {
