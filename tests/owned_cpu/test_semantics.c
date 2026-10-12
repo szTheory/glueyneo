@@ -1730,6 +1730,66 @@ static void bcc_byte_uses_taken_and_not_taken_timing(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
 }
 
+static void bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags(void) {
+    create_cpu();
+    /* PRM section 4 BRA: PC + 2 + sign-extended 8-bit displacement, condition
+     * codes unaffected. MC68000 UM Rev. 9.1 Table 8-9 (p. 8-7): BRA byte
+     * 10(2/0); the second read is the target refill the no-prefetch core does
+     * not perform, so the fixture sees the opcode word read only. */
+    static const struct {
+        uint8_t displacement;
+        uint32_t target;
+    } cases[] = {{0x02u, UINT32_C(0x104)}, {0x7fu, UINT32_C(0x181)}, {0xfeu, UINT32_C(0x100)},
+                 {0x80u, UINT32_C(0x082)}};
+    static const uint16_t flags[] = {UINT16_C(0x2700), UINT16_C(0x271f), UINT16_C(0x2715)};
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); index++) {
+        for (size_t flag = 0u; flag < sizeof(flags) / sizeof(flags[0]); flag++) {
+            const uint8_t program[] = {0x60u, cases[index].displacement};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            state.sr = flags[flag];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+            const size_t reads_before = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(cases[index].target, observation.pc);
+            TEST_ASSERT_EQUAL_HEX16(flags[flag], observation.sr);
+        }
+    }
+}
+
+static void bra_unobserved_neighbors_stay_unsupported_without_side_effects(void) {
+    create_cpu();
+    /* Only BRA with a nonzero byte displacement is admitted: BRA.W (displacement
+     * byte 0) and BSR.B (condition 1) must still fail closed. */
+    static const uint8_t neighbors[][4] = {
+        {0x60u, 0x00u, 0x00u, 0x04u}, /* BRA.W */
+        {0x61u, 0x02u, 0x00u, 0x00u}, /* BSR.B forward */
+        {0x61u, 0xfeu, 0x00u, 0x00u}, /* BSR.B backward */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); index++) {
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index], 4u));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), observation.pc);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[7], observation.address_registers[7]);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, observation.sr);
+    }
+}
+
 static void addq_long_to_address_register_preserves_flags(void) {
     create_cpu();
     const uint8_t program[] = {0x56u, 0x89u}; /* ADDQ.L #3,A1 */
@@ -2963,6 +3023,8 @@ int main(void) {
     RUN_TEST(bcc_word_uses_condition_flags_and_exact_timing);
     RUN_TEST(addq_long_to_address_register_preserves_flags);
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);
+    RUN_TEST(bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags);
+    RUN_TEST(bra_unobserved_neighbors_stay_unsupported_without_side_effects);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
