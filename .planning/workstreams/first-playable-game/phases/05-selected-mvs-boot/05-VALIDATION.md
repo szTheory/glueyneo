@@ -580,3 +580,99 @@ last-changing commit (`9dbb5a37f6d4...`), committed alone. The history allowlist
 is untouched (plan 05-17 regenerates it once). `docs/mvs-media.md` describes the
 program-window mapping in force and its divergence from MAME, and its claim
 table keeps attract/start Not established (plan 05-13 owns the final claim).
+
+## Plan 05-11 reruns — 2026-10-12
+
+Scope: GAME-02 gap G-05-3, owned 68000 encodings demanded by the selected
+guest (D-07, P05-C-08). Tracked content is mnemonic, size, effective-address
+class, citations and counts only (D-03/T-05-48): no PCs, fetched words, ROM
+bytes, hashes or paths. Each encoding below was implemented only after a rerun
+stopped at it, test-first, with a Motorola citation, a flag/clock/bus-count
+regression and an unobserved-neighbor control; see `docs/mvs-media.md` "Owned
+68000 encodings added for the selected boot" and `tests/owned_cpu/ORACLE.md`.
+
+Reading order note: when the runner status is `unsupported_guest_event` there
+is no stall diagnosis block, so `diagnosis.attract_rejection` does not exist for
+these reruns; the 05-10 `TRACE_OVERFLOW` reading is not carried over.
+`MAX_RUN_CHUNKS 256u` was not changed and no PC was special-cased.
+
+### Decode defect repair (before rerun 1)
+
+The 05-10 handoff defect is confirmed and fixed: the `MOVEA.L An,An` branch
+matched with a mask that ignored the destination mode, so `MOVE.L An,(d16,An)`
+ran as a register copy (silent wrong execution). Regression first: the
+reproduction stopped at the displacement word as an unsupported opcode instead
+of storing; the mask now covers the full destination field.
+
+### Rerun table (12 of the allowed 12)
+
+| Rerun | Added encoding (mnemonic, size, EA class) | Citation (PRM / UM page) | Status after | Next first blocking signal | Owner |
+|---:|---|---|---|---|---|
+| 1 | `MOVE.L` An to `(d16,An)` | MOVE pp. 4-116 to 4-118 / Table 8-3 p. 8-3 | `unsupported_guest_event` | `CLR.B (d16,An)` | 05-11 |
+| 2 | `CLR.B` `(d16,An)`, read before write | CLR pp. 4-73 to 4-74 / Table 8-6 p. 8-6 + Table 8-1 p. 8-2 | `unsupported_guest_event` | `TST.B (xxx).L` | 05-11 |
+| 3 | `TST.B` `(xxx).L` | TST pp. 4-192 to 4-193 / Table 8-6 p. 8-6 + 8-1 p. 8-2 | `unsupported_guest_event` | `ADDQ.B #n,(xxx).L` | 05-11 |
+| 4 | `ADDQ.B #1..8` `(xxx).L` | ADDQ pp. 4-11 to 4-12 / Table 8-5 p. 8-5 + 8-1 p. 8-2 | `unsupported_guest_event` | `CMPA.L (xxx).L,An` | 05-11 |
+| 5 | `CMPA.L` `(xxx).L` to An | CMPA pp. 4-77 to 4-78 / Table 8-4 p. 8-4 + 8-1 p. 8-2 | `unsupported_guest_event` | `MOVE.L An,Dn` | 05-11 |
+| 6 | `MOVE.L` An to Dn | MOVE pp. 4-116 to 4-118 / Table 8-3 p. 8-3 | `unsupported_guest_event` | `MOVE.B (An)+,Dn` | 05-11 |
+| 7 | `MOVE.B` `(An)+` to Dn | MOVE; section 2.2.4 p. 2-6 / Table 8-2 p. 8-2 | `unsupported_guest_event` | `CMPI.B #imm,Dn` | 05-11 |
+| 8 | `CMPI.B` immediate to Dn | CMPI pp. 4-79 to 4-80 / Table 8-5 p. 8-5 | `unsupported_guest_event` | `LSL.W #n,Dn` | 05-11 |
+| 9 | `LSL.W #1..8` Dn | LSL pp. 4-113 to 4-115 / Table 8-7 p. 8-6 | `unsupported_guest_event` | `MOVEA.L (d8,PC,Xn),An` | 05-11 |
+| 10 | `MOVEA.L` `(d8,PC,Xn)` to An | MOVEA pp. 4-119 to 4-120; section 2.2.12 p. 2-14 / Table 8-3 p. 8-3 | `unsupported_guest_event` | `JSR (An)` | 05-11 |
+| 11 | `JSR` `(An)` | JSR p. 4-109 / Table 8-10 p. 8-8 | `unsupported_guest_event` | `MOVE.W (An)+,Dn` | 05-11 |
+| 12 | `MOVE.W` `(An)+` to Dn | MOVE; section 2.2.4 p. 2-6 / Table 8-2 p. 8-2 | `unsupported_guest_event` | `BRA` with an 8-bit displacement | 05-11 |
+
+Each rerun was one `python3 tools/mvs/qualify_local_boot.py` run (exit 1,
+runner status written to the ignored report). Every added encoding also has a
+row in `ORACLE.md` and an entry in `SUBSET.md`. Two older neighbor controls were
+moved because their encodings became admitted (`MOVE.L An,Dn`, `MOVE.W (An)+,Dn`).
+The watchdog pet count stayed at the value of the 05-10 throwaway run through
+reruns 1-12, i.e. the guest executes a long straight-line stretch of the
+BIOS between pets; nothing in these reruns touched sound, I/O, calendar or
+protection regions.
+
+### Stop condition and classification
+
+The 12-rerun bound is spent with the first blocking signal still an
+`unsupported_guest_event` owned by this plan (owned-CPU encoding: `BRA` with a
+byte displacement, unsupported because the owned branch guard admits only
+conditions 2-15). This is recorded as the exact first unsupported event, not as
+`attract_start`.
+
+| Item | Owner | Row type | Reason |
+|---|---|---|---|
+| Continuing owned-CPU encoding demand (next: `BRA` byte displacement, then whatever follows) | next gap plan (`/gsd-plan-phase 05 --ws first-playable-game --gaps`) | replan-required | the CPU loop bound of this plan is spent; 05-12 (sound/I/O/calendar) and 05-13 (protection) have no demand of their own to react to until the guest gets past the CPU gaps, so their preconditions will read unmet |
+| Non-CPU demands (sound/I/O/calendar, protection) | 05-12 / 05-13 | none observed | no rerun reached a bus access outside the already-modeled windows |
+| Exception-entry timing table | next gap plan | finding, open baseline | implemented charges (reset 64, IRQ 72, address error 94, illegal/privilege/TRAP 62) are the 8-bit-bus Table 7-15 numbers; the MC68000 column set is Section 8, Table 8-14 (reset 40, IRQ 44, address error 50, illegal/privilege/TRAP 34). Not changed here because it touches undeclared tests and the 05-10 frame-phase expectations; see `ORACLE.md` "Finding 2026-10-12" and `docs/mvs-media.md` "Exception-entry timing table selection" |
+| `interrupts_taken` detection | 05-10 (consistent) | unchanged | it keys on the autovector, not on the charge, so a later charge correction cannot break it |
+| Stack-bank mirror after A7-writing instructions | next gap plan | finding | `MOVEA`-style and `LEA` writes to A7 do not update the banked `ssp`/`usp` copy used by state capture and restore validation; the two postincrement forms added here do mirror it. Pre-existing, not caused by this plan, not fixed |
+| Older instruction-timing citations | next gap plan | finding | many pre-existing comments cite UM Section 9 (MC68010) tables; Section 8 is the MC68000 section. Spot check (`ADDQ.B` to `(d16,An)`) agrees; the rest is unchecked |
+| Brief extension word with bits 10-8 set | 05-11 | rejected, documented | scale and full-format extension words are not MC68000 encodings; `MOVEA.L (d8,PC,Xn),An` returns unsupported for them |
+
+GAME-02 stays Pending. No test, golden, budget or allowlist was relaxed.
+
+### Task 3 closeout — sanitizer, docs, rights (2026-10-12)
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-asan-ubsan` (cold configure and build) | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan -R '^mvs_'` | 9 of 9 passed |
+| `ctest --preset owned-debug` / `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | passed (30 fields, 10 compiled sources, 0 mutable globals) |
+| `ctest --preset sdk-debug -R '^mvs_'` | 9 of 9 passed (matches `len(CTEST_CASES["mvs"])`) |
+| `ctest --preset sdk-debug -R '^(qualification_runner\|runtime_writable_storage\|runtime_writable_storage_audit)$'` | 3 of 3 passed |
+| `python3 tools/verify_playable.py --check-docs` | passed |
+| `python3 -I tools/public_content.py --root . --history-revision HEAD` | outcome pass, no findings |
+
+Rights: the `tests/owned_cpu/ORACLE.md` row is bound to the committed digest and
+its last-changing commit, committed alone. The history allowlist is untouched
+(plan 05-17 regenerates it once).
+
+Tracer feedback gate: `<verify>` for Task 1 was re-run end to end after the
+first demanded encoding (owned-debug build and tests, inventory check, MVS
+lane); it passed, so expansion continued.
+
+TDD evidence note: `workflow.tdd_mode` is false for this project and the Unity
+reporter is not one of the formats `gsd check tdd-red-evidence` parses, so RED
+evidence is the unmodified Unity failure line of the named test plus a manual
+semantic assessment: each RED failed at the first status assertion (the run
+ended at the unsupported opcode instead of completing the instruction), which
+is exactly the planned behavior gap.
