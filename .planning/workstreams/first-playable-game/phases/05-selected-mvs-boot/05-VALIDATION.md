@@ -840,3 +840,16 @@ conditional-branch, DBcc, byte-store and `MOVEA.L (An)+,An` clocks did not move
 the first blocking signal. No encoding was added by this plan, `MAX_RUN_CHUNKS`
 stays 256 and no PC was special-cased. GAME-02 stays Pending.
 
+
+## Plan 05-20 reruns — 2026-10-12
+
+Scope: GAME-02 gap G-05-3, continued owned 68000 encoding demand on the
+corrected Section 8 baseline (D-07, P05-C-08). Tracked content is mnemonic, size,
+effective-address class, citations, status, owner and counts only (D-03/T-05-66):
+no PCs, fetched words, ROM bytes, hashes or paths. Bound: rerun 0 (not counted)
+plus at most 16 counted reruns; `C` is the counted total after each row.
+`MAX_RUN_CHUNKS 256u` is unchanged and no PC is special-cased.
+
+| Rerun | Added encoding (mnemonic, size, EA class) | Citation (PRM / UM page) | Status after | Next first blocking signal | Owner | C |
+|---:|---|---|---|---|---|---:|
+| 0 | none (plan-start rerun) | n/a | `unsupported_guest_event` | `BRA` with an 8-bit displacement (owned-CPU encoding, unchanged from 05-19) | 05-20 | 0 |
