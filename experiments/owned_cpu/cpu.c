@@ -924,6 +924,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(16);
+    } else if (*opcode == UINT16_C(0x4239)) {
+        /* CLR.B (xxx).L (plan 05-20, guest-observed). Word and long sizes and
+         * every other mode stay unsupported. */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = ((uint32_t)high << 16) | (uint32_t)low;
+        /* PRM section 4 CLR, pp. 4-73 to 4-74: N=0, Z=1, V=0, C=0, X
+         * unchanged; the MC68000 reads the location before clearing it.
+         * User's Manual Rev. 9.1 Table 8-6 (printed p. 8-6) CLR byte memory
+         * 8(1/1) plus Table 8-1 (printed p. 8-2) (xxx).L byte 12(3/0) =
+         * 20(4/1). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(20);
     } else if (*opcode == UINT16_C(0x4a39)) {
         /* TST.B (xxx).L (guest demanded, plan 05-11). Word and long sizes and
          * every other mode stay unsupported. */
