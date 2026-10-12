@@ -242,7 +242,6 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - Phase 05 Plan 05-05 halted at Task 1 tracer gate: local matrix rehearsal fails because tests/sdk/ORACLE.md no longer matches the pinned diagnostic manifest (updated timing claims from 05-03), and public-content rights inventory lacks 13 test-path rows. No PR or hosted receipt; G-05-5 remains open. Preserve local candidate branch agent-phase05-safe-candidate at 288a9d3 under ignored local/qualification/phase05-safe-candidate; do not publish until the oracle identity is reviewed and rights provenance is complete.
 - Plan 05-05 halted at Task 1 tracer gate: local matrix fails on stale tests/sdk/ORACLE.md fixture-manifest identity; public-content rights inventory lacks 13 test-path rows; no PR or hosted receipt, G-05-5 remains open.
 - Phase 05 Plan 05-06: independent selected configuration and source-backed guest attract/start predicate are unavailable; do not run or broaden selected-media qualification until this evidence exists.
-- public_content history scan fails on pre-existing 05-07-SUMMARY.md blob (machine-identifier false positive, introduced by 90aabaa); fix-forward cannot clear it; needs an audited-object disposition or user decision
 
 ## Accumulated Context
 

@@ -101,6 +101,11 @@ HISTORY_FINDING_DISPOSITIONS = {
         "path": "third_party/zlib/LICENSE", "rules": {"private-identity"},
         "reason": "immutable upstream zlib 1.3.2 license attribution at da607da739fa6047df13e66a2af6b8bec7c2a498; preserve license notice",
     },
+    "a4aef26d7f87492ee6b18b88648fb0860835a9a9": {
+        "path": ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-07-SUMMARY.md",
+        "rules": {"machine-identifier"},
+        "reason": "plan summary quotes the urlsplit attribute expression that tripped the hostname rule; no machine identifier present",
+    },
 }
 
 # Exact history blobs from the first-playable-game branch whose personal-path
