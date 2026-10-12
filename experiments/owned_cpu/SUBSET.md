@@ -122,6 +122,7 @@ compatibility, emulator snapshot, replay, durable save or guest-memory format.
 | `MOVE.W (abs.L),Dn` | D0–D7 destination; replaces only low word; N/Z from 16-bit result, V/C clear, X preserved | 16 |
 | `STOP #imm16` | Exact opcode `0x4e72`; supervisor only; loads SR and enters stopped state | 4 |
 | `MOVE.L An,(d16,An)` | Source mode 001, destination mode 101, all A0–A7 pairs; sign-extended 16-bit displacement; high word then low word; N/Z from the long value, V/C clear, X preserved; odd destination enters the address-error path with no operand write. Added in plan 05-11 because the selected guest executes it; every other destination mode, `MOVE.W An,<ea>` and non-An sources of this family stay unsupported (PRM section 4 MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3) | 16 |
+| `CLR.B (d16,An)` | Opcode `0x4228` plus register 0–7; sign-extended 16-bit displacement; one byte read of the destination, then one byte write of zero (the MC68000 reads before clearing); N clear, Z set, V/C clear, X preserved; odd byte addresses are legal. Added in plan 05-11 because the selected guest executes it; `CLR.W`, `CLR.L` and every other effective-address mode stay unsupported (PRM section 4 CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 plus Table 8-1 p. 8-2) | 16 |
 
 User execution of `STOP`, `RESET`, `RTE`, or `MOVE.W #imm16,SR` raises vector 8
 before the privileged operation takes effect. These instruction-triggered

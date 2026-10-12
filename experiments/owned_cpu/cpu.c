@@ -783,6 +783,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_flags(cpu, value);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
+        /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
+         * Word and long sizes and every other mode stay unsupported. */
+        uint16_t displacement = 0u;
+        status = fetch_word(cpu, &cursor, &displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = cpu->address_registers[*opcode & 7u] +
+                                     (uint32_t)(int32_t)(int16_t)displacement;
+        /* Operation and condition codes: M68000 Family PRM section 4, CLR,
+         * pp. 4-73 to 4-74 (N=0, Z=1, V=0, C=0, X unchanged). The same page
+         * notes that the MC68000 reads the location before clearing it, so a
+         * byte read precedes the byte write. Timing: User's Manual Rev. 9.1
+         * Table 8-6 (printed p. 8-6) CLR byte memory 8(1/1) plus Table 8-1
+         * (printed p. 8-2) (d16,An) byte 8(2/0) = 16 clocks. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
