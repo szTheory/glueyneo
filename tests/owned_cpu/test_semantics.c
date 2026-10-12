@@ -1191,6 +1191,60 @@ static void movea_pc_index_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): JSR (An). */
+static void jsr_address_register_indirect_pushes_return_pc_in_16_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {0x4e, 0x93, 0x4e, 0x71}; /* JSR (A3); NOP */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[3] = UINT32_C(0x120);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffc), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(0u, memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffe), memory.write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0102), memory.write_values[1]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x120), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffc), observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x120), observation.address_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+}
+
+/* Unobserved neighbors of JSR (An) must stay unsupported. */
+static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x4e, 0x98, 0x00, 0x00}, "JSR (A0)+"},
+        {{0x4e, 0xa0, 0x00, 0x00}, "JSR -(A0)"},
+        {{0x4e, 0xa8, 0x00, 0x10}, "JSR (d16,A0)"},
+        {{0x4e, 0xb0, 0x08, 0x10}, "JSR (d8,A0,Xn)"},
+        {{0x4e, 0x80, 0x00, 0x00}, "JSR D0 (illegal mode)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -2651,6 +2705,8 @@ int main(void) {
     RUN_TEST(lsl_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
+    RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
+    RUN_TEST(jsr_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
