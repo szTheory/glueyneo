@@ -50,8 +50,17 @@ IMPORT_EXIT = {
     "bios_incompatible": 11, "output_failed": 12,
 }
 IMPORT_MESSAGE = {
-    "missing_input": "selected media input is missing or unreadable",
+    "malformed": "malformed ZIP32 media archive",
+    "unsupported_feature": "archive uses an unsupported ZIP feature",
     "limit_exceeded": "media exceeds selected profile or resource limits",
+    "decompress_failed": "DEFLATE stream, expanded size, or CRC validation failed",
+    "memory": "insufficient memory for bounded media import",
+    "ambiguous": "archive contains ambiguous MVS region entries",
+    "missing_input": "selected media input is missing or unreadable",
+    "unsupported_set": "game archive is not the supported game set; supply the supported game archive",
+    "bios_missing": "BIOS archive lacks the required BIOS member; supply the Europe MVS v2 BIOS archive",
+    "bios_incompatible": "BIOS member does not match the required BIOS; supply the Europe MVS v2 BIOS archive",
+    "output_failed": "normalized media could not be published atomically",
 }
 
 
@@ -79,11 +88,20 @@ def make_split_archives(*, replace_program: bool = False,
                         wrong_bios_member: bool = False,
                         attract_guest: bool = False,
                         spin_guest: bool = False,
+                        drop_member: str | None = None,
+                        oversize_member: str | None = None,
+                        zip64_member: str | None = None,
+                        omit_bios_member: bool = False,
+                        short_bios: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
                          allowZip64=False) as archive:
         for index, (name, size) in enumerate(GAME_MEMBERS.items()):
+            if name == drop_member:
+                continue
+            if name == oversize_member:
+                size += 1
             if replace_program and name == "250-p1.p1":
                 name = "250-p1-wrong.p1"
             payload = bytearray([0x11 + index]) * size
@@ -91,7 +109,12 @@ def make_split_archives(*, replace_program: bool = False,
                 payload[:12] = bytes.fromhex("5a72c13310000000724e0027")
                 if attract_guest:
                     payload[0x122:0x122 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
-            archive.writestr(name, payload)
+            if name == zip64_member:
+                info = zipfile.ZipInfo(name)
+                info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
+                archive.writestr(info, payload)
+            else:
+                archive.writestr(name, payload)
         if duplicate_program:
             archive.writestr("250-p1.p1", bytes(GAME_MEMBERS["250-p1.p1"]))
     with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
@@ -107,7 +130,12 @@ def make_split_archives(*, replace_program: bool = False,
             if spin_guest:
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(SPIN_BIOS)] = swap_pairs(SPIN_BIOS)
-        archive.writestr(BIOS_MEMBER, data)
+        if short_bios:
+            data = data[:0x10000]
+        if not omit_bios_member:
+            archive.writestr(BIOS_MEMBER, data)
+        elif not bios_extras:
+            bios_extras = (("synthetic-unrelated.bin", b"unrelated" * 16),)
         for name, payload in bios_extras:
             method = zipfile.ZIP_DEFLATED if name.endswith(".deflated") else zipfile.ZIP_STORED
             archive.writestr(name, payload, compress_type=method)
@@ -717,6 +745,100 @@ class ImporterTests(unittest.TestCase):
                          {code: name for name, code in IMPORT_EXIT.items()})
         self.assertEqual(import_error_class(255), "import_failed")
 
+    def test_selected_import_classes_are_distinct_actionable_and_recoverable(self) -> None:
+        """Every selected failure cause has its own exit code and generic
+        message, leaves no output, and the next valid pair still imports and
+        loads through the native API (mvs_qualify -> gn_load_mvs)."""
+        valid_game, valid_bios = make_split_archives()
+        game_corrupt_crc = mutate_zip_record(valid_game, corrupt_crc=True)
+        central_signature_broken = bytearray(valid_game)
+        central_signature_broken[central_signature_broken.find(b"PK\x01\x02") + 3] = 0x03
+        production, test = self.production_importer, self.importer
+        cases = [
+            # (class, game, bios, importer)
+            ("malformed", valid_game[:-8], valid_bios, test),
+            ("malformed", bytes(central_signature_broken), valid_bios, test),
+            ("unsupported_feature", mutate_zip_record(valid_game, flags=0x0001), valid_bios, test),
+            ("unsupported_feature", make_split_archives(zip64_member="250-m1.m1")[0], valid_bios, test),
+            ("limit_exceeded", make_split_archives(oversize_member="250-c6.c6")[0], valid_bios, test),
+            ("decompress_failed", game_corrupt_crc, valid_bios, test),
+            ("decompress_failed", valid_game, corrupt_member_payload(valid_bios, BIOS_MEMBER), test),
+            ("ambiguous", make_split_archives(duplicate_program=True)[0], valid_bios, test),
+            ("unsupported_set", make_split_archives(replace_program=True)[0], valid_bios, test),
+            ("unsupported_set", make_split_archives(drop_member="250-m1.m1")[0], valid_bios, test),
+            ("bios_missing", valid_game, make_split_archives(omit_bios_member=True)[1], test),
+            ("bios_incompatible", valid_game, make_split_archives(short_bios=True)[1], test),
+            # Synthetic zero-filled bytes of the right size fail the pinned
+            # CRC/SHA-1 identity that only the production importer enforces.
+            ("bios_incompatible", valid_game, make_split_archives(wrong_bios_member=True)[1], production),
+        ]
+        runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+        loaded_after: set[str] = set()
+        with tempfile.TemporaryDirectory(prefix="mvs-class-test-") as directory:
+            valid_game_path, valid_bios_path, bad_game_path, bad_bios_path = (
+                os.path.join(directory, name)
+                for name in ("game.zip", "bios.zip", "bad-game.zip", "bad-bios.zip"))
+            output_path = os.path.join(directory, "selected.gnmv")
+            for path, payload in ((valid_game_path, valid_game), (valid_bios_path, valid_bios)):
+                with open(path, "wb") as handle:
+                    handle.write(payload)
+            for label, game, bios, importer in cases:
+                with self.subTest(label=label, importer=Path(importer).name):
+                    for path, payload in ((bad_game_path, game), (bad_bios_path, bios)):
+                        with open(path, "wb") as handle:
+                            handle.write(payload)
+                    rejected = subprocess.run(
+                        [importer, "--selected", bad_game_path, bad_bios_path, output_path],
+                        capture_output=True, text=True, check=False)
+                    self.assertEqual(rejected.returncode, IMPORT_EXIT[label], rejected.stderr)
+                    self.assertEqual(rejected.stderr.strip(), IMPORT_MESSAGE[label])
+                    for private in ("/", ".bin", "250-", "sp-s2", ".zip"):
+                        self.assertNotIn(private, rejected.stderr)
+                    leftovers = [name for name in os.listdir(directory)
+                                 if name.startswith("selected.gnmv")]
+                    self.assertEqual(leftovers, [], "rejected import left output or a temporary")
+                    # Recovery: the valid pair still imports to the same destination.
+                    good = subprocess.run(
+                        [test, "--selected", valid_game_path, valid_bios_path, output_path],
+                        capture_output=True, text=True, check=False)
+                    self.assertEqual(good.returncode, 0, good.stderr)
+                    if label not in loaded_after:
+                        loaded_after.add(label)
+                        loaded = subprocess.run([runner, output_path], capture_output=True,
+                                                text=True, check=False)
+                        self.assertEqual(loaded.returncode, 0, loaded.stdout)
+                        self.assertIn('"guest_executed":true', loaded.stdout)
+                    os.remove(output_path)
+
+    def test_selected_memory_and_output_failures_have_their_own_classes(self) -> None:
+        game, bios = make_split_archives()
+        # Allocation failure through the test-only seam of the identity build.
+        environment = dict(os.environ, MVS_IMPORT_TEST_FAIL_ALLOC="bundle")
+        with tempfile.TemporaryDirectory(prefix="mvs-class-test-") as directory:
+            game_path, bios_path = (os.path.join(directory, name)
+                                    for name in ("game.zip", "bios.zip"))
+            output_path = os.path.join(directory, "selected.gnmv")
+            for path, payload in ((game_path, game), (bios_path, bios)):
+                with open(path, "wb") as handle:
+                    handle.write(payload)
+            failed = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False, env=environment)
+            self.assertEqual(failed.returncode, IMPORT_EXIT["memory"], failed.stderr)
+            self.assertEqual(failed.stderr.strip(), IMPORT_MESSAGE["memory"])
+            self.assertFalse(os.path.exists(output_path))
+            unpublishable = os.path.join(directory, "missing-parent", "selected.gnmv")
+            failed = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, unpublishable],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(failed.returncode, IMPORT_EXIT["output_failed"], failed.stderr)
+            self.assertEqual(failed.stderr.strip(), IMPORT_MESSAGE["output_failed"])
+            self.assertFalse(os.path.exists(unpublishable))
+            recovered = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(recovered.returncode, 0, recovered.stderr)
+
     def test_selected_missing_input_is_distinct_from_limit(self) -> None:
         game, bios = make_split_archives()
         missing, _, produced = self.run_selected(game, None)
@@ -863,6 +985,8 @@ def main() -> int:
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
             ImporterTests("test_selected_missing_input_is_distinct_from_limit"),
             ImporterTests("test_wrapper_maps_each_importer_exit_code_to_one_distinct_token"),
+            ImporterTests("test_selected_import_classes_are_distinct_actionable_and_recoverable"),
+            ImporterTests("test_selected_memory_and_output_failures_have_their_own_classes"),
         ])
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(ImporterTests)

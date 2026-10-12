@@ -4,6 +4,7 @@
 #include "sdk_private.h"
 
 #include <assert.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +18,11 @@ int mvs_import_memory(const uint8_t *zip, size_t zip_size,
 enum { REGION_COUNT = 6 };
 #define MAME_MVS_WATCHDOG_CPU_CYCLES UINT64_C(1622015)
 static unsigned pixel_requests;
+/* Fake frontend log interface: captures every formatted line. */
+#define LOG_LINES_MAX 8u
+static bool log_interface_offered;
+static char log_lines[LOG_LINES_MAX][128];
+static size_t log_line_count;
 
 static void run_mvs_in_bounded_chunks(gn_instance *instance, uint64_t cycles,
                                       gn_run_result *result) {
@@ -42,7 +48,25 @@ static uint32_t get32be(const uint8_t *p) {
 static uint64_t get64be(const uint8_t *p) {
     return ((uint64_t)get32be(p) << 32) | get32be(p + 4);
 }
+static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *fmt, ...) {
+    (void)level;
+    va_list arguments;
+    va_start(arguments, fmt);
+    if (log_line_count < LOG_LINES_MAX) {
+        char *line = log_lines[log_line_count];
+        (void)vsnprintf(line, sizeof(log_lines[0]), fmt, arguments);
+        const size_t length = strlen(line);
+        if (length != 0u && line[length - 1u] == '\n') line[length - 1u] = '\0';
+    }
+    ++log_line_count;
+    va_end(arguments);
+}
 static bool environment(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE && data != NULL &&
+        log_interface_offered) {
+        ((struct retro_log_callback *)data)->log = capture_log;
+        return true;
+    }
     if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT && data != NULL &&
         *(enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888) {
         ++pixel_requests;
@@ -1265,6 +1289,13 @@ static void check_high_bios_mirror(const uint8_t *bundle, size_t size) {
     gn_destroy(instance);
 }
 
+/* Asserts exactly one captured log line and clears the capture. */
+static void expect_one_log_line(const char *expected) {
+    assert(log_line_count == 1u);
+    assert(strcmp(log_lines[0], expected) == 0);
+    log_line_count = 0u;
+}
+
 static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     retro_set_environment(environment);
     struct retro_game_info game = {NULL, bundle, bundle_size, NULL};
@@ -1273,6 +1304,51 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     assert(retro_load_game(&game));
     retro_unload_game();
     assert(pixel_requests == 2u);
+    /* Without a frontend log interface the adapter still loads and rejects. */
+    assert(log_line_count == 0u);
+    retro_deinit();
+
+    /* Rejected loads emit one bounded generic line, keep no instance, and the
+     * next valid load succeeds (D-05, MEDIA-04). */
+    log_interface_offered = true;
+    retro_set_environment(environment);
+    uint8_t *mutated = (uint8_t *)malloc(bundle_size);
+    assert(mutated != NULL);
+
+    struct retro_game_info truncated = {NULL, bundle, bundle_size - 100u, NULL};
+    assert(!retro_load_game(&truncated));
+    expect_one_log_line("glueyneo: MVS bundle rejected: malformed");
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+    assert(log_line_count == 0u);
+
+    memcpy(mutated, bundle, bundle_size);
+    mutated[7] = 2u; /* bundle version 2 is outside the selected profile */
+    struct retro_game_info wrong_version = {NULL, mutated, bundle_size, NULL};
+    assert(!retro_load_game(&wrong_version));
+    expect_one_log_line("glueyneo: MVS bundle rejected: unsupported profile");
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+
+    memcpy(mutated, bundle, bundle_size);
+    mutated[19u] = 99u; /* first region role is not a known MVS role */
+    struct retro_game_info wrong_role = {NULL, mutated, bundle_size, NULL};
+    assert(!retro_load_game(&wrong_role));
+    expect_one_log_line("glueyneo: MVS bundle rejected: native load rejected");
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+
+    /* A second load while an instance is held is refused silently and does
+     * not disturb the loaded instance. */
+    assert(!retro_load_game(&truncated));
+    assert(log_line_count == 0u);
+    retro_unload_game();
+    retro_deinit();
+    free(mutated);
+    log_interface_offered = false;
+    log_line_count = 0u;
 }
 
 int main(int argc, char **argv) {
