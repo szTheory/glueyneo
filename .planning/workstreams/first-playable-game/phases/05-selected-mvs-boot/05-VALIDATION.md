@@ -546,3 +546,18 @@ Next round: `/gsd-execute-phase 05 --ws first-playable-game` continues with plan
 05-11, which must repair the decode, support the real encoding with a manual
 timing citation and rerun the qualifier. GAME-02 stays Pending. This is a
 handoff row, not `replan-required`: 05-11 is a later plan and owns the event.
+
+### Task 2 closeout — demand-gated banking, line counter, timer interrupt
+
+The loop ended after rerun 1 of the allowed 12: the first blocking signal is
+owned by plan 05-11 (handoff row above), so no item of this plan's scope was
+demanded and none was added. Specifically no banked P2 window or bank-select
+behavior (0 reads in `$200000-$2FFFFF`), no LSPC mode/line-counter read
+(`$3C0006` never read), no display-position interrupt programming and no
+power-on IRQ3 handling (the guest never leaves mask 7) was demanded. Their
+sources are pinned as rows S11, S12b, S16-S17 in `docs/mvs-media.md` so the
+first run that demands one has its citation ready; the linear `$200000` mapping
+and its known divergence from MAME's initial bank base are documented under
+"Cartridge program windows". `MAX_RUN_CHUNKS 256u` in `tools/mvs/mvs_qualify.c`
+is unchanged. Last row status: not `attract_start`; first blocking event is the
+`MOVE.L An,(d16,An)` decode owned by 05-11 (handoff, not replan-required).
