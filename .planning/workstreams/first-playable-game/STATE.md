@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 19
+current_plan: 20
 status: executing
-stopped_at: Completed 05-18-PLAN.md
-last_updated: "2026-10-12T22:35:22.391Z"
+stopped_at: Completed 05-19-PLAN.md
+last_updated: "2026-10-12T23:17:17.563Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: c186556cc468dba96e54866b7a5fcc1d939fa5ef
+state_head: 5d03d5b370a24dd5b5121b9e504022722d2b1ec9
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 82
-  completed_plans: 74
+  completed_plans: 75
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 19
+Current Plan: 20
 Total Plans in Phase: 20
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
@@ -42,7 +42,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 19
+**Current Plan:** 20
 
 ## Performance Metrics
 
@@ -112,6 +112,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P10 | 35 min | 3 tasks | 8 files |
 | Phase 05 P11 | 2h 10m | 3 tasks | 10 files |
 | Phase 05 P18 | n/a | 3 tasks | 28 files |
+| Phase 05 P19 | ~1.5h | 3 tasks | 13 files |
 
 ### Backlog
 
@@ -121,9 +122,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T22:35:22.334Z
+**Last session:** 2026-10-12T23:17:17.509Z
 
-**Stopped At:** Completed 05-18-PLAN.md
+**Stopped At:** Completed 05-19-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -234,6 +235,8 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-11: admit only guest-observed owned 68000 encodings (12), each with neighbor controls; stop at the 12-rerun bound with BRA byte displacement unsupported (replan-required)
 - [Phase 05]: 05-11: exception-entry charges (64/72/94/62) are the 8-bit-bus UM Table 7-15; MC68000 values are Table 8-14 (40/44/50/34); baseline unchanged, open item for a gap plan
 - [Phase 05]: 05-18: Exception-entry clocks corrected to MC68000 Table 8-14 (reset 40, IRQ 44, address error 50, illegal/privilege/TRAP 34) as one intentional test-first baseline change; diagnostic run is 172 cycles
+- [Phase 05]: 05-19: every address-register write goes through write_address_register(), mirroring A7 into the active bank; JSR/BSR/RTS use the active stack
+- [Phase 05]: 05-19: Section 8 citation audit corrected five clocks test-first (Bcc byte/word not taken 8/12, DBcc expired 14, MOVE.B Dn,(xxx).L 16, MOVEA.L (An)+,An 12)
 
 ### Blockers
 
