@@ -186,6 +186,20 @@ static void set_supervisor_status(owned_cpu *cpu, uint16_t value) {
     cpu->sr = value;
 }
 
+/* Every guest-visible write to an address register goes through here. A7 is
+ * the active stack pointer (M68000 PRM section 2: SR.S selects the supervisor
+ * or user stack pointer as A7), so a write to A7 also updates the banked
+ * pointer of the active mode; the inactive bank is untouched and A0-A6 never
+ * change either bank. State restore requires address_registers[7] to equal
+ * the active bank, so the two must not drift apart. */
+static void write_address_register(owned_cpu *cpu, unsigned index, uint32_t value) {
+    cpu->address_registers[index] = value;
+    if (index == 7u) {
+        if ((cpu->sr & SR_S) != 0u) cpu->ssp = value;
+        else cpu->usp = value;
+    }
+}
+
 static int counter_can_add(uint64_t current, uint64_t amount) {
     return current <= UINT64_MAX - amount;
 }
@@ -758,8 +772,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * Table 9-2, p. 9-3: Dn to An costs 4 clocks (1 read, 0 writes). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->address_registers[destination_register] =
-            cpu->data_registers[source_register];
+        write_address_register(cpu, destination_register,
+                               cpu->data_registers[source_register]);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2048)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
