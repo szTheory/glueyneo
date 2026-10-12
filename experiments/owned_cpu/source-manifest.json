@@ -104,7 +104,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/SUBSET.md",
-      "sha256": "36039fdc18619ed2aa4a5fe41928626e48c34811bc0be4c71e518c2a9f450b49",
+      "sha256": "6fc63700aefa5949631bac3c2244875afc6da0f664fd0f7283ab2ed20fdbdf7d",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -116,7 +116,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/cpu.c",
-      "sha256": "1b3eef57bf20060249da2450c96636f7f3bc3cd5425e56b2adb4f859ecd105a8",
+      "sha256": "40f486b38c39bbf97eb30c8420c831be4ecd8a20217b5ae300645ab8046398dc",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -128,7 +128,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/cpu.h",
-      "sha256": "65fe66082bd4e0256b8367e2599d0dc6d34f007e14f5798009549e05f231560c",
+      "sha256": "1d4aee03d3e570c4009841cace61625643c9af7877966f381f387fad37ddecaf",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -152,7 +152,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "cabd26cfa645e834c1a74f6fa256f8041b2560c9c29e3b83f712e7eed11817c5",
+      "sha256": "c05717eab5ca8ad1b717e7c7e8552062bbf1a30f6aec30be600b56f2daef947f",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -200,7 +200,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "9f2940329473a1f1c7501e4d899624222ee871958564d9a73503ab1d08f8d8f0",
+      "sha256": "90a2ecd1ab6880e92f3768f18462cf15236d340422ca5530d8ca0a5ca7a13e7f",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -344,7 +344,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/test_semantics.c",
-      "sha256": "170fa3ed5028c744b0faa98eb687e3fe8d6d3318cd4826d59348cc7c6eff1561",
+      "sha256": "787f803eb5d440f5f5064d462560fe6bff554c85f59356200cb8abdecc34b33f",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },

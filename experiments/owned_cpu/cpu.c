@@ -555,6 +555,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cursor = instruction_pc + UINT32_C(2) + displacement;
         }
         *cycles = instruction_cycles;
+    } else if ((*opcode & UINT16_C(0xff00)) == UINT16_C(0x6000) &&
+               (*opcode & UINT16_C(0x00ff)) != 0u) {
+        /* BRA byte (plan 05-20, guest-observed): PC + 2 + sign-extended 8-bit
+         * displacement, condition codes unaffected (PRM section 4 BRA,
+         * pp. 4-54 to 4-55). Displacement byte 0 is the word form (BRA.W) and
+         * condition 1 is BSR; both stay unsupported. User's Manual Rev. 9.1
+         * Table 8-9 (p. 8-7): BRA byte 10(2/0), the second read being the
+         * target refill. */
+        const uint64_t instruction_cycles = UINT64_C(10);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint32_t displacement = (uint32_t)(*opcode & UINT16_C(0x00ff));
+        if ((displacement & UINT32_C(0x80)) != 0u)
+            displacement |= UINT32_C(0xffffff00);
+        cursor = instruction_pc + UINT32_C(2) + displacement;
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf000)) == UINT16_C(0x6000) &&
                ((*opcode >> 8) & 15u) >= 2u && (*opcode & UINT16_C(0x00ff)) != 0u) {
         const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
