@@ -314,3 +314,89 @@ The local qualification command must keep inputs under ignored `local/roms/`,
 write only ignored `local/qualification/phase05.json`, and emit only bounded
 generic statuses plus the first unsupported guest event. Never put private
 media identities, paths, bytes, or derived data in tracked outputs.
+
+## Predicate sources (fetched)
+
+These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Raw copies stay under ignored `local/sources/`.
+
+| id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
+|---|---|---|---|---|---|---|---|
+| S1 | BIOS_SYSTEM_MODE value meaning | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | System Related, BIOS_SYSTEM_MODE description | 0:BIOS wants vblank (system mode), $80:Ok to use vblank (game mode) | community documentation (NeoGeo Development Wiki) |
+| S1b | BIOS_SYSTEM_MODE address | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | System Related, address cell | $10FD80 | community documentation (NeoGeo Development Wiki) |
+| S2 | BIOS_USER_REQUEST request codes | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | Game Related, BIOS_USER_REQUEST description | Request code for the [[USER subroutine]]. 0:Init, 1:Boot animation, 2:Demo, 3:Title | community documentation (NeoGeo Development Wiki) |
+| S2b | BIOS_USER_REQUEST address | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | Game Related, address cell | $10FDAE | community documentation (NeoGeo Development Wiki) |
+| S2c | BIOS_USER_REQUEST is set by the BIOS | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | Game Related, BIOS_USER_REQUEST row | BIOS_USER_REQUEST | community documentation (NeoGeo Development Wiki) |
+| S3 | BIOS_USER_MODE game-written values | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | Game Related, BIOS_USER_MODE description | Used by the game to tell what it's doing: 0:Init/Boot animation, 1:Title/Demo, 2:Game | community documentation (NeoGeo Development Wiki) |
+| S3b | BIOS_USER_MODE address | https://wiki.neogeodev.org/index.php?title=BIOS_RAM_locations&oldid=9321 | 2026-10-12 | 3ebd30eaf575e36220762d751c58f731056c86c7b4ebe0147648b9156bba2eda | Game Related, address cell | $10FDAF | community documentation (NeoGeo Development Wiki) |
+| S4 | USER subroutine entry in the header | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | For cartridge systems, offset $122 description | JMP to [[USER subroutine]] (code start). | community documentation (NeoGeo Development Wiki) |
+| S4b | USER entry at $0122 in the minimal header | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | Minimal header example | org $0122 jmp USER ;entry | community documentation (NeoGeo Development Wiki) |
+| S5 | PLAYER_START entry in the header | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | For cartridge systems, offset $128 description | JMP to [[PLAYER_START subroutine]]. | community documentation (NeoGeo Development Wiki) |
+| S5b | Header jump order USER then PLAYER_START | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | Full header example | jmp USER jmp PLAYER_START jmp DEMO_END jmp COIN_SOUND | community documentation (NeoGeo Development Wiki) |
+| S5c | PLAYER_START offset | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | For cartridge systems, address cell | $128 | community documentation (NeoGeo Development Wiki) |
+| S6 | NEO-GEO signature description | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | For cartridge systems, offset $100 description | "NEO-GEO" string (first cartridge recognition code). | community documentation (NeoGeo Development Wiki) |
+| S6b | NEO-GEO signature offset | https://wiki.neogeodev.org/index.php?title=68k_program_header&oldid=9154 | 2026-10-12 | bc0d74628f6536e8262ae43e54cc729b38409bc76e8cb40eab7aa85bdc779d05 | For cartridge systems, address cell | $100 | community documentation (NeoGeo Development Wiki) |
+| S7 | Cartridge ROM window from the cartridge base | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cart slot install_rom call | space.install_rom(0x000080, 0x0fffff, (uint16_t *)m_slots[m_curr_slot]->get_rom_base() + 0x80/2); | reference emulator, differential (D-02) |
+| S7b | Low vectors keep a separate banked read | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x000000, 0x00007f).r(FUNC(ngarcade_base_state::banked_vectors_r)); | reference emulator, differential (D-02) |
+| S7c | Window is unmapped before each cartridge install | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cart slot setup | space.unmap_readwrite(0x000080, 0x0fffff); | reference emulator, differential (D-02) |
+
+## Attract/start predicate
+
+This is the contract plan 05-08 implements; it uses only addresses and values
+that appear in the S-row excerpts above. The BIOS publishes a request code in
+`BIOS_USER_REQUEST` at `$10FDAE` (S2, S2b: 2 is Demo, 3 is Title) and then
+calls the cartridge's USER subroutine through the header jump at `$000122`
+(S4, S4b). Games report what they are doing in `BIOS_USER_MODE` at `$10FDAF`
+(S3, S3b: 1 is Title/Demo).
+
+The ordered sequence accepted as "the BIOS asked the selected cartridge to run
+its attract or title code":
+
+1. A guest write, performed by an instruction in the BIOS region, of the Demo
+   (2) or Title (3) value to `$10FDAE`.
+2. A later instruction start at the USER entry `$000122` while the stored
+   request is still Demo or Title.
+
+A later write of 1 (Title/Demo) to `$10FDAF` by cartridge-region code
+corroborates the sequence but is not required. The writer region comes from the
+executing instruction's PC (`owned_cpu_current_instruction_pc`), not from a
+watchpoint on private bytes.
+
+Rejection reasons, reported instead of acceptance: `TRACE_OVERFLOW` (the bounded
+event trace overflowed before a decision), `WRONG_SOURCE` (the request write
+came from a non-BIOS region), `WRONG_VALUE` (the request write was not 2 or 3),
+`WRONG_ORDER` (the USER-entry start preceded the request write, or the request
+no longer held Demo or Title), and `NO_REQUEST` (no request write was observed).
+
+The predicate is title-independent: it names only BIOS-published locations and
+the common 68k program header, never a game, a program byte or a private value.
+It is community documentation (S1-S6) plus a MAME differential for the
+cartridge window (S7). Hardware truth is not established: the NeoGeo
+Development Wiki is not an authoritative SNK specification and MAME output is
+not hardware truth. Acceptance means only that the documented BIOS-to-cartridge
+handoff occurred in this emulation; it does not mean the title or attract mode
+rendered, and GAME-02 stays Pending until a selected-media run meets it.
+
+`PLAYER_START` at `$000128` (S5, S5b, S5c) is recorded for plan 05-14 and is not
+part of this predicate.
+
+## Stall diagnosis
+
+When a bounded selected-media run ends without the predicate, the ignored local
+report may carry these fields so the next plan can see where the BIOS is
+waiting:
+
+- `polled_registers`: the top 8 most-read registers, restricted to the public
+  windows `$300000-$3FFFFF` and `$2FFFE0-$2FFFFF`.
+- `interrupts_taken`, `irq_ack_writes`.
+- `sr_mask_histogram[8]`: executed instructions bucketed by the SR interrupt
+  mask.
+- `pc_region_histogram[5]`: executed instructions bucketed by coarse PC region.
+- `low_program_window_reads`: reads served by the `$000080-$0FFFFF` cartridge
+  window.
+- `unmapped_read_count`.
+- The last observed `BIOS_SYSTEM_MODE`, `BIOS_USER_REQUEST` and
+  `BIOS_USER_MODE` values.
+
+Privacy rule: tracked records contain no PCs, fetched instruction words, ROM
+bytes, hashes of private bytes or paths. Only the ignored local report may hold
+bucketed counts, and those never include program bytes.

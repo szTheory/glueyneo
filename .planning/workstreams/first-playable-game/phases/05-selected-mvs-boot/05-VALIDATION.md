@@ -358,3 +358,19 @@ and the actual frontend flow remain open/unknown.
 Phase 05 remains incomplete: selected guest compatibility/checkpoint evidence
 is still missing. Phase 04 status, its threat dispositions, and `05-UAT.md` were
 not changed.
+
+## Plan 05-07 predicate source gate — 2026-10-12
+
+- predicate source gate: passed — S1, S2, S3, S4, S5, S6, S7 (rows S1b, S2b, S2c,
+  S3b, S4b, S5b, S5c, S6b, S7b, S7c carry address and ordering excerpts),
+  fetched 2026-10-12: NeoGeo Development Wiki "BIOS RAM locations" oldid=9321,
+  "68k program header" oldid=9154, and pinned MAME
+  `31e52312c59e4d60d70235118bcbccd220f5232e` `src/mame/snk/neogeo.cpp`.
+  No element was contradicted. GAME-02 stays Pending: the gate only sources the
+  predicate contract in `docs/mvs-media.md`; no predicate code exists yet.
+- `python3 -I tools/mvs/check_sources.py --doc docs/mvs-media.md --require
+  S1,S2,S3,S4,S5,S6,S7` — exit 0 (17 rows re-fetched live; digest and excerpt
+  reproduced). Negative controls (fabricated S2 excerpt, zeroed S4 digest)
+  were each rejected with `excerpt_absent` and `digest_mismatch`.
+- Limit: the wiki is community documentation and MAME is a differential
+  reference; neither is hardware truth.
