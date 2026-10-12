@@ -3,19 +3,19 @@ gsd_state_version: "1.0"
 milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
-current_phase_name: selected-mvs-boot
-current_plan: 1
-status: planning
-stopped_at: Phase 04 complete, ready to plan Phase 05
-last_updated: "2026-10-12T18:17:57.423Z"
+current_phase_name: Selected MVS Boot
+current_plan: 2
+status: executing
+stopped_at: Completed 05-07-PLAN.md
+last_updated: "2026-10-12T18:42:41.146Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 05 planning complete — 17 plans ready
-state_head: 827324c04f368fdc650c493643d5d0f43fb7c514
+last_activity_desc: Phase 05 execution started
+state_head: 8dd008b00b0d927498a076b509ea1e9bbbd4b346
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 79
-  completed_plans: 68
+  completed_plans: 69
   percent: 25
 ---
 
@@ -26,23 +26,23 @@ progress:
 See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 — Selected MVS Boot (Phase 04 complete 2026-10-12; milestone branch not yet shipped)
+**Current focus:** Phase 05 — Selected MVS Boot
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — READY TO EXECUTE
-Current Plan: 05-06 (halted at Task 2)
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 2
 Total Plans in Phase: 17
-Status: Blocked: 05-VERIFICATION.md gaps_found; independent selected configuration and sourced guest-predicate evidence are unavailable
-Last activity: 2026-10-12 — Phase 04 shipped in PR #3 (milestone branch); Phase 05 remains blocked at 05-06
-Last Activity Description: Phase 05 planning complete — 17 plans ready
+Status: Ready to execute
+Last activity: 2026-10-12 — Phase 05 execution started
+Last Activity Description: Phase 05 execution started
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 1
+**Current Plan:** 2
 
 ## Performance Metrics
 
@@ -106,6 +106,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 04 P53 | 12 min | 2 tasks | 3 files |
 | Phase 04 P55 | 12 min | 2 tasks | 4 files |
 | Phase 04 P58 | 52 min | 5 tasks | 16 files |
+| Phase 05 P07 | 21 min | 3 tasks | 14 files |
 
 ### Backlog
 
@@ -115,9 +116,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-11T16:50:02.133Z
+**Last session:** 2026-10-12T18:42:41.018Z
 
-**Stopped At:** Phase 04 complete, ready to plan Phase 05
+**Stopped At:** Completed 05-07-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -218,6 +219,8 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 04]: 04-51 superseded by 04-54 before execution (its route input was the debugged 04-50 halt); one live routing plan
 - [Phase 04]: 04-55: register TABLE_END ends tables only at CommonMark ATX heading, blockquote and exact fence openers; other lines are rows and fail closed as malformed rows
 - [Phase 04]: 04-58: lane Popen is byte mode and decoded once; rights source_revision is a five-part predicate checked before any Git call (T-04-103); D58IN-02 deferred to the diff-scoped review
+- [Phase 05]: 05-07: predicate sources fetched and gated (wiki oldid 9321/9154, pinned MAME); no element contradicted; GAME-02 stays Pending
+- [Phase 05]: 05-07: owned_cpu_current_instruction_pc adds no state field (pc while active, previous_pc otherwise); P1 window writes keep the dropped-write path
 
 ### Blockers
 
