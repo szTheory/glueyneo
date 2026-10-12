@@ -151,7 +151,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 7/17 plans executed (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
+**Plans**: 8/17 plans executed (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
 - [x] 05-01-PLAN.md — MVS media path and guest-driven selected boot
 
@@ -168,7 +168,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 
 **Gap closure (planned 2026-10-12; sequential waves 1-11, 11 plans)**
 - [x] 05-07-PLAN.md — Fetched, digest-verified predicate sources (halt gate), cartridge P1 fixed window and executing-instruction PC accessor
-- [ ] 05-08-PLAN.md — Tracer: source-verified BIOS-protocol attract/start predicate, stall diagnosis and one diagnosed selected run
+- [x] 05-08-PLAN.md — Tracer: source-verified BIOS-protocol attract/start predicate, stall diagnosis and one diagnosed selected run
 - [ ] 05-09-PLAN.md — Distinct selected-media import/load errors, recovery and local negative controls
 - [ ] 05-10-PLAN.md — Demand-driven VBlank/timing, line counter and cartridge banking (shared mvs_board_behavior CTest)
 - [ ] 05-11-PLAN.md — Demand-driven owned-68000 encodings, bounded to observed encodings
@@ -217,6 +217,6 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 7/17 | In Progress (gap closure 05-07..05-17 planned) | - |
+| 5. Selected MVS Boot | 8/17 | In Progress (gap closure 05-07..05-17 planned) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |

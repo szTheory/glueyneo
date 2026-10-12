@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 05-07-PLAN.md
-last_updated: "2026-10-12T18:42:41.146Z"
+stopped_at: Completed 05-08-PLAN.md
+last_updated: "2026-10-12T19:16:11.509Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: 8dd008b00b0d927498a076b509ea1e9bbbd4b346
+state_head: 42946f982032d41441e082ae32ba015f6ccb42d4
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 79
-  completed_plans: 69
+  completed_plans: 70
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 17
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
@@ -42,7 +42,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 2
+**Current Plan:** 3
 
 ## Performance Metrics
 
@@ -107,6 +107,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 04 P55 | 12 min | 2 tasks | 4 files |
 | Phase 04 P58 | 52 min | 5 tasks | 16 files |
 | Phase 05 P07 | 21 min | 3 tasks | 14 files |
+| Phase 05 P08 | 25min | 3 tasks | 14 files |
 
 ### Backlog
 
@@ -116,9 +117,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T18:42:41.018Z
+**Last session:** 2026-10-12T19:16:06.109Z
 
-**Stopped At:** Completed 05-07-PLAN.md
+**Stopped At:** Completed 05-08-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -221,15 +222,16 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 04]: 04-58: lane Popen is byte mode and decoded once; rights source_revision is a five-part predicate checked before any Git call (T-04-103); D58IN-02 deferred to the diff-scoped review
 - [Phase 05]: 05-07: predicate sources fetched and gated (wiki oldid 9321/9154, pinned MAME); no element contradicted; GAME-02 stays Pending
 - [Phase 05]: 05-07: owned_cpu_current_instruction_pc adds no state field (pc while active, previous_pc otherwise); P1 window writes keep the dropped-write path
+- [Phase 05]: 05-08: attract/start predicate implemented exactly per docs/mvs-media.md (BIOS-region USER_REQUEST write then USER-entry start); overflow rule unchanged, selected run blind after a stuck BIOS fills the 64-event ring
 
 ### Blockers
 
 - 04-64 outcome (2026-10-11, round 8 with 04-63 and 04-65; supersedes the 04-62 line below): round 8 completed on the pass path (no halt marker, no probe defect). 04-63 repaired the six squash-only test failures in the test fixtures (red 7daa2d867dcb with 6 failures, green 7e2470631ae9, 156 tests OK with one recorded full-history skip; no gate changed). 04-64 re-qualified pinned RetroArch 1.22.2 once at receipt revision 6a15c34aa79b (17 lanes pass, single instance), recorded G5WR-01, G5WR-02 and G5IN-01 as `fixed` pending the independent diff-scoped `/gsd-code-review`, and froze docs/history-allowlist.json at e3a3a62d3828 (141 rows; GEN=0 squash simulation ok, 156-test clone suite OK, rehearsal and later-branch probes ok). 04-65 recorded T-04-107..T-04-109 and T-04-SC (04-63)..(04-65) open (below `block_on` high; `threats_open` 0, `--require-closed --phase 04` exits 0). No in-run review ran and Phase 04 is not accepted; requirement checkboxes and `Gaps Found` rows are unchanged.
-- 04-62 outcome (2026-10-11, round 7 with 04-59..04-61; supersedes the 04-58 line below): review-halt `scope-split-needed: 6` carried from 04-60 (also by 04-61). G5WR-01 per-row history allowlist gates (04-59) and generator (04-60) landed and pass `--check-docs`, but the real-repository squash simulation leaves 6 history-dependent clone-only suite failures (five share one cause: the documentation-copy helper omits the working-tree files of tolerated rights rows); none repaired. G5WR-02 and G5IN-01 fixes landed in 04-61. Dispositions stay `open` (G5WR-01 recorded `Fix incomplete`); no in-run review was performed. Pinned RetroArch was not launched (receipt still cdfbc99bafe7), no allowlist was generated or tracked, REQUIREMENTS.md and ROADMAP.md status text are unchanged. Route: `/gsd-plan-phase 04 --gaps --ws first-playable-game`.
+- 04-62 outcome (2026-10-11, round 7 with 04-59..04-61; supersedes the 04-58 line below): review-halt `scope-split-needed: 6` carried from 04-60 (also by 04-61). G5WR-01 per-row history allowlist gates (04-59) and generator (04-60) landed and pass `--check-docs`, but the real-repository squash simulation leaves 6 history-dependent clone-only suite failures (five share one cause: the documentation-copy helper omits the working-tree files of tolerated rights rows); repaired. G5WR-02 and G5IN-01 fixes landed in 04-61. Dispositions stay `open` (G5WR-01 recorded `Fix incomplete`); no in-run review was performed. Pinned RetroArch was not launched (receipt still cdfbc99bafe7), no allowlist was generated or tracked, REQUIREMENTS.md and ROADMAP.md status text are unchanged. Route: `/gsd-plan-phase 04 --gaps --ws first-playable-game`.
 - 04-58 outcome (2026-10-11, supersedes the 04-43..04-54 line below): gap G-04-35 is repaired. G4WR-01..04 and G4IN-01..03 were fixed test-first with red/green pairs re-proven in detached worktrees; a recurring rights `source_revision` check now runs in `--check-docs` and the `qualification_runner` CTest; an independent in-run diff review (headless `claude -p`, not the executor) judged all seven FIXED and its D58WR-01/D58WR-02 warnings and D58IN-01/03 infos were repaired in the run (one deferred item is in the Backlog subsection); the R3/R4 verdicts are transcribed (60 records, no open row). Pinned RetroArch 1.22.2 was re-qualified once at cdfbc99bafe7 (single instance, all lanes pass, receipt fresh). 04-SECURITY.md stays verified with threats_open 0; T-04-103 (medium) and T-04-SC (04-58) (low) are open below block_on for the next headless audit. Phase 04 is not yet accepted. Next: /gsd-code-review 04 --ws first-playable-game, then /gsd-verify-work 04 --ws first-playable-game.
 - 04-43..04-54 outcome (2026-10-10, supersedes the 04-37..04-42 line and any 04-50 halt line below): round-4 fixes for T-04-11, T-04-48, T-04-62 and G3WR-01..05/G3IN-01..03 were delivered test-first; the 04-50 halt (snapshot-inventory-mismatch) was debugged (2f5e771, 157b49d, 9ca1fbe) and 04-52 added the directory-set guard; rows and findings stay open pending the headless audit, threats_open 15, `--require-closed --phase 04` exit 1 (expected pre-audit). Pinned RetroArch 1.22.2 re-qualified at 09e43f0c4ea0 (04-53, single instance, all lanes pass, freshness probe `receipt fresh 09e43f0c4ea0`); 04-51 superseded by 04-54. Requirements stay unchecked. Next: /gsd-secure-phase 04 --ws first-playable-game, /gsd-code-review 04 --ws first-playable-game, then /gsd-verify-work 04 --ws first-playable-game.
 - 04-37..04-42 outcome (2026-10-10, supersedes the 04-34/04-35/04-36 line below): round-3 fixes for T-04-11, T-04-61, T-04-38 (narrowed to ordering), T-04-67, WR-11 and the eleven R2 findings were delivered test-first (red/green pairs re-proven in 04-40); T-04-48 reopened (G2WR-03 defect in its own mitigation); every row and finding stays open with fix evidence pending the headless audit, threats_open 9, CLOSURE exit 1 and UNSCOPED exit 1 (expected pre-audit). Pinned RetroArch 1.22.2 re-qualified at 3d90990e5cd0 (single instance, all lanes pass, freshness probe `receipt fresh 3d90990e5cd0`), superseding the 323fa1453329 receipt. Requirements stay unchecked. Next: /gsd-secure-phase 04 --ws first-playable-game, /gsd-code-review 04 --ws first-playable-game, then /gsd-verify-work 04 --ws first-playable-game.
-- 04-34/04-35/04-36 outcome (2026-10-10, supersedes the 04-31 line below): RetroArch re-qualified at 45952598202a (04-34) and 323fa1453329 (04-36, single instance, pinned 1.22.2); contained reviews (D-GAP-01) at both revisions; 04-35 repaired all 11 residual IDs with none unrepaired and no routed writable runtime symbol. The focused 04-36 re-review (73 IDs: 11 residual, 60 fresh, 2 supply-chain) left threats_open 2 (T-04-11, T-04-61; T-04-38 and T-04-67 also open) and WR-11 open; WR-08, GIN-01 and GIN-04 are deferred; T-04-44/52/55/60 stay accepted (D-GAP-02). Unrepaired paths routed to /gsd-plan-phase 04 --gaps: tools/verify_playable.py (T-04-11 receipt build outside any try block; T-04-38 and WR-11 reviewed_revision not validated; T-04-67 sole review revision value not checked) and tools/independent_review.py (T-04-61 brace-alternative absolute glob). CLOSURE exit 1; UNSCOPED exit 1 (2 in 04-SECURITY.md, 9 in the Phase 05 draft 05-SECURITY.md).
+- 04-34/04-35/04-36 outcome (2026-10-10, supersedes the 04-31 line below): RetroArch re-qualified at 45952598202a (04-34) and 323fa1453329 (04-36, single instance, pinned 1.22.2); contained reviews (D-GAP-01) at both revisions; 04-35 repaired all 11 residual IDs with unrepaired and no routed writable runtime symbol. The focused 04-36 re-review (73 IDs: 11 residual, 60 fresh, 2 supply-chain) left threats_open 2 (T-04-11, T-04-61; T-04-38 and T-04-67 also open) and WR-11 open; WR-08, GIN-01 and GIN-04 are deferred; T-04-44/52/55/60 stay accepted (D-GAP-02). Unrepaired paths routed to /gsd-plan-phase 04 --gaps: tools/verify_playable.py (T-04-11 receipt build outside any try block; T-04-38 and WR-11 reviewed_revision not validated; T-04-67 sole review revision value not checked) and tools/independent_review.py (T-04-61 brace-alternative absolute glob). CLOSURE exit 1; UNSCOPED exit 1 (2 in 04-SECURITY.md, 9 in the Phase 05 draft 05-SECURITY.md).
 - 04-31 outcome (2026-10-10): clean committed-snapshot qualification passed all 17 lanes at fd39a54b994c (pinned RetroArch 1.22.2) and the fresh summary is bound by the post-commit docs gate; the tool-scoped independent review halted on containment (REVIEW HALTED: containment-violation), so all 33 threat IDs and 22 findings are recorded open and 04-SECURITY.md threats_open is 14. Supersedes the 04-23 line below.
 - 04-23 outcome (2026-10-10): clean committed-snapshot qualification passed at a6866818d97e (pinned RetroArch 1.22.2, max one instance sampled); the independent separate-context security review at that revision returned OPEN for 15 of 16 IDs and unscoped Bash made the 16th OPEN by the containment rule, so 04-SECURITY.md threats_open is 6 and WR-01/06/08/09 are open. Supersedes the 2026-10-10 entries below that report these closed.
 - Owned-debug is now 47/47 passing, including refreshed identity/source-manifest and target-scoped inventory checks. This repairs the prior deterministic failure without establishing frontend acceptance.
@@ -240,6 +242,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - Phase 05 Plan 05-05 halted at Task 1 tracer gate: local matrix rehearsal fails because tests/sdk/ORACLE.md no longer matches the pinned diagnostic manifest (updated timing claims from 05-03), and public-content rights inventory lacks 13 test-path rows. No PR or hosted receipt; G-05-5 remains open. Preserve local candidate branch agent-phase05-safe-candidate at 288a9d3 under ignored local/qualification/phase05-safe-candidate; do not publish until the oracle identity is reviewed and rights provenance is complete.
 - Plan 05-05 halted at Task 1 tracer gate: local matrix fails on stale tests/sdk/ORACLE.md fixture-manifest identity; public-content rights inventory lacks 13 test-path rows; no PR or hosted receipt, G-05-5 remains open.
 - Phase 05 Plan 05-06: independent selected configuration and source-backed guest attract/start predicate are unavailable; do not run or broaden selected-media qualification until this evidence exists.
+- public_content history scan fails on pre-existing 05-07-SUMMARY.md blob (machine-identifier false positive, introduced by 90aabaa); fix-forward cannot clear it; needs an audited-object disposition or user decision
 
 ## Accumulated Context
 
