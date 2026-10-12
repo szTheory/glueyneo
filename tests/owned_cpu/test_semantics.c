@@ -1424,11 +1424,91 @@ static void move_word_data_register_to_data_register_uses_4_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12348001), observation.data_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_byte[] = {0x14, 0x02};
+    const uint8_t unsupported_byte[] = {0x15, 0x02}; /* MOVE.B D2,-(A2): still unsupported */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(unsupported_byte, sizeof(unsupported_byte)));
     result = owned_cpu_run(cpu, UINT64_C(4));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+}
+
+/* Guest-observed encoding (05-20): MOVE.B Dn,Dn. PRM section 4 MOVE, pp. 4-116
+ * to 4-118 (byte write keeps Dn[31:8]; N/Z from the byte, V/C clear, X
+ * preserved); UM Rev. 9.1 Table 8-2 (p. 8-2): Dn to Dn byte 4(1/0). */
+static void move_byte_data_register_to_data_register_uses_4_cycles(void) {
+    static const struct {
+        uint8_t program[2];
+        unsigned source;
+        unsigned destination;
+        uint32_t source_value;
+        uint32_t destination_value;
+        uint32_t expected_destination;
+        uint16_t sr_before;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x14, 0x01}, 1u, 2u, UINT32_C(0xaabbcc7f), UINT32_C(0x12345678), UINT32_C(0x1234567f),
+         UINT16_C(0x271f), UINT16_C(0x2710)},
+        {{0x14, 0x01}, 1u, 2u, UINT32_C(0xaabbcc00), UINT32_C(0x12345678), UINT32_C(0x12345600),
+         UINT16_C(0x271f), UINT16_C(0x2714)},
+        {{0x16, 0x05}, 5u, 3u, UINT32_C(0x00000080), UINT32_C(0xffffff01), UINT32_C(0xffffff80),
+         UINT16_C(0x2700), UINT16_C(0x2708)},
+        {{0x14, 0x02}, 2u, 2u, UINT32_C(0x1234fe55), UINT32_C(0x1234fe55), UINT32_C(0x1234fe55),
+         UINT16_C(0x2713), UINT16_C(0x2710)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 2u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].destination_value;
+        state.data_registers[cases[index].source] = cases[index].source_value;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        /* Fixture tallies equal Section 8 (1 read, 0 writes): no refill read. */
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].expected_destination,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].source == cases[index].destination
+                                    ? cases[index].expected_destination
+                                    : cases[index].source_value,
+                                observation.data_registers[cases[index].source]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void move_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x14, 0x09}, "MOVE.B A1,D2 (An source is illegal for bytes)"},
+        {{0x15, 0x01}, "MOVE.B D1,-(A2)"},
+        {{0x14, 0x41}, "MOVEA.B D1,A2 (illegal size for An)"},
+        {{0x14, 0xc1}, "MOVE.B D1,(A2)+"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
 }
 
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
@@ -3025,6 +3105,8 @@ int main(void) {
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);
     RUN_TEST(bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags);
     RUN_TEST(bra_unobserved_neighbors_stay_unsupported_without_side_effects);
+    RUN_TEST(move_byte_data_register_to_data_register_uses_4_cycles);
+    RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
