@@ -561,3 +561,22 @@ and its known divergence from MAME's initial bank base are documented under
 "Cartridge program windows". `MAX_RUN_CHUNKS 256u` in `tools/mvs/mvs_qualify.c`
 is unchanged. Last row status: not `attract_start`; first blocking event is the
 `MOVE.L An,(d16,An)` decode owned by 05-11 (handoff, not replan-required).
+
+### Task 3 closeout — sanitizer, matrix, rights (2026-10-12)
+
+| Command | Result |
+|---|---|
+| `ctest --preset sdk-asan-ubsan -R '^mvs_'` | 9 of 9 passed (includes `mvs_board_behavior`); no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-debug -R '^mvs_'` | 9 of 9 passed |
+| `python3 tests/sdk/test_matrix_evidence.py` | passed (MVS lane inventory and the 9-test lane count updated with the new CTest) |
+| `python3 tools/verify_sdk.py --suite matrix` | outcome pass: 1,440 assertions, 45 cases, 10 lanes; MVS lane lists the nine named tests |
+| `python3 tools/verify_sdk.py --suite evidence` | outcome pass: 18 cases |
+| `ctest --preset sdk-debug -R '^(qualification_runner\|runtime_writable_storage\|runtime_writable_storage_audit)$'` | 3 of 3 passed |
+| `python3 tools/verify_playable.py --check-docs` | passed |
+| `python3 -I tools/mvs/check_sources.py --doc docs/mvs-media.md --require S1..S17` | exit 0, 46 rows re-fetched live; fabricated-excerpt and zeroed-digest controls rejected (`excerpt_absent`, `digest_mismatch`) |
+
+Rights: the `tests/mvs/test_mvs.c` row now carries the committed sha256 and the
+last-changing commit (`9dbb5a37f6d4...`), committed alone. The history allowlist
+is untouched (plan 05-17 regenerates it once). `docs/mvs-media.md` describes the
+program-window mapping in force and its divergence from MAME, and its claim
+table keeps attract/start Not established (plan 05-13 owns the final claim).
