@@ -554,7 +554,7 @@ static void clr_neighbors_stay_unsupported(void) {
         {{0x42, 0xad, 0x00, 0x20}, "CLR.L (d16,A5)"},
         {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
         {{0x42, 0x00, 0x00, 0x00}, "CLR.B D0"},
-        {{0x42, 0x39, 0x00, 0x00}, "CLR.B (xxx).L"},
+        {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
         {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
         {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
     };
@@ -1855,7 +1855,7 @@ static void clr_byte_absolute_long_reads_then_clears_in_20_cycles(void) {
 
     /* A write that is rejected after the read is a host fault. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
-    memory.fail_write_on = 1u;
+    memory.fail_write_on = memory.write_attempts + 1u;
     result = owned_cpu_run(cpu, UINT64_C(20));
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
 }
