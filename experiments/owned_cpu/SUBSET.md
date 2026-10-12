@@ -1,6 +1,24 @@
 # Owned MC68000 implemented subset
 
-## Current exception timing correction — 2026-10-09
+## Exception-entry baseline correction — 2026-10-12
+
+Plan 05-18 sets the exception-entry clocks to the MC68000 16-bit-bus values of
+Motorola/NXP M68000 User's Manual Rev. 9.1 Section 8, Table 8-14 (printed
+p. 8-11): reset 40, autovector interrupt 44 (the table assumes a 4-clock
+interrupt acknowledge), address/bus error 50, and illegal instruction,
+privilege violation and TRAP 34 clocks. Section 7 / Table 7-15 (64, 72, 94,
+62) is the 8-bit-bus table and was the wrong attribution in the section
+below. This is an intentional baseline change under AGENTS.md; the changed
+expectations are listed in [`ORACLE.md`](../../tests/owned_cpu/ORACLE.md).
+Only clocks are modeled; the table's read/write bus-cycle counts are not core
+counters. The subset, admitted encodings and fail-closed behavior are
+unchanged, and the cycle figures stated elsewhere in this document are the
+Table 8-14 values.
+
+## MC68000 exception timing correction — 2026-10-09 (superseded 2026-10-12, see above)
+
+Superseded: the Table 7-15 values in this paragraph are the 8-bit-bus numbers.
+Preserved as provenance only.
 
 For the MC68000 contract, use the MC68000 column in the Motorola/NXP User's
 Manual Rev. 9.1 Table 7-15 (printed p. 7-11): reset 64 clocks, autovector IRQ

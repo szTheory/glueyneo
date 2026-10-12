@@ -1,6 +1,233 @@
 # Owned CPU timing and exception oracle
 
-## Current MC68000 exception timing correction — 2026-10-09
+## Exception-entry baseline correction — 2026-10-12
+
+This section is the current contract for exception-entry clocks and supersedes
+the 2026-10-09 section below. It is an intentional baseline change under
+AGENTS.md, taken from a primary source, not a relaxed expectation.
+
+The selected processor is the 16-bit-bus MC68000. The controlling table is
+Motorola/NXP M68000 User's Manual Rev. 9.1 Section 8, Table 8-14 "Exception
+Processing Execution Times" (printed p. 8-11,
+[official PDF](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf)):
+RESET 40(6/0), interrupt 44(5/3) with the interrupt-acknowledge cycle assumed
+to take 4 clocks, address error and bus error 50(4/7), and illegal
+instruction, privilege violation, trace and TRAP 34(4/3). Section 7 / Table
+7-15 (printed p. 7-11: 64, 72, 94, 62) is the 8-bit-bus (MC68008) table and
+was the wrong attribution in the 2026-10-09 section. The owned CPU models
+clocks only; the read/write bus-cycle counts in parentheses are not core
+counters and no exception-entry bus-count assertion exists.
+
+Implemented constants (`experiments/owned_cpu/cpu.c`): `RESET_EVENT_CYCLES` 40,
+`EXCEPTION_IRQ_CYCLES` 44, `EXCEPTION_ADDRESS_ERROR_CYCLES` 50 and
+`EXCEPTION_INSTRUCTION_CYCLES` 34. The no-charge candidate rejection still
+charges nothing. The stopped-CPU idle path, the reset-request split
+(requests 39, 40 and 41) and counter-overflow preflight use the same constants.
+
+Every changed expectation equals its old value minus the Table 8-14 versus
+Table 7-15 delta of the event the scenario contains, applied once per event:
+
+| Event | Table 7-15 (old) | Table 8-14 (new) | Delta per event |
+|---|---:|---:|---:|
+| reset recovery | 64 | 40 | -24 |
+| autovector interrupt entry | 72 | 44 | -28 |
+| address / bus error | 94 | 50 | -44 |
+| illegal instruction, privilege violation, TRAP | 62 | 34 | -28 |
+
+Diagnostic derivations: the 12-instruction run is 40 reset + 132 instruction
+clocks = 172 (was 196); cumulative boundaries are 40, 44, 52, 72, 76, 92, 100,
+120, 124, 140, 148, 168, 172; reset-only requests 1, 39, 40 and 41 report
+elapsed 40, 40, 40 and 44; the cold-start total is 76 (was 100). Diagnostic
+output digests and `fixtures/diagnostic/manifest.json` were regenerated only
+after the freshly built runner reported the hand-derived 172 tuple. Values
+that do not include one of the four events (instruction clocks, frame-clock
+positions in the MVS board tests, and the arbitrary seeded total-cycle counter
+64 in `independent_counter_boundaries_do_not_block_other_event_kinds`, whose
+derived total 68 is unchanged) were not touched, and no budget, allowlist or
+golden changed. No MVS board expectation includes an interrupt-entry clock
+total; the only board-test changes are the 15 reset-only budget runs (40 instead of 64).
+
+History: the test commits carrying only these expectations failed on the
+previous implementation before the CPU constants changed (RED), then the
+constant commits made the same expectations pass (GREEN); see the plan 05-18
+rows in `05-VALIDATION.md`.
+
+### Changed expectations
+
+One row per changed source line in the three `test(05-18)` expectation
+commits (reset recovery; exception entry; derived address-error total). "Events" is the number of
+Table 8-14 events (reset recovery or exception entry) whose delta the change
+equals; a derived total or request that follows one such event counts it once.
+
+| # | File | Scope | Old -> New | Event (Table 8-14 row) | Events |
+|--:|---|---|---|---|---:|
+| 1 | `examples/diagnostic.c` | `main` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 2 | `examples/diagnostic.c` | `main` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 3 | `examples/diagnostic.c` | `main` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 4 | `examples/diagnostic.c` | `main` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 5 | `examples/diagnostic.c` | `main` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 6 | `tests/consumers/check_package.py` | `parse_diagnostic_record` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 7 | `tests/fuzz/sdk_mutation.c` | `execute_wrap_sign_regressions` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 8 | `tests/fuzz/sdk_mutation.c` | `execute_wrap_sign_regressions` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 9 | `tests/fuzz/sdk_mutation.c` | `execute_wrap_sign_regressions` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 10 | `tests/fuzz/sdk_mutation.c` | `execute_wrap_sign_regressions` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 11 | `tests/fuzz/sdk_mutation.c` | `start_media_instances` | `68u -> 44u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 12 | `tests/fuzz/sdk_mutation.c` | `start_media_instances` | `68u -> 44u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 13 | `tests/fuzz/sdk_mutation.c` | `start_media_instances` | `136 -> 88` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 2 |
+| 14 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 15 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 16 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 17 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 18 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 19 | `tests/fuzz/sdk_mutation.c` | `run_media_input` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 20 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 21 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 22 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 23 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 24 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 25 | `tests/fuzz/sdk_mutation.c` | `audit_sequence_owners` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 26 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 27 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 28 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 29 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 30 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 31 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 32 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 33 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 34 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 35 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 36 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 37 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 38 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 39 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 40 | `tests/mvs/test_mvs.c` | `check_mvs_bus_fault_observation` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 41 | `tests/owned_cpu/test_cold.c` | `concurrently_create_run_and_destroy_two_fresh_instances` | `100u -> 76u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 42 | `tests/owned_cpu/test_diagnostic.c` | `assert_scenario` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 43 | `tests/owned_cpu/test_diagnostic.c` | `assert_scenario` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 44 | `tests/owned_cpu/test_semantics.c` | `reset_with_program` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 45 | `tests/owned_cpu/test_state.c` | `prepare_checkpoint` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 46 | `tests/owned_cpu/test_state.c` | `reentrant_capture_and_restore_reject_while_active` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 47 | `tests/owned_cpu/test_timing.c` | `run_reset_event` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 48 | `tests/owned_cpu/test_timing.c` | `reset_debt_is_consumed_once_and_nop_executes` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 49 | `tests/owned_cpu/test_timing.c` | `reset_debt_is_consumed_once_and_nop_executes` | `63u -> 39u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 50 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `65u -> 41u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 51 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 52 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `136u -> 112u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 53 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `140u -> 116u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 54 | `tests/owned_cpu/test_timing.c` | `stopped_cpu_idles_to_the_exact_request_without_bus_access` | `77u -> 53u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 55 | `tests/owned_cpu/test_timing.c` | `reset_request_boundaries_never_split_the_reset_event` | `63u -> 39u`, `64u -> 40u`, `65u -> 41u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 56 | `tests/owned_cpu/test_timing.c` | `reset_request_boundaries_never_split_the_reset_event` | `64u -> 40u`, `68u -> 44u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 57 | `tests/owned_cpu/test_timing.c` | `reset_request_boundaries_never_split_the_reset_event` | `reset_and_four_named_guest_instructions_total_one_hundred_cycles -> reset_and_four_named_guest_instructions_total_seventy_six_cycles` | identifier follows renamed value | 1 |
+| 58 | `tests/owned_cpu/test_timing.c` | `reset_and_four_named_guest_instructions_total_one_hundred_cycles` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 59 | `tests/owned_cpu/test_timing.c` | `reset_and_four_named_guest_instructions_total_one_hundred_cycles` | `100u -> 76u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 60 | `tests/owned_cpu/test_timing.c` | `main` | `reset_and_four_named_guest_instructions_total_one_hundred_cycles -> reset_and_four_named_guest_instructions_total_seventy_six_cycles` | identifier follows renamed value | 1 |
+| 61 | `tests/sdk/controls.py` | `CONTROL_CASES = {` | `196 -> 172`, `197 -> 173` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 62 | `tests/sdk/controls.py` | `ISOLATION_CONTROL_CASES = {` | `64 -> 40`, `65 -> 41` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 63 | `tests/sdk/controls.py` | `diagnostic_records` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 64 | `tests/sdk/test_evidence.py` | `valid_baseline_record` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 65 | `tests/sdk/test_sdk.c` | `original_guest_computes_named_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 66 | `tests/sdk/test_sdk.c` | `original_guest_computes_named_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 67 | `tests/sdk/test_sdk.c` | `original_guest_computes_named_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 68 | `tests/sdk/test_sdk.c` | `failed_replacement_and_reset_preserve_owned_media` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 69 | `tests/sdk/test_sdk.c` | `scenario_b_has_distinguishable_named_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 70 | `tests/sdk/test_sdk.c` | `scenario_b_has_distinguishable_named_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 71 | `tests/sdk/test_sdk.c` | `original_instruction_boundaries_match_manual_recipe` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 72 | `tests/sdk/test_sdk.c` | `original_instruction_boundaries_match_manual_recipe` | `64u -> 40u`, `68u -> 44u`, `76u -> 52u`, `96u -> 72u`, `100u -> 76u`, `116u -> 92u`, `124u -> 100u`, `144u -> 120u`, `148u -> 124u`, `164u -> 140u`, `172u -> 148u`, `192u -> 168u`, `196u -> 172u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 73 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `64u -> 40u`, `63u -> 39u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 74 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `63 -> 39` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 75 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `63 -> 39`, `63u -> 39u`, `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 76 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `64 -> 40` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 77 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `64 -> 40`, `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 78 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `65 -> 41` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 79 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `65 -> 41`, `65u -> 41u`, `68u -> 44u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 80 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 81 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `196 -> 172`, `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 82 | `tests/sdk/test_sdk.c` | `bounded_run_reports_actual_progress_and_preserves_invalid_requests` | `197 -> 173`, `197u -> 173u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 83 | `tests/sdk/test_sdk.c` | `stopped_guest_consumes_idle_budget_without_dispatches` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 84 | `tests/sdk/test_sdk.c` | `reset_debt_overflow_is_rejected_before_any_event_mutation` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 85 | `tests/sdk/test_sdk.c` | `reset_debt_overflow_is_rejected_before_any_event_mutation` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 86 | `tests/sdk/test_sdk.c` | `unsupported_instruction_exposes_only_bounded_fault_details` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 87 | `tests/sdk/test_sdk.c` | `unsupported_instruction_exposes_only_bounded_fault_details` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 88 | `tests/sdk/test_sdk.c` | `host_fault_is_sticky_until_reset_and_can_recover` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 89 | `tests/sdk/test_sdk.c` | `host_fault_is_sticky_until_reset_and_can_recover` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 90 | `tests/sdk/test_sdk.c` | `expected_result_integer_boundaries_match_original_encodings` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 91 | `tests/sdk/test_sdk.c` | `expected_result_integer_boundaries_match_original_encodings` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 92 | `tests/sdk/test_sdk.c` | `named_observations_and_bounded_functional_trace_match_fixture` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 93 | `tests/sdk/test_sdk.c` | `named_observations_and_bounded_functional_trace_match_fixture` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 94 | `tests/sdk/test_sdk.c` | `controlled_wrong_behavior_fails_its_exact_assertion` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 95 | `tests/sdk/test_sdk.c` | `controlled_wrong_behavior_fails_its_exact_assertion` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 96 | `tests/sdk/test_sdk.c` | `static const uint64_t sdk_boundary_requests[SDK_BOUNDARY_COUNT] = {` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 97 | `tests/sdk/test_sdk.c` | `static const uint64_t sdk_boundary_cycles[SDK_BOUNDARY_COUNT] = {` | `64u -> 40u`, `68u -> 44u`, `76u -> 52u`, `96u -> 72u`, `100u -> 76u`, `116u -> 92u`, `124u -> 100u`, `144u -> 120u`, `148u -> 124u`, `164u -> 140u`, `172u -> 148u`, `192u -> 168u`, `196u -> 172u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 98 | `tests/sdk/test_sdk.c` | `sdk_repeated_and_single_calls_match` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 99 | `tests/sdk/test_sdk.c` | `sdk_repeated_and_single_calls_match` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 100 | `tests/sdk/test_sdk.c` | `sdk_concurrent_owner_thread` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 101 | `tests/sdk/test_sdk.c` | `cold_concurrent_instances_create_fail_recover_and_teardown` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 102 | `tests/sdk/test_sdk.c` | `swapped_owner_control_fails_exact_owner_assertion` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 103 | `tests/sdk/test_sdk.c` | `altered_split_progress_control_fails_equal_boundary_assertion` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 104 | `tests/sdk/test_sdk.c` | `altered_split_progress_control_fails_equal_boundary_assertion` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 105 | `tests/sdk/test_sdk.c` | `unload_reload_and_repeated_reset_reproduce_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 106 | `tests/sdk/test_sdk.c` | `unload_reload_and_repeated_reset_reproduce_results` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 107 | `tests/sdk/test_sdk.c` | `successful_replacement_owns_source_and_reset_seed` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 108 | `tests/sdk/test_sdk.c` | `peer_start_at_first_instruction` | `64u -> 40u` | reset recovery request or charge (RESET 40(6/0), p. 8-11) | 1 |
+| 109 | `tests/sdk/test_sdk.c` | `assert_named_result` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 110 | `tests/sdk/test_sdk.c` | `guest_fault_reset_and_invalid_requests_allow_recovery` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 111 | `tests/sdk/test_sdk.c` | `guest_fault_reset_and_invalid_requests_allow_recovery` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 112 | `tools/diagnostic/main.c` | `run_scenario` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 113 | `tools/diagnostic/main.c` | `run_scenario` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 114 | `tools/diagnostic/main.c` | `run_scenario` | `196u -> 172u` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 115 | `tools/diagnostic/main.c` | `run_scenario` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 116 | `tools/sdk_evidence.py` | `BASELINE_SCHEMA_VERSION = 1` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 117 | `tools/sdk_evidence.py` | `BASELINE_EXPECTED_OUTPUT = {` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 118 | `tools/sdk_evidence.py` | `BASELINE_EXPECTED_OUTPUT = {` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 119 | `tools/sdk_evidence.py` | `validate_baseline_record` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 120 | `tools/sdk_evidence.py` | `validate_baseline_record` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 121 | `tools/sdk_evidence.py` | `validate_manifest_document` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 122 | `tools/sdk_evidence.py` | `build_manifest` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 123 | `tools/sdk_evidence.py` | `build_manifest` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 124 | `tools/verify_sdk.py` | `suite_baseline` | `196 -> 172` | total or request derived from reset recovery (RESET 40(6/0), p. 8-11) | 1 |
+| 125 | `tests/owned_cpu/negative_timing.py` | `main` | `94 -> 50` | address / bus error (94 -> 50) | 1 |
+| 126 | `tests/owned_cpu/test_faults.c` | `stopped_cpu_wakes_on_a_level_seven_edge` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 127 | `tests/owned_cpu/test_semantics.c` | `move_word_data_register_to_postincrement_writes_and_increments` | `94 -> 50` | address / bus error (94 -> 50) | 1 |
+| 128 | `tests/owned_cpu/test_semantics.c` | `move_word_data_register_to_postincrement_writes_and_increments` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 129 | `tests/owned_cpu/test_semantics.c` | `move_word_address_indirect_to_data_register_uses_8_cycles` | `94 -> 50` | address / bus error (94 -> 50) | 1 |
+| 130 | `tests/owned_cpu/test_semantics.c` | `move_word_address_indirect_to_data_register_uses_8_cycles` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 131 | `tests/owned_cpu/test_semantics.c` | `move_word_data_register_to_address_indirect_uses_8_cycles` | `94 -> 50` | address / bus error (94 -> 50) | 1 |
+| 132 | `tests/owned_cpu/test_semantics.c` | `move_word_data_register_to_address_indirect_uses_8_cycles` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 133 | `tests/owned_cpu/test_semantics.c` | `odd_reset_vectors_and_odd_store_are_explicit` | `94 -> 50` | address / bus error (94 -> 50) | 1 |
+| 134 | `tests/owned_cpu/test_semantics.c` | `odd_reset_vectors_and_odd_store_are_explicit` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 135 | `tests/owned_cpu/test_state.c` | `prepare_checkpoint` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 136 | `tests/owned_cpu/test_state.c` | `continue_scenario` | `94u -> 50u`, `62u -> 34u` | address / bus error (94 -> 50) | 1 |
+| 137 | `tests/owned_cpu/test_timing.c` | `trap_stacks_next_pc_then_addq_rte_resumes_stop` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 138 | `tests/owned_cpu/test_timing.c` | `trap_stacks_next_pc_then_addq_rte_resumes_stop` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 139 | `tests/owned_cpu/test_timing.c` | `illegal_eori_byte_reserved_ea_enters_vector_four` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 140 | `tests/owned_cpu/test_timing.c` | `illegal_eori_byte_reserved_ea_enters_vector_four` | `61u -> 33u` | illegal / privilege / TRAP (1-clock request overshoot) (61 -> 33) | 1 |
+| 141 | `tests/owned_cpu/test_timing.c` | `illegal_eori_byte_reserved_ea_enters_vector_four` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 142 | `tests/owned_cpu/test_timing.c` | `illegal_eori_long_reserved_ea_enters_vector_four` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 143 | `tests/owned_cpu/test_timing.c` | `illegal_eori_long_reserved_ea_enters_vector_four` | `61u -> 33u` | illegal / privilege / TRAP (1-clock request overshoot) (61 -> 33) | 1 |
+| 144 | `tests/owned_cpu/test_timing.c` | `illegal_eori_long_reserved_ea_enters_vector_four` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 145 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `73u -> 45u` | autovector interrupt entry (request = charge + 1) (73 -> 45) | 1 |
+| 146 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 147 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 148 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `112u -> 84u` | autovector interrupt entry after reset (112 -> 84) | 1 |
+| 149 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `116u -> 88u` | autovector interrupt entry after reset (116 -> 88) | 1 |
+| 150 | `tests/owned_cpu/test_timing.c` | `canonical_rejection_retains_prior_reset_irq_and_instruction_charges` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 151 | `tests/owned_cpu/test_timing.c` | `odd_word_source_stacks_manual_derived_address_error_frame` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 152 | `tests/owned_cpu/test_timing.c` | `odd_word_source_stacks_manual_derived_address_error_frame` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 153 | `tests/owned_cpu/test_timing.c` | `odd_long_destination_stacks_a_write_address_error` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 154 | `tests/owned_cpu/test_timing.c` | `odd_instruction_fetch_enters_group_zero_without_an_odd_bus_read` | `94u -> 50u` | address / bus error (94 -> 50) | 1 |
+| 155 | `tests/owned_cpu/test_timing.c` | `irq3_stays_masked_until_move_to_sr_then_enters_as_its_own_event` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 156 | `tests/owned_cpu/test_timing.c` | `irq3_stays_masked_until_move_to_sr_then_enters_as_its_own_event` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 157 | `tests/owned_cpu/test_timing.c` | `irq7_edge_is_unmasked_and_held_level_waits_for_mask_change` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 158 | `tests/owned_cpu/test_timing.c` | `irq7_edge_is_unmasked_and_held_level_waits_for_mask_change` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 159 | `tests/owned_cpu/test_timing.c` | `irq7_edge_is_unmasked_and_held_level_waits_for_mask_change` | `72u -> 44u` | autovector interrupt entry (72 -> 44) | 1 |
+| 160 | `tests/owned_cpu/test_timing.c` | `user_mode_privileged_instructions_raise_vector_eight` | `62u -> 34u` | illegal / privilege / TRAP (62 -> 34) | 1 |
+| 161 | `tests/owned_cpu/test_semantics.c` | `odd_reset_vectors_and_odd_store_are_explicit` | `98u -> 54u` | address error after MOVEQ (98 -> 54) | 1 |
+
+## MC68000 exception timing correction — 2026-10-09 (superseded 2026-10-12, see above)
+
+Superseded: Table 7-15 is the 8-bit-bus table; the values in force are in
+the section above. The text below is preserved as provenance only.
+
 
 The selected processor is MC68000. The controlling source is the MC68000
 column of the Motorola/NXP User's Manual Rev. 9.1 Table 7-15 (printed p. 7-11,
@@ -32,12 +259,11 @@ MC68000 values are therefore the later "Timing table" rows (reset 40, IRQ 44,
 address error 50, TRAP/privilege 34), and the implemented charges (reset 64,
 IRQ 72, address error 94, illegal/privilege/TRAP 62) are the 8-bit-bus numbers.
 
-Status: open baseline item, not changed by plan 05-11. The charges are
-asserted by tests outside this plan's declared files, so a correction needs a
-gap plan that moves the CPU constants and every dependent expectation
-together; the 05-10 VBlank/frame-phase expectations depend on them. Until
-then the implemented exception clocks must not be described as MC68000 timing.
-The entries added by plan 05-11 use Section 8 only.
+Status: resolved by plan 05-18 (2026-10-12). The CPU constants and every
+dependent expectation moved together to the Table 8-14 values; see
+"Exception-entry baseline correction — 2026-10-12" above. This paragraph
+records the open state at plan 05-11 and is preserved as provenance. The
+entries added by plan 05-11 use Section 8 only.
 
 ## Primary references
 

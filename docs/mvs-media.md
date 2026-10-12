@@ -275,12 +275,13 @@ are source-backed; the selected guest still has not reached attract/start.
 The selected profile also routes the observed reserved `EORI.B` and `EORI.L`
 destination encodings to MC68000 illegal-instruction vector 4. The handler
 stacks the pre-instruction PC and old SR in the short exception frame, enters
-supervisor mode, and fetches vector offset `0x10`. The 62-clock cost follows
+supervisor mode, and fetches vector offset `0x10`. The 34-clock cost follows
 the MC68000 *M68000 User's Manual*, Rev. 9.1, §6.3.6, Table 6-2 (printed p. 6-7)
-and Table 7-15 (printed p. 7-11). Other unsupported encodings remain
+and Table 8-14 (printed p. 8-11; plan 05-18 corrected the earlier Table 7-15
+attribution, which is the 8-bit-bus table). Other unsupported encodings remain
 fail-closed; this exception slice does not imply general exception coverage.
-Reset, interrupt, and address-error events use the same MC68000 timing table:
-64, 72, and 94 clocks respectively. The separately modeled MVS watchdog reset
+Reset, interrupt, and address-error events use the same MC68000 timing table
+(Table 8-14): 40, 44, and 50 clocks respectively. The separately modeled MVS watchdog reset
 is a board event and does not use the CPU RESET-instruction timing.
 
 The MVS profile also models the pinned MAME watchdog reset window at
@@ -387,12 +388,10 @@ Behavior in force:
   mode/line-counter read (S17). The pending bits for IRQ3 and raster exist in
   the mask but no producer sets them.
 - `interrupts_taken` in the stall diagnosis counts exception-only steps that
-  leave an autovector 25-31. The owned CPU charges 72 clocks for the entry
-  (`experiments/owned_cpu` SUBSET: Table 7-15), while its oracle table lists 44
-  (Table 8-14); the earlier check assumed 44 and could never fire. Plan 05-10
-  made the check independent of the charge. Plan 05-11 settled the source
-  question (next section, "Exception-entry timing table selection"); the
-  charge itself is unchanged and is a recorded open baseline item.
+  leave an autovector 25-31. The owned CPU charges the Table 8-14 value of 44
+  clocks for the entry (corrected by plan 05-18 from the 8-bit-bus Table 7-15
+  value 72; see "Exception-entry timing table selection"). Plan 05-10 made the
+  check independent of the charge.
 
 Demand record (D-07): the selected-run rerun after this change is identical to
 the 05-08 diagnosis (see `05-VALIDATION.md`, "Plan 05-10 reruns"). VBlank was an
@@ -452,28 +451,29 @@ these reruns. GAME-02 stays Pending.
 
 ### Exception-entry timing table selection
 
-The owned CPU charges reset 64, autovector interrupt 72, address error 94 and
-illegal-instruction, privilege and TRAP exceptions 62 clocks. Re-reading the
-primary manual shows these are the numbers of UM Table 7-15 (printed p. 7-11),
-and UM Section 7 is titled "8-Bit Instruction Execution Times" for the MC68008
-and for the MC68HC001/MC68EC000 in 8-bit mode. The MC68000 (16-bit) column set
-is Section 8: Table 8-14 (printed p. 8-11) gives reset 40(6/0), interrupt 44(5/3)
+Corrected baseline in force (plan 05-18, 2026-10-12): the owned CPU charges
+the MC68000 16-bit-bus values of M68000 User's Manual Rev. 9.1 Section 8,
+Table 8-14 (printed p. 8-11): reset 40(6/0), autovector interrupt 44(5/3)
 (footnote: acknowledge assumed 4 clocks), address and bus error 50(4/7), and
-illegal instruction, privilege violation, TRAP and trace 34(4/3). The selected
-Neo Geo processor is a 16-bit-bus 68000, so the primary source supports the
-Table 8-14 values and the older oracle row (44) over the implemented 72.
-Many older instruction-timing comments cite Section 9 tables, which are the
-MC68010; the one case spot-checked (`ADDQ.B` to `(d16,An)`, 16 clocks) coincides, but
-those citations should be re-pointed to Section 8 and the rest re-checked.
+illegal-instruction, privilege-violation and TRAP exceptions 34(4/3). The
+selected Neo Geo processor is a 16-bit-bus 68000, so Table 8-14 applies.
 
-Decision for this plan: no exception-timing baseline was changed. Correcting it
-touches reset debt, interrupt, address-error and TRAP expectations in
-undeclared tests (`tests/owned_cpu/test_timing.c`, `test_faults.c`,
-`test_state.c`, `test_cold.c`, `tests/mvs/test_mvs.c`, `tests/sdk/ORACLE.md`) and
-shifts every VBlank/frame-phase expectation that plan 05-10 pinned, so it is a
-recorded baseline item for a gap plan, not a silent edit here. Until then the
-implemented exception clocks are an 8-bit-bus approximation and are not
-MC68000 timing claims.
+History: plan 05-03 had charged reset 64, interrupt 72, address error 94 and
+instruction exceptions 62. Plan 05-11 re-read the manual and found these are
+the numbers of Table 7-15 (printed p. 7-11); UM Section 7 is titled "8-Bit
+Instruction Execution Times" for the MC68008 and for the MC68HC001/MC68EC000 in
+8-bit mode. Plan 05-18 moved the CPU constants and every dependent expectation
+together as one intentional, test-first baseline change; each changed
+expectation is listed in `tests/owned_cpu/ORACLE.md`, section
+"Exception-entry baseline correction — 2026-10-12". The VBlank/frame-phase
+expectations pinned by plan 05-10 are frame-clock positions (S8-S10), not CPU
+charges, and did not change; only the interleaving of guest execution against
+them moves.
+
+Many older instruction-timing comments cite Section 9 tables, which are the
+MC68010; the one case spot-checked (`ADDQ.B` to `(d16,An)`, 16 clocks)
+coincides, but those citations should be re-pointed to Section 8 and the rest
+re-checked (audit owned by plan 05-19).
 
 ## Cartridge program windows
 
