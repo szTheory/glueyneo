@@ -567,6 +567,81 @@ static void clr_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): TST.B (xxx).L. */
+static void tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x4a, 0x39, 0x00, 0x00, 0x01, 0xe0,  /* TST.B ($0001e0).L */
+        0x4a, 0x39, 0x00, 0x00, 0x01, 0xe2,  /* TST.B ($0001e2).L */
+        0x4a, 0x39, 0x00, 0x00, 0x01, 0xe3}; /* TST.B ($0001e3).L */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x1e0] = 0x80u;
+    memory.rom[0x1e2] = 0x00u;
+    memory.rom[0x1e3] = 0x01u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x2713); /* X V C set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    /* Opcode and two address words, one operand byte read, no write. */
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.byte_read_addresses[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+    /* Negative byte: N set; V and C cleared; X preserved. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* Z set, N clear */
+
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), observation.sr); /* only X remains */
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    /* A failed operand read is a host fault and commits nothing. */
+    const uint8_t outside[] = {0x4a, 0x39, 0x00, 0x00, 0x10, 0x00};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(outside, sizeof(outside)));
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+}
+
+/* Unobserved neighbors of TST.B (xxx).L must stay unsupported. */
+static void tst_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        const char *name;
+    } neighbors[] = {
+        {{0x4a, 0x79, 0x00, 0x00, 0x01, 0xe0}, "TST.W (xxx).L"},
+        {{0x4a, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "TST.L (xxx).L"},
+        {{0x4a, 0x38, 0x01, 0xe0, 0x00, 0x00}, "TST.B (xxx).W"},
+        {{0x4a, 0x15, 0x00, 0x00, 0x00, 0x00}, "TST.B (A5)"},
+        {{0x4a, 0x00, 0x00, 0x00, 0x00, 0x00}, "TST.B D0"},
+        {{0x4a, 0x2d, 0x00, 0x20, 0x00, 0x00}, "TST.B (d16,A5)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.byte_reads, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -2010,6 +2085,8 @@ int main(void) {
     RUN_TEST(move_long_address_register_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_displacement_reads_then_clears_in_16_cycles);
     RUN_TEST(clr_neighbors_stay_unsupported);
+    RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
+    RUN_TEST(tst_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
