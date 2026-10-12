@@ -374,3 +374,69 @@ not changed.
   were each rejected with `excerpt_absent` and `digest_mismatch`.
 - Limit: the wiki is community documentation and MAME is a differential
   reference; neither is hardware truth.
+
+## Plan 05-08 selected-run diagnosis — 2026-10-12
+
+One bounded run of `python3 tools/mvs/qualify_local_boot.py` against the ignored
+local pair, from a freshly deleted report (exit 1; the wrapper wrote a runner
+status, not a wrapper-failure status). Tracked content below is public register
+names, enum values and counts only (D-03); no PCs, fetched words, ROM bytes,
+hashes or paths. The predicate and diagnosis were built in this plan (commits
+for Tasks 1 and 2), so the run measures the code at that revision.
+
+- status: `guest_instruction_budget_exhausted`, 256 of 256 chunks, so the
+  `attract_start` branch was reachable but not reached. GAME-02 stays Pending.
+- profile: watchdog pets 6,472,496, watchdog soft resets 0, no repeated boundary
+  suffix; output-latch transitions in 20 chunks, video-register in 97, palette
+  bank in 17.
+- `interrupts_taken` 0. `irq_ack_writes` ($3C000C REG_IRQACK) 10.
+- `sr_mask_histogram`: all 32,255,007 executed instructions at mask 7 (buckets
+  0-6 are 0). `pc_region_histogram`: all in the BIOS region (cartridge fixed,
+  banked, work RAM and other are 0).
+- `polled_registers`: $3C0002 REG_VRAMRW 1,012,774 reads; $300001 REG_DIPSW (byte
+  read) 29 reads; nothing else, untracked 0. REG_SOUND $320000, REG_STATUS_A
+  $320001, REG_STATUS_B $380000 and REG_LSPCMODE $3C0006 were not read.
+- `low_program_window_reads` 0 (the BIOS never read the cartridge P1 window);
+  `unmapped_read_count` 0.
+- BIOS variables at the end: BIOS_SYSTEM_MODE 253, BIOS_USER_REQUEST 253,
+  BIOS_USER_MODE 174. `attract_rejection`: `TRACE_OVERFLOW`.
+- Trace, measured once with a scratch driver on the same bundle (counts only):
+  the 64-event ring filled with BIOS-region writes in repeating groups of three
+  (one per variable, no value 2 or 3 for BIOS_USER_REQUEST), with 24 further
+  writes dropped. The groups recur about every 25.7 million CPU cycles, about
+  ten times in the run, and the ring held no USER-entry event, so no valid
+  request preceded the overflow. The overflow is a consequence of the stall,
+  not its cause; see item 1 below.
+
+Ordered demanded-behavior list (observed = read from the counters above,
+inferred = a reasoned reading of them, not confirmed against the BIOS):
+
+1. Observed, for later plans: a stuck BIOS pass eventually saturates the
+   64-event trace, after which the documented rejection rule keeps the verdict
+   at `TRACE_OVERFLOW` even if the BIOS later progresses. Plans 05-10..05-13
+   should re-read `attract_rejection` first; if it shows `TRACE_OVERFLOW`
+   before a USER entry, the run, not the cartridge, ran out of trace. Changing
+   the overflow rule would change the sourced contract in `docs/mvs-media.md`
+   and is left to a decision; this plan did not change it.
+2. Observed: the BIOS repeats the same sequence about every 25.7 million cycles
+   and never lowers the interrupt mask or takes an interrupt. Inferred demand:
+   frame/vertical-blank timing and interrupt generation, so the BIOS can leave
+   its early pass. Owner 05-10 (timing/banking).
+3. Observed: about 1.01 million REG_VRAMRW reads, roughly 100 thousand per
+   pass, close to three passes over the 34,816-word video RAM. Inferred: a
+   video-RAM read-back self-test whose result may be judged wrong by the
+   current VRAM read path (read buffer, modulo and address behavior). Owner
+   05-10, to be settled with the timing work or a focused video-register fix.
+4. Observed: REG_DIPSW (byte read at $300001, 29 reads) is served from the
+   cartridge program through this profile's existing bank-window model, so it
+   does not fault but returns program data, not an I/O register value.
+   Inferred: the $300000 input/DIP block needs a real mapping before any I/O
+   based decision can be trusted. Owner 05-12 (sound/I/O/calendar).
+5. Observed absence, so not yet demanded: REG_SOUND, REG_STATUS_A, REG_STATUS_B
+   and REG_LSPCMODE reads, any read of the cartridge P1 window and any
+   unsupported-opcode stop (CPU encodings, owner 05-11) and protection reads
+   (owner 05-13). They are expected to appear only after items 2-4.
+
+Plans 05-10..05-13 must re-run the qualifier after their changes and record
+either `attract_start` (chunk, user_request) or this same kind of diagnosis;
+"no further behavior demanded" may be recorded only after `attract_start`.
