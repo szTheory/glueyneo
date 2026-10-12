@@ -1041,6 +1041,35 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
+        /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
+         * SUBI and every memory or An destination stay unsupported. PRM
+         * section 4 ADDI, pp. 4-9 to 4-10: the low word is added, Dn[31:16]
+         * is preserved, X is set as C, N/Z/V/C from the word add. User's
+         * Manual Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint16_t destination = (uint16_t)cpu->data_registers[destination_register];
+        const uint32_t full_sum = (uint32_t)destination + (uint32_t)extension;
+        const uint16_t result = (uint16_t)full_sum;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((uint16_t)(~(extension ^ destination) & (destination ^ result)) &
+             UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_V);
+        if (full_sum > UINT16_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c00)) {
         /* CMPI.B #<data>,Dn (guest demanded, plan 05-11). Word and long sizes
          * and every memory destination stay unsupported. The immediate byte is
