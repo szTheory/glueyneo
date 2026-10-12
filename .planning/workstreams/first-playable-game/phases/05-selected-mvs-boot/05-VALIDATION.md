@@ -644,8 +644,8 @@ conditions 2-15). This is recorded as the exact first unsupported event, not as
 | Non-CPU demands (sound/I/O/calendar, protection) | 05-12 / 05-13 | none observed | no rerun reached a bus access outside the already-modeled windows |
 | Exception-entry timing table | 05-18 | resolved by 05-18 | the implemented 8-bit-bus Table 7-15 charges (reset 64, IRQ 72, address error 94, illegal/privilege/TRAP 62) were replaced by the MC68000 Table 8-14 values (40, 44, 50, 34) as one test-first baseline change; see the "Plan 05-18 baseline correction" section below, `ORACLE.md` "Exception-entry baseline correction" and `docs/mvs-media.md` "Exception-entry timing table selection" |
 | `interrupts_taken` detection | 05-10 (consistent) | unchanged | it keys on the autovector, not on the charge, so a later charge correction cannot break it |
-| Stack-bank mirror after A7-writing instructions | next gap plan | finding | `MOVEA`-style and `LEA` writes to A7 do not update the banked `ssp`/`usp` copy used by state capture and restore validation; the two postincrement forms added here do mirror it. Pre-existing, not caused by this plan, not fixed |
-| Older instruction-timing citations | next gap plan | finding | many pre-existing comments cite UM Section 9 (MC68010) tables; Section 8 is the MC68000 section. Spot check (`ADDQ.B` to `(d16,An)`) agrees; the rest is unchecked |
+| Stack-bank mirror after A7-writing instructions | 05-19 | resolved by 05-19 | `write_address_register()` mirrors every A7 write into the active bank (SSP when SR.S is set, USP otherwise); `JSR`/`BSR`/`RTS` use the active stack; table-driven regression `address_register_writes_keep_the_active_stack_bank_consistent` plus the `test_state.c` MOVEA-to-A7 capture/restore case. Original finding: `MOVEA`-style and `LEA` writes to A7 left the banked `ssp`/`usp` stale |
+| Older instruction-timing citations | 05-19 | resolved by 05-19 | every owned-CPU timing citation now names its MC68000 Section 8 table and printed page; the audit in `tests/owned_cpu/ORACLE.md` "Section 8 citation audit" found 5 clock differences, corrected test-first (Bcc byte/word not taken, DBcc expired, `MOVE.B Dn,(xxx).L`, `MOVEA.L (An)+,An`). Original finding: many comments cited UM Section 9 (MC68010) tables |
 | Brief extension word with bits 10-8 set | 05-11 | rejected, documented | scale and full-format extension words are not MC68000 encodings; `MOVEA.L (d8,PC,Xn),An` returns unsupported for them |
 
 GAME-02 stays Pending. No test, golden, budget or allowlist was relaxed.
@@ -771,3 +771,72 @@ move the first blocking signal; it only changes the interleaving of guest
 execution against the 05-10 frame-clock positions. No encoding was added by
 this plan, `MAX_RUN_CHUNKS` stays 256 and no PC was special-cased. GAME-02
 stays Pending.
+
+## Plan 05-19 correctness closeout
+
+Plan 05-19 (2026-10-12) closed the two remaining 05-11 owned-CPU correctness
+findings: the A7 stack-bank mirror and the Section 9 (MC68010) timing
+citations. `workflow.tdd_mode` is false and the Unity reporter is not a format
+`gsd check tdd-red-evidence` parses, so RED evidence is the unmodified Unity
+failure lines below plus manual assessment (each failure differs only by the
+cited stack-bank or Section 8 delta).
+
+### RED evidence
+
+| Step | Commit | Failure observed before the change |
+|---|---|---|
+| 1 stack bank, tracer | `12f2d30` | `movea_to_a7_keeps_active_bank_for_capture_and_restore:FAIL: Expected 0 Was 1` (capture rejects the stale banked pointer after `MOVEA.L Dn,A7`) |
+| 2 every A-register writer | `d847577` | `address_register_writes_keep_the_active_stack_bank_consistent:FAIL: Expected 0 Was 1:MOVE.L #imm,(An)+` (first writer; capture rejected) |
+| 3 Section 8 clocks | `0ab8c79` | `movea_long_postincrement...in_12_cycles:FAIL: Expected 24 Was 26`; `dbf_word...:FAIL: Expected 14 Was 16`; `bcc_word...:FAIL: Expected 12 Was 14`; `bcc_byte...:FAIL: Expected 8 Was 6`; `move_byte_data_register_to_absolute_long...:FAIL` (28-cycle budget ran past the program) |
+| 3 MVS synthetic | `8b0386c` | `Assertion failed: (run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u)` in `check_mvs_bus_fault_observation` against the 12-clock `MOVE.B Dn,(xxx).L` |
+
+GREEN commits: `5c40a7f` (helper and `MOVEA.L Dn,An`), `3ed3c9d` (every other
+A-register writer and the push/pop helpers), `3068814` (Section 8 clocks and
+citations), then `c289134` (documentation). The mechanical check that no
+decode/execute function assigns `address_registers[...]` directly prints
+nothing; the only direct writers are the bank helpers, reset, state copy and
+restore, and the test seeding entry point.
+
+### Audit counts
+
+43 audit rows (34 `cpu.c` rows plus 9 `docs/mvs-media.md` mirror rows). The 34
+`cpu.c` rows: 29 `agrees`, 5 `corrected`. The 35 grep lines at planning time
+map to the first 32 rows (several comments span two lines, and the Bcc and DBcc
+comments cover more than one timing case); the audit also adds the `MOVEA.L
+(An)+,An` Section 8 misreading found while re-reading Table 8-3 and the stale
+Table 7-15 comment on the illegal-instruction path. Corrected values: Bcc byte
+not taken 6 to 8, Bcc word not taken 10 to 12, DBcc counter expired 16 to 14
+(Table 8-9, p. 8-7); `MOVE.B Dn,(xxx).L` 12 to 16 (Table 8-2, p. 8-2);
+`MOVEA.L (An)+,An` 14 to 12 (Table 8-3, p. 8-3). Only `MOVE.B Dn,(xxx).L`
+changed `tests/mvs/test_mvs.c` expectations (20, 36 and 24 for the three
+synthetic derivations that contain it).
+
+### Verification
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-debug` | 65 of 65 passed |
+| `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | passed (30 fields, 10 compiled sources, 0 mutable globals) |
+| `ctest --preset sdk-debug` | 52 of 52 passed |
+| `ctest --preset owned-asan-ubsan` | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan -R '^mvs_'` | 9 of 9 passed; no `runtime error` or AddressSanitizer output (full lane 51 of 52, the one failure being the pre-existing `runtime_writable_storage`) |
+| `python3 tools/verify_playable.py --check-docs` | passed |
+| `python3 -I tools/public_content.py --root . --history-revision HEAD` | outcome pass (run after the rights-row commit) |
+
+`runtime_writable_storage` still fails under the full `ctest --preset
+sdk-asan-ubsan` lane for the ASan instrumentation symbols; this is the
+pre-existing item in `deferred-items.md`, confirmed at the commit before 05-18,
+and is not touched here.
+
+### Selected rerun after the correctness closeout
+
+| Rerun | Status | First blocking signal (class only) | Owner |
+|---:|---|---|---|
+| 1 | `unsupported_guest_event` | `BRA` with an 8-bit displacement (owned-CPU encoding, unchanged from 05-18) | next gap plan (05-20 encoding demand) |
+
+One `python3 tools/mvs/qualify_local_boot.py` run on the ignored local media; no
+PCs, fetched words, paths or media hashes are recorded. Correcting the
+conditional-branch, DBcc, byte-store and `MOVEA.L (An)+,An` clocks did not move
+the first blocking signal. No encoding was added by this plan, `MAX_RUN_CHUNKS`
+stays 256 and no PC was special-cased. GAME-02 stays Pending.
+
