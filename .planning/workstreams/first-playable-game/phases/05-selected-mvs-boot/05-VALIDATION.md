@@ -858,3 +858,4 @@ plus at most 16 counted reruns; `C` is the counted total after each row.
 | 3 | `ADDI.W #imm,Dn` | PRM ADDI pp. 4-9 to 4-10 / Table 8-5 p. 8-5 | `unsupported_guest_event` | `ANDI.W #imm,Dn` | 05-20 | 3 |
 | 4 | `ANDI.W #imm,Dn` | PRM ANDI pp. 4-18 to 4-19 / Table 8-5 p. 8-5 | `unsupported_guest_event` | `OR.L` Dn to Dn (register direct source) | 05-20 | 4 |
 | 5 | `OR.L` Dm to Dn (register direct) | PRM OR pp. 4-150 to 4-151 / Table 8-4 p. 8-4 (footnote **) | `unsupported_guest_event` | `MOVE.L #imm,(An)` (address register indirect destination) | 05-20 | 5 |
+| 6 | `MOVE.L #imm,(An)` | PRM MOVE pp. 4-116 to 4-118 / Table 8-3 p. 8-3 | `unsupported_guest_event` | `CLR.B (xxx).L` | 05-20 | 6 |
