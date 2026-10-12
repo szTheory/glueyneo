@@ -969,6 +969,38 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[(*opcode >> 9) & 7u] = value;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1018)) {
+        /* MOVE.B (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
+         * source modes and other destinations stay unsupported. Operation
+         * and condition codes: PRM section 4 MOVE, pp. 4-116 to 4-118 (only
+         * Dn's low byte changes; N/Z from the byte, V/C cleared, X
+         * unchanged). A7 as the base advances by two for byte operands: PRM
+         * section 2.2.4, p. 2-6. Timing: User's Manual Rev. 9.1 Table 8-2
+         * (printed p. 8-2), (An)+ source to Dn destination: 8(2/0). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[source_register];
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->address_registers[source_register] =
+            address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1));
+        if (source_register == 7u && (cpu->sr & SR_S) != 0u) {
+            cpu->ssp = cpu->address_registers[7];
+        } else if (source_register == 7u) {
+            cpu->usp = cpu->address_registers[7];
+        }
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+            (uint32_t)value;
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);

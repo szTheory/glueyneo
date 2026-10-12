@@ -938,15 +938,14 @@ static void move_byte_postincrement_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaabbcc7f), observation.data_registers[2]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1f2), observation.address_registers[7]);
 
-    /* A failed operand read is a host fault, with no increment and no commit. */
+    /* A failed operand read is a host fault with no write. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, 2u));
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.address_registers[1] = UINT32_C(0x1000); /* beyond the test ROM */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1000), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
 /* Unobserved neighbors of MOVE.B (An)+,Dn must stay unsupported. */

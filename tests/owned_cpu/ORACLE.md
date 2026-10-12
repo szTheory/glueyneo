@@ -105,6 +105,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | `ADDQ.B #n,(xxx).L` (plan 05-11, guest-observed) | 20 (4 reads: opcode, two address words, operand byte; 1 write) | UM Table 8-5 (Immediate), printed p. 8-5: ADDQ byte memory 8(1/1), plus Table 8-1, printed p. 8-2: (xxx).L byte 12(3/0); operation and condition codes from PRM section 4 ADDQ, pp. 4-11 to 4-12 |
 | `CMPA.L (xxx).L,An` (plan 05-11, guest-observed) | 22 (5 reads: opcode, two address words, two operand words; 0 writes) | UM Table 8-4 (Standard), printed p. 8-4: CMP/CMPA long to An 6(1/0), plus Table 8-1, printed p. 8-2: (xxx).L long 16(4/0); operation and condition codes from PRM section 4 CMPA, pp. 4-77 to 4-78 |
 | `MOVE.L An,Dn` (plan 05-11, guest-observed) | 4 (1 read: opcode; 0 writes) | UM Table 8-3 (Move Long), printed p. 8-3: An source, Dn destination 4(1/0); operation and condition codes from PRM section 4 MOVE, pp. 4-116 to 4-118 |
+| `MOVE.B (An)+,Dn` (plan 05-11, guest-observed) | 8 (2 reads: opcode, operand byte; 0 writes) | UM Table 8-2 (Move Byte and Word), printed p. 8-2: (An)+ source, Dn destination 8(2/0); operation and condition codes from PRM section 4 MOVE, pp. 4-116 to 4-118; byte postincrement of A7 by two from PRM section 2.2.4, p. 2-6 |
 
 Those per-operation expectations are checked as separate completed events.
 The core intentionally accounts reset, IRQ, exception, instruction, and STOP
