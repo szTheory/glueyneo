@@ -2232,7 +2232,7 @@ static owned_cpu_status reset_with_program(const uint8_t *program, size_t length
     owned_cpu_status status = owned_cpu_reset(cpu);
     if (status != OWNED_CPU_OK) return status;
     owned_cpu_run_result reset_event = owned_cpu_run(cpu, UINT64_C(1));
-    if (reset_event.reason != OWNED_CPU_BUDGET || reset_event.elapsed_cycles != 64u ||
+    if (reset_event.reason != OWNED_CPU_BUDGET || reset_event.elapsed_cycles != 40u ||
         reset_event.instructions != 0u) {
         return OWNED_CPU_HOST_FAULT;
     }

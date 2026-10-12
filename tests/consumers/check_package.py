@@ -549,7 +549,7 @@ def parse_diagnostic_record(output: str, local_paths: tuple[Path, ...]) -> dict[
         "arithmetic": 10,
         "initialized": 0x1237,
         "bss": 1,
-        "cycles": 196,
+        "cycles": 172,
         "instructions": 12,
         "pc": 0x12E,
     }

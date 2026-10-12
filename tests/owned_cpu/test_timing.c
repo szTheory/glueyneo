@@ -136,7 +136,7 @@ static void install_program(const uint8_t *program, size_t length) {
 static void run_reset_event(void) {
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(64u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(40u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
     TEST_ASSERT_EQUAL_HEX32(0x100u, result.pc);
     clear_trace();
@@ -162,8 +162,8 @@ static void reset_debt_is_consumed_once_and_nop_executes(void) {
     TEST_ASSERT_EQUAL_UINT64(0u, initial_observation.total_cycles);
 
     result = owned_cpu_run(cpu, UINT64_C(1));
-    TEST_ASSERT_EQUAL_UINT64(64u, result.elapsed_cycles);
-    TEST_ASSERT_EQUAL_UINT64(63u, result.overshoot_cycles);
+    TEST_ASSERT_EQUAL_UINT64(40u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(39u, result.overshoot_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
     TEST_ASSERT_EQUAL_HEX32(0x100u, result.pc);
     TEST_ASSERT_EQUAL_UINT(0u, memory.accesses);
@@ -380,9 +380,9 @@ static void canonical_rejection_retains_prior_reset_irq_and_instruction_charges(
     create_machine();
     const uint8_t program[] = {0x4a, 0xfc};
     install_program(program, sizeof(program));
-    owned_cpu_run_result result = owned_cpu_run(cpu, 65u);
+    owned_cpu_run_result result = owned_cpu_run(cpu, 41u);
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(64u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(40u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
     TEST_ASSERT_EQUAL_UINT64(0u, result.overshoot_cycles);
     put_vector(31u, 0x180u);
@@ -400,7 +400,7 @@ static void canonical_rejection_retains_prior_reset_irq_and_instruction_charges(
     owned_cpu_observation after_irq;
     observe(&after_irq);
     TEST_ASSERT_EQUAL_UINT64(72u, after_irq.exception_cycles);
-    TEST_ASSERT_EQUAL_UINT64(136u, after_irq.total_cycles);
+    TEST_ASSERT_EQUAL_UINT64(112u, after_irq.total_cycles);
     TEST_ASSERT_EQUAL_UINT8(31u, after_irq.last_exception_vector);
     put_word(0x180u, 0x4e71u);
     put_word(0x182u, 0x4afcu);
@@ -410,7 +410,7 @@ static void canonical_rejection_retains_prior_reset_irq_and_instruction_charges(
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
     TEST_ASSERT_EQUAL_HEX32(0x182u, result.fault_pc);
     observe(&after_irq);
-    TEST_ASSERT_EQUAL_UINT64(140u, after_irq.total_cycles);
+    TEST_ASSERT_EQUAL_UINT64(116u, after_irq.total_cycles);
     TEST_ASSERT_EQUAL_UINT64(4u, after_irq.instruction_cycles);
     TEST_ASSERT_EQUAL_UINT64(72u, after_irq.exception_cycles);
 }
@@ -731,7 +731,7 @@ static void stopped_cpu_idles_to_the_exact_request_without_bus_access(void) {
     owned_cpu_observation observation;
     observe(&observation);
     TEST_ASSERT_EQUAL_UINT64(9u, observation.idle_cycles);
-    TEST_ASSERT_EQUAL_UINT64(77u, observation.total_cycles);
+    TEST_ASSERT_EQUAL_UINT64(53u, observation.total_cycles);
     TEST_ASSERT_EQUAL_UINT64(4u, observation.instruction_cycles);
 }
 
@@ -766,8 +766,8 @@ static void event_limits_and_counter_overflow_are_explicit(void) {
 }
 
 static void reset_request_boundaries_never_split_the_reset_event(void) {
-    const uint64_t requests[] = {63u, 64u, 65u};
-    const uint64_t expected[] = {64u, 64u, 68u};
+    const uint64_t requests[] = {39u, 40u, 41u};
+    const uint64_t expected[] = {40u, 40u, 44u};
     const uint64_t overshoot[] = {1u, 0u, 3u};
     for (size_t index = 0u; index < sizeof(requests) / sizeof(requests[0]); ++index) {
         if (cpu != NULL) owned_cpu_destroy(cpu);
@@ -784,13 +784,13 @@ static void reset_request_boundaries_never_split_the_reset_event(void) {
     }
 }
 
-static void reset_and_four_named_guest_instructions_total_one_hundred_cycles(void) {
+static void reset_and_four_named_guest_instructions_total_seventy_six_cycles(void) {
     create_machine();
     const uint8_t program[] = {0x70, 0x0a, 0x5c, 0x80, 0x23, 0xc0,
                                0x00, 0x00, 0x10, 0x00, 0x4e, 0x72, 0x27, 0x00};
     install_program(program, sizeof(program));
     owned_cpu_run_result result = owned_cpu_run(cpu, 1u);
-    TEST_ASSERT_EQUAL_UINT64(64u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(40u, result.elapsed_cycles);
     result = owned_cpu_run(cpu, 36u);
     TEST_ASSERT_EQUAL_UINT64(36u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(4u, result.instructions);
@@ -798,7 +798,7 @@ static void reset_and_four_named_guest_instructions_total_one_hundred_cycles(voi
     TEST_ASSERT_EQUAL_HEX32(16u, get_long(0x1000u));
     owned_cpu_observation observation;
     observe(&observation);
-    TEST_ASSERT_EQUAL_UINT64(100u, observation.total_cycles);
+    TEST_ASSERT_EQUAL_UINT64(76u, observation.total_cycles);
     TEST_ASSERT_EQUAL_UINT64(36u, observation.instruction_cycles);
 }
 
@@ -967,7 +967,7 @@ int main(int argc, char **argv) {
     RUN_TEST(stopped_cpu_idles_to_the_exact_request_without_bus_access);
     RUN_TEST(event_limits_and_counter_overflow_are_explicit);
     RUN_TEST(reset_request_boundaries_never_split_the_reset_event);
-    RUN_TEST(reset_and_four_named_guest_instructions_total_one_hundred_cycles);
+    RUN_TEST(reset_and_four_named_guest_instructions_total_seventy_six_cycles);
     RUN_TEST(nested_vector_callback_failure_is_terminal_without_recursion);
     RUN_TEST(odd_exception_stack_fault_is_terminal_without_recursive_entry);
     RUN_TEST(move_to_sr_switches_to_user_stack);

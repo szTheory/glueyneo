@@ -664,7 +664,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_load_mvs(mapped, &manifest) == GN_STATUS_OK);
     gn_run_result run;
     assert(gn_run_mvs(mapped, 1u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 64u);
+    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
     const gn_status mapped_status = gn_run_mvs(mapped, 16u, &run);
     if (mapped_status != GN_STATUS_OK) fprintf(stderr, "mapped synthetic status=%u reason=%u\n", (unsigned)mapped_status, (unsigned)run.reason);
     assert(mapped_status == GN_STATUS_OK);
@@ -678,7 +678,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     memcpy(bios + 0x100u, unmapped_low_byte_writes, sizeof(unmapped_low_byte_writes));
     assert(gn_load_mvs(mapped, &manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(mapped, 1u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 64u);
+    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(mapped, 28u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 28u);
     gn_mvs_bus_fault_observation observation;
@@ -767,7 +767,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(dropped_video_gap_byte_writes));
     assert(gn_load_mvs(faulting, &manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(faulting, 1u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 64u);
+    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(faulting, 40u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
     assert(gn_observe_mvs_bus_fault(faulting, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1035,7 +1035,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     gn_instance *watchdog = NULL;
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 20u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1048,7 +1048,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.mame_watchdog_reset_count == 1u);
     assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK);
-    assert(run.elapsed_cycles == 64u && run.boundary_pc == UINT32_C(0x00c00100));
+    assert(run.elapsed_cycles == 40u && run.boundary_pc == UINT32_C(0x00c00100));
     gn_destroy(watchdog);
 
     const uint8_t video_offset_program[] = {
@@ -1057,7 +1057,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(video_offset_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1070,7 +1070,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(video_modulo_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
     uint16_t video_modulo = 0u;
@@ -1091,7 +1091,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(video_ram_data_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 60u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 60u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
@@ -1131,7 +1131,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(video_ram_upper_boundary_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 80u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 80u);
     assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0002), &video_ram_data) ==
@@ -1150,7 +1150,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(video_control_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1166,7 +1166,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(interrupt_ack_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1179,7 +1179,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(wrong_video_index));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_CPU_FAILURE);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 1u && observation.access == GN_MVS_BUS_ACCESS_WRITE &&
@@ -1193,7 +1193,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(mvs_output_strobe_program));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 40u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
@@ -1208,7 +1208,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            sizeof(unsupported_io_control));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_CPU_FAILURE);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 1u && observation.access == GN_MVS_BUS_ACCESS_WRITE &&
@@ -1233,7 +1233,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     memcpy(watchdog_bios + 0x100u, no_pet_then_stop, sizeof(no_pet_then_stop));
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
-    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 64u);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
     assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 20u);
     run_mvs_in_bounded_chunks(watchdog, MAME_MVS_WATCHDOG_CPU_CYCLES - 60u, &run);

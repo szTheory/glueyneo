@@ -255,7 +255,7 @@ static int prepare_checkpoint(state_machine *machine, state_case which) {
     owned_cpu_run_result result;
     if (which == CASE_RESET_DEBT) return 1;
     result = run_one(machine); /* Consume the 40-cycle reset event. */
-    if (result.reason != OWNED_CPU_BUDGET || result.elapsed_cycles != 64u) return 0;
+    if (result.reason != OWNED_CPU_BUDGET || result.elapsed_cycles != 40u) return 0;
     switch (which) {
         case CASE_DIAGNOSTIC_MOVEQ:
             result = run_one(machine);
@@ -701,7 +701,7 @@ static void reentrant_capture_and_restore_reject_while_active(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(source.cpu, &state));
     owned_cpu_run_result reset_event = run_one(&machine);
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, reset_event.reason);
-    TEST_ASSERT_EQUAL_UINT64(64u, reset_event.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(40u, reset_event.elapsed_cycles);
     machine.active_probe_state = &state;
     (void)run_one(&machine);
     TEST_ASSERT_EQUAL_UINT(1u, machine.active_probe_count);
