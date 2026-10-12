@@ -957,6 +957,18 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(22);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2008)) {
+        /* MOVE.L An,Dn (guest demanded, plan 05-11). The byte size and every
+         * other source mode stay unsupported. Operation and condition codes:
+         * PRM section 4 MOVE, pp. 4-116 to 4-118 (N/Z from the long, V/C
+         * cleared, X unchanged). Timing: User's Manual Rev. 9.1 Table 8-3
+         * (printed p. 8-3), An source to Dn destination: 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t value = cpu->address_registers[*opcode & 7u];
+        cpu->data_registers[(*opcode >> 9) & 7u] = value;
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
