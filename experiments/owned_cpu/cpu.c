@@ -1092,6 +1092,21 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         set_move_word_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
+        /* OR.L Dm,Dn (plan 05-20, guest-observed). Byte and word sizes, the
+         * Dn-to-<ea> direction, memory and immediate sources and DIVU/SBCD
+         * stay unsupported. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010:
+         * source OR Dn -> Dn; N/Z from the long result, V/C cleared, X
+         * unchanged). User's Manual Rev. 9.1 Table 8-4 (p. 8-4): OR long
+         * <ea>,Dn 6(1/0)+**, base raised to 8 for register direct. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t result = cpu->data_registers[destination_register] |
+                                cpu->data_registers[*opcode & 7u];
+        cpu->data_registers[destination_register] = result;
+        set_move_flags(cpu, result);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c00)) {
         /* CMPI.B #<data>,Dn (guest demanded, plan 05-11). Word and long sizes
          * and every memory destination stay unsupported. The immediate byte is
