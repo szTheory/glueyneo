@@ -635,6 +635,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x20bc)) {
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = fetch_word(cpu, &cursor, &value_high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->address_registers[address_register];
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        const uint32_t value = ((uint32_t)value_high << 16) | value_low;
+        /* MOVE.L #<data>,(An) (plan 05-20, guest-observed). Other sizes and
+         * destination modes stay unsupported. PRM section 4 MOVE, pp. 4-116 to
+         * 4-118: high word then low word, N/Z from the long value, V/C
+         * cleared, X unchanged, An not modified. User's Manual Rev. 9.1
+         * Table 8-3 (printed p. 8-3): immediate to (An) 20(3/2). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = write_word(cpu, destination, value_high);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2), value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x20fc)) {
         uint16_t value_high = 0u;
         uint16_t value_low = 0u;
