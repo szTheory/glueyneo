@@ -853,6 +853,7 @@ plus at most 16 counted reruns; `C` is the counted total after each row.
 | Rerun | Added encoding (mnemonic, size, EA class) | Citation (PRM / UM page) | Status after | Next first blocking signal | Owner | C |
 |---:|---|---|---|---|---|---:|
 | 0 | none (plan-start rerun) | n/a | `unsupported_guest_event` | `BRA` with an 8-bit displacement (owned-CPU encoding, unchanged from 05-19) | 05-20 | 0 |
-| 1 | `BRA.B` with a nonzero 8-bit displacement | PRM BRA pp. 4-54 to 4-55 / Table 8-9 p. 8-7 | `unsupported_guest_event` | `MOVE.B` Dn to Dn (register direct) | 05-20 | 1 |
+| 1 | `BRA.B` with a nonzero 8-bit displacement | PRM BRA p. 4-55 / Table 8-9 p. 8-7 | `unsupported_guest_event` | `MOVE.B` Dn to Dn (register direct) | 05-20 | 1 |
 | 2 | `MOVE.B` Dn to Dn | PRM MOVE pp. 4-116 to 4-118 / Table 8-2 p. 8-2 | `unsupported_guest_event` | `ADDI.W #imm,Dn` | 05-20 | 2 |
 | 3 | `ADDI.W #imm,Dn` | PRM ADDI pp. 4-9 to 4-10 / Table 8-5 p. 8-5 | `unsupported_guest_event` | `ANDI.W #imm,Dn` | 05-20 | 3 |
+| 4 | `ANDI.W #imm,Dn` | PRM ANDI pp. 4-18 to 4-19 / Table 8-5 p. 8-5 | `unsupported_guest_event` | `OR.L` Dn to Dn (register direct source) | 05-20 | 4 |
