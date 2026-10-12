@@ -234,7 +234,7 @@ static void set_supervisor_stack_pointer(owned_cpu *cpu, uint32_t value) {
 
 static owned_cpu_status push_word(owned_cpu *cpu, uint16_t value) {
     uint32_t stack_pointer = cpu->address_registers[7] - UINT32_C(2);
-    set_supervisor_stack_pointer(cpu, stack_pointer);
+    write_address_register(cpu, 7u, stack_pointer);
     owned_cpu_status status = write_word(cpu, stack_pointer, value);
     if (status != OWNED_CPU_OK) {
         cpu->faulted = 1u;
@@ -245,7 +245,7 @@ static owned_cpu_status push_word(owned_cpu *cpu, uint16_t value) {
 
 static owned_cpu_status push_long(owned_cpu *cpu, uint32_t value) {
     uint32_t stack_pointer = cpu->address_registers[7] - UINT32_C(4);
-    set_supervisor_stack_pointer(cpu, stack_pointer);
+    write_address_register(cpu, 7u, stack_pointer);
     owned_cpu_status status = write_word(cpu, stack_pointer, (uint16_t)(value >> 16));
     if (status == OWNED_CPU_OK) {
         status = write_word(cpu, stack_pointer + UINT32_C(2), (uint16_t)value);
@@ -497,7 +497,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * User's Manual Table 8-12: 16 clocks, 4 reads, 0 writes. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->address_registers[7] = stack + UINT32_C(4);
+        write_address_register(cpu, 7u, stack + UINT32_C(4));
         cursor = ((uint32_t)return_high << 16) | (uint32_t)return_low;
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4ed0)) {
@@ -654,7 +654,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        cpu->address_registers[address_register] = destination + UINT32_C(4);
+        write_address_register(cpu, address_register, destination + UINT32_C(4));
         set_move_flags(cpu, value);
         *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x21fc)) {
@@ -784,7 +784,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * selects MOVEA semantics, so the full value moves without flag changes. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->address_registers[destination_register] = value;
+        write_address_register(cpu, destination_register, value);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2148)) {
         /* MOVE.L An,(d16,An): source mode 001, destination mode 101 (guest
@@ -1014,13 +1014,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        cpu->address_registers[source_register] =
-            address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1));
-        if (source_register == 7u && (cpu->sr & SR_S) != 0u) {
-            cpu->ssp = cpu->address_registers[7];
-        } else if (source_register == 7u) {
-            cpu->usp = cpu->address_registers[7];
-        }
+        write_address_register(cpu, source_register,
+                               address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         cpu->data_registers[destination_register] =
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
@@ -1136,8 +1131,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        cpu->address_registers[(*opcode >> 9) & 7u] =
-            ((uint32_t)value_high << 16) | (uint32_t)value_low;
+        write_address_register(cpu, (*opcode >> 9) & 7u,
+                               ((uint32_t)value_high << 16) | (uint32_t)value_low);
         *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3018)) {
         /* MOVE.W (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
@@ -1170,11 +1165,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        cpu->address_registers[source_register] = address + UINT32_C(2);
-        if (source_register == 7u) {
-            if ((cpu->sr & SR_S) != 0u) cpu->ssp = cpu->address_registers[7];
-            else cpu->usp = cpu->address_registers[7];
-        }
+        write_address_register(cpu, source_register, address + UINT32_C(2));
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         cpu->data_registers[destination_register] =
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
@@ -1198,8 +1189,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         const uint32_t value = ((uint32_t)high << 16) | (uint32_t)low;
-        cpu->address_registers[source_register] = source + UINT32_C(4);
-        cpu->address_registers[destination_register] = value;
+        write_address_register(cpu, source_register, source + UINT32_C(4));
+        write_address_register(cpu, destination_register, value);
         /* Motorola M68000 Family PRM §4 MOVEA, pp. 4-119–4-120:
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-4: MOVEA.L (An)+,An is 14 clocks (3 reads). */
@@ -1307,14 +1298,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             if (bit < 8u) {
                 cpu->data_registers[bit] = value;
             } else if (bit - 8u != address_register) {
-                cpu->address_registers[bit - 8u] = value;
+                write_address_register(cpu, bit - 8u, value);
             }
             address += UINT32_C(4);
         }
         /* Motorola M68000 Family PRM §4 MOVEM, pp. 4-128–4-129:
          * (An)+ loads the postincremented final address into An even if An
          * appears in the register mask; condition codes are unaffected. */
-        cpu->address_registers[address_register] = address;
+        write_address_register(cpu, address_register, address);
         /* MC68000 User's Manual Table 8-10, p. 8-8: long memory-to-register
          * MOVEM (An)+ is 12+8n clocks, (3+2n reads, 0 writes). */
         *cycles = UINT64_C(12) + (uint64_t)register_count * UINT64_C(8);
@@ -1361,8 +1352,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * Rev. 9.1 Table 9-16 (printed p. 9-10): 8 clocks, 2 reads. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->address_registers[destination_register] =
-            cpu->address_registers[base_register] + displacement;
+        write_address_register(cpu, destination_register,
+                               cpu->address_registers[base_register] + displacement);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x41f9)) {
         uint16_t high = 0u;
@@ -1378,8 +1369,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * Table 8-10, p. 8-8: LEA absolute-long is 12 clocks on the 16-bit bus. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->address_registers[(*opcode >> 9) & 7u] =
-            ((uint32_t)high << 16) | (uint32_t)low;
+        write_address_register(cpu, (*opcode >> 9) & 7u,
+                               ((uint32_t)high << 16) | (uint32_t)low);
         *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1080)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
@@ -1531,7 +1522,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        cpu->address_registers[address_register] = destination + UINT32_C(2);
+        write_address_register(cpu, address_register, destination + UINT32_C(2));
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3010)) {
@@ -1965,7 +1956,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         unsigned quick = (unsigned)((*opcode >> 9) & 7u);
         if (quick == 0u) quick = 8u;
         const unsigned reg = (unsigned)(*opcode & 7u);
-        cpu->address_registers[reg] += (uint32_t)quick;
+        write_address_register(cpu, reg, cpu->address_registers[reg] + (uint32_t)quick);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb040)) {
         /* CMP.W Dn,Dn: Motorola/NXP M68000 User's Manual Rev. 9.1,
