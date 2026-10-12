@@ -19,6 +19,15 @@
  * Table 8-14, printed p. 8-11, RESET 40(6/0). Table 7-15 (64) is the 8-bit-bus
  * (MC68008) table and does not describe the selected processor. */
 #define RESET_EVENT_CYCLES UINT64_C(40)
+/* MC68000 exception processing, UM Rev. 9.1 Section 8, Table 8-14, printed
+ * p. 8-11 (Table 7-15 72/94/62 is the 8-bit-bus table). Only clocks are
+ * modeled; the table's read/write bus-cycle counts are not core counters.
+ * Table 8-14 interrupt 44(5/3) assumes a 4-clock interrupt acknowledge. */
+#define EXCEPTION_IRQ_CYCLES UINT64_C(44)
+/* Table 8-14: address error and bus error 50(4/7). */
+#define EXCEPTION_ADDRESS_ERROR_CYCLES UINT64_C(50)
+/* Table 8-14: illegal instruction, privilege violation, TRAP 34(4/3). */
+#define EXCEPTION_INSTRUCTION_CYCLES UINT64_C(34)
 #define MINIMUM_COUNTED_INSTRUCTION_CYCLES UINT64_C(4)
 
 typedef enum {
@@ -440,14 +449,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = 0u;
         owned_cpu_status overflow = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                                    UINT64_C(94), 0u, 0u);
+                                                    EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
         if (overflow != OWNED_CPU_OK) return overflow;
         owned_cpu_status address_status = enter_address_exception(
             cpu, instruction_pc, 0u, instruction_pc, 1, 1);
         if (address_status != OWNED_CPU_OK) return address_status;
         *next_pc = cpu->pc;
         *kind = STEP_ADDRESS_EXCEPTION;
-        *cycles = UINT64_C(94);
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
         return OWNED_CPU_OK;
     }
     owned_cpu_status status = fetch_word(cpu, &cursor, opcode);
@@ -608,14 +617,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & UINT32_C(1)) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
@@ -652,14 +661,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & UINT32_C(1)) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
@@ -697,14 +706,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & UINT32_C(1)) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         const uint32_t value = ((uint32_t)value_high << 16) | (uint32_t)value_low;
@@ -782,14 +791,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* Operation and condition codes: M68000 Family PRM section 4, MOVE,
@@ -921,13 +930,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((address & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* Timing: User's Manual Rev. 9.1 Table 8-4 (printed p. 8-4) CMP/CMPA
@@ -1092,13 +1101,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((address & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
@@ -1129,13 +1138,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((address & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
@@ -1487,14 +1496,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* Motorola M68000 PRM §4 MOVE: word postincrement advances An by two.
@@ -1518,14 +1527,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((source & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              source, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
@@ -1579,14 +1588,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* MOVE.W Dn,(An). User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
@@ -1617,14 +1626,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* MOVE.W Dn,(d16,An). User's Manual Rev. 9.1 Table 9-2 (p. 9-3):
@@ -1683,14 +1692,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* MOVE.W #<data>,(d16,An). User's Manual Rev. 9.1 Table 9-2
@@ -1738,13 +1747,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         /* Motorola M68000 PRM §4 MOVE permits immediate source and absolute-long
@@ -1775,13 +1784,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         unsigned reg = (unsigned)(*opcode & 7u);
@@ -1805,13 +1814,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(4);
     } else if (*opcode == UINT16_C(0x4e70)) {
         if ((cpu->sr & SR_S) == 0u) {
-            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_short_exception(cpu, 8u, cpu->sr, instruction_pc, 0u);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_INSTRUCTION_EXCEPTION;
-            *cycles = UINT64_C(62);
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(132), 1u, 1u);
@@ -1820,24 +1829,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(132);
     } else if (*opcode == UINT16_C(0x4e73)) {
         if ((cpu->sr & SR_S) == 0u) {
-            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_short_exception(cpu, 8u, cpu->sr, instruction_pc, 0u);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_INSTRUCTION_EXCEPTION;
-            *cycles = UINT64_C(62);
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
             return OWNED_CPU_OK;
         }
         if ((cpu->address_registers[7] & 1u) != 0u) {
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              cpu->address_registers[7], 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
@@ -1873,13 +1882,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         const uint16_t value = (uint16_t)cpu->data_registers[1];
@@ -1909,13 +1918,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((source & 1u) != 0u) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode, source, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = UINT64_C(94);
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
@@ -1976,23 +1985,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->instruction_register = *opcode;
         return OWNED_CPU_UNSUPPORTED_OPCODE;
     } else if (*opcode == UINT16_C(0x4e40)) {
-        status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = enter_short_exception(cpu, 32u, cpu->sr, cursor, 0u);
         if (status != OWNED_CPU_OK) return status;
         *next_pc = cpu->pc;
         *kind = STEP_INSTRUCTION_EXCEPTION;
-        *cycles = UINT64_C(62);
+        *cycles = EXCEPTION_INSTRUCTION_CYCLES;
         return OWNED_CPU_OK;
     } else if (*opcode == UINT16_C(0x46fc)) {
         if ((cpu->sr & SR_S) == 0u) {
-            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_short_exception(cpu, 8u, cpu->sr, instruction_pc, 0u);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_INSTRUCTION_EXCEPTION;
-            *cycles = UINT64_C(62);
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
@@ -2008,13 +2017,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(12);
     } else if (*opcode == UINT16_C(0x4e72)) {
         if ((cpu->sr & SR_S) == 0u) {
-            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_short_exception(cpu, 8u, cpu->sr, instruction_pc, 0u);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_INSTRUCTION_EXCEPTION;
-            *cycles = UINT64_C(62);
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
             return OWNED_CPU_OK;
         }
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
@@ -2038,13 +2047,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * stores the unexecuted instruction PC and old SR on SSP (§§6.2.4-5).
          * Table 7-15 (p. 7-11) gives 62 clocks, 8 reads, 6 writes. Other
          * unsupported encodings remain fail-closed until classified. */
-        status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, UINT64_C(62), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         status = enter_short_exception(cpu, 4u, cpu->sr, instruction_pc, 0u);
         if (status != OWNED_CPU_OK) return status;
         *next_pc = cpu->pc;
         *kind = STEP_INSTRUCTION_EXCEPTION;
-        *cycles = UINT64_C(62);
+        *cycles = EXCEPTION_INSTRUCTION_CYCLES;
         return OWNED_CPU_OK;
     } else {
         cpu->fault_pc = instruction_pc;
@@ -2185,7 +2194,7 @@ owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget) {
         int irq7 = cpu->irq7_pending != 0u || (level == 7u && mask < 7u);
         if (irq7 != 0 || (level >= 1u && level <= 6u && level > mask)) {
             unsigned accepted_level = irq7 != 0 ? 7u : level;
-            uint64_t irq_cycles = UINT64_C(72);
+            uint64_t irq_cycles = EXCEPTION_IRQ_CYCLES;
             if (!accounting_can_add(cpu, 0u, 0u, irq_cycles, 0u, irq_cycles, 0u)) {
                 result.reason = OWNED_CPU_COUNTER_OVERFLOW;
                 break;
