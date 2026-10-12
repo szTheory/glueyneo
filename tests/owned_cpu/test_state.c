@@ -282,7 +282,7 @@ static int prepare_checkpoint(state_machine *machine, state_case which) {
         case CASE_IRQ_ENTRY:
             if (owned_cpu_set_irq(machine->cpu, 7u) != OWNED_CPU_OK) return 0;
             result = run_one(machine);
-            return result.reason == OWNED_CPU_BUDGET && result.elapsed_cycles == 72u;
+            return result.reason == OWNED_CPU_BUDGET && result.elapsed_cycles == 44u;
         case CASE_TRAP_ENTRY:
         case CASE_ADDRESS_ERROR_ENTRY:
             result = run_one(machine);
@@ -465,7 +465,7 @@ static void continue_scenario(state_case which, omission_kind omission) {
             TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, actual.reason);
             TEST_ASSERT_EQUAL_HEX32(0x180u, expected.pc);
             TEST_ASSERT_EQUAL_HEX32(0x180u, actual.pc);
-            TEST_ASSERT_EQUAL_UINT64(which == CASE_RTE_ODD_PC ? 94u : 62u,
+            TEST_ASSERT_EQUAL_UINT64(which == CASE_RTE_ODD_PC ? 50u : 34u,
                                      expected.elapsed_cycles);
             TEST_ASSERT_EQUAL_UINT64(expected.elapsed_cycles, actual.elapsed_cycles);
             owned_cpu_observation observation;

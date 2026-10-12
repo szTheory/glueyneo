@@ -1496,9 +1496,9 @@ static void move_word_data_register_to_postincrement_writes_and_increments(void)
     state.address_registers[4] = UINT32_C(0x181);
     state.data_registers[3] = UINT32_C(0x12348001);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(94));
+    result = owned_cpu_run(cpu, UINT64_C(50));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(94u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[4]);
@@ -1584,9 +1584,9 @@ static void move_word_address_indirect_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.address_registers[4] = UINT32_C(0x181);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(94));
+    result = owned_cpu_run(cpu, UINT64_C(50));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(94u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[4]);
@@ -2094,9 +2094,9 @@ static void move_word_data_register_to_address_indirect_uses_8_cycles(void) {
     state.address_registers[0] = UINT32_C(0x121);
     state.data_registers[0] = UINT32_C(0x5678);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(94));
+    result = owned_cpu_run(cpu, UINT64_C(50));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(94u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
     for (size_t index = 0u; index < memory.write_attempts && index < MAX_WRITES; ++index)
@@ -2590,9 +2590,9 @@ static void odd_reset_vectors_and_odd_store_are_explicit(void) {
         0x33, 0xfc, 0x12, 0x34, 0x00, 0x00, 0x10, 0x01};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(odd_immediate_store, sizeof(odd_immediate_store)));
-    result = owned_cpu_run(cpu, UINT64_C(94));
+    result = owned_cpu_run(cpu, UINT64_C(50));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(94u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
     TEST_ASSERT_EQUAL_HEX32(0x100u, result.fault_pc);
     TEST_ASSERT_EQUAL_HEX16(0x33fcu, result.instruction_register);
