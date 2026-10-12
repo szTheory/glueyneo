@@ -1001,6 +1001,33 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c00)) {
+        /* CMPI.B #<data>,Dn (guest demanded, plan 05-11). Word and long sizes
+         * and every memory destination stay unsupported. The immediate byte is
+         * the low byte of the extension word. Operation and condition codes:
+         * PRM section 4 CMPI, pp. 4-79 to 4-80 (Dn byte minus data; X
+         * unchanged; Dn not written). Timing: User's Manual Rev. 9.1 Table
+         * 8-5 (printed p. 8-5) CMPI byte to Dn: 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint8_t source = (uint8_t)extension;
+        const uint8_t destination = (uint8_t)cpu->data_registers[*opcode & 7u];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
