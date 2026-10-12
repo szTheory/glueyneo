@@ -1325,7 +1325,7 @@
     "tests/owned_cpu/test_inventory.py": "1e7de1d4866eea31ce22d168bf714b1b4f5e7a74c4aa030335c36f950d487c74",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
     "tests/owned_cpu/test_semantics.c": "d763dfe61823727fd842a6908fce2c503a8341f553efc61ad0920cf79416185f",
-    "tests/owned_cpu/test_state.c": "234dfb3924b16dd3068b339a001cd6432a284041989a0fe83030fc73758e7f92",
+    "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
     "tests/owned_cpu/test_timing.c": "a42603006d57bffcd9eac39131a0dc5b766b7afa0a04296de293f36e99bff4c9",
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",

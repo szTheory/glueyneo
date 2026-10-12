@@ -742,6 +742,57 @@ static void terminal_instance_rejects_restore_without_bus_activity(void) {
     puts("terminal_capture_restore_rejected=1 additional_bus_callbacks=0");
 }
 
+static void a7_program_state(const uint8_t *program, size_t length, unsigned instructions,
+                             state_machine *machine, owned_cpu_state *captured) {
+    TEST_ASSERT_TRUE(machine_create_and_reset(machine, CASE_RESET_DEBT));
+    memcpy(machine->memory + 0x100u, program, length);
+    TEST_ASSERT_EQUAL_UINT64(40u, run_one(machine).elapsed_cycles); /* reset event */
+    for (unsigned count = 0u; count < instructions; ++count) {
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run_one(machine).reason);
+    }
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(machine->cpu, captured));
+}
+
+static void a7_state_restores_into_fresh_owner(state_machine *machine,
+                                               const owned_cpu_state *captured) {
+    state_machine destination;
+    memset(&destination, 0, sizeof(destination));
+    TEST_ASSERT_TRUE(machine_create_fresh(&destination));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(destination.cpu, captured));
+    TEST_ASSERT_TRUE(capture_equal(machine->cpu, destination.cpu));
+    machine_destroy(&destination);
+}
+
+/* UM Rev. 9.1 / PRM section 2: A7 is the active stack pointer; the inactive
+ * bank holds the other pointer. MOVEA.L Dn,A7 must update the active bank. */
+static void movea_to_a7_keeps_active_bank_for_capture_and_restore(void) {
+    const uint8_t supervisor[] = {0x70u, 0x20u, 0x2eu, 0x40u};
+    const uint8_t user[] = {0x46u, 0xfcu, 0x00u, 0x00u, 0x70u, 0x20u, 0x2eu, 0x40u};
+    const uint8_t switch_back[] = {0x70u, 0x20u, 0x2eu, 0x40u, 0x46u, 0xfcu, 0x00u, 0x00u};
+    state_machine machine;
+    owned_cpu_state state;
+
+    a7_program_state(supervisor, sizeof(supervisor), 2u, &machine, &state);
+    TEST_ASSERT_EQUAL_HEX32(0x20u, state.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(0x20u, state.ssp);
+    a7_state_restores_into_fresh_owner(&machine, &state);
+    machine_destroy(&machine);
+
+    a7_program_state(user, sizeof(user), 3u, &machine, &state);
+    TEST_ASSERT_EQUAL_HEX32(0x20u, state.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(0x20u, state.usp);
+    TEST_ASSERT_EQUAL_HEX32(0x3000u, state.ssp);
+    a7_state_restores_into_fresh_owner(&machine, &state);
+    machine_destroy(&machine);
+
+    a7_program_state(switch_back, sizeof(switch_back), 3u, &machine, &state);
+    TEST_ASSERT_EQUAL_HEX32(0x20u, state.ssp);
+    TEST_ASSERT_EQUAL_HEX32(0u, state.usp);
+    TEST_ASSERT_EQUAL_HEX32(0u, state.address_registers[7]);
+    a7_state_restores_into_fresh_owner(&machine, &state);
+    machine_destroy(&machine);
+}
+
 static void pending_irq_omission_control(void) {
     continue_scenario(CASE_PENDING_IRQ7, OMIT_IRQ7_PENDING);
 }
@@ -768,6 +819,7 @@ int main(int argc, char **argv) {
         RUN_TEST(instruction_counter_mismatch_rejects_atomically);
         RUN_TEST(reentrant_capture_and_restore_reject_while_active);
         RUN_TEST(terminal_instance_rejects_restore_without_bus_activity);
+        RUN_TEST(movea_to_a7_keeps_active_bank_for_capture_and_restore);
     }
     int failures = UNITY_END();
     if (controlled != 0) puts("Unity denominator: expected=1 observed=1");
