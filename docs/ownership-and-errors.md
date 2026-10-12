@@ -74,6 +74,61 @@ These strings contain no host pointers or private paths. A guest CPU fault is
 reported in `gn_run_result` with `GN_RUN_FAULT`; it does not invalidate the
 handle. Reset it to replay the loaded diagnostic or unload it to release media.
 
+## MVS import and load errors
+
+The standalone `mvs_importer --selected game.zip bios.zip output.gnmv` returns
+the failure class itself as its process exit code, prints one fixed generic
+line on stderr, and leaves no output file: the normalized bundle is published
+by atomic rename only after the whole import succeeds, so a rejected run never
+leaves a partial `output.gnmv` or a sibling temporary, and a previously
+published valid bundle is untouched. The messages never contain a path, member
+name, size or digest from the input. The local wrapper
+`tools/mvs/qualify_local_boot.py` records the class token below (never stderr)
+as `import_error_class`. The canonical six-role mode keeps its original exit
+codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
+
+| Exit | Class token | Cause | Action |
+| ---: | --- | --- | --- |
+| 1 | `malformed` | Truncated archive, bad end-of-central-directory, corrupt central directory or local header, inconsistent or overlapping extents, unsafe member name | Re-obtain the archive; do not repair it |
+| 2 | `unsupported_feature` | ZIP64, multi-disk, encrypted or data-descriptor entry, unsupported compression method | Re-pack as a plain ZIP32 with stored or DEFLATE members |
+| 3 | `limit_exceeded` | Source archive over 96 MiB, combined limits, over 64 entries, member over 8 MiB expanded | Supply the expected archive; the limits are not configurable |
+| 5 | `decompress_failed` | DEFLATE stream, expanded size or member CRC validation failed | Re-obtain the archive |
+| 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
+| 7 | `ambiguous` | Duplicate member name or more than one valid end record | Re-pack with one entry per name |
+| 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
+| 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete | Supply the supported game archive |
+| 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
+| 11 | `bios_incompatible` | The `sp-s2.sp1` member has the wrong size, CRC or SHA-1 | Supply the Europe MVS v2 BIOS archive |
+| 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
+
+Matching is by content and identity, never by file name alone. A BIOS archive
+is checked before the game archive, so a missing or wrong BIOS is reported as
+such even when the game archive is also unsupported. If one input has several
+causes, the first failing check reports; fix it and run again. Exit 2 from the
+command line with the wrong number of arguments is a usage error printed as
+`usage: ...`, not an import class.
+
+The Libretro adapter links no archive decoder and consumes only `GNMV`. When
+the frontend offers `RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
+line per `GNMV` load, always fixed text, and `retro_load_game` returns false on
+every rejection with no instance retained, so the next valid load succeeds and
+`retro_deinit` leaves nothing to release. Without a log interface the loads
+behave the same and stay silent.
+
+| Log line | Cause |
+| --- | --- |
+| `glueyneo: MVS bundle loaded` | The bundle was accepted by `gn_load_mvs` |
+| `glueyneo: MVS bundle rejected: malformed` | Truncated bundle, a region descriptor outside the content, or an unrepresentable length |
+| `glueyneo: MVS bundle rejected: unsupported profile` | Bundle version, profile, region count or total size outside the selected profile |
+| `glueyneo: MVS bundle rejected: native load rejected` | `gn_load_mvs` returned a status other than success or out-of-memory, or the frontend refused XRGB8888 |
+| `glueyneo: MVS bundle rejected: allocation failed` | `gn_create` failed or `gn_load_mvs` returned `GN_STATUS_OUT_OF_MEMORY` |
+
+The `allocation failed` line has no automated fault-injection test in the
+adapter suite (the allocator seam covers the native library, not the adapter);
+the importer's `memory` class is exercised through a test-only build seam.
+Unsupported, skipped or unknown outcomes are reported as such and are never
+promoted to a pass.
+
 ## Reproducing lifecycle checks
 
 Configure and run the named lifecycle suite from the repository root:

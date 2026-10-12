@@ -17,6 +17,7 @@
 #define GN_AUDIO_MAX_FRAMES 800u
 
 static retro_environment_t environment_cb;
+static retro_log_printf_t log_cb;
 static retro_video_refresh_t video_cb;
 static retro_audio_sample_t audio_cb;
 static retro_audio_sample_batch_t audio_batch_cb;
@@ -31,6 +32,17 @@ static uint32_t read_u32_be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+/* One bounded generic line per GNMV load outcome. Messages are fixed strings:
+ * no path, region value, size or digest from the supplied content is logged. */
+static void log_mvs_outcome(enum retro_log_level level, const char *message) {
+    if (log_cb != NULL) log_cb(level, "%s\n", message);
+}
+
+static bool reject_mvs(const char *message) {
+    log_mvs_outcome(RETRO_LOG_ERROR, message);
+    return false;
+}
+
 static void unload_instance(void) {
     if (instance != NULL) {
         (void)gn_unload(instance);
@@ -42,7 +54,16 @@ static void unload_instance(void) {
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
 void retro_set_environment(retro_environment_t callback) {
+    struct retro_log_callback logging;
     environment_cb = callback;
+    log_cb = NULL;
+    memset(&logging, 0, sizeof(logging));
+    /* The log interface is optional; without it rejections stay silent. */
+    if (callback != NULL &&
+        callback(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging) &&
+        logging.log != NULL) {
+        log_cb = logging.log;
+    }
 }
 
 void retro_set_video_refresh(retro_video_refresh_t callback) {
@@ -70,6 +91,7 @@ void retro_init(void) {}
 void retro_deinit(void) {
     unload_instance();
     environment_cb = NULL;
+    log_cb = NULL;
     video_cb = NULL;
     audio_cb = NULL;
     audio_batch_cb = NULL;
@@ -120,7 +142,8 @@ bool retro_load_game(const struct retro_game_info *game) {
         if (version != 1u || profile != GN_MVS_PROFILE_MSX ||
             count != GN_MVS_MAX_REGIONS ||
             game->size > GN_MVS_MAX_MEDIA_BYTES + 16u +
-                         GN_MVS_MAX_REGIONS * 12u) return false;
+                         GN_MVS_MAX_REGIONS * 12u)
+            return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
         gn_mvs_manifest manifest;
         memset(&manifest, 0, sizeof(manifest));
         manifest.version = GN_MVS_MANIFEST_VERSION;
@@ -128,28 +151,41 @@ bool retro_load_game(const struct retro_game_info *game) {
         manifest.region_count = count;
         size_t cursor = 16u;
         for (size_t index = 0u; index < count; ++index) {
-            if (cursor > game->size || game->size - cursor < 12u) return false;
+            if (cursor > game->size || game->size - cursor < 12u)
+                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             const uint32_t role = read_u32_be(content + cursor);
             const uint32_t high = read_u32_be(content + cursor + 4u);
             const uint32_t low = read_u32_be(content + cursor + 8u);
-            if (high != 0u) return false;
+            if (high != 0u)
+                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             const size_t region_size = (size_t)low;
             cursor += 12u;
-            if (region_size == 0u || region_size > game->size - cursor) return false;
+            if (region_size == 0u || region_size > game->size - cursor)
+                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             manifest.regions[index] = (gn_mvs_region){
                 (gn_mvs_region_role)role, content + cursor, region_size,
                 region_size, GN_MVS_LAYOUT_LINEAR};
             cursor += region_size;
         }
-        if (cursor != game->size) return false;
+        if (cursor != game->size)
+            return reject_mvs("glueyneo: MVS bundle rejected: malformed");
         enum retro_pixel_format pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
+        /* A frontend that cannot supply XRGB8888 rejects the load before the
+         * native core is touched. */
         if (!environment_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &pixel_format))
-            return false;
-        if (gn_create(&instance) != GN_STATUS_OK) { instance = NULL; return false; }
-        if (gn_load_mvs(instance, &manifest) != GN_STATUS_OK) {
-            unload_instance();
-            return false;
+            return reject_mvs("glueyneo: MVS bundle rejected: native load rejected");
+        if (gn_create(&instance) != GN_STATUS_OK) {
+            instance = NULL;
+            return reject_mvs("glueyneo: MVS bundle rejected: allocation failed");
         }
+        const gn_status loaded = gn_load_mvs(instance, &manifest);
+        if (loaded != GN_STATUS_OK) {
+            unload_instance();
+            return reject_mvs(loaded == GN_STATUS_OUT_OF_MEMORY
+                ? "glueyneo: MVS bundle rejected: allocation failed"
+                : "glueyneo: MVS bundle rejected: native load rejected");
+        }
+        log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
     if (game->size != (size_t)GNFX_CONTENT_SIZE) return false;

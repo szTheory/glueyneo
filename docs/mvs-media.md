@@ -61,6 +61,11 @@ adds a selected-source mode:
 mvs_importer --selected game.zip bios.zip output.gnmv
 ```
 
+Every rejection returns a distinct exit code and generic message, listed with
+the cause and the user action in
+[MVS import and load errors](ownership-and-errors.md#mvs-import-and-load-errors);
+the Libretro adapter's load and rejection log lines are documented there too.
+
 The selected mode accepts exactly one `mslugx` game archive and a separate
 BIOS archive. Its fixed member table pins all 13 game members and the selected
 Europe MVS v2 BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source

@@ -416,9 +416,11 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
             const uint8_t *end = zip + eocd;
             const uint16_t count = get16(end + 10u);
             const uint32_t central_size = get32(end + 12u), central_offset = get32(end + 16u);
-            if (get16(end + 4u) || get16(end + 6u) || get16(end + 8u) != count ||
-                count == 0u || count > SOURCE_ENTRIES_MAX || central_offset > eocd ||
-                central_size != eocd - central_offset) candidate_status = IMPORT_UNSUPPORTED;
+            if (get16(end + 4u) || get16(end + 6u) || get16(end + 8u) != count)
+                candidate_status = IMPORT_UNSUPPORTED; /* multi-disk archive */
+            else if (count == 0u || central_offset > eocd || central_size != eocd - central_offset)
+                candidate_status = IMPORT_MALFORMED;
+            else if (count > SOURCE_ENTRIES_MAX) candidate_status = IMPORT_LIMIT;
             else {
                 size_t pos = central_offset, found = 0u, expanded_total = 0u; int status = IMPORT_OK;
                 zip_entry parsed[SOURCE_ENTRIES_MAX];
@@ -433,8 +435,9 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                         !safe_name(record + 46u, name_length) || name_length >= sizeof(parsed[0].name)) { status = IMPORT_MALFORMED; break; }
                     if (!zip_flags_valid(flags, method) || (method != 0u && method != 8u) ||
                         get16(record + 34u) != 0u || compressed == UINT32_MAX || expanded == UINT32_MAX) { status = IMPORT_UNSUPPORTED; break; }
-                    if (expanded > 0x800000u || compressed > SOURCE_ZIP_MAX ||
-                        extra_fields_valid(record + 46u + name_length, extra_length) != IMPORT_OK) { status = IMPORT_LIMIT; break; }
+                    if (expanded > 0x800000u || compressed > SOURCE_ZIP_MAX) { status = IMPORT_LIMIT; break; }
+                    const int extra_status = extra_fields_valid(record + 46u + name_length, extra_length);
+                    if (extra_status != IMPORT_OK) { status = extra_status; break; } /* ZIP64 is unsupported, not a limit */
                     if (expanded > 128u * 1024u * 1024u - expanded_total) { status = IMPORT_LIMIT; break; }
                     expanded_total += expanded;
                     zip_entry *entry = &parsed[found]; memset(entry, 0, sizeof(*entry));
@@ -445,7 +448,7 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                         /* BIOS archives may carry unrelated flat members, but they
                          * remain untrusted input: metadata, extents, limits, and
                          * decompressed CRC are checked before they are ignored. */
-                    } else if (find_source(entry->name) == NULL) { status = IMPORT_PROFILE; break; }
+                    } else if (find_source(entry->name) == NULL) { status = IMPORT_UNSUPPORTED_SET; break; }
                     for (size_t prior = 0u; prior < found; ++prior)
                         if (strcmp(parsed[prior].name, entry->name) == 0) status = IMPORT_AMBIGUOUS;
                     if (status != IMPORT_OK) break;
@@ -509,11 +512,17 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
     if (status != IMPORT_OK) return status;
     status = parse_source_zip(bios_zip, bios_size, 1, bios, &bios_count);
     if (status != IMPORT_OK) return status;
-    if (game_count != sizeof(selected_sources) / sizeof(selected_sources[0])) return IMPORT_PROFILE;
+    /* Every game member name is unique and in the pinned table, so the count
+     * alone decides whether the whole selected set is present. */
+    if (game_count != sizeof(selected_sources) / sizeof(selected_sources[0])) return IMPORT_UNSUPPORTED_SET;
     size_t selected_bios_count = 0u;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_bios.name) == 0) ++selected_bios_count;
-    if (selected_bios_count != 1u) return IMPORT_PROFILE;
+    if (selected_bios_count == 0u) return IMPORT_BIOS_MISSING;
+    if (selected_bios_count != 1u) return IMPORT_AMBIGUOUS;
+    for (size_t i = 0u; i < bios_count; ++i)
+        if (strcmp(bios[i].name, selected_bios.name) == 0 && bios[i].expanded != selected_bios.size)
+            return IMPORT_BIOS_INCOMPATIBLE;
     size_t expanded_total = 0u;
     for (size_t i = 0u; i < game_count; ++i) expanded_total += game[i].expanded;
     for (size_t i = 0u; i < bios_count; ++i) {
@@ -523,7 +532,14 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
     const size_t output_size = BUNDLE_HEADER + 6u * BUNDLE_ENTRY_HEADER +
         expected_size(1u) + expected_size(2u) + expected_size(3u) + expected_size(4u) + expected_size(5u) + expected_size(6u);
     if (output_size > OUTPUT_MAX) return IMPORT_LIMIT;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+    /* Test-only allocation-failure seam, absent from the shipping importer. */
+    const char *fail_mode = getenv("MVS_IMPORT_TEST_FAIL_ALLOC");
+    uint8_t *bundle = fail_mode != NULL && strcmp(fail_mode, "bundle") == 0
+        ? NULL : (uint8_t *)calloc(1u, output_size);
+#else
     uint8_t *bundle = (uint8_t *)calloc(1u, output_size);
+#endif
     if (bundle == NULL) return IMPORT_MEMORY;
     memcpy(bundle, "GNMV", 4u); put32(bundle + 4u, 1u); put32(bundle + 8u, UINT32_C(0x4d53584d)); put32(bundle + 12u, 6u);
     uint8_t *regions[7] = {NULL}; size_t cursor = BUNDLE_HEADER;
@@ -531,12 +547,12 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
         put32(bundle + cursor, role); put64(bundle + cursor + 4u, expected_size(role)); cursor += BUNDLE_ENTRY_HEADER;
         regions[role] = bundle + cursor; cursor += expected_size(role);
     }
-    const zip_entry *bios_entry = NULL;
-    for (size_t i = 0u; i < bios_count; ++i) if (strcmp(bios[i].name, "sp-s2.sp1") == 0) bios_entry = &bios[i];
-    if (bios_entry == NULL || bios_entry->expanded != 0x20000u) { status = IMPORT_PROFILE; goto selected_fail; }
     uint8_t *temporary = (uint8_t *)malloc(0x800000u);
     if (temporary == NULL) { status = IMPORT_MEMORY; goto selected_fail; }
-    for (size_t z = 0u; z < 2u; ++z) {
+    /* The BIOS archive is verified first so a missing or wrong BIOS is reported
+     * as such regardless of the game archive's own identity. */
+    for (size_t pass = 0u; pass < 2u; ++pass) {
+        const size_t z = 1u - pass;
         zip_entry *entries = z == 0u ? game : bios; size_t count = z == 0u ? game_count : bios_count;
         const uint8_t *zip = z == 0u ? game_zip : bios_zip;
         for (size_t i = 0u; i < count; ++i) {
@@ -547,15 +563,15 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
             if (z == 1u) {
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
                 char digest[41]; sha1_hex(temporary, entries[i].expanded, digest);
-                if (entries[i].crc != selected_bios.crc || strcmp(digest, selected_bios.sha1) != 0) { free(temporary); status = IMPORT_PROFILE; goto selected_fail; }
+                if (entries[i].crc != selected_bios.crc || strcmp(digest, selected_bios.sha1) != 0) { free(temporary); status = IMPORT_BIOS_INCOMPATIBLE; goto selected_fail; }
 #endif
                 for (size_t j = 0u; j < 0x20000u; j += 2u) { regions[1][j] = temporary[j + 1u]; regions[1][j + 1u] = temporary[j]; }
                 continue;
             }
-            if (member == NULL || entries[i].expanded != member->size) { free(temporary); status = IMPORT_PROFILE; goto selected_fail; }
+            if (member == NULL || entries[i].expanded != member->size) { free(temporary); status = IMPORT_UNSUPPORTED_SET; goto selected_fail; }
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
             char digest[41]; sha1_hex(temporary, entries[i].expanded, digest);
-            if (entries[i].crc != member->crc || strcmp(digest, member->sha1) != 0) { free(temporary); status = IMPORT_PROFILE; goto selected_fail; }
+            if (entries[i].crc != member->crc || strcmp(digest, member->sha1) != 0) { free(temporary); status = IMPORT_UNSUPPORTED_SET; goto selected_fail; }
 #endif
             uint8_t *destination = regions[member->role] + member->destination;
             if (member->transform == TRANSFORM_COPY) memcpy(destination, temporary, member->size);
