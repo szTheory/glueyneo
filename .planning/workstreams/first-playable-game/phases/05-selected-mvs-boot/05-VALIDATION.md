@@ -853,3 +853,4 @@ plus at most 16 counted reruns; `C` is the counted total after each row.
 | Rerun | Added encoding (mnemonic, size, EA class) | Citation (PRM / UM page) | Status after | Next first blocking signal | Owner | C |
 |---:|---|---|---|---|---|---:|
 | 0 | none (plan-start rerun) | n/a | `unsupported_guest_event` | `BRA` with an 8-bit displacement (owned-CPU encoding, unchanged from 05-19) | 05-20 | 0 |
+| 1 | `BRA.B` with a nonzero 8-bit displacement | PRM BRA pp. 4-54 to 4-55 / Table 8-9 p. 8-7 | `unsupported_guest_event` | `MOVE.B` Dn to Dn (register direct) | 05-20 | 1 |
