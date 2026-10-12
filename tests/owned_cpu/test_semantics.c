@@ -958,7 +958,7 @@ static void move_byte_postincrement_neighbors_stay_unsupported(void) {
         {{0x12, 0x21}, "MOVE.B -(A1),D1"},
         {{0x14, 0x99}, "MOVE.B (A1)+,(A2)+"},
         {{0x22, 0x19}, "MOVE.L (A1)+,D1"},
-        {{0x12, 0x39}, "MOVE.B (xxx).L,D1"},
+        {{0x12, 0x59}, "MOVEA.B (A1)+,A1 (illegal size for An)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -1240,6 +1240,75 @@ static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
                                   neighbors[index].name);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed encoding (05-11): MOVE.W (An)+,Dn. */
+static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x3c, 0x19,  /* MOVE.W (A1)+,D6 */
+        0x3c, 0x19,  /* MOVE.W (A1)+,D6 */
+        0x3c, 0x19}; /* MOVE.W (A1)+,D6: odd address */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memcpy(memory.rom + 0x1e0, (const uint8_t[]){0x80, 0x01, 0x00, 0x00}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x1e0);
+    state.data_registers[6] = UINT32_C(0xaabbccdd);
+    state.sr = UINT16_C(0x271f); /* X N Z V C all set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaabb8001), observation.data_registers[6]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e2), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr); /* N set; Z V C clear; X kept */
+
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaabb0000), observation.data_registers[6]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e4), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* Z set; X kept */
+
+    /* An odd source address is an address error with no increment. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x1e1);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    set_vector(12u, UINT32_C(0x140));
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1), observation.address_registers[1]);
+}
+
+/* Unobserved neighbors of MOVE.W (An)+,Dn must stay unsupported. */
+static void move_word_postincrement_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x34, 0x99}, "MOVE.W (A1)+,(A2)"},
+        {{0x3c, 0x21}, "MOVE.W -(A1),D6"},
+        {{0x3c, 0x59}, "MOVEA.W (A1)+,A6"},
+        {{0x2c, 0x19}, "MOVE.L (A1)+,D6"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
@@ -2707,6 +2776,8 @@ int main(void) {
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
     RUN_TEST(jsr_address_register_indirect_neighbors_stay_unsupported);
+    RUN_TEST(move_word_postincrement_to_data_register_uses_8_cycles);
+    RUN_TEST(move_word_postincrement_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
