@@ -309,7 +309,7 @@ static void movem_long_postincrement_loads_registers_and_updates_base(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4cd0), result.instruction_register);
 }
 
-static void movea_long_postincrement_loads_address_register_in_14_cycles(void) {
+static void movea_long_postincrement_loads_address_register_in_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
         0x41u, 0xf9u, 0x00u, 0x00u, 0x01u, 0x80u, /* LEA $180,A0 */
@@ -320,10 +320,16 @@ static void movea_long_postincrement_loads_address_register_in_14_cycles(void) {
     memory.rom[0x182] = (uint8_t)(value >> 8);
     memory.rom[0x183] = (uint8_t)value;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
-    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(26));
+    /* MC68000 UM Rev. 9.1 Table 8-10 (p. 8-8) LEA (xxx).L 12(3/0) plus
+     * Table 8-3 (p. 8-3) MOVE.L (An)+,An 12(3/0): 24 clocks, 6 reads, 0 writes. */
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(24));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(26u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(24u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(2u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(6u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     owned_cpu_observation observation;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(value, observation.address_registers[1]);
@@ -1515,10 +1521,16 @@ static void dbf_word_decrements_and_branches_or_expires_with_exact_timing(void) 
     state.data_registers[3] = UINT32_C(0x12340002);
     state.sr = UINT16_C(0x271f);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    /* MC68000 UM Rev. 9.1 Table 8-9 (p. 8-7): DBcc cc false, count not
+     * expired 10(2/0); counter expired 14(3/0). The core has no prefetch
+     * queue, so the fixture sees opcode + displacement only (2 reads). */
+    size_t reads_before = memory.reads;
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     owned_cpu_observation observation;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12340001), observation.data_registers[3]);
@@ -1531,10 +1543,13 @@ static void dbf_word_decrements_and_branches_or_expires_with_exact_timing(void) 
     state.data_registers[3] = UINT32_C(0xabcd0000);
     state.sr = UINT16_C(0x271f);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(16));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(14));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before); /* 3rd Section 8 read is the unmodeled refill */
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcdffff), observation.data_registers[3]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
@@ -1642,10 +1657,15 @@ static void bcc_word_uses_condition_flags_and_exact_timing(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.sr = UINT16_C(0x2710); /* X set, Z clear. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    /* MC68000 UM Rev. 9.1 Table 8-9 (p. 8-7): Bcc word taken 10(2/0), not
+     * taken 12(2/0); the fixture sees opcode + displacement (2 reads). */
+    size_t reads_before = memory.reads;
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     owned_cpu_observation observation;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
@@ -1655,10 +1675,13 @@ static void bcc_word_uses_condition_flags_and_exact_timing(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.sr = UINT16_C(0x2714); /* Z set: BNE not taken. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(10));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(12));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
@@ -1678,10 +1701,16 @@ static void bcc_byte_uses_taken_and_not_taken_timing(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.sr = UINT16_C(0x2710);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    /* MC68000 UM Rev. 9.1 Table 8-9 (p. 8-7): Bcc byte taken 10(2/0), not
+     * taken 8(1/0). Taken: the second Section 8 read is the target refill
+     * the no-prefetch core does not perform (fixture: opcode only). */
+    size_t reads_before = memory.reads;
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     owned_cpu_observation observation;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
@@ -1690,10 +1719,13 @@ static void bcc_byte_uses_taken_and_not_taken_timing(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.sr = UINT16_C(0x2714);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-    result = owned_cpu_run(cpu, UINT64_C(6));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
 }
@@ -2206,10 +2238,14 @@ static void move_byte_data_register_to_absolute_long_writes_one_byte(void) {
     memory.rom[0x120u] = 0xaau;
     memory.rom[0x121u] = 0xbbu;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
-    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(24));
+    /* MC68000 UM Rev. 9.1 Table 8-5 MOVEQ 4(1/0), ADDQ.L Dn 8(1/0); Table 8-2
+     * (p. 8-2) MOVE.B Dn,(xxx).L 16(3/1): 28 clocks, 5 reads, 1 write. */
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(28));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(24u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(28u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(3u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(5u, memory.reads - reads_before);
     TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x121), memory.byte_write_addresses[0]);
     TEST_ASSERT_EQUAL_HEX8(0x80u, memory.byte_write_values[0]);
@@ -2888,7 +2924,7 @@ int main(void) {
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
     RUN_TEST(addq_byte_displacement_address_updates_one_byte_in_16_cycles);
     RUN_TEST(movem_long_postincrement_loads_registers_and_updates_base);
-    RUN_TEST(movea_long_postincrement_loads_address_register_in_14_cycles);
+    RUN_TEST(movea_long_postincrement_loads_address_register_in_12_cycles);
     RUN_TEST(movea_long_address_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_address_register_to_displacement_stores_in_16_cycles);
     RUN_TEST(move_long_address_register_neighbors_stay_unsupported);
