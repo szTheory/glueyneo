@@ -440,3 +440,42 @@ inferred = a reasoned reading of them, not confirmed against the BIOS):
 Plans 05-10..05-13 must re-run the qualifier after their changes and record
 either `attract_start` (chunk, user_request) or this same kind of diagnosis;
 "no further behavior demanded" may be recorded only after `attract_start`.
+
+## Plan 05-09 import/load error taxonomy and selected-pair controls — 2026-10-12
+
+Scope: MEDIA-02/03/04 gap G-05-3. Code at commits `bc0f7f9`, `beb2191` (red),
+`2230db2` and `6837ed7`. Contract and per-class actions are in
+`docs/ownership-and-errors.md` "MVS import and load errors".
+
+Automated public evidence (synthetic archives, no commercial bytes):
+
+| Command | Result |
+| --- | --- |
+| `ctest --preset sdk-debug -R '^(mvs_\|libretro_callback$)'` | 9 of 9 passed, including `mvs_import_mutation` (13 selected-class cases plus recovery, the memory and output classes, wrapper token table and negative-control derivation) and `mvs_callback_contract` (rejection log lines, next-load recovery) |
+| RED evidence | Before the importer/adapter change, the new mutation cases failed on the planned assertions (shared status for set/BIOS causes, ZIP64 reported as a limit, no allocation seam) and the callback contract aborted at the first expected log line; the first-task case failed on exit code 1 versus the new missing-input code |
+
+Local selected-pair negative controls (ignored `local/qualification/phase05-negative.json`,
+tokens only; derived copies are created under the ignored local directory and
+removed after each control; originals are never modified):
+
+| Control | Class token |
+| --- | --- |
+| positive import of the selected pair | `imported` |
+| BIOS archive absent | `missing_input` |
+| game archive copy with one member removed | `unsupported_set` |
+| BIOS archive rebuilt with the selected member zero-filled at the right size | `bios_incompatible` |
+| BIOS archive with one payload byte flipped | `decompress_failed` |
+| game archive copy padded beyond the 96 MiB source limit | `limit_exceeded` |
+| game archive copy with a truncated end-of-central-directory record | `malformed` |
+
+`python3 tools/mvs/qualify_local_boot.py --negative-controls` exited 0 with six
+pairwise-distinct control classes. The report holds no paths, member names or
+digests.
+
+Limits stated plainly: MEDIA-04's selected-pair consumer evidence is local-only
+automated evidence (importer plus native loader); the actual pinned RetroArch
+import/load observation remains pending plan 05-15. The adapter's
+`allocation failed` log line has no automated fault-injection test; the
+importer's `memory` class is covered through a test-only build seam that is not
+compiled into the shipping importer. Memory exhaustion of the real pair was not
+exercised. The MEDIA-03 and MEDIA-04 rows above stay Pending.
