@@ -212,6 +212,66 @@ static void check_boot_checkpoint(const uint8_t *bundle, size_t size) {
     gn_destroy(instance);
 }
 
+/* Cartridge P1 fixed window (plan 05-07, D-07). Reads at 0x000080-0x0fffff
+ * return the program-region bytes at the same offset while 0x000000-0x00007f
+ * keeps the vector-latch selection. Sources S6 and S7 in docs/mvs-media.md. */
+static void check_cartridge_p1_window(const uint8_t *bundle, size_t size) {
+    uint8_t *copy = (uint8_t *)malloc(size);
+    assert(copy != NULL);
+    memcpy(copy, bundle, size);
+    gn_mvs_manifest manifest = bundle_manifest(copy, size, NULL);
+    uint8_t *bios = NULL;
+    uint8_t *program = NULL;
+    for (size_t index = 0u; index < manifest.region_count; ++index) {
+        if (manifest.regions[index].role == GN_MVS_REGION_BIOS)
+            bios = (uint8_t *)manifest.regions[index].source;
+        if (manifest.regions[index].role == GN_MVS_REGION_PROGRAM)
+            program = (uint8_t *)manifest.regions[index].source;
+    }
+    assert(bios != NULL && program != NULL);
+    assert(manifest.regions[1].source_size >= UINT32_C(0x100000));
+    bios[0x7eu] = 0x9au; bios[0x7fu] = 0xbcu;
+    program[0x7eu] = 0xdeu; program[0x7fu] = 0xf0u;
+    program[0x80u] = 0x11u; program[0x81u] = 0x22u;
+    program[0x100u] = 0xabu; program[0x101u] = 0xcdu;
+    program[0x122u] = 0x4eu; program[0x123u] = 0xf9u;
+    program[0xffffeu] = 0x5au; program[0xfffffu] = 0xa5u;
+    /* MOVEQ #$5a,D0; MOVE.B D0,$000100.L; STOP: a write into the window. */
+    const uint8_t write_into_window[] = {
+        0x70u, 0x5au, 0x13u, 0xc0u, 0x00u, 0x00u, 0x01u, 0x00u,
+        0x4eu, 0x72u, 0x27u, 0x00u};
+    memcpy(bios + 0x100u, write_into_window, sizeof(write_into_window));
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &manifest) == GN_STATUS_OK);
+    uint16_t word = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000080), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0x1122));
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000100), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0xabcd));
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000122), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0x4ef9));
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0ffffe), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0x5aa5));
+    /* The vector window still follows the latch: BIOS vectors after reset. */
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00007e), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0x9abc));
+    /* The window ends at 0x0fffff; 0x100000 is work RAM, not program bytes. */
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x100000), &word) == GN_STATUS_OK);
+    assert(word == 0u);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 1u, &run) == GN_STATUS_OK);
+    assert(gn_run_mvs(instance, 40u, &run) == GN_STATUS_OK);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.mame_unmapped_write_count == 1u);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000100), &word) == GN_STATUS_OK);
+    assert(word == UINT16_C(0xabcd));
+    gn_destroy(instance);
+    free(copy);
+}
+
 static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     gn_mvs_manifest manifest = bundle_manifest(bundle, size, NULL);
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
@@ -819,12 +879,15 @@ static void check_high_bios_mirror(const uint8_t *bundle, size_t size) {
     assert(gn_test_mvs_read_bus(instance, 0u, &low_vector) == GN_STATUS_OK);
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0xc00000), &value) ==
            GN_STATUS_OK && value == low_vector);
+    /* 0x000080-0x0fffff now returns cartridge P1 bytes (plan 05-07). */
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000080), &value) ==
-           GN_STATUS_INVALID_MEDIA);
+           GN_STATUS_OK && value == 0u);
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00007e), &value) ==
            GN_STATUS_OK);
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000100), &value) ==
-           GN_STATUS_INVALID_MEDIA);
+           GN_STATUS_OK && value == 0u);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0ffffe), &value) ==
+           GN_STATUS_OK && value == 0u);
     const uint32_t mirror_ends[] = {
         UINT32_C(0xc1fffe), UINT32_C(0xc3fffe), UINT32_C(0xc5fffe),
         UINT32_C(0xc7fffe), UINT32_C(0xc9fffe), UINT32_C(0xcbfffe),
@@ -867,12 +930,14 @@ int main(int argc, char **argv) {
     if (argc == 1) {
         check_callbacks(bundle, bundle_size);
         check_boot_checkpoint(bundle, bundle_size);
+        check_cartridge_p1_window(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--boot-checkpoint") == 0) {
         check_boot_checkpoint(bundle, bundle_size);
+        check_cartridge_p1_window(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
         check_callbacks(bundle, bundle_size);
