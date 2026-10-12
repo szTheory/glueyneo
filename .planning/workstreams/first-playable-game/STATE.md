@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 4
+current_plan: 5
 status: executing
-stopped_at: Completed 05-09-PLAN.md
-last_updated: "2026-10-12T19:41:54.917Z"
+stopped_at: Completed 05-10-PLAN.md
+last_updated: "2026-10-12T20:02:15.220Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: 475faf58c37905aecf90eb91cddca888957fca12
+state_head: e6656ddf2cb6a8a05072515c002600a1dc380c8c
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 79
-  completed_plans: 71
+  completed_plans: 72
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 4
+Current Plan: 5
 Total Plans in Phase: 17
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
@@ -42,7 +42,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 4
+**Current Plan:** 5
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P07 | 21 min | 3 tasks | 14 files |
 | Phase 05 P08 | 25min | 3 tasks | 14 files |
 | Phase 05 P09 | 60 min | 3 tasks | 9 files |
+| Phase 05 P10 | 35 min | 3 tasks | 8 files |
 
 ### Backlog
 
@@ -118,9 +119,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T19:41:54.843Z
+**Last session:** 2026-10-12T20:02:15.156Z
 
-**Stopped At:** Completed 05-09-PLAN.md
+**Stopped At:** Completed 05-10-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -225,6 +226,9 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-07: owned_cpu_current_instruction_pc adds no state field (pc while active, previous_pc otherwise); P1 window writes keep the dropped-write path
 - [Phase 05]: 05-08: attract/start predicate implemented exactly per docs/mvs-media.md (BIOS-region USER_REQUEST write then USER-entry start); overflow rule unchanged, selected run blind after a stuck BIOS fills the 64-event ring
 - [Phase 05]: 05-09: selected importer exit codes 8-12 appended (missing input, unsupported set, BIOS missing, BIOS incompatible, output failed); BIOS archive verified before game archive; adapter logs four fixed rejection lines
+- [Phase 05]: 05-10: VBlank interrupt is produced from per-instance executed clocks (768 clocks per line, 264 lines, IRQ at line 240 plus 29 clocks); the selected rerun is unchanged so the timing demand is recorded as unconfirmed — Pinned MAME 31e52312 and wiki cross-check fix the constants; the guest never lowers the mask, so VBlank cannot alter its path yet
+- [Phase 05]: 05-10: first blocking event is an owned-CPU decode defect (MOVE.L An,(d16,An) executed as MOVEA.L An,An); handed off to plan 05-11 rather than edited — experiments/owned_cpu/cpu.c is not a declared file of 05-10; with the mask corrected the run stops on that encoding as unsupported
+- [Phase 05]: 05-10: banked P2 window, LSPC line counter, timer interrupt and power-on IRQ3 not implemented; no recorded run demanded them — D-07 demand gating; sources S11/S12b/S16/S17 pinned for the first run that does
 
 ### Blockers
 
