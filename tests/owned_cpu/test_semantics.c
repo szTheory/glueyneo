@@ -2728,6 +2728,141 @@ static void model_allocator_irq_and_invalid_budget_reject_without_side_effects(v
     TEST_ASSERT_EQUAL_UINT8(1u, after.irq7_pending);
 }
 
+/* Plan 05-19 stack-bank regressions. M68000 PRM section 2: A7 is the active
+ * stack pointer (SR.S selects the supervisor or user pointer). Every
+ * admitted instruction that writes an address register must keep the active
+ * banked pointer equal to A7, leave the inactive bank alone, and never touch
+ * either bank when it writes A0-A6. JSR/BSR pushes and RTS pops use the
+ * active (user or supervisor) stack; only exception frames force the
+ * supervisor stack. Clocks and bus counts are covered by the cases above. */
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    int register_shift;      /* position of the tested An field, or -1 */
+    uint16_t extension[2];
+    size_t extension_count;
+    int mask_from_register;  /* MOVEM list selects the tested An */
+    uint32_t expected_a7;    /* result when the tested register is A7 */
+    uint32_t expected_a3;    /* result when the tested register is A3 */
+    int stack_based;         /* RTS/JSR/BSR: no register field */
+} a7_case;
+
+enum {
+    A7_START = 0x140,
+    A7_ACTIVE_CONTROL = 0x1e0,
+    A7_INACTIVE = 0x1f0
+};
+
+static void a7_case_run(const a7_case *item, unsigned reg, int user_mode) {
+    create_cpu();
+    memory.rom[0x112 + 0] = 0x00; memory.rom[0x112 + 1] = 0x00;
+    memory.rom[0x112 + 2] = 0x01; memory.rom[0x112 + 3] = 0x50;
+    memory.rom[A7_START + 0] = 0x00; memory.rom[A7_START + 1] = 0x00;
+    memory.rom[A7_START + 2] = 0x01; memory.rom[A7_START + 3] = 0x50;
+    uint16_t words[4];
+    size_t count = 0u;
+    uint16_t opcode = item->opcode;
+    if (item->register_shift >= 0) opcode |= (uint16_t)(reg << item->register_shift);
+    words[count++] = opcode;
+    for (size_t index = 0u; index < item->extension_count; ++index) {
+        words[count++] = item->extension[index];
+    }
+    if (item->mask_from_register) words[1] = (uint16_t)(1u << (8u + reg));
+    uint8_t program[8];
+    size_t length = 0u;
+    for (size_t index = 0u; index < count; ++index) emit_word(program, &length, words[index]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x150);
+    state.address_registers[1] = UINT32_C(0x140);
+    state.address_registers[2] = UINT32_C(0x1a0);
+    state.address_registers[3] = UINT32_C(0x1c0);
+    state.address_registers[4] = UINT32_C(0x1c4);
+    state.address_registers[5] = UINT32_C(0x1c8);
+    state.address_registers[6] = UINT32_C(0x1cc);
+    const uint32_t active_start = reg == 7u || item->stack_based ? (uint32_t)A7_START
+                                                                 : (uint32_t)A7_ACTIVE_CONTROL;
+    if (reg != 7u && !item->stack_based) state.address_registers[reg] = (uint32_t)A7_START;
+    state.sr = user_mode ? UINT16_C(0x0000) : UINT16_C(0x2700);
+    if (user_mode) {
+        state.usp = active_start;
+        state.ssp = (uint32_t)A7_INACTIVE;
+    } else {
+        state.ssp = active_start;
+        state.usp = (uint32_t)A7_INACTIVE;
+    }
+    state.address_registers[7] = active_start;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason, item->name);
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(1u, result.instructions, item->name);
+
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after),
+                              item->name);
+    const uint32_t active_after = user_mode ? after.usp : after.ssp;
+    const uint32_t inactive_after = user_mode ? after.ssp : after.usp;
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(active_after, after.address_registers[7], item->name);
+    if (item->stack_based) {
+        const uint32_t expected = item->opcode == 0x4e75u ? active_start + 4u
+                                                          : active_start - 4u;
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(expected, active_after, item->name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(A7_INACTIVE, inactive_after, item->name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x1c0, after.address_registers[3], item->name);
+    } else if (reg == 7u) {
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(item->expected_a7, active_after, item->name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(A7_INACTIVE, inactive_after, item->name);
+    } else {
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(item->expected_a3, after.address_registers[3],
+                                        item->name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(A7_ACTIVE_CONTROL, active_after, item->name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(A7_INACTIVE, inactive_after, item->name);
+    }
+    /* A state captured after the instruction must restore into a fresh owner. */
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+    create_cpu();
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &after), item->name);
+}
+
+static void address_register_writes_keep_the_active_stack_bank_consistent(void) {
+    static const a7_case cases[] = {
+        {"MOVE.L #imm,(An)+", 0x20fc, 9, {0xdead, 0xbeef}, 2, 0, 0x144, 0x144, 0},
+        {"MOVEA.L A0,An", 0x2048, 9, {0}, 0, 0, 0x150, 0x150, 0},
+        {"MOVEA.L Dn,An", 0x2040, 9, {0}, 0, 0, 0x0, 0x0, 0},
+        {"MOVE.B (An)+,D0", 0x1018, 0, {0}, 0, 0, 0x142, 0x141, 0},
+        {"MOVE.W (An)+,D0", 0x3018, 0, {0}, 0, 0, 0x142, 0x142, 0},
+        {"MOVEA.L (An)+,A2", 0x2458, 0, {0}, 0, 0, 0x144, 0x144, 0},
+        {"MOVEA.L (A1)+,An", 0x2059, 9, {0}, 0, 0, 0x150, 0x150, 0},
+        {"MOVEA.L (d8,PC,D0.W),An", 0x207b, 9, {0x0010}, 1, 0, 0x150, 0x150, 0},
+        {"MOVEM.L (An)+,D0", 0x4cd8, 0, {0x0001}, 1, 0, 0x144, 0x144, 0},
+        {"MOVEM.L (A1)+,An", 0x4cd9, -1, {0}, 1, 1, 0x150, 0x150, 0},
+        {"LEA (d16,A0),An", 0x41e8, 9, {0x0010}, 1, 0, 0x160, 0x160, 0},
+        {"LEA abs.l,An", 0x41f9, 9, {0x0000, 0x0124}, 2, 0, 0x124, 0x124, 0},
+        {"MOVE.W D0,(An)+", 0x30c0, 9, {0}, 0, 0, 0x142, 0x142, 0},
+        {"ADDQ.L #4,An", 0x5888, 0, {0}, 0, 0, 0x144, 0x144, 0},
+        {"RTS", 0x4e75, -1, {0}, 0, 0, 0, 0, 1},
+        {"BSR.W", 0x6100, -1, {0x0010}, 1, 0, 0, 0, 1},
+        {"JSR (A3)", 0x4e93, -1, {0}, 0, 0, 0, 0, 1},
+        {"JSR abs.l", 0x4eb9, -1, {0x0000, 0x0150}, 2, 0, 0, 0, 1},
+        {"JSR (d16,PC)", 0x4eba, -1, {0x0010}, 1, 0, 0, 0, 1},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        for (int user_mode = 0; user_mode <= 1; ++user_mode) {
+            setUp();
+            a7_case_run(&cases[index], 7u, user_mode);
+            tearDown();
+            if (cases[index].stack_based) continue;
+            setUp();
+            a7_case_run(&cases[index], 3u, user_mode);
+            tearDown();
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(reset_host_fault_stays_terminal_until_reset);
@@ -2812,5 +2947,6 @@ int main(void) {
     RUN_TEST(move_byte_data_register_to_absolute_long_writes_one_byte);
     RUN_TEST(program_counter_keeps_logical_high_byte_while_bus_masks_to_24_bits);
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
+    RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
     return UNITY_END();
 }
