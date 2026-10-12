@@ -18,6 +18,27 @@ the callback order below is an explicit functional-bus contract checked by the
 original fixtures. Neither kind of evidence establishes per-pin timing or
 Neo Geo board behavior.
 
+## Finding 2026-10-12 — exception table selection (plan 05-11)
+
+Re-reading the same Rev. 9.1 manual contradicts the attribution in the section
+above. UM Section 7 is "8-Bit Instruction Execution Times" (MC68008 and the
+MC68HC001/MC68EC000 in 8-bit mode); Table 7-15 (printed p. 7-11) is that
+8-bit-bus table and has no MC68000 column. UM Section 8 covers the MC68000,
+MC68HC000, MC68HC001 and MC68EC000 in 16-bit mode, and Table 8-14 (printed
+p. 8-11) lists reset 40(6/0), interrupt 44(5/3) with the acknowledge assumed to
+take 4 clocks, address/bus error 50(4/7), and illegal instruction, privilege
+violation, TRAP and trace 34(4/3). Section 9 is the MC68010. The 16-bit
+MC68000 values are therefore the later "Timing table" rows (reset 40, IRQ 44,
+address error 50, TRAP/privilege 34), and the implemented charges (reset 64,
+IRQ 72, address error 94, illegal/privilege/TRAP 62) are the 8-bit-bus numbers.
+
+Status: open baseline item, not changed by plan 05-11. The charges are
+asserted by tests outside this plan's declared files, so a correction needs a
+gap plan that moves the CPU constants and every dependent expectation
+together; the 05-10 VBlank/frame-phase expectations depend on them. Until
+then the implemented exception clocks must not be described as MC68000 timing.
+The entries added by plan 05-11 use Section 8 only.
+
 ## Primary references
 
 - Motorola, *M68000 8-/16-/32-Bit Microprocessors User's Manual*, MC68000UM,

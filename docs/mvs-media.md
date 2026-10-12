@@ -389,9 +389,10 @@ Behavior in force:
 - `interrupts_taken` in the stall diagnosis counts exception-only steps that
   leave an autovector 25-31. The owned CPU charges 72 clocks for the entry
   (`experiments/owned_cpu` SUBSET: Table 7-15), while its oracle table lists 44
-  (Table 8-14); the earlier check assumed 44 and could never fire. This plan
-  made the check independent of the charge and records the 44-versus-72
-  disagreement for plan 05-11 without changing the CPU.
+  (Table 8-14); the earlier check assumed 44 and could never fire. Plan 05-10
+  made the check independent of the charge. Plan 05-11 settled the source
+  question (next section, "Exception-entry timing table selection"); the
+  charge itself is unchanged and is a recorded open baseline item.
 
 Demand record (D-07): the selected-run rerun after this change is identical to
 the 05-08 diagnosis (see `05-VALIDATION.md`, "Plan 05-10 reruns"). VBlank was an
@@ -403,6 +404,76 @@ Regressions: `mvs_test --board-behavior` (CTest `mvs_board_behavior`), case grou
 frames, mask-7 control (zero entries), never-acknowledged and wrong-bit
 acknowledge controls (storm), reset restarts the frame phase, and three
 interleaved instances in different slice sizes keep independent counts.
+
+## Owned 68000 encodings added for the selected boot
+
+Plan 05-11 admits owned-CPU encodings only when a selected-run rerun stopped at
+them (D-07, P05-C-08). Each row names the mnemonic, size and effective-address
+(EA) class, never raw instruction words or addresses. Evidence class for the
+semantics and condition codes is primary (Motorola/NXP *M68000 Family
+Programmer's Reference Manual*, "PRM"); clocks come from the primary
+*MC68000 8-/16-/32-Bit Microprocessors User's Manual* Rev. 9.1 ("UM"), Section 8
+(MC68000 in 16-bit mode), by printed page. Each row has a semantics, flag,
+clock and bus-count regression and at least one still-unsupported neighbor
+control in `tests/owned_cpu/test_semantics.c`, and a row in
+`tests/owned_cpu/ORACLE.md`.
+
+| Order | Mnemonic, size | EA class | Clocks | Citation |
+|---:|---|---|---:|---|
+| 0 | Decode repair: `MOVEA.L An,An` | register direct only | 4 | The old mask ignored the destination mode, so a store through `(d16,An)` ran as a register copy (silent wrong execution). The mask now keys on the full destination field. |
+| 1 | `MOVE.L An,(d16,An)` | address register to displacement | 16 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
+| 2 | `CLR.B` | `(d16,An)`, read before write | 16 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
+| 3 | `TST.B` | `(xxx).L` | 16 | PRM TST pp. 4-192 to 4-193; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
+| 4 | `ADDQ.B #1..8` | `(xxx).L` read-modify-write | 20 | PRM ADDQ pp. 4-11 to 4-12; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
+| 5 | `CMPA.L` | `(xxx).L` source, An destination | 22 | PRM CMPA pp. 4-77 to 4-78; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
+| 6 | `MOVE.L An,Dn` | address register to data register | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
+| 7 | `MOVE.B` | `(An)+` source, Dn destination (A7 steps by 2) | 8 | PRM MOVE pp. 4-116 to 4-118, section 2.2.4 p. 2-6; UM Table 8-2 p. 8-2 |
+| 8 | `CMPI.B` | immediate, Dn destination | 8 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 |
+| 9 | `LSL.W #1..8` | Dn | 6+2n | PRM LSL pp. 4-113 to 4-115; UM Table 8-7 p. 8-6 |
+| 10 | `MOVEA.L` | `(d8,PC,Xn)` source (brief extension word only) | 18 | PRM MOVEA pp. 4-119 to 4-120, section 2.2.12 p. 2-14; UM Table 8-3 p. 8-3 |
+| 11 | `JSR` | `(An)` | 16 | PRM JSR p. 4-109; UM Table 8-10 p. 8-8 |
+| 12 | `MOVE.W` | `(An)+` source, Dn destination | 8 | PRM MOVE pp. 4-116 to 4-118, section 2.2.4 p. 2-6; UM Table 8-2 p. 8-2 |
+
+Boundaries kept on purpose: a different size, a different EA mode or a
+different mnemonic of the same family still ends the run as
+`OWNED_CPU_UNSUPPORTED_OPCODE`; `MOVEA.L (d8,PC,Xn),An` rejects extension words
+with bits 10-8 set (scale or full-format words are not MC68000 encodings).
+Two older tests changed a neighbor control because the control encoding became
+an admitted one (`MOVE.L An,Dn` and `MOVE.W (An)+,Dn`); each now points at a
+still-unsupported encoding.
+
+Rerun record (private run, 256 chunks, status per rerun): rerun 1 after the
+decode repair stopped at row 2, rerun 2 at row 3, and so on through row 12;
+rerun 12 stopped at `BRA` with an 8-bit displacement, which the owned CPU does
+not decode (its branch guard admits conditions 2-15 only). The 12-rerun bound
+is spent, so the loop ends here with `unsupported_guest_event` still the first
+blocking signal and `attract_start` not reached. No non-CPU demand appeared in
+these reruns. GAME-02 stays Pending.
+
+### Exception-entry timing table selection
+
+The owned CPU charges reset 64, autovector interrupt 72, address error 94 and
+illegal-instruction, privilege and TRAP exceptions 62 clocks. Re-reading the
+primary manual shows these are the numbers of UM Table 7-15 (printed p. 7-11),
+and UM Section 7 is titled "8-Bit Instruction Execution Times" for the MC68008
+and for the MC68HC001/MC68EC000 in 8-bit mode. The MC68000 (16-bit) column set
+is Section 8: Table 8-14 (printed p. 8-11) gives reset 40(6/0), interrupt 44(5/3)
+(footnote: acknowledge assumed 4 clocks), address and bus error 50(4/7), and
+illegal instruction, privilege violation, TRAP and trace 34(4/3). The selected
+Neo Geo processor is a 16-bit-bus 68000, so the primary source supports the
+Table 8-14 values and the older oracle row (44) over the implemented 72.
+Many older instruction-timing comments cite Section 9 tables, which are the
+MC68010; the one case spot-checked (`ADDQ.B` to `(d16,An)`, 16 clocks) coincides, but
+those citations should be re-pointed to Section 8 and the rest re-checked.
+
+Decision for this plan: no exception-timing baseline was changed. Correcting it
+touches reset debt, interrupt, address-error and TRAP expectations in
+undeclared tests (`tests/owned_cpu/test_timing.c`, `test_faults.c`,
+`test_state.c`, `test_cold.c`, `tests/mvs/test_mvs.c`, `tests/sdk/ORACLE.md`) and
+shifts every VBlank/frame-phase expectation that plan 05-10 pinned, so it is a
+recorded baseline item for a gap plan, not a silent edit here. Until then the
+implemented exception clocks are an 8-bit-bus approximation and are not
+MC68000 timing claims.
 
 ## Cartridge program windows
 
