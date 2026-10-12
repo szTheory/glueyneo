@@ -722,6 +722,95 @@ static void addq_absolute_long_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): CMPA.L (xxx).L,An. */
+static void cmpa_long_absolute_long_compares_without_writing_in_22_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xb1, 0xf9, 0x00, 0x00, 0x01, 0xe0,  /* CMPA.L ($0001e0).L,A0 */
+        0xb7, 0xf9, 0x00, 0x00, 0x01, 0xe4,  /* CMPA.L ($0001e4).L,A3 */
+        0xb1, 0xf9, 0x00, 0x00, 0x01, 0xe8}; /* CMPA.L ($0001e8).L,A0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memcpy(memory.rom + 0x1e0, (const uint8_t[]){0x00, 0x00, 0x00, 0x10}, 4u);
+    memcpy(memory.rom + 0x1e4, (const uint8_t[]){0x00, 0x00, 0x00, 0x01}, 4u);
+    memcpy(memory.rom + 0x1e8, (const uint8_t[]){0x00, 0x00, 0x00, 0x02}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x00000010);
+    state.address_registers[3] = UINT32_C(0x80000000);
+    state.sr = UINT16_C(0x2710); /* X set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    /* Opcode, two address words and a two-word operand read; no write. */
+    TEST_ASSERT_EQUAL_UINT(5u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10), observation.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* equal: Z only */
+
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x80000000), observation.address_registers[3]);
+    /* $80000000 - 1 = $7fffffff: signed overflow, no borrow, X kept. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2712), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    /* $10 - 2 = $0e: no flags set; X kept. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), observation.sr);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+}
+
+/* Borrow and negative result with a separate program so each flag is seen. */
+static void cmpa_long_absolute_long_sets_negative_and_borrow(void) {
+    create_cpu();
+    const uint8_t program[] = {0xb1, 0xf9, 0x00, 0x00, 0x01, 0xe0};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memcpy(memory.rom + 0x1e0, (const uint8_t[]){0x00, 0x00, 0x00, 0x02}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = 1u;
+    state.sr = UINT16_C(0x2700);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    /* 1 - 2 = $ffffffff: N and C set; Z, V clear; X untouched (clear). */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2709), observation.sr);
+}
+
+/* Unobserved neighbors of CMPA.L (xxx).L,An must stay unsupported. */
+static void cmpa_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        const char *name;
+    } neighbors[] = {
+        {{0xb0, 0xf9, 0x00, 0x00, 0x01, 0xe0}, "CMPA.W (xxx).L,A0"},
+        {{0xb1, 0xf8, 0x01, 0xe0, 0x00, 0x00}, "CMPA.L (xxx).W,A0"},
+        {{0xb1, 0xd5, 0x00, 0x00, 0x00, 0x00}, "CMPA.L (A5),A0"},
+        {{0xb1, 0xfc, 0x00, 0x00, 0x00, 0x01}, "CMPA.L #imm,A0"},
+        {{0xb0, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "CMP.L (xxx).L,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 6u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -2169,6 +2258,9 @@ int main(void) {
     RUN_TEST(tst_neighbors_stay_unsupported);
     RUN_TEST(addq_byte_absolute_long_read_modify_write_in_20_cycles);
     RUN_TEST(addq_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
+    RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
+    RUN_TEST(cmpa_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
