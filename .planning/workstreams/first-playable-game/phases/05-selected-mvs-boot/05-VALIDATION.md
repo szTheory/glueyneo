@@ -642,7 +642,7 @@ conditions 2-15). This is recorded as the exact first unsupported event, not as
 |---|---|---|---|
 | Continuing owned-CPU encoding demand (next: `BRA` byte displacement, then whatever follows) | next gap plan (`/gsd-plan-phase 05 --ws first-playable-game --gaps`) | replan-required | the CPU loop bound of this plan is spent; 05-12 (sound/I/O/calendar) and 05-13 (protection) have no demand of their own to react to until the guest gets past the CPU gaps, so their preconditions will read unmet |
 | Non-CPU demands (sound/I/O/calendar, protection) | 05-12 / 05-13 | none observed | no rerun reached a bus access outside the already-modeled windows |
-| Exception-entry timing table | next gap plan | finding, open baseline | implemented charges (reset 64, IRQ 72, address error 94, illegal/privilege/TRAP 62) are the 8-bit-bus Table 7-15 numbers; the MC68000 column set is Section 8, Table 8-14 (reset 40, IRQ 44, address error 50, illegal/privilege/TRAP 34). Not changed here because it touches undeclared tests and the 05-10 frame-phase expectations; see `ORACLE.md` "Finding 2026-10-12" and `docs/mvs-media.md` "Exception-entry timing table selection" |
+| Exception-entry timing table | 05-18 | resolved by 05-18 | the implemented 8-bit-bus Table 7-15 charges (reset 64, IRQ 72, address error 94, illegal/privilege/TRAP 62) were replaced by the MC68000 Table 8-14 values (40, 44, 50, 34) as one test-first baseline change; see the "Plan 05-18 baseline correction" section below, `ORACLE.md` "Exception-entry baseline correction" and `docs/mvs-media.md` "Exception-entry timing table selection" |
 | `interrupts_taken` detection | 05-10 (consistent) | unchanged | it keys on the autovector, not on the charge, so a later charge correction cannot break it |
 | Stack-bank mirror after A7-writing instructions | next gap plan | finding | `MOVEA`-style and `LEA` writes to A7 do not update the banked `ssp`/`usp` copy used by state capture and restore validation; the two postincrement forms added here do mirror it. Pre-existing, not caused by this plan, not fixed |
 | Older instruction-timing citations | next gap plan | finding | many pre-existing comments cite UM Section 9 (MC68010) tables; Section 8 is the MC68000 section. Spot check (`ADDQ.B` to `(d16,An)`) agrees; the rest is unchecked |
@@ -676,3 +676,98 @@ evidence is the unmodified Unity failure line of the named test plus a manual
 semantic assessment: each RED failed at the first status assertion (the run
 ended at the unsupported opcode instead of completing the instruction), which
 is exactly the planned behavior gap.
+
+## Plan 05-18 baseline correction — 2026-10-12
+
+Scope: GAME-02 gap G-05-3. The owned CPU exception-entry clocks moved from the
+8-bit-bus Table 7-15 numbers to the MC68000 Table 8-14 numbers of M68000 User's
+Manual Rev. 9.1 Section 8 (printed p. 8-11): reset 64 -> 40, autovector
+interrupt 72 -> 44, address/bus error 94 -> 50, illegal instruction /
+privilege violation / TRAP 62 -> 34. Both tables were re-read from a locally
+fetched copy of the official PDF (ignored `local/sources/`, not committed)
+before any edit. This is an intentional, cited baseline change per AGENTS.md;
+no other expectation, budget, golden or allowlist changed.
+
+### Changed-expectation summary
+
+The full per-line table (161 rows) is in `tests/owned_cpu/ORACLE.md`, section
+"Exception-entry baseline correction — 2026-10-12". Row counts by event:
+
+| Event | Delta per event | Rows |
+|---|---:|---:|
+| reset recovery (request, charge, or total/request derived from it) | -24 | 124 (2 are renamed identifiers) |
+| autovector interrupt entry | -28 | 13 |
+| illegal instruction / privilege violation / TRAP | -28 | 9 |
+| address / bus error | -44 | 15 |
+
+Regenerated, not hand-edited: the diagnostic output digests in
+`tools/sdk_evidence.py` (computed from the hand-derived 172 tuple after the
+freshly built runner reported it) and `fixtures/diagnostic/manifest.json`
+(`"values":[10,4663,1,172,172,0,12,302,1]`). MVS board tests: only the 15
+reset-only budget runs changed (64 -> 40); no board expectation containing an
+interrupt-entry total changed.
+
+### RED and GREEN evidence
+
+Step 1a RED (test commit with reset expectations only, previous CPU):
+`ctest --preset sdk-debug -R '^sdk_diagnostic$'` failed with
+`tests/sdk/test_sdk.c:123:original_guest_computes_named_results:FAIL: Expected 12 Was 10:sdk.run.instructions`
+(the 172-cycle request ended before the final STOP), followed by
+`...:failed_replacement_and_reset_preserve_owned_media:FAIL: Expected 1 Was 0:sdk.reset.restored-bss`,
+`...:scenario_b_has_distinguishable_named_results:FAIL: Expected 1 Was 0:sdk.scenario-b.bss` and
+`...:original_instruction_boundaries_match_manual_recipe:FAIL: Expected 40 Was 64:sdk.boundary.elapsed-this-call`.
+`ctest --preset owned-debug -R 'timing|semantics'` failed 3 of 3 (the helper
+`reset_with_program()` returned a host fault on the 64-cycle reset).
+
+Step 2a RED (exception expectations only, reset already 40): owned-debug failed
+`address_error_wrong_cycle_expectation` ("Expected 49 Was 94" instead of
+"Was 50"), `trap_stacks_next_pc_then_addq_rte_resumes_stop` (Expected 34 Was 62),
+`odd_word_source_stacks_manual_derived_address_error_frame` (Expected 50 Was 94),
+`irq3_stays_masked_until_move_to_sr_then_enters_as_its_own_event` (Expected 44
+Was 72), `stopped_cpu_wakes_on_a_level_seven_edge` (Expected 44 Was 72) and the
+state-restore baseline setup, among others. The first RED run missed one
+derived total (`odd_reset_vectors_and_odd_store_are_explicit`, 4 + 50 = 54,
+found only after the constants changed); it was corrected as a separate
+`test(05-18)` commit before the GREEN commit, and the correction is a row in the
+ORACLE table.
+
+GREEN: `RESET_EVENT_CYCLES` 40 (own commit, identity refreshed), then
+`EXCEPTION_IRQ_CYCLES` 44, `EXCEPTION_ADDRESS_ERROR_CYCLES` 50 and
+`EXCEPTION_INSTRUCTION_CYCLES` 34 at every preflight and charge site (own
+commit, identity refreshed); no literal 72/94/62 remains in `cpu.c`.
+
+TDD evidence note: `workflow.tdd_mode` is false and the Unity reporter is not
+a format `gsd check tdd-red-evidence` parses, so RED evidence is the
+unmodified Unity failure lines above plus manual assessment: each failure is a
+status or elapsed-cycle assertion that differs only by the cited delta.
+
+### Verification
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-debug` | 65 of 65 passed |
+| `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | passed (30 fields, 10 compiled sources, 0 mutable globals) |
+| `ctest --preset sdk-debug` | 52 of 52 passed (includes `mvs_board_behavior`) |
+| `python3 tools/sdk_evidence.py --verify-manifest`; `python3 tools/verify_sdk.py --suite evidence`; `--suite matrix` | outcome pass |
+| `ctest --preset owned-asan-ubsan` | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan` | 51 of 52 passed; the one failure is `runtime_writable_storage`, see below |
+| `python3 tools/verify_playable.py --check-docs` | passed |
+
+`runtime_writable_storage` fails only in the AddressSanitizer lane because the
+audit lists ASan's own instrumentation symbols (`____asan_globals_registered`,
+`l___unnamed_*`) as writable runtime storage; it passes in sdk-debug, and the
+05-11 closeout ran that lane as `-R '^mvs_'` only. It does not
+touch this plan's files and is logged in `deferred-items.md`, not fixed here.
+
+### Selected rerun after the correction
+
+| Rerun | Status | First blocking signal (class only) | Owner |
+|---:|---|---|---|
+| 1 | `unsupported_guest_event` | `BRA` with an 8-bit displacement (owned-CPU encoding, unchanged from the end of 05-11) | next gap plan (05-20 encoding demand) |
+
+One `python3 tools/mvs/qualify_local_boot.py` run on the ignored local media; no
+PCs, fetched words, paths or media hashes are recorded. The correction did not
+move the first blocking signal; it only changes the interleaving of guest
+execution against the 05-10 frame-clock positions. No encoding was added by
+this plan, `MAX_RUN_CHUNKS` stays 256 and no PC was special-cased. GAME-02
+stays Pending.
