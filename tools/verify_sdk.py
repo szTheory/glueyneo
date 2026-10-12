@@ -57,7 +57,8 @@ CTEST_CASES = {
     "capabilities": {"sdk_host_closure"},
     "mvs": {"mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
-            "mvs_attract_predicate", "mvs_import_fuzz_corpus"},
+            "mvs_attract_predicate", "mvs_board_behavior",
+            "mvs_import_fuzz_corpus"},
 }
 
 PACKAGE_CASES = {

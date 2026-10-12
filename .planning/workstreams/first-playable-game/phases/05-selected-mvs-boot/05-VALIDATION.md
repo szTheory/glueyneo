@@ -479,3 +479,70 @@ import/load observation remains pending plan 05-15. The adapter's
 importer's `memory` class is covered through a test-only build seam that is not
 compiled into the shipping importer. Memory exhaustion of the real pair was not
 exercised. The MEDIA-03 and MEDIA-04 rows above stay Pending.
+
+## Plan 05-10 reruns — 2026-10-12
+
+Scope: GAME-02 gap G-05-3, board timing/interrupt/banking increment. Tracked
+content is public register names, enum values, encoding classes and counts only
+(D-03): no PCs, fetched words, ROM bytes, hashes or paths. Evidence class of
+every added behavior is the pinned MAME differential cross-checked against the
+NeoGeo Development Wiki; see `docs/mvs-media.md` "Interrupts and timing"
+(source rows S8-S17, `check_sources.py` reproduced 46 rows live).
+
+### Rerun 1 — after the VBlank producer (Task 1)
+
+One bounded `python3 tools/mvs/qualify_local_boot.py` run from a freshly deleted
+report (exit 1, runner status written):
+
+| Field | Value | Delta vs 05-08 |
+|---|---|---|
+| status | `guest_instruction_budget_exhausted`, 256 of 256 chunks | none |
+| executed instructions | 32,255,007 | none |
+| `interrupts_taken` / `irq_ack_writes` | 0 / 10 | none |
+| `sr_mask_histogram` | all instructions at mask 7 | none |
+| `pc_region_histogram` | all in the BIOS region | none |
+| polled | `$3C0002` REG_VRAMRW 1,012,774 reads; `$300001` REG_DIPSW 29 reads | none |
+| `attract_rejection` | `TRACE_OVERFLOW` (read first, per the 05-08 note) | none |
+| watchdog pets / resets | 6,472,496 / 0 | none |
+
+The result is byte-for-byte the 05-08 profile. The guest never lowers the mask,
+so a correct VBlank source cannot change its path: the inferred 05-08 demand
+(item 2, frame/vblank timing) is **not confirmed**. The behavior stays because
+the plan named it, pinned sources fix it and `mvs_board_behavior` covers it, but
+it is not what stops this run. `TRACE_OVERFLOW` here is still a consequence of
+the stall, not a hidden acceptance (no USER-entry event precedes it).
+
+### Classification of the first blocking signal (handoff, not an edit)
+
+Method (scratch driver on the same bundle, nothing committed, counts and
+encoding classes only): (a) sampling the boundary PC every million cycles shows
+the BIOS repeating one pass of about 25.7 million cycles that ends with a
+re-entry through the illegal-instruction vector at the BIOS reset slots, after
+which its startup code performs the single `$3C000C` acknowledge of the next pass
+(the 10 acknowledges are the 10 restarts, not a progress signal); the BIOS thus
+reboots itself about ten times per run;
+(b) the last instruction before each re-entry is a `MOVE.L An,(d16,An)` store
+(source an address register, destination mode 101); (c) `gn_run_mvs` executes it
+as `MOVEA.L An,An` (the decode mask of that branch ignores the destination mode
+bits), overwrites A5 and advances the PC by two, so the displacement word is
+fetched as an opcode; it falls in the reserved `EORI.L` destination class that an
+earlier plan routes to vector 4, and the BIOS restarts; (d) with that one mask
+corrected in a throwaway edit, the same run no longer restarts and instead
+stops at the first unsupported-opcode fault on exactly that `MOVE.L An,(d16,An)`
+encoding after 649,473 watchdog pets. The edit was reverted (`git diff` of
+`experiments/` is clean). A scratch read counter over the same 256 chunks found
+0 reads in `$200000-$2FFFFF`.
+
+| Item | Owner | Row type | Reason |
+|---|---|---|---|
+| First blocking event: `MOVE.L An,(d16,An)` is mis-decoded as `MOVEA.L An,An` (silent wrong execution, contradicting the fail-closed rule in `docs/mvs-media.md`); once decoded strictly it is an unsupported encoding | 05-11 | handoff | owned-CPU encoding, file `experiments/owned_cpu/cpu.c`, not a declared file of this plan |
+| 05-08 item 2, VBlank/frame timing | 05-10 (done) | implemented, unconfirmed | no effect on the selected run until the CPU item clears |
+| 05-08 item 3, VRAM read-back path | 05-10 | not evidenced | the VRAM scan sections run on to the pass tail before each restart and the read path equals pinned `neosprite_base` `set_videoram_offset`/`get_videoram_data`; no change made |
+| 05-08 item 4, `$300000` input block mapping | 05-12 | unchanged | 29 byte reads served from program bytes, still pending |
+| Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | 05-10 (only if demanded) | not demanded | 0 window reads, `$3C0006` never read, no timer programming observed; the BIOS restarts before it could demand them, so this is a statement about this run only |
+| Owned CPU interrupt-entry charge | 05-11 | finding | CPU charges 72 clocks (UM Table 7-15 per SUBSET.md) while `tests/owned_cpu/ORACLE.md` lists 44 (Table 8-14); `interrupts_taken` no longer depends on the number |
+
+Next round: `/gsd-execute-phase 05 --ws first-playable-game` continues with plan
+05-11, which must repair the decode, support the real encoding with a manual
+timing citation and rerun the qualifier. GAME-02 stays Pending. This is a
+handoff row, not `replan-required`: 05-11 is a later plan and owns the event.

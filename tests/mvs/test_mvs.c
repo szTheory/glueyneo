@@ -1351,6 +1351,166 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     log_line_count = 0u;
 }
 
+/* Board behavior (plan 05-10, D-07). Each case group is a synthetic, rights-clear
+ * guest that exercises one demanded board behavior from emulated time, with a
+ * wrong-behavior control. Constants below are recomputed here from the cited
+ * pinned MAME values (docs/mvs-media.md "Interrupts and timing"), not read back
+ * from the implementation: 384x264 pixels at a 6 MHz pixel clock is 768 68000
+ * clocks per line and 202,752 per frame; VBlank sets 240 lines plus 58 master
+ * clocks (29 CPU clocks) into the frame. */
+#define BB_LINE_CYCLES UINT64_C(768)
+#define BB_FRAME_CYCLES (UINT64_C(264) * BB_LINE_CYCLES)
+#define BB_FIRST_VBLANK (UINT64_C(240) * BB_LINE_CYCLES + UINT64_C(29))
+#define BB_COUNTER UINT32_C(0x00100100)
+#define BB_REG_IRQACK UINT32_C(0x003c000c)
+
+static uint8_t *emit_stop_sr(uint8_t *at, uint16_t sr) {
+    return emit16(emit16(at, 0x4e72u), sr);
+}
+
+/* Level-1 VBlank handler counting entries in D3 and a work-RAM long. The
+ * acknowledge value is a parameter so controls can omit or misdirect it. A
+ * negative value means no acknowledge write at all. */
+static void build_irq_guest(guest_media *media, uint16_t main_sr, int ack_value) {
+    const uint8_t vector[] = {0x00u, 0xc0u, 0x02u, 0x00u};   /* handler 0xc00200 */
+    memcpy(media->bios + 0x64u, vector, sizeof(vector));      /* vector 25 = level 1 */
+    uint8_t *code = emit_move_to_sr(media->bios + 0x100u, main_sr);
+    uint8_t *stop_at = code;
+    code = emit_stop_sr(code, main_sr);
+    emit_jmp(code, UINT32_C(0xc00000) + (uint32_t)(stop_at - media->bios));
+    code = emit16(media->bios + 0x200u, 0x5283u);              /* ADDQ.L #1,D3 */
+    code = emit16(code, 0x23c3u);                              /* MOVE.L D3,(abs).L */
+    code = emit32(code, BB_COUNTER);
+    if (ack_value >= 0) code = emit_move_w_imm(code, (uint16_t)ack_value, BB_REG_IRQACK);
+    emit16(code, 0x4e73u);                                     /* RTE */
+}
+
+static uint32_t bb_counter(const gn_instance *instance) {
+    uint16_t low = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, BB_COUNTER + 2u, &low) == GN_STATUS_OK);
+    return low;
+}
+
+static gn_instance *bb_start(guest_media *media) {
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media->manifest) == GN_STATUS_OK);
+    return instance;
+}
+
+static void bb_run(gn_instance *instance, uint64_t cycles) {
+    gn_run_result run;
+    run_mvs_in_bounded_chunks(instance, cycles, &run);
+    assert(run.reason != GN_RUN_FAULT && run.reason != GN_RUN_ERROR);
+}
+
+static uint64_t bb_interrupts_taken(const gn_instance *instance) {
+    gn_mvs_stall_diagnosis diagnosis;
+    assert(gn_private_mvs_stall_diagnosis(instance, &diagnosis) == GN_STATUS_OK);
+    return diagnosis.interrupts_taken;
+}
+
+static void check_irq_timing(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    gn_instance *instance;
+
+    /* Positive: four acknowledged VBlank entries inside four full frames of
+     * emulated time, none before the documented boundary, and the guest-taken
+     * entries are visible in the diagnosis. */
+    open_guest_media(bundle, size, &media);
+    build_irq_guest(&media, 0x2000u, 4);
+    instance = bb_start(&media);
+    bb_run(instance, BB_FIRST_VBLANK - UINT64_C(1));
+    assert(bb_counter(instance) == 0u && bb_interrupts_taken(instance) == 0u);
+    /* The source sets exactly at the boundary clock; the 68000 enters the
+     * handler at the following instruction boundary, one clock later here. */
+    bb_run(instance, UINT64_C(1));
+    assert(bb_interrupts_taken(instance) == 0u);
+    bb_run(instance, UINT64_C(1));
+    assert(bb_interrupts_taken(instance) == 1u);
+    bb_run(instance, UINT64_C(2000));
+    assert(bb_counter(instance) == 1u && bb_interrupts_taken(instance) == 1u);
+    bb_run(instance, BB_FRAME_CYCLES * 3u);
+    assert(bb_counter(instance) == 4u && bb_interrupts_taken(instance) == 4u);
+    gn_destroy(instance);
+
+    /* Control: mask 7 never enters the handler, however many frames pass. */
+    open_guest_media(bundle, size, &media);
+    build_irq_guest(&media, 0x2700u, 4);
+    instance = bb_start(&media);
+    bb_run(instance, BB_FIRST_VBLANK + BB_FRAME_CYCLES * 3u);
+    assert(bb_counter(instance) == 0u && bb_interrupts_taken(instance) == 0u);
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* Control: a handler that never acknowledges is re-entered while the
+     * level-sensitive source stays pending (an interrupt storm bounded by the
+     * cycle budget); the acknowledging handler enters exactly once in the same
+     * window. A misdirected acknowledge (IRQ3 and raster bits only) behaves the
+     * same as none. */
+    const int ack_values[] = {-1, 3};
+    for (size_t index = 0u; index < sizeof(ack_values) / sizeof(ack_values[0]); ++index) {
+        open_guest_media(bundle, size, &media);
+        build_irq_guest(&media, 0x2000u, ack_values[index]);
+        instance = bb_start(&media);
+        bb_run(instance, BB_FIRST_VBLANK + UINT64_C(3000));
+        assert(bb_counter(instance) >= 10u);
+        /* The run may end between an entry and its first handler instruction. */
+        assert(bb_interrupts_taken(instance) - bb_counter(instance) <= 1u);
+        gn_destroy(instance);
+        free(media.copy);
+    }
+    open_guest_media(bundle, size, &media);
+    build_irq_guest(&media, 0x2000u, 4);
+    instance = bb_start(&media);
+    bb_run(instance, BB_FIRST_VBLANK + UINT64_C(3000));
+    assert(bb_counter(instance) == 1u);
+    gn_destroy(instance);
+
+    /* Reset restarts the frame phase: after running into the second frame, a
+     * reset followed by less than one first-VBlank distance raises nothing. */
+    instance = bb_start(&media);
+    bb_run(instance, BB_FIRST_VBLANK + UINT64_C(100000));
+    assert(bb_counter(instance) == 1u);
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    bb_run(instance, UINT64_C(150000));
+    assert(bb_counter(instance) == 0u && bb_interrupts_taken(instance) == 0u);
+    bb_run(instance, BB_FIRST_VBLANK - UINT64_C(150000) + UINT64_C(2000));
+    assert(bb_counter(instance) == 1u);
+    gn_destroy(instance);
+
+    /* Two instances stepped in different slice sizes keep identical, independent
+     * counts, and a third masked instance in the middle never leaks into them. */
+    guest_media masked;
+    open_guest_media(bundle, size, &masked);
+    build_irq_guest(&masked, 0x2700u, 4);
+    gn_instance *a = bb_start(&media);
+    gn_instance *b = bb_start(&media);
+    gn_instance *c = bb_start(&masked);
+    const uint64_t total = BB_FIRST_VBLANK + BB_FRAME_CYCLES * 2u + UINT64_C(2000);
+    uint64_t done_a = 0u, done_b = 0u, done_c = 0u;
+    while (done_a < total || done_b < total || done_c < total) {
+        uint64_t slice = total - done_a < UINT64_C(5000) ? total - done_a : UINT64_C(5000);
+        if (slice != 0u) { bb_run(a, slice); done_a += slice; }
+        slice = total - done_b < UINT64_C(12347) ? total - done_b : UINT64_C(12347);
+        if (slice != 0u) { bb_run(b, slice); done_b += slice; }
+        slice = total - done_c < UINT64_C(1999) ? total - done_c : UINT64_C(1999);
+        if (slice != 0u) { bb_run(c, slice); done_c += slice; }
+    }
+    assert(bb_counter(a) == 3u && bb_counter(b) == 3u && bb_counter(c) == 0u);
+    assert(bb_interrupts_taken(a) == 3u && bb_interrupts_taken(b) == 3u &&
+           bb_interrupts_taken(c) == 0u);
+    gn_destroy(a);
+    gn_destroy(b);
+    gn_destroy(c);
+    free(masked.copy);
+    free(media.copy);
+}
+
+static void check_board_behavior(const uint8_t *bundle, size_t size) {
+    check_irq_timing(bundle, size);
+}
+
 int main(int argc, char **argv) {
     const size_t zip_capacity = (size_t)64u * 1024u * 1024u;
     uint8_t *zip = (uint8_t *)malloc(zip_capacity);
@@ -1371,6 +1531,7 @@ int main(int argc, char **argv) {
         check_cartridge_p1_window(bundle, bundle_size);
         check_attract_predicate(bundle, bundle_size);
         check_stall_diagnosis(bundle, bundle_size);
+        check_board_behavior(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
@@ -1382,6 +1543,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "--attract-predicate") == 0) {
         check_attract_predicate(bundle, bundle_size);
         check_stall_diagnosis(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-behavior") == 0) {
+        check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
         check_callbacks(bundle, bundle_size);
     } else if (strcmp(argv[1], "--bus-fault-observation") == 0) {
@@ -1393,6 +1556,7 @@ int main(int argc, char **argv) {
     assert(argc == 1 || strcmp(argv[1], "--media-contract") == 0 ||
            strcmp(argv[1], "--boot-checkpoint") == 0 ||
            strcmp(argv[1], "--attract-predicate") == 0 ||
+           strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--callback-contract") == 0 ||
            strcmp(argv[1], "--bus-fault-observation") == 0 ||
            strcmp(argv[1], "--high-bios-mirror") == 0);

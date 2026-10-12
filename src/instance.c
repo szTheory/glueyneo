@@ -24,6 +24,27 @@
 #define GN_FIXTURE_WIDTH UINT32_C(320)
 #define GN_FIXTURE_HEIGHT UINT32_C(224)
 #define GN_MVS_WATCHDOG_MAIN_CYCLES UINT64_C(1622015)
+/* Raster timing in 68000 clock periods (master clock / 2). Pinned MAME
+ * 31e52312: neogeo_spr.h lines 10-15 give 0x180 pixels per line and 0x108
+ * lines per frame with VBSTART 0xf0; neogeo.h lines 32-36 give a 24 MHz master
+ * clock and a master/4 pixel clock; one line is therefore 384 * 4 = 1536 master
+ * clocks = 768 CPU clocks. Evidence class: MAME-differential. */
+#define GN_MVS_LINE_CYCLES UINT64_C(768)
+#define GN_MVS_FRAME_LINES UINT64_C(264)
+#define GN_MVS_FRAME_CYCLES (GN_MVS_LINE_CYCLES * GN_MVS_FRAME_LINES)
+#define GN_MVS_VBLANK_LINE UINT64_C(240)
+/* neogeo.h lines 38-40: /VBLANK falls 56 mclk after HSYNC on the VBSTART line
+ * and the IRQ1 flip-flop sets 2 mclk later (58 mclk = 29 CPU clocks);
+ * neogeo.cpp lines 851-860 and 871-875 schedule it at that point each frame. */
+#define GN_MVS_VBLANK_IRQ_CYCLE \
+    (GN_MVS_VBLANK_LINE * GN_MVS_LINE_CYCLES + UINT64_C(29))
+/* neogeo.cpp lines 797-803 and 1555-1556: IRQ3 asserts line 3, the display
+ * position interrupt asserts line 2 (m_raster_level) and VBlank line 1
+ * (m_vblank_level). The pending-mask bits follow the $3C000C acknowledge
+ * layout of neogeo.cpp lines 805-815: bit 0 IRQ3, bit 1 raster, bit 2 VBlank. */
+#define GN_MVS_IRQ_BIT_IRQ3 UINT8_C(1)
+#define GN_MVS_IRQ_BIT_RASTER UINT8_C(2)
+#define GN_MVS_IRQ_BIT_VBLANK UINT8_C(4)
 #define GN_MVS_SAVE_RAM_BYTES ((size_t)0x10000u)
 #define GN_MVS_PALETTE_RAM_BYTES ((size_t)0x4000u)
 #define GN_MVS_VIDEO_RAM_WORDS ((size_t)0x8800u)
@@ -100,6 +121,10 @@ typedef struct {
     uint8_t mvs_video_auto_animation_disabled;
     uint8_t mvs_display_position_interrupt_control;
     uint8_t mvs_irq_pending_mask;
+    /* Emulated position inside the current frame in CPU clocks, and the number
+     * of VBlank interrupts raised; both are derived only from executed cycles. */
+    uint32_t mvs_frame_cycle;
+    uint32_t mvs_frame_count;
     uint8_t mvs_output_data;
     uint8_t mvs_output_latch;
     uint8_t mvs_use_cart_vectors;
@@ -430,13 +455,16 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
             }
             if (index == 6u) {
                 gn_mvs_protocol_note_irq_ack(&image->mvs_protocol);
-                /* Pinned MAME acknowledge_interrupt clears only these pending
-                 * sources. This profile has no MVS IRQ producers, so the
-                 * per-instance pending mask remains zero and IRQ recomputes low. */
+                /* Pinned MAME 31e52312 neogeo.cpp lines 805-815
+                 * (acknowledge_interrupt): bit 0 clears IRQ3, bit 1 the
+                 * display position interrupt and bit 2 VBlank, then
+                 * update_interrupts (lines 797-803) recomputes the lines.
+                 * The owned CPU's line setter is rejected while an instruction
+                 * executes, so gn_run_mvs applies the recomputed highest
+                 * pending level at the next instruction boundary, which is
+                 * where a 68000 samples its interrupt lines. */
                 image->mvs_irq_pending_mask =
                     (uint8_t)(image->mvs_irq_pending_mask & (uint8_t)~(value & 7u));
-                /* No IRQ sources are modeled, so the owned CPU is already at
-                 * level zero; do not call its out-of-instruction setter here. */
                 return 1;
             }
             gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE, 2u);
@@ -834,6 +862,8 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_video_auto_animation_disabled = 0u;
         image->mvs_display_position_interrupt_control = 0u;
         image->mvs_irq_pending_mask = 0u;
+        image->mvs_frame_cycle = 0u;
+        image->mvs_frame_count = 0u;
         image->mvs_output_data = 0u;
         image->mvs_output_latch = 0u;
         image->mvs_use_cart_vectors = 0u;
@@ -1332,6 +1362,46 @@ static gn_status gn_mvs_watchdog_soft_reset(gn_image *image) {
     return GN_STATUS_OK;
 }
 
+/* Highest pending source level, as update_interrupts drives the three CPU
+ * lines and the 68000 services the highest unmasked one (neogeo.cpp 797-803). */
+static unsigned gn_mvs_pending_irq_level(uint8_t pending) {
+    if ((pending & GN_MVS_IRQ_BIT_IRQ3) != 0u) return 3u;
+    if ((pending & GN_MVS_IRQ_BIT_RASTER) != 0u) return 2u;
+    if ((pending & GN_MVS_IRQ_BIT_VBLANK) != 0u) return 1u;
+    return 0u;
+}
+
+/* Clocks from the current frame position until the next VBlank flip-flop set;
+ * always at least one, so a fast-forwarded idle step makes progress. */
+static uint64_t gn_mvs_cycles_to_vblank_irq(const gn_image *image) {
+    const uint64_t position = image->mvs_frame_cycle;
+    return position < GN_MVS_VBLANK_IRQ_CYCLE
+        ? GN_MVS_VBLANK_IRQ_CYCLE - position
+        : GN_MVS_FRAME_CYCLES - position + GN_MVS_VBLANK_IRQ_CYCLE;
+}
+
+/* Advance the per-instance raster by executed CPU clocks and set the VBlank
+ * pending bit at each documented boundary crossed. Host time never enters. */
+static void gn_mvs_advance_raster(gn_image *image, uint64_t cycles) {
+    uint64_t remaining = cycles;
+    uint64_t position = image->mvs_frame_cycle;
+    while (remaining != 0u) {
+        const uint64_t to_event = position < GN_MVS_VBLANK_IRQ_CYCLE
+            ? GN_MVS_VBLANK_IRQ_CYCLE - position
+            : GN_MVS_FRAME_CYCLES - position + GN_MVS_VBLANK_IRQ_CYCLE;
+        if (remaining < to_event) {
+            position = (position + remaining) % GN_MVS_FRAME_CYCLES;
+            break;
+        }
+        remaining -= to_event;
+        position = GN_MVS_VBLANK_IRQ_CYCLE;
+        image->mvs_irq_pending_mask =
+            (uint8_t)(image->mvs_irq_pending_mask | GN_MVS_IRQ_BIT_VBLANK);
+        if (image->mvs_frame_count != UINT32_MAX) ++image->mvs_frame_count;
+    }
+    image->mvs_frame_cycle = (uint32_t)position;
+}
+
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result) {
     if (instance == NULL || instance->image == NULL ||
@@ -1363,18 +1433,41 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
             out_result->reason = GN_RUN_ERROR;
             return GN_STATUS_CPU_FAILURE;
         }
+        /* Apply the highest pending source level at the instruction boundary.
+         * The line is level-sensitive: it stays asserted until the guest
+         * acknowledges through $3C000C, so a handler that never acknowledges
+         * is entered again as soon as its mask is lowered. */
+        const unsigned wanted_level =
+            gn_mvs_pending_irq_level(image->mvs_irq_pending_mask);
+        if (wanted_level != cpu_observation.irq_level) {
+            if (owned_cpu_set_irq(image->cpu, wanted_level) != OWNED_CPU_OK ||
+                owned_cpu_observe(image->cpu, &cpu_observation) != OWNED_CPU_OK) {
+                out_result->reason = GN_RUN_ERROR;
+                return GN_STATUS_CPU_FAILURE;
+            }
+        }
         uint64_t step_budget = 1u;
-        if (cpu_observation.stopped != 0u && cpu_observation.irq_level == 0u &&
-            cpu_observation.irq7_pending == 0u) {
+        const unsigned mask = (unsigned)((cpu_observation.sr >> 8) & 7u);
+        const unsigned level = cpu_observation.irq_level;
+        const int irq_acceptable = cpu_observation.irq7_pending != 0u ||
+            (level == 7u && mask < 7u) ||
+            (level >= 1u && level <= 6u && level > mask);
+        if (cpu_observation.stopped != 0u && !irq_acceptable) {
+            /* Nothing can wake the CPU before the watchdog period ends, the
+             * budget ends or the next VBlank flip-flop sets, so idle in one
+             * step instead of one clock at a time. */
             const uint64_t budget_left = cycle_budget - elapsed;
             step_budget = image->mvs_watchdog_remaining_cycles < budget_left
                 ? image->mvs_watchdog_remaining_cycles : budget_left;
+            const uint64_t to_vblank = gn_mvs_cycles_to_vblank_irq(image);
+            if (to_vblank < step_budget) step_budget = to_vblank;
         }
 
         /* An instruction is about to start at the documented USER entry. IRQ
-         * and reset events are not instruction starts, and this profile models
-         * no IRQ source, so the boundary PC identifies the next instruction. */
-        if (cpu_observation.stopped == 0u &&
+         * and reset events are not instruction starts. When an acceptable
+         * interrupt is pending the boundary PC is a handler-entry preamble, not
+         * an instruction start, so it is skipped below. */
+        if (cpu_observation.stopped == 0u && !irq_acceptable &&
             cpu_observation.pc == GN_MVS_USER_ENTRY) {
             gn_mvs_protocol_note_user_entry(&image->mvs_protocol);
         }
@@ -1387,14 +1480,18 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         image->mvs_protocol.cycle_base += step.elapsed_cycles;
         /* Stall diagnosis sampling (observation only). The instruction is
          * bucketed by the SR interrupt mask and PC region it started with; an
-         * interrupt is an event whose exception-cycle charge is the 44-clock
-         * autovector entry with a level 1-7 autovector (vectors 25-31). */
+         * interrupt is an exception-only step that leaves a level 1-7
+         * autovector (vectors 25-31). */
         int interrupt_taken = 0;
         owned_cpu_observation after_step;
         if (owned_cpu_observe(image->cpu, &after_step) == OWNED_CPU_OK) {
+            /* An autovector entry is the only event that charges exception
+             * clocks with no completed instruction and leaves vector 25-31. The
+             * clock charge itself is the owned CPU's business (plan 05-10
+             * finding: it charges 72, not the 44 this check once assumed). */
             interrupt_taken =
-                after_step.exception_cycles - cpu_observation.exception_cycles ==
-                    UINT64_C(44) &&
+                after_step.exception_cycles > cpu_observation.exception_cycles &&
+                step.instructions == 0u &&
                 after_step.last_exception_vector >= 25u &&
                 after_step.last_exception_vector <= 31u;
         }
@@ -1404,6 +1501,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                   step.instructions, interrupt_taken);
         elapsed += step.elapsed_cycles;
         instructions += step.instructions;
+        gn_mvs_advance_raster(image, step.elapsed_cycles);
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;

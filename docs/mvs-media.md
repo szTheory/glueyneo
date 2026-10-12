@@ -179,8 +179,8 @@ signature at `0x100` and the USER entry jump at `0x122` (S6, S4; pinned MAME
 are dropped and counted like the other pinned-MAME dropped writes. The selected
 profile requires a program region larger than the window, so no in-window read
 falls beyond loaded bytes; a read past a loaded region would be an unmapped
-bus fault. The `0x200000` window is unchanged; whether it becomes the banked P2
-window waits for observed demand in plan 05-10.
+bus fault. The `0x200000` window is unchanged and documented under "Cartridge
+program windows": no recorded run demanded the banked P2 window.
 
 | Claim | Evidence class | Current result |
 |---|---|---|
@@ -189,6 +189,8 @@ window waits for observed demand in plan 05-10.
 | Selected MVS BIOS mirror and low unmapped byte-write differential | Pinned MAME map/default-handler source plus synthetic boundary, no-op, and wrong-window tests | Emulator differential only; physical hardware behavior remains unknown |
 | ZIP32 stored/DEFLATE validation and error taxonomy | Public synthetic archive tests | Passed at the current revision; hostile-input review remains required |
 | Selected private BIOS/media identity | Local-only evidence | Unqualified; identity is not checked and no private identifier is published |
+| VBlank interrupt from emulated time, level-sensitive acknowledge | Pinned MAME source plus wiki cross-check, synthetic regressions with wrong-behavior controls | Passed at the current revision; the selected run did not need it and is unchanged by it |
+| Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
 | Guest reaches Metal Slug X attract/start | Guest execution | Not established; GAME-02 remains Pending |
 | Actual pinned RetroArch GUI behavior | Direct app observation | Manual-only/unknown; callback tests do not close it |
 | Physical MVS/AES behavior | Hardware observation | Not established |
@@ -302,7 +304,8 @@ and physical-board equivalence are not claimed. Source: pinned MAME
 `neogeo_v.cpp` `video_register_w`/`video_register_r` and `neogeo_spr.cpp`
 `set_videoram_offset`, `set_videoram_data`, and `set_videoram_modulo` (revision
 `31e52312c59e4d60d70235118bcbccd220f5232e`). Interrupt acknowledgement is a zero-
-pending MAME differential only; no interrupt producer is modeled. The observed
+pending MAME differential for IRQ3 and raster; the VBlank producer is described
+under "Interrupts and timing". The observed
 two-channel coin-lockout state is tracked per instance from MAME's I/O callback;
 coin-counter events remain unsupported and no physical coin-output claim is
 made. System-latch output 6 records the save-RAM write-enable bit and gates a
@@ -331,9 +334,106 @@ write only ignored `local/qualification/phase05.json`, and emit only bounded
 generic statuses plus the first unsupported guest event. Never put private
 media identities, paths, bytes, or derived data in tracked outputs.
 
+## Interrupts and timing
+
+Plan 05-10 adds one interrupt producer to the selected MVS profile: the VBlank
+interrupt, generated from the per-instance count of executed 68000 clocks. No
+host clock, frame callback or PC test takes part. Evidence class for every value
+below is the pinned MAME differential (`31e52312...`, `neogeo.cpp`,
+`neogeo.h`, `neogeo_spr.h`) cross-checked against the NeoGeo Development Wiki
+(community documentation, cited by oldid). Neither is hardware truth; the
+physical phase of the VBlank flip-flop against the 68000 clock is unverified.
+
+| Constant | Value | Source (rows below) | Evidence class |
+|---|---|---|---|
+| Master clock | 24,000,000 Hz | S9; wiki S14c, S15 | MAME differential; wiki agrees |
+| 68000 clock | master / 2 = 12 MHz | S9b | MAME differential |
+| Pixel clock | master / 4 = 6 MHz | S9c; wiki S14c, S15 | MAME differential; wiki agrees |
+| Pixels per line | 0x180 = 384 | S8; wiki S14 | MAME differential; wiki agrees |
+| Clocks per line | 384 pixels x 4 master / 2 = 768 CPU clocks | derived from S8, S9b, S9c | derived |
+| Lines per frame | 0x108 = 264 | S8b; wiki S14b | MAME differential; wiki agrees |
+| Clocks per frame | 264 x 768 = 202,752 (59.1856 Hz) | derived; wiki S15b | derived; wiki agrees |
+| VBlank start line | 0x0f0 = 240 | S8c | MAME differential |
+| VBlank IRQ phase | 56 + 2 master clocks after line start = 29 CPU clocks | S10 | MAME differential |
+| First VBlank IRQ | 240 x 768 + 29 = 184,349 clocks after load or reset | S10b | MAME differential |
+| VBlank level | 1 | S11, S11d; wiki S13 | MAME differential; wiki agrees |
+| Raster (timer) level | 2 | S11b, S11e; wiki S13 | MAME differential; wiki agrees |
+| IRQ3 level | 3 | S11c; wiki S13 | MAME differential; wiki agrees |
+| Acknowledge bits at `$3C000C` | bit 0 IRQ3, bit 1 raster, bit 2 VBlank | S12, S12b, S12c; wiki S13b | MAME differential; wiki agrees |
+
+Behavior in force:
+
+- The frame position starts at 0 on load and on `gn_reset` and advances only by
+  executed clocks (instruction clocks, exception-entry clocks and idle clocks
+  of a stopped CPU). MAME starts its free-running screen at machine start and
+  its timers at each reset (S10b, `start_interrupt_timers`), so a warm reset
+  inside MAME keeps the frame phase while this profile restarts it. The
+  difference is deliberate and unobserved by the selected run.
+- Crossing the VBlank clock sets pending bit 2 (value 4). The highest pending
+  source drives the CPU interrupt level: IRQ3 (3), then raster (2), then
+  VBlank (1). `gn_run_mvs` applies the level at each instruction boundary,
+  which is where a 68000 samples its lines; `owned_cpu_set_irq` is rejected
+  while an instruction executes, so an acknowledge write takes effect at the
+  next boundary.
+- The line is level-sensitive. A write to `$3C000C` clears the pending bits it
+  names and nothing else; a handler that does not acknowledge, or acknowledges
+  another bit, is entered again as soon as its mask allows.
+- A stopped CPU that cannot take a pending level idles in one step up to the
+  smaller of the watchdog period, the remaining budget and the next VBlank
+  clock, so a `STOP` loop costs no extra host iterations.
+- Not modeled (no recorded run demanded them): the display-position (timer)
+  interrupt and its `$3C0008`/`$3C000A` counter, the power-on IRQ3 (MAME
+  `m_irq3_pending = 1` at machine start), the PAL timer pause and the LSPC
+  mode/line-counter read (S17). The pending bits for IRQ3 and raster exist in
+  the mask but no producer sets them.
+- `interrupts_taken` in the stall diagnosis counts exception-only steps that
+  leave an autovector 25-31. The owned CPU charges 72 clocks for the entry
+  (`experiments/owned_cpu` SUBSET: Table 7-15), while its oracle table lists 44
+  (Table 8-14); the earlier check assumed 44 and could never fire. This plan
+  made the check independent of the charge and records the 44-versus-72
+  disagreement for plan 05-11 without changing the CPU.
+
+Demand record (D-07): the selected-run rerun after this change is identical to
+the 05-08 diagnosis (see `05-VALIDATION.md`, "Plan 05-10 reruns"). VBlank was an
+inferred demand and was not confirmed; it is kept because the plan named it,
+sources pin it and regressions cover it, not because the selected run needed it.
+
+Regressions: `mvs_test --board-behavior` (CTest `mvs_board_behavior`), case group
+`irq-timing`: exact first-VBlank clock, four acknowledged entries in four
+frames, mask-7 control (zero entries), never-acknowledged and wrong-bit
+acknowledge controls (storm), reset restarts the frame phase, and three
+interleaved instances in different slice sizes keep independent counts.
+
+## Cartridge program windows
+
+Mapping in force:
+
+- `$000000-$00007f`: vector window, BIOS by default or cartridge when the
+  observed latch output selects it.
+- `$000080-$0fffff`: read-only cartridge P1 bytes at the same offset (S7).
+- `$200000-$3fffff` (except the video, latch and I/O blocks implemented in
+  `instance.c`): program bytes starting at program offset 0, linear, unbanked,
+  and writes to the bank-select range are dropped like other unmapped writes.
+
+Known divergence from pinned MAME, not implemented: MAME installs a banked read
+window at `$200000-$2fffff` (S16b) whose base is the second megabyte of the
+program region when the program is larger than one megabyte (S16, so
+`$200000` reads P2 byte 0 after reset) and moves to `(bank + 1) * 0x100000` on
+a write in `$2ffff0-$2fffff` (S16c, S16d). This profile instead returns P1
+bytes at `$200000`.
+
+Why it is kept: banking is demand-gated (D-07) and no recorded run demanded it.
+A scratch count over the same 256-chunk selected run (counts only, not
+committed) found zero reads in `$200000-$2fffff`, and the run never reads the
+P1 window either. The run restarts the BIOS before reaching cartridge code, so
+the absence is a statement about this run, not about the title. The first
+cartridge read of the window must trigger the banked mapping with a source
+cite, a regression and a wrong-bank control. Until then claims about P2 or
+bank-select behavior are Not established.
+
 ## Predicate sources (fetched)
 
-These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Raw copies stay under ignored `local/sources/`.
+These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Raw copies stay under ignored `local/sources/`.
 
 | id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
 |---|---|---|---|---|---|---|---|
@@ -354,6 +454,35 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S7 | Cartridge ROM window from the cartridge base | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cart slot install_rom call | space.install_rom(0x000080, 0x0fffff, (uint16_t *)m_slots[m_curr_slot]->get_rom_base() + 0x80/2); | reference emulator, differential (D-02) |
 | S7b | Low vectors keep a separate banked read | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x000000, 0x00007f).r(FUNC(ngarcade_base_state::banked_vectors_r)); | reference emulator, differential (D-02) |
 | S7c | Window is unmapped before each cartridge install | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cart slot setup | space.unmap_readwrite(0x000080, 0x0fffff); | reference emulator, differential (D-02) |
+| S8 | Pixels per line | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-12 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | NEOGEO_HTOTAL | #define NEOGEO_HTOTAL (0x180) | reference emulator, differential (D-02) |
+| S8b | Lines per frame | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-12 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | NEOGEO_VTOTAL | #define NEOGEO_VTOTAL (0x108) | reference emulator, differential (D-02) |
+| S8c | VBlank start line | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-12 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | NEOGEO_VBSTART | #define NEOGEO_VBSTART (0x0f0) | reference emulator, differential (D-02) |
+| S9 | Master clock | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-12 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_MASTER_CLOCK | #define NEOGEO_MASTER_CLOCK (24000000) | reference emulator, differential (D-02) |
+| S9b | Main CPU clock | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-12 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_MAIN_CPU_CLOCK | #define NEOGEO_MAIN_CPU_CLOCK (NEOGEO_MASTER_CLOCK / 2) | reference emulator, differential (D-02) |
+| S9c | Pixel clock | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-12 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_PIXEL_CLOCK | #define NEOGEO_PIXEL_CLOCK (NEOGEO_MASTER_CLOCK / 4) | reference emulator, differential (D-02) |
+| S10 | VBlank IRQ1 flip-flop phase | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-12 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_VBLANK_IRQ_HTIM | #define NEOGEO_VBLANK_IRQ_HTIM (attotime::from_ticks(56+2, NEOGEO_MASTER_CLOCK)) | reference emulator, differential (D-02) |
+| S10b | VBlank IRQ scheduled each frame | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | vblank_interrupt_callback | m_vblank_interrupt_timer->adjust(m_screen->time_until_pos(NEOGEO_VBSTART) + NEOGEO_VBLANK_IRQ_HTIM); | reference emulator, differential (D-02) |
+| S10c | VBlank callback sets the pending flag | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | vblank_interrupt_callback | m_vblank_interrupt_pending = 1; update_interrupts(); | reference emulator, differential (D-02) |
+| S11 | VBlank drives the line set at machine start | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | update_interrupts | m_maincpu->set_input_line(m_vblank_level, m_vblank_interrupt_pending ? ASSERT_LINE : CLEAR_LINE); | reference emulator, differential (D-02) |
+| S11b | Raster drives its line | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | update_interrupts | m_maincpu->set_input_line(m_raster_level, m_display_position_interrupt_pending ? ASSERT_LINE : CLEAR_LINE); | reference emulator, differential (D-02) |
+| S11c | IRQ3 line from its pending flag | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | update_interrupts | m_maincpu->set_input_line(3, m_irq3_pending ? ASSERT_LINE : CLEAR_LINE); | reference emulator, differential (D-02) |
+| S11d | VBlank level is 1 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine_start | m_vblank_level = 1; | reference emulator, differential (D-02) |
+| S11e | Raster level is 2 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine_start | m_raster_level = 2; | reference emulator, differential (D-02) |
+| S12 | Acknowledge bit 2 clears VBlank | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | acknowledge_interrupt | if (BIT(data, 2)) m_vblank_interrupt_pending = 0; | reference emulator, differential (D-02) |
+| S12b | Acknowledge bit 0 clears IRQ3 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | acknowledge_interrupt | if (BIT(data, 0)) m_irq3_pending = 0; | reference emulator, differential (D-02) |
+| S12c | Acknowledge recomputes the lines | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | acknowledge_interrupt | m_vblank_interrupt_pending = 0; update_interrupts(); | reference emulator, differential (D-02) |
+| S13 | Autovector levels: 1 VBlank, 2 timer, 3 after reset | https://wiki.neogeodev.org/index.php?title=68k_interrupts&oldid=8325 | 2026-10-12 | 0d51f2c3e1831fd586fb4d7a73ec184262989c02465ba231033d98ac74a8824b | AES/MVS interrupt levels | *Level 1: V-blank *Level 2: Timer *Level 3: Pending after reset | community documentation (NeoGeo Development Wiki) |
+| S13b | Acknowledge bit layout | https://wiki.neogeodev.org/index.php?title=68k_interrupts&oldid=8325 | 2026-10-12 | 0d51f2c3e1831fd586fb4d7a73ec184262989c02465ba231033d98ac74a8824b | 68k interrupts | *bit 2: Acknowledge v-blank interrupt | community documentation (NeoGeo Development Wiki) |
+| S14 | Scanline length in master clocks | https://wiki.neogeodev.org/index.php?title=Display_timing&oldid=5920 | 2026-10-12 | 12bb6f97f70471bdc48bdc0c52f62d44f81db555f97390e83c0a5e10c8ffbe54 | Horizontal | 32 + 112 + 112 + 1280 = 1536 mclks (384px) total per scanline | community documentation (NeoGeo Development Wiki) |
+| S14b | Scanlines per frame | https://wiki.neogeodev.org/index.php?title=Display_timing&oldid=5920 | 2026-10-12 | 12bb6f97f70471bdc48bdc0c52f62d44f81db555f97390e83c0a5e10c8ffbe54 | Vertical | There are 264 scanlines per frame: | community documentation (NeoGeo Development Wiki) |
+| S14c | Pixel and master clock relation | https://wiki.neogeodev.org/index.php?title=Display_timing&oldid=5920 | 2026-10-12 | 12bb6f97f70471bdc48bdc0c52f62d44f81db555f97390e83c0a5e10c8ffbe54 | Sync | '''mclk''' refers to the 24MHz master [[clock]]. A pixel lasts 4 mclk. | community documentation (NeoGeo Development Wiki) |
+| S15 | MVS pixel clock from a 24 MHz master clock | https://wiki.neogeodev.org/index.php?title=Framerate&oldid=5921 | 2026-10-12 | 2e266b30baa0fcafbde5cb6f7886d494de58e7da75dda5ea5494d28cf7770294 | MVS | 24.000000MHz main clock / 4 = 6.000000MHz pixel clock | community documentation (NeoGeo Development Wiki) |
+| S15b | MVS frames per second | https://wiki.neogeodev.org/index.php?title=Framerate&oldid=5921 | 2026-10-12 | 2e266b30baa0fcafbde5cb6f7886d494de58e7da75dda5ea5494d28cf7770294 | MVS | 15.625kHz / 264 lines = '''59.1856 frames/second''' | community documentation (NeoGeo Development Wiki) |
+| S16 | Cartridge window starts at the second megabyte when larger than one | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | init_cpu | if (len > 0x100000) m_bank_base = 0x100000; | reference emulator, differential (D-02) |
+| S16b | Banked read window | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cartridge install | space.install_read_bank(0x200000, 0x2fffff, m_bank_cartridge); | reference emulator, differential (D-02) |
+| S16c | Bank-select write range | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cartridge install | space.install_write_handler(0x2ffff0, 0x2fffff, write16smo_delegate(*this, FUNC(neogeo_base_state::write_banksel))); | reference emulator, differential (D-02) |
+| S16d | Bank base after a select | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | write_banksel | m_bank_base = (bank + 1) * 0x100000; | reference emulator, differential (D-02) |
+| S17 | LSPC mode read layout | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-12 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | get_video_control | uint16_t v_counter = m_screen->vpos() + 0x100; | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 
@@ -437,9 +566,9 @@ Implementation (plan 05-08): the counters live in the per-instance
 `gn_mvs_protocol` and are sampled only from guest activity inside `gn_run_mvs`.
 `sr_mask_histogram` and `pc_region_histogram` count instructions per step,
 bucketed by the SR mask and PC region the instruction started with (regions as
-in the predicate section). `interrupts_taken` counts events whose exception
-charge is the 44-clock autovector entry with vector 25-31; this profile models
-no IRQ source, so it stays 0 until one is added. `low_program_window_reads`
+in the predicate section). `interrupts_taken` counts exception-only steps that
+leave an autovector 25-31 (see "Interrupts and timing"); the VBlank producer is
+the only source modeled. `low_program_window_reads`
 counts every read served from `$000080-$0FFFFF`, including instruction fetches
 executed from the window. `polled_registers` keeps up to 32 distinct addresses
 as exact access addresses (byte reads keep the odd address), ranked by reads
