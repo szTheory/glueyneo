@@ -1128,7 +1128,7 @@ static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
         0x26, 0x7b, 0x08, 0x21}; /* MOVEA.L (33,PC,D0.L),A3 : odd address */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     memcpy(memory.rom + 0x132, (const uint8_t[]){0xde, 0xad, 0xbe, 0xef}, 4u);
-    memcpy(memory.rom + 0xf6, (const uint8_t[]){0x00, 0x11, 0x22, 0x33}, 4u);
+    memcpy(memory.rom + 0xf2, (const uint8_t[]){0x00, 0x11, 0x22, 0x33}, 4u);
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.data_registers[1] = UINT32_C(0x00000010);
