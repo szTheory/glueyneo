@@ -167,20 +167,91 @@ const char *gn_private_mvs_attract_rejection_name(unsigned rejection) {
     }
 }
 
-/* RED-phase stubs: the diagnosis observers are added in the GREEN commit. */
-void gn_mvs_protocol_note_read(gn_mvs_protocol *protocol, uint32_t address) {
-    (void)protocol; (void)address;
+/* Stall counters. They only count what guest instructions did; a counter that
+ * would wrap saturates instead. docs/mvs-media.md "Stall diagnosis". */
+static void add_saturating(uint64_t *counter, uint64_t amount) {
+    *counter = amount > UINT64_MAX - *counter ? UINT64_MAX : *counter + amount;
 }
-void gn_mvs_protocol_note_read_fault(gn_mvs_protocol *protocol) { (void)protocol; }
-void gn_mvs_protocol_note_irq_ack(gn_mvs_protocol *protocol) { (void)protocol; }
+
+static int in_public_register_window(uint32_t address) {
+    return (address >= UINT32_C(0x300000) && address <= UINT32_C(0x3fffff)) ||
+           (address >= UINT32_C(0x2fffe0) && address <= UINT32_C(0x2fffff));
+}
+
+void gn_mvs_protocol_note_read(gn_mvs_protocol *protocol, uint32_t address) {
+    if (protocol == NULL || protocol->guest_active == 0u) return;
+    address &= UINT32_C(0x00ffffff);
+    if (address >= UINT32_C(0x000080) && address <= UINT32_C(0x0fffff)) {
+        add_saturating(&protocol->low_program_window_reads, 1u);
+        return;
+    }
+    if (!in_public_register_window(address)) return;
+    for (uint32_t index = 0u; index < protocol->polled_count; ++index) {
+        if (protocol->polled[index].address == address) {
+            add_saturating(&protocol->polled[index].reads, 1u);
+            return;
+        }
+    }
+    if (protocol->polled_count == GN_MVS_POLLED_TABLE_CAPACITY) {
+        add_saturating(&protocol->polled_untracked_reads, 1u);
+        return;
+    }
+    protocol->polled[protocol->polled_count].address = address;
+    protocol->polled[protocol->polled_count].reads = 1u;
+    ++protocol->polled_count;
+}
+
+void gn_mvs_protocol_note_read_fault(gn_mvs_protocol *protocol) {
+    if (protocol == NULL || protocol->guest_active == 0u) return;
+    add_saturating(&protocol->unmapped_read_count, 1u);
+}
+
+void gn_mvs_protocol_note_irq_ack(gn_mvs_protocol *protocol) {
+    if (protocol == NULL || protocol->guest_active == 0u) return;
+    add_saturating(&protocol->irq_ack_writes, 1u);
+}
+
 void gn_mvs_protocol_note_step(gn_mvs_protocol *protocol, unsigned sr_mask,
                                gn_mvs_pc_region pc_region,
                                uint64_t instructions, int interrupt_taken) {
-    (void)protocol; (void)sr_mask; (void)pc_region; (void)instructions;
-    (void)interrupt_taken;
+    if (protocol == NULL) return;
+    add_saturating(&protocol->sr_mask_histogram[sr_mask % GN_MVS_SR_MASK_BUCKETS],
+                   instructions);
+    if ((unsigned)pc_region < GN_MVS_PC_REGION_BUCKETS)
+        add_saturating(&protocol->pc_region_histogram[pc_region], instructions);
+    if (interrupt_taken != 0) add_saturating(&protocol->interrupts_taken, 1u);
 }
+
 void gn_mvs_protocol_diagnose(const gn_mvs_protocol *protocol,
                               gn_mvs_stall_diagnosis *out) {
-    (void)protocol;
-    if (out != NULL) memset(out, 0, sizeof(*out));
+    if (out == NULL) return;
+    memset(out, 0, sizeof(*out));
+    if (protocol == NULL) return;
+    out->interrupts_taken = protocol->interrupts_taken;
+    out->irq_ack_writes = protocol->irq_ack_writes;
+    memcpy(out->sr_mask_histogram, protocol->sr_mask_histogram,
+           sizeof(out->sr_mask_histogram));
+    memcpy(out->pc_region_histogram, protocol->pc_region_histogram,
+           sizeof(out->pc_region_histogram));
+    out->low_program_window_reads = protocol->low_program_window_reads;
+    out->unmapped_read_count = protocol->unmapped_read_count;
+    out->polled_untracked_reads = protocol->polled_untracked_reads;
+    out->attract_rejection = gn_mvs_protocol_verdict(protocol).rejection;
+    /* Top rows by read count, ties by ascending address; selection from the
+     * fixed table keeps the report at most 8 rows. */
+    uint8_t taken[GN_MVS_POLLED_TABLE_CAPACITY] = {0};
+    for (uint32_t row = 0u; row < GN_MVS_POLLED_REPORT_ROWS; ++row) {
+        int best = -1;
+        for (uint32_t index = 0u; index < protocol->polled_count; ++index) {
+            if (taken[index] != 0u) continue;
+            if (best < 0 || protocol->polled[index].reads > protocol->polled[best].reads ||
+                (protocol->polled[index].reads == protocol->polled[best].reads &&
+                 protocol->polled[index].address < protocol->polled[best].address))
+                best = (int)index;
+        }
+        if (best < 0) break;
+        taken[best] = 1u;
+        out->polled[row] = protocol->polled[best];
+        ++out->polled_count;
+    }
 }

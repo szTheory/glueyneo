@@ -563,14 +563,15 @@ static void check_stall_diagnosis(const uint8_t *bundle, size_t size) {
     free(media.copy);
 
     /* An unmapped public-window read stops the run, is counted, and names the
-     * register (the first demanded board behavior in a real stall). */
+     * register (the first demanded board behavior in a real stall). $3C0006 is
+     * REG_LSPCMODE, which this profile does not model for reads. */
     open_guest_media(bundle, size, &media);
-    code = emit_move_w_from(media.bios + 0x100u, UINT32_C(0x320000));
+    code = emit_move_w_from(media.bios + 0x100u, UINT32_C(0x3c0006));
     emit_stop(code);
     assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) != GN_STATUS_OK);
     assert(diagnosis.unmapped_read_count == 1u);
     assert(diagnosis.polled_count == 1u);
-    assert(diagnosis.polled[0].address == UINT32_C(0x320000));
+    assert(diagnosis.polled[0].address == UINT32_C(0x3c0006));
     assert(diagnosis.polled[0].reads == 1u);
     free(media.copy);
 

@@ -428,6 +428,29 @@ waiting:
 - The last observed `BIOS_SYSTEM_MODE`, `BIOS_USER_REQUEST` and
   `BIOS_USER_MODE` values.
 
+Implementation (plan 05-08): the counters live in the per-instance
+`gn_mvs_protocol` and are sampled only from guest activity inside `gn_run_mvs`.
+`sr_mask_histogram` and `pc_region_histogram` count instructions per step,
+bucketed by the SR mask and PC region the instruction started with (regions as
+in the predicate section). `interrupts_taken` counts events whose exception
+charge is the 44-clock autovector entry with vector 25-31; this profile models
+no IRQ source, so it stays 0 until one is added. `low_program_window_reads`
+counts every read served from `$000080-$0FFFFF`, including instruction fetches
+executed from the window. `polled_registers` keeps up to 32 distinct addresses
+as exact access addresses (byte reads keep the odd address), ranked by reads
+with ties by ascending address, and reports at most 8 as hex strings in the
+ignored report; reads that do not fit the table are counted in
+`polled_untracked_reads`. `unmapped_read_count` counts guest reads that raised
+the MVS bus fault. The report also carries the last `BIOS_SYSTEM_MODE`,
+`BIOS_USER_REQUEST` and `BIOS_USER_MODE` bytes (`bios_variables`) and the
+current predicate rejection name (`attract_rejection`, `NONE` while pending).
+`qualify_local_boot.py` drops any key, type or row outside this shape, including
+polled rows outside the two public windows. Word and byte reads in `$200000-$3FFFFF`
+other than the video register block at `$3C0000` are served from the program
+region by this profile's existing bank-window model, so a polled address in
+`$300000-$3FFFFF` names a register the model does not implement even though the
+read did not fault.
+
 Privacy rule: tracked records contain no PCs, fetched instruction words, ROM
 bytes, hashes of private bytes or paths. Only the ignored local report may hold
 bucketed counts, and those never include program bytes.

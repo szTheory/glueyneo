@@ -55,12 +55,16 @@ def swap_pairs(data: bytes) -> bytes:
 ATTRACT_BIOS = bytes.fromhex("13fc00020010fdae" "4eb900000122" "4e722700")
 ATTRACT_CART = bytes.fromhex("13fc00010010fdaf" "4e75")
 ATTRACT_VECTORS = bytes.fromhex("0010fffe00c00100")
+# BIOS-region spin on one public register (MOVE.W ($3C0000).L,D0; JMP $C00100)
+# with interrupts masked, for the budget-exhaustion diagnosis check.
+SPIN_BIOS = bytes.fromhex("303900" "3c0000" "4ef900c00100")
 
 
 def make_split_archives(*, replace_program: bool = False,
                         duplicate_program: bool = False,
                         wrong_bios_member: bool = False,
                         attract_guest: bool = False,
+                        spin_guest: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
@@ -86,6 +90,9 @@ def make_split_archives(*, replace_program: bool = False,
             if attract_guest:
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(ATTRACT_BIOS)] = swap_pairs(ATTRACT_BIOS)
+            if spin_guest:
+                data[0:8] = swap_pairs(ATTRACT_VECTORS)
+                data[0x100:0x100 + len(SPIN_BIOS)] = swap_pairs(SPIN_BIOS)
         archive.writestr(BIOS_MEMBER, data)
         for name, payload in bios_extras:
             method = zipfile.ZIP_DEFLATED if name.endswith(".deflated") else zipfile.ZIP_STORED
@@ -476,6 +483,39 @@ class ImporterTests(unittest.TestCase):
                 self.assertIsNot(result.get("guest_executed"), True)
                 self.assertNotIn("checkpoint", result)
 
+    def test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier(self) -> None:
+        game, bios = make_split_archives(spin_guest=True)
+        with tempfile.TemporaryDirectory(prefix="mvs-spin-test-") as directory:
+            game_path = os.path.join(directory, "game.zip")
+            bios_path = os.path.join(directory, "bios.zip")
+            output_path = os.path.join(directory, "selected.gnmv")
+            with open(game_path, "wb") as handle:
+                handle.write(game)
+            with open(bios_path, "wb") as handle:
+                handle.write(bios)
+            checked = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+            execution = subprocess.run([runner, output_path], capture_output=True,
+                                       text=True, check=False)
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+        native = json.loads(execution.stdout)
+        self.assertEqual(native["status"], "guest_instruction_budget_exhausted")
+        self.assertEqual(native["profile"]["chunks"], 256)
+        safe = safe_result(native)["diagnosis"]
+        self.assertEqual(safe["interrupts_taken"], 0)
+        self.assertEqual(safe["polled_registers"][0]["address"], "0x3c0000")
+        self.assertEqual(len(safe["polled_registers"]), 1)
+        self.assertGreater(safe["polled_registers"][0]["reads"], 1000)
+        self.assertEqual(safe["sr_mask_histogram"][:7], [0] * 7)
+        self.assertGreater(safe["sr_mask_histogram"][7], 1000)
+        self.assertEqual(safe["pc_region_histogram"][1:], [0] * 4)
+        self.assertEqual(safe["attract_rejection"], "NO_REQUEST")
+        self.assertEqual(safe["bios_variables"],
+                         {"system_mode": 0, "user_request": 0, "user_mode": 0})
+
     def test_diagnosis_keeps_only_the_whitelisted_public_shape(self) -> None:
         diagnosis = {
             "interrupts_taken": 0, "irq_ack_writes": 3,
@@ -740,6 +780,7 @@ def main() -> int:
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
+            ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
             ImporterTests("test_diagnosis_keeps_only_the_whitelisted_public_shape"),
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),

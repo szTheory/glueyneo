@@ -163,7 +163,21 @@ gn_status gn_private_mvs_stall_diagnosis(const gn_instance *instance,
     if (instance == NULL || instance->image == NULL ||
         instance->image->mvs_region_count == 0u || out == NULL)
         return GN_STATUS_INVALID_ARGUMENT;
-    gn_mvs_protocol_diagnose(&instance->image->mvs_protocol, out);
+    const gn_image *image = instance->image;
+    gn_mvs_protocol_diagnose(&image->mvs_protocol, out);
+    /* The last published BIOS variable values come from work RAM; they are
+     * public protocol values, not program bytes. */
+    const uint32_t variables[] = {GN_MVS_BIOS_SYSTEM_MODE, GN_MVS_BIOS_USER_REQUEST,
+                                  GN_MVS_BIOS_USER_MODE};
+    uint8_t values[3] = {0u, 0u, 0u};
+    for (size_t index = 0u; index < 3u; ++index) {
+        const size_t offset = (size_t)(variables[index] - UINT32_C(0x100000));
+        if (image->mvs_work_ram != NULL && offset < image->mvs_work_ram_size)
+            values[index] = image->mvs_work_ram[offset];
+    }
+    out->bios_system_mode = values[0];
+    out->bios_user_request = values[1];
+    out->bios_user_mode = values[2];
     return GN_STATUS_OK;
 }
 
@@ -212,6 +226,8 @@ static void gn_cpu_release(void *userdata, void *allocation) {
 
 static void gn_record_mvs_bus_fault(gn_image *image, uint32_t address,
                                     gn_mvs_bus_access access, uint8_t width) {
+    if (access == GN_MVS_BUS_ACCESS_READ)
+        gn_mvs_protocol_note_read_fault(&image->mvs_protocol);
     if (image->mvs_bus_fault_valid == 0u) {
         image->mvs_bus_fault_address = address;
         image->mvs_bus_fault_access = access;
@@ -239,6 +255,7 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
         return 0;
     }
     if (image->mvs_region_count != 0u) {
+        gn_mvs_protocol_note_read(&image->mvs_protocol, address);
         if (image->mvs_use_cart_vectors != 0u && address <= UINT32_C(0x7e)) {
             for (size_t index = 0u; index < image->mvs_region_count; ++index) {
                 if (image->mvs_regions[index].role == GN_MVS_REGION_PROGRAM &&
@@ -323,6 +340,7 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL) return 0;
     if (image->mvs_region_count != 0u) {
+        gn_mvs_protocol_note_read(&image->mvs_protocol, address);
         if (address <= UINT32_C(0x7f)) {
             const gn_mvs_region_role role = image->mvs_use_cart_vectors != 0u
                 ? GN_MVS_REGION_PROGRAM : GN_MVS_REGION_BIOS;
@@ -411,6 +429,7 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
                 return 1;
             }
             if (index == 6u) {
+                gn_mvs_protocol_note_irq_ack(&image->mvs_protocol);
                 /* Pinned MAME acknowledge_interrupt clears only these pending
                  * sources. This profile has no MVS IRQ producers, so the
                  * per-instance pending mask remains zero and IRQ recomputes low. */
@@ -1366,6 +1385,23 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         const gn_status run_status = gn_run_cpu(instance, step_budget, &step);
         image->mvs_protocol.guest_active = 0u;
         image->mvs_protocol.cycle_base += step.elapsed_cycles;
+        /* Stall diagnosis sampling (observation only). The instruction is
+         * bucketed by the SR interrupt mask and PC region it started with; an
+         * interrupt is an event whose exception-cycle charge is the 44-clock
+         * autovector entry with a level 1-7 autovector (vectors 25-31). */
+        int interrupt_taken = 0;
+        owned_cpu_observation after_step;
+        if (owned_cpu_observe(image->cpu, &after_step) == OWNED_CPU_OK) {
+            interrupt_taken =
+                after_step.exception_cycles - cpu_observation.exception_cycles ==
+                    UINT64_C(44) &&
+                after_step.last_exception_vector >= 25u &&
+                after_step.last_exception_vector <= 31u;
+        }
+        gn_mvs_protocol_note_step(&image->mvs_protocol,
+                                  (unsigned)((cpu_observation.sr >> 8) & 7u),
+                                  gn_mvs_classify_pc(cpu_observation.pc),
+                                  step.instructions, interrupt_taken);
         elapsed += step.elapsed_cycles;
         instructions += step.instructions;
         out_result->boundary_pc = step.boundary_pc;

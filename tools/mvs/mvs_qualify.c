@@ -100,6 +100,45 @@ static int report_attract_start(const gn_instance *instance, unsigned chunk) {
     return 1;
 }
 
+/* Privacy-safe stall diagnosis for a budget-exhausted run (docs/mvs-media.md
+ * "Stall diagnosis"): counts, public register addresses inside the two public
+ * windows, and public BIOS protocol values. No PCs, words or program bytes. */
+static void print_histogram(const char *name, const uint64_t *values, size_t count) {
+    printf("\"%s\":[", name);
+    for (size_t index = 0u; index < count; ++index)
+        printf("%s%llu", index == 0u ? "" : ",", (unsigned long long)values[index]);
+    printf("],");
+}
+
+static void print_diagnosis(const gn_instance *instance) {
+    gn_mvs_stall_diagnosis diagnosis;
+    memset(&diagnosis, 0, sizeof(diagnosis));
+    (void)gn_private_mvs_stall_diagnosis(instance, &diagnosis);
+    printf("\"diagnosis\":{\"interrupts_taken\":%llu,\"irq_ack_writes\":%llu,",
+           (unsigned long long)diagnosis.interrupts_taken,
+           (unsigned long long)diagnosis.irq_ack_writes);
+    print_histogram("sr_mask_histogram", diagnosis.sr_mask_histogram,
+                    GN_MVS_SR_MASK_BUCKETS);
+    print_histogram("pc_region_histogram", diagnosis.pc_region_histogram,
+                    GN_MVS_PC_REGION_BUCKETS);
+    printf("\"low_program_window_reads\":%llu,\"unmapped_read_count\":%llu,"
+           "\"polled_registers\":[",
+           (unsigned long long)diagnosis.low_program_window_reads,
+           (unsigned long long)diagnosis.unmapped_read_count);
+    for (uint32_t index = 0u; index < diagnosis.polled_count; ++index)
+        printf("%s{\"address\":\"0x%06x\",\"reads\":%llu}", index == 0u ? "" : ",",
+               (unsigned)diagnosis.polled[index].address,
+               (unsigned long long)diagnosis.polled[index].reads);
+    printf("],\"polled_untracked_reads\":%llu,"
+           "\"bios_variables\":{\"system_mode\":%u,\"user_request\":%u,"
+           "\"user_mode\":%u},\"attract_rejection\":\"%s\"}",
+           (unsigned long long)diagnosis.polled_untracked_reads,
+           (unsigned)diagnosis.bios_system_mode,
+           (unsigned)diagnosis.bios_user_request,
+           (unsigned)diagnosis.bios_user_mode,
+           gn_private_mvs_attract_rejection_name(diagnosis.attract_rejection));
+}
+
 static uint32_t read32be(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | p[3];
@@ -277,7 +316,9 @@ int main(int argc, char **argv) {
                (unsigned long long)fetches[index].run_sequence,
                (unsigned long long)fetches[index].total_cycles);
     }
-    puts("]}");
+    printf("],");
+    print_diagnosis(instance);
+    puts("}");
     gn_destroy(instance);
     return 0;
 }

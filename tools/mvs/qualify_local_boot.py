@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import struct
 import tempfile
@@ -237,6 +238,67 @@ def ignored(path: Path) -> bool:
     return result.returncode == 0
 
 
+PUBLIC_REGISTER_WINDOWS = ((0x300000, 0x3FFFFF), (0x2FFFE0, 0x2FFFFF))
+ATTRACT_REJECTION_NAMES = frozenset({
+    "NONE", "NO_REQUEST", "WRONG_VALUE", "WRONG_SOURCE", "WRONG_ORDER",
+    "TRACE_OVERFLOW",
+})
+MAX_POLLED_ROWS = 8
+UINT64_MAX = 0xFFFFFFFFFFFFFFFF
+
+
+def _count(value: object) -> bool:
+    return type(value) is int and 0 <= value <= UINT64_MAX
+
+
+def _polled_row(row: object) -> dict[str, object] | None:
+    """Keep only {address, reads} rows whose address is a public register."""
+    if not isinstance(row, dict) or set(row) != {"address", "reads"}:
+        return None
+    address, reads = row["address"], row["reads"]
+    if (not isinstance(address, str) or not _count(reads) or
+            re.fullmatch(r"0x[0-9a-f]{6}", address) is None):
+        return None
+    numeric = int(address, 16)
+    if not any(low <= numeric <= high for low, high in PUBLIC_REGISTER_WINDOWS):
+        return None
+    return {"address": address, "reads": reads}
+
+
+def safe_diagnosis(diagnosis: object) -> dict[str, object] | None:
+    """Reduce a native stall diagnosis to counts and public register names.
+
+    Unknown keys, wrong types and out-of-range values are dropped one key at a
+    time; polled-register rows outside the two public windows are dropped and
+    the table is capped at eight rows (docs/mvs-media.md "Stall diagnosis").
+    """
+    if not isinstance(diagnosis, dict):
+        return None
+    clean: dict[str, object] = {}
+    for key in ("interrupts_taken", "irq_ack_writes", "low_program_window_reads",
+                "unmapped_read_count", "polled_untracked_reads"):
+        if _count(diagnosis.get(key)):
+            clean[key] = diagnosis[key]
+    for key, length in (("sr_mask_histogram", 8), ("pc_region_histogram", 5)):
+        values = diagnosis.get(key)
+        if isinstance(values, list) and len(values) == length and all(_count(v) for v in values):
+            clean[key] = list(values)
+    rows = diagnosis.get("polled_registers")
+    if isinstance(rows, list):
+        kept = [row for row in map(_polled_row, rows[:64]) if row is not None]
+        clean["polled_registers"] = kept[:MAX_POLLED_ROWS]
+    variables = diagnosis.get("bios_variables")
+    names = ("system_mode", "user_request", "user_mode")
+    if (isinstance(variables, dict) and
+            all(type(variables.get(name)) is int and 0 <= variables[name] <= 255
+                for name in names)):
+        clean["bios_variables"] = {name: variables[name] for name in names}
+    rejection = diagnosis.get("attract_rejection")
+    if isinstance(rejection, str) and rejection in ATTRACT_REJECTION_NAMES:
+        clean["attract_rejection"] = rejection
+    return clean
+
+
 def safe_result(report: dict[str, object]) -> dict[str, object]:
     status = report.get("status")
     if not isinstance(status, str) or status not in SAFE_RUNNER_STATUSES:
@@ -294,6 +356,9 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         if all(isinstance(last_execution.get(key), int) for key in fields):
             if 0 <= last_execution["pc"] <= 0xFFFFFF and 0 <= last_execution["opcode"] <= 0xFFFF:
                 clean["last_execution"] = {key: last_execution[key] for key in fields}
+    clean_diagnosis = safe_diagnosis(report.get("diagnosis"))
+    if clean_diagnosis:
+        clean["diagnosis"] = clean_diagnosis
     recent_fetches = report.get("recent_fetches")
     if isinstance(recent_fetches, list) and len(recent_fetches) <= 16:
         clean_fetches = []
