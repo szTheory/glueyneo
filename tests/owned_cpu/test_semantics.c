@@ -474,6 +474,99 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): CLR.B (d16,An). The 68000 reads the byte
+ * before clearing it (PRM CLR note, p. 4-74), so one byte read precedes the
+ * single byte write. */
+static void clr_byte_displacement_reads_then_clears_in_16_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x42, 0x2d, 0x00, 0x20,  /* CLR.B (32,A5) */
+        0x42, 0x2d, 0xff, 0xf0,  /* CLR.B (-16,A5) */
+        0x42, 0x2d, 0x00, 0x21}; /* CLR.B (33,A5): odd byte address is legal */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x1e0] = 0xaau;
+    memory.rom[0x1b0] = 0x55u;
+    memory.rom[0x1e1] = 0x77u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[5] = UINT32_C(0x1c0);
+    state.sr = UINT16_C(0x271b); /* X N V C set beforehand, Z clear */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    /* Opcode and displacement word fetches, then one byte read and one write. */
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.byte_read_addresses[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.rom[0x1e0]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), observation.address_registers[5]);
+    /* N, V, C cleared; Z set; X preserved. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+
+    /* Negative displacement is sign extended and the next instruction runs. */
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.rom[0x1b0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1b0), memory.byte_write_addresses[1]);
+    /* A byte access at an odd address is not an address error. */
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, memory.rom[0x1e1]);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.byte_reads);
+
+    /* A failing destination read is a host fault with no write and no commit. */
+    memory.write_attempts = 0u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, 4u));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[5] = UINT32_C(0x1000); /* beyond the test ROM */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+}
+
+/* Unobserved neighbors of CLR.B (d16,An) must stay unsupported. */
+static void clr_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x42, 0x6d, 0x00, 0x20}, "CLR.W (d16,A5)"},
+        {{0x42, 0xad, 0x00, 0x20}, "CLR.L (d16,A5)"},
+        {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
+        {{0x42, 0x00, 0x00, 0x00}, "CLR.B D0"},
+        {{0x42, 0x39, 0x00, 0x00}, "CLR.B (xxx).L"},
+        {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
+        {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.address_registers[5] = UINT32_C(0x1f0);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -1915,6 +2008,8 @@ int main(void) {
     RUN_TEST(movea_long_address_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_address_register_to_displacement_stores_in_16_cycles);
     RUN_TEST(move_long_address_register_neighbors_stay_unsupported);
+    RUN_TEST(clr_byte_displacement_reads_then_clears_in_16_cycles);
+    RUN_TEST(clr_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
