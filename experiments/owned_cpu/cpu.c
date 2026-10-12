@@ -1028,6 +1028,31 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe148)) {
+        /* LSL.W #<1..8>,Dn (guest demanded, plan 05-11). Byte and long sizes,
+         * LSR, the arithmetic and rotate shifts, register counts and the
+         * memory form stay unsupported. Operation and condition codes: PRM
+         * section 4 LSL, pp. 4-113 to 4-115 (zero fill; X and C receive the
+         * last bit shifted out; N/Z from the word; V cleared). Timing: User's
+         * Manual Rev. 9.1 Table 8-7 (printed p. 8-6), byte/word register
+         * 6+2n(1/0). */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t shift_cycles = UINT64_C(6) + (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint16_t operand = (uint16_t)cpu->data_registers[reg];
+        const uint16_t result = (uint16_t)((uint32_t)operand << count);
+        const unsigned last_out = (unsigned)((operand >> (16u - count)) & 1u);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
+        cpu->sr = flags;
+        *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
