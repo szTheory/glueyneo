@@ -19,8 +19,15 @@
 #include <unistd.h>
 #endif
 
+/* Stable process exit codes: `--selected` returns the status value itself, so
+ * the numeric values are an interface (docs/ownership-and-errors.md "MVS import
+ * and load errors"). Append new classes; never renumber. IMPORT_PROFILE is
+ * returned only by the canonical six-member mode; the selected mode reports the
+ * split classes instead so one code never covers two distinct causes. */
 enum { IMPORT_OK, IMPORT_MALFORMED, IMPORT_UNSUPPORTED, IMPORT_LIMIT,
-       IMPORT_PROFILE, IMPORT_DECOMPRESS, IMPORT_MEMORY, IMPORT_AMBIGUOUS };
+       IMPORT_PROFILE, IMPORT_DECOMPRESS, IMPORT_MEMORY, IMPORT_AMBIGUOUS,
+       IMPORT_MISSING_INPUT, IMPORT_UNSUPPORTED_SET, IMPORT_BIOS_MISSING,
+       IMPORT_BIOS_INCOMPATIBLE, IMPORT_OUTPUT };
 
 #define ZIP_ENTRIES_MAX 6u
 #define SOURCE_ENTRIES_MAX 64u
@@ -578,26 +585,34 @@ static const char *status_message(int status) {
         case IMPORT_DECOMPRESS: return "DEFLATE stream, expanded size, or CRC validation failed";
         case IMPORT_MEMORY: return "insufficient memory for bounded media import";
         case IMPORT_AMBIGUOUS: return "archive contains ambiguous MVS region entries";
+        case IMPORT_MISSING_INPUT: return "selected media input is missing or unreadable";
+        case IMPORT_UNSUPPORTED_SET: return "game archive is not the supported game set; supply the supported game archive";
+        case IMPORT_BIOS_MISSING: return "BIOS archive lacks the required BIOS member; supply the Europe MVS v2 BIOS archive";
+        case IMPORT_BIOS_INCOMPATIBLE: return "BIOS member does not match the required BIOS; supply the Europe MVS v2 BIOS archive";
+        case IMPORT_OUTPUT: return "normalized media could not be published atomically";
         default: return "MVS media import failed";
     }
 }
 
+/* Reads one selected input. An absent or unreadable path is IMPORT_MISSING_INPUT,
+ * kept separate from a file over SOURCE_ZIP_MAX (IMPORT_LIMIT). */
 static int read_bounded(const char *path, uint8_t **bytes, size_t *length) {
     FILE *input = fopen(path, "rb");
-    if (input == NULL) return 0;
+    if (input == NULL) return IMPORT_MISSING_INPUT;
     int ok = fseek(input, 0, SEEK_END) == 0;
     const long measured = ok ? ftell(input) : -1L;
-    if (!ok || measured < 0 || (unsigned long)measured > SOURCE_ZIP_MAX ||
-        fseek(input, 0, SEEK_SET) != 0) { fclose(input); return 0; }
+    if (!ok || measured < 0) { fclose(input); return IMPORT_MISSING_INPUT; }
+    if ((unsigned long)measured > SOURCE_ZIP_MAX) { fclose(input); return IMPORT_LIMIT; }
+    if (fseek(input, 0, SEEK_SET) != 0) { fclose(input); return IMPORT_MISSING_INPUT; }
     const size_t size = (size_t)measured;
     uint8_t *data = (uint8_t *)malloc(size == 0u ? 1u : size);
-    if (data == NULL) { fclose(input); return 0; }
+    if (data == NULL) { fclose(input); return IMPORT_MEMORY; }
     const int read_ok = fread(data, 1u, size, input) == size;
     const int closed = fclose(input) == 0;
     if (!read_ok || !closed) {
-        free(data); return 0;
+        free(data); return IMPORT_MISSING_INPUT;
     }
-    *bytes = data; *length = size; return 1;
+    *bytes = data; *length = size; return IMPORT_OK;
 }
 
 static int write_atomic(const char *path, const uint8_t *bytes, size_t length) {
@@ -640,15 +655,17 @@ int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "--selected") == 0) {
         uint8_t *game = NULL, *bios = NULL, *bundle = NULL;
         size_t game_size = 0u, bios_size = 0u, bundle_size = 0u;
-        if (!read_bounded(argv[2], &game, &game_size) || !read_bounded(argv[3], &bios, &bios_size)) {
-            free(game); free(bios); fputs("selected media input could not be read within bounds\n", stderr); return 1;
+        int status = read_bounded(argv[2], &game, &game_size);
+        if (status == IMPORT_OK) status = read_bounded(argv[3], &bios, &bios_size);
+        if (status != IMPORT_OK) {
+            free(game); free(bios); fprintf(stderr, "%s\n", status_message(status)); return status;
         }
-        const int status = mvs_import_selected_memory(game, game_size, bios, bios_size, &bundle, &bundle_size);
+        status = mvs_import_selected_memory(game, game_size, bios, bios_size, &bundle, &bundle_size);
         free(game); free(bios);
         if (status != IMPORT_OK) { fprintf(stderr, "%s\n", status_message(status)); return status; }
         const int written = write_atomic(argv[4], bundle, bundle_size);
         free(bundle);
-        if (!written) { fputs("normalized media could not be published atomically\n", stderr); return 1; }
+        if (!written) { fprintf(stderr, "%s\n", status_message(IMPORT_OUTPUT)); return IMPORT_OUTPUT; }
         return 0;
     }
     if (argc != 3) { fputs("usage: mvs_importer input.zip output.gnmv\n", stderr); return 2; }

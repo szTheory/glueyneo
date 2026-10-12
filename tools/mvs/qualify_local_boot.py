@@ -48,6 +48,22 @@ def archive_expanded_size(path: Path) -> int:
         return sum(item.file_size for item in archive.infolist())
 BIOS_IDENTITY = ("sp-s2.sp1", 0x20000, 0x9036d879,
                  "4f5ed7105b7128794654ce82b51723e16e389543")
+# `mvs_importer --selected` exit codes mapped to fixed report tokens. The
+# wrapper never records importer stderr; the class comes from the code alone
+# (docs/ownership-and-errors.md "MVS import and load errors").
+IMPORT_ERROR_CLASSES = {
+    1: "malformed", 2: "unsupported_feature", 3: "limit_exceeded",
+    5: "decompress_failed", 6: "memory", 7: "ambiguous",
+    8: "missing_input", 9: "unsupported_set", 10: "bios_missing",
+    11: "bios_incompatible", 12: "output_failed",
+}
+
+
+def import_error_class(returncode: int) -> str:
+    """Return the fixed class token for a nonzero importer exit code."""
+    return IMPORT_ERROR_CLASSES.get(returncode, "import_failed")
+
+
 SAFE_RUNNER_STATUSES = frozenset({
     "mvs_bus_access_fault", "native_execution_error",
     "unsupported_guest_event", "guest_stopped",
@@ -448,6 +464,8 @@ def main() -> int:
                         runner_report = {"status": "native_qualification_failed"}
                 else:
                     runner_report = {"status": "selected_media_import_failed",
+                                     "import_error_class": import_error_class(
+                                         imported_result.returncode),
                                      "retroarch_observation": "manual-only-unknown",
                                      "private_identity_recorded": False}
         if len(pairs) == 0:

@@ -16,8 +16,8 @@ import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.mvs.qualify_local_boot import (
-    _archive_structure_valid, _central_directory_matches, pair_fits_import_limits,
-    safe_result,
+    IMPORT_ERROR_CLASSES, _archive_structure_valid, _central_directory_matches,
+    import_error_class, pair_fits_import_limits, safe_result,
 )
 
 NAMES = (
@@ -39,6 +39,20 @@ GAME_MEMBERS = {
     "250-c5.c5": 0x800000, "250-c6.c6": 0x800000,
 }
 BIOS_MEMBER = "sp-s2.sp1"
+
+# Stable `mvs_importer --selected` exit codes and generic messages. These are
+# the documented contract in docs/ownership-and-errors.md; the messages never
+# contain input-derived text.
+IMPORT_EXIT = {
+    "malformed": 1, "unsupported_feature": 2, "limit_exceeded": 3,
+    "decompress_failed": 5, "memory": 6, "ambiguous": 7,
+    "missing_input": 8, "unsupported_set": 9, "bios_missing": 10,
+    "bios_incompatible": 11, "output_failed": 12,
+}
+IMPORT_MESSAGE = {
+    "missing_input": "selected media input is missing or unreadable",
+    "limit_exceeded": "media exceeds selected profile or resource limits",
+}
 
 
 def swap_pairs(data: bytes) -> bytes:
@@ -675,6 +689,58 @@ class ImporterTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(os.path.exists(output_path))
 
+    def run_selected(self, game: bytes | None, bios: bytes | None,
+                     importer: str | None = None) -> tuple[subprocess.CompletedProcess[str], str, bool]:
+        """Run the selected importer; a None archive means a nonexistent path.
+
+        Returns the process, the output path and whether the output path (or any
+        sibling temporary) exists afterwards.
+        """
+        with tempfile.TemporaryDirectory(prefix="mvs-class-test-") as directory:
+            game_path, bios_path = (os.path.join(directory, name)
+                                    for name in ("game.zip", "bios.zip"))
+            output_path = os.path.join(directory, "selected.gnmv")
+            for path, payload in ((game_path, game), (bios_path, bios)):
+                if payload is not None:
+                    with open(path, "wb") as handle:
+                        handle.write(payload)
+            result = subprocess.run(
+                [importer or self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            leftovers = [name for name in os.listdir(directory)
+                         if name.startswith("selected.gnmv")]
+            return result, output_path, bool(leftovers)
+
+    def test_wrapper_maps_each_importer_exit_code_to_one_distinct_token(self) -> None:
+        self.assertEqual(set(IMPORT_ERROR_CLASSES.values()), set(IMPORT_EXIT))
+        self.assertEqual({code: IMPORT_ERROR_CLASSES[code] for code in IMPORT_ERROR_CLASSES},
+                         {code: name for name, code in IMPORT_EXIT.items()})
+        self.assertEqual(import_error_class(255), "import_failed")
+
+    def test_selected_missing_input_is_distinct_from_limit(self) -> None:
+        game, bios = make_split_archives()
+        missing, _, produced = self.run_selected(game, None)
+        self.assertEqual(missing.returncode, IMPORT_EXIT["missing_input"], missing.stderr)
+        self.assertEqual(missing.stderr.strip(), IMPORT_MESSAGE["missing_input"])
+        self.assertFalse(produced)
+        missing_game, _, produced = self.run_selected(None, bios)
+        self.assertEqual(missing_game.returncode, IMPORT_EXIT["missing_input"])
+        self.assertFalse(produced)
+        with tempfile.TemporaryDirectory(prefix="mvs-class-test-") as directory:
+            oversized = os.path.join(directory, "oversized.zip")
+            with open(oversized, "wb") as handle:
+                handle.truncate(96 * 1024 * 1024 + 1)
+            bios_path = os.path.join(directory, "bios.zip")
+            with open(bios_path, "wb") as handle:
+                handle.write(bios)
+            limited = subprocess.run(
+                [self.importer, "--selected", oversized, bios_path,
+                 os.path.join(directory, "selected.gnmv")],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(limited.returncode, IMPORT_EXIT["limit_exceeded"], limited.stderr)
+            self.assertEqual(limited.stderr.strip(), IMPORT_MESSAGE["limit_exceeded"])
+            self.assertFalse(os.path.exists(os.path.join(directory, "selected.gnmv")))
+
     def test_eocd_signature_inside_comment_does_not_hide_directory(self) -> None:
         archive = bytearray(make_archive(method=zipfile.ZIP_STORED))
         eocd = archive.rfind(b"PK\x05\x06")
@@ -795,6 +861,8 @@ def main() -> int:
             ImporterTests("test_selected_bios_rejects_unsafe_or_duplicate_extra_names"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
+            ImporterTests("test_selected_missing_input_is_distinct_from_limit"),
+            ImporterTests("test_wrapper_maps_each_importer_exit_code_to_one_distinct_token"),
         ])
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(ImporterTests)
