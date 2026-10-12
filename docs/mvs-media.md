@@ -213,9 +213,10 @@ outcome, never a successful boot result.
 
 The selected MVS boot profile includes only event-driven owned 68000 operations
 that have pinned evidence and synthetic boundary controls. It supports
-`MOVE.B Dn,(xxx).L` (12 clocks), `MOVE.B #<data>,(xxx).L` (20 clocks),
-`MOVE.W #<data>,(xxx).L` (20 clocks), and `MOVE.W #<data>,Dn` (8 clocks), from
-NXP/Motorola *M68000 User's Manual*, Table 9-2, printed p. 9-3. Absolute-long
+`MOVE.B Dn,(xxx).L` (16 clocks, 3 reads, 1 write), `MOVE.B #<data>,(xxx).L`
+(20 clocks), `MOVE.W #<data>,(xxx).L` (20 clocks), and `MOVE.W #<data>,Dn`
+(8 clocks), from NXP/Motorola *M68000 User's Manual* Rev. 9.1, Table 8-2,
+printed p. 8-2. Absolute-long
 stores use the required bus width; odd word destinations take the address-error
 path. The immediate-to-Dn form preserves the upper half of the destination,
 updates N/Z/V/C, and preserves X. BSR.W (18 clocks), JSR PC-displacement only
@@ -229,7 +230,7 @@ postincrement: register-mask order is D0–D7 then A0–A7, the address register
 advances by four bytes per loaded register, and a listed base register receives
 the final incremented address (User's Manual Table 8-10, p. 8-8; Programmer's
 Reference Manual §4 MOVEM, pp. 4-128–4-129). `MOVEA.L (An)+,An` is also covered
-at 14 clocks (3 reads, no writes; User's Manual Table 8-3, p. 8-4; Programmer's
+at 12 clocks (3 reads, no writes; User's Manual Table 8-3, p. 8-3; Programmer's
 Reference Manual §4 MOVEA, pp. 4-119–4-120): it loads the full 32-bit address
 register, increments the source by four, and leaves condition codes unchanged.
 For a source/destination register alias, the loaded value supersedes the
@@ -239,35 +240,35 @@ transfers (4 clocks, 1 read, 0 writes; User's Manual Table 8-3, p. 8-3). It
 copies all 32 bits without changing flags, including the source/destination
 alias case; neighboring `MOVE.L An,Dn` remains unsupported. These are bounded
 CPU semantics, not title-boot evidence. `MOVE.W Dn,Dn` is supported for direct
-data-register transfers at 4 clocks (1 read, 0 writes; User's Manual Table 9-2,
-p. 9-3). It replaces only the destination's low word, sets N/Z/V/C from that
+data-register transfers at 4 clocks (1 read, 0 writes; User's Manual Table 8-2,
+p. 8-2). It replaces only the destination's low word, sets N/Z/V/C from that
 word, and preserves X and the upper destination word. Byte and other EA forms
 remain unsupported. `MOVE.B Dn,(An)` is supported as an explicit byte bus write
-at 8 clocks (1 read, 1 write; User's Manual Table 9-2, p. 9-3). It updates
+at 8 clocks (1 read, 1 write; User's Manual Table 8-2, p. 8-2). It updates
 N/Z/V/C from the source's low byte, preserves X, and leaves adjacent memory
 bytes untouched. Other byte addressing modes remain unsupported.
 `MOVE.W Dn,(An)+` performs a word store and advances An by two at 8 clocks
-(1 read, 1 write; User's Manual Table 9-2, p. 9-3); it updates N/Z/V/C while
+(1 read, 1 write; User's Manual Table 8-2, p. 8-2); it updates N/Z/V/C while
 preserving X. An odd destination follows the 68000 address-error path before
 the target write. Only the displacement destination forms documented below are
 additionally supported; other word addressing forms remain unsupported.
 `MOVE.W Dn,(An)` stores the low source word at the selected address register in
-8 clocks (1 read, 1 write; User's Manual Table 9-2, p. 9-3), updates N/Z/V/C,
+8 clocks (1 read, 1 write; User's Manual Table 8-2, p. 8-2), updates N/Z/V/C,
 preserves X and the source register, and takes the address-error path for an
 odd destination.
 `DBF Dn` (`DBRA`) supports its word displacement form only: it decrements the
 counter's low word, preserves the upper word and condition codes, and branches
 relative to the address after the opcode unless the result is `0xffff`
 (Motorola *M68000 Family Programmer's Reference Manual* §4 DBcc, pp. 4-90–4-91).
-The taken path costs 10 clocks/2 reads; the expired path costs 16 clocks/3 reads
-(User's Manual Table 9-15, p. 9-10). Other DBcc conditions remain unsupported.
+The taken path costs 10 clocks/2 reads; the expired path costs 14 clocks/3 reads
+(User's Manual Table 8-9, p. 8-7). Other DBcc conditions remain unsupported.
 `MOVE.W (An),Dn` is supported for direct-indirect word loads at 8 clocks
-(2 reads, 0 writes; User's Manual Table 9-2, p. 9-3). It preserves the
+(2 reads, 0 writes; User's Manual Table 8-2, p. 8-2). It preserves the
 destination's upper word, updates N/Z/V/C, preserves X, and takes the address
 error path on an odd source. Other load addressing modes remain unsupported.
 `MOVE.W #<data>,(d16,An)` costs 16 clocks (3 reads, 1 write), and
-`MOVE.W Dn,(d16,An)` costs 12 clocks (2 reads, 1 write), as listed in Table 9-2,
-printed p. 9-3. Both update N/Z/V/C while preserving X; odd word destinations
+`MOVE.W Dn,(d16,An)` costs 12 clocks (2 reads, 1 write), as listed in Table 8-2,
+printed p. 8-2. Both update N/Z/V/C while preserving X; odd word destinations
 take the 68000 address-error path. Other destination forms remain unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
 are source-backed; the selected guest still has not reached attract/start.
@@ -470,10 +471,17 @@ expectations pinned by plan 05-10 are frame-clock positions (S8-S10), not CPU
 charges, and did not change; only the interleaving of guest execution against
 them moves.
 
-Many older instruction-timing comments cite Section 9 tables, which are the
-MC68010; the one case spot-checked (`ADDQ.B` to `(d16,An)`, 16 clocks)
-coincides, but those citations should be re-pointed to Section 8 and the rest
-re-checked (audit owned by plan 05-19).
+Plan 05-19 re-pointed every older instruction-timing citation, which named
+Section 9 tables (the MC68010), to the MC68000 Section 8 table and printed
+page, and recorded each site in `tests/owned_cpu/ORACLE.md`, section
+"Section 8 citation audit — 2026-10-12". Five clock values differed and were
+corrected test-first: Bcc byte not taken 8 (was 6), Bcc word not taken 12 (was
+10), DBcc counter expired 14 (was 16), `MOVE.B Dn,(xxx).L` 16 (was 12) and
+`MOVEA.L (An)+,An` 12 (was 14, Table 8-3 misread). Bcc/BRA taken forms and the
+other audited rows already equalled Section 8. Plan 05-19 also keeps the banked
+stack pointer of the active mode equal to A7 after every address-register
+write, so a state captured after any A7 write restores and a later mode switch
+exposes the written value; JSR/BSR/RTS in user mode use the user stack.
 
 ## Cartridge program windows
 

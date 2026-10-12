@@ -265,6 +265,117 @@ dependent expectation moved together to the Table 8-14 values; see
 records the open state at plan 05-11 and is preserved as provenance. The
 entries added by plan 05-11 use Section 8 only.
 
+## Section 8 citation audit — 2026-10-12
+
+Plan 05-19 re-read every owned-CPU instruction-timing citation against the
+MC68000 tables of the *M68000 8-/16-/32-Bit Microprocessors User's Manual*,
+Rev. 9.1, Section 8 (Tables 8-1 .. 8-14, printed pp. 8-2 .. 8-11; Section 8 is
+the MC68000, MC68HC000, MC68HC001 and MC68EC000 in 16-bit mode). Section 9 is
+the MC68010 and Section 7 the 8-bit bus, so neither applies. The old citations
+below are recorded only here; `cpu.c`, `SUBSET.md` and `docs/mvs-media.md`
+now name Section 8 tables and printed pages.
+
+Printed pages (from the footer after each table): Tables 8-1 and 8-2 p. 8-2,
+Table 8-3 p. 8-3, Table 8-4 p. 8-4, Table 8-5 p. 8-5, Tables 8-6 and 8-7
+p. 8-6, Tables 8-8 and 8-9 p. 8-7, Table 8-10 p. 8-8, Table 8-11 p. 8-9,
+Tables 8-12 and 8-13 p. 8-10, Table 8-14 p. 8-11.
+
+Bus-count method: the implemented read/write counts are the callback tallies of
+the counting `memory_bus` fixture in `test_semantics.c` (word reads =
+delta of `memory.reads`, byte reads = `memory.byte_reads`, writes =
+`memory.write_attempts`); the core has no bus-cycle counter. The core has no
+prefetch queue (see "Timing table and accounting limits"), so a Section 8 read
+that is a control-transfer target refill or a sequential refill of the next
+instruction is not a callback, as in the plan 05-11 JSR (An) precedent (Section
+8 16(2/2), fixture 1 word read and 2 writes). `not asserted` means no fixture
+regression tallies that column for the site, so the site is judged on clocks
+(and, where a column is stated, on that column) alone.
+
+| # | Site | Old citation | New citation | Section 8 clocks (reads/writes) | Implemented clocks | Fixture bus tallies | Prefetch note | Outcome |
+|---|---|---|---|---|---|---|---|---|
+| 1 | JMP (An) | Table 9-16, p. 9-10 | Table 8-10, p. 8-8 | 8(2/0) | 8 | not asserted | target refill not a callback | agrees |
+| 2 | DBcc cc false, count not expired (DBF) | Table 9-15, p. 9-10 | Table 8-9, p. 8-7 | 10(2/0) | 10 | reads 2 / writes 0 | none | agrees |
+| 3 | DBcc cc false, counter expired (DBF) | Table 9-15, p. 9-10 (16, 3 reads) | Table 8-9, p. 8-7 | 14(3/0) | 14 (was 16) | reads 2 / writes 0 | third read is the sequential refill of the fall-through instruction, not a callback | corrected |
+| 4 | Bcc byte, taken | Table 9-15, p. 9-10 | Table 8-9, p. 8-7 | 10(2/0) | 10 | reads 1 / writes 0 | second read is the target refill, not a callback | agrees |
+| 5 | Bcc byte, not taken | Table 9-15, p. 9-10 (6, 1 read) | Table 8-9, p. 8-7 | 8(1/0) | 8 (was 6) | reads 1 / writes 0 | none | corrected |
+| 6 | Bcc word, taken | Table 9-15, p. 9-10 | Table 8-9, p. 8-7 | 10(2/0) | 10 | reads 2 / writes 0 | none | agrees |
+| 7 | Bcc word, not taken | Table 9-15, p. 9-10 (10, 2 reads) | Table 8-9, p. 8-7 | 12(2/0) | 12 (was 10) | reads 2 / writes 0 | none | corrected |
+| 8 | MOVE.L #<data>,(An)+ | Table 9-4, p. 9-4 | Table 8-3, p. 8-3 | 20(3/2) | 20 | writes 2 | none (the old comment said 4 reads) | agrees |
+| 9 | MOVE.L #<data>,(xxx).L | Table 9-4, p. 9-4 | Table 8-3, p. 8-3 | 28(5/2) | 28 | writes 2 | none | agrees |
+| 10 | MOVE.L #<data>,(d16,An) | Table 9-4, p. 9-4 | Table 8-3, p. 8-3 | 24(4/2) | 24 | writes 2 | none | agrees |
+| 11 | MOVE.L #<data>,Dn | Table 9-4, p. 9-4 | Table 8-3, p. 8-3 | 12(3/0) | 12 | writes 0 | none | agrees |
+| 12 | MOVEA.L Dn,An | Table 9-2, p. 9-3 | Table 8-3, p. 8-3 | 4(1/0) | 4 | writes 0 | none | agrees |
+| 13 | JSR (xxx).L | Table 9-16, p. 9-10 | Table 8-10, p. 8-8 | 20(3/2) | 20 | writes 2 | none | agrees |
+| 14 | MOVE.B #<data>,(xxx).L | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 20(4/1) | 20 | writes 1 | none | agrees |
+| 15 | LEA (d16,An),An | Table 9-16, p. 9-10 | Table 8-10, p. 8-8 | 8(2/0) | 8 | not asserted | none | agrees |
+| 16 | MOVE.B Dn,(An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | writes 1 | none | agrees |
+| 17 | MOVE.B Dn,(xxx).L | Table 9-2, p. 9-3 (12) | Table 8-2, p. 8-2 | 16(3/1) | 16 (was 12) | reads 5 and writes 1 for the MOVEQ+ADDQ.L+MOVE.B program (S8 4(1/0)+8(1/0)+16(3/1)) | none | corrected |
+| 18 | ADDQ.W #q,Dn | Table 9-8, p. 9-6 | Table 8-5, p. 8-5 | 4(1/0) | 4 | not asserted | none | agrees |
+| 19 | ADDQ/SUBQ.B #q,(d16,An) | Tables 9-8 (p. 9-6) and 9-1 (p. 9-2), 8(1/2) plus 8(2/0) | Tables 8-5 (p. 8-5) 8(1/1) and 8-1 (p. 8-2) 8(2/0) | 16(3/1) | 16 | byte reads 1 / writes 1 | none (the old comment's 8(1/2) write count was wrong; the total agrees) | agrees |
+| 20 | ADDQ.B #q,Dn | Table 9-8, p. 9-6 | Table 8-5, p. 8-5 | 4(1/0) | 4 | not asserted | none | agrees |
+| 21 | MOVE.W Dn,(An)+ | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | writes 1 | none | agrees |
+| 22 | MOVE.W (An),Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(2/0) | 8 | not asserted | none | agrees |
+| 23 | MOVE.B (xxx).L,Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 16(4/0) | 16 | byte reads 1 | none | agrees |
+| 24 | MOVE.W Dn,(An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | writes 1 | none | agrees |
+| 25 | MOVE.W Dn,(d16,An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 12(2/1) | 12 | writes 1 | none | agrees |
+| 26 | MOVE.W An,Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 4(1/0) | 4 | not asserted | none | agrees |
+| 27 | MOVE.W Dn,Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 4(1/0) | 4 | writes 0 | none | agrees |
+| 28 | MOVE.W #<data>,(d16,An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 16(3/1) | 16 | writes 1 | none | agrees |
+| 29 | MOVE.W #<data>,Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(2/0) | 8 | not asserted | none | agrees |
+| 30 | MOVE.W #<data>,(xxx).L | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 20(4/1) | 20 | writes 1 | none | agrees |
+| 31 | ADDQ.L #q,An | Table 9-8, p. 9-6 | Table 8-5, p. 8-5 | 8(1/0) | 8 | not asserted | none | agrees |
+| 32 | CMP.W Dn,Dn | Table 9-6, p. 9-5 | Table 8-4, p. 8-4 | 4(1/0) | 4 | writes 0 | none | agrees |
+| 33 | MOVEA.L (An)+,An (Section 8 site found during the audit) | Table 8-3, p. 8-4 (14, 3 reads) | Table 8-3, p. 8-3 | 12(3/0) | 12 (was 14) | reads 6 and writes 0 for the LEA (xxx).L 12(3/0) + MOVEA.L program | none | corrected |
+| 34 | Illegal-instruction exception comment (EORI.B/L reserved encodings) | Table 7-15, p. 7-11 (62, 8-bit bus; Section 7, not 9) | Table 8-14, p. 8-11 | 34(4/3) | 34 (charged since plan 05-18) | covered by plan 05-18 exception tests | none | agrees |
+| 35 | docs/mvs-media.md: MOVE.B Dn,(xxx).L and companions | Table 9-2, p. 9-3 (12 clocks) | Table 8-2, p. 8-2 (16) | 16(3/1) | 16 (was 12) | see the MOVE.B Dn,(xxx).L row | none | corrected |
+| 36 | docs/mvs-media.md: MOVE.W Dn,Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 4(1/0) | 4 | see the MOVE.W Dn,Dn row | none | agrees |
+| 37 | docs/mvs-media.md: MOVE.B Dn,(An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | see the MOVE.B Dn,(An) row | none | agrees |
+| 38 | docs/mvs-media.md: MOVE.W Dn,(An)+ | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | see the MOVE.W Dn,(An)+ row | none | agrees |
+| 39 | docs/mvs-media.md: MOVE.W Dn,(An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(1/1) | 8 | see the MOVE.W Dn,(An) row | none | agrees |
+| 40 | docs/mvs-media.md: DBF taken / expired | Table 9-15, p. 9-10 (10/16) | Table 8-9, p. 8-7 (10/14) | 10(2/0) / 14(3/0) | 10 / 14 (was 16) | see the DBcc rows | none | corrected |
+| 41 | docs/mvs-media.md: MOVE.W (An),Dn | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 8(2/0) | 8 | see the MOVE.W (An),Dn row | none | agrees |
+| 42 | docs/mvs-media.md: MOVE.W #<data>,(d16,An) / Dn,(d16,An) | Table 9-2, p. 9-3 | Table 8-2, p. 8-2 | 16(3/1) / 12(2/1) | 16 / 12 | see the (d16,An) rows | none | agrees |
+| 43 | docs/mvs-media.md: MOVEA.L (An)+,An | Table 8-3, p. 8-4 (14 clocks) | Table 8-3, p. 8-3 (12) | 12(3/0) | 12 (was 14) | see the MOVEA.L (An)+,An row | none | corrected |
+
+Outcome counts: 43 rows, of which 9 are `docs/mvs-media.md` mirror rows. The
+34 `cpu.c` rows have 29 `agrees` and 5 `corrected`; each correction is
+listed once under "Intentional baseline changes". The docs rows repeat the
+three docs-visible corrections.
+
+### Intentional baseline changes
+
+Each correction has a `test(05-19)` commit that failed against the old
+value, then the `fix(05-19)` commit. Section 8 is the cited reason for all
+five; the old values were the MC68010 Section 9 numbers (or, for the last row,
+a Section 8 misreading).
+
+| Instruction | Old clocks | New clocks | Citation | Regression |
+|---|---|---|---|---|
+| Bcc byte, not taken | 6 | 8 | Table 8-9, p. 8-7: 8(1/0) | `bcc_byte_uses_taken_and_not_taken_timing` |
+| Bcc word, not taken | 10 | 12 | Table 8-9, p. 8-7: 12(2/0) | `bcc_word_uses_condition_flags_and_exact_timing` |
+| DBcc cc false, counter expired | 16 | 14 | Table 8-9, p. 8-7: 14(3/0) | `dbf_word_decrements_and_branches_or_expires_with_exact_timing` |
+| MOVE.B Dn,(xxx).L | 12 | 16 | Table 8-2, p. 8-2: 16(3/1) | `move_byte_data_register_to_absolute_long_writes_one_byte`; MVS synthetic expectations in `tests/mvs/test_mvs.c` (20 for MOVEQ+MOVE.B, 36 for two stores, 24 for MOVEQ+MOVE.B+STOP) |
+| MOVEA.L (An)+,An | 14 | 12 | Table 8-3, p. 8-3: 12(3/0) | `movea_long_postincrement_loads_address_register_in_12_cycles` |
+
+The last row was not on the Section 9 citation list: the code cited Table 8-3
+at p. 8-4 and charged 14, but Table 8-3 gives (An)+ to An 12(3/0) on p. 8-3.
+It was found while re-reading Table 8-3 and is corrected under the same rule.
+
+Taken-branch rows (Bcc taken 10, DBcc not expired 10) already equalled
+Section 8 and did not change. No other `tests/mvs/test_mvs.c` expectation
+changed: only derivations containing MOVE.B Dn,(xxx).L moved.
+
+### Stack-bank regression record
+
+`write_address_register()` keeps the banked pointer of the active mode equal
+to A7 after every A-register write. The table-driven regression
+`address_register_writes_keep_the_active_stack_bank_consistent` runs each
+admitted A-register writer with A7 and with A3 as the written register, in
+supervisor and user mode, and checks the active and inactive banks, then
+restores the captured state into a fresh owner. JSR, BSR and RTS use the active
+(user or supervisor) stack; exception frames run after SR.S is set and still
+push on the supervisor stack.
+
 ## Primary references
 
 - Motorola, *M68000 8-/16-/32-Bit Microprocessors User's Manual*, MC68000UM,

@@ -52,6 +52,16 @@ must outlive it. Calls on one instance must not overlap or reenter. Separate
 instances have no mutable runtime globals. Test-only state/counter hooks are
 compiled into the private experiment targets and are not product API.
 
+A7 is the active stack pointer (PRM section 2): `write_address_register()`
+makes every instruction that writes an address register also update the banked
+pointer of the active mode (SSP when SR.S is set, USP otherwise) when the
+register is A7, leaves the inactive bank alone, and never changes either bank
+for A0-A6 (plan 05-19). JSR, BSR and RTS therefore move USP in user mode;
+exception frames are pushed after SR.S is set and use the supervisor stack.
+Every instruction-timing citation in this subset names a MC68000 Section 8
+table and printed page of UM Rev. 9.1; the plan 05-19 audit is recorded in
+`tests/owned_cpu/ORACLE.md`.
+
 `owned_cpu_current_instruction_pc` is the one call permitted from a bus callback
 while the CPU is running (plan 05-07). It is a single field read: no bus access,
 no state change, and no effect on the continuation record. It returns the PC
