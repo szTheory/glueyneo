@@ -1050,6 +1050,75 @@ static void cmpi_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-11): LSL.W #<count>,Dn. */
+static void lsl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe5, 0x48,  /* LSL.W #2,D0 */
+        0xe1, 0x49,  /* LSL.W #8,D1: count field 0 means 8 */
+        0xe3, 0x4a}; /* LSL.W #1,D2 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x1234c001);
+    state.data_registers[1] = UINT32_C(0xabcd00ff);
+    state.data_registers[2] = UINT32_C(0x55558000);
+    state.sr = UINT16_C(0x2700);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12340004), observation.data_registers[0]);
+    /* Carry and extend receive the last bit shifted out; N, Z and V are clear. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2711), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles); /* 6 + 2 * 8 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcdff00), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2708), observation.sr); /* N set; X and C clear */
+
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles); /* 6 + 2 * 1 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55550000), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observation.sr); /* Z set; X and C set */
+}
+
+/* Unobserved neighbors of LSL.W #n,Dn must stay unsupported. */
+static void lsl_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe5, 0x08}, "LSL.B #2,D0"},
+        {{0xe5, 0x88}, "LSL.L #2,D0"},
+        {{0xe4, 0x48}, "LSR.W #2,D0"},
+        {{0xe1, 0x68}, "LSL.W D0,D0"},
+        {{0xe5, 0x40}, "ASL.W #2,D0"},
+        {{0xe3, 0xd0}, "LSL.W (A0)"},
+        {{0xe5, 0x58}, "ROL.W #2,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -2506,6 +2575,8 @@ int main(void) {
     RUN_TEST(move_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(cmpi_byte_immediate_to_data_register_compares_in_8_cycles);
     RUN_TEST(cmpi_neighbors_stay_unsupported);
+    RUN_TEST(lsl_word_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(lsl_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
