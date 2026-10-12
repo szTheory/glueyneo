@@ -99,6 +99,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | autovector IRQ | 44 | UM Table 8-14, printed p. 8-11 |
 | address error | 50 | UM Table 8-14, printed p. 8-11 |
 | MOVE.W immediate to SR | 12 | UM Table 8-12, printed p. 8-10 |
+| `MOVE.L An,(d16,An)` (plan 05-11, guest-observed) | 16 (2 reads, 2 writes) | UM Table 8-3 (Move Long), printed p. 8-3: An source, (d16,An) destination; operation and condition codes from PRM section 4 MOVE, pp. 4-116 to 4-118 |
 
 Those per-operation expectations are checked as separate completed events.
 The core intentionally accounts reset, IRQ, exception, instruction, and STOP

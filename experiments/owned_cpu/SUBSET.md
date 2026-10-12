@@ -121,6 +121,7 @@ compatibility, emulator snapshot, replay, durable save or guest-memory format.
 | `MOVE.W #imm16,SR` | Exact opcode `0x46fc`; supervisor only; replaces SR and switches stack banks when S changes | 12 |
 | `MOVE.W (abs.L),Dn` | D0–D7 destination; replaces only low word; N/Z from 16-bit result, V/C clear, X preserved | 16 |
 | `STOP #imm16` | Exact opcode `0x4e72`; supervisor only; loads SR and enters stopped state | 4 |
+| `MOVE.L An,(d16,An)` | Source mode 001, destination mode 101, all A0–A7 pairs; sign-extended 16-bit displacement; high word then low word; N/Z from the long value, V/C clear, X preserved; odd destination enters the address-error path with no operand write. Added in plan 05-11 because the selected guest executes it; every other destination mode, `MOVE.W An,<ea>` and non-An sources of this family stay unsupported (PRM section 4 MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3) | 16 |
 
 User execution of `STOP`, `RESET`, `RTE`, or `MOVE.W #imm16,SR` raises vector 8
 before the privileged operation takes effect. These instruction-triggered

@@ -726,7 +726,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->address_registers[destination_register] =
             cpu->data_registers[source_register];
         *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xf0f8)) == UINT16_C(0x2048)) {
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2048)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t value = cpu->address_registers[source_register];
@@ -737,6 +737,52 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (status != OWNED_CPU_OK) return status;
         cpu->address_registers[destination_register] = value;
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2148)) {
+        /* MOVE.L An,(d16,An): source mode 001, destination mode 101 (guest
+         * demanded, plan 05-11). Admitted exactly; every other destination
+         * mode of An-source MOVE.L stays unsupported. */
+        uint16_t displacement = 0u;
+        status = fetch_word(cpu, &cursor, &displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned base_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t value = cpu->address_registers[source_register];
+        const uint32_t destination = cpu->address_registers[base_register] +
+                                     (uint32_t)(int32_t)(int16_t)displacement;
+        if ((destination & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, UINT64_C(94), 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = UINT64_C(94);
+            return OWNED_CPU_OK;
+        }
+        /* Operation and condition codes: M68000 Family PRM section 4, MOVE,
+         * pp. 4-116 to 4-118 (N/Z from the longword, V and C cleared, X unchanged). Timing:
+         * User's Manual Rev. 9.1 Table 8-3 (Move Long, printed p. 8-3):
+         * An source to (d16,An) destination is 16(2/2). The high word is
+         * written first, matching the other owned MOVE.L stores. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = write_word(cpu, destination, (uint16_t)(value >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2), (uint16_t)value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
