@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import struct
 import tempfile
@@ -410,11 +411,187 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
     return clean
 
 
+NEGATIVE_REPORT = Path("local/qualification/phase05-negative.json")
+# Local-only derived controls: name -> class token the importer must report.
+# Only these tokens, never paths, member names or digests, reach the report.
+NEGATIVE_EXPECTED = {
+    "bios_absent": "missing_input",
+    "game_member_removed": "unsupported_set",
+    "bios_member_zeroed": "bios_incompatible",
+    "bios_payload_flipped": "decompress_failed",
+    "game_oversized": "limit_exceeded",
+    "game_directory_truncated": "malformed",
+}
+
+
+def _rebuild_archive(source: Path, target: Path, *, drop: str | None = None,
+                     zero: str | None = None) -> None:
+    """Rewrite a ZIP as stored members, dropping or zero-filling one member."""
+    with zipfile.ZipFile(source) as original, \
+            zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED,
+                            allowZip64=False) as rebuilt:
+        for item in original.infolist():
+            if item.filename == drop:
+                continue
+            payload = bytes(item.file_size) if item.filename == zero else original.read(item)
+            rebuilt.writestr(item.filename, payload)
+
+
+def _flip_member_payload(source: Path, target: Path, member: str) -> None:
+    """Copy a ZIP and flip one low bit in the first stored/compressed payload byte."""
+    shutil.copyfile(source, target)
+    with zipfile.ZipFile(source) as archive:
+        info = archive.getinfo(member)
+    with open(target, "r+b") as handle:
+        handle.seek(info.header_offset + 26)
+        name_length, extra_length = struct.unpack("<HH", handle.read(4))
+        payload = info.header_offset + 30 + name_length + extra_length
+        handle.seek(payload)
+        first = handle.read(1)
+        handle.seek(payload)
+        handle.write(bytes([first[0] ^ 1]))
+
+
+def _run_import(importer: list[str], game: Path, bios: Path, output: Path) -> str:
+    """Run the selected importer once; return a class token, never its output."""
+    try:
+        result = subprocess.run([*importer, "--selected", str(game), str(bios), str(output)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                check=False)
+    except OSError:
+        return "importer_unavailable"
+    produced = output.exists() or any(output.parent.glob(output.name + ".tmp-*"))
+    for stray in [output, *output.parent.glob(output.name + ".tmp-*")]:
+        stray.unlink(missing_ok=True)
+    if result.returncode == 0:
+        return "imported"
+    return "partial_output" if produced else import_error_class(result.returncode)
+
+
+def run_negative_controls(importer: list[str], game: Path, bios: Path,
+                          workdir: Path) -> tuple[dict[str, str], bool]:
+    """Import the selected pair, then derive and classify each local control.
+
+    Derived copies live only in `workdir`, are removed after their control and
+    never alter the originals. Returns (token report, every expectation met).
+    """
+    report: dict[str, str] = {}
+    output = workdir / "control.gnmv"
+    positive = _run_import(importer, game, bios, output)
+    report["positive_import"] = positive
+    ok = positive == "imported"
+    def absent_bios(target: Path) -> tuple[Path, Path]:
+        return game, target  # never created: a nonexistent BIOS path
+
+    def member_removed(target: Path) -> tuple[Path, Path]:
+        _rebuild_archive(game, target, drop="250-m1.m1")
+        return target, bios
+
+    def bios_zeroed(target: Path) -> tuple[Path, Path]:
+        _rebuild_archive(bios, target, zero=BIOS_IDENTITY[0])
+        return game, target
+
+    def bios_flipped(target: Path) -> tuple[Path, Path]:
+        _flip_member_payload(bios, target, BIOS_IDENTITY[0])
+        return game, target
+
+    def oversized(target: Path) -> tuple[Path, Path]:
+        shutil.copyfile(game, target)
+        os.truncate(target, MAX_ARCHIVE_BYTES + 1)
+        return target, bios
+
+    def directory_truncated(target: Path) -> tuple[Path, Path]:
+        shutil.copyfile(game, target)
+        os.truncate(target, game.stat().st_size - 4)
+        return target, bios
+
+    controls = {
+        "bios_absent": absent_bios,
+        "game_member_removed": member_removed,
+        "bios_member_zeroed": bios_zeroed,
+        "bios_payload_flipped": bios_flipped,
+        "game_oversized": oversized,
+        "game_directory_truncated": directory_truncated,
+    }
+    for name, derive in controls.items():
+        derived = workdir / (name + ".zip")
+        try:
+            pair = derive(derived)
+            token = _run_import(importer, pair[0], pair[1], output)
+        except (OSError, zipfile.BadZipFile, KeyError, struct.error):
+            token = "derivation_failed"
+        finally:
+            derived.unlink(missing_ok=True)
+        report[name] = token
+        ok = ok and token == NEGATIVE_EXPECTED[name]
+    return report, ok
+
+
+def find_pairs(input_root: Path) -> list[tuple[Path, Path]]:
+    """Return every (game, BIOS) pair that is identified and fits import limits."""
+    archives = [path for path in input_root.iterdir()
+                if path.is_file() and not path.is_symlink() and
+                path.suffix.lower() == ".zip"]
+    games = [path for path in archives if identify_archive(path) == "game"]
+    bioses = [path for path in archives if identify_archive(path) == "bios"]
+    expanded_sizes = {path: archive_expanded_size(path) for path in games + bioses}
+    return [(game, bios) for game in games for bios in bioses
+            if game != bios and pair_fits_import_limits(
+                game.stat().st_size, bios.stat().st_size,
+                expanded_sizes[game], expanded_sizes[bios])]
+
+
+def write_report(report_path: Path, result: dict[str, object]) -> bool:
+    temporary_report: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=report_path.parent,
+                prefix=".phase05-", suffix=".tmp", delete=False) as handle:
+            temporary_report = Path(handle.name)
+            handle.write(json.dumps(result, sort_keys=True) + "\n")
+        os.replace(temporary_report, report_path)
+    except OSError:
+        if temporary_report is not None:
+            temporary_report.unlink(missing_ok=True)
+        print("local qualification report could not be written")
+        return False
+    return True
+
+
+def negative_controls_main(input_root: Path, importer: str) -> int:
+    report_path = NEGATIVE_REPORT
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    if not ignored(report_path):
+        print("local qualification paths must be Git-ignored")
+        return 2
+    result: dict[str, object]
+    ok = False
+    if not input_root.is_dir():
+        result = {"positive_import": "private_media_unavailable"}
+    else:
+        pairs = find_pairs(input_root)
+        if len(pairs) == 0:
+            result = {"positive_import": "no_supported_pair"}
+        elif len(pairs) > 1:
+            result = {"positive_import": "ambiguous_pairs"}
+        else:
+            with tempfile.TemporaryDirectory(prefix="glueyneo-negative-",
+                                             dir=report_path.parent) as temporary:
+                result, ok = run_negative_controls([importer], pairs[0][0],
+                                                   pairs[0][1], Path(temporary))
+    if not write_report(report_path, result):
+        return 1
+    return 0 if ok else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-root", default="local/roms")
     parser.add_argument("--report", default="local/qualification/phase05.json")
     parser.add_argument("--importer", default="build/sdk-debug/mvs_importer")
+    parser.add_argument("--negative-controls", action="store_true",
+                        help="derive local-only failing copies of the selected pair "
+                             "and report only class tokens")
     args = parser.parse_args()
 
     input_root = Path(args.input_root)
@@ -426,22 +603,15 @@ def main() -> int:
     if not ignored(input_root) or not ignored(report_path):
         print("local qualification paths must be Git-ignored")
         return 2
+    if args.negative_controls:
+        return negative_controls_main(input_root, args.importer)
 
     if not input_root.is_dir():
         result = {"status": "private_media_unavailable",
                   "retroarch_observation": "manual-only-unknown",
                   "private_identity_recorded": False}
     else:
-        archives = [path for path in input_root.iterdir()
-                    if path.is_file() and not path.is_symlink() and
-                    path.suffix.lower() == ".zip"]
-        games = [path for path in archives if identify_archive(path) == "game"]
-        bioses = [path for path in archives if identify_archive(path) == "bios"]
-        expanded_sizes = {path: archive_expanded_size(path) for path in games + bioses}
-        pairs = [(game, bios) for game in games for bios in bioses
-                 if game != bios and pair_fits_import_limits(
-                     game.stat().st_size, bios.stat().st_size,
-                     expanded_sizes[game], expanded_sizes[bios])]
+        pairs = find_pairs(input_root)
         runner_report: dict[str, object] | None = None
         if len(pairs) == 1:
             with tempfile.TemporaryDirectory(prefix="glueyneo-mvs-") as temporary:
@@ -483,18 +653,7 @@ def main() -> int:
                                        "retroarch_observation": "manual-only-unknown",
                                        "private_identity_recorded": False}
 
-    temporary_report: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=report_path.parent,
-                prefix=".phase05-", suffix=".tmp", delete=False) as handle:
-            temporary_report = Path(handle.name)
-            handle.write(json.dumps(result, sort_keys=True) + "\n")
-        os.replace(temporary_report, report_path)
-    except OSError:
-        if temporary_report is not None:
-            temporary_report.unlink(missing_ok=True)
-        print("local qualification report could not be written")
+    if not write_report(report_path, result):
         return 1
     return 0 if result.get("status") == "attract_start" and result.get("guest_executed") is True else 1
 

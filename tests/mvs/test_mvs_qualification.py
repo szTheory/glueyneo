@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -16,8 +17,9 @@ import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.mvs.qualify_local_boot import (
-    IMPORT_ERROR_CLASSES, _archive_structure_valid, _central_directory_matches,
-    import_error_class, pair_fits_import_limits, safe_result,
+    IMPORT_ERROR_CLASSES, NEGATIVE_EXPECTED, _archive_structure_valid,
+    _central_directory_matches, import_error_class, pair_fits_import_limits,
+    run_negative_controls, safe_result,
 )
 
 NAMES = (
@@ -839,6 +841,46 @@ class ImporterTests(unittest.TestCase):
                 capture_output=True, text=True, check=False)
             self.assertEqual(recovered.returncode, 0, recovered.stderr)
 
+    def test_negative_controls_derive_classify_and_clean_up(self) -> None:
+        """The local negative-control rule on synthetic archives: each control
+        maps to a distinct class, originals are untouched, derived copies are
+        removed, and the overall result is true only when the positive import
+        and every control match. The identity-free test importer cannot reject
+        the zeroed BIOS and the production importer cannot import synthetic
+        media, so each alone must report failure while the other five or six
+        controls still classify correctly."""
+        game, bios = make_split_archives()
+        self.assertEqual(len(set(NEGATIVE_EXPECTED.values())), len(NEGATIVE_EXPECTED))
+        self.assertGreaterEqual(len(NEGATIVE_EXPECTED), 6)
+        with tempfile.TemporaryDirectory(prefix="mvs-negative-test-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            before = {path: hashlib.sha256(path.read_bytes()).hexdigest()
+                      for path in (game_path, bios_path)}
+            for importer, positive, mismatched in (
+                    (self.importer, "imported", {"bios_member_zeroed": "imported"}),
+                    (self.production_importer, "bios_incompatible", {})):
+                work = root / ("work-" + Path(importer).name)
+                work.mkdir()
+                report, ok = run_negative_controls([importer], game_path, bios_path, work)
+                with self.subTest(importer=Path(importer).name):
+                    self.assertFalse(ok)
+                    self.assertEqual(report["positive_import"], positive)
+                    expected = {**NEGATIVE_EXPECTED, **mismatched}
+                    self.assertEqual({k: v for k, v in report.items()
+                                      if k != "positive_import"}, expected)
+                    self.assertEqual(list(work.iterdir()), [], "derived copies were not removed")
+                    for token in report.values():
+                        self.assertRegex(token, r"^[a-z_]+$")
+            self.assertEqual({path: hashlib.sha256(path.read_bytes()).hexdigest()
+                              for path in before}, before)
+            report, ok = run_negative_controls(
+                ["definitely-not-an-importer"], game_path, bios_path, root)
+            self.assertFalse(ok)
+            self.assertEqual(report["positive_import"], "importer_unavailable")
+
     def test_selected_missing_input_is_distinct_from_limit(self) -> None:
         game, bios = make_split_archives()
         missing, _, produced = self.run_selected(game, None)
@@ -987,6 +1029,7 @@ def main() -> int:
             ImporterTests("test_wrapper_maps_each_importer_exit_code_to_one_distinct_token"),
             ImporterTests("test_selected_import_classes_are_distinct_actionable_and_recoverable"),
             ImporterTests("test_selected_memory_and_output_failures_have_their_own_classes"),
+            ImporterTests("test_negative_controls_derive_classify_and_clean_up"),
         ])
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(ImporterTests)
