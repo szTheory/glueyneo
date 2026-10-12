@@ -665,10 +665,12 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     gn_run_result run;
     assert(gn_run_mvs(mapped, 1u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
-    const gn_status mapped_status = gn_run_mvs(mapped, 16u, &run);
+    /* MOVEQ 4(1/0) + MOVE.B D0,(xxx).L 16(3/1): MC68000 UM Rev. 9.1 Tables 8-5
+     * (p. 8-5) and 8-2 (p. 8-2) give 20 clocks (plan 05-19 correction). */
+    const gn_status mapped_status = gn_run_mvs(mapped, 20u, &run);
     if (mapped_status != GN_STATUS_OK) fprintf(stderr, "mapped synthetic status=%u reason=%u\n", (unsigned)mapped_status, (unsigned)run.reason);
     assert(mapped_status == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 16u);
+    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
     uint16_t written_word = 0u;
     assert(gn_test_mvs_read_bus(mapped, UINT32_C(0x100000), &written_word) ==
            GN_STATUS_OK && written_word == UINT16_C(0x005a));
@@ -679,8 +681,9 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_load_mvs(mapped, &manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(mapped, 1u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 40u);
-    assert(gn_run_mvs(mapped, 28u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 28u);
+    /* MOVEQ 4 + two MOVE.B D0,(xxx).L at 16 each = 36 (Tables 8-5, 8-2). */
+    assert(gn_run_mvs(mapped, 36u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 36u);
     gn_mvs_bus_fault_observation observation;
     assert(gn_observe_mvs_bus_fault(mapped, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 0u);
@@ -1036,8 +1039,9 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
-    assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 20u);
+    /* MOVEQ 4 + MOVE.B D0,(xxx).L 16 + STOP 4 = 24 (Tables 8-5, 8-2, 8-12). */
+    assert(gn_run_mvs(watchdog, 24u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 24u);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.mame_watchdog_pet_count == 1u);
     assert(observation.mame_watchdog_reset_count == 0u);
@@ -1234,8 +1238,9 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK && run.elapsed_cycles == 40u);
-    assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 20u);
+    /* MOVEQ 4 + MOVE.B D0,(xxx).L 16 + STOP 4 = 24 (Tables 8-5, 8-2, 8-12). */
+    assert(gn_run_mvs(watchdog, 24u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 24u);
     run_mvs_in_bounded_chunks(watchdog, MAME_MVS_WATCHDOG_CPU_CYCLES - 60u, &run);
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.mame_watchdog_reset_count == 1u);
