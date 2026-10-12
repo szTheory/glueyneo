@@ -166,15 +166,15 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 7 and lane["named_tests"] == names
+    assert lane["ctest_cases"] == 8 and lane["named_tests"] == names
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
 
     for observed, denominator, percent, returncode in (
-            (names[:-1], 6, 100, 0),
+            (names[:-1], 7, 100, 0),
             (names, 0, 100, 0),
-            ([*names[:-1], "mvs_renamed"], 7, 100, 0),
-            (names, 7, 85, 1)):
+            ([*names[:-1], "mvs_renamed"], 8, 100, 0),
+            (names, 8, 85, 1)):
         try:
             collect(output_for(observed, denominator, percent), returncode)
         except verify_sdk.VerificationError:
@@ -197,7 +197,7 @@ class MvsLaneTests(unittest.TestCase):
         expected = {
             "mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
-            "mvs_import_fuzz_corpus",
+            "mvs_attract_predicate", "mvs_import_fuzz_corpus",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
 
@@ -206,7 +206,7 @@ def main() -> int:
     mvs_lane_controls()
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
-        "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c",
+        "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",
         "src/libretro/libretro_core.c", "experiments/owned_cpu/cpu.c",
         "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
         "tests/mvs/fuzz_import.c", "tests/libretro/retroarch_smoke.py",

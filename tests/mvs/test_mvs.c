@@ -272,6 +272,206 @@ static void check_cartridge_p1_window(const uint8_t *bundle, size_t size) {
     free(copy);
 }
 
+/* Attract/start predicate controls (plan 05-08, D-07). The guests below are
+ * rights-clear synthetic code: BIOS-region instructions at 0xc00100 and
+ * cartridge-window instructions at the documented USER entry 0x000122 (docs/
+ * mvs-media.md "Attract/start predicate"). They use only opcodes in the owned
+ * CPU inventory. The predicate sees addresses and values, never program bytes. */
+typedef struct {
+    uint8_t *copy;
+    gn_mvs_manifest manifest;
+    uint8_t *bios;
+    uint8_t *program;
+} guest_media;
+
+static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *media) {
+    media->copy = (uint8_t *)malloc(size);
+    assert(media->copy != NULL);
+    memcpy(media->copy, bundle, size);
+    media->manifest = bundle_manifest(media->copy, size, NULL);
+    media->bios = NULL;
+    media->program = NULL;
+    for (size_t index = 0u; index < media->manifest.region_count; ++index) {
+        if (media->manifest.regions[index].role == GN_MVS_REGION_BIOS)
+            media->bios = (uint8_t *)media->manifest.regions[index].source;
+        if (media->manifest.regions[index].role == GN_MVS_REGION_PROGRAM)
+            media->program = (uint8_t *)media->manifest.regions[index].source;
+    }
+    assert(media->bios != NULL && media->program != NULL);
+    memset(media->bios, 0, 0x400u);
+    memset(media->program, 0, 0x400u);
+    /* Reset vectors: SSP 0x0010fffe, PC 0x00c00100 (BIOS region). */
+    const uint8_t vectors[] = {0x00u, 0x10u, 0xffu, 0xfeu, 0x00u, 0xc0u, 0x01u, 0x00u};
+    memcpy(media->bios, vectors, sizeof(vectors));
+}
+
+static uint8_t *emit16(uint8_t *at, uint16_t value) {
+    at[0] = (uint8_t)(value >> 8); at[1] = (uint8_t)value;
+    return at + 2;
+}
+static uint8_t *emit32(uint8_t *at, uint32_t value) {
+    return emit16(emit16(at, (uint16_t)(value >> 16)), (uint16_t)value);
+}
+static uint8_t *emit_move_b_imm(uint8_t *at, uint8_t value, uint32_t address) {
+    return emit32(emit16(emit16(at, 0x13fcu), value), address);
+}
+static uint8_t *emit_move_w_imm(uint8_t *at, uint16_t value, uint32_t address) {
+    return emit32(emit16(emit16(at, 0x33fcu), value), address);
+}
+static uint8_t *emit_jsr(uint8_t *at, uint32_t address) {
+    return emit32(emit16(at, 0x4eb9u), address);
+}
+static uint8_t *emit_rts(uint8_t *at) { return emit16(at, 0x4e75u); }
+static uint8_t *emit_stop(uint8_t *at) { return emit16(emit16(at, 0x4e72u), 0x2700u); }
+
+/* Run the synthetic guest to its STOP and return the verdict plus the trace. */
+static gn_mvs_attract_verdict run_guest(guest_media *media,
+                                        gn_mvs_protocol_event *events,
+                                        size_t *event_count, uint32_t *dropped) {
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media->manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    gn_mvs_attract_verdict verdict;
+    assert(gn_private_mvs_attract_verdict(instance, &verdict) == GN_STATUS_OK);
+    assert(gn_private_mvs_protocol_trace(instance, events,
+                                         GN_MVS_PROTOCOL_TRACE_CAPACITY,
+                                         event_count, dropped) == GN_STATUS_OK);
+    gn_destroy(instance);
+    return verdict;
+}
+
+static void check_attract_predicate(const uint8_t *bundle, size_t size) {
+    gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
+    size_t count = 0u;
+    uint32_t dropped = 0u;
+    guest_media media;
+    uint8_t *code;
+
+    /* Positive: a BIOS-region request write of Demo, then the USER entry, then a
+     * cartridge-region BIOS_USER_MODE write corroborating the handoff. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_b_imm(media.bios + 0x100u, 2u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    code = emit_move_b_imm(media.program + 0x122u, 1u, GN_MVS_BIOS_USER_MODE);
+    emit_rts(code);
+    gn_mvs_attract_verdict verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 1u && verdict.rejection == GN_MVS_ATTRACT_NONE);
+    assert(verdict.user_request == GN_MVS_REQUEST_DEMO);
+    assert(verdict.user_mode_corroborated == 1u);
+    assert(verdict.request_sequence < verdict.entry_sequence);
+    assert(dropped == 0u && count == 2u);
+    assert(events[0].kind == GN_MVS_PROTOCOL_BIOS_VAR_WRITE);
+    assert(events[0].address == GN_MVS_BIOS_USER_REQUEST && events[0].value == 2u);
+    assert(events[0].writer_pc_region == GN_MVS_PC_BIOS);
+    assert(events[1].kind == GN_MVS_PROTOCOL_USER_ENTRY_FETCH);
+    assert(events[1].address == GN_MVS_USER_ENTRY);
+    assert(events[1].total_cycles > events[0].total_cycles);
+    free(media.copy);
+
+    /* Positive, word write: the high byte of a word store at the request address
+     * is the request (Title) and the low byte is BIOS_USER_MODE; no corroboration. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_w_imm(media.bios + 0x100u, 0x0300u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 1u && verdict.user_request == GN_MVS_REQUEST_TITLE);
+    assert(verdict.user_mode_corroborated == 0u);
+    assert(count == 3u && events[1].address == GN_MVS_BIOS_USER_MODE);
+    free(media.copy);
+
+    /* WRONG_VALUE: the request holds a non-Demo/Title value at the entry. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_b_imm(media.bios + 0x100u, 1u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_WRONG_VALUE);
+    free(media.copy);
+
+    /* WRONG_SOURCE: cartridge code (not the BIOS) wrote a valid request value. */
+    open_guest_media(bundle, size, &media);
+    code = emit_jsr(media.bios + 0x100u, UINT32_C(0x000200));
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(emit_move_b_imm(media.program + 0x200u, 2u, GN_MVS_BIOS_USER_REQUEST));
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_WRONG_SOURCE);
+    assert(events[0].writer_pc_region == GN_MVS_PC_CART_FIXED);
+    free(media.copy);
+
+    /* WRONG_ORDER: the entry runs before the request is written. */
+    open_guest_media(bundle, size, &media);
+    code = emit_jsr(media.bios + 0x100u, GN_MVS_USER_ENTRY);
+    code = emit_move_b_imm(code, 2u, GN_MVS_BIOS_USER_REQUEST);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_WRONG_ORDER);
+    free(media.copy);
+
+    /* NO_REQUEST: the entry runs and no request was ever written. */
+    open_guest_media(bundle, size, &media);
+    code = emit_jsr(media.bios + 0x100u, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_NO_REQUEST);
+    free(media.copy);
+
+    /* TRACE_OVERFLOW: 80 distinct alternating protocol writes precede an
+     * otherwise valid Demo request and entry, exceeding the 64-event ring. */
+    open_guest_media(bundle, size, &media);
+    code = emit16(media.bios + 0x100u, 0x7427u);               /* MOVEQ #39,D2 */
+    uint8_t *loop = code;
+    code = emit_move_b_imm(code, 0u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit16(emit16(code, 0x51cau), (uint16_t)(0u - (uint16_t)(code + 2 - loop)));
+    code = emit_move_b_imm(code, 2u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    verdict = run_guest(&media, events, &count, &dropped);
+    assert(dropped > 0u && count == GN_MVS_PROTOCOL_TRACE_CAPACITY);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_TRACE_OVERFLOW);
+    free(media.copy);
+
+    /* Host-side hooks never record, and reset clears a decided trace. */
+    open_guest_media(bundle, size, &media);
+    code = emit_move_b_imm(media.bios + 0x100u, 3u, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    emit_stop(code);
+    emit_rts(media.program + 0x122u);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    uint16_t word = 0u;
+    assert(gn_test_mvs_read_bus(instance, GN_MVS_USER_ENTRY & ~UINT32_C(1), &word) ==
+           GN_STATUS_OK);
+    assert(gn_private_mvs_protocol_trace(instance, events, GN_MVS_PROTOCOL_TRACE_CAPACITY,
+                                         &count, &dropped) == GN_STATUS_OK);
+    assert(count == 0u && dropped == 0u);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+    assert(gn_private_mvs_attract_verdict(instance, &verdict) == GN_STATUS_OK);
+    assert(verdict.accepted == 1u && verdict.user_request == GN_MVS_REQUEST_TITLE);
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(gn_private_mvs_attract_verdict(instance, &verdict) == GN_STATUS_OK);
+    assert(verdict.accepted == 0u && verdict.rejection == GN_MVS_ATTRACT_NO_REQUEST);
+    assert(gn_private_mvs_protocol_trace(instance, events, GN_MVS_PROTOCOL_TRACE_CAPACITY,
+                                         &count, &dropped) == GN_STATUS_OK);
+    assert(count == 0u);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     gn_mvs_manifest manifest = bundle_manifest(bundle, size, NULL);
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
@@ -937,6 +1137,7 @@ int main(int argc, char **argv) {
         check_callbacks(bundle, bundle_size);
         check_boot_checkpoint(bundle, bundle_size);
         check_cartridge_p1_window(bundle, bundle_size);
+        check_attract_predicate(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
@@ -945,6 +1146,8 @@ int main(int argc, char **argv) {
         check_boot_checkpoint(bundle, bundle_size);
         check_cartridge_p1_window(bundle, bundle_size);
         check_mvs_bus_fault_observation(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--attract-predicate") == 0) {
+        check_attract_predicate(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
         check_callbacks(bundle, bundle_size);
     } else if (strcmp(argv[1], "--bus-fault-observation") == 0) {
@@ -955,6 +1158,7 @@ int main(int argc, char **argv) {
     assert(argc == 1 || argc == 2);
     assert(argc == 1 || strcmp(argv[1], "--media-contract") == 0 ||
            strcmp(argv[1], "--boot-checkpoint") == 0 ||
+           strcmp(argv[1], "--attract-predicate") == 0 ||
            strcmp(argv[1], "--callback-contract") == 0 ||
            strcmp(argv[1], "--bus-fault-observation") == 0 ||
            strcmp(argv[1], "--high-bios-mirror") == 0);

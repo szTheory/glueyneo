@@ -109,6 +109,7 @@ typedef struct {
     uint8_t mvs_palette_bank_selected;
     uint32_t mvs_watchdog_pet_generation;
     uint64_t mvs_watchdog_remaining_cycles;
+    gn_mvs_protocol mvs_protocol;
     owned_cpu *cpu;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     size_t test_fail_bus_callbacks;
@@ -132,6 +133,29 @@ gn_status gn_private_mvs_fetch_trace(
     const owned_cpu_status status = owned_cpu_copy_fetch_trace(
         instance->image->cpu, events, capacity, out_count);
     return status == OWNED_CPU_OK ? GN_STATUS_OK : GN_STATUS_INVALID_ARGUMENT;
+}
+
+gn_status gn_private_mvs_protocol_trace(
+    const gn_instance *instance, gn_mvs_protocol_event *events,
+    size_t capacity, size_t *out_count, uint32_t *out_dropped) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u || out_count == NULL ||
+        (events == NULL && capacity != 0u)) return GN_STATUS_INVALID_ARGUMENT;
+    const gn_mvs_protocol *protocol = &instance->image->mvs_protocol;
+    const size_t count = protocol->count < capacity ? protocol->count : capacity;
+    if (count != 0u) memcpy(events, protocol->events, count * sizeof(*events));
+    *out_count = count;
+    if (out_dropped != NULL) *out_dropped = protocol->dropped;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_private_mvs_attract_verdict(const gn_instance *instance,
+                                         gn_mvs_attract_verdict *out) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u || out == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    *out = gn_mvs_protocol_verdict(&instance->image->mvs_protocol);
+    return GN_STATUS_OK;
 }
 
 static void *gn_system_allocate(void *userdata, size_t bytes) {
@@ -185,6 +209,19 @@ static void gn_record_mvs_bus_fault(gn_image *image, uint32_t address,
         image->mvs_bus_fault_width = width;
         image->mvs_bus_fault_valid = 1u;
     }
+}
+
+/* Record a guest write that overlaps a documented BIOS RAM variable. The
+ * executing instruction's PC (owned_cpu_current_instruction_pc, valid inside a
+ * bus callback) classifies the writer. Host-side test hooks run outside
+ * gn_run_mvs, where guest_active is clear, so they never record. */
+static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
+                                    unsigned width_bytes, uint16_t value) {
+    if (image->mvs_protocol.guest_active == 0u ||
+        address < GN_MVS_BIOS_SYSTEM_MODE || address > GN_MVS_BIOS_USER_MODE) return;
+    gn_mvs_protocol_note_write(
+        &image->mvs_protocol, address, width_bytes, value,
+        gn_mvs_classify_pc(owned_cpu_current_instruction_pc(image->cpu)));
 }
 
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
@@ -397,6 +434,7 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
         const int success = gn_mvs_bus_write16(
             image->mvs_work_ram, image->mvs_work_ram_size, address, value);
         if (!success) gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE, 2u);
+        else gn_mvs_note_guest_write(image, address, 2u, value);
         return success;
     }
     if (address < image->ram.base ||
@@ -535,6 +573,7 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
         const int success = gn_mvs_bus_write8(
             image->mvs_work_ram, image->mvs_work_ram_size, address, value);
         if (!success) gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE, 1u);
+        else gn_mvs_note_guest_write(image, address, 1u, value);
         return success;
     }
     if (address < image->ram.base || address - image->ram.base >= image->ram.size) return 0;
@@ -776,6 +815,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_palette_bank_selected = 0u;
         image->mvs_watchdog_pet_generation = 0u;
         image->mvs_watchdog_remaining_cycles = GN_MVS_WATCHDOG_MAIN_CYCLES;
+        gn_mvs_protocol_reset(&image->mvs_protocol);
         const owned_cpu_status mvs_status = owned_cpu_reset(image->cpu);
         return mvs_status == OWNED_CPU_OK ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
     }
@@ -1303,9 +1343,20 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                 ? image->mvs_watchdog_remaining_cycles : budget_left;
         }
 
+        /* An instruction is about to start at the documented USER entry. IRQ
+         * and reset events are not instruction starts, and this profile models
+         * no IRQ source, so the boundary PC identifies the next instruction. */
+        if (cpu_observation.stopped == 0u &&
+            cpu_observation.pc == GN_MVS_USER_ENTRY) {
+            gn_mvs_protocol_note_user_entry(&image->mvs_protocol);
+        }
+
         const uint32_t pet_generation = image->mvs_watchdog_pet_generation;
         gn_run_result step;
+        image->mvs_protocol.guest_active = 1u;
         const gn_status run_status = gn_run_cpu(instance, step_budget, &step);
+        image->mvs_protocol.guest_active = 0u;
+        image->mvs_protocol.cycle_base += step.elapsed_cycles;
         elapsed += step.elapsed_cycles;
         instructions += step.instructions;
         out_result->boundary_pc = step.boundary_pc;

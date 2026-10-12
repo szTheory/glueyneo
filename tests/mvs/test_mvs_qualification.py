@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import struct
 import subprocess
@@ -40,9 +41,26 @@ GAME_MEMBERS = {
 BIOS_MEMBER = "sp-s2.sp1"
 
 
+def swap_pairs(data: bytes) -> bytes:
+    """Archive members hold CPU regions with each byte pair swapped."""
+    swapped = bytearray(data)
+    swapped[0::2], swapped[1::2] = data[1::2], data[0::2]
+    return bytes(swapped)
+
+
+# Synthetic BIOS-to-cartridge handoff (docs/mvs-media.md "Attract/start
+# predicate"): BIOS-region code writes the Demo request to BIOS_USER_REQUEST
+# ($10FDAE) and calls the USER entry ($000122); cartridge code at the entry
+# writes 1 to BIOS_USER_MODE ($10FDAF) and returns. Rights-clear opcodes only.
+ATTRACT_BIOS = bytes.fromhex("13fc00020010fdae" "4eb900000122" "4e722700")
+ATTRACT_CART = bytes.fromhex("13fc00010010fdaf" "4e75")
+ATTRACT_VECTORS = bytes.fromhex("0010fffe00c00100")
+
+
 def make_split_archives(*, replace_program: bool = False,
                         duplicate_program: bool = False,
                         wrong_bios_member: bool = False,
+                        attract_guest: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
@@ -53,6 +71,8 @@ def make_split_archives(*, replace_program: bool = False,
             payload = bytearray([0x11 + index]) * size
             if name == "250-p1.p1":
                 payload[:12] = bytes.fromhex("5a72c13310000000724e0027")
+                if attract_guest:
+                    payload[0x122:0x122 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
             archive.writestr(name, payload)
         if duplicate_program:
             archive.writestr("250-p1.p1", bytes(GAME_MEMBERS["250-p1.p1"]))
@@ -63,6 +83,9 @@ def make_split_archives(*, replace_program: bool = False,
             # Reset vectors and a tiny guest that writes the sentinel and stops.
             data[0:8] = bytes.fromhex("1000feff00000001")
             data[0x100:0x10C] = bytes.fromhex("5a72c13310000000724e0027")
+            if attract_guest:
+                data[0:8] = swap_pairs(ATTRACT_VECTORS)
+                data[0x100:0x100 + len(ATTRACT_BIOS)] = swap_pairs(ATTRACT_BIOS)
         archive.writestr(BIOS_MEMBER, data)
         for name, payload in bios_extras:
             method = zipfile.ZIP_DEFLATED if name.endswith(".deflated") else zipfile.ZIP_STORED
@@ -392,6 +415,67 @@ class ImporterTests(unittest.TestCase):
         self.assertIsNot(spoofed.get("guest_executed"), True)
         self.assertNotIn("checkpoint", spoofed)
 
+    def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
+        game, bios = make_split_archives(attract_guest=True)
+        with tempfile.TemporaryDirectory(prefix="mvs-attract-test-") as directory:
+            game_path = os.path.join(directory, "game.zip")
+            bios_path = os.path.join(directory, "bios.zip")
+            output_path = os.path.join(directory, "selected.gnmv")
+            with open(game_path, "wb") as handle:
+                handle.write(game)
+            with open(bios_path, "wb") as handle:
+                handle.write(bios)
+            checked = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+            execution = subprocess.run([runner, output_path], capture_output=True,
+                                       text=True, check=False)
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+        self.assertEqual(
+            execution.stdout.strip(),
+            '{"status":"attract_start","guest_executed":true,"checkpoint":'
+            '{"user_request":"demo","chunk":1,"user_mode_corroborated":true}}')
+        safe = safe_result(json.loads(execution.stdout))
+        self.assertEqual(safe["status"], "attract_start")
+        self.assertEqual(safe["checkpoint"], {
+            "user_request": "demo", "chunk": 1, "user_mode_corroborated": True})
+
+    def test_attract_start_accepts_only_the_exact_checkpoint_shape(self) -> None:
+        good = {"user_request": "title", "chunk": 256, "user_mode_corroborated": False}
+        safe = safe_result({"status": "attract_start", "guest_executed": True,
+                            "checkpoint": dict(good), "private_identity_recorded": True,
+                            "archive_path": "synthetic-private-path"})
+        self.assertEqual(safe["status"], "attract_start")
+        self.assertIs(safe["guest_executed"], True)
+        self.assertEqual(safe["checkpoint"], good)
+        self.assertIs(safe["private_identity_recorded"], False)
+        self.assertNotIn("archive_path", safe)
+        spoofs = {
+            "extra key": {**good, "pc": 256},
+            "missing key": {"user_request": "demo", "chunk": 1},
+            "guest not executed": None,
+            "boot request": {**good, "user_request": "boot"},
+            "chunk zero": {**good, "chunk": 0},
+            "chunk 257": {**good, "chunk": 257},
+            "chunk bool": {**good, "chunk": True},
+            "chunk string": {**good, "chunk": "1"},
+            "corroborated int": {**good, "user_mode_corroborated": 1},
+            "not a dict": "private guest signal",
+        }
+        for label, checkpoint in spoofs.items():
+            with self.subTest(label):
+                report = {"status": "attract_start", "guest_executed": True,
+                          "checkpoint": checkpoint}
+                if label == "guest not executed":
+                    report = {"status": "attract_start", "guest_executed": False,
+                              "checkpoint": dict(good)}
+                result = safe_result(report)
+                self.assertEqual(result["status"], "native_qualification_failed")
+                self.assertIsNot(result.get("guest_executed"), True)
+                self.assertNotIn("checkpoint", result)
+
     def test_selected_bios_rejects_corrupt_flat_extra_without_output(self) -> None:
         game, bios = make_split_archives(
             bios_extras=(("synthetic-corrupt-extra.bin", bytes(range(64))),))
@@ -592,6 +676,8 @@ def main() -> int:
             ImporterTests("test_classifier_pair_respects_combined_import_limit"),
             ImporterTests("test_budget_result_keeps_only_bounded_private_diagnostic_fields"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
+            ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
+            ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),

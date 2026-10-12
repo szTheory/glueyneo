@@ -50,7 +50,7 @@ BIOS_IDENTITY = ("sp-s2.sp1", 0x20000, 0x9036d879,
 SAFE_RUNNER_STATUSES = frozenset({
     "mvs_bus_access_fault", "native_execution_error",
     "unsupported_guest_event", "guest_stopped",
-    "guest_instruction_budget_exhausted",
+    "guest_instruction_budget_exhausted", "attract_start",
 })
 
 def safe_flat_member(name: str) -> bool:
@@ -248,6 +248,29 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
     }
+    if status == "attract_start":
+        # The positive result is accepted only in its exact documented shape:
+        # guest_executed true and a checkpoint with exactly three keys. Anything
+        # else (extra keys, wrong types, out-of-range chunk, an unknown request
+        # name) is not a trustworthy attract/start claim.
+        checkpoint = report.get("checkpoint")
+        if (report.get("guest_executed") is not True or
+                not isinstance(checkpoint, dict) or
+                set(checkpoint) != {"user_request", "chunk", "user_mode_corroborated"} or
+                checkpoint["user_request"] not in ("demo", "title") or
+                type(checkpoint["chunk"]) is not int or
+                not 1 <= checkpoint["chunk"] <= 256 or
+                type(checkpoint["user_mode_corroborated"]) is not bool):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        clean["guest_executed"] = True
+        clean["checkpoint"] = {
+            "user_request": checkpoint["user_request"],
+            "chunk": checkpoint["chunk"],
+            "user_mode_corroborated": checkpoint["user_mode_corroborated"],
+        }
+        return clean
     if report.get("guest_executed") is True:
         clean["guest_executed"] = True
     profile = report.get("profile")

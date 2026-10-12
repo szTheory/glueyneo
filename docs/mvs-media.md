@@ -378,6 +378,26 @@ came from a non-BIOS region), `WRONG_VALUE` (the request write was not 2 or 3),
 `WRONG_ORDER` (the USER-entry start preceded the request write, or the request
 no longer held Demo or Title), and `NO_REQUEST` (no request write was observed).
 
+Implementation (plan 05-08, `src/mvs/mvs_protocol.c`): each instance keeps a
+fixed 64-event ring of guest byte or word writes that overlap `$10FD80`,
+`$10FDAE` or `$10FDAF` plus instruction starts at `$000122`. A word write
+yields one event per overlapped variable. The writer region is the class of the
+executing instruction's PC: BIOS `$C00000-$CFFFFF`, cartridge fixed
+`$000000-$0FFFFF`, cartridge banked `$200000-$2FFFFF`, work RAM
+`$100000-$10FFFF`, otherwise other. An instruction start is detected at the
+instruction boundary when the next-instruction PC equals `$000122` and the CPU
+is not stopped. Identical consecutive events are coalesced, an event that does
+not fit increments a dropped counter (reported as `TRACE_OVERFLOW`), and once
+an accepted request-then-entry pair exists recording stops except for the
+optional corroboration flag. Host-side test hooks run outside the guest run
+loop and never record. `mvs_qualify` evaluates the verdict after every chunk
+and, when accepted, prints `{"status":"attract_start","guest_executed":true,
+"checkpoint":{"user_request":"demo"|"title","chunk":N,
+"user_mode_corroborated":true|false}}`; the 256-chunk bound is unchanged.
+`tests/mvs/test_mvs.c --attract-predicate` holds the rights-clear synthetic
+positive and the wrong-value, wrong-source, wrong-order, no-request and
+overflow controls.
+
 The predicate is title-independent: it names only BIOS-published locations and
 the common 68k program header, never a game, a program byte or a private value.
 It is community documentation (S1-S6) plus a MAME differential for the

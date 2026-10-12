@@ -123,6 +123,7 @@ endif()
 set(GLUEYNEO_RUNTIME_SOURCES
   src/instance.c
   src/mvs/mvs_bus.c
+  src/mvs/mvs_protocol.c
   experiments/owned_cpu/cpu.c
 )
 add_library(glueyneo ${GLUEYNEO_RUNTIME_SOURCES})
@@ -557,8 +558,10 @@ if(GLUEYNEO_BUILD_TESTS)
             --importer $<TARGET_FILE:mvs_importer> --mode mutation)
   add_test(NAME mvs_callback_contract COMMAND mvs_test --callback-contract)
   add_test(NAME mvs_boot_checkpoint COMMAND mvs_test --boot-checkpoint)
+  add_test(NAME mvs_attract_predicate COMMAND mvs_test --attract-predicate)
   set_tests_properties(mvs_media_contract mvs_import_contract mvs_import_mutation
-    mvs_callback_contract mvs_boot_checkpoint PROPERTIES LABELS "mvs" TIMEOUT 180)
+    mvs_callback_contract mvs_boot_checkpoint mvs_attract_predicate
+    PROPERTIES LABELS "mvs" TIMEOUT 180)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)

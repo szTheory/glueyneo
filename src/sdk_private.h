@@ -9,6 +9,89 @@ gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count);
 
+/* MVS BIOS-to-cartridge protocol trace, attract/start verdict and stall
+ * diagnosis (plan 05-08, D-07). The contract is "Attract/start predicate" and
+ * "Stall diagnosis" in docs/mvs-media.md, which cites the fetched sources S1-S7.
+ * Everything below is private, per-instance and non-ABI; the observers only
+ * record what guest instructions did and never change machine behavior. */
+#define GN_MVS_BIOS_SYSTEM_MODE UINT32_C(0x10fd80)
+#define GN_MVS_BIOS_USER_REQUEST UINT32_C(0x10fdae)
+#define GN_MVS_BIOS_USER_MODE UINT32_C(0x10fdaf)
+#define GN_MVS_USER_ENTRY UINT32_C(0x000122)
+#define GN_MVS_REQUEST_DEMO 2u
+#define GN_MVS_REQUEST_TITLE 3u
+#define GN_MVS_USER_MODE_TITLE_DEMO 1u
+#define GN_MVS_PROTOCOL_TRACE_CAPACITY 64u
+
+typedef enum {
+    GN_MVS_PROTOCOL_BIOS_VAR_WRITE = 1,
+    GN_MVS_PROTOCOL_USER_ENTRY_FETCH = 2
+} gn_mvs_protocol_kind;
+
+typedef enum {
+    GN_MVS_PC_BIOS = 0,
+    GN_MVS_PC_CART_FIXED,
+    GN_MVS_PC_CART_BANKED,
+    GN_MVS_PC_WORK_RAM,
+    GN_MVS_PC_OTHER
+} gn_mvs_pc_region;
+
+typedef struct {
+    uint32_t address;
+    uint8_t kind;
+    uint8_t value;
+    uint8_t writer_pc_region;
+    uint8_t reserved;
+    uint64_t total_cycles;
+    uint64_t sequence;
+} gn_mvs_protocol_event;
+
+typedef enum {
+    GN_MVS_ATTRACT_NONE = 0,
+    GN_MVS_ATTRACT_NO_REQUEST,
+    GN_MVS_ATTRACT_WRONG_VALUE,
+    GN_MVS_ATTRACT_WRONG_SOURCE,
+    GN_MVS_ATTRACT_WRONG_ORDER,
+    GN_MVS_ATTRACT_TRACE_OVERFLOW
+} gn_mvs_attract_rejection;
+
+typedef struct {
+    uint8_t accepted;
+    uint8_t rejection;       /* gn_mvs_attract_rejection; NONE while pending */
+    uint8_t user_request;    /* 2 demo or 3 title when accepted, else 0 */
+    uint8_t user_mode_corroborated;
+    uint64_t request_sequence;
+    uint64_t entry_sequence;
+    uint64_t entry_total_cycles;
+} gn_mvs_attract_verdict;
+
+/* Per-instance mutable state, embedded in the instance image. */
+typedef struct {
+    gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
+    uint32_t count;
+    uint32_t dropped;
+    uint64_t sequence;
+    uint64_t cycle_base;
+    uint8_t guest_active;
+    uint8_t decided;
+    uint8_t corroborated;
+} gn_mvs_protocol;
+
+gn_mvs_pc_region gn_mvs_classify_pc(uint32_t pc);
+void gn_mvs_protocol_reset(gn_mvs_protocol *protocol);
+void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
+                                unsigned width_bytes, uint16_t value,
+                                gn_mvs_pc_region writer_region);
+void gn_mvs_protocol_note_user_entry(gn_mvs_protocol *protocol);
+gn_mvs_attract_verdict gn_mvs_protocol_verdict(const gn_mvs_protocol *protocol);
+const char *gn_private_mvs_attract_rejection_name(unsigned rejection);
+
+gn_status gn_private_mvs_protocol_trace(
+    const gn_instance *instance, gn_mvs_protocol_event *events,
+    size_t capacity, size_t *out_count, uint32_t *out_dropped);
+gn_status gn_private_mvs_attract_verdict(const gn_instance *instance,
+                                         gn_mvs_attract_verdict *out);
+
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 typedef struct {
     size_t fail_at;

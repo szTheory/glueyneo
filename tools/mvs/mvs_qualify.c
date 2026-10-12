@@ -83,6 +83,23 @@ static int repeated_boundary_suffix(const uint32_t *boundaries, size_t count) {
     return 0;
 }
 
+/* Print the attract_start result when the documented BIOS-to-cartridge protocol
+ * transition (docs/mvs-media.md "Attract/start predicate") has been observed.
+ * The checkpoint carries only the public request name, the chunk number and
+ * whether the optional BIOS_USER_MODE corroboration was seen; it never names a
+ * title, a program address or any program byte. */
+static int report_attract_start(const gn_instance *instance, unsigned chunk) {
+    gn_mvs_attract_verdict verdict;
+    if (gn_private_mvs_attract_verdict(instance, &verdict) != GN_STATUS_OK ||
+        verdict.accepted == 0u) return 0;
+    printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
+           "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
+           "\"user_mode_corroborated\":%s}}\n",
+           verdict.user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo", chunk,
+           verdict.user_mode_corroborated != 0u ? "true" : "false");
+    return 1;
+}
+
 static uint32_t read32be(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | p[3];
@@ -162,6 +179,9 @@ int main(int argc, char **argv) {
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
+            if (report_attract_start(instance, (unsigned)iteration + 1u)) {
+                gn_destroy(instance); return 0;
+            }
             gn_mvs_bus_fault_observation observation;
             if (status == GN_STATUS_CPU_FAILURE && result.reason == GN_RUN_ERROR &&
                 gn_observe_mvs_bus_fault(instance, &observation,
@@ -196,6 +216,9 @@ int main(int argc, char **argv) {
                                        &current_observation);
             previous_observation = current_observation;
             have_previous_observation = 1;
+        }
+        if (report_attract_start(instance, profile.chunks)) {
+            gn_destroy(instance); return 0;
         }
         if (result.reason == GN_RUN_FAULT) {
             gn_mvs_bus_fault_observation observation;
