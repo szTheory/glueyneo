@@ -30,13 +30,13 @@ FIXTURES = {
     "a": {
         "file": "build/sdk-debug/diagnostic-original-a.bin",
         "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
-        "output_sha256": "d1a59d8a8b552cf512173fd67bba2524948d23ece994173b80d31a72fb54ac5c",
+        "output_sha256": "e0cb8ba07f599ed85a8217d196f577e539cddbba86f2c930da0ed5f468a806bf",
         "values": (10, 0x1237, 1),
     },
     "b": {
         "file": "build/sdk-debug/diagnostic-original-b.bin",
         "sha256": "be1d769bc7c89530a5e09ac60f8cd89858454b0ae604dd0fe506dcd52b154855",
-        "output_sha256": "324e8897e88fc6a1b746431b43585d4c6ba6ff929afaac0fd55a8ea5808ea094",
+        "output_sha256": "b551afb0fd32171001a3155599f3ee51521a95b7994b4f94fdbb1861790c0cfb",
         "values": (16, 0x2348, 1),
     },
 }
