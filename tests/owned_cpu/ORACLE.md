@@ -101,6 +101,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | MOVE.W immediate to SR | 12 | UM Table 8-12, printed p. 8-10 |
 | `MOVE.L An,(d16,An)` (plan 05-11, guest-observed) | 16 (2 reads, 2 writes) | UM Table 8-3 (Move Long), printed p. 8-3: An source, (d16,An) destination; operation and condition codes from PRM section 4 MOVE, pp. 4-116 to 4-118 |
 | `CLR.B (d16,An)` (plan 05-11, guest-observed) | 16 (3 reads including the pre-clear destination read, 1 write) | UM Table 8-6 (Single Operand), printed p. 8-6: CLR byte memory 8(1/1), plus Table 8-1, printed p. 8-2: (d16,An) byte 8(2/0); operation, condition codes and the read-before-clear note from PRM section 4 CLR, pp. 4-73 to 4-74 |
+| `TST.B (xxx).L` (plan 05-11, guest-observed) | 16 (4 reads: opcode, two address words, operand byte; 0 writes) | UM Table 8-6 (Single Operand), printed p. 8-6: TST byte memory 4(1/0), plus Table 8-1, printed p. 8-2: (xxx).L byte 12(3/0); operation and condition codes from PRM section 4 TST, pp. 4-192 to 4-193 |
 
 Those per-operation expectations are checked as separate completed events.
 The core intentionally accounts reset, IRQ, exception, instruction, and STOP

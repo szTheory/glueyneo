@@ -813,6 +813,35 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(16);
+    } else if (*opcode == UINT16_C(0x4a39)) {
+        /* TST.B (xxx).L (guest demanded, plan 05-11). Word and long sizes and
+         * every other mode stay unsupported. */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = ((uint32_t)high << 16) | (uint32_t)low;
+        /* Operation and condition codes: M68000 Family PRM section 4, TST,
+         * pp. 4-192 to 4-193 (N and Z from the operand, V and C cleared, X
+         * unchanged). Timing: User's Manual Rev. 9.1 Table 8-6 (printed p.
+         * 8-6) TST byte memory 4(1/0) plus Table 8-1 (printed p. 8-2)
+         * (xxx).L byte 12(3/0) = 16 clocks. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
