@@ -1136,6 +1136,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-4: MOVEA.L (An)+,An is 14 clocks (3 reads). */
         *cycles = UINT64_C(14);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4e90)) {
+        /* JSR (An) (guest demanded, plan 05-11). Pushes the address of the next
+         * instruction, then continues at An. Other JSR modes stay unsupported
+         * unless added separately. PRM section 4 JSR, p. 4-109; User's Manual
+         * Rev. 9.1 Table 8-10 (printed p. 8-8): JSR (An) is 16(2/2). */
+        const uint32_t target = cpu->address_registers[*opcode & 7u];
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = push_long(cpu, cursor);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cursor = target;
+        *cycles = UINT64_C(16);
     } else if (*opcode == UINT16_C(0x4eb9)) {
         uint16_t high = 0u;
         uint16_t low = 0u;
