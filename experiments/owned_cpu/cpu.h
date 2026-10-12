@@ -90,6 +90,8 @@ owned_cpu_status owned_cpu_reset(owned_cpu *cpu);
 owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget);
 owned_cpu_status owned_cpu_set_irq(owned_cpu *cpu, unsigned level);
 owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *out);
+/* RED stub: replaced by the callback-safe accessor in the following commit. */
+uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu);
 owned_cpu_status owned_cpu_copy_fetch_trace(
     const owned_cpu *cpu, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count);

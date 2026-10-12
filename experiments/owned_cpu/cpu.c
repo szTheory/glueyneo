@@ -1845,6 +1845,11 @@ owned_cpu_status owned_cpu_set_irq(owned_cpu *cpu, unsigned level) {
     return OWNED_CPU_OK;
 }
 
+uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu) {
+    (void)cpu;
+    return 0u;
+}
+
 owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *out) {
     if (cpu == NULL || out == NULL || cpu->active != 0u) {
         return OWNED_CPU_INVALID_ARGUMENT;

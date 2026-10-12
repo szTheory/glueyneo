@@ -22,6 +22,7 @@ typedef struct {
     uint16_t write_values[MAX_WRITES];
     uint32_t byte_write_addresses[MAX_WRITES];
     uint8_t byte_write_values[MAX_WRITES];
+    uint32_t write_callback_pcs[MAX_WRITES];
     uint32_t byte_read_addresses[MAX_WRITES];
     size_t byte_reads;
     size_t write_attempts;
@@ -100,6 +101,7 @@ static int write_guest_byte(void *userdata, uint32_t address, uint8_t value) {
     if (attempt < MAX_WRITES) {
         bus->byte_write_addresses[attempt] = address;
         bus->byte_write_values[attempt] = value;
+        bus->write_callback_pcs[attempt] = owned_cpu_current_instruction_pc(cpu);
     }
     if (bus->fail_write_on != 0u && bus->write_attempts == bus->fail_write_on) return 0;
     if (address < ROM_SIZE) bus->rom[address] = value;
@@ -1191,6 +1193,33 @@ static void move_byte_immediate_to_absolute_long_writes_byte_in_20_cycles(void) 
     TEST_ASSERT((observation.sr & UINT16_C(0x0004)) == 0u);
 }
 
+static void current_instruction_pc_is_visible_to_write_callbacks_without_state_change(void) {
+    create_cpu();
+    /* Two MOVE.B #imm,(xxx).L instructions at 0x100 and 0x108. */
+    const uint8_t program[] = {
+        0x13u, 0xfcu, 0x00u, 0x80u, 0x00u, 0x00u, 0x01u, 0x21u,
+        0x13u, 0xfcu, 0x00u, 0x81u, 0x00u, 0x00u, 0x01u, 0x22u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), owned_cpu_current_instruction_pc(cpu));
+    TEST_ASSERT_EQUAL_HEX32(0u, owned_cpu_current_instruction_pc(NULL));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(40));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(2u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x121), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x122), memory.byte_write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.write_callback_pcs[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x108), memory.write_callback_pcs[1]);
+    /* Outside a run it reports the last started instruction. */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x108), owned_cpu_current_instruction_pc(cpu));
+    owned_cpu_observation before;
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+    (void)owned_cpu_current_instruction_pc(cpu);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_MEMORY(&before, &after, sizeof(before));
+}
+
 static void lea_absolute_long_loads_address_register_in_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -1811,6 +1840,7 @@ int main(void) {
     RUN_TEST(move_word_data_register_to_displacement_memory_uses_12_cycles);
     RUN_TEST(move_word_data_register_to_address_indirect_uses_8_cycles);
     RUN_TEST(move_byte_immediate_to_absolute_long_writes_byte_in_20_cycles);
+    RUN_TEST(current_instruction_pc_is_visible_to_write_callbacks_without_state_change);
     RUN_TEST(lea_absolute_long_loads_address_register_in_12_cycles);
     RUN_TEST(move_word_immediate_to_absolute_long_writes_word_in_20_cycles);
     RUN_TEST(move_byte_data_register_to_absolute_long_writes_one_byte);
