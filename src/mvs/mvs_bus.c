@@ -18,6 +18,19 @@ static const gn_mvs_owned_region *find_region(
     return NULL;
 }
 
+/* Cartridge P1 fixed window. The 68000 reads 0x000080-0x0fffff as the cartridge
+ * program bytes at the same offset (the BIOS reaches the "NEO-GEO" signature at
+ * 0x100 and the USER entry jump at 0x122 here). Sources, docs/mvs-media.md
+ * "Predicate sources (fetched)": S6 (68k program header, oldid 9154) for the
+ * header offsets, and S7 (pinned MAME neogeo.cpp install_rom of 0x000080-0x0fffff
+ * from the cartridge base, differential evidence only per D-02). 0x000000-0x00007f
+ * keeps the vector-latch selection handled by the callers. The window is
+ * read-only; writes are dropped by the caller as MAME's unmapped-write default.
+ * The MSX profile requires a program region larger than the window, so no read
+ * inside it falls beyond the loaded bytes; the bound check keeps that explicit. */
+#define GN_MVS_P1_WINDOW_START UINT32_C(0x000080)
+#define GN_MVS_P1_WINDOW_END UINT32_C(0x0fffff)
+
 int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
                      uint8_t *work_ram, size_t work_ram_size,
                      uint8_t *save_ram, size_t save_ram_size,
@@ -43,6 +56,11 @@ int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
     }
     const gn_mvs_owned_region *program = find_region(regions, count,
                                                      GN_MVS_REGION_PROGRAM);
+    if (program != NULL && address >= GN_MVS_P1_WINDOW_START &&
+        address <= GN_MVS_P1_WINDOW_END && address < program->size) {
+        *value = program->bytes[(size_t)address];
+        return 1;
+    }
     if (program != NULL && address >= UINT32_C(0x200000) &&
         (uint64_t)address - UINT32_C(0x200000) < program->size) {
         *value = program->bytes[(size_t)(address - UINT32_C(0x200000))];
@@ -94,6 +112,13 @@ int gn_mvs_bus_read16(const gn_mvs_owned_region *regions, size_t count,
     }
     const gn_mvs_owned_region *program = find_region(regions, count,
                                                      GN_MVS_REGION_PROGRAM);
+    if (program != NULL && program->size >= 2u &&
+        address >= GN_MVS_P1_WINDOW_START && address < GN_MVS_P1_WINDOW_END &&
+        address <= program->size - 2u) {
+        *value = (uint16_t)(((uint16_t)program->bytes[address] << 8) |
+                            program->bytes[address + 1u]);
+        return 1;
+    }
     if (program != NULL && program->size >= 2u &&
         address >= UINT32_C(0x200000) &&
         (uint64_t)address - UINT32_C(0x200000) <= program->size - 2u) {

@@ -234,11 +234,14 @@ class ImporterTests(unittest.TestCase):
             runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
             execution = subprocess.run([runner, output_path], capture_output=True,
                                        text=True, check=False)
-            # This legacy synthetic vector starts execution outside the MAME
-            # read-only low vector window, so qualification must stop safely.
+            # This legacy synthetic vector starts execution at 0x000100, which
+            # the cartridge P1 fixed window (0x000080-0x0fffff, plan 05-07) now
+            # serves from the synthetic 0x11 filler; qualification must stop
+            # safely at that unsupported opcode instead of a bus fault.
             self.assertEqual(execution.returncode, 0, execution.stdout)
             self.assertIn('"guest_executed":true', execution.stdout)
-            self.assertIn('"status":"mvs_bus_access_fault"', execution.stdout)
+            self.assertIn('"status":"unsupported_guest_event"', execution.stdout)
+            self.assertIn('"pc":256,"opcode":4369', execution.stdout)
         self.assertEqual(bundle[:4], b"GNMV")
         self.assertEqual(struct.unpack_from(">III", bundle, 4),
                          (1, 0x4D53584D, 6))

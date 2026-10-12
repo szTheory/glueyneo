@@ -514,10 +514,12 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
             return 1;
         }
         if (address < UINT32_C(0x100000)) {
-            /* MAME 31e52312 neogeo_main_map leaves this low gap unmapped
-             * (only 0x000000-0x00007f has a vector read handler). Its pinned
-             * default unmapped-write handler logs and drops writes. This is a
-             * differential emulator behavior, not verified board behavior. */
+            /* MAME 31e52312 neogeo_main_map has only a vector read handler at
+             * 0x000000-0x00007f, and 0x000080-0x0fffff is the read-only
+             * cartridge P1 window (docs/mvs-media.md S7, read by
+             * gn_mvs_bus_read*). Writes anywhere below work RAM reach MAME's
+             * default dropped-write handler: they log and are not stored. This
+             * is a differential emulator behavior, not verified board behavior. */
             if (image->mvs_mame_unmapped_write_count != UINT32_MAX)
                 ++image->mvs_mame_unmapped_write_count;
             return 1;

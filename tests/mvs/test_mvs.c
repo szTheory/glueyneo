@@ -439,6 +439,8 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     vector_bios[1] = 0x78u;
     vector_program[0] = 0x12u;
     vector_program[1] = 0x34u;
+    vector_program[0x80u] = 0x77u;
+    vector_program[0x81u] = 0x88u;
     gn_instance *vectors = NULL;
     assert(gn_create(&vectors) == GN_STATUS_OK);
     assert(gn_load_mvs(vectors, &vector_manifest) == GN_STATUS_OK);
@@ -456,6 +458,9 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_run_mvs(vectors, 20u, &run) == GN_STATUS_OK);
     assert(gn_test_mvs_read_bus(vectors, 0u, &vector_word) == GN_STATUS_OK);
     assert(vector_word == UINT16_C(0x1234));
+    /* The P1 window is independent of the vector-latch selection. */
+    assert(gn_test_mvs_read_bus(vectors, UINT32_C(0x80), &vector_word) == GN_STATUS_OK);
+    assert(vector_word == UINT16_C(0x7788));
     assert(gn_test_mvs_read_bus(vectors, UINT32_C(0xc00000), &vector_word) == GN_STATUS_OK);
     assert(vector_word == UINT16_C(0x5678));
 
@@ -880,14 +885,15 @@ static void check_high_bios_mirror(const uint8_t *bundle, size_t size) {
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0xc00000), &value) ==
            GN_STATUS_OK && value == low_vector);
     /* 0x000080-0x0fffff now returns cartridge P1 bytes (plan 05-07). */
+    const uint8_t *p1 = (const uint8_t *)manifest.regions[1].source;
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000080), &value) ==
-           GN_STATUS_OK && value == 0u);
+           GN_STATUS_OK && value == (uint16_t)((p1[0x80u] << 8) | p1[0x81u]));
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00007e), &value) ==
            GN_STATUS_OK);
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x000100), &value) ==
-           GN_STATUS_OK && value == 0u);
+           GN_STATUS_OK && value == (uint16_t)((p1[0x100u] << 8) | p1[0x101u]));
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0ffffe), &value) ==
-           GN_STATUS_OK && value == 0u);
+           GN_STATUS_OK && value == (uint16_t)((p1[0xffffeu] << 8) | p1[0xfffffu]));
     const uint32_t mirror_ends[] = {
         UINT32_C(0xc1fffe), UINT32_C(0xc3fffe), UINT32_C(0xc5fffe),
         UINT32_C(0xc7fffe), UINT32_C(0xc9fffe), UINT32_C(0xcbfffe),

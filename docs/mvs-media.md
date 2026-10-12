@@ -152,7 +152,8 @@ MVS work RAM before STOP. The same normalized bundle is passed directly to
 the versioned contract, copy lifetime, sentinel bus path, and callback seam.
 They do not establish real RetroArch content selection or title boot.
 
-The selected MVS bus maps the low `0x000000-0x00007f` vector window, plus the
+The selected MVS bus maps the low `0x000000-0x00007f` vector window, the
+cartridge P1 fixed window described below, plus the
 BIOS at `0xc00000-0xc1ffff` mirrored across `0xc00000-0xcfffff`. BIOS vectors
 are selected by default; the observed system-control latch output can select
 the one loaded cartridge's vector bytes and can restore BIOS vectors. This is
@@ -165,6 +166,16 @@ MAME's `handler_entry_write_unmapped::write` only logs and drops the write
 ([`neogeo.cpp` lines 1689-1699](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L1689-L1699),
 [`neogeo.cpp` lines 1722-1736](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L1722-L1736),
 [`emumem_heun.cpp` lines 62-72](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_heun.cpp#L62-L72)). A versioned local observation counts these dropped byte writes explicitly as MAME-differential behavior. This does not establish physical-board semantics or justify dropping other unmapped access widths.
+
+The cartridge P1 fixed window maps `0x000080-0x0fffff` as read-only cartridge
+program bytes at the same offset, so the BIOS can read the `"NEO-GEO"`
+signature at `0x100` and the USER entry jump at `0x122` (S6, S4; pinned MAME
+`install_rom` of the same range, S7, differential only). Writes into the window
+are dropped and counted like the other pinned-MAME dropped writes. The selected
+profile requires a program region larger than the window, so no in-window read
+falls beyond loaded bytes; a read past a loaded region would be an unmapped
+bus fault. The `0x200000` window is unchanged; whether it becomes the banked P2
+window waits for observed demand in plan 05-10.
 
 | Claim | Evidence class | Current result |
 |---|---|---|
