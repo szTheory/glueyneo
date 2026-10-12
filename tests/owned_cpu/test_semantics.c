@@ -1661,6 +1661,86 @@ static void andi_word_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-20): OR.L Dm,Dn. PRM section 4 OR, pp. 4-150 to
+ * 4-151 (opmode 010: <ea> OR Dn -> Dn; N/Z from the long result, V/C clear,
+ * X preserved); UM Rev. 9.1 Table 8-4 (p. 8-4): OR long <ea>,Dn 6(1/0)+**
+ * where footnote ** raises the base time to 8 for register direct, so 8(1/0). */
+static void or_long_data_register_to_data_register_uses_8_cycles(void) {
+    static const struct {
+        uint8_t program[2];
+        unsigned source;
+        unsigned destination;
+        uint32_t source_value;
+        uint32_t destination_value;
+        uint32_t expected;
+        uint16_t sr_before;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x88, 0x84}, 4u, 4u, UINT32_C(0x00000000), UINT32_C(0x00000000), UINT32_C(0x00000000),
+         UINT16_C(0x271f), UINT16_C(0x2714)},
+        {{0x88, 0x84}, 4u, 4u, UINT32_C(0x80000001), UINT32_C(0x80000001), UINT32_C(0x80000001),
+         UINT16_C(0x2700), UINT16_C(0x2708)},
+        {{0x84, 0x81}, 1u, 2u, UINT32_C(0x0000ff00), UINT32_C(0x12340056), UINT32_C(0x1234ff56),
+         UINT16_C(0x2713), UINT16_C(0x2710)},
+        {{0x8e, 0x83}, 3u, 7u, UINT32_C(0x00ff0000), UINT32_C(0x80000000), UINT32_C(0x80ff0000),
+         UINT16_C(0x2700), UINT16_C(0x2708)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 2u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].destination_value;
+        state.data_registers[cases[index].source] = cases[index].source_value;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].expected,
+                                observation.data_registers[cases[index].destination]);
+        if (cases[index].source != cases[index].destination)
+            TEST_ASSERT_EQUAL_HEX32(cases[index].source_value,
+                                    observation.data_registers[cases[index].source]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void or_long_data_register_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x84, 0x01}, "OR.B D1,D2"},
+        {{0x84, 0x41}, "OR.W D1,D2"},
+        {{0x84, 0x91}, "OR.L (A1),D2"},
+        {{0x85, 0x91}, "OR.L D2,(A1)"},
+        {{0x84, 0xc1}, "DIVU D1,D2"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     create_cpu();
     const uint8_t program[] = {0x18, 0x83}; /* MOVE.B D3,(A4) */
@@ -3261,6 +3341,8 @@ int main(void) {
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
     RUN_TEST(andi_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(or_long_data_register_to_data_register_uses_8_cycles);
+    RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
