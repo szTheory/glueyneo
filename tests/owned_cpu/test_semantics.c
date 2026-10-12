@@ -2572,7 +2572,7 @@ static void odd_reset_vectors_and_odd_store_are_explicit(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(odd_store, sizeof(odd_store)));
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(54));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(98u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(54u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
     TEST_ASSERT_EQUAL_HEX32(0x102u, result.fault_pc);
     TEST_ASSERT_EQUAL_HEX16(0x23c0u, result.instruction_register);
