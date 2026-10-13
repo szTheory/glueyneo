@@ -1208,6 +1208,87 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
+/* MOVE.B #<data>,Dn (guest demanded, plan 05-22 rerun 12). Semantics: M68000
+ * Family Programmer's Reference Manual MOVE, pp. 4-116 to 4-118 (the low byte
+ * of Dn is replaced by the low byte of the extension word, Dn[31:8]
+ * preserved; N and Z from the byte, V and C cleared, X unaffected). Timing:
+ * MC68000 User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2), immediate to Dn
+ * byte 8(2/0). Bus-tally reconciliation: the no-prefetch core reads the
+ * opcode and the immediate word (2 reads, 0 writes), equal to Section 8 with
+ * no refill read. */
+static void move_byte_immediate_to_data_register_loads_in_8_cycles(void) {
+    static const struct {
+        uint8_t program[4];
+        unsigned destination;
+        uint32_t before;
+        uint16_t sr_before;
+        uint32_t after;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x10, 0x3c, 0x00, 0x7f}, 0u, UINT32_C(0x1234abcd), UINT16_C(0x2713),
+         UINT32_C(0x1234ab7f), UINT16_C(0x2710)},
+        {{0x16, 0x3c, 0x12, 0x80}, 3u, UINT32_C(0xaaaaaaaa), UINT16_C(0x2700),
+         UINT32_C(0xaaaaaa80), UINT16_C(0x2708)},
+        {{0x1e, 0x3c, 0x00, 0x00}, 7u, UINT32_C(0xffffffff), UINT16_C(0x271f),
+         UINT32_C(0xffffff00), UINT16_C(0x2714)},
+        {{0x12, 0x3c, 0x00, 0xff}, 1u, UINT32_C(0xdead0001), UINT16_C(0x2700),
+         UINT32_C(0xdead00ff), UINT16_C(0x2708)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].before;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].after,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Unobserved neighbors of MOVE.B #imm,Dn stay unsupported with no side
+ * effect: MOVE.B #imm,(An)+; MOVE.B #imm,-(An); MOVE.B #imm,(d16,An);
+ * MOVE.B #imm,An (illegal size for An); MOVE.B (d16,PC),Dn. */
+static void move_byte_immediate_to_data_register_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x10, 0xfc, 0x00, 0x01}, "MOVE.B #1,(A0)+"},
+        {{0x11, 0x3c, 0x00, 0x01}, "MOVE.B #1,-(A0)"},
+        {{0x11, 0x7c, 0x00, 0x01}, "MOVE.B #1,(d16,A0)"},
+        {{0x10, 0x7c, 0x00, 0x01}, "MOVEA.B #1,A0 (illegal size for An)"},
+        {{0x10, 0x3a, 0x00, 0x01}, "MOVE.B (d16,PC),D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
@@ -4385,6 +4466,8 @@ int main(void) {
     RUN_TEST(lsl_neighbors_stay_unsupported);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_immediate_to_data_register_loads_in_8_cycles);
+    RUN_TEST(move_byte_immediate_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
