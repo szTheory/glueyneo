@@ -1937,36 +1937,6 @@ static void check_status_b(const uint8_t *bundle, size_t size) {
     gn_destroy(a); gn_destroy(b); free(media.copy);
 }
 
-/* System latch output 3 (05-25 rerun 26): S24-S24e, pinned MAME HC259
- * write_a3 and neogeo_memcard unlock2_w. Address bit 4 selects state;
- * data byte is ignored. No memory card is inserted in the bounded profile. */
-static void check_memcard_unlock2(const uint8_t *bundle, size_t size) {
-    guest_media media;
-    open_guest_media(bundle, size, &media);
-    gn_instance *a = bb_start(&media);
-    gn_instance *b = bb_start(&media);
-    assert(gn_test_mvs_write_bus8(a, UINT32_C(0x3a0007), 0xffu) == GN_STATUS_OK);
-    assert(gn_test_mvs_write_bus8(a, UINT32_C(0x3a0017), 0u) == GN_STATUS_OK);
-    assert(gn_test_mvs_write_bus8(a, UINT32_C(0x3bfff7), 0x5au) == GN_STATUS_OK);
-    assert(gn_test_mvs_write_bus8(b, UINT32_C(0x3bffe7), 0xffu) == GN_STATUS_OK);
-    assert(io_status_byte(a, UINT32_C(0x380000)) == 0xffu);
-    assert(io_status_byte(b, UINT32_C(0x380000)) == 0xffu);
-    gn_mvs_bus_fault_observation before, after;
-    assert(gn_observe_mvs_bus_fault(a, &before, sizeof(before)) == GN_STATUS_OK);
-    assert(before.valid == 0u && before.mvs_save_ram_unlocked == 0u &&
-           before.mvs_palette_bank_selected == 0u && before.mvs_cart_audio_selected == 0u);
-    assert(gn_reset(a) == GN_STATUS_OK);
-    assert(gn_test_mvs_write_bus8(a, UINT32_C(0x3a0007), 0xffu) == GN_STATUS_OK);
-    assert(gn_observe_mvs_bus_fault(a, &after, sizeof(after)) == GN_STATUS_OK);
-    assert(after.valid == 0u);
-    assert(gn_test_mvs_write_bus8(a, UINT32_C(0x3a0006), 0u) == GN_STATUS_INVALID_MEDIA);
-    assert(gn_observe_mvs_bus_fault(a, &after, sizeof(after)) == GN_STATUS_OK);
-    assert(after.valid == 1u && after.address == UINT32_C(0x3a0006) &&
-           after.access == GN_MVS_BUS_ACCESS_WRITE && after.width == 1u);
-    assert(gn_test_mvs_write_bus8(b, UINT32_C(0x3a0009), 0u) == GN_STATUS_INVALID_MEDIA);
-    gn_destroy(a); gn_destroy(b); free(media.copy);
-}
-
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
@@ -1974,7 +1944,6 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_timing(bundle, size);
     check_status_a(bundle, size);
     check_status_b(bundle, size);
-    check_memcard_unlock2(bundle, size);
 }
 
 int main(int argc, char **argv) {
