@@ -1015,6 +1015,7 @@ is special-cased.
 | 11 | 05-22 | cpu | `LSR.B #n,Dn` (count field 1-8) | PRM LSL/LSR pp. 4-113 to 4-115 / Table 8-7 p. 8-6 (6+2n(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `MOVE.B #imm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 12 |
 | 12 | 05-22 | cpu | `MOVE.B #imm,Dn` | PRM MOVE pp. 4-116 to 4-118 / Table 8-2 p. 8-2 (8(2/0)); RED `Expected 8 Was 6` | `mvs_bus_access_fault` | byte read at `$320001` (REG_STATUS_A: coin, service and uPD4990A output bits; R3, kind `io`) | 05-22 | continue (kind `io`) | 13 |
 | 13 | 05-22 | io | REG_STATUS_A byte read at `$320001` (coin, service and sense bits constant; uPD4990A time pulse and data out read live from the calendar pins; mirror `0x01fffe`) | S22 (pinned MAME neogeo.cpp AUDIO_COIN port and upd1990a.cpp get_data_out; continuation rows b-j; reference-emulator differential); RED `Assertion failed: (gn_test_mvs_read_bus8(instance, address, &value) == GN_STATUS_OK)` | `unsupported_guest_event` | `EOR.B Dm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 14 |
+| 14 | 05-22 | cpu | `EOR.B Dm,Dn` | PRM EOR pp. 4-99 to 4-100 / Table 8-4 p. 8-4 (4(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `AND.B Dm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 15 |
 
 ### Stop classification (plan 05-21, segment 1)
 
