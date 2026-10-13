@@ -178,7 +178,10 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 - [x] 05-19-PLAN.md — A7 stack-bank mirror helper and Section 8 (MC68000) timing-citation audit with test-first corrections
 - [x] 05-20-PLAN.md — Demand-driven owned-68000 encodings continued from BRA (byte displacement), bounded to 16 reruns with handoff/replan stop rule
 
-**Remaining gap closure (re-wired 2026-10-12: 05-12 wave 9, 05-21..05-23 waves 10-12; re-wired 2026-10-13: 05-24..05-28 waves 13-17, then 05-13..05-17 waves 18-22)**
+**Remaining gap closure (historical rewire 2026-10-12: 05-12 wave 9, 05-21..05-23 waves 10-12; initial rewire 2026-10-13: 05-24..05-28 waves 13-17, then 05-13..05-17 waves 18-22; recovery correction 2026-10-13: 05-24..05-28 waves 12-16, then 05-13..05-17 waves 17-21)**
+
+Recovery prerequisite: 05-24 depends on non-halted 05-22 (implemented demand-loop tree and C 20/R23 stop); halted 05-23 remains required historical recovery input, with its PLAN, SUMMARY and halt classification preserved. Only 05-24 is initially ready. Later plans still require predecessor evidence, the 05-26/05-28 independent reviews and the 05-13 guest-handoff qualification gate; this metadata correction does not establish GAME-02 or complete Phase 05.
+
 - [x] 05-12-PLAN.md — Demand-driven Z80 sound handshake, I/O status and calendar (executed; REG_DIPSW added, then stopped replan-required at `LEA (d16,PC),An`; Z80 handshake not demanded)
 - [x] 05-21-PLAN.md — Demand loop segment 1 from `LEA (d16,PC),An`: owned-68000 encodings, I/O/status/DIP, board registers and interrupt sources, calendar and Z80 sound handshake, counted reruns 1-10, handing off to 05-22 at its bound and otherwise stopping only at the 05-13 precondition or an architectural/environment stop — executed 2026-10-12; stopped `replan-required` (R20) after counted rerun 9 at `EORI.B #imm,Dn` (undeclared `tests/owned_cpu/test_timing.c` control); GAME-02 Pending
 - [x] 05-22-PLAN.md — Demand loop segment 2 (same classes and counter, plus declared `tests/owned_cpu/test_timing.c`; revised 2026-10-13 for the 05-21 R20 stop): runs from the R23 handoff (counted reruns 11-20) or from the recorded R20 stop row (counted reruns 10-20, first `EORI.B #imm,Dn` with its test_timing.c control moved test-first), otherwise pass-through

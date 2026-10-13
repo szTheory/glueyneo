@@ -5,12 +5,12 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 23
-status: blocked
+status: planning
 stopped_at: "Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)"
-last_updated: "2026-10-13T16:13:09.508Z"
+last_updated: "2026-10-13T16:52:38.975Z"
 last_activity: 2026-10-13
-last_activity_desc: Phase 05 planning complete — 28 plans ready
-state_head: 439f7efaf5da86d8e0b6023413f9de426e1efa73
+last_activity_desc: Phase 05 recovery plans checked; 05-24 is the only initially ready plan
+state_head: 4c188310cf09198d8a47dcc2752fd82812e52d2c
 progress:
   total_phases: 4
   completed_phases: 1
@@ -33,9 +33,11 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
 Current Plan: 23
 Total Plans in Phase: 28
-Status: Gap replan complete (2026-10-13). 05-23 halted at R23 (replan-required, SUBQ.L #n,Dn); new gap plans 05-24..05-28 (loop prerequisites, segment 3a, boundary review and repair, segment 3b, closeout) run before 05-13..05-17. GAME-02 stays Pending; the five-object history finding is dispositioned by 05-24 and nothing is pushed before then
-Last activity: 2026-10-13 — Phase 05 gap replan (05-24..05-28) planned
-Last Activity Description: Phase 05 planning complete — 28 plans ready
+Status: Planning complete
+Last activity: 2026-10-13 — Phase 05 recovery dependency correction independently verified
+Last Activity Description: Phase 05 recovery plans checked; 05-24 is the only initially ready plan
+
+Recovery planning result (2026-10-13): corrected existing 05-24's execution prerequisite from halted 05-23 to non-halted 05-22; 05-23 remains required historical recovery input and its PLAN, SUMMARY and halt are unchanged. No new plan or implementation was added. The installed OpenGSD 1.16.0 index reports 28 plans, 18 summaries, ten incomplete runnable plans with no propagated halt, and only 05-24 ready. Current remaining waves are 12-16 for 05-24..05-28, then 17-21 for 05-13..05-17; downstream evidence, independent review and guest-qualification gates remain in force. The independent plan checker passed after the roadmap wave warning was corrected; decision coverage is 8/8 and phase requirements remain assigned. The failing-direction probe still reports 14 missing statements in already executed 05-01..05-05, with none in the ten incomplete plans; historical provenance is preserved. The five-object history disposition is scheduled in 05-24, not implemented by this planning run. Phase 05 remains incomplete and GAME-02 Pending. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 
 Progress: [███░░░░░░░] 25%
 
