@@ -1286,11 +1286,19 @@ with finding numbers. A review cannot add a new guest-demanded item. The R20
 stop remains the last rerun-table row, so routing alone cannot supply 05-27's
 missing C35 handoff or satisfy 05-13's guest precondition.
 
-Review outcome: pending at Task 2, gate=blocking-human. No independent-review
-claim, severity count, repair disposition or routing verdict is recorded yet.
-Next command: `$gsd-code-review 05 --ws first-playable-game`, scoped to the
-recorded LOOP_BASE..REVIEW_HEAD and review classes. Resume at Task 2 with
-`reviewed: <report path>` after that fresh-context review runs.
+Review outcome: the blocking-human checkpoint resumed with
+`reviewed: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-REVIEW.md`.
+The independent fresh-context review report is committed at 95ee7a04ada1 and
+covers the recorded LOOP_BASE..REVIEW_HEAD, 15 files, at standard depth.
+Current counts: 0 Critical, 2 Warnings, 0 Info. The historical reports appended
+to that file are outside the current scope and counts. WR-01 is a Warning in
+evidence freshness / executable identity and weakens the selected-qualification
+evidence gate. WR-02 is a Warning in test reliability / portability: whole-struct
+calendar comparisons observe unspecified padding bytes. The first independent
+review ran; per-finding repair dispositions and routing are recorded below
+after Task 3. No selected qualification or hardware test ran during review.
+The original 25-SR-06 archive-test failure remains unexplained, and R20 at C26
+remains the unresolved output-3 demand/control-ownership blocker.
 
 
 ## Plan 05-24 loop prerequisites
