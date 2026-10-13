@@ -310,6 +310,46 @@ static void movem_long_postincrement_loads_registers_and_updates_base(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4cd0), result.instruction_register);
 }
 
+/* M68000 Family Programmer's Reference Manual MOVEM, pp. 4-127 to 4-130;
+ * MC68000 User's Manual Rev. 9.1 Sections 6.3.9.1 and 6.3.10, Fig. 6-7, and
+ * Table 8-14 printed p. 8-11 (address error: 50 clocks). */
+static void movem_long_postincrement_odd_address_enters_address_error(void) {
+    create_cpu();
+    const uint8_t program[] = {0x4cu, 0xd9u, 0x00u, 0x03u}; /* (A1)+ -> D0/D1 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x1e1);
+    state.data_registers[0] = UINT32_C(0x11223344);
+    state.data_registers[1] = UINT32_C(0x55667788);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 4u, memory.reads); /* opcode, mask, vector */
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts); /* exception frame only */
+
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x11223344), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55667788), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff4), memory.write_addresses[4]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[4]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff6), memory.write_addresses[5]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01e1), memory.write_values[5]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff2), memory.write_addresses[6]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x001d), memory.write_values[6]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4cd9), memory.write_values[3]);
+}
+
 static void movea_long_postincrement_loads_address_register_in_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -964,7 +1004,7 @@ static void move_byte_postincrement_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x12, 0x11}, "MOVE.B (A1),D1"},
         {{0x12, 0x21}, "MOVE.B -(A1),D1"},
-        {{0x14, 0x99}, "MOVE.B (A1)+,(A2)+"},
+        {{0x14, 0x99}, "MOVE.B (A1)+,(A2)"},
         {{0x22, 0x19}, "MOVE.L (A1)+,D1"},
         {{0x12, 0x59}, "MOVEA.B (A1)+,A1 (illegal size for An)"},
     };
@@ -3810,6 +3850,51 @@ static void movem_long_registers_to_predecrement_stores_downward_in_8_plus_8n_cy
     }
 }
 
+/* Same primary citations as the postincrement case above. The manuals do not
+ * establish the order of the two word writes in a long predecrement transfer;
+ * the candidate's first write is at An-4, and this is the recorded fault address. */
+static void movem_long_predecrement_odd_address_enters_address_error(void) {
+    create_cpu();
+    uint8_t program[4];
+    size_t length = 0u;
+    emit_word(program, &length, UINT16_C(0x48e2)); /* D0/D1 -> -(A2) */
+    emit_word(program, &length, UINT16_C(0xc000)); /* reversed predecrement mask */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[2] = UINT32_C(0x1c1);
+    state.data_registers[0] = UINT32_C(0x11223344);
+    state.data_registers[1] = UINT32_C(0x55667788);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 4u, memory.reads); /* opcode, mask, vector */
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts); /* exception frame only */
+
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c1), observation.address_registers[2]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x11223344), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55667788), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff4), memory.write_addresses[4]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[4]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff6), memory.write_addresses[5]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01bd), memory.write_values[5]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff2), memory.write_addresses[6]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x000d), memory.write_values[6]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x48e2), memory.write_values[3]);
+    for (size_t i = 0u; i < memory.write_attempts; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1bd), memory.write_addresses[i]);
+}
+
 /* Unobserved neighbors of MOVEM.L <list>,-(An) stay unsupported with no side
  * effect: MOVEM.W <list>,-(An); MOVEM.L <list>,(An); MOVEM.L <list>,(d16,An);
  * MOVEM.L <list>,(xxx).L; MOVEM.W (An)+,<list>. */
@@ -4982,6 +5067,7 @@ int main(void) {
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
     RUN_TEST(addq_byte_displacement_address_updates_one_byte_in_16_cycles);
     RUN_TEST(movem_long_postincrement_loads_registers_and_updates_base);
+    RUN_TEST(movem_long_postincrement_odd_address_enters_address_error);
     RUN_TEST(movea_long_postincrement_loads_address_register_in_12_cycles);
     RUN_TEST(movea_long_address_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_address_register_to_displacement_stores_in_16_cycles);
@@ -5074,6 +5160,7 @@ int main(void) {
     RUN_TEST(cmpm_byte_postincrement_compares_memory_in_12_cycles);
     RUN_TEST(cmpm_byte_neighbors_stay_unsupported);
     RUN_TEST(movem_long_registers_to_predecrement_stores_downward_in_8_plus_8n_cycles);
+    RUN_TEST(movem_long_predecrement_odd_address_enters_address_error);
     RUN_TEST(movem_register_to_memory_neighbors_stay_unsupported);
     RUN_TEST(move_byte_postincrement_to_postincrement_uses_12_cycles);
     RUN_TEST(move_byte_postincrement_to_postincrement_neighbors_stay_unsupported);
