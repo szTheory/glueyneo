@@ -640,7 +640,7 @@ conditions 2-15). This is recorded as the exact first unsupported event, not as
 
 | Item | Owner | Row type | Reason |
 |---|---|---|---|
-| Continuing owned-CPU encoding demand (next: `BRA` byte displacement, then whatever follows) | next gap plan (`/gsd-plan-phase 05 --ws first-playable-game --gaps`) | replan-required | the CPU loop bound of this plan is spent; 05-12 (sound/I/O/calendar) and 05-13 (protection) have no demand of their own to react to until the guest gets past the CPU gaps, so their preconditions will read unmet |
+| Continuing owned-CPU encoding demand (next: `BRA` byte displacement, then whatever follows) | next gap plan (`/gsd-plan-phase 05 --ws first-playable-game --gaps`) | replan-required (superseded by the plan 05-20 outcome, see "Plan 05-20 reruns") | the CPU loop bound of this plan is spent; 05-12 (sound/I/O/calendar) and 05-13 (protection) have no demand of their own to react to until the guest gets past the CPU gaps, so their preconditions will read unmet |
 | Non-CPU demands (sound/I/O/calendar, protection) | 05-12 / 05-13 | none observed | no rerun reached a bus access outside the already-modeled windows |
 | Exception-entry timing table | 05-18 | resolved by 05-18 | the implemented 8-bit-bus Table 7-15 charges (reset 64, IRQ 72, address error 94, illegal/privilege/TRAP 62) were replaced by the MC68000 Table 8-14 values (40, 44, 50, 34) as one test-first baseline change; see the "Plan 05-18 baseline correction" section below, `ORACLE.md` "Exception-entry baseline correction" and `docs/mvs-media.md` "Exception-entry timing table selection" |
 | `interrupts_taken` detection | 05-10 (consistent) | unchanged | it keys on the autovector, not on the charge, so a later charge correction cannot break it |
@@ -860,3 +860,67 @@ plus at most 16 counted reruns; `C` is the counted total after each row.
 | 5 | `OR.L` Dm to Dn (register direct) | PRM OR pp. 4-150 to 4-151 / Table 8-4 p. 8-4 (footnote **) | `unsupported_guest_event` | `MOVE.L #imm,(An)` (address register indirect destination) | 05-20 | 5 |
 | 6 | `MOVE.L #imm,(An)` | PRM MOVE pp. 4-116 to 4-118 / Table 8-3 p. 8-3 | `unsupported_guest_event` | `CLR.B (xxx).L` | 05-20 | 6 |
 | 7 | `CLR.B (xxx).L` | PRM CLR pp. 4-73 to 4-74 / Table 8-6 p. 8-6 + Table 8-1 p. 8-2 | `guest_instruction_budget_exhausted` (256 of 256 chunks, no unsupported event; `attract_rejection` `TRACE_OVERFLOW`, `interrupts_taken` 0, mask 7 throughout) | `$300001` REG_DIPSW input/DIP read (served from cartridge program bytes): the BIOS repeats its work-RAM and backup-RAM hardware memory-test routine instead of leaving it (handoff, I/O/status/DIP) | 05-12 | 7 |
+
+Each rerun is one `python3 tools/mvs/qualify_local_boot.py` run on the ignored
+local media (rerun 0 uncounted; reruns 1-7 counted, C = 7 of the allowed 16).
+Rerun 1 to 6 ended `unsupported_guest_event`; rerun 7 ended
+`guest_instruction_budget_exhausted` with no unsupported event.
+
+### RED evidence and neighbor controls
+
+Each added encoding has a `test(05-20): rerun <k> RED ...` commit before its
+`feat(05-20): rerun <k> ...` commit. The unmodified Unity failure lines at the
+RED commits were `Expected 8 Was 6` on the new regression for every row (the
+runner returned unsupported opcode where the budget stop was expected); the
+unobserved-neighbor tables (`BRA.W` and `BSR.B`; `MOVE.B An,Dn`, `MOVE.B Dn,-(An)`,
+`MOVEA.B`, `MOVE.B Dn,(An)+`; `ADDI.B/.L`, `ADDI.W` to memory or An, `SUBI.W`;
+`ANDI.B/.L`, `ANDI.W` to memory or SR, `ORI.W`; `OR.B/.W`, `OR.L` from memory,
+`OR.L Dn,<ea>`, `DIVU`; `MOVE.W/.B #imm,(An)`, `MOVE.L #imm,-(An)`; `CLR.W/.L
+(xxx).L`, `CLR.B (xxx).W`) all returned `OWNED_CPU_UNSUPPORTED_OPCODE` with no
+write before and after the implementation. The inventory identity check reports
+a stale test-source record at every RED commit (the test source changed before
+the identity refresh); it passes again at each GREEN commit. Two older controls
+were moved without weakening them because their encodings became admitted:
+`MOVE.B D2,D2` in the `MOVE.W Dn,Dn` test (now `MOVE.B D2,-(A2)`) and `CLR.B
+(xxx).L` in the CLR neighbor table (now `CLR.B (xxx).W`).
+
+### Classification of the first blocking signal
+
+Method (scratch driver on the same bundle, nothing committed, class and counts
+only): per-chunk boundary sampling showed the BIOS alternating its work-RAM and
+backup-RAM test passes (64 KB words, five fill/verify loops each) for all 256
+chunks after one pass over the palette and video RAM tests, with the status mask
+at 7 and no interrupt taken. The only polled input was `$300001` REG_DIPSW (46
+reads, served from cartridge program bytes) besides the already-modeled VRAM data
+register. A scratch run that answered that single byte with all ones left the
+repeat after the work-RAM pass and stopped at an unsupported `LEA (d16,PC),An`,
+so the repeat is caused by the unmodeled DIP/input read, not by CPU timing, an
+interrupt source or banking.
+
+| Item | Owner | Row type | Reason |
+|---|---|---|---|
+| Continuing owned-CPU encoding demand | 05-20 | none observed | rerun 7 stopped at no unsupported encoding; seven encodings were added within the bound (C = 7 of 16) |
+| `$300001` REG_DIPSW input/DIP read served from program bytes (BIOS repeats its hardware memory test) | 05-12 | handoff | I/O/status/DIP signal; `src/instance.c` read handlers are 05-12 files, not declared by this plan |
+| Next owned-CPU encoding after the DIP read is modeled | 05-20 loop continues (not run) | recorded | scratch evidence only: `LEA (d16,PC),An`; it is not a recorded rerun stop and is not implemented |
+| Protection range | 05-13 | none observed | no access in `$200000-$2FFFFF` demanded by the stall |
+| Sound latch/reply, calendar | 05-12 | none observed | no `$320000`/`$380000` or calendar access in the repeat |
+| 05-11 CPU-demand `replan-required` row | 05-20 | superseded | the CPU loop continued on the Section 8 baseline and ended at a non-CPU handoff |
+
+Last row: not `attract_start`; the first blocking signal is a handoff to 05-12.
+GAME-02 stays Pending. `MAX_RUN_CHUNKS 256u` is unchanged, no PC was
+special-cased and no test, golden, budget or allowlist was relaxed. Next:
+`/gsd-execute-phase 05 --gaps-only --ws first-playable-game` continues with plan
+05-12 (precondition branch (b)).
+
+### Task 3 closeout — sanitizer, docs, rights (2026-10-12)
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-asan-ubsan` | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan -R '^mvs_'` | 9 of 9 passed |
+| `ctest --preset owned-debug` / `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | 65 of 65 passed; inventory check passed |
+| `ctest --preset sdk-debug -R '^mvs_'` | 9 of 9 passed |
+
+`runtime_writable_storage` still fails under the full `ctest --preset
+sdk-asan-ubsan` lane (ASan instrumentation symbols); this is the pre-existing item
+in `deferred-items.md`, not touched here.

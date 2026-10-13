@@ -433,6 +433,13 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 10 | `MOVEA.L` | `(d8,PC,Xn)` source (brief extension word only) | 18 | PRM MOVEA pp. 4-119 to 4-120, section 2.2.12 p. 2-14; UM Table 8-3 p. 8-3 |
 | 11 | `JSR` | `(An)` | 16 | PRM JSR p. 4-109; UM Table 8-10 p. 8-8 |
 | 12 | `MOVE.W` | `(An)+` source, Dn destination | 8 | PRM MOVE pp. 4-116 to 4-118, section 2.2.4 p. 2-6; UM Table 8-2 p. 8-2 |
+| 13 | `BRA.B` | nonzero 8-bit displacement | 10 | PRM BRA p. 4-55; UM Table 8-9 p. 8-7 |
+| 14 | `MOVE.B` | Dn source, Dn destination | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-2 p. 8-2 |
+| 15 | `ADDI.W #imm` | Dn | 8 | PRM ADDI pp. 4-9 to 4-10; UM Table 8-5 p. 8-5 |
+| 16 | `ANDI.W #imm` | Dn | 8 | PRM ANDI pp. 4-18 to 4-19; UM Table 8-5 p. 8-5 |
+| 17 | `OR.L` | Dn source, Dn destination | 8 | PRM OR pp. 4-150 to 4-151; UM Table 8-4 p. 8-4 (footnote ** raises the base 6 to 8 for register direct) |
+| 18 | `MOVE.L #imm` | `(An)` destination | 20 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
+| 19 | `CLR.B` | `(xxx).L`, read before write | 20 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as
@@ -441,6 +448,12 @@ with bits 10-8 set (scale or full-format words are not MC68000 encodings).
 Two older tests changed a neighbor control because the control encoding became
 an admitted one (`MOVE.L An,Dn` and `MOVE.W (An)+,Dn`); each now points at a
 still-unsupported encoding.
+Plan 05-20 rows 13-19 continue the same discipline on the Section 8 baseline.
+Two more neighbor controls moved because their encodings became admitted
+(`MOVE.B Dn,Dn` in the `MOVE.W Dn,Dn` test and `CLR.B (xxx).L` in the CLR
+neighbor table). `BRA.W` and `BSR.B` stay unsupported; displacement byte `0xff`
+is treated as -1 like the existing Bcc byte form, because the 32-bit
+displacement belongs to later family members.
 
 Rerun record (private run, 256 chunks, status per rerun): rerun 1 after the
 decode repair stopped at row 2, rerun 2 at row 3, and so on through row 12;
@@ -449,6 +462,18 @@ not decode (its branch guard admits conditions 2-15 only). The 12-rerun bound
 is spent, so the loop ends here with `unsupported_guest_event` still the first
 blocking signal and `attract_start` not reached. No non-CPU demand appeared in
 these reruns. GAME-02 stays Pending.
+
+Plan 05-20 rerun record: rerun 0 confirmed the same `BRA` stop; seven counted
+reruns then added rows 13-19. Rerun 7 no longer stopped at an unsupported
+encoding: the status is `guest_instruction_budget_exhausted` (256 of 256 chunks,
+`attract_rejection` `TRACE_OVERFLOW`, no interrupt taken, mask 7 throughout)
+because the BIOS repeats its work-RAM and backup-RAM hardware memory-test
+routine. The `$300001` DIP/input byte is still served from cartridge program
+bytes (see "Cartridge program windows"); an uncommitted scratch run that answered
+that one byte with all ones left the repeat and stopped at a later owned-CPU
+encoding. The first blocking signal is therefore an input/status/DIP read owned
+by plan 05-12 (handoff), not a CPU encoding and not attract/start. The attract
+and start claim stays "Not established"; GAME-02 stays Pending.
 
 ### Exception-entry timing table selection
 
