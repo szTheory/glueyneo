@@ -1021,6 +1021,7 @@ is special-cased.
 | 17 | 05-22 | cpu | `CMPI.L #imm,(xxx).L` | PRM CMPI pp. 4-79 to 4-80 / Table 8-5 p. 8-5 plus Table 8-1 p. 8-2 (28(7/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `LEA (xxx).W,An` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 18 |
 | 18 | 05-22 | cpu | `LEA (xxx).W,An` | PRM LEA p. 4-110 / Table 8-10 p. 8-8 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `ADD.B (An)+,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 19 |
 | 19 | 05-22 | cpu | `ADD.B (An)+,Dn` | PRM ADD pp. 4-3 to 4-5 / Table 8-4 p. 8-4 plus Table 8-1 p. 8-2 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `SUBQ.L #n,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 20 |
+| stop after 19 (R23, no run) | 05-22 | cpu | none: `SUBQ.L #n,Dn` not implemented (total bound reached; no qualification run started at C 20) | PRM SUBQ and UM Table 8-5 p. 8-5 would apply (long to Dn 8(1/0)) | `unsupported_guest_event` (unchanged; no qualification run) | `SUBQ.L #n,Dn` (owned-68000 encoding, R1 demand, kind `cpu`) is the first blocking signal when the total bound was reached | none | `replan-required` (R23: the shared bound of 20 counted reruns across 05-21 and 05-22 is spent while a continue row, R1 kind `cpu` for `SUBQ.L #n,Dn`, is still first) | 20 |
 
 ### Stop classification (plan 05-21, segment 1)
 
