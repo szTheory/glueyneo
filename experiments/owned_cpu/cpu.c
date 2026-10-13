@@ -1092,6 +1092,40 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(28);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb039)) {
+        /* CMP.B (xxx).L,Dn (05-25). PRM CMP pp. 4-75 to 4-76:
+         * byte subtraction for N/Z/V/C; X and both operands unchanged.
+         * UM Rev. 9.1 Table 8-4 p. 8-4 4(1/0)+ plus Table 8-1 p. 8-2
+         * absolute-long byte 12(3/0) = 16(4/0). Other sizes/EAs stay unsupported. */
+        uint16_t address_high = 0u;
+        uint16_t address_low = 0u;
+        status = fetch_word(cpu, &cursor, &address_high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t address = ((uint32_t)address_high << 16) | address_low;
+        uint8_t source = 0u;
+        status = read_byte(cpu, address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t destination = (uint8_t)cpu->data_registers[(*opcode >> 9) & 7u];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb1f9)) {
         /* CMPA.L (xxx).L,An (guest demanded, plan 05-11). CMPA.W, CMP.L to Dn
          * and every other source mode stay unsupported. */
