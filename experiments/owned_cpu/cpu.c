@@ -1264,6 +1264,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, address_register, destination + UINT32_C(4));
         set_move_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0400)) {
+        /* SUBI.B #<data>,Dn (guest demanded, plan 05-22). Word and long sizes
+         * and every memory destination stay unsupported. PRM section 4 SUBI,
+         * pp. 4-181 to 4-182: the low byte of the extension word is
+         * subtracted from the low byte of Dn, Dn[31:8] preserved; X and C are
+         * the borrow, N/Z from the byte, V on signed overflow. User's Manual
+         * Rev. 9.1 Table 8-5 (p. 8-5): SUBI byte to Dn 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint8_t destination = (uint8_t)cpu->data_registers[destination_register];
+        const uint8_t source = (uint8_t)extension;
+        const uint8_t result = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ result) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * SUBI and every memory or An destination stay unsupported. PRM
