@@ -5,7 +5,7 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 22
-status: executing
+status: blocked
 stopped_at: Completed 05-21-PLAN.md (stopped R20 after counted rerun 9)
 last_updated: "2026-10-13T03:38:12.007Z"
 last_activity: 2026-10-12
@@ -30,12 +30,12 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
+Phase: 05 (Selected MVS Boot) — BLOCKED (replan required)
 Current Plan: 22
 Total Plans in Phase: 23
-Status: Ready to execute
-Last activity: 2026-10-12 — Phase 05 execution started
-Last Activity Description: Phase 05 execution started
+Status: Blocked — 05-21 stopped replan-required (R20) after counted rerun 9 at EORI.B #imm,Dn: its valid-but-unimplemented control lives in undeclared tests/owned_cpu/test_timing.c; 05-22 does not declare that file either, so it cannot continue unchanged. Shared counter C=9/20. Next: /gsd-plan-phase 05 --gaps --ws first-playable-game
+Last activity: 2026-10-12 — 05-21 executed; stopped R20 (replan-required) after counted rerun 9
+Last Activity Description: 05-21 stopped replan-required at R20
 
 Progress: [███░░░░░░░] 25%
 
