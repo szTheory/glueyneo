@@ -5,12 +5,12 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 22
-status: blocked
-stopped_at: Completed 05-21-PLAN.md (stopped R20 after counted rerun 9)
-last_updated: "2026-10-13T03:38:12.007Z"
+status: ready
+stopped_at: Replanned 05-22/05-23 for the 05-21 R20 stop (plan-check passed)
+last_updated: "2026-10-13T12:39:03.969Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 05 execution started
-state_head: 45821e145af624fb657c3efe278d1009d15d6d18
+last_activity_desc: Phase 05 planning complete — 23 plans ready
+state_head: 8be777189889cfac749f74dc513dfcb016fe2470
 progress:
   total_phases: 4
   completed_phases: 1
@@ -30,12 +30,12 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — BLOCKED (replan required)
+Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
 Current Plan: 22
 Total Plans in Phase: 23
-Status: Blocked — 05-21 stopped replan-required (R20) after counted rerun 9 at EORI.B #imm,Dn: its valid-but-unimplemented control lives in undeclared tests/owned_cpu/test_timing.c; 05-22 does not declare that file either, so it cannot continue unchanged. Shared counter C=9/20. Next: /gsd-plan-phase 05 --gaps --ws first-playable-game
+Status: Ready to execute — gap round 3 revised 05-22 (E2 entry on the 05-21 R20 stop row at C=9; declares tests/owned_cpu/test_timing.c; moves the three EORI.B #imm,D0 controls test-first; guarded control check) and 05-23 (allowlist, transcription skips stop rows). Plan-check passed after 3 iterations. Next: /gsd-execute-phase 05 --gaps-only --ws first-playable-game (starts 05-22 at rerun 10, EORI.B #imm,Dn)
 Last activity: 2026-10-12 — 05-21 executed; stopped R20 (replan-required) after counted rerun 9
-Last Activity Description: 05-21 stopped replan-required at R20
+Last Activity Description: Phase 05 planning complete — 23 plans ready
 
 Progress: [███░░░░░░░] 25%
 
@@ -244,6 +244,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-20: rerun 7 stall (BIOS repeats memory test) classified as 05-12 handoff: REG_DIPSW read served from program bytes; GAME-02 stays Pending
 - [Phase 05]: 05-21: calendar modeled as the full uPD4990A command set behind the single control byte at 380051; seed GN_MVS_CALENDAR_EPOCH is an emulator choice (not hardware, not host time)
 - [Phase 05]: 05-21 stopped at R20 after rerun 9: EORI.B #imm,Dn would flip the control in undeclared tests/owned_cpu/test_timing.c; replan must declare it; GAME-02 Pending
+- [Phase 05]: 05-22 replanned in place (one loop, one counter C, bound 20): E2 entry on the R20 stop row, test_timing.c declared (15 files, at threshold); tests/mvs/test_mvs_qualification.py left undeclared as accepted residual (T-05-81)
 
 ### Blockers
 
