@@ -1643,6 +1643,98 @@ static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
     }
 }
 
+/* LEA (xxx).W,An (guest demanded, plan 05-22 rerun 18). Semantics: M68000
+ * Family Programmer's Reference Manual LEA, p. 4-110 (effective address to An,
+ * all 32 bits, condition codes unaffected); the absolute short address is the
+ * sign-extended extension word (PRM section 2, absolute short addressing).
+ * Timing: MC68000 User's Manual Rev. 9.1 Table 8-10 (printed p. 8-8), LEA
+ * (xxx).W is 8(2/0). Bus-tally reconciliation: the no-prefetch core reads the
+ * opcode word and the extension word (2 reads, 0 writes, 0 byte reads), equal
+ * to Section 8 with no refill read. */
+static void lea_absolute_short_address_to_register_uses_8_cycles(void) {
+    static const struct {
+        uint16_t opcode;
+        uint16_t address_word;
+        unsigned destination;
+        uint32_t expected;
+    } cases[] = {
+        {0x41f8u, 0x0124u, 0u, UINT32_C(0x00000124)},
+        {0x41f8u, 0xfffeu, 0u, UINT32_C(0xfffffffe)},
+        {0x47f8u, 0x7fffu, 3u, UINT32_C(0x00007fff)},
+        {0x4ff8u, 0x8000u, 7u, UINT32_C(0xffff8000)},
+    };
+    static const uint16_t sr_values[] = {UINT16_C(0x2700), UINT16_C(0x271f)};
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        for (size_t flags = 0u; flags < 2u; ++flags) {
+            setUp();
+            create_cpu();
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length, cases[index].opcode);
+            emit_word(program, &length, cases[index].address_word);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            state.sr = sr_values[flags];
+            state.address_registers[0] = UINT32_C(0xdeadbeef);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+            const size_t reads_before = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, (unsigned)(memory.reads - reads_before));
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(cases[index].expected,
+                                    after.address_registers[cases[index].destination]);
+            TEST_ASSERT_EQUAL_HEX16(sr_values[flags], after.sr);
+            if (cases[index].destination == 7u) {
+                TEST_ASSERT_EQUAL_HEX32(cases[index].expected, after.ssp);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xdeadbeef), after.address_registers[0]);
+            } else if (cases[index].destination != 0u) {
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xdeadbeef), after.address_registers[0]);
+            }
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+            tearDown();
+        }
+    }
+}
+
+/* Unobserved neighbors of LEA (xxx).W,An stay unsupported with no side effect:
+ * PEA (xxx).W; JMP (xxx).W; LEA (d8,An,Xn),An. */
+static void lea_absolute_short_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {0x4878u, 0x4ef8u, 0x41f0u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[index]);
+        emit_word(program, &length, 0x0124u);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
+        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+        }
+        tearDown();
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
@@ -4831,6 +4923,8 @@ int main(void) {
     RUN_TEST(subi_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(cmpi_long_absolute_long_compares_without_writing_in_28_cycles);
     RUN_TEST(cmpi_long_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(lea_absolute_short_address_to_register_uses_8_cycles);
+    RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
