@@ -1239,6 +1239,60 @@ The last rerun row remains stop after 25 (R20, no run), C 26. No guest rerun
 was taken during closeout.
 
 
+
+### Plan 05-26 independent review and repairs
+
+Scope: LOOP_BASE = 5322a20a0bbb; REVIEW_HEAD = 004dd065be10 (the current revision
+before the scope commit). This covers every loop-code change of plans 05-21,
+05-22, 05-24 and 05-25. All four still require their first independent review.
+05-25 stopped at R20, C26; preparing this review adds no qualification run and
+changes no rerun row or count.
+
+Repository-relative code paths in LOOP_BASE..REVIEW_HEAD:
+
+- experiments/owned_cpu/SUBSET.md
+- experiments/owned_cpu/cpu.c
+- experiments/owned_cpu/cpu.h
+- experiments/owned_cpu/source-manifest.json
+- experiments/owned_cpu/state-inventory.json
+- src/instance.c
+- src/sdk_private.h
+- tests/mvs/test_mvs.c
+- tests/mvs/test_mvs_qualification.py
+- tests/owned_cpu/ORACLE.md
+- tests/owned_cpu/test_semantics.c
+- tests/owned_cpu/test_timing.c
+- tests/workflow/test_public_content.py
+- tools/mvs/qualify_local_boot.py
+- tools/public_content.py
+
+Review classes: correctness; uncited values; widened decode guards; per-instance
+and global-state leaks; timing citations outside UM Rev. 9.1 Section 8;
+citation/implementation disagreement; weakened or misplaced controls; neighbor
+labels that disagree with their encoding; private identities, paths, guest PCs,
+fetched words or media data in tracked material. Inspect primary PRM/UM
+citations and the fetched S-row ancestry, and retain the hardware-unverified
+limits. Carry 25-SR-06 (the original unexplained archive-test failure) and the
+unresolved R20 MVS control expectation explicitly.
+
+Pre-review gate: owned-debug 65/65; SDK MVS/Z80/storage 17/17; inventory passed.
+The 05-25 current sanitizer gate passed 65/65 and 51/51, with its initial archive
+failure separately preserved. Post-wave schema gate found no drift; the codebase
+drift advisory skipped because no STRUCTURE.md exists.
+
+Routing rule after review/repairs: continue only when no Critical, loop repair
+regression or gate-weakening finding remains open; otherwise replan-required
+with finding numbers. A review cannot add a new guest-demanded item. The R20
+stop remains the last rerun-table row, so routing alone cannot supply 05-27's
+missing C35 handoff or satisfy 05-13's guest precondition.
+
+Review outcome: pending at Task 2, gate=blocking-human. No independent-review
+claim, severity count, repair disposition or routing verdict is recorded yet.
+Next command: `$gsd-code-review 05 --ws first-playable-game`, scoped to the
+recorded LOOP_BASE..REVIEW_HEAD and review classes. Resume at Task 2 with
+`reviewed: <report path>` after that fresh-context review runs.
+
+
 ## Plan 05-24 loop prerequisites
 
 - Qualification now rebuilds `mvs_importer` and `mvs_qualify` before each selected run, then confirms freshness with Ninja; `--check-fresh` performs only the dry run and reports fresh/stale. Non-fresh outcomes are recorded and refuse import/guest execution.
