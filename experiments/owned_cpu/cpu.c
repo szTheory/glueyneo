@@ -1809,6 +1809,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-3: MOVE.L (An)+,An is 12(3/0). */
         *cycles = UINT64_C(12);
+    } else if (*opcode == UINT16_C(0x487a)) {
+        /* PEA (d16,PC) (05-25). PRM PEA p. 4-159: push the address,
+         * preserving flags; PC displacement base is the extension word
+         * (p. 2-13). UM Rev. 9.1 Table 8-10 p. 8-8 gives 16(2/2).
+         * Other PEA forms remain unsupported. */
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = cpu->address_registers[7] - UINT32_C(4);
+        if ((destination & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint32_t displacement = encoded_displacement;
+        if ((displacement & UINT32_C(0x8000)) != 0u)
+            displacement |= UINT32_C(0xffff0000);
+        status = push_long(cpu, instruction_pc + UINT32_C(2) + displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4e90)) {
         /* JSR (An) (guest demanded, plan 05-11). Pushes the address of the next
          * instruction, then continues at An. Other JSR modes stay unsupported
