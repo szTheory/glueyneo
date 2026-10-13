@@ -1017,6 +1017,7 @@ is special-cased.
 | 13 | 05-22 | io | REG_STATUS_A byte read at `$320001` (coin, service and sense bits constant; uPD4990A time pulse and data out read live from the calendar pins; mirror `0x01fffe`) | S22 (pinned MAME neogeo.cpp AUDIO_COIN port and upd1990a.cpp get_data_out; continuation rows b-j; reference-emulator differential); RED `Assertion failed: (gn_test_mvs_read_bus8(instance, address, &value) == GN_STATUS_OK)` | `unsupported_guest_event` | `EOR.B Dm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 14 |
 | 14 | 05-22 | cpu | `EOR.B Dm,Dn` | PRM EOR pp. 4-99 to 4-100 / Table 8-4 p. 8-4 (4(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `AND.B Dm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 15 |
 | 15 | 05-22 | cpu | `AND.B Dm,Dn` | PRM AND pp. 4-15 to 4-17 / Table 8-4 p. 8-4 (4(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `SUBI.B #imm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 16 |
+| 16 | 05-22 | cpu | `SUBI.B #imm,Dn` (also moved the `SUBI.B #1,D0` entry of the `EORI.B` neighbor table to `SUBI.W #1,D0`, still unsupported) | PRM SUBI pp. 4-181 to 4-182 / Table 8-5 p. 8-5 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CMPI.L #imm,(xxx).L` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 17 |
 
 ### Stop classification (plan 05-21, segment 1)
 
