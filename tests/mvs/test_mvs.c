@@ -1512,8 +1512,79 @@ static void check_irq_timing(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Input and status registers (plan 05-12, D-07). The selected boot polls the
+ * REG_DIPSW byte at $300001. Pinned MAME 31e52312 neogeo.cpp lines 1814-1836
+ * (DSW port: every switch default is its Off/Normal position, 0xff) with
+ * ngarcade_base_state::in0_edge_r lines 899-902 (the low byte of the word read
+ * at $300000 is m_dsw->read()) and the 0x01ff7e mirror at machine_start line
+ * 1581-1583; the NeoGeo Development Wiki "Memory mapped registers" oldid 9288
+ * gives REG_DIPSW at $300001, decode mask $FE0081, active low. The test program
+ * bytes at the cartridge-window offsets of these addresses are nonzero and
+ * different from 0xff, so a read still served from program bytes fails. */
+static uint8_t io_status_byte(const gn_instance *instance, uint32_t address) {
+    uint8_t value = 0u;
+    assert(gn_test_mvs_read_bus8(instance, address, &value) == GN_STATUS_OK);
+    return value;
+}
+
+static void check_io_status(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    media.program[UINT32_C(0x100001)] = 0x5au;
+    media.program[UINT32_C(0x100003)] = 0x5au;
+    media.program[UINT32_C(0x11ff7f)] = 0x5au;
+    media.program[UINT32_C(0x100081)] = 0x77u;
+    media.program[UINT32_C(0x100000)] = 0x33u;
+    media.program[UINT32_C(0x140001)] = 0x44u;
+    gn_instance *a = bb_start(&media);
+    gn_instance *b = bb_start(&media);
+
+    /* REG_DIPSW: the cited default configuration (all switches off, active low
+     * so 0xff) at $300001 and at every mirror the 0x01ff7e mask names. */
+    assert(io_status_byte(a, UINT32_C(0x300001)) == 0xffu);
+    assert(io_status_byte(a, UINT32_C(0x300003)) == 0xffu);
+    assert(io_status_byte(a, UINT32_C(0x310001)) == 0xffu);
+    assert(io_status_byte(a, UINT32_C(0x31ff7f)) == 0xffu);
+    /* Deterministic and per instance: repeated reads, a second instance and a
+     * reset return the same value, and no read mutates observable state. */
+    assert(io_status_byte(a, UINT32_C(0x300001)) == 0xffu);
+    assert(io_status_byte(b, UINT32_C(0x300001)) == 0xffu);
+    assert(gn_reset(a) == GN_STATUS_OK);
+    assert(io_status_byte(a, UINT32_C(0x300001)) == 0xffu);
+
+    /* No blanket default: reads of other I/O addresses still fault and are
+     * recorded, even where cartridge program bytes exist at the old window
+     * offsets. $300081 is REG_SYSTYPE (decode mask $FE0081, bit 7 is decoded),
+     * $300000 is the P1 byte, $340001 and $380001 are not implemented here. */
+    const uint32_t not_implemented[] = {
+        UINT32_C(0x300081), UINT32_C(0x300000), UINT32_C(0x340001),
+        UINT32_C(0x380001)};
+    for (size_t index = 0u; index < sizeof(not_implemented) / sizeof(not_implemented[0]);
+         ++index) {
+        gn_instance *fresh = bb_start(&media);
+        uint8_t value = 0xa5u;
+        assert(gn_test_mvs_read_bus8(fresh, not_implemented[index], &value) ==
+               GN_STATUS_INVALID_MEDIA);
+        gn_mvs_bus_fault_observation observation;
+        assert(gn_observe_mvs_bus_fault(fresh, &observation, sizeof(observation)) ==
+               GN_STATUS_OK);
+        assert(observation.valid == 1u && observation.address == not_implemented[index] &&
+               observation.access == GN_MVS_BUS_ACCESS_READ && observation.width == 1u);
+        gn_destroy(fresh);
+    }
+    /* The cartridge P2 window below $300000 is unchanged. */
+    media.program[UINT32_C(0x0fffff)] = 0x6bu;
+    gn_instance *window = bb_start(&media);
+    assert(io_status_byte(window, UINT32_C(0x2fffff)) == 0x6bu);
+    gn_destroy(window);
+    gn_destroy(a);
+    gn_destroy(b);
+    free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
+    check_io_status(bundle, size);
 }
 
 int main(int argc, char **argv) {

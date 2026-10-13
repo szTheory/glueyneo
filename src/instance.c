@@ -1074,6 +1074,15 @@ gn_status gn_test_mvs_read_bus(const gn_instance *instance,
     return gn_read16(instance->image, address, out_value)
         ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
 }
+
+gn_status gn_test_mvs_read_bus8(const gn_instance *instance,
+                                uint32_t address, uint8_t *out_value) {
+    if (instance == NULL || out_value == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    return gn_read8(instance->image, address, out_value)
+        ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
+}
 #endif
 
 GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
