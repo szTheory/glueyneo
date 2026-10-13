@@ -1025,6 +1025,7 @@ is special-cased.
 | 0 (segment 3 start, bound C 50) | 05-25 | none | none | n/a | `unsupported_guest_event` | `SUBQ.L #n,Dn` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 20 |
 | 20 | 05-25 | cpu | `SUBQ.L #n,Dn` | PRM SUBQ pp. 4-181 to 4-182 / Table 8-5 p. 8-5 (8(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CMP.B (xxx).L,Dn` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 21 |
 | 21 | 05-25 | cpu | `CMP.B (xxx).L,Dn` | PRM CMP pp. 4-75 to 4-76 / Table 8-4 p. 8-4 plus Table 8-1 p. 8-2 (16(4/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CLR.W (xxx).L` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 22 |
+| 22 | 05-25 | cpu | `CLR.W (xxx).L` | PRM CLR pp. 4-73 to 4-74 / Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 (20(4/1)); RED `Expected 8 Was 6`; control moved from CLR.W (xxx).L to CLR.W (xxx).W | `unsupported_guest_event` | `PEA (d16,PC)` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 23 |
 
 
 ### Stop classification (plan 05-21, segment 1)
