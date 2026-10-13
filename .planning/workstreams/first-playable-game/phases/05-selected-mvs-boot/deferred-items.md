@@ -18,3 +18,15 @@
   sanitizer evidence is owned-asan-ubsan (65 of 65) and the sdk-asan-ubsan
   `^mvs_` lane (9 of 9).
 
+
+## Plan 05-12 (2026-10-12)
+
+- `mvs_import_contract` and `mvs_import_mutation` fail under `ctest --preset
+  sdk-tsan`: the test importer does not link because the prebuilt zlib archive
+  lacks ThreadSanitizer instrumentation (`___tsan_func_entry` undefined). The
+  same two tests fail identically at 18e78b2, before this gap round, so the
+  failure predates 05-18..05-12 and is unrelated to REG_DIPSW. Out of scope; a
+  later plan should build zlib with the sanitizer flags or exclude the importer
+  from the TSan lane with a documented rationale.
+- The pre-existing ASan `runtime_writable_storage` item above was likewise
+  confirmed failing at 18e78b2.
