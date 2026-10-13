@@ -1000,3 +1000,4 @@ is special-cased.
 | Rerun | Plan | Kind | Added item | Citation | Status after | Next first blocking signal | Owner | Row type | C |
 |---:|---|---|---|---|---|---|---|---|---:|
 | 0 | 05-21 | none (plan-start rerun) | none | n/a | `unsupported_guest_event` | `LEA (d16,PC),An` (owned-68000 encoding, R1; unchanged from the 05-12 stop) | 05-21 | continue (kind `cpu`) | 0 |
+| 1 | 05-21 | cpu | `LEA (d16,PC),An` | PRM LEA p. 4-110 / Table 8-10 p. 8-8 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CMPM.B (Ay)+,(Ax)+` (owned-68000 encoding, R1) | 05-21 | continue (kind `cpu`) | 1 |
