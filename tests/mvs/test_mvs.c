@@ -1626,6 +1626,31 @@ static gn_mvs_calendar cal_state(const gn_instance *instance) {
     return state;
 }
 
+/* Compare every defined field: structure assignment may leave padding bytes
+ * unspecified, so object-representation equality is not a state invariant. */
+static void assert_calendar_equal(const gn_mvs_calendar *before,
+                                  const gn_mvs_calendar *after) {
+    assert(memcmp(before->time_counter, after->time_counter,
+                  sizeof(before->time_counter)) == 0);
+    assert(memcmp(before->shift_reg, after->shift_reg,
+                  sizeof(before->shift_reg)) == 0);
+    assert(before->data_in == after->data_in);
+    assert(before->clk == after->clk);
+    assert(before->stb == after->stb);
+    assert(before->command == after->command);
+    assert(before->data_out == after->data_out);
+    assert(before->tp == after->tp);
+    assert(before->clock_running == after->clock_running);
+    assert(before->data_out_running == after->data_out_running);
+    assert(before->tp_running == after->tp_running);
+    assert(before->tick_remainder == after->tick_remainder);
+    assert(before->clock_remaining == after->clock_remaining);
+    assert(before->data_out_remaining == after->data_out_remaining);
+    assert(before->data_out_period == after->data_out_period);
+    assert(before->tp_remaining == after->tp_remaining);
+    assert(before->tp_period == after->tp_period);
+}
+
 /* Idle guest: SR 0x2700, STOP. Runs reach the STOP within a few clocks. */
 static gn_instance *cal_start_idle(guest_media *media, const uint8_t *bundle,
                                    size_t size) {
@@ -1716,7 +1741,7 @@ static void check_calendar(const uint8_t *bundle, size_t size) {
     assert(even_fault.valid == 1u && even_fault.address == UINT32_C(0x380050) &&
            even_fault.access == GN_MVS_BUS_ACCESS_WRITE && even_fault.width == 1u);
     const gn_mvs_calendar after = cal_state(fresh);
-    assert(memcmp(&before, &after, sizeof(before)) == 0);
+    assert_calendar_equal(&before, &after);
     gn_destroy(fresh);
     uint8_t byte = 0u;
     assert(gn_test_mvs_read_bus8(instance, CAL_REG, &byte) == GN_STATUS_INVALID_MEDIA);
@@ -1837,7 +1862,7 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
     const gn_mvs_calendar before = cal_state(instance);
     assert(io_status_byte(instance, STATUS_A) == STATUS_A_IDLE);
     const gn_mvs_calendar after = cal_state(instance);
-    assert(memcmp(&before, &after, sizeof(before)) == 0);
+    assert_calendar_equal(&before, &after);
 
     /* TIME READ then SHIFT presents the 48 time bits, least significant
      * first, on data out (bit 7): the seed is read back through the bus. */
