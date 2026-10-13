@@ -4524,24 +4524,42 @@ static void addq_long_uses_eight_for_zero_and_sets_extend_flags(void) {
     TEST_ASSERT_BITS_LOW(0x001fu, observation.sr);
 }
 
-/* SUBQ.L #<1..8>,Dn (guest demanded, plan 05-25 rerun 20). PRM SUBQ
- * semantics; MC68000 User's Manual Rev. 9.1 Table 8-5 (printed p. 8-5)
+/* SUBQ.L #<1..8>,Dn (guest demanded, plan 05-25 rerun 20). PRM SUBQ,
+ * pp. 4-181 to 4-182; MC68000 User's Manual Rev. 9.1 Table 8-5 (p. 8-5)
  * gives 8(1/0). The no-prefetch bus tally is one opcode read and no writes. */
 static void subq_long_data_register_updates_result_flags_and_quick_count(void) {
     create_cpu();
     const uint8_t program[] = {
+        0x53u, 0x80u, /* SUBQ.L #1,D0: signed overflow */
         0x70u, 0x00u, /* MOVEQ #0,D0 */
-        0x51u, 0x80u}; /* SUBQ.L #1,D0 */
+        0x53u, 0x80u, /* SUBQ.L #1,D0: borrow */
+        0x70u, 0x08u, /* MOVEQ #8,D0 */
+        0x51u, 0x80u}; /* SUBQ.L #8,D0: encoded quick zero */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x80000000);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
     const size_t reads_before = memory.reads;
-    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
-    TEST_ASSERT_EQUAL_UINT64(2u, result.instructions);
-    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
-    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
     owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x7fffffff), observation.data_registers[0]);
+    TEST_ASSERT((observation.sr & UINT16_C(0x0010)) == 0u); /* X */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0008)) == 0u); /* N */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0004)) == 0u); /* Z */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0002)) != 0u); /* V */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0001)) == 0u); /* C */
+
+    result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(0u, observation.data_registers[0]);
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xffffffff), observation.data_registers[0]);
     TEST_ASSERT((observation.sr & UINT16_C(0x0010)) != 0u); /* X */
@@ -4550,13 +4568,29 @@ static void subq_long_data_register_updates_result_flags_and_quick_count(void) {
     TEST_ASSERT((observation.sr & UINT16_C(0x0002)) == 0u); /* V */
     TEST_ASSERT((observation.sr & UINT16_C(0x0001)) != 0u); /* C */
 
+    result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(8u, observation.data_registers[0]);
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(5u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(0u, observation.data_registers[0]);
+    TEST_ASSERT((observation.sr & UINT16_C(0x0010)) == 0u); /* X */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0008)) == 0u); /* N */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0004)) != 0u); /* Z */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0002)) == 0u); /* V */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0001)) == 0u); /* C */
+
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0x51u, 0x40u}, "SUBQ.W #1,D0"},
-        {{0x51u, 0x10u}, "SUBQ.L #1,(A0)"},
-        {{0x51u, 0x88u}, "SUBQ.L #1,A0"},
+        {{0x53u, 0x40u}, "SUBQ.W #1,D0"},
+        {{0x53u, 0x10u}, "SUBQ.L #1,(A0)"},
+        {{0x53u, 0x88u}, "SUBQ.L #1,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));

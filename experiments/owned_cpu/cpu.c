@@ -408,6 +408,19 @@ static void add_quick_long(owned_cpu *cpu, unsigned reg, unsigned quick) {
     cpu->sr = flags;
 }
 
+static void subtract_quick_long(owned_cpu *cpu, unsigned reg, unsigned quick) {
+    const uint32_t before = cpu->data_registers[reg];
+    const uint32_t after = before - (uint32_t)quick;
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (after == 0u) flags = (uint16_t)(flags | SR_Z);
+    if ((after & UINT32_C(0x80000000)) != 0u) flags = (uint16_t)(flags | SR_N);
+    if ((((before ^ (uint32_t)quick) & (before ^ after)) &
+         UINT32_C(0x80000000)) != 0u) flags = (uint16_t)(flags | SR_V);
+    if (before < (uint32_t)quick) flags = (uint16_t)(flags | SR_C | SR_X);
+    cpu->data_registers[reg] = after;
+    cpu->sr = flags;
+}
+
 static void add_quick_word(owned_cpu *cpu, unsigned reg, unsigned quick) {
     const uint16_t before = (uint16_t)cpu->data_registers[reg];
     const uint32_t full_sum = (uint32_t)before + (uint32_t)quick;
@@ -2138,6 +2151,16 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (quick == 0u) quick = 8u;
         add_quick_byte(cpu, (unsigned)(*opcode & 7u), quick);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5180)) {
+        /* SUBQ.L #<quick>,Dn. PRM SUBQ, pp. 4-181 to 4-182; MC68000
+         * User's Manual Rev. 9.1 Table 8-5 (p. 8-5): 8(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        unsigned quick = (unsigned)((*opcode >> 9) & 7u);
+        unsigned reg = (unsigned)(*opcode & 7u);
+        if (quick == 0u) quick = 8u;
+        subtract_quick_long(cpu, reg, quick);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5080)) {
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
