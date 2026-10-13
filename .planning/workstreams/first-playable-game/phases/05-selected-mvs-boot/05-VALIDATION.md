@@ -1018,6 +1018,7 @@ is special-cased.
 | 14 | 05-22 | cpu | `EOR.B Dm,Dn` | PRM EOR pp. 4-99 to 4-100 / Table 8-4 p. 8-4 (4(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `AND.B Dm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 15 |
 | 15 | 05-22 | cpu | `AND.B Dm,Dn` | PRM AND pp. 4-15 to 4-17 / Table 8-4 p. 8-4 (4(1/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `SUBI.B #imm,Dn` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 16 |
 | 16 | 05-22 | cpu | `SUBI.B #imm,Dn` (also moved the `SUBI.B #1,D0` entry of the `EORI.B` neighbor table to `SUBI.W #1,D0`, still unsupported) | PRM SUBI pp. 4-181 to 4-182 / Table 8-5 p. 8-5 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CMPI.L #imm,(xxx).L` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 17 |
+| 17 | 05-22 | cpu | `CMPI.L #imm,(xxx).L` | PRM CMPI pp. 4-79 to 4-80 / Table 8-5 p. 8-5 plus Table 8-1 p. 8-2 (28(7/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `LEA (xxx).W,An` (owned-68000 encoding, R1) | 05-22 | continue (kind `cpu`) | 18 |
 
 ### Stop classification (plan 05-21, segment 1)
 
