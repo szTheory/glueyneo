@@ -1582,9 +1582,226 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* uPD4990A calendar (plan 05-21 rerun 8, D-07). The selected boot writes the
+ * calendar control byte at $380051 (the first fault after the owned encodings).
+ * Pinned MAME 31e52312: neogeo.cpp ngarcade_base_state::io_control_w offset
+ * 0x28 drives data_in (bit 0), clk (bit 1) and stb (bit 2) of the uPD4990A,
+ * and machine_start holds cs, oe and c0-c2 high (serial mode); upd1990a.cpp
+ * stb_w and clk_w define the command register, shift register and timers, with
+ * a 32,768 Hz chip clock that is 366.2109375 CPU clocks per tick at 12 MHz.
+ * The seed 2000-01-01 00:00:00 is the documented emulator choice, not
+ * hardware and not host time. All constants below are recomputed here from the
+ * cited values, not read back from the implementation. */
+#define CAL_REG UINT32_C(0x00380051)
+#define CAL_SECOND_CYCLES UINT64_C(12000000)
+#define CAL_COUNTER UINT32_C(0x00100100)
+enum { CAL_REG_HOLD = 0, CAL_SHIFT = 1, CAL_TIME_SET = 2, CAL_TIME_READ = 3,
+       CAL_TP_64HZ = 4, CAL_TEST = 15 };
+static const uint8_t cal_epoch[6] = {0x00u, 0x00u, 0x00u, 0x01u, 0x10u, 0x00u};
+
+static gn_status cal_put(gn_instance *instance, unsigned data, unsigned clk,
+                         unsigned stb) {
+    return gn_test_mvs_write_bus8(instance, CAL_REG,
+                                  (uint8_t)(data | (clk << 1) | (stb << 2)));
+}
+
+static void cal_clock_bit(gn_instance *instance, unsigned bit) {
+    assert(cal_put(instance, bit, 0u, 0u) == GN_STATUS_OK);
+    assert(cal_put(instance, bit, 1u, 0u) == GN_STATUS_OK);
+    assert(cal_put(instance, bit, 0u, 0u) == GN_STATUS_OK);
+}
+
+/* Four command bits, least significant first, then the strobe pulse. Returns
+ * the status of the strobe-rising write, which carries the command. */
+static gn_status cal_command(gn_instance *instance, unsigned command) {
+    for (unsigned bit = 0u; bit < 4u; ++bit) cal_clock_bit(instance, (command >> bit) & 1u);
+    const gn_status strobe = cal_put(instance, 0u, 0u, 1u);
+    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    return strobe;
+}
+
+static gn_mvs_calendar cal_state(const gn_instance *instance) {
+    gn_mvs_calendar state;
+    assert(gn_test_mvs_calendar(instance, &state) == GN_STATUS_OK);
+    return state;
+}
+
+/* Idle guest: SR 0x2700, STOP. Runs reach the STOP within a few clocks. */
+static gn_instance *cal_start_idle(guest_media *media, const uint8_t *bundle,
+                                   size_t size) {
+    open_guest_media(bundle, size, media);
+    uint8_t *code = emit_move_to_sr(media->bios + 0x100u, 0x2700u);
+    emit_stop_sr(code, 0x2700u);
+    return bb_start(media);
+}
+
+static uint64_t cal_run(gn_instance *instance, uint64_t cycles) {
+    gn_run_result run;
+    uint64_t elapsed = 0u;
+    while (cycles != 0u) {
+        const uint64_t chunk = cycles > GN_MAX_CYCLE_BUDGET ? GN_MAX_CYCLE_BUDGET : cycles;
+        assert(gn_run_mvs(instance, chunk, &run) == GN_STATUS_OK);
+        assert(run.reason != GN_RUN_FAULT && run.reason != GN_RUN_ERROR);
+        elapsed += run.elapsed_cycles;
+        cycles -= chunk;
+    }
+    return elapsed;
+}
+
+static void check_calendar(const uint8_t *bundle, size_t size) {
+    guest_media media;
+
+    /* The guest-visible demand: a 68000 program writes the control byte three
+     * times (data high, clock rising, clock falling) and keeps running. The
+     * write is no longer a bus fault, and one clock edge moved the data bit
+     * into the serial command register (bit 3 of the 4-bit register). */
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = emit_move_to_sr(media.bios + 0x100u, 0x2700u);
+    code = emit_move_b_imm(code, 0x01u, CAL_REG);
+    code = emit_move_b_imm(code, 0x03u, CAL_REG);
+    code = emit_move_b_imm(code, 0x01u, CAL_REG);
+    code = emit_move_w_imm(code, 0x1234u, CAL_COUNTER);
+    emit_stop_sr(code, 0x2700u);
+    gn_instance *instance = bb_start(&media);
+    bb_run(instance, UINT64_C(400));
+    gn_mvs_bus_fault_observation fault;
+    assert(gn_observe_mvs_bus_fault(instance, &fault, sizeof(fault)) == GN_STATUS_OK);
+    assert(fault.valid == 0u);
+    uint16_t counter = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, CAL_COUNTER, &counter) == GN_STATUS_OK);
+    assert(counter == 0x1234u);
+    assert(cal_state(instance).shift_reg[6] == 0x08u);
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* Power-on seed, two identical instances, and a strobe-less command that
+     * leaves the latched command untouched (wrong-behavior control). */
+    instance = cal_start_idle(&media, bundle, size);
+    gn_instance *other = bb_start(&media);
+    gn_mvs_calendar state = cal_state(instance);
+    assert(memcmp(state.time_counter, cal_epoch, sizeof(cal_epoch)) == 0);
+    assert(state.command == 0u && state.stb == 0u && state.clk == 0u);
+    assert(memcmp(cal_state(other).time_counter, cal_epoch, sizeof(cal_epoch)) == 0);
+    for (unsigned bit = 0u; bit < 4u; ++bit) cal_clock_bit(instance, (CAL_TIME_READ >> bit) & 1u);
+    state = cal_state(instance);
+    assert(state.shift_reg[6] == CAL_TIME_READ && state.command == 0u);
+    assert(cal_state(other).shift_reg[6] == 0u);
+
+    /* TIME READ then SHIFT presents the 48 time bits, least significant
+     * first, on data out; the seed is read back. */
+    assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    assert(cal_state(instance).command == CAL_TIME_READ);
+    assert(cal_command(instance, CAL_SHIFT) == GN_STATUS_OK);
+    uint8_t bytes[6] = {0};
+    for (unsigned bit = 0u; bit < 48u; ++bit) {
+        bytes[bit / 8u] |= (uint8_t)(cal_state(instance).data_out << (bit % 8u));
+        assert(cal_put(instance, 0u, 1u, 0u) == GN_STATUS_OK);
+        assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    }
+    assert(memcmp(bytes, cal_epoch, sizeof(cal_epoch)) == 0);
+    gn_destroy(other);
+
+    /* The mirror of the control byte is the same register; the even byte, the
+     * read direction and the 16-bit window are still faults (no blanket
+     * default). */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x39ff51), 0x01u) == GN_STATUS_OK);
+    assert(cal_state(instance).data_in == 1u);
+    assert(gn_test_mvs_write_bus8(instance, CAL_REG, 0x00u) == GN_STATUS_OK);
+    gn_instance *fresh = cal_start_idle(&media, bundle, size);
+    const gn_mvs_calendar before = cal_state(fresh);
+    assert(gn_test_mvs_write_bus8(fresh, UINT32_C(0x380050), 0x07u) == GN_STATUS_INVALID_MEDIA);
+    gn_mvs_bus_fault_observation even_fault;
+    assert(gn_observe_mvs_bus_fault(fresh, &even_fault, sizeof(even_fault)) == GN_STATUS_OK);
+    assert(even_fault.valid == 1u && even_fault.address == UINT32_C(0x380050) &&
+           even_fault.access == GN_MVS_BUS_ACCESS_WRITE && even_fault.width == 1u);
+    const gn_mvs_calendar after = cal_state(fresh);
+    assert(memcmp(&before, &after, sizeof(before)) == 0);
+    gn_destroy(fresh);
+    uint8_t byte = 0u;
+    assert(gn_test_mvs_read_bus8(instance, CAL_REG, &byte) == GN_STATUS_INVALID_MEDIA);
+    gn_destroy(instance);
+
+    /* TIME SET loads the 48 shifted bits (the serial protocol feeds the main
+     * register through the 4-bit command register, so 52 clocks) and stops the
+     * counter; the loaded value reads back through TIME READ and SHIFT. */
+    instance = cal_start_idle(&media, bundle, size);
+    static const uint8_t set_time[6] = {0x56u, 0x34u, 0x12u, 0x28u, 0x72u, 0x24u};
+    assert(cal_command(instance, CAL_SHIFT) == GN_STATUS_OK);
+    for (unsigned bit = 0u; bit < 48u; ++bit)
+        cal_clock_bit(instance, (set_time[bit / 8u] >> (bit % 8u)) & 1u);
+    for (unsigned bit = 0u; bit < 4u; ++bit)
+        cal_clock_bit(instance, (CAL_TIME_SET >> bit) & 1u);
+    assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    state = cal_state(instance);
+    assert(state.command == CAL_TIME_SET && state.clock_running == 0u);
+    assert(memcmp(state.time_counter, set_time, sizeof(set_time)) == 0);
+    cal_run(instance, UINT64_C(3) * CAL_SECOND_CYCLES);
+    assert(memcmp(cal_state(instance).time_counter, set_time, sizeof(set_time)) == 0);
+    assert(cal_command(instance, CAL_TIME_READ) == GN_STATUS_OK);
+    assert(cal_state(instance).clock_running == 1u);
+    gn_destroy(instance);
+
+    /* TEST mode is not modeled: the strobe that selects it is a recorded
+     * fault, not a silent sink. */
+    instance = cal_start_idle(&media, bundle, size);
+    assert(cal_command(instance, CAL_TEST) == GN_STATUS_INVALID_MEDIA);
+    gn_mvs_bus_fault_observation test_fault;
+    assert(gn_observe_mvs_bus_fault(instance, &test_fault, sizeof(test_fault)) ==
+           GN_STATUS_OK);
+    assert(test_fault.valid == 1u && test_fault.address == CAL_REG &&
+           test_fault.access == GN_MVS_BUS_ACCESS_WRITE && test_fault.width == 1u);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
+static void check_calendar_timing(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    gn_instance *instance = cal_start_idle(&media, bundle, size);
+    gn_instance *untouched = bb_start(&media);
+
+    /* The counter runs from power-on: one second is 12,000,000 emulated
+     * clocks (32,768 chip ticks at 12 MHz), not one clock earlier. */
+    uint64_t total = cal_run(instance, UINT64_C(1000));
+    total += cal_run(instance, CAL_SECOND_CYCLES - UINT64_C(1) - total);
+    assert(total == CAL_SECOND_CYCLES - UINT64_C(1));
+    assert(cal_state(instance).time_counter[0] == 0x00u);
+    total += cal_run(instance, UINT64_C(1));
+    assert(cal_state(instance).time_counter[0] == 0x01u);
+    /* Carry into minutes after 60 seconds. */
+    total += cal_run(instance, UINT64_C(59) * CAL_SECOND_CYCLES);
+    gn_mvs_calendar state = cal_state(instance);
+    assert(total == UINT64_C(60) * CAL_SECOND_CYCLES);
+    assert(state.time_counter[0] == 0x00u && state.time_counter[1] == 0x01u);
+    /* An instance that never ran keeps the seed. */
+    assert(memcmp(cal_state(untouched).time_counter, cal_epoch, sizeof(cal_epoch)) == 0);
+    gn_destroy(untouched);
+
+    /* REGISTER HOLD starts the 64 Hz time pulse and the 1 Hz data-out pulse;
+     * each output toggles once at the command, then every half period (93,750
+     * and 6,000,000 clocks). Same cycles give the same state. */
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    total = cal_run(instance, UINT64_C(1000));
+    assert(cal_command(instance, CAL_REG_HOLD) == GN_STATUS_OK);
+    state = cal_state(instance);
+    assert(state.tp == 1u && state.data_out == 1u);
+    const uint64_t pulse = UINT64_C(93750);
+    cal_run(instance, pulse - UINT64_C(1));
+    assert(cal_state(instance).tp == 1u);
+    cal_run(instance, UINT64_C(1));
+    assert(cal_state(instance).tp == 0u && cal_state(instance).data_out == 1u);
+    cal_run(instance, UINT64_C(6000000) - pulse);
+    assert(cal_state(instance).data_out == 0u);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
+    check_calendar(bundle, size);
+    check_calendar_timing(bundle, size);
 }
 
 int main(int argc, char **argv) {

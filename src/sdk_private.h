@@ -93,6 +93,28 @@ typedef struct {
     uint8_t attract_rejection;
 } gn_mvs_stall_diagnosis;
 
+/* uPD4990A calendar state (plan 05-21, docs/mvs-media.md "Input, status and
+ * calendar"). Per instance; advanced only from executed 68000 clocks. */
+typedef struct {
+    uint8_t time_counter[6];   /* BCD seconds, minutes, hours, day; (month << 4) | weekday; year */
+    uint8_t shift_reg[7];      /* 48-bit shift register plus the 4-bit serial command register */
+    uint8_t data_in;           /* input line levels last written at $380051 */
+    uint8_t clk;
+    uint8_t stb;
+    uint8_t command;           /* command latched at the last strobe rising edge */
+    uint8_t data_out;          /* output pins before output-enable gating */
+    uint8_t tp;
+    uint8_t clock_running;     /* time counter, data-out and time-pulse timers enabled */
+    uint8_t data_out_running;
+    uint8_t tp_running;
+    uint32_t tick_remainder;   /* 68000 clocks times 128 not yet worth one 32768 Hz chip tick */
+    uint32_t clock_remaining;  /* chip ticks until the next time-counter increment */
+    uint32_t data_out_remaining;
+    uint32_t data_out_period;
+    uint32_t tp_remaining;
+    uint32_t tp_period;
+} gn_mvs_calendar;
+
 /* Per-instance mutable state, embedded in the instance image. */
 typedef struct {
     gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
@@ -195,6 +217,9 @@ gn_status gn_test_mvs_read_bus(const gn_instance *instance,
                                uint32_t address, uint16_t *out_value);
 gn_status gn_test_mvs_read_bus8(const gn_instance *instance,
                                 uint32_t address, uint8_t *out_value);
+gn_status gn_test_mvs_write_bus8(gn_instance *instance, uint32_t address,
+                                uint8_t value);
+gn_status gn_test_mvs_calendar(const gn_instance *instance, gn_mvs_calendar *out);
 #endif
 
 #endif

@@ -134,6 +134,7 @@ typedef struct {
     uint8_t mvs_palette_bank_selected;
     uint32_t mvs_watchdog_pet_generation;
     uint64_t mvs_watchdog_remaining_cycles;
+    gn_mvs_calendar mvs_calendar;
     gn_mvs_protocol mvs_protocol;
     owned_cpu *cpu;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
@@ -1098,6 +1099,23 @@ gn_status gn_test_mvs_read_bus8(const gn_instance *instance,
         return GN_STATUS_INVALID_STATE;
     return gn_read8(instance->image, address, out_value)
         ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
+}
+
+gn_status gn_test_mvs_write_bus8(gn_instance *instance, uint32_t address,
+                                 uint8_t value) {
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    return gn_write8(instance->image, address, value)
+        ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
+}
+
+gn_status gn_test_mvs_calendar(const gn_instance *instance, gn_mvs_calendar *out) {
+    if (instance == NULL || out == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    *out = instance->image->mvs_calendar;
+    return GN_STATUS_OK;
 }
 #endif
 
