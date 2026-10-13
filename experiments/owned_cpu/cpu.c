@@ -1460,6 +1460,54 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x48e0)) {
+        uint16_t register_mask = 0u;
+        status = fetch_word(cpu, &cursor, &register_mask);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        unsigned register_count = 0u;
+        for (unsigned bit = 0u; bit < 16u; ++bit)
+            if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) != 0u)
+                ++register_count;
+        /* MOVEM.L <list>,-(An) (plan 05-21, guest-observed). Word size and
+         * every other destination mode stay unsupported. M68000 Family PRM
+         * MOVEM, pp. 4-127 to 4-130: in predecrement mode mask bit 0 is A7 and
+         * bit 15 is D0; registers are stored A7 down to A0 then D7 down to D0,
+         * An is decremented by four before each long store and ends at the
+         * last address written; the MC68000 stores the initial An if it is in
+         * the list; condition codes are unaffected. User's Manual Rev. 9.1
+         * Table 8-10 (printed p. 8-8): MOVEM R->M long -(An) is 8+8n(2/2n).
+         * The manuals do not order the two word writes of one register; the
+         * high word goes to the lower address first, as push_long does. */
+        const uint64_t instruction_cycles = UINT64_C(8) +
+            (uint64_t)register_count * UINT64_C(8);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t initial_value = cpu->address_registers[address_register];
+        uint32_t address = initial_value;
+        for (unsigned bit = 0u; bit < 16u; ++bit) {
+            if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) == 0u) continue;
+            const uint32_t value =
+                bit < 8u ? (bit == 7u - address_register ? initial_value
+                                                         : cpu->address_registers[7u - bit])
+                         : cpu->data_registers[15u - bit];
+            address -= UINT32_C(4);
+            status = write_word(cpu, address, (uint16_t)(value >> 16));
+            if (status == OWNED_CPU_OK)
+                status = write_word(cpu, address + UINT32_C(2), (uint16_t)value);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        }
+        write_address_register(cpu, address_register, address);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4cd8)) {
         uint16_t register_mask = 0u;
         status = fetch_word(cpu, &cursor, &register_mask);
