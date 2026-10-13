@@ -4524,6 +4524,93 @@ static void addq_long_uses_eight_for_zero_and_sets_extend_flags(void) {
     TEST_ASSERT_BITS_LOW(0x001fu, observation.sr);
 }
 
+/* CMP.B (xxx).L,Dn (guest demanded, plan 05-25 rerun 21). PRM CMP,
+ * pp. 4-75 to 4-76; UM Rev. 9.1 Table 8-4 p. 8-4 4(1/0)+ and
+ * Table 8-1 p. 8-2 absolute-long byte 12(3/0) = 16(4/0).
+ * Bus tally: opcode and two extension-word reads, one byte read, no writes. */
+static void cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycles(void) {
+    static const struct { uint8_t destination, source; uint16_t flags; } cases[] = {
+        {0x44u, 0x44u, 0x0004u}, {0x00u, 0x01u, 0x0009u},
+        {0x80u, 0x01u, 0x0002u}, {0x7fu, 0xffu, 0x000bu},
+        {0x03u, 0x01u, 0x0000u},
+    };
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (unsigned x = 0u; x < 2u; ++x) {
+            for (size_t c = 0u; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+                uint8_t program[6];
+                size_t length = 0u;
+                emit_word(program, &length, (uint16_t)(0xb039u | (reg << 9)));
+                emit_word(program, &length, 0u);
+                emit_word(program, &length, 0x01e1u); /* odd byte address is valid */
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+                memory.rom[0x1e1u] = cases[c].source;
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+                for (unsigned i = 0u; i < 8u; ++i)
+                    before.data_registers[i] = UINT32_C(0xaabbcc00) | i;
+                before.data_registers[reg] = UINT32_C(0xaabbcc00) | cases[c].destination;
+                before.sr = (uint16_t)(0x270fu | (x << 4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+                const size_t reads = memory.reads;
+                owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+                TEST_ASSERT_EQUAL_HEX32(0x1e1u, memory.byte_read_addresses[0]);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                TEST_ASSERT_EQUAL_HEX8(cases[c].source, memory.rom[0x1e1u]);
+                owned_cpu_observation observation;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+                TEST_ASSERT_EQUAL_HEX32(0x106u, observation.pc);
+                TEST_ASSERT_EQUAL_HEX16((uint16_t)(0x2700u | (x << 4) | cases[c].flags), observation.sr);
+                for (unsigned i = 0u; i < 8u; ++i) {
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[i], observation.data_registers[i]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[i], observation.address_registers[i]);
+                }
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
+static void cmp_byte_absolute_long_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[6]; const char *name; } neighbors[] = {
+        {{0xb0u, 0x38u, 0x01u, 0xe1u, 0u, 0u}, "CMP.B (xxx).W,D0"},
+        {{0xb0u, 0x79u, 0u, 0u, 0x01u, 0xe0u}, "CMP.W (xxx).L,D0"},
+        {{0xb0u, 0xb9u, 0u, 0u, 0x01u, 0xe0u}, "CMP.L (xxx).L,D0"},
+        {{0xb0u, 0x10u, 0u, 0u, 0u, 0u}, "CMP.B (A0),D0"},
+    };
+    for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[i].program, 6u));
+        owned_cpu_observation before, after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+        const size_t reads = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned r = 0u; r < 8u; ++r) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[r], after.data_registers[r]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* SUBQ.L #<1..8>,Dn (guest demanded, plan 05-25 rerun 20). PRM SUBQ,
  * pp. 4-181 to 4-182; MC68000 User's Manual Rev. 9.1 Table 8-5 (p. 8-5)
  * gives 8(1/0). The no-prefetch bus tally is one opcode read and no writes. */
@@ -5131,6 +5218,8 @@ int main(void) {
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
+    RUN_TEST(cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycles);
+    RUN_TEST(cmp_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(subq_long_data_register_updates_result_flags_and_quick_count);
     RUN_TEST(addq_long_selects_each_data_register);
     RUN_TEST(sampled_words_add_into_marker_and_store_with_word_semantics);
