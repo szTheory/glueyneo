@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 22
-status: ready
-stopped_at: Replanned 05-22/05-23 for the 05-21 R20 stop (plan-check passed)
-last_updated: "2026-10-13T12:39:03.969Z"
-last_activity: 2026-10-12
-last_activity_desc: Phase 05 planning complete — 23 plans ready
-state_head: 8be777189889cfac749f74dc513dfcb016fe2470
+current_plan: 23
+status: blocked
+stopped_at: "Completed 05-22-PLAN.md (R23 stop: SUBQ.L #n,Dn)"
+last_updated: "2026-10-13T13:50:41.893Z"
+last_activity: 2026-10-13
+last_activity_desc: 05-22 executed; stopped R23 (replan-required) after counted rerun 20
+state_head: c11710be5ed1f12daab2c7027bd4d0fba1c57104
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 85
-  completed_plans: 78
+  completed_plans: 79
   percent: 25
 ---
 
@@ -30,19 +30,19 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
-Current Plan: 22
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 23
 Total Plans in Phase: 23
-Status: Ready to execute — gap round 3 revised 05-22 (E2 entry on the 05-21 R20 stop row at C=9; declares tests/owned_cpu/test_timing.c; moves the three EORI.B #imm,D0 controls test-first; guarded control check) and 05-23 (allowlist, transcription skips stop rows). Plan-check passed after 3 iterations. Next: /gsd-execute-phase 05 --gaps-only --ws first-playable-game (starts 05-22 at rerun 10, EORI.B #imm,Dn)
-Last activity: 2026-10-12 — 05-21 executed; stopped R20 (replan-required) after counted rerun 9
-Last Activity Description: Phase 05 planning complete — 23 plans ready
+Status: 05-22 complete; the demand loop stopped at R23 (counted reruns 20 of 20, first blocking signal SUBQ.L #n,Dn, owned-68000, kind cpu, row type replan-required). 05-23 may proceed (pass-through of the stop classification), GAME-02 stays Pending
+Last activity: 2026-10-13 — Phase 05 execution started
+Last Activity Description: Phase 05 execution started
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 22
+**Current Plan:** 23
 
 ## Performance Metrics
 
@@ -116,6 +116,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P20 | 45 min | 3 tasks | 10 files |
 | Phase 05 P12 | 35min | 2 tasks | 7 files |
 | Phase 05 P21 | 82 min | 3 tasks | 9 files |
+| Phase 05 P22 | 59 min | 3 tasks | 10 files |
 
 ### Backlog
 
@@ -125,9 +126,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T03:38:11.952Z
+**Last session:** 2026-10-13T13:50:37.488Z
 
-**Stopped At:** Completed 05-21-PLAN.md (stopped R20 after counted rerun 9)
+**Stopped At:** Completed 05-22-PLAN.md (R23 stop: SUBQ.L #n,Dn)
 **Resume File:** None
 
 ## Scope Notes
@@ -245,6 +246,8 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-21: calendar modeled as the full uPD4990A command set behind the single control byte at 380051; seed GN_MVS_CALENDAR_EPOCH is an emulator choice (not hardware, not host time)
 - [Phase 05]: 05-21 stopped at R20 after rerun 9: EORI.B #imm,Dn would flip the control in undeclared tests/owned_cpu/test_timing.c; replan must declare it; GAME-02 Pending
 - [Phase 05]: 05-22 replanned in place (one loop, one counter C, bound 20): E2 entry on the R20 stop row, test_timing.c declared (15 files, at threshold); tests/mvs/test_mvs_qualification.py left undeclared as accepted residual (T-05-81)
+- [Phase 05]: 05-22: E2 entry ran; EORI.B #imm,Dn and eight further owned-68000 encodings plus REG_STATUS_A ($320001) added test-first; R23 total bound reached with SUBQ.L #n,Dn still first (C 20 of 20)
+- [Phase 05]: 05-22: qualify_local_boot.py does not rebuild build/sdk-debug; build before every qualification run (one stale-binary run was recorded as a counted resume confirmation)
 
 ### Blockers
 
@@ -264,6 +267,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - Phase 05 Plan 05-05 halted at Task 1 tracer gate: local matrix rehearsal fails because tests/sdk/ORACLE.md no longer matches the pinned diagnostic manifest (updated timing claims from 05-03), and public-content rights inventory lacks 13 test-path rows. No PR or hosted receipt; G-05-5 remains open. Preserve local candidate branch agent-phase05-safe-candidate at 288a9d3 under ignored local/qualification/phase05-safe-candidate; do not publish until the oracle identity is reviewed and rights provenance is complete.
 - Plan 05-05 halted at Task 1 tracer gate: local matrix fails on stale tests/sdk/ORACLE.md fixture-manifest identity; public-content rights inventory lacks 13 test-path rows; no PR or hosted receipt, G-05-5 remains open.
 - Phase 05 Plan 05-06: independent selected configuration and source-backed guest attract/start predicate are unavailable; do not run or broaden selected-media qualification until this evidence exists.
+- Phase 05 loop stopped at R23 (05-22): counted reruns 20 of 20 spent; first blocking signal SUBQ.L #n,Dn (owned-68000, kind cpu). Replan or 05-23 stop classification required.
 
 ## Accumulated Context
 
