@@ -1171,6 +1171,13 @@ Open review findings of both segments:
 
 Next command, derived from the last '### Rerun table' row (`replan-required`, R23): `/gsd-plan-phase 05 --ws first-playable-game --gaps`. The replan continues the demand loop from `SUBQ.L #n,Dn` with a fresh shared bound (an owned-68000 encoding plan, as 05-20 and 05-21 were), keeps the qualifier rebuild rule above, and then returns to 05-13 once a row is `attract_start`, a protection `handoff` or a Condition B `handoff`. `/gsd-execute-phase 05 --gaps-only --ws first-playable-game` is for the 05-13 branches or for the media sentinel and does not apply to this row.
 
+### Plan 05-25 precondition
+
+Entry: run. The last rerun row is Plan 05-22's R23 stop row `stop after 19
+(R23, no run)`, C 20, naming `SUBQ.L #n,Dn`; 05-24-SUMMARY.md exists and
+`qualify_local_boot.py --check-fresh` is available. PLAN_HEAD_BEFORE =
+d2c9166969c9 (abbreviated to 12 hex digits so the closeout hex scan stays clean).
+
 ## Plan 05-24 loop prerequisites
 
 - Qualification now rebuilds `mvs_importer` and `mvs_qualify` before each selected run, then confirms freshness with Ninja; `--check-fresh` performs only the dry run and reports fresh/stale. Non-fresh outcomes are recorded and refuse import/guest execution.
