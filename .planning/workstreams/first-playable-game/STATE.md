@@ -6,11 +6,11 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 26
 status: executing
-stopped_at: 05-26 Task 2 blocking-human checkpoint; Task 1 scope committed at 4b35ce0; awaiting fresh independent review report
-last_updated: "2026-10-13T19:34:55.806Z"
+stopped_at: 05-26 Task 2 ready to resume with independent review 95ee7a04ada1 (0 Critical, 2 Warnings); outcome record, repairs and routing pending
+last_updated: "2026-10-13T21:34:07.859Z"
 last_activity: 2026-10-13
-last_activity_desc: Phase 05 execution started
-state_head: 4b35ce0de493c9490f6d33959a49ff8793489238
+last_activity_desc: Phase 05 independent loop review completed; resume plan 05-26
+state_head: 95ee7a04ada1d9e6e367848eb6081be7ffa6ae03
 progress:
   total_phases: 4
   completed_phases: 1
@@ -33,11 +33,11 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 26
 Total Plans in Phase: 28
-Status: Awaiting 05-26 Task 2 independent-review checkpoint
-Last activity: 2026-10-13 — 05-26 Task 1 review scope committed; Task 2 checkpoint reached
-Last Activity Description: 05-25 summarized at R20/C26; 05-26 review scope ready, independent review pending
+Status: Independent review complete; awaiting 05-26 Task 2 resume
+Last activity: 2026-10-13 — Independent loop review committed at 95ee7a04ada1; 05-26 outcome record and repairs pending
+Last Activity Description: Scoped review finished with 0 Critical, 2 Warnings and 0 Info; Phase 05 and plan 05-26 remain incomplete
 
-Execution recovery result (2026-10-13; supersedes the ready-05-24 planning position): 05-24 and 05-25 are executed. 05-25 recovered its four partial commits inline, recorded the existing post-SUBQ run once, admitted five CPU forms and REG_STATUS_B's high byte, and ended at `stop after 25 (R20, no run)`, C26. The next demand is system-latch output 3; its RED was reverted and no implementation remains, because the existing MVS save-RAM control expects that write to fault. Current debug and sanitizer gates pass, with the original unexplained archive-test failure retained as 25-SR-06. Independent review remains open at 05-26. Phase 05 is incomplete; GAME-02 stays Pending. 05-27 has no C35 handoff, and 05-13's guest precondition is unmet. 05-26 Task 1 is committed at 4b35ce0. Task 2 is the blocking-human independent-review checkpoint (1/3 tasks complete), with scope 5322a20a0bbb..004dd065be10 recorded in 05-VALIDATION.md. No 05-26 summary or review outcome exists yet. Resume at Task 2 with the fresh review report; the checkpoint command is `$gsd-code-review 05 --ws first-playable-game`. The 05-24 dependency correction and halted 05-23 provenance remain unchanged. See [05-25-SUMMARY.md](phases/05-selected-mvs-boot/05-25-SUMMARY.md).
+Execution recovery result (2026-10-13; supersedes the ready-05-24 planning position): 05-24 and 05-25 are executed. 05-25 recovered its partial commits inline, admitted five CPU forms and REG_STATUS_B high byte, and ended at `stop after 25 (R20, no run)`, C26. The output-3 implementation and RED were withdrawn because the existing MVS control expects that unsupported write to fault. The recorded debug/sanitizer closeout retains the initial unexplained archive-test failure as 25-SR-06. The fresh-context independent review of 5322a20a0bbb..004dd065be10 is complete in [05-REVIEW.md](phases/05-selected-mvs-boot/05-REVIEW.md), committed at 95ee7a04ada1: 15 files, standard depth, 0 Critical, 2 Warnings, 0 Info. WR-01 is a custom-importer freshness gate gap; WR-02 is calendar-test struct-padding comparison. WR-01 needs tools/mvs/qualify_local_boot.py and tests/mvs/test_mvs_qualification.py, outside 05-26's declared repair files; Task 3 must apply its open-finding/routing rule rather than widen that allowance. R20 remains a scope/control blocker and 25-SR-06 remains unknown. Report scope/count/history/privacy checks and a focused mocked WR-01 reproduction passed; no project suites or private selected qualification were run in this review step. Phase 05 is incomplete; GAME-02 stays Pending. 05-27 has no C35 handoff, and 05-13's guest precondition is unmet. 05-26 Task 1 remains committed at 4b35ce0 (1/3 tasks complete). The review report is ready for Task 2's resume signal; no 05-26 summary, recorded review-outcome commit, repair disposition or routing verdict exists yet. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, resuming Task 2 with `reviewed: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-REVIEW.md`. The 05-24 dependency correction and halted 05-23 provenance remain unchanged.
 
 Progress: [███░░░░░░░] 25%
 
@@ -131,10 +131,10 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T19:34:55.722Z
+**Last session:** 2026-10-13T21:34:07.859Z
 
-**Stopped At:** 05-26 Task 2 blocking-human checkpoint; Task 1 scope committed at 4b35ce0; awaiting fresh independent review report
-**Resume File:** None
+**Stopped At:** 05-26 Task 2 ready to resume with independent review 95ee7a04ada1 (0 Critical, 2 Warnings); outcome record, repairs and routing pending
+**Resume File:** phases/05-selected-mvs-boot/05-REVIEW.md
 
 ## Scope Notes
 

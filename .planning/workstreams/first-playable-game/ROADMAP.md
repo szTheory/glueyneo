@@ -188,7 +188,7 @@ Recovery prerequisite: 05-24 depends on non-halted 05-22 (implemented demand-loo
 - [x] 05-23-PLAN.md — Loop closeout: ORACLE.md/SUBSET.md transcription, Z80 runtime claim boundary, media claim table, stop classification and rights refresh (executed; R23 classified, halted on a history-scan finding)
 - [x] 05-24-PLAN.md — Loop prerequisites: qualifier rebuild and `--check-fresh` staleness check, audited dispositions for five plan-text history objects plus a plan-text privacy guard, MOVEM.L odd-address exception fix and neighbor-label correction
 - [x] 05-25-PLAN.md — Segment 3a executed to R20 at C26: five CPU forms and REG_STATUS_B high byte admitted; existing MVS output-3 fault control blocks the next demand, attempted RED reverted, no C35 handoff; independent review at 05-26 and GAME-02 Pending
-- [ ] 05-26-PLAN.md — Independent fresh-context review of the loop code (05-21, 05-22, 05-24, 05-25) at the 3a/3b boundary, test-first repairs of blocking findings, routing (continue or replan-required) — Task 1 scope committed at 4b35ce0; Task 2 fresh independent-review checkpoint pending (no review verdict or plan summary)
+- [ ] 05-26-PLAN.md — Independent fresh-context review of the loop code (05-21, 05-22, 05-24, 05-25) at the 3a/3b boundary, test-first repairs of blocking findings, routing (continue or replan-required) — Task 1 scope committed at 4b35ce0; independent review committed at 95ee7a04ada1 (0 Critical, 2 Warnings, 0 Info); Task 2 outcome record and Task 3 repairs/routing pending, no plan summary
 - [ ] 05-27-PLAN.md — Demand loop segment 3b: optional post-repair resume confirmation, counted reruns 36-50 from the 05-25 handoff, total-bound stop at C 50, otherwise pass-through
 - [ ] 05-28-PLAN.md — Segment-3 closeout: ORACLE/SUBSET transcription, stop classification, claim table, rights and public gates, then the re-review checkpoint (repair diff plus segment 3b) before 05-13
 - [ ] 05-13-PLAN.md — Demand-driven protection, conditional user decision and final two-run selected boot result
@@ -235,6 +235,6 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 20/28 | In Progress (05-25 stopped R20 at C26; 05-26 review checkpoint, remaining gap plans and guest qualification pending) | - |
+| 5. Selected MVS Boot | 20/28 | In Progress (05-25 stopped R20 at C26; 05-26 review recorded, outcome/repairs/routing and guest qualification pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
