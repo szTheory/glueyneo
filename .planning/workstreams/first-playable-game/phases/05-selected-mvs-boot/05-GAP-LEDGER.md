@@ -1,0 +1,85 @@
+# Phase 05 — Reconciled Gap Ledger
+
+Planning input frozen at `bd8736b1b0e06ea25392916d1c58d6c0ea090ab5`, 2026-10-13. The fresh whole-phase verifier is `gaps_found`, **1/5 verifier truths** (1/4 roadmap success criteria; the fifth is the carried exact-revision evidence gate). MEDIA-02 remains Complete; MEDIA-03, MEDIA-04 and GAME-02 remain Pending. This ledger combines the entire applicable preplanning audit batch; the older negative report does not authorize this plan.
+
+## Evidence Batch
+
+| Audit | Current artifact | Outcome and boundary |
+|---|---|---|
+| Whole-phase goal assessment | [05-VERIFICATION.md](05-VERIFICATION.md) | Fresh verdict at the frozen source, all current plans/summaries and implementation evidence; no private qualification or hosted action. |
+| Independent code review | [05-REVIEW-PREFLIGHT.md](05-REVIEW-PREFLIGHT.md), [05-REVIEW.md](05-REVIEW.md) | Exact loop-review ancestry, field-wise repair review, supplemental current blob-bound phase coverage; WR-01/03/04/05 open, WR-02 fixed. Historical IDs/counts are outside the current review section. |
+| Security | [05-SECURITY.md](05-SECURITY.md) | 120 plan-scoped rows: 77 closed, 33 high open, 10 medium open. T-05-45/69 and T-05-11 reopened for the new defects; no accepted risks. Most other open rows retain pending delivery-plan owners. |
+| Integration | [05-INTEGRATION.md](05-INTEGRATION.md) | Native importer/load/qualifier paths exist. MVS frontend frame/input link is unfinished and already owned by 05-14; actual app checks by 05-15. |
+| Nyquist / validation | [05-NYQUIST-AUDIT.md](05-NYQUIST-AUDIT.md) | All 21 summaries classified; one legacy coverage map and one invalid kind; current nine-case MVS inventory and pending-plan preconditions reconciled. |
+
+The full review batch completed before planning. No already-required audit is deferred until after repair. Source files and dependency bytes were unchanged throughout this batch. These reports are point-in-time assessments; planning/handoff edits do not justify another whole-phase run solely for a fingerprint change.
+
+## Actionable Repository Findings
+
+All rows below belong to one bounded repair plan, **05-29**, with regression, documentation/evidence and same-run focused independent review. Scheduling corrections to existing unexecuted plans are made during this planning step. No completed plan or halted summary is rewritten to manufacture a handoff.
+
+| Ledger ID | Finding / classification | Concrete repair ownership | Acceptance evidence |
+|---|---|---|---|
+| G-05-R29-01 | WR-01; gate-weakening executable freshness | `tools/mvs/qualify_local_boot.py`, `tests/mvs/test_mvs_qualification.py` | The actual production importer is bound to the checked configured target in selected qualification and negative controls. Unchecked/stale/custom command controls cannot execute with a `fresh` production result. Existing configured synthetic test seams still work. |
+| G-05-R29-02 | WR-03 / T-05-45; required source-ID false green | `tools/mvs/check_sources.py`, `tests/mvs/test_mvs_qualification.py` | A valid `S1b` row without exact `S1` fails `--require S1`; exact primary succeeds; missing and any admitted duplicate-ID controls fail. Live immutable digest/excerpt checks remain intact. |
+| G-05-R29-03 | WR-04 / T-05-69; calendar state defect | `src/instance.c`, `tests/mvs/test_mvs.c` | After TIME_SET stops the counter, each command 12–14 preserves that stopped state through emulated time. Only defined resume/pulse commands restart it; positive, reset and isolation controls remain. Pinned MAME ancestry is differential evidence, not hardware proof. |
+| G-05-R29-04 | WR-05 / T-05-11; MVS source/artifact receipt binding | `tools/sdk_evidence.py`, `tools/verify_sdk.py`, affected SDK evidence tests and contract docs | Complete importer/zlib source closure and actual importer artifact are bound. Dirty dependency, stale/changed/missing importer and wrong receipt identity controls reject false attribution while retaining non-MVS contracts. |
+| G-05-R29-05 | R20/C26; already-recorded demand and control ownership | `src/instance.c`, private observation/state seam as required, `tests/mvs/test_mvs.c`, source/media evidence | Source-qualified output-3 behavior gets explicit ownership. Transfer the obsolete valid-but-unimplemented fault control test-first to a meaningful unsupported neighbor; retain save-RAM nonmutation and add positive, lane/address, reset and instance controls. Admit only the recorded demand, after the source gate. If its exact source basis is insufficient, halt narrowly without guessing. |
+| G-05-R29-06 | NV-01; coverage schema and misleading completion metadata | 05-07/05-09 SUMMARY coverage and dated reconciliation notes | Installed classifier reports no schema errors and nonzero measured deliverables, with actual historical outcomes and selected-app uncertainty retained. Pending requirements do not become completed or automatically covered. |
+| G-05-R29-07 | NV-02; current validation/source-of-truth map | 05-VALIDATION and affected evidence/testing docs | Current recipes name the actual nine configured MVS tests and relevant predicate/fuzz controls; synthetic and selected acceptance are distinct. Old seven-test receipts remain dated historical evidence. Current Phase 04 acceptance is preserved. Exact-text consumers run after edits. |
+| G-05-R29-08 | NV-05 / T-05-90; pending execution graph | Pending 05-27/28 and 05-13..17 waves/references; ROADMAP/STATE | Only 05-29 is initially ready from completed 05-24. Revised 05-27 depends on recovery and resumes actual C26, using C27..50 only. Historical 05-25/26 halts are read inputs, never fabricated continuing dependencies. |
+
+The fixed plan allowance must include every producer, consumer, test, source/rights record and summary needed above. A larger declared set is preferable to another known file-ownership halt or serial source-of-truth repair plan. Work remains bounded to these findings; no generalized platform, chip, archive or emulator rewrite is authorized.
+
+## Preserved Uncertainty and Existing Delivery Owners
+
+| Item | Classification | Disposition / owner |
+|---|---|---|
+| 25-SR-06 archive-inventory first failure | UNKNOWN historical evidence; no proven current defect | Preserve original logs and no-fix claim. Conditional diagnostic/repair ownership may include `tools/verify_playable.py` and `tests/tools/test_verify_playable.py` only if a discriminating reproduction/root cause exists. No separate plan, repeated unchanged search, exclusion, narrowed assertion or green-rerun fix claim. |
+| Selected attract/start, protection and conditional guest sound handshake | Existing pending implementation and private evidence | Revised 05-27 owns demand work; 05-13 owns its exact accepted handoff branches. No canned reply, forced PC or inferred success. VBlank's unconfirmed demand ancestry remains explicitly open, rather than being retroactively proved. |
+| Native MVS frontend frame/input bridge | Existing unfinished repository delivery | 05-14 already owns it and its generated callback regression. Do not duplicate it in 05-29. |
+| Selected actual pinned-app path | Private evidence after real prerequisites; agent-runnable | 05-15 owns automated load/run/input/unload/exit and malformed handling. It is not irreducibly manual; no launch during planning. |
+| Current hosted receipt, final outgoing review and receipt requalification | Existing delivery / external authority if actually unavailable | 05-16/17 own the final exact-SHA and publication evidence. Historical candidate receipts do not qualify current source. No hosted action in this step. |
+| T-05-81 historical proposed acceptance | Scope mismatch; no accepted-risk record | Mitigate with explicitly declared control files and source-qualified control transfer. Retain open until demonstrated; do not infer risk acceptance. |
+| Original hardware truth, broader compatibility, audible game sound | Explicit scope/evidence boundary | Not established by this phase's synthetic tests, MAME agreement or dependency admission. Preserve current requirements and later-phase ownership. |
+
+WR-02 remains fixed at `4ca685e`: both arrays and all 15 calendar scalar fields are compared, padding excluded, focused independent review passed. Do not reopen it merely because a different calendar behavior defect was found.
+
+## Recovery Contract
+
+05-29 runs no selected qualification, app or hosted work and adds no rerun-table row: C stays **26**, the historical table stays byte-identical, and MAX_RUN_CHUNKS stays **256**. It records repair dispositions, `repair changes guest behavior: yes/no`, and a continuing or halted route only after its focused independent review and affected checks.
+
+The pending continuation is **05-29 → 05-27 → 05-28 → 05-13 → 05-14 → 05-15 → 05-16 → 05-17**. 05-29's dependency is completed non-halted 05-24; halted 05-25/26 remain required provenance. The first 05-27 observation after a behavior repair is a counted resume confirmation at **C27**, paid inside the remaining **24 slots**, C27..C50. No reset, rebase, second segment-start or missing C35 row is manufactured. C50 retains the total-bound R23 stop, with no run beginning at C50.
+
+05-28 classifies the actual last row and reviews the recovery/continuation diff with RR_BASE `5784c9b` retained. 05-13 starts only for its exact accepted attract/start or owned handoff branches; R20, other replan-required rows and unconsumed bounds do not satisfy it. The media sentinel explicitly stops downstream work. A resource threshold or unresolved finding leaves its claim open; it does not establish a core defect or a pass.
+
+## Decisions and Alternatives
+
+| Decision | Recommendation | Strongest alternative / failure case |
+|---|---|---|
+| Importer identity | Bind the executed production path to the configured fresh target; explicitly reject unchecked overrides | Supporting arbitrary command vectors needs a complete declared build/identity proof. Checking default targets while executing another command is insufficient. Preserve synthetic injection without turning it into production qualification. |
+| Repair pacing | One fixed-scope repair plan plus revised existing continuation | Separate plans per gate would repeat reconciliation and allow later required audits to discover serial gaps. Independent task ownership and reserved repair review keep the combined plan reviewable. |
+| C26 recovery | Preserve observed stop and continue only within original C50 total | A fabricated C35 handoff or counter reset would misstate actual work and spend budget twice. |
+| Archive unknown | Preserve UNKNOWN unless a discriminating explanation exists | A green singlecase or broad rerun establishes only that run's pass; it cannot explain the earlier failure. |
+
+These are reversible repository changes. No irreversible public contract migration, publication or risk acceptance is proposed.
+
+## Preflight Commands and Results
+
+- Installed OpenGSD identity proved `@opengsd/gsd-core` **1.16.0**. Phase 05 is In Progress, with 28 existing plans and 21 summaries before new planning. Branch and all three pre-existing unrelated dirty paths stayed unchanged.
+- `ctest --preset sdk-debug -R '^mvs_import_(contract|mutation)$' --output-on-failure --no-tests=error`: **2/2 passed**, 4.77 s, generated inputs only. Registered wrappers supply their required synthetic `--importer` / `--mode` setup.
+- Retained `ConsumerInputTest.test_tracked_receipt_must_match_its_committed_inventory`: **1/1 passed**, 1.282 s; 25-SR-06 remains UNKNOWN.
+- Independent auditor's two default-target freshness tests: **2/2 passed**, 0.002 s; no override coverage, so WR-01 remains open.
+- `ctest --preset sdk-debug -N -L mvs`: **nine** current cases, matching `tools/verify_sdk.py`. Inventory is not an execution result.
+- All 21 SUMMARY classifiers inspected: five all-auto-covered deliverable maps; 05-07 legacy total zero; 05-09 one invalid kind; other partial coverage retained. Plan-deliverable auto coverage does not close GAME-02.
+- Security consistency checker passed with **33** blocking high rows. This is count consistency, not closure. No `--require-closed` pass is claimed.
+- The final full public-content preflight returned `rights-digest`: the existing `tests/mvs/test_mvs.c` inventory row does not match the frozen-base bytes. That mismatch is present at the frozen revision and the file stayed unchanged during planning. 05-29 already owns this test file and the rights refresh, including the verified-source-commit ordering; this is a carried record prerequisite, not a new repair plan. Planning content is scanned separately and no full rights/content gate pass is claimed before repair.
+- Context drift found no stale artifacts. Codebase drift skipped explicitly because no STRUCTURE.md exists. Spec-less edge probe surfaced seven unresolved edges, including one unclassified MEDIA-02 assumption; the planner must preserve or resolve each under its contract.
+- Verify-command target probe marked 167 shell/CMake commands not applicable to its supported path grammar; it did not prove their targets. Failing-direction probe found 14 legacy omissions confined to completed 05-01..05-05; new/revised executable plans must have no omissions. Do not rewrite completed historical prompts to disguise this.
+- An initial generic unittest invocation bypassed the harness's synthetic setup; an initial CTest selector selected no tests. Both are recorded command mistakes, not repository failures or newly accepted evidence. The corrected configured commands above decide the preflight result.
+
+Prior broad debug/sanitizer receipts at `4ca685e` remain prior evidence: 65/65 + 17/17 debug, 65/65 + 51/51 ASan/UBSan with the documented storage exclusion. Actual repairs must rerun affected checks at their new source identity, retaining the original unexplained archive failure and every established budget/control.
+
+## Planning and Execution Boundary
+
+This ledger authorizes planning concrete repairs; it records no repair as executed. After checked plans are committed, the next command is `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Execute all eligible planned waves in that one named step, respecting actual halt/checkpoint and guest-precondition rules. Phase 05 remains incomplete.
