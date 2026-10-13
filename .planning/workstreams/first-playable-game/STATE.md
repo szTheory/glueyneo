@@ -7,14 +7,14 @@ current_phase_name: Selected MVS Boot
 current_plan: 23
 status: blocked
 stopped_at: "Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)"
-last_updated: "2026-10-13T14:01:24.856Z"
+last_updated: "2026-10-13T16:13:09.508Z"
 last_activity: 2026-10-13
-last_activity_desc: 05-22 executed; stopped R23 (replan-required) after counted rerun 20
-state_head: e50fe231ee497f58ba8d226c30e894557ea43c72
+last_activity_desc: Phase 05 planning complete — 28 plans ready
+state_head: 439f7efaf5da86d8e0b6023413f9de426e1efa73
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 85
+  total_plans: 90
   completed_plans: 80
   percent: 25
 ---
@@ -30,12 +30,12 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
+Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
 Current Plan: 23
-Total Plans in Phase: 23
-Status: 05-22 complete; the demand loop stopped at R23 (counted reruns 20 of 20, first blocking signal SUBQ.L #n,Dn, owned-68000, kind cpu, row type replan-required). 05-23 may proceed (pass-through of the stop classification), GAME-02 stays Pending
-Last activity: 2026-10-13 — Phase 05 execution started
-Last Activity Description: Phase 05 execution started
+Total Plans in Phase: 28
+Status: Gap replan complete (2026-10-13). 05-23 halted at R23 (replan-required, SUBQ.L #n,Dn); new gap plans 05-24..05-28 (loop prerequisites, segment 3a, boundary review and repair, segment 3b, closeout) run before 05-13..05-17. GAME-02 stays Pending; the five-object history finding is dispositioned by 05-24 and nothing is pushed before then
+Last activity: 2026-10-13 — Phase 05 gap replan (05-24..05-28) planned
+Last Activity Description: Phase 05 planning complete — 28 plans ready
 
 Progress: [███░░░░░░░] 25%
 
