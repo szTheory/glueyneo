@@ -924,3 +924,24 @@ special-cased and no test, golden, budget or allowlist was relaxed. Next:
 `runtime_writable_storage` still fails under the full `ctest --preset
 sdk-asan-ubsan` lane (ASan instrumentation symbols); this is the pre-existing item
 in `deferred-items.md`, not touched here.
+
+## Plan 05-12 reruns — 2026-10-12
+
+Scope: GAME-02 gap G-05-3, sound-CPU handshake and I/O/status/calendar demand
+(D-07, D-08, P05-C-08). Tracked content is register names, addresses, citations,
+status, owner and counts only (D-03/T-05-37): no PCs, fetched words, ROM bytes,
+hashes or paths. Bound: rerun 0 (not counted) plus at most 12 counted reruns; `C`
+is the counted total after each row. `MAX_RUN_CHUNKS 256u` is unchanged and no PC
+is special-cased.
+
+Task 1 precondition: the last row of "Plan 05-20 reruns" is a `handoff` to 05-12
+for the `$300001` REG_DIPSW input/DIP read (branch (b)). No `$320000` access, no
+sound-reply polling pattern and no calendar access was observed in that stall.
+Recorded: **sound handshake not demanded at this point** (row "Plan 05-20 reruns",
+classification table, items "`$300001` REG_DIPSW ..." and "Sound latch/reply,
+calendar"). Task 1 is therefore not run: no `src/mvs/mvs_sound.c`, no Z80 link into
+the runtime, no `z80_candidate` change.
+
+| Rerun | Added register (name, address) | Citation | Status after | Next first blocking signal | Owner | C |
+|---:|---|---|---|---|---|---:|
+| 0 | none (plan-start rerun) | n/a | `guest_instruction_budget_exhausted` (256 of 256 chunks, `TRACE_OVERFLOW`, `interrupts_taken` 0, mask 7 throughout) | `$300001` REG_DIPSW read served from cartridge program bytes (BIOS repeats its memory test); polled registers `$3c0002` and `$300001` (46 reads) | 05-12 | 0 |
