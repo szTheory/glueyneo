@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 25
+current_plan: 26
 status: executing
-stopped_at: Completed 05-24-PLAN.md
-last_updated: "2026-10-13T17:20:30.702Z"
+stopped_at: Completed 05-25-PLAN.md at R20, C26; preparing 05-26 review checkpoint
+last_updated: "2026-10-13T19:25:28.298Z"
 last_activity: 2026-10-13
 last_activity_desc: Phase 05 execution started
-state_head: d3806fb8cd6b52e872598408ed5290d2b777c407
+state_head: 1f45a22710513cd36afde1267edc4823d0f6efc7
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 90
-  completed_plans: 81
+  completed_plans: 82
   percent: 25
 ---
 
@@ -31,20 +31,20 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 2
+Current Plan: 26
 Total Plans in Phase: 28
-Status: Ready to execute
-Last activity: 2026-10-13 — Phase 05 execution started
-Last Activity Description: Phase 05 execution started
+Status: Preparing 05-26 independent review checkpoint
+Last activity: 2026-10-13 — 05-25 executed to R20 at C26; Phase 05 incomplete
+Last Activity Description: 05-25 recovered inline, six counted runs recorded, review checkpoint next
 
-Recovery planning result (2026-10-13): corrected existing 05-24's execution prerequisite from halted 05-23 to non-halted 05-22; 05-23 remains required historical recovery input and its PLAN, SUMMARY and halt are unchanged. No new plan or implementation was added. The installed OpenGSD 1.16.0 index reports 28 plans, 18 summaries, ten incomplete runnable plans with no propagated halt, and only 05-24 ready. Current remaining waves are 12-16 for 05-24..05-28, then 17-21 for 05-13..05-17; downstream evidence, independent review and guest-qualification gates remain in force. The independent plan checker passed after the roadmap wave warning was corrected; decision coverage is 8/8 and phase requirements remain assigned. The failing-direction probe still reports 14 missing statements in already executed 05-01..05-05, with none in the ten incomplete plans; historical provenance is preserved. The five-object history disposition is scheduled in 05-24, not implemented by this planning run. Phase 05 remains incomplete and GAME-02 Pending. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Execution recovery result (2026-10-13; supersedes the ready-05-24 planning position): 05-24 and 05-25 are executed. 05-25 recovered its four partial commits inline, recorded the existing post-SUBQ run once, admitted five CPU forms and REG_STATUS_B's high byte, and ended at `stop after 25 (R20, no run)`, C26. The next demand is system-latch output 3; its RED was reverted and no implementation remains, because the existing MVS save-RAM control expects that write to fault. Current debug and sanitizer gates pass, with the original unexplained archive-test failure retained as 25-SR-06. Independent review remains open at 05-26. Phase 05 is incomplete; GAME-02 stays Pending. 05-27 has no C35 handoff, and 05-13's guest precondition is unmet. Review scope preparation is next inside this execute run; the checkpoint command is `$gsd-code-review 05 --ws first-playable-game`. The 05-24 dependency correction and halted 05-23 provenance remain unchanged. See [05-25-SUMMARY.md](phases/05-selected-mvs-boot/05-25-SUMMARY.md).
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 25
+**Current Plan:** 26
 
 ## Performance Metrics
 
@@ -121,6 +121,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P22 | 59 min | 3 tasks | 10 files |
 | Phase 05 P23 | 30 min | 3 tasks | 6 files |
 | Phase 05 P24 | 15min | 3 tasks | 12 files |
+| Phase 05 P25 | 113min | 3 tasks | 9 files |
 
 ### Backlog
 
@@ -130,9 +131,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T17:20:00.615Z
+**Last session:** 2026-10-13T19:24:46.083Z
 
-**Stopped At:** Completed 05-24-PLAN.md
+**Stopped At:** Completed 05-25-PLAN.md at R20, C26; preparing 05-26 review checkpoint
 **Resume File:** None
 
 ## Scope Notes
