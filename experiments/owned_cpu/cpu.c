@@ -1114,6 +1114,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb100)) {
+        /* EOR.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes and
+         * every memory destination stay unsupported. PRM section 4 EOR,
+         * pp. 4-99 to 4-100: the low byte of the destination Dn (mode 000) is
+         * exclusive-ORed with the low byte of Dm (bits 11-9), Dn[31:8]
+         * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
+         * Manual Rev. 9.1 Table 8-4 (p. 8-4): EOR byte Dn,<ea> to a data
+         * register 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint8_t result = (uint8_t)((uint8_t)cpu->data_registers[destination_register] ^
+                                         (uint8_t)cpu->data_registers[source_register]);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb108)) {
         /* CMPM.B (Ay)+,(Ax)+ (guest demanded, plan 05-21). Word and long
          * sizes stay unsupported. M68000 Family PRM CMPM, pp. 4-80 to 4-81:
