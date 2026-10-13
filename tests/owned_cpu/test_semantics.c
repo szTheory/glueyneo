@@ -3164,12 +3164,14 @@ static void unsupported_modes_and_illegal_word_report_pc_and_ir(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
     TEST_ASSERT_EQUAL_HEX16(0x4e77u, result.instruction_register);
 
-    const uint8_t unsupported_lea_mode[] = {0x41, 0xfa, 0x00, 0x04};
+    /* Control moved from LEA (d16,PC),An (admitted by plan 05-21) to the
+     * still-unsupported LEA (d8,PC,Xn),An. */
+    const uint8_t unsupported_lea_mode[] = {0x41, 0xfb, 0x00, 0x04};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(unsupported_lea_mode, sizeof(unsupported_lea_mode)));
     result = owned_cpu_run(cpu, UINT64_C(12));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(0x41fau, result.instruction_register);
+    TEST_ASSERT_EQUAL_HEX16(0x41fbu, result.instruction_register);
 
     const uint8_t unsupported_move_byte_absolute_word[] = {
         0x13, 0xf8, 0x01, 0x20};
