@@ -1548,6 +1548,101 @@ static void subi_byte_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
+/* CMPI.L #<data>,(xxx).L (guest demanded, plan 05-22 rerun 17). Semantics:
+ * M68000 Family Programmer's Reference Manual CMPI, pp. 4-79 to 4-80 (the
+ * long operand at the absolute address minus the immediate; N, Z, V and C from
+ * the subtraction; X unaffected; the operand is not written). Timing:
+ * MC68000 User's Manual Rev. 9.1 Table 8-5 (printed p. 8-5) CMPI long to
+ * memory 12(3/0)+ plus Table 8-1 (printed p. 8-2) (xxx).L long 16(4/0) = 28
+ * clocks. Bus-tally reconciliation: opcode, two immediate words, two address
+ * words and a two-word operand read = 7 reads, 0 writes, equal to 28(7/0). */
+static void cmpi_long_absolute_long_compares_without_writing_in_28_cycles(void) {
+    static const struct {
+        uint32_t immediate;
+        uint32_t operand;
+        uint16_t sr_before;
+        uint16_t sr_after;
+    } cases[] = {
+        {UINT32_C(0x00000010), UINT32_C(0x00000010), UINT16_C(0x2710), UINT16_C(0x2714)},
+        {UINT32_C(0x00000001), UINT32_C(0x80000000), UINT16_C(0x2700), UINT16_C(0x2702)},
+        {UINT32_C(0x00000002), UINT32_C(0x00000001), UINT16_C(0x2700), UINT16_C(0x2709)},
+        {UINT32_C(0xfffffff0), UINT32_C(0x00000010), UINT16_C(0x2710), UINT16_C(0x2711)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            0x0c, 0xb9,
+            (uint8_t)(cases[index].immediate >> 24), (uint8_t)(cases[index].immediate >> 16),
+            (uint8_t)(cases[index].immediate >> 8), (uint8_t)cases[index].immediate,
+            0x00, 0x00, 0x01, 0xe0}; /* CMPI.L #imm,($0001e0).L */
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        const uint8_t operand[] = {
+            (uint8_t)(cases[index].operand >> 24), (uint8_t)(cases[index].operand >> 16),
+            (uint8_t)(cases[index].operand >> 8), (uint8_t)cases[index].operand};
+        memcpy(memory.rom + 0x1e0, operand, sizeof(operand));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(28));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(28u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(7u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10a), observation.pc);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(operand, memory.rom + 0x1e0, sizeof(operand));
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+
+    /* An odd operand address is a word-access address error, not a read. */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t odd[] = {0x0c, 0xb9, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe1};
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(odd, sizeof(odd)));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(28));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+/* Unobserved neighbors of CMPI.L #imm,(xxx).L stay unsupported with no side
+ * effect: CMPI.L #imm,(xxx).W; CMPI.L #imm,(An); CMPI.W #imm,(xxx).L;
+ * CMPI.B #imm,(xxx).L; CMPI.L #imm,Dn. */
+static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[10];
+        const char *name;
+    } neighbors[] = {
+        {{0x0c, 0xb8, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0, 0x00, 0x00}, "CMPI.L #1,(xxx).W"},
+        {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,(A0)"},
+        {{0x0c, 0x79, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.W #1,(xxx).L"},
+        {{0x0c, 0x39, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.B #1,(xxx).L"},
+        {{0x0c, 0x80, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 10u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
@@ -4734,6 +4829,8 @@ int main(void) {
     RUN_TEST(and_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(subi_byte_immediate_to_data_register_subtracts_in_8_cycles);
     RUN_TEST(subi_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(cmpi_long_absolute_long_compares_without_writing_in_28_cycles);
+    RUN_TEST(cmpi_long_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
