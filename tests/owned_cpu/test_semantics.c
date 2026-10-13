@@ -1303,7 +1303,7 @@ static void move_byte_immediate_to_data_register_loads_in_8_cycles(void) {
 }
 
 /* Unobserved neighbors of MOVE.B #imm,Dn stay unsupported with no side
- * effect: MOVE.B #imm,(An)+; MOVE.B #imm,-(An); MOVE.B #imm,(d16,An);
+ * effect: MOVE.B #imm,(An)+; MOVE.B #imm,-(An); MOVE.W #imm,(An);
  * MOVE.B #imm,An (illegal size for An); MOVE.B (d16,PC),Dn. */
 static void move_byte_immediate_to_data_register_neighbors_stay_unsupported(void) {
     static const struct {
@@ -1312,7 +1312,8 @@ static void move_byte_immediate_to_data_register_neighbors_stay_unsupported(void
     } neighbors[] = {
         {{0x10, 0xfc, 0x00, 0x01}, "MOVE.B #1,(A0)+"},
         {{0x11, 0x3c, 0x00, 0x01}, "MOVE.B #1,-(A0)"},
-        {{0x11, 0x7c, 0x00, 0x01}, "MOVE.B #1,(d16,A0)"},
+        /* Control moved from MOVE.B #imm,(d16,An): plan 05-25 rerun 24. */
+        {{0x30, 0xbc, 0x00, 0x01}, "MOVE.W #1,(A0)"},
         {{0x10, 0x7c, 0x00, 0x01}, "MOVEA.B #1,A0 (illegal size for An)"},
         {{0x10, 0x3a, 0x00, 0x01}, "MOVE.B (d16,PC),D0"},
     };
@@ -4580,6 +4581,85 @@ static void cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycle
     }
 }
 
+static void assert_unobserved_encoding_has_no_side_effect(const uint8_t *program, size_t length) {
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_observation before, after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+    const size_t reads = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(40));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    for (unsigned r = 0u; r < 8u; ++r) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[r], after.data_registers[r]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
+    }
+    owned_cpu_destroy(cpu); cpu = NULL;
+}
+
+/* MOVE.B #imm,(d16,An) (05-25 rerun 24). PRM MOVE pp. 4-116 to 4-118;
+ * UM Rev. 9.1 Table 8-2 p. 8-2 gives 16(3/1): opcode, immediate,
+ * displacement word reads, one byte write. Immediate high byte is ignored. */
+static void move_byte_immediate_displacement_writes_low_byte_in_16_cycles(void) {
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (unsigned negative = 0u; negative < 2u; ++negative) {
+            memset(&memory, 0, sizeof(memory)); create_cpu();
+            uint8_t program[6]; size_t length = 0u;
+            emit_word(program, &length, (uint16_t)(0x117cu | (reg << 9)));
+            emit_word(program, &length, negative != 0u ? 0x80feu : 0xaa00u);
+            emit_word(program, &length, negative != 0u ? 0xfff1u : 0x0011u);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.address_registers[reg] = 0x1c0u;
+            if (reg == 7u) before.ssp = 0x1c0u;
+            before.sr = (uint16_t)(0x270fu | (negative << 4));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            const uint32_t address = negative != 0u ? 0x1b1u : 0x1d1u;
+            memory.rom[address + 1u] = 0x5au;
+            const size_t reads = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(address, memory.byte_write_addresses[0]);
+            TEST_ASSERT_EQUAL_HEX8(negative != 0u ? 0xfeu : 0u, memory.rom[address]);
+            TEST_ASSERT_EQUAL_HEX8(0x5au, memory.rom[address + 1u]);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(0x106u, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(negative != 0u ? 0x2718u : 0x2704u, after.sr);
+            for (unsigned r = 0u; r < 8u; ++r) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[r], after.data_registers[r]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
+            }
+            owned_cpu_destroy(cpu); cpu = NULL;
+        }
+    }
+}
+
+static void move_byte_immediate_displacement_neighbors_stay_unsupported(void) {
+    static const uint8_t programs[][6] = {
+        {0x10u, 0xfcu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,(A0)+ */
+        {0x11u, 0xbcu, 0u, 1u, 0u, 0x10u}, /* MOVE.B #imm,(d8,A0,D0.W) */
+        {0x11u, 0xfcu, 0u, 1u, 0x01u, 0xe0u}, /* MOVE.B #imm,(xxx).W */
+        {0x11u, 0x3cu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,-(A0) */
+    };
+    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
+        assert_unobserved_encoding_has_no_side_effect(programs[i], sizeof(programs[i]));
+}
+
 /* PEA (d16,PC) (05-25 rerun 23): PRM PEA p. 4-159 and PC-relative
  * addressing p. 2-13; UM Rev. 9.1 Table 8-10 p. 8-8 16(2/2).
  * Bus tally: opcode and displacement reads, two stack-word writes, no EA read.
@@ -5373,6 +5453,8 @@ int main(void) {
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
+    RUN_TEST(move_byte_immediate_displacement_writes_low_byte_in_16_cycles);
+    RUN_TEST(move_byte_immediate_displacement_neighbors_stay_unsupported);
     RUN_TEST(pea_pc_displacement_pushes_address_preserving_flags_in_16_cycles);
     RUN_TEST(pea_pc_displacement_odd_user_stack_takes_address_error_before_push);
     RUN_TEST(clr_word_absolute_long_reads_before_clearing_in_20_cycles);
