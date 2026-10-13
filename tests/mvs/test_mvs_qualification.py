@@ -255,6 +255,75 @@ class ImporterTests(unittest.TestCase):
     importer = os.environ.get("MVS_IMPORTER", "build/sdk-debug/mvs_importer")
     production_importer = importer
 
+    def test_qualifier_freshness_classifies_build_results(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        ensure_fresh = getattr(qualification, "ensure_fresh_qualifier", None)
+        self.assertIsNotNone(ensure_fresh, "ensure_fresh_qualifier must classify build freshness")
+
+        calls: list[list[str]] = []
+
+        class Result:
+            def __init__(self, returncode: int, stdout: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def runner(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            if len(calls) == 1:
+                return Result(0)
+            return Result(0, "ninja: no work to do.\n")
+
+        freshness = ensure_fresh(run=runner)
+        self.assertEqual(freshness, "fresh")
+        self.assertEqual(calls[0][2:7], ["--preset", "sdk-debug", "--target",
+                                          "mvs_importer", "mvs_qualify"])
+        self.assertEqual(calls[1][2:7], ["--preset", "sdk-debug", "--target",
+                                          "mvs_importer", "mvs_qualify"])
+        self.assertEqual(calls[1][-2:], ["--", "-n"])
+
+        calls.clear()
+        def failed_build(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            return Result(1)
+
+        self.assertEqual(ensure_fresh(run=failed_build), "build_failed")
+        self.assertEqual(len(calls), 1)
+
+        calls.clear()
+        def stale_dry_run(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            return Result(0, "[1/2] Building C object\n")
+
+        self.assertEqual(ensure_fresh(run=stale_dry_run), "stale")
+        self.assertEqual(len(calls), 2)
+
+    def test_qualifier_freshness_refusal_runs_no_guest(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        run_selected = getattr(qualification, "run_selected_qualification", None)
+        self.assertIsNotNone(run_selected, "run_selected_qualification must enforce freshness")
+
+        for freshness, expected in (("stale", "qualifier_stale"),
+                                    ("build_failed", "qualifier_build_failed")):
+            executed: list[object] = []
+            with tempfile.TemporaryDirectory(prefix="mvs-qualifier-freshness-") as directory:
+                result = run_selected(
+                    Path(directory), ["not-run"], freshness=lambda value=freshness: value,
+                    execute=lambda *args, **kwargs: executed.append((args, kwargs)),
+                )
+            self.assertEqual(result["status"], expected)
+            self.assertEqual(result["qualifier_build"], freshness)
+            self.assertIn("retroarch_observation", result)
+            self.assertIn("private_identity_recorded", result)
+            self.assertEqual(executed, [])
+
+        with tempfile.TemporaryDirectory(prefix="mvs-qualifier-empty-") as directory:
+            result = run_selected(
+                Path(directory), ["not-run"], freshness=lambda: "fresh",
+                execute=lambda *args, **kwargs: self.fail("empty media must not execute"),
+            )
+        self.assertEqual(result["status"], "no_supported_role_bundle_archive")
+        self.assertEqual(result["qualifier_build"], "fresh")
+
     def run_import(self, source: bytes) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory(prefix="mvs-test-") as directory:
             input_path = os.path.join(directory, "synthetic.zip")
@@ -1015,6 +1084,8 @@ def main() -> int:
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
+            ImporterTests("test_qualifier_freshness_classifies_build_results"),
+            ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
         ])
     elif args.mode == "mutation":
         suite = unittest.TestSuite([
