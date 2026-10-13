@@ -1301,6 +1301,59 @@ The original 25-SR-06 archive-test failure remains unexplained, and R20 at C26
 remains the unresolved output-3 demand/control-ownership blocker.
 
 
+Findings:
+
+| Number | Severity | Class | Disposition |
+|---|---|---|---|
+| WR-01 | Warning | Evidence freshness / executable identity; gate-weakening | open: needs tools/mvs/qualify_local_boot.py and tests/mvs/test_mvs_qualification.py, both outside the 05-26 declared repair files. The independent mocked reproduction establishes the unchecked custom-importer path. No override is accepted as safe and no gate is relaxed. |
+| WR-02 | Warning | Loop-introduced test reliability / portability | fixed: `fix(05-26): review finding WR-02` (4ca685e). Test-text-only exception: one commit replaces the two whole-struct comparisons with a helper checking both complete arrays and all 15 scalar members. No runtime change or RED/GREEN runtime pair is required for this test-text repair. |
+
+WR-02 evidence: the fresh SDK focused lane passed 2/2 (`mvs_board_behavior`
+and `mvs_synthetic_trace`). A separately compiled C17 probe using the exact
+calendar type and helper accepted objects whose padding differs while every
+defined member is equal; all 28 scalar/array-element mutation controls were
+rejected. The probe is local diagnostic evidence, not a hardware oracle or a
+claim that the original compiler-dependent flake was reproduced. Both original
+bus-access invariants still compare every calendar field; no assertion or
+control was narrowed. No CPU timing control, neighbor table or runtime identity
+changed. The independent reviewer inspected 5784c9b..4ca685e for
+tests/mvs/test_mvs.c against the calendar definition: PASS, no findings, source
+inspection only. This focused repair review does not execute 05-28.
+
+Fresh Task 3 closeout at repair revision 4ca685e: owned-debug 65/65 (117.33 s),
+inventory PASS (30 fields, 10 compiled sources, no runtime mutable globals or
+callback owner mutation); SDK debug MVS/Z80/storage 17/17 (6.64 s); matrix
+evidence controls and pinned Z80 source check PASS; MAX_RUN_CHUNKS remains 256.
+Owned ASan/UBSan 65/65 and SDK ASan/UBSan 51/51 passed. The SDK sanitizer lane
+excludes only the recorded `runtime_writable_storage` instrumentation-symbol
+failure in deferred-items.md. No new exclusion, budget, golden or expectation
+baseline was introduced. 25-SR-06 remains UNKNOWN: this fresh pass does not
+explain the retained first archive-test failure. R20 at C26 remains an unresolved
+demand/control-ownership blocker, with no output-3 implementation admitted.
+
+Counter/control checks: C26 within the unchanged bound; 361 timing assertions;
+39 neighbor tables intact. The rerun table is byte-identical to the review-scope
+commit. Schema drift: no drift. Codebase drift advisory: skipped because no
+STRUCTURE.md exists. Content gate G3 passed after the outcome and repair commits
+and is rerun after this routing commit.
+
+repair changes guest behavior: no
+
+C unchanged; no rerun row added
+
+independent reviewer: first round done (05-26), re-review at 05-28
+
+Routing: replan-required (WR-01)
+
+Stop 05-26 with a halted summary; do not start 05-27 or any later plan in this
+execute run. GAME-02 remains Pending and Phase 05 remains incomplete. Next:
+`$gsd-plan-phase 05 --ws first-playable-game --gaps`. Before creating another gap
+plan, METHODOLOGY requires a fresh whole-phase goal assessment and one reconciled
+gap ledger covering WR-01, R20 and carried uncertainties; an unchanged stale
+verification report cannot authorize another repair plan. The missing C35
+handoff and 05-13 guest precondition remain unmet.
+
+
 ## Plan 05-24 loop prerequisites
 
 - Qualification now rebuilds `mvs_importer` and `mvs_qualify` before each selected run, then confirms freshness with Ninja; `--check-fresh` performs only the dry run and reports fresh/stale. Non-fresh outcomes are recorded and refuse import/guest execution.
