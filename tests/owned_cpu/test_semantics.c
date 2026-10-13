@@ -4524,6 +4524,54 @@ static void addq_long_uses_eight_for_zero_and_sets_extend_flags(void) {
     TEST_ASSERT_BITS_LOW(0x001fu, observation.sr);
 }
 
+/* SUBQ.L #<1..8>,Dn (guest demanded, plan 05-25 rerun 20). PRM SUBQ
+ * semantics; MC68000 User's Manual Rev. 9.1 Table 8-5 (printed p. 8-5)
+ * gives 8(1/0). The no-prefetch bus tally is one opcode read and no writes. */
+static void subq_long_data_register_updates_result_flags_and_quick_count(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x70u, 0x00u, /* MOVEQ #0,D0 */
+        0x51u, 0x80u}; /* SUBQ.L #1,D0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(2u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xffffffff), observation.data_registers[0]);
+    TEST_ASSERT((observation.sr & UINT16_C(0x0010)) != 0u); /* X */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0008)) != 0u); /* N */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0004)) == 0u); /* Z */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0002)) == 0u); /* V */
+    TEST_ASSERT((observation.sr & UINT16_C(0x0001)) != 0u); /* C */
+
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x51u, 0x40u}, "SUBQ.W #1,D0"},
+        {{0x51u, 0x10u}, "SUBQ.L #1,(A0)"},
+        {{0x51u, 0x88u}, "SUBQ.L #1,A0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.instructions, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void addq_long_selects_each_data_register(void) {
     create_cpu();
     uint8_t program[8u * 4u];
@@ -5049,6 +5097,7 @@ int main(void) {
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
+    RUN_TEST(subq_long_data_register_updates_result_flags_and_quick_count);
     RUN_TEST(addq_long_selects_each_data_register);
     RUN_TEST(sampled_words_add_into_marker_and_store_with_word_semantics);
     RUN_TEST(addq_long_reports_signed_positive_overflow);
