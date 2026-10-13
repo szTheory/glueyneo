@@ -281,6 +281,238 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_DIPSW_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_DIPSW_DEFAULT UINT8_C(0xff)
 
+/* ---- uPD4990A calendar (plan 05-21, docs/mvs-media.md "Input, status and
+ * calendar", sources S21-S21k) ----------------------------------------------
+ * The MVS io_control_w handler drives the chip's data_in (bit 0), clk (bit 1)
+ * and stb (bit 2) lines from a byte write at $380051 (offset 0x28); cs, oe and
+ * c0-c2 are held high at machine start, which selects the serial mode. The
+ * chip's 32,768 Hz crystal is converted from executed 68000 clocks (12 MHz) as
+ * 128/46875 chip ticks per clock with the integer remainder carried per
+ * instance, so no host clock is read. Reference-emulator derived (pinned MAME
+ * upd1990a.cpp); the physical phase of the sub-second divider is unverified.
+ * Only the output pins are state here; wiring them to the status register is
+ * left until a recorded run reads them. */
+#define GN_MVS_CAL_TICK_NUMERATOR UINT64_C(128)
+#define GN_MVS_CAL_TICK_DENOMINATOR UINT64_C(46875)
+#define GN_MVS_CAL_SECOND_TICKS UINT32_C(32768)
+#define GN_MVS_CAL_HALF_SECOND_TICKS UINT32_C(16384)
+#define GN_MVS_CAL_DIVIDER_TICKS UINT32_C(64)
+#define GN_MVS_CAL_WRITE_OFFSET UINT32_C(0x28)
+
+enum {
+    GN_CAL_REGISTER_HOLD = 0,
+    GN_CAL_SHIFT = 1,
+    GN_CAL_TIME_SET = 2,
+    GN_CAL_TIME_READ = 3,
+    GN_CAL_TP_64HZ = 4,
+    GN_CAL_TP_60S_INT = 11,
+    GN_CAL_INT_STOP_CLOCK = 14,
+    GN_CAL_TEST = 15
+};
+
+static void gn_mvs_calendar_reset(gn_mvs_calendar *calendar) {
+    static const uint8_t seed[sizeof(calendar->time_counter)] = GN_MVS_CALENDAR_EPOCH;
+    memset(calendar, 0, sizeof(*calendar));
+    memcpy(calendar->time_counter, seed, sizeof(seed));
+    /* device_start arms the one-second time counter; the pulse timers stay
+     * idle until a command selects them. */
+    calendar->clock_running = 1u;
+    calendar->clock_remaining = GN_MVS_CAL_SECOND_TICKS;
+}
+
+static unsigned gn_cal_bcd_value(uint8_t value) {
+    return (unsigned)(value >> 4) * 10u + (unsigned)(value & 15u);
+}
+
+static uint8_t gn_cal_bcd_pack(unsigned value) {
+    return (uint8_t)(((value / 10u) << 4) | (value % 10u));
+}
+
+/* dirtc.cpp advance_days with the uPD4990A features: no leap year, two-digit
+ * year. The weekday nibble counts 0..6 here. */
+static void gn_cal_advance_days(gn_mvs_calendar *calendar) {
+    static const unsigned days_per_month[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    unsigned day = gn_cal_bcd_value(calendar->time_counter[3]) + 1u;
+    unsigned month = (unsigned)(calendar->time_counter[4] >> 4);
+    unsigned weekday = ((unsigned)(calendar->time_counter[4] & 15u) + 1u) % 7u;
+    unsigned year = gn_cal_bcd_value(calendar->time_counter[5]);
+    if (month > 0u && month <= 12u && day > days_per_month[month - 1u]) {
+        day = 1u;
+        ++month;
+    }
+    if (month == 13u) {
+        month = 1u;
+        year = (year + 1u) % 100u;
+    }
+    calendar->time_counter[3] = gn_cal_bcd_pack(day);
+    calendar->time_counter[4] = (uint8_t)((month << 4) | weekday);
+    calendar->time_counter[5] = gn_cal_bcd_pack(year);
+}
+
+/* dirtc.cpp advance_seconds, advance_minutes. */
+static void gn_cal_advance_second(gn_mvs_calendar *calendar) {
+    unsigned second = gn_cal_bcd_value(calendar->time_counter[0]) + 1u;
+    if (second != 60u) {
+        calendar->time_counter[0] = gn_cal_bcd_pack(second);
+        return;
+    }
+    calendar->time_counter[0] = 0u;
+    unsigned minute = gn_cal_bcd_value(calendar->time_counter[1]) + 1u;
+    unsigned hour = gn_cal_bcd_value(calendar->time_counter[2]);
+    if (minute == 60u) {
+        minute = 0u;
+        ++hour;
+    }
+    calendar->time_counter[1] = gn_cal_bcd_pack(minute);
+    if (hour == 24u) {
+        calendar->time_counter[2] = 0u;
+        gn_cal_advance_days(calendar);
+    } else {
+        calendar->time_counter[2] = gn_cal_bcd_pack(hour);
+    }
+}
+
+/* Timers armed with a zero delay fire before any more time passes. */
+static void gn_cal_fire_due(gn_mvs_calendar *calendar) {
+    for (;;) {
+        int fired = 0;
+        if (calendar->clock_running != 0u && calendar->clock_remaining == 0u) {
+            gn_cal_advance_second(calendar);
+            calendar->clock_remaining = GN_MVS_CAL_SECOND_TICKS;
+            fired = 1;
+        }
+        if (calendar->data_out_running != 0u && calendar->data_out_remaining == 0u) {
+            calendar->data_out = (uint8_t)(calendar->data_out ^ 1u);
+            calendar->data_out_remaining = calendar->data_out_period;
+            fired = 1;
+        }
+        if (calendar->tp_running != 0u && calendar->tp_remaining == 0u) {
+            calendar->tp = (uint8_t)(calendar->tp ^ 1u);
+            calendar->tp_remaining = calendar->tp_period;
+            fired = 1;
+        }
+        if (fired == 0) return;
+    }
+}
+
+static void gn_mvs_calendar_advance(gn_mvs_calendar *calendar, uint64_t cycles) {
+    const uint64_t scaled = (uint64_t)calendar->tick_remainder +
+                            cycles * GN_MVS_CAL_TICK_NUMERATOR;
+    uint64_t ticks = scaled / GN_MVS_CAL_TICK_DENOMINATOR;
+    calendar->tick_remainder = (uint32_t)(scaled % GN_MVS_CAL_TICK_DENOMINATOR);
+    for (;;) {
+        gn_cal_fire_due(calendar);
+        if (ticks == 0u) return;
+        if (calendar->clock_running == 0u && calendar->data_out_running == 0u &&
+            calendar->tp_running == 0u) return;
+        uint64_t step = ticks;
+        if (calendar->clock_running != 0u && calendar->clock_remaining < step)
+            step = calendar->clock_remaining;
+        if (calendar->data_out_running != 0u && calendar->data_out_remaining < step)
+            step = calendar->data_out_remaining;
+        if (calendar->tp_running != 0u && calendar->tp_remaining < step)
+            step = calendar->tp_remaining;
+        if (calendar->clock_running != 0u) calendar->clock_remaining -= (uint32_t)step;
+        if (calendar->data_out_running != 0u) calendar->data_out_remaining -= (uint32_t)step;
+        if (calendar->tp_running != 0u) calendar->tp_remaining -= (uint32_t)step;
+        ticks -= step;
+    }
+}
+
+static void gn_cal_start_data_out(gn_mvs_calendar *calendar) {
+    /* upd1990a.cpp: 2 x (clock / 32768) Hz toggling, first toggle at once. */
+    calendar->data_out_period = GN_MVS_CAL_HALF_SECOND_TICKS;
+    calendar->data_out_remaining = 0u;
+    calendar->data_out_running = 1u;
+}
+
+static void gn_cal_start_tp(gn_mvs_calendar *calendar, uint32_t half_period_ticks) {
+    calendar->tp_period = half_period_ticks;
+    calendar->tp_remaining = 0u;
+    calendar->tp_running = 1u;
+}
+
+/* upd1990a.cpp stb_w rising edge in serial mode: the command is the 4-bit
+ * serial command register. Returns 0 for the TEST command, which is not
+ * modeled, so the guest access is a recorded bus fault rather than a sink.
+ * Commands 12-14 (interrupt output control) have no effect in the pinned
+ * source either (marked TODO there). */
+static int gn_cal_execute_command(gn_mvs_calendar *calendar) {
+    const unsigned command = calendar->shift_reg[6];
+    calendar->command = (uint8_t)command;
+    if (command == GN_CAL_TEST) return 0;
+    if (command == GN_CAL_REGISTER_HOLD || command >= GN_CAL_TP_64HZ)
+        calendar->clock_running = 1u;
+    switch (command) {
+    case GN_CAL_REGISTER_HOLD:
+        gn_cal_start_data_out(calendar);
+        gn_cal_start_tp(calendar, 256u);
+        break;
+    case GN_CAL_SHIFT:
+        calendar->clock_running = 1u;
+        calendar->data_out_running = 0u;
+        calendar->data_out = (uint8_t)(calendar->shift_reg[0] & 1u);
+        break;
+    case GN_CAL_TIME_SET:
+        calendar->clock_running = 0u;
+        calendar->data_out_running = 0u;
+        calendar->data_out = (uint8_t)(calendar->shift_reg[0] & 1u);
+        memcpy(calendar->time_counter, calendar->shift_reg,
+               sizeof(calendar->time_counter));
+        /* The pinned source resets divider stages 10-15 here; keep only the
+         * sub-64-tick phase. Unverified against hardware. */
+        calendar->clock_remaining %= GN_MVS_CAL_DIVIDER_TICKS;
+        break;
+    case GN_CAL_TIME_READ:
+        calendar->clock_running = 1u;
+        memcpy(calendar->shift_reg, calendar->time_counter,
+               sizeof(calendar->time_counter));
+        gn_cal_start_data_out(calendar);
+        break;
+    case 4u: gn_cal_start_tp(calendar, 256u); break;   /* 64 Hz */
+    case 5u: gn_cal_start_tp(calendar, 64u); break;    /* 256 Hz */
+    case 6u: gn_cal_start_tp(calendar, 8u); break;     /* 2048 Hz */
+    case 7u: gn_cal_start_tp(calendar, 4u); break;     /* 4096 Hz */
+    case 8u: gn_cal_start_tp(calendar, GN_MVS_CAL_HALF_SECOND_TICKS); break;
+    case 9u: gn_cal_start_tp(calendar, GN_MVS_CAL_HALF_SECOND_TICKS * 10u); break;
+    case 10u: gn_cal_start_tp(calendar, GN_MVS_CAL_HALF_SECOND_TICKS * 30u); break;
+    case 11u: gn_cal_start_tp(calendar, GN_MVS_CAL_HALF_SECOND_TICKS * 60u); break;
+    default: break;
+    }
+    gn_cal_fire_due(calendar);
+    return 1;
+}
+
+/* One byte written at $380051: data_in, clk, stb in that order. Returns 0 when
+ * the strobe selects an unmodeled command. */
+static int gn_mvs_calendar_write_lines(gn_mvs_calendar *calendar, uint8_t value) {
+    const uint8_t clk = (uint8_t)((value >> 1) & 1u);
+    const uint8_t stb = (uint8_t)((value >> 2) & 1u);
+    int ok = 1;
+    calendar->data_in = (uint8_t)(value & 1u);
+    if (calendar->clk == 0u && clk != 0u) {
+        const uint8_t shifted_out = (uint8_t)(calendar->shift_reg[6] & 1u);
+        calendar->shift_reg[6] = (uint8_t)((calendar->shift_reg[6] >> 1) |
+                                           (calendar->data_in << 3));
+        if (calendar->command == GN_CAL_SHIFT) {
+            for (unsigned index = 0u; index < 6u; ++index) {
+                calendar->shift_reg[index] = (uint8_t)(calendar->shift_reg[index] >> 1);
+                if (index == 5u)
+                    calendar->shift_reg[index] |= (uint8_t)(shifted_out << 7);
+                else
+                    calendar->shift_reg[index] |=
+                        (uint8_t)((calendar->shift_reg[index + 1u] << 7) & 0x80u);
+            }
+            calendar->data_out = (uint8_t)(calendar->shift_reg[0] & 1u);
+        }
+    }
+    calendar->clk = clk;
+    if (calendar->stb == 0u && stb != 0u) ok = gn_cal_execute_command(calendar);
+    calendar->stb = stb;
+    return ok;
+}
+/* ---- end uPD4990A calendar ---------------------------------------------- */
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -571,6 +803,13 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
                 return 1;
             case UINT32_C(0x20):
                 image->mvs_output_data = value;
+                return 1;
+            case GN_MVS_CAL_WRITE_OFFSET:
+                /* ngarcade_base_state::io_control_w offset 0x28 (S21b). */
+                if (gn_mvs_calendar_write_lines(&image->mvs_calendar, value) == 0) {
+                    gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE, 1u);
+                    return 0;
+                }
                 return 1;
             case UINT32_C(0x30):
             case UINT32_C(0x70):
@@ -890,6 +1129,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_palette_bank_selected = 0u;
         image->mvs_watchdog_pet_generation = 0u;
         image->mvs_watchdog_remaining_cycles = GN_MVS_WATCHDOG_MAIN_CYCLES;
+        gn_mvs_calendar_reset(&image->mvs_calendar);
         gn_mvs_protocol_reset(&image->mvs_protocol);
         const owned_cpu_status mvs_status = owned_cpu_reset(image->cpu);
         return mvs_status == OWNED_CPU_OK ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
@@ -1545,6 +1785,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         elapsed += step.elapsed_cycles;
         instructions += step.instructions;
         gn_mvs_advance_raster(image, step.elapsed_cycles);
+        gn_mvs_calendar_advance(&image->mvs_calendar, step.elapsed_cycles);
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;

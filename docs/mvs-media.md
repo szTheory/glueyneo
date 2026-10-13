@@ -528,12 +528,54 @@ Writes at `$300001` remain the watchdog kick implemented earlier.
 
 No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
 (REG_SYSTYPE/test port, a separate decode, S20c), `$320000` (sound reply),
-`$340000`, `$380000` (system status) and the calendar bits are faults with a
-recorded address, access and width until a recorded rerun demands them. The
-`--board-behavior` `io-status` group asserts the default through mirrors and the
-fault for four neighbors. The sound-CPU handshake (`$320000` command and reply)
-and the uPD4990A calendar were not demanded by this plan's reruns and are not
-implemented; YM2610 audible output remains Phase 07.
+`$340000`, `$380000` (system status) and the calendar status bits are faults
+with a recorded address, access and width until a recorded rerun demands them.
+The `--board-behavior` `io-status` group asserts the default through mirrors and
+the fault for four neighbors. The sound-CPU handshake (`$320000` command and
+reply) is not implemented; YM2610 audible output remains Phase 07.
+
+### uPD4990A calendar (plan 05-21)
+
+The selected boot's first access after the owned 68000 encodings of plan 05-21
+was a byte write at `$380051`, the calendar control byte. Plan 05-21 rerun 8
+implements only the write side and the chip behind it; the chip's two output
+pins (data out and time pulse) are kept as state but are not yet wired to the
+status register at `$320001`, because no recorded run has read them.
+
+| Item | Value | Source | Evidence class |
+|---|---|---|---|
+| Control byte | byte write at `$380051` (offset `0x28` of the `$380000-$3800ff` window, mirrored by `0x01ff00`; even addresses are not mapped); bit 0 data in, bit 1 clock, bit 2 strobe | S21, S21b, S21c | MAME differential |
+| Mode | chip select and output enable high, command pins high: serial mode, so the command is the 4-bit serial command register | S21d, S21e, S21f | MAME differential |
+| Serial protocol | each clock rising edge shifts the command register right (new data bit enters at bit 3) and emits its low bit; in shift mode that bit enters the top of the 48-bit shift register, which shifts right; a strobe rising edge executes the command in the command register | S21f, S21g, S21h, S21u | MAME differential |
+| Commands | 0 register hold, 1 shift, 2 time set, 3 time read, 4-7 time pulse 64/256/2048/4096 Hz, 8-11 time pulse 1/10/30/60 s, 12-14 no effect (marked TODO in the pinned source); 15 (test mode) is not modeled and is a recorded bus fault on the strobe write | S21l, S21m, S21n, S21o, S21p, S21q | MAME differential |
+| Time base | the chip clock is 32,768 Hz (S21j); the 68000 runs at 12 MHz (S9b), so a chip tick is 46875/128 68000 clocks and one second is exactly 12,000,000 executed clocks; the per-instance integer remainder is carried and no host clock is read | S21i, S21j, S9b | MAME differential, derived |
+| Calendar carry | seconds, minutes, hours, day, month and a two-digit year carry with the pinned days-per-month table; no leap year | S21r, S21s, S21t | MAME differential |
+| Field layout | six bytes: seconds, minutes, hours, day (BCD), month in the high nibble with the weekday in the low nibble, year (BCD) | S21k | MAME differential |
+
+Power-on seed: `GN_MVS_CALENDAR_EPOCH` (defined only in `src/sdk_private.h`) is
+2000-01-01 00:00:00 in that layout. It is an emulator choice (emulator choice,
+not hardware-derived and not host time): a real board keeps battery-backed
+time, and the pinned MAME seeds from the host clock, which this core never does.
+The weekday nibble is 0: weekday encoding not sourced. The seed is restored by
+`gn_reset` and by load; a watchdog soft reset of the 68000 leaves the calendar
+running, as the RTC is not reset by the CPU's reset line.
+
+Not established: whether the sub-second divider phase after a time set matches
+hardware (the pinned source masks the remaining count to under 64 ticks; this
+model does the same on the remaining tick count it holds), the physical phase of
+the first pulse after a command (the pinned source arms the timers with a zero
+delay and this model toggles at the strobe), test mode, leap-day behavior, and
+the primary uPD4990A datasheet (not consulted).
+
+Regressions: `mvs_test --board-behavior` groups `calendar` and
+`calendar-timing`: a guest program writing the control byte continues without a
+bus fault; the seed reads back through time read plus shift; a clock edge
+without a strobe leaves the command unlatched; time set loads and freezes the
+counter; the mirror works while the even byte and the read direction still
+fault; test mode faults; two instances and a reset keep independent seeds; one
+second needs exactly 12,000,000 clocks and 60 seconds carry into minutes;
+register hold toggles the pulses at the half periods recomputed from the cited
+ratio.
 
 ## Cartridge program windows
 ## Cartridge program windows
@@ -567,7 +609,7 @@ bank-select behavior are Not established.
 
 ## Predicate sources (fetched)
 
-These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Raw copies stay under ignored `local/sources/`.
+These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Plan 05-21 appended S21-S21u (uPD4990A calendar, MAME `upd1990a.cpp`, `upd1990a.h`, `dirtc.cpp`, `dirtc.h` and `neogeo.cpp` at the same pinned commit), fetched 2026-10-12 and read in full; excerpts with a pipe character are cut to a pipe-free substring because the table cell separator is the pipe. `check_sources.py` records only the numeric part of an id as seen, so a plan row cites the base id `S21` for the whole group. Raw copies stay under ignored `local/sources/`.
 
 | id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
 |---|---|---|---|---|---|---|---|
@@ -629,6 +671,27 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S20 | Low byte of the word at $300000 is the DSW port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | in0_edge_r | return (m_edge->in0_r() << 8) | reference emulator, differential (D-02) |
 | S20b | Read handler range and mirror | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine_start | main_program_space.install_read_handler(0x300000, 0x300001, 0, 0x01ff7e, 0, read16smo_delegate(*this, FUNC(ngarcade_base_state::in0_edge_r))); | reference emulator, differential (D-02) |
 | S20c | $300080 is a separate TEST port, outside the REG_DIPSW decode | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x300080, 0x300081).mirror(0x01ff7e).portr("TEST"); | reference emulator, differential (D-02) |
+| S21 | I/O control write window (byte at odd addresses) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_map | map(0x380000, 0x3800ff).mirror(0x01ff00).w(FUNC(neogeo_base_state::io_control_w)).umask16(0x00ff); | reference emulator, differential (D-02) |
+| S21b | uPD4990A line wiring from the control byte | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | ngarcade_base_state::io_control_w | m_upd4990a->data_in_w(BIT(data, 0)); m_upd4990a->clk_w(BIT(data, 1)); m_upd4990a->stb_w(BIT(data, 2)); | reference emulator, differential (D-02) |
+| S21c | Control byte is offset 0x28 (address $380051) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | ngarcade_base_state::io_control_w | case 0x28: m_upd4990a->data_in_w(BIT(data, 0)); | reference emulator, differential (D-02) |
+| S21d | cs, oe and c0-c2 held high at machine start | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine_start | m_upd4990a->cs_w(1); m_upd4990a->oe_w(1); m_upd4990a->c0_w(1); m_upd4990a->c1_w(1); m_upd4990a->c2_w(1); | reference emulator, differential (D-02) |
+| S21e | Serial mode when c0-c2 are high | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | is_serial_mode | return (m_variant == TYPE_4990A && m_c_unlatched == 7); | reference emulator, differential (D-02) |
+| S21f | Strobe rising edge takes the command from the serial command register | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w | if (is_serial_mode()) m_c = m_shift_reg[6]; | reference emulator, differential (D-02) |
+| S21g | Clock rising edge shifts the command register right and emits its low bit | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | clk_w | in = m_shift_reg[6] & 1; m_shift_reg[6] >>= 1; | reference emulator, differential (D-02) |
+| S21h | Shift mode inserts the command-register output at the top of the shift register | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | clk_w | (in << 7); // shift in new bit | reference emulator, differential (D-02) |
+| S21i | Time counter increments once per 32,768 chip ticks | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | device_start | m_timer_clock->adjust(attotime::from_hz(clock() / 32768.0), 0, attotime::from_hz(clock() / 32768.0)); // 1 second on XTAL(32'768) | reference emulator, differential (D-02) |
+| S21j | uPD4990A chip clock defaults to 32,768 Hz | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.h | 2026-10-12 | f92f8fae4c26cb7aa708b72f4ae38e805a00a9c080d8278e7a1dd1f5f0ed8b08 | upd4990a_device constructor | upd4990a_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 32'768); | reference emulator, differential (D-02) |
+| S21k | Time-counter field 4 holds the month in its high nibble (weekday low nibble: day_of_week - 1) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | rtc_clock_updated | m_time_counter[4] = (month << 4) | reference emulator, differential (D-02) |
+| S21l | Register hold starts the 64 Hz time pulse (toggling at twice the frequency) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_REGISTER_HOLD | m_timer_tp->adjust(attotime::zero, 0, attotime::from_hz((clock() / 512.0) * 2.0)); | reference emulator, differential (D-02) |
+| S21m | Time read data-out pulse period | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_TIME_READ | m_timer_data_out->adjust(attotime::zero, 0, attotime::from_hz((clock() / div) * 2.0)); | reference emulator, differential (D-02) |
+| S21n | uPD4990A divider for the data-out pulse is 32768 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_TIME_READ | if (m_variant == TYPE_4990A) div = 32768.0; | reference emulator, differential (D-02) |
+| S21o | Time set copies the shift register into the time counter | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_TIME_SET | m_time_counter[i] = m_shift_reg[i]; | reference emulator, differential (D-02) |
+| S21p | Time read copies the time counter into the shift register | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_TIME_READ | m_shift_reg[i] = m_time_counter[i]; | reference emulator, differential (D-02) |
+| S21q | Test mode is a separate command with its own timers | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | stb_w MODE_TEST | // enable testmode m_testmode = true; | reference emulator, differential (D-02) |
+| S21r | Days per month used when the day carries | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/dirtc.cpp | 2026-10-12 | c19f81a87e2860a215f0cee0481351589904c3b5a97b4756e3327b38390ff731 | dirtc.cpp | static const int DAYS_PER_MONTH[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }; | reference emulator, differential (D-02) |
+| S21s | The uPD4990A calendar has no leap-year feature | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/dirtc.h | 2026-10-12 | 0324b3fc55c984a477a6109b2b0dffca9a447681b356da8f66d16b74e5e1b251 | device_rtc_interface | virtual bool rtc_feature_leap_year() const { return false; } | reference emulator, differential (D-02) |
+| S21u | The new data bit enters the command register at bit 3 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | clk_w | (m_data_in << 3); | reference emulator, differential (D-02) |
+| S21t | Two-digit year (no Y2K feature) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/dirtc.h | 2026-10-12 | 0324b3fc55c984a477a6109b2b0dffca9a447681b356da8f66d16b74e5e1b251 | device_rtc_interface | virtual bool rtc_feature_y2k() const { return false; } | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 

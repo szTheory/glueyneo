@@ -93,6 +93,14 @@ typedef struct {
     uint8_t attract_rejection;
 } gn_mvs_stall_diagnosis;
 
+/* Power-on calendar seed: 2000-01-01 00:00:00 packed in the uPD4990A
+ * time-counter field order (seconds, minutes, hours, day, month << 4 |
+ * weekday, year; BCD except the month nibble). This is a deterministic
+ * emulator choice, not hardware: a real board keeps battery-backed time, and
+ * the value is not host time. The weekday nibble is 0 because no fetched
+ * source states the weekday encoding. Defined only here (plan 05-21). */
+#define GN_MVS_CALENDAR_EPOCH {0x00u, 0x00u, 0x00u, 0x01u, 0x10u, 0x00u}
+
 /* uPD4990A calendar state (plan 05-21, docs/mvs-media.md "Input, status and
  * calendar"). Per instance; advanced only from executed 68000 clocks. */
 typedef struct {

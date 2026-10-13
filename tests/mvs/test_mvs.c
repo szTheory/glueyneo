@@ -1779,19 +1779,31 @@ static void check_calendar_timing(const uint8_t *bundle, size_t size) {
     gn_destroy(untouched);
 
     /* REGISTER HOLD starts the 64 Hz time pulse and the 1 Hz data-out pulse;
-     * each output toggles once at the command, then every half period (93,750
-     * and 6,000,000 clocks). Same cycles give the same state. */
+     * each output toggles once at the command, then after every half period of
+     * 256 and 16,384 chip ticks. The chip ticks free-run at 32,768 Hz against
+     * the 12 MHz clock, so the first expiry after the command is the smallest
+     * clock count whose tick total is the command's tick total plus the half
+     * period; recomputed here with integer arithmetic, not read back. */
     assert(gn_reset(instance) == GN_STATUS_OK);
     total = cal_run(instance, UINT64_C(1000));
+    const uint64_t ticks_at_command = total * UINT64_C(128) / UINT64_C(46875);
     assert(cal_command(instance, CAL_REG_HOLD) == GN_STATUS_OK);
     state = cal_state(instance);
     assert(state.tp == 1u && state.data_out == 1u);
-    const uint64_t pulse = UINT64_C(93750);
-    cal_run(instance, pulse - UINT64_C(1));
+    const uint64_t tp_delta =
+        ((ticks_at_command + UINT64_C(256)) * UINT64_C(46875) + UINT64_C(127)) /
+            UINT64_C(128) - total;
+    const uint64_t data_delta =
+        ((ticks_at_command + UINT64_C(16384)) * UINT64_C(46875) + UINT64_C(127)) /
+            UINT64_C(128) - total;
+    assert(tp_delta >= UINT64_C(93000) && tp_delta <= UINT64_C(93750));
+    cal_run(instance, tp_delta - UINT64_C(1));
     assert(cal_state(instance).tp == 1u);
     cal_run(instance, UINT64_C(1));
     assert(cal_state(instance).tp == 0u && cal_state(instance).data_out == 1u);
-    cal_run(instance, UINT64_C(6000000) - pulse);
+    cal_run(instance, data_delta - tp_delta - UINT64_C(1));
+    assert(cal_state(instance).data_out == 1u);
+    cal_run(instance, UINT64_C(1));
     assert(cal_state(instance).data_out == 0u);
     gn_destroy(instance);
     free(media.copy);
