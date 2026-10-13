@@ -190,9 +190,10 @@ program windows": no recorded run demanded the banked P2 window.
 | ZIP32 stored/DEFLATE validation and error taxonomy | Public synthetic archive tests | Passed at the current revision; hostile-input review remains required |
 | Selected private BIOS/media identity | Local-only evidence | Unqualified; identity is not checked and no private identifier is published |
 | VBlank interrupt from emulated time, level-sensitive acknowledge | Pinned MAME source plus wiki cross-check, synthetic regressions with wrong-behavior controls | Passed at the current revision; the selected run did not need it and is unchanged by it |
-| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault unless listed in the rows below | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; P1/P2 inputs and system status reads are not implemented |
+| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault unless listed in the rows below | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; P1/P2 inputs and system-status low-byte/word reads are not implemented |
 | I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin, service and sense bits constant, uPD4990A time pulse and data out read live from the per-instance calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), synthetic regression with mirror, isolation, reset and fault controls | Passed at the current revision (plan 05-22 rerun 13); emulator differential, not hardware truth; bit 5 (4-slot sense) physical value and any pressed input are not established; the sound reply byte at `$320000` stays a recorded fault |
-| Board registers: system status (`$380000` reads), system latches, P1/P2 inputs (`$300000`, `$340000`), LSPC registers | Pinned MAME source only | Not implemented; they fault with a recorded address, access and width; no recorded selected run demanded them yet |
+| I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`) with released inputs and no card | Pinned MAME source (S23-S23i), mirror/reset/isolation and fault controls | Passed by the synthetic board test (plan 05-25 rerun 25); reference-emulator differential, not hardware truth; pressed inputs, low-byte and word reads remain unsupported |
+| Board registers: system-status low-byte/word reads, system latches, P1/P2 inputs (`$300000`, `$340000`), LSPC registers | Pinned MAME source only | Not implemented; they fault with a recorded address, access and width; no recorded selected run demanded them yet |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source only; Z80 candidate admitted in tests only | Not implemented; `src/chips/z80_candidate.c` is not in the runtime sources and no recorded selected run demanded the handshake; YM2610 audible output remains Phase 07 |
 | Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
@@ -554,6 +555,7 @@ because the old program window ran past `$2fffff`.
 |---|---|---|---|
 | REG_DIPSW | `$300001` (decode `0x01ff7e` mirror) | `0xff`: every switch in its default Off/Normal/Joystick/cabinet-1 position, active low | S18, S18b, S19-S19g, S20, S20b |
 | REG_STATUS_A (byte) | `$320001` (decode `0x01fffe` mirror) | bits 0-4 `1` (coin 1, coin 2, service and two unused-low bits, nothing pressed); bit 5 `0` (4-slot sense, no handler); bit 6 uPD4990A time pulse; bit 7 uPD4990A data out | S22-S22j |
+| REG_STATUS_B (high byte) | `$380000` (decode `0x01fffe` mirror, even-byte lane only) | `0xff`: released start/select bits 0-3, absent-card status 7 in bits 4-6, MVS type 1 in bit 7 | S23-S23i |
 
 The value is the pinned MAME DSW port default, not a measured MVS board
 setting; the wiki names the register and polarity only. The byte is constant per
@@ -572,9 +574,18 @@ The byte is not state: it is read live from the calendar pins, mutates nothing
 and is restored by reset through the calendar. The high byte (`$320000`, the
 sound reply) is not served and stays a recorded fault.
 
+REG_STATUS_B (plan 05-25 rerun 25) is the high byte of the pinned MAME
+`SYSTEM` port. Start and select lines are released, the memory card is absent,
+and the hardware-type bit identifies MVS. This constant is not state: reads
+mutate nothing, reset preserves it and no host input is read. Only the
+observed high-byte lane is served; low-byte and word reads remain faults.
+S23-S23i were fetched on 2026-10-13; the system port, its callbacks and the
+arcade joystick input definitions were inspected. This is reference-emulator
+differential evidence, not a physical-board measurement.
+
 No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
 (REG_SYSTYPE/test port, a separate decode, S20c), `$320000` (sound reply),
-`$340000` and `$380000` (system status) are faults
+`$340000` and `$380001` (system-status low byte) are faults
 with a recorded address, access and width until a recorded rerun demands them.
 The `--board-behavior` `io-status` group asserts the default through mirrors and
 the fault for four neighbors. The sound-CPU handshake (`$320000` command and
@@ -748,6 +759,15 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S22h | Status bit 7 reads the uPD4990A data out | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0080, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_READ_LINE_DEVICE_MEMBER("upd4990a", FUNC(upd1990a_device::data_out_r)) | reference emulator, differential (D-02) |
 | S22i | The selected set mslugx uses the neogeo input ports | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | GAME mslugx | mslugx, neogeo, mslugx, neogeo, mvs_led_state | reference emulator, differential (D-02) |
 | S22j | Data out is the pin level while output enable is high | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-13 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | get_data_out | m_testmode) ? m_data_out : 1; | reference emulator, differential (D-02) |
+| S23 | REG_STATUS_B is the SYSTEM port with its mirror | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x380000, 0x380001).mirror(0x01fffe).portr("SYSTEM"); | reference emulator, differential (D-02) |
+| S23b | System high-byte low nibble reads start and select lines | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
+| S23c | Absent memory card returns 7 for presence/protect lines | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | get_memcard_status | !m_memcard->present()) ? 0x07 : 0x00; | reference emulator, differential (D-02) |
+| S23d | System high-byte bit 7 identifies MVS hardware | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x8000, IP_ACTIVE_LOW, IPT_CUSTOM ) // Hardware type (AES=0, MVS=1). | reference emulator, differential (D-02) |
+| S23e | Released arcade start 1 is high | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-13 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |
+| S23f | Released arcade start 2 is high | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-13 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_START2 ) | reference emulator, differential (D-02) |
+| S23g | Other arcade start-port lines are unused active low | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-13 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0xfa, IP_ACTIVE_LOW, IPT_UNUSED ) | reference emulator, differential (D-02) |
+| S23h | Arcade connector returns the start port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-13 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | neogeo_joy_ac_device::read_start_sel | uint8_t neogeo_joy_ac_device::read_start_sel() { return m_ss->read(); } | reference emulator, differential (D-02) |
+| S23i | Memory-card status occupies system bits 12-14 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x7000, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(neogeo_base_state::get_memcard_status)) | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 

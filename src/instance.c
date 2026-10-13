@@ -293,6 +293,15 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_STATUS_A_TP_SHIFT 6u
 #define GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT 7u
 
+/* REG_STATUS_B high byte (05-25, S23-S23i): the SYSTEM port mirrored by
+ * 0x01fffe. Released start/select lines are high (low nibble 0x0f), absent
+ * memory card returns 7 (bits 4-6), and the pinned MVS hardware-type bit is
+ * 1 (bit 7). No input is pressed and no memory card is supplied in this
+ * bounded profile. Low-byte and word reads remain unsupported. */
+#define GN_MVS_REG_STATUS_B_ADDRESS UINT32_C(0x380000)
+#define GN_MVS_REG_STATUS_B_DECODE_MASK UINT32_C(0x01fffe)
+#define GN_MVS_REG_STATUS_B_IDLE UINT8_C(0xff)
+
 /* ---- uPD4990A calendar (plan 05-21, docs/mvs-media.md "Input, status and
  * calendar", sources S21-S21k) ----------------------------------------------
  * The MVS io_control_w handler drives the chip's data_in (bit 0), clk (bit 1)
@@ -656,6 +665,10 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
                 ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
                 ((unsigned)(image->mvs_calendar.data_out & 1u) <<
                  GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
+            return 1;
+        }
+        if ((address & ~GN_MVS_REG_STATUS_B_DECODE_MASK) == GN_MVS_REG_STATUS_B_ADDRESS) {
+            *value = GN_MVS_REG_STATUS_B_IDLE;
             return 1;
         }
         const int success = gn_mvs_bus_read8(
