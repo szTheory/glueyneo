@@ -1127,6 +1127,87 @@ static void lsl_neighbors_stay_unsupported(void) {
     }
 }
 
+/* LSR.B #<1..8>,Dn (guest demanded, plan 05-22 rerun 11). Semantics: M68000
+ * Family Programmer's Reference Manual LSL/LSR, pp. 4-113 to 4-115 (the low
+ * byte of Dn is shifted right with zero fill, Dn[31:8] preserved; X and C
+ * receive the last bit shifted out; N and Z from the byte; V cleared; count
+ * field 0 means 8). Timing: MC68000 User's Manual Rev. 9.1 Table 8-7 (printed
+ * p. 8-6), byte/word register shift 6+2n(1/0). Bus-tally reconciliation: the
+ * no-prefetch core reads only the opcode word (1 read, 0 writes), equal to
+ * Section 8 with no refill read. */
+static void lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe2, 0x08,  /* LSR.B #1,D0 */
+        0xe0, 0x09,  /* LSR.B #8,D1: count field 0 means 8 */
+        0xe6, 0x0a}; /* LSR.B #3,D2 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x1234c003);
+    state.data_registers[1] = UINT32_C(0xabcd00ff);
+    state.data_registers[2] = UINT32_C(0x5555008a);
+    state.sr = UINT16_C(0x2702);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles); /* 6 + 2 * 1 */
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1234c001), observation.data_registers[0]);
+    /* X and C receive bit 0; N and Z clear; V (set before) cleared. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2711), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles); /* 6 + 2 * 8 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd0000), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observation.sr); /* Z set; X and C get bit 7 */
+
+    result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles); /* 6 + 2 * 3 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55550011), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr); /* last bit out is 0: X, C, Z clear */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+}
+
+/* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
+ * LSR.W #n,Dn; LSR.L #n,Dn; LSR.B Dm,Dn; ASR.B #n,Dn; ROXR.B #n,Dn;
+ * ROR.B #n,Dn; LSR.W (An). */
+static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe2, 0x48}, "LSR.W #1,D0"},
+        {{0xe2, 0x88}, "LSR.L #1,D0"},
+        {{0xe0, 0x28}, "LSR.B D0,D0"},
+        {{0xe2, 0x00}, "ASR.B #1,D0"},
+        {{0xe2, 0x10}, "ROXR.B #1,D0"},
+        {{0xe2, 0x18}, "ROR.B #1,D0"},
+        {{0xe2, 0xd0}, "LSR.W (A0)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
@@ -4302,6 +4383,8 @@ int main(void) {
     RUN_TEST(cmpi_neighbors_stay_unsupported);
     RUN_TEST(lsl_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsl_neighbors_stay_unsupported);
+    RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
