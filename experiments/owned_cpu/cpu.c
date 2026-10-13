@@ -1173,6 +1173,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd018)) {
+        /* ADD.B (An)+,Dn (guest demanded, plan 05-22). Other sizes, other
+         * source modes, the Dn-to-memory direction and ADDA stay unsupported.
+         * Operation and condition codes: PRM section 4 ADD, pp. 4-3 to 4-5
+         * (the source byte is added to the low byte of Dn, Dn[31:8]
+         * preserved; X and C are the carry, N/Z from the byte, V on signed
+         * overflow). A7 as the base advances by two for byte operands: PRM
+         * section 2.2.4, p. 2-6. Timing: User's Manual Rev. 9.1 Table 8-4
+         * (printed p. 8-4) ADD byte <ea>,Dn 4(1/0)+ plus Table 8-1 (printed
+         * p. 8-2) (An)+ byte 4(1/0) = 8(2/0). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[source_register];
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t source = 0u;
+        status = read_byte(cpu, address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register,
+                               address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t destination = (uint8_t)cpu->data_registers[destination_register];
+        const uint16_t full_sum = (uint16_t)((uint16_t)destination + (uint16_t)source);
+        const uint8_t result = (uint8_t)full_sum;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((uint8_t)(~(destination ^ source) & (destination ^ result)) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (full_sum > UINT16_C(0xff)) flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000)) {
         /* AND.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes,
          * memory sources and the Dn-to-memory direction stay unsupported. PRM
