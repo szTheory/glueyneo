@@ -1467,6 +1467,87 @@ static void and_byte_data_register_to_data_register_neighbors_stay_unsupported(v
     }
 }
 
+/* SUBI.B #<data>,Dn (guest demanded, plan 05-22 rerun 16). Semantics: M68000
+ * Family Programmer's Reference Manual SUBI, pp. 4-181 to 4-182 (the
+ * immediate byte, taken from the low byte of the extension word, is
+ * subtracted from the low byte of Dn; Dn[31:8] preserved; X and C are the
+ * borrow, N and Z from the byte, V on signed overflow). Timing: MC68000
+ * User's Manual Rev. 9.1 Table 8-5 (printed p. 8-5), SUBI byte to Dn 8(2/0).
+ * Bus-tally reconciliation: the no-prefetch core reads the opcode and the
+ * immediate word (2 reads, 0 writes), equal to Section 8 with no refill read. */
+static void subi_byte_immediate_to_data_register_subtracts_in_8_cycles(void) {
+    static const struct {
+        uint8_t program[4];
+        unsigned destination;
+        uint32_t before;
+        uint16_t sr_before;
+        uint32_t after;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x04, 0x00, 0x00, 0x01}, 0u, UINT32_C(0x1234ab05), UINT16_C(0x2713),
+         UINT32_C(0x1234ab04), UINT16_C(0x2700)},
+        {{0x04, 0x03, 0x12, 0x20}, 3u, UINT32_C(0xaaaa0010), UINT16_C(0x2700),
+         UINT32_C(0xaaaa00f0), UINT16_C(0x2719)},
+        {{0x04, 0x07, 0x00, 0x80}, 7u, UINT32_C(0xffffff00), UINT16_C(0x2700),
+         UINT32_C(0xffffff80), UINT16_C(0x271b)},
+        {{0x04, 0x01, 0x00, 0xff}, 1u, UINT32_C(0xdead00ff), UINT16_C(0x271f),
+         UINT32_C(0xdead0000), UINT16_C(0x2704)},
+        {{0x04, 0x02, 0x00, 0x7f}, 2u, UINT32_C(0x00000080), UINT16_C(0x2700),
+         UINT32_C(0x00000001), UINT16_C(0x2702)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].before;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].after,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Unobserved neighbors of SUBI.B #imm,Dn stay unsupported with no side
+ * effect: SUBI.B #imm,(An); SUBI.B #imm,(An)+; SUBI.W #imm,Dn; SUBI.L #imm,Dn. */
+static void subi_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x04, 0x10, 0x00, 0x01}, "SUBI.B #1,(A0)"},
+        {{0x04, 0x18, 0x00, 0x01}, "SUBI.B #1,(A0)+"},
+        {{0x04, 0x40, 0x00, 0x01}, "SUBI.W #1,D0"},
+        {{0x04, 0x80, 0x00, 0x00}, "SUBI.L #imm,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
@@ -2302,7 +2383,7 @@ static void eori_byte_immediate_to_data_register_xors_in_8_cycles(void) {
 
 /* Unobserved neighbors of EORI.B #imm,Dn stay unsupported with no side effect:
  * EORI.B #imm,(An); EORI.B #imm,(An)+; EORI.B #imm,CCR; EORI.W #imm,Dn;
- * EORI.L #imm,Dn; SUBI.B #imm,Dn. */
+ * EORI.L #imm,Dn; SUBI.W #imm,Dn (formerly SUBI.B, moved by rerun 16). */
 static void eori_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
@@ -2313,7 +2394,8 @@ static void eori_byte_immediate_neighbors_stay_unsupported(void) {
         {{0x0a, 0x3c, 0x00, 0x01}, "EORI.B #1,CCR"},
         {{0x0a, 0x40, 0x00, 0x01}, "EORI.W #1,D0"},
         {{0x0a, 0x80, 0x00, 0x00}, "EORI.L #imm,D0"},
-        {{0x04, 0x00, 0x00, 0x01}, "SUBI.B #1,D0"},
+        /* Control moved from SUBI.B #1,D0 (admitted by plan 05-22 rerun 16). */
+        {{0x04, 0x40, 0x00, 0x01}, "SUBI.W #1,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -4650,6 +4732,8 @@ int main(void) {
     RUN_TEST(eor_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(subi_byte_immediate_to_data_register_subtracts_in_8_cycles);
+    RUN_TEST(subi_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
