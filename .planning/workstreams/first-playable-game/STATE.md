@@ -4,17 +4,17 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 13
+current_plan: 21
 status: executing
-stopped_at: "Stopped 05-12: replan-required (LEA (d16,PC),An owned-CPU encoding); GAME-02 Pending"
-last_updated: "2026-10-13T00:22:41.288Z"
+stopped_at: "Gap plans 05-21..05-23 planned after 05-12 stopped replan-required at LEA (d16,PC),An; GAME-02 Pending"
+last_updated: "2026-10-13T02:09:47.475Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 05 execution started
-state_head: a27167dcc6e79bcb8b7698fd14bdbccd45ed3999
+last_activity_desc: Phase 05 planning complete — 23 plans ready
+state_head: 1a49ea130d6aa872a114dd69d5c9c9517a6348cb
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 82
+  total_plans: 85
   completed_plans: 77
   percent: 25
 ---
@@ -30,12 +30,12 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 13
-Total Plans in Phase: 20
-Status: Blocked — replan-required (05-12 stopped at owned-CPU encoding LEA (d16,PC),An; 05-13 must not start; next: /gsd-plan-phase 05 --ws first-playable-game --gaps)
-Last activity: 2026-10-12 — Plan 05-12 stopped replan-required
-Last Activity Description: Plan 05-12 implemented REG_DIPSW and the I/O fault boundary; GAME-02 Pending
+Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
+Current Plan: 21
+Total Plans in Phase: 23
+Status: Ready to execute — gap plans 05-21 (loop segment 1), 05-22 (loop segment 2), 05-23 (closeout) precede 05-13..05-17; next: /gsd-execute-phase 05 --gaps-only --ws first-playable-game
+Last activity: 2026-10-12 — Phase 05 gap replan (05-21..05-23) after 05-12 stopped replan-required
+Last Activity Description: Phase 05 planning complete — 23 plans ready
 
 Progress: [███░░░░░░░] 25%
 

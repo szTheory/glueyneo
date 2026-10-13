@@ -151,7 +151,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 15/20 plans executed (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
+**Plans**: 15/23 plans executed; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 and 05-22 (14 files each, one shared 20-rerun counter) and documentation/rights closeout 05-23). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
 - [x] 05-01-PLAN.md — MVS media path and guest-driven selected boot
 
@@ -171,15 +171,18 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 - [x] 05-08-PLAN.md — Tracer: source-verified BIOS-protocol attract/start predicate, stall diagnosis and one diagnosed selected run
 - [x] 05-09-PLAN.md — Distinct selected-media import/load errors, recovery and local negative controls
 - [x] 05-10-PLAN.md — Demand-driven VBlank/timing, line counter and cartridge banking (shared mvs_board_behavior CTest)
-- [x] 05-11-PLAN.md — Demand-driven owned-68000 encodings, bounded to observed encodings
+- [x] 05-11-PLAN.md — Demand-driven owned-68000 encodings, bounded to observed encodings (executed; stopped replan-required, superseded by 05-20)
 
 **Gap closure round 2 (planned 2026-10-12 after the 05-11 replan-required stop; runs before 05-12, sequential waves 6-8)**
 - [x] 05-18-PLAN.md — Owned-68000 exception-entry baseline corrected to UM Table 8-14 (reset 40, IRQ 44, address error 50, TRAP 34) across CPU, SDK diagnostic oracle and MVS tests, as an explained intentional baseline change
 - [x] 05-19-PLAN.md — A7 stack-bank mirror helper and Section 8 (MC68000) timing-citation audit with test-first corrections
 - [x] 05-20-PLAN.md — Demand-driven owned-68000 encodings continued from BRA (byte displacement), bounded to 16 reruns with handoff/replan stop rule
 
-**Remaining gap closure (re-wired to depend on 05-20; waves 9-14)**
-- [x] 05-12-PLAN.md — Demand-driven Z80 sound handshake, I/O status and calendar
+**Remaining gap closure (re-wired 2026-10-12: 05-12 wave 9, 05-21..05-23 waves 10-12, then 05-13..05-17 waves 13-17)**
+- [x] 05-12-PLAN.md — Demand-driven Z80 sound handshake, I/O status and calendar (executed; REG_DIPSW added, then stopped replan-required at `LEA (d16,PC),An`; Z80 handshake not demanded)
+- [ ] 05-21-PLAN.md — Demand loop segment 1 from `LEA (d16,PC),An`: owned-68000 encodings, I/O/status/DIP, board registers and interrupt sources, calendar and Z80 sound handshake, counted reruns 1-10, handing off to 05-22 at its bound and otherwise stopping only at the 05-13 precondition or an architectural/environment stop
+- [ ] 05-22-PLAN.md — Demand loop segment 2 (same classes, file set and counter; counted reruns 11-20), or pass-through when 05-21 already ended the loop
+- [ ] 05-23-PLAN.md — Loop closeout: ORACLE.md/SUBSET.md transcription, Z80 runtime claim boundary, media claim table, stop classification and rights refresh
 - [ ] 05-13-PLAN.md — Demand-driven protection, conditional user decision and final two-run selected boot result
 - [ ] 05-14-PLAN.md — MVS frame path, coin/start input and guest start-response observation through the adapter
 - [ ] 05-15-PLAN.md — Actual pinned RetroArch selected load with scripted coin/start response and malformed rejection
@@ -224,6 +227,6 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 15/20 | In Progress (gap closure 05-12..05-20 planned) | - |
+| 5. Selected MVS Boot | 15/23 | In Progress (05-11, 05-12 stopped replan-required; gap closure 05-21..05-23, 05-13..05-17 pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
