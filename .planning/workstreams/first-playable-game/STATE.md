@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 21
+current_plan: 22
 status: executing
-stopped_at: "Gap plans 05-21..05-23 planned after 05-12 stopped replan-required at LEA (d16,PC),An; GAME-02 Pending"
-last_updated: "2026-10-13T02:09:47.475Z"
+stopped_at: Completed 05-21-PLAN.md (stopped R20 after counted rerun 9)
+last_updated: "2026-10-13T03:38:12.007Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 05 planning complete — 23 plans ready
-state_head: 1a49ea130d6aa872a114dd69d5c9c9517a6348cb
+last_activity_desc: Phase 05 execution started
+state_head: 45821e145af624fb657c3efe278d1009d15d6d18
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 85
-  completed_plans: 77
+  completed_plans: 78
   percent: 25
 ---
 
@@ -30,19 +30,19 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
-Current Plan: 21
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 22
 Total Plans in Phase: 23
-Status: Ready to execute — gap plans 05-21 (loop segment 1), 05-22 (loop segment 2), 05-23 (closeout) precede 05-13..05-17; next: /gsd-execute-phase 05 --gaps-only --ws first-playable-game
-Last activity: 2026-10-12 — Phase 05 gap replan (05-21..05-23) after 05-12 stopped replan-required
-Last Activity Description: Phase 05 planning complete — 23 plans ready
+Status: Ready to execute
+Last activity: 2026-10-12 — Phase 05 execution started
+Last Activity Description: Phase 05 execution started
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 13
+**Current Plan:** 22
 
 ## Performance Metrics
 
@@ -115,6 +115,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P19 | ~1.5h | 3 tasks | 13 files |
 | Phase 05 P20 | 45 min | 3 tasks | 10 files |
 | Phase 05 P12 | 35min | 2 tasks | 7 files |
+| Phase 05 P21 | 82 min | 3 tasks | 9 files |
 
 ### Backlog
 
@@ -124,9 +125,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T00:22:41.056Z
+**Last session:** 2026-10-13T03:38:11.952Z
 
-**Stopped At:** Stopped 05-12: replan-required (LEA (d16,PC),An owned-CPU encoding); GAME-02 Pending
+**Stopped At:** Completed 05-21-PLAN.md (stopped R20 after counted rerun 9)
 **Resume File:** None
 
 ## Scope Notes
@@ -241,6 +242,8 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-19: Section 8 citation audit corrected five clocks test-first (Bcc byte/word not taken 8/12, DBcc expired 14, MOVE.B Dn,(xxx).L 16, MOVEA.L (An)+,An 12)
 - [Phase 05]: 05-20: BRA.B admitted for any nonzero displacement byte (0xff read as -1 like Bcc); BRA.W and BSR.B stay unsupported
 - [Phase 05]: 05-20: rerun 7 stall (BIOS repeats memory test) classified as 05-12 handoff: REG_DIPSW read served from program bytes; GAME-02 stays Pending
+- [Phase 05]: 05-21: calendar modeled as the full uPD4990A command set behind the single control byte at 380051; seed GN_MVS_CALENDAR_EPOCH is an emulator choice (not hardware, not host time)
+- [Phase 05]: 05-21 stopped at R20 after rerun 9: EORI.B #imm,Dn would flip the control in undeclared tests/owned_cpu/test_timing.c; replan must declare it; GAME-02 Pending
 
 ### Blockers
 
