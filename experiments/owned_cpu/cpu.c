@@ -1799,6 +1799,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         for (unsigned bit = 0u; bit < 16u; ++bit)
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) != 0u)
                 ++register_count;
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t initial_value = cpu->address_registers[address_register];
+        if (register_count != 0u && ((initial_value - UINT32_C(4)) & 1u) != 0u) {
+            /* MC68000 User's Manual Rev. 9.1 §6.3.9.1/6.3.10, Fig. 6-7,
+             * Table 8-14 p. 8-11: address error, extended frame, 50 clocks.
+             * The manuals do not order the two word writes of a long transfer;
+             * record this implementation's first candidate write at An-4. */
+            const uint32_t fault_address = initial_value - UINT32_C(4);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             fault_address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
         /* MOVEM.L <list>,-(An) (plan 05-21, guest-observed). Word size and
          * every other destination mode stay unsupported. M68000 Family PRM
          * MOVEM, pp. 4-127 to 4-130: in predecrement mode mask bit 0 is A7 and
@@ -1814,8 +1835,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        const unsigned address_register = (unsigned)(*opcode & 7u);
-        const uint32_t initial_value = cpu->address_registers[address_register];
         uint32_t address = initial_value;
         for (unsigned bit = 0u; bit < 16u; ++bit) {
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) == 0u) continue;
@@ -1847,6 +1866,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         for (unsigned bit = 0u; bit < 16u; ++bit)
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) != 0u)
                 ++register_count;
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t initial_value = cpu->address_registers[address_register];
+        if (register_count != 0u && (initial_value & 1u) != 0u) {
+            /* MC68000 User's Manual Rev. 9.1 §6.3.9.1/6.3.10, Fig. 6-7,
+             * Table 8-14 p. 8-11: address error, extended frame, 50 clocks. */
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             initial_value, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
         const uint64_t instruction_cycles = UINT64_C(12) +
             (uint64_t)register_count * UINT64_C(8);
         const uint64_t reads = UINT64_C(3) +
@@ -1855,7 +1892,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        const unsigned address_register = (unsigned)(*opcode & 7u);
         uint32_t address = cpu->address_registers[address_register];
         for (unsigned bit = 0u; bit < 16u; ++bit) {
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) == 0u) continue;
