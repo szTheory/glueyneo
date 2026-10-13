@@ -1028,6 +1028,7 @@ is special-cased.
 | 22 | 05-25 | cpu | `CLR.W (xxx).L` | PRM CLR pp. 4-73 to 4-74 / Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 (20(4/1)); RED `Expected 8 Was 6`; control moved from CLR.W (xxx).L to CLR.W (xxx).W | `unsupported_guest_event` | `PEA (d16,PC)` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 23 |
 | 23 | 05-25 | cpu | `PEA (d16,PC)` | PRM PEA p. 4-159 and PC-relative addressing p. 2-13 / Table 8-10 p. 8-8 (16(2/2)); RED `Expected 8 Was 6`; control moved from PEA (d16,PC) to PEA (xxx).W | `unsupported_guest_event` | `MOVE.B #imm,(d16,An)` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 24 |
 | 24 | 05-25 | cpu | `MOVE.B #imm,(d16,An)` | PRM MOVE pp. 4-116 to 4-118 / Table 8-2 p. 8-2 (16(3/1)); RED `Expected 8 Was 6`; control moved from MOVE.B #imm,(d16,An) to MOVE.W #imm,(An) | `mvs_bus_access_fault` | `REG_STATUS_B high byte at $380000 (read, width 1)` (R3, kind `io`) | 05-25 | continue (kind `io`) | 25 |
+| 25 | 05-25 | io | `REG_STATUS_B high byte at $380000` | S23-S23i (pinned MAME, reference-emulator differential); RED `check_status_b` successful-byte-read assertion failed | `mvs_bus_access_fault` | `System latch output 3 at $3a0007` (write, width 1, R3) | 05-25 | continue (kind `io`) | 26 |
 
 
 ### Stop classification (plan 05-21, segment 1)
