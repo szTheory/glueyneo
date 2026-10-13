@@ -1,3 +1,90 @@
+---
+phase: 05-selected-mvs-boot
+reviewed: "2026-10-13T21:31:45Z"
+depth: standard
+files_reviewed: 15
+files_reviewed_list:
+  - experiments/owned_cpu/SUBSET.md
+  - experiments/owned_cpu/cpu.c
+  - experiments/owned_cpu/cpu.h
+  - experiments/owned_cpu/source-manifest.json
+  - experiments/owned_cpu/state-inventory.json
+  - src/instance.c
+  - src/sdk_private.h
+  - tests/mvs/test_mvs.c
+  - tests/mvs/test_mvs_qualification.py
+  - tests/owned_cpu/ORACLE.md
+  - tests/owned_cpu/test_semantics.c
+  - tests/owned_cpu/test_timing.c
+  - tests/workflow/test_public_content.py
+  - tools/mvs/qualify_local_boot.py
+  - tools/public_content.py
+findings:
+  critical: 0
+  warning: 2
+  info: 0
+  total: 2
+status: issues_found
+---
+
+# Phase 05: Code Review Report
+
+**Reviewed:** 2026-10-13T21:31:45Z
+**Depth:** standard
+**Files Reviewed:** 15
+**Status:** issues_found
+
+## Summary
+
+I reviewed the exact 15-file scope from `5322a20a0bbb..004dd065be10`, including the CPU decode and semantics, MVS I/O/calendar state, qualification wrapper, controls, and privacy tooling. No critical runtime correctness defect was established. The review found a freshness-gate identity gap and a portability flaw in two calendar tests. The scoped source files at the current checkout match the recorded review head.
+
+CPU instruction behavior and Section 8 cycle citations were checked against the local Motorola PRM and MC68000 User’s Manual Rev. 9.1. Pinned MAME source was used only as differential evidence for MVS board mappings and the calendar; it is not hardware truth. A narrowly mocked wrapper probe reproduced the importer-freshness mismatch. I did not run repository suites, private selected qualification, or hardware tests.
+
+## Narrative Findings (AI reviewer)
+
+### Critical findings (0)
+
+None.
+
+### Warnings (2)
+
+### WR-01: Freshness status does not cover a custom importer
+
+**Classification:** WARNING — weakens the selected-qualification evidence gate.
+**File:** `tools/mvs/qualify_local_boot.py:432-443, 471-478, 679-703`
+**Issue:** `ensure_fresh_qualifier` builds and dry-runs the fixed `sdk-debug` targets `mvs_importer` and `mvs_qualify`, but `run_selected_qualification` executes the importer argument it receives. The CLI still accepts `--importer` and passes that override into the run. Consequently, a caller can supply an unrelated or stale importer while the report records `qualifier_build: fresh` based only on the default build targets. The same mismatch applies to negative controls, which also gate the run on default targets and then invoke the supplied importer.
+**Fix:** Bind freshness to the executable that will actually run: either reject overrides unless their resolved path is the `sdk-debug/mvs_importer` target, or build and dry-run the configured override as a declared target and verify the resolved binary identity. Add a regression showing that an unchecked override cannot receive a `fresh` result.
+**Evidence:** In a focused probe, a mocked successful build and no-work dry run returned `fresh` for the default targets, while the injected executor received `custom-old-importer` from the override. No media or real importer was used. The code path is shared by the negative-controls branch at lines 647-668.
+**Relevant class:** Evidence freshness and executable identity.
+
+### WR-02: Calendar tests compare struct padding bytes
+
+**Classification:** WARNING — can make MVS tests fail despite unchanged calendar fields.
+**File:** `tests/mvs/test_mvs.c:1712-1719, 1836-1840`
+**Issue:** Both checks use `memcmp` over the entire `gn_mvs_calendar` object to prove a bus access left the calendar unchanged. The type has a byte-field prefix followed by `uint32_t` fields (`src/sdk_private.h:106-124`); on ABIs with the resulting alignment padding, the getter’s structure assignment (`src/instance.c:1389-1394`) does not guarantee stable padding-byte values. The comparisons can therefore report a difference when all defined members are equal.
+**Fix:** Compare the arrays and scalar members explicitly, or add a field-wise calendar equality helper and use it at both checks.
+**Evidence:** The test obtains each snapshot through `gn_test_mvs_calendar`, which assigns the internal struct to the caller’s output object. C leaves structure padding bytes unspecified after structure assignment; `memcmp` observes those bytes as well as the defined members.
+**Relevant class:** Test reliability / portability.
+
+### Explicitly carried outcomes and uncertainties (not findings)
+
+- **25-SR-06 remains unknown.** The retained record says the first owned ASan/UBSan invocation passed 64/65 and the existing receipt/archive test rejected a clone archive as incomplete before its expected forged-inventory rejection. The unchanged test passed in isolation; the later instrumented full qualification run and fresh full sanitizer confirmation passed. I inspected the retained closeout/diagnostic logs and the recorded test/tooling scope, but did not run that test or its full suite. The root cause remains unknown; later passes do not establish a fix. The identified tooling paths `tools/verify_playable.py` and `tests/tools/test_verify_playable.py` are outside this review’s 15 files. See `05-VALIDATION.md:1224-1236` and `05-25-SUMMARY.md:122`.
+- **R20 at C26 remains a scope/control blocker.** The current bounded map does not implement system-latch output 3 at `$3a0007`; the existing `wrong_saveram_latch_output` test expects `GN_STATUS_CPU_FAILURE` for that synthetic write (`tests/mvs/test_mvs.c:938-946`). Validation records the RED/implementation withdrawal and the R20 stop (`05-VALIDATION.md:1032`, `05-25-SUMMARY.md:112`). On the evidence available, this is an unresolved demand/control-ownership blocker, not a defect in the currently admitted bounded map. This review does not authorize output-3 behavior.
+
+### Review limits
+
+Attract/start was not established, GAME-02 remains Pending, and the missing C35 handoff still prevents the next loop segment from starting. No independent hardware validation was performed. The review does not claim selected-media compatibility or actual frontend behavior; see `05-VALIDATION.md:55` and `05-VALIDATION.md:1283`.
+
+---
+
+_Reviewed: 2026-10-13T21:31:45Z_
+_Reviewer: independent fresh-context code reviewer_
+_Depth: standard_
+
+## Historical review records (outside current scope and counts)
+
+> The following prior canonical report is preserved verbatim. The YAML counts at the top of this file apply only to the current fresh-context review.
+
 # Phase 05 Independent Review
 
 Review scope: current Phase 05 importer, normalized bundle/native MVS path,
