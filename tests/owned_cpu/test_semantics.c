@@ -1578,7 +1578,8 @@ static void move_long_data_register_to_data_register_neighbors_stay_unsupported(
     } neighbors[] = {
         {{0x24, 0x81}, "MOVE.L D1,(A2)"},
         {{0x25, 0x01}, "MOVE.L D1,-(A2)"},
-        {{0x24, 0xc1}, "MOVE.L D1,(A2)+"},
+        /* Control moved from MOVE.L D1,(A2)+ (admitted by plan 05-21). */
+        {{0x21, 0xc1}, "MOVE.L D1,(xxx).W"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));

@@ -1190,6 +1190,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x20c0)) {
+        /* MOVE.L Dn,(An)+ (plan 05-21, guest-observed). Other sources and
+         * destination modes stay unsupported. M68000 Family PRM MOVE, pp.
+         * 4-116 to 4-118: high word then low word, N/Z from the long, V/C
+         * clear, X unaffected; the long postincrement is four, also for A7.
+         * An odd destination takes the address-error exception with no write,
+         * like MOVE.W Dn,(An)+. User's Manual Rev. 9.1 Table 8-3 (printed p.
+         * 8-3): Dn to (An)+ long 12(1/2). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->address_registers[address_register];
+        const uint32_t value = cpu->data_registers[source_register];
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = write_word(cpu, destination, (uint16_t)(value >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2), (uint16_t)value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, address_register, destination + UINT32_C(4));
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * SUBI and every memory or An destination stay unsupported. PRM
