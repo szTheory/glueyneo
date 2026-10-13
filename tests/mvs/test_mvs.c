@@ -1809,11 +1809,103 @@ static void check_calendar_timing(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* REG_STATUS_A (plan 05-22 rerun 13, D-07, kind io, citation S22-S22f). The
+ * selected boot reads the byte at $320001. Pinned MAME 31e52312 neogeo.cpp
+ * maps $320000-$320001 (mirror 0x01fffe) to the AUDIO_COIN port: with nothing
+ * pressed, coin 1, coin 2, service and the two unused low bits (3 and 4) read
+ * 1, the 4-slot sense bit 5 has no handler and reads 0, bit 6 is the uPD4990A
+ * time pulse and bit 7 its data out. The high byte (sound reply) is not read
+ * here and stays a recorded fault. Expected bytes are recomputed from the
+ * cited bit layout, not read back from the implementation. */
+#define STATUS_A UINT32_C(0x00320001)
+#define STATUS_A_IDLE UINT8_C(0x1f)
+#define STATUS_A_TP UINT8_C(0x40)
+#define STATUS_A_DATA_OUT UINT8_C(0x80)
+
+static void check_status_a(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    gn_instance *instance = cal_start_idle(&media, bundle, size);
+    gn_instance *other = bb_start(&media);
+
+    /* No input pressed and both calendar pins low at power-on. */
+    assert(io_status_byte(instance, STATUS_A) == STATUS_A_IDLE);
+    /* Every address the 0x01fffe mirror names reads the same register. */
+    assert(io_status_byte(instance, UINT32_C(0x320003)) == STATUS_A_IDLE);
+    assert(io_status_byte(instance, UINT32_C(0x330001)) == STATUS_A_IDLE);
+    assert(io_status_byte(instance, UINT32_C(0x33ffff)) == STATUS_A_IDLE);
+    /* A read is deterministic and mutates no calendar state. */
+    const gn_mvs_calendar before = cal_state(instance);
+    assert(io_status_byte(instance, STATUS_A) == STATUS_A_IDLE);
+    const gn_mvs_calendar after = cal_state(instance);
+    assert(memcmp(&before, &after, sizeof(before)) == 0);
+
+    /* TIME READ then SHIFT presents the 48 time bits, least significant
+     * first, on data out (bit 7): the seed is read back through the bus. */
+    assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    for (unsigned bit = 0u; bit < 4u; ++bit) cal_clock_bit(instance, (CAL_TIME_READ >> bit) & 1u);
+    assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    assert(cal_command(instance, CAL_SHIFT) == GN_STATUS_OK);
+    uint8_t bytes[6] = {0};
+    for (unsigned bit = 0u; bit < 48u; ++bit) {
+        const uint8_t status = io_status_byte(instance, STATUS_A);
+        assert((status & STATUS_A_IDLE) == STATUS_A_IDLE && (status & STATUS_A_TP) == 0u);
+        bytes[bit / 8u] |= (uint8_t)(((status & STATUS_A_DATA_OUT) != 0u ? 1u : 0u) << (bit % 8u));
+        assert(cal_put(instance, 0u, 1u, 0u) == GN_STATUS_OK);
+        assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+    }
+    assert(memcmp(bytes, cal_epoch, sizeof(cal_epoch)) == 0);
+    /* A second instance that never saw the commands is unaffected. */
+    assert(io_status_byte(other, STATUS_A) == STATUS_A_IDLE);
+
+    /* REGISTER HOLD raises both pins at the command; the 64 Hz time pulse
+     * falls after 256 chip ticks (under 93,750 clocks) while the 1 Hz data
+     * out stays high for 16,384 chip ticks. */
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(io_status_byte(instance, STATUS_A) == STATUS_A_IDLE);
+    assert(cal_command(instance, CAL_REG_HOLD) == GN_STATUS_OK);
+    assert(io_status_byte(instance, STATUS_A) ==
+           (uint8_t)(STATUS_A_IDLE | STATUS_A_TP | STATUS_A_DATA_OUT));
+    cal_run(instance, UINT64_C(100000));
+    assert(io_status_byte(instance, STATUS_A) == (uint8_t)(STATUS_A_IDLE | STATUS_A_DATA_OUT));
+    assert(io_status_byte(other, STATUS_A) == STATUS_A_IDLE);
+    /* Reset returns both pins low. */
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(io_status_byte(instance, STATUS_A) == STATUS_A_IDLE);
+
+    /* No blanket default: the reply byte at $320000, its word read and the
+     * neighboring status windows still fault and are recorded. */
+    const uint32_t still_faulting[] = {UINT32_C(0x320000), UINT32_C(0x360001)};
+    for (size_t index = 0u; index < sizeof(still_faulting) / sizeof(still_faulting[0]);
+         ++index) {
+        gn_instance *fresh = bb_start(&media);
+        uint8_t value = 0xa5u;
+        assert(gn_test_mvs_read_bus8(fresh, still_faulting[index], &value) ==
+               GN_STATUS_INVALID_MEDIA);
+        gn_mvs_bus_fault_observation observation;
+        assert(gn_observe_mvs_bus_fault(fresh, &observation, sizeof(observation)) ==
+               GN_STATUS_OK);
+        assert(observation.valid == 1u && observation.address == still_faulting[index] &&
+               observation.access == GN_MVS_BUS_ACCESS_READ && observation.width == 1u);
+        gn_destroy(fresh);
+    }
+    gn_instance *word = bb_start(&media);
+    uint16_t word_value = 0xa5a5u;
+    assert(gn_test_mvs_read_bus(word, UINT32_C(0x320000), &word_value) ==
+           GN_STATUS_INVALID_MEDIA);
+    gn_destroy(word);
+    gn_destroy(other);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
+    check_status_a(bundle, size);
 }
 
 int main(int argc, char **argv) {
