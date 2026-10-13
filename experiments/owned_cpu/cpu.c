@@ -2044,6 +2044,34 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         /* MC68000 User's Manual Table 8-10, p. 8-8: long memory-to-register
          * MOVEM (An)+ is 12+8n clocks, (3+2n reads, 0 writes). */
         *cycles = UINT64_C(12) + (uint64_t)register_count * UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x117c)) {
+        /* MOVE.B #imm,(d16,An) (05-25). PRM MOVE pp. 4-116 to 4-118:
+         * low immediate byte, signed displacement, move flags preserving X.
+         * UM Rev. 9.1 Table 8-2 p. 8-2 gives 16(3/1). */
+        uint16_t immediate = 0u;
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint32_t displacement = encoded_displacement;
+        if ((displacement & UINT32_C(0x8000)) != 0u)
+            displacement |= UINT32_C(0xffff0000);
+        const uint32_t destination = cpu->address_registers[(*opcode >> 9) & 7u] + displacement;
+        const uint8_t value = (uint8_t)immediate;
+        status = write_byte(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if (*opcode == UINT16_C(0x13fc)) {
         uint16_t immediate = 0u;
         uint16_t high = 0u;
