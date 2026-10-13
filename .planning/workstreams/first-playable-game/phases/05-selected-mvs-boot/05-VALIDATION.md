@@ -983,3 +983,20 @@ sound/status/calendar demand when the guest reaches it).
 `runtime_writable_storage` still fails under the full `ctest --preset sdk-asan-ubsan`
 lane (ASan instrumentation symbols); the pre-existing item in `deferred-items.md`,
 not touched. `tests/chips/Z80-ADMISSION.md` is unchanged: Task 1 did not run.
+
+## Plan 05-21 reruns — 2026-10-12
+
+Scope: GAME-02 gap G-05-3, segment 1 of the sequential two-segment demand loop
+(this plan, counted reruns 1-10; plan 05-22 owns counted reruns 11-20 in the same
+table), D-07/P05-C-08/D-08. Tracked content is kind, mnemonic/size/EA class or
+register name/address, citations, status, owner, row type and counts only
+(D-03/T-05-72): no PCs, fetched words, ROM bytes, hashes or paths. Shared bound:
+rerun 0 (not counted) plus at most 20 counted reruns across 05-21 and 05-22; `C`
+is the counted total after each row. `MAX_RUN_CHUNKS 256u` is unchanged and no PC
+is special-cased.
+
+### Rerun table
+
+| Rerun | Plan | Kind | Added item | Citation | Status after | Next first blocking signal | Owner | Row type | C |
+|---:|---|---|---|---|---|---|---|---|---:|
+| 0 | 05-21 | none (plan-start rerun) | none | n/a | `unsupported_guest_event` | `LEA (d16,PC),An` (owned-68000 encoding, R1; unchanged from the 05-12 stop) | 05-21 | continue (kind `cpu`) | 0 |
