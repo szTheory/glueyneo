@@ -937,9 +937,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(16);
+    } else if (*opcode == UINT16_C(0x4279)) {
+        /* CLR.W (xxx).L (05-25). PRM CLR pp. 4-73 to 4-74 requires the
+         * MC68000 operand read before its zero write; X is unchanged.
+         * UM Rev. 9.1 Table 8-6 p. 8-6 8(1/1)+ plus Table 8-1 p. 8-2
+         * absolute-long word 12(3/0) = 20(4/1). */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t destination = ((uint32_t)high << 16) | low;
+        if ((destination & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t discarded = 0u;
+        status = read_word(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_word(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, 0u);
+        *cycles = UINT64_C(20);
     } else if (*opcode == UINT16_C(0x4239)) {
-        /* CLR.B (xxx).L (plan 05-20, guest-observed). Word and long sizes and
-         * every other mode stay unsupported. */
+        /* CLR.B (xxx).L (plan 05-20, guest-observed). CLR.W (xxx).L is
+         * separately admitted above; long and other byte modes stay unsupported
+         * except the already admitted displacement form. */
         uint16_t high = 0u;
         uint16_t low = 0u;
         status = fetch_word(cpu, &cursor, &high);
