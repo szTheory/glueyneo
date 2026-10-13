@@ -6,16 +6,16 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 23
 status: blocked
-stopped_at: "Completed 05-22-PLAN.md (R23 stop: SUBQ.L #n,Dn)"
-last_updated: "2026-10-13T13:50:41.893Z"
+stopped_at: "Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)"
+last_updated: "2026-10-13T14:01:24.856Z"
 last_activity: 2026-10-13
 last_activity_desc: 05-22 executed; stopped R23 (replan-required) after counted rerun 20
-state_head: c11710be5ed1f12daab2c7027bd4d0fba1c57104
+state_head: e50fe231ee497f58ba8d226c30e894557ea43c72
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 85
-  completed_plans: 79
+  completed_plans: 80
   percent: 25
 ---
 
@@ -117,6 +117,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P12 | 35min | 2 tasks | 7 files |
 | Phase 05 P21 | 82 min | 3 tasks | 9 files |
 | Phase 05 P22 | 59 min | 3 tasks | 10 files |
+| Phase 05 P23 | 30 min | 3 tasks | 6 files |
 
 ### Backlog
 
@@ -126,9 +127,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T13:50:37.488Z
+**Last session:** 2026-10-13T14:01:24.796Z
 
-**Stopped At:** Completed 05-22-PLAN.md (R23 stop: SUBQ.L #n,Dn)
+**Stopped At:** Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)
 **Resume File:** None
 
 ## Scope Notes
@@ -248,6 +249,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-22 replanned in place (one loop, one counter C, bound 20): E2 entry on the R20 stop row, test_timing.c declared (15 files, at threshold); tests/mvs/test_mvs_qualification.py left undeclared as accepted residual (T-05-81)
 - [Phase 05]: 05-22: E2 entry ran; EORI.B #imm,Dn and eight further owned-68000 encodings plus REG_STATUS_A ($320001) added test-first; R23 total bound reached with SUBQ.L #n,Dn still first (C 20 of 20)
 - [Phase 05]: 05-22: qualify_local_boot.py does not rebuild build/sdk-debug; build before every qualification run (one stale-binary run was recorded as a counted resume confirmation)
+- [Phase 05]: 05-23: demand loop stop classified R23 replan-required at SUBQ.L #n,Dn (C 20 of 20); 05-13 precondition not met, replan needed; history public-content scan flags 5 planner-authored plan-file objects (personal-path), nothing pushed
 
 ### Blockers
 
@@ -268,6 +270,7 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - Plan 05-05 halted at Task 1 tracer gate: local matrix fails on stale tests/sdk/ORACLE.md fixture-manifest identity; public-content rights inventory lacks 13 test-path rows; no PR or hosted receipt, G-05-5 remains open.
 - Phase 05 Plan 05-06: independent selected configuration and source-backed guest attract/start predicate are unavailable; do not run or broaden selected-media qualification until this evidence exists.
 - Phase 05 loop stopped at R23 (05-22): counted reruns 20 of 20 spent; first blocking signal SUBQ.L #n,Dn (owned-68000, kind cpu). Replan or 05-23 stop classification required.
+- 05-23: public_content history scan fails on 5 plan-file history objects (rule personal-path; commits 5322a20, 8be7771, e188a02, f92c161); resolve (05-17 allowlist or history decision) before any push
 
 ## Accumulated Context
 
