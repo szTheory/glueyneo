@@ -956,7 +956,7 @@ default, not a guessed all-ones answer) and a regression.
 
 | Item | Owner | Row type | Reason |
 |---|---|---|---|
-| `LEA (d16,PC),An` unsupported (owned-CPU encoding) | 05-11 / 05-20 owned-CPU encoding loop (earlier in this round than 05-12; its plans are complete) | `replan-required` | not a sound, I/O, status or calendar signal, so 05-12 does not own it; no plan after 05-12 owns CPU encodings and 05-12 must not edit `experiments/owned_cpu/` |
+| `LEA (d16,PC),An` unsupported (owned-CPU encoding) | 05-11 / 05-20 owned-CPU encoding loop (earlier in this round than 05-12; its plans are complete) | `replan-required` | not a sound, I/O, status or calendar signal, so 05-12 does not own it; no plan after 05-12 owns CPU encodings and 05-12 must not edit `experiments/owned_cpu/` superseded by the 05-21/05-22 outcome (plan 05-23): `LEA (d16,PC),An` was added by 05-21 rerun 1 and the loop continued to a later stop; see the '### Stop classification' table at the end of the Plan 05-21 reruns section. |
 | Sound latch/reply (`$320000`), system status (`$380000`), P1/P2 inputs, calendar | 05-12 | none observed | no access reached in the rerun; not implemented (D-07 demand rule) |
 | Protection range | 05-13 | none observed | no access in `$200000-$2fffff` demanded |
 
@@ -1120,3 +1120,53 @@ Sanitizer and closeout lanes (all at the final code revision of this plan):
 golden, budget or allowlist was relaxed. Counted reruns used: 20 of 20 (9 in
 05-21; in 05-22 reruns 10-19 plus one stale-binary confirmation). GAME-02 stays
 Pending.
+
+### Stop classification
+
+Plan 05-23 classification of the two-segment demand loop (05-21 counted reruns 1-9, 05-22 counted reruns 10-19 plus one resume confirmation; C 20 of 20). Rows follow the numbered stop table of plan 05-21 (R1-R25). Tracked content is class names, mnemonics, register names, rerun numbers and owners only. The segment-1 table above ('### Stop classification (plan 05-21, segment 1)') stays as provenance; this table is the current classification. No '### Rerun table' row was changed.
+
+| Row | Signal class | Observed (rerun numbers) | Owner | Row type | Reason |
+|---|---|---|---|---|---|
+| R1 | `unsupported_guest_event` on an owned-68000 encoding | rerun 0 through 6, 8 through 11, 13 through 19 and the resume confirmation row (`LEA (d16,PC),An` first, `SUBQ.L #n,Dn` last) | 05-21 / 05-22 | continue (kind `cpu`) | 17 encodings were added test-first (rerun rows 1-7, 9-12, 14-19); the final R1 signal `SUBQ.L #n,Dn` was first when the bound was reached |
+| R2 | `unsupported_guest_event` on an unmodeled exception or trap path | none observed | 05-21 | continue (kind `cpu`) | no exception or TRAP path was demanded |
+| R3 | `mvs_bus_access_fault` in `$300000-$3fffff`, other than the sound latch pair and the calendar lines | rerun 12 (byte read at `$320001`, REG_STATUS_A) | 05-22 | continue (kind `io`) | implemented at rerun 13 from the S22 family |
+| R4 | `mvs_bus_access_fault` in a device window outside `$300000-$3fffff` with a cited, additive source | none observed | 05-21 | continue (kind `board`) | no such window was demanded |
+| R5 | same window with no fetched source or a changed mapping | none observed | none | `replan-required` | not reached |
+| R6 | `mvs_bus_access_fault` at an address no pinned source maps | none observed | none | `replan-required` | not reached |
+| R7 | interrupt or timer demand pinned in S8-S17, or a STOP wait | none observed | 05-21 | continue (kind `board`) | no interrupt was taken and no STOP wait was reached |
+| R8 | interrupt, timer or STOP wait with a new source | none observed | 05-21 | continue (kind `board`, new S-row) | not reached |
+| R9 | R8 demand with no fetchable source or needing the clock architecture changed | none observed | none | `replan-required` | not reached |
+| R10 | uPD4990A calendar line access | rerun 7 (byte write at `$380051`) | 05-21 | continue (kind `calendar`) | implemented at rerun 8 from the S21 family |
+| R11 | `$320000` sound command write, reply read or reply-polling pattern | none observed | 05-21 | continue (kind `sound`) | no access to the sound latch pair was demanded; the reply byte at `$320000` remains a recorded fault |
+| R12 | Z80-side access to a non-YM2610 audio-map function | none observed | 05-21 | continue (kind `sound`) | the Z80 was not linked into the runtime |
+| R13 | Z80 read of a YM2610 status port with a cited value | none observed | 05-21 | continue (kind `sound`, new S-row) | not reached |
+| R14 | Z80 write to a YM2610 port needing no guest-visible effect | none observed | 05-21 | continue (kind `sound`, new S-row) | not reached |
+| R15 | YM2610 access with an uncited value or needing timer, IRQ or audible state | none observed | none (Phase 07) | `replan-required` | not reached |
+| R16 | missing or wrong Z80 result traced to a Z80 instruction | none observed | none | `replan-required` | not reached |
+| R17 | read or write in `$2fffe0-$2fffef` (cartridge protection device) | none observed | 05-13 | `handoff` | no access in the protection range was demanded before the stop |
+| R18 | `attract_start` | none observed | 05-13 | `attract_start` | not reached |
+| R19 | `guest_instruction_budget_exhausted` with sustained forward progress | none observed | 05-13 (Condition B) | `handoff` | every counted run ended at an unsupported encoding or a bus fault, never at a budget exhaustion |
+| R20 | a demand that changes an existing behavior, test expectation, golden, budget or contract | stop after 9 (`EORI.B #imm,Dn` would flip a control in `tests/owned_cpu/test_timing.c`, a file 05-21 did not declare) | none, then 05-22 | `replan-required`, resolved | 05-22 declared that file and ran its E2 entry: rerun 10 admitted `EORI.B #imm,Dn` and moved three controls to still-unsupported neighbors without weakening an assertion; no later R20 stop occurred |
+| R21 | `guest_stopped`, repeating stall or undiagnosable exhaustion | none observed | none | `replan-required` | not reached |
+| R22 | wrapper failure with media present | none observed | none | `replan-required` | not reached; one stale qualifier binary cost a counted run (resume confirmation row), which is a process finding, not a wrapper failure |
+| R23 | segment or total bound reached while a continue row is first | stop after 19 (shared bound of 20 counted reruns spent; `SUBQ.L #n,Dn`, R1 kind `cpu`, still first); segment 1 did not trigger it (C 9 of 10) | none (no later loop segment) | `replan-required` | the last '### Rerun table' row; this is the loop's final stop |
+| R24 | catch-all: status or address class not matched above | none observed | none | `replan-required` | not reached |
+| R25 | local media absent | none observed | environment | sentinel row | media was present for every counted run |
+
+Classification of the loop's stop: the last '### Rerun table' row is `stop after 19 (R23, no run)`, row type `replan-required` (R23), owner none, C 20, naming `SUBQ.L #n,Dn` (an owned-68000 encoding, R1, kind `cpu`) as the first blocking signal. It is a total-bound stop, not an undiagnosable stall and not a design obstruction: the guest advanced through 17 encodings, the calendar control byte and the REG_STATUS_A byte without a new class of demand. The 05-12 `replan-required` row for `LEA (d16,PC),An` is superseded by this outcome (see the note in '## Plan 05-12 reruns').
+
+Plan 05-13 precondition: not met. The last row is neither a protection-range `handoff` to 05-13, an `attract_start` row, a Condition B `handoff` nor the media sentinel, so 05-13 takes its branch (c) and does not start. No protection-range access and no `attract_start` was observed. GAME-02 stays Pending.
+
+Open review findings of both segments:
+
+| Finding | Source | Disposition |
+|---|---|---|
+| `open: independent reviewer` | 05-21 in-plan review, carried by 05-22 | open; no fresh-context reviewer could be spawned by the executors of 05-21, 05-22 or 05-23. Cover with `/gsd-code-review 05 --ws first-playable-game` before the phase is verified |
+| `MOVEM.L` register-to-memory at an odd address returns the address-error status instead of entering the exception (05-21 finding 7, 05-22 finding 10) | 05-21 / 05-22 | open, not demanded; revisit if a run reaches it |
+| 05-21 finding 9 (`open: needs tests/owned_cpu/test_timing.c`) | 05-21 | resolved by 05-22 rerun 10 (control moved, `EORI.B #imm,Dn` admitted) |
+| Label mismatch: `move_byte_postincrement_neighbors_stay_unsupported` entry labelled `MOVE.B (A1)+,(A2)+` encodes `MOVE.B (A1)+,(A2)` (05-22 finding 8) | 05-22 | open, label only, not demanded |
+| `tools/mvs/qualify_local_boot.py` runs the already built qualifier and does not rebuild it (05-22 finding 7) | 05-22 | open process finding; rebuild `build/sdk-debug` before every qualification run (it cost one counted rerun) |
+| Calendar approximations (sub-second phase, first-pulse phase, test mode, leap day, weekday encoding) and REG_STATUS_A approximations (bit 5 sense, constant coin and service bits) | 05-21 finding 8, 05-22 finding 11 | open uncertainty, documented in `docs/mvs-media.md` as not established |
+| Plan 05-23 transcription | 05-23 | no disagreement found between a regression's citation comment and the implemented expectation for any of the 17 transcribed encodings. The source manifest records the sha256 of `tests/owned_cpu/ORACLE.md` and `experiments/owned_cpu/SUBSET.md`, so documenting the encodings needed a manifest record refresh (commit `chore(05-23)`); no identity field changed |
+
+Next command, derived from the last '### Rerun table' row (`replan-required`, R23): `/gsd-plan-phase 05 --ws first-playable-game --gaps`. The replan continues the demand loop from `SUBQ.L #n,Dn` with a fresh shared bound (an owned-68000 encoding plan, as 05-20 and 05-21 were), keeps the qualifier rebuild rule above, and then returns to 05-13 once a row is `attract_start`, a protection `handoff` or a Condition B `handoff`. `/gsd-execute-phase 05 --gaps-only --ws first-playable-game` is for the 05-13 branches or for the media sentinel and does not apply to this row.

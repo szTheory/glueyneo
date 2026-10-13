@@ -190,7 +190,11 @@ program windows": no recorded run demanded the banked P2 window.
 | ZIP32 stored/DEFLATE validation and error taxonomy | Public synthetic archive tests | Passed at the current revision; hostile-input review remains required |
 | Selected private BIOS/media identity | Local-only evidence | Unqualified; identity is not checked and no private identifier is published |
 | VBlank interrupt from emulated time, level-sensitive acknowledge | Pinned MAME source plus wiki cross-check, synthetic regressions with wrong-behavior controls | Passed at the current revision; the selected run did not need it and is unchanged by it |
-| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; sound handshake, calendar, P1/P2 inputs and system status are not implemented |
+| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault unless listed in the rows below | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; P1/P2 inputs and system status reads are not implemented |
+| I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin, service and sense bits constant, uPD4990A time pulse and data out read live from the per-instance calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), synthetic regression with mirror, isolation, reset and fault controls | Passed at the current revision (plan 05-22 rerun 13); emulator differential, not hardware truth; bit 5 (4-slot sense) physical value and any pressed input are not established; the sound reply byte at `$320000` stays a recorded fault |
+| Board registers: system status (`$380000` reads), system latches, P1/P2 inputs (`$300000`, `$340000`), LSPC registers | Pinned MAME source only | Not implemented; they fault with a recorded address, access and width; no recorded selected run demanded them yet |
+| Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
+| Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source only; Z80 candidate admitted in tests only | Not implemented; `src/chips/z80_candidate.c` is not in the runtime sources and no recorded selected run demanded the handshake; YM2610 audible output remains Phase 07 |
 | Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
 | Guest reaches Metal Slug X attract/start | Guest execution | Not established; GAME-02 remains Pending |
 | Actual pinned RetroArch GUI behavior | Direct app observation | Manual-only/unknown; callback tests do not close it |
@@ -441,6 +445,23 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 17 | `OR.L` | Dn source, Dn destination | 8 | PRM OR pp. 4-150 to 4-151; UM Table 8-4 p. 8-4 (footnote ** raises the base 6 to 8 for register direct) |
 | 18 | `MOVE.L #imm` | `(An)` destination | 20 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
 | 19 | `CLR.B` | `(xxx).L`, read before write | 20 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
+| 20 | `LEA` | `(d16,PC)` source, An destination (plan 05-21 rerun 1) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
+| 21 | `CMPM.B` | `(Ay)+,(Ax)+` (A7 steps by 2) (05-21 rerun 2) | 12 | PRM CMPM pp. 4-80 to 4-81; UM Table 8-11 p. 8-9 |
+| 22 | `MOVE.L` | Dm source, Dn destination (05-21 rerun 3) | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
+| 23 | `MOVEM.L` | register list to `-(An)` (05-21 rerun 4) | 8+8n | PRM MOVEM pp. 4-127 to 4-130; UM Table 8-10 p. 8-8 |
+| 24 | `MOVE.B` | `(Ay)+` source, `(Ax)+` destination (05-21 rerun 5) | 12 | PRM MOVE pp. 4-116 to 4-118, section 2 postincrement; UM Table 8-2 p. 8-2 |
+| 25 | `MOVE.L` | Dn source, `(An)+` destination (05-21 rerun 6) | 12 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
+| 26 | `ANDI.B #imm` | Dn (05-21 rerun 7) | 8 | PRM ANDI pp. 4-18 to 4-19; UM Table 8-5 p. 8-5 |
+| 27 | `ORI.B #imm` | Dn (05-21 rerun 9) | 8 | PRM ORI pp. 4-152 to 4-153; UM Table 8-5 p. 8-5 |
+| 28 | `EORI.B #imm` | Dn (05-22 rerun 10) | 8 | PRM EORI pp. 4-101 to 4-102; UM Table 8-5 p. 8-5 |
+| 29 | `LSR.B #1..8` | Dn (05-22 rerun 11) | 6+2n | PRM LSL/LSR pp. 4-113 to 4-115; UM Table 8-7 p. 8-6 |
+| 30 | `MOVE.B #imm` | Dn destination (05-22 rerun 12) | 8 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-2 p. 8-2 |
+| 31 | `EOR.B` | Dm source, Dn destination (05-22 rerun 14) | 4 | PRM EOR pp. 4-99 to 4-100; UM Table 8-4 p. 8-4 |
+| 32 | `AND.B` | Dm source, Dn destination (05-22 rerun 15) | 4 | PRM AND pp. 4-15 to 4-17; UM Table 8-4 p. 8-4 |
+| 33 | `SUBI.B #imm` | Dn (05-22 rerun 16) | 8 | PRM SUBI pp. 4-181 to 4-182; UM Table 8-5 p. 8-5 |
+| 34 | `CMPI.L #imm` | `(xxx).L`, operand not written (05-22 rerun 17) | 28 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
+| 35 | `LEA` | `(xxx).W` source, An destination (05-22 rerun 18) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
+| 36 | `ADD.B` | `(An)+` source, Dn destination (A7 steps by 2) (05-22 rerun 19) | 8 | PRM ADD pp. 4-3 to 4-5, section 2.2.4 p. 2-6; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as
@@ -475,6 +496,18 @@ that one byte with all ones left the repeat and stopped at a later owned-CPU
 encoding. The first blocking signal is therefore an input/status/DIP read owned
 by plan 05-12 (handoff), not a CPU encoding and not attract/start. The attract
 and start claim stays "Not established"; GAME-02 stays Pending.
+
+Plans 05-21 and 05-22 rows 20-36 continue the same discipline (recorded in
+`tests/owned_cpu/ORACLE.md` and `experiments/owned_cpu/SUBSET.md` by plan
+05-23, transcribed from each regression's citation comment). The demand loop
+spent its shared bound of 20 counted reruns; the first blocking signal after
+rerun 19 is `SUBQ.L #n,Dn` (an owned-68000 encoding, not implemented), so the
+loop ended with `unsupported_guest_event` and `attract_start` not reached. The
+two interleaved non-CPU demands were the calendar control byte (rerun 8,
+"uPD4990A calendar (plan 05-21)") and the REG_STATUS_A byte (rerun 13, "Input,
+status and calendar"). Controls moved because their encodings became admitted
+are listed in `05-VALIDATION.md` under "Plan 05-21 reruns". The classification
+of the stop is the "Stop classification" there. GAME-02 stays Pending.
 
 ### Exception-entry timing table selection
 
