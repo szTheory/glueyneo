@@ -1898,12 +1898,52 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* REG_STATUS_B high byte (05-25 rerun 25), pinned MAME 31e52312,
+ * neogeo.cpp lines 1732, 919-925, 1063-1067, 1841-1843 and joystick.cpp
+ * START port: released start/select lines, absent card (7), MVS type (1).
+ * docs/mvs-media.md S23-S23h. Only the demanded even-byte lane is admitted. */
+static void check_status_b(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *a = bb_start(&media);
+    gn_instance *b = bb_start(&media);
+    const uint32_t addresses[] = {
+        UINT32_C(0x380000), UINT32_C(0x380002),
+        UINT32_C(0x390000), UINT32_C(0x39fffe)};
+    for (size_t i = 0u; i < sizeof(addresses) / sizeof(addresses[0]); ++i) {
+        uint8_t value = 0u;
+        assert(gn_test_mvs_read_bus8(a, addresses[i], &value) == GN_STATUS_OK);
+        assert(value == 0xffu);
+        assert(io_status_byte(b, addresses[i]) == 0xffu);
+    }
+    assert(gn_reset(a) == GN_STATUS_OK);
+    assert(io_status_byte(a, UINT32_C(0x380000)) == 0xffu);
+    assert(io_status_byte(b, UINT32_C(0x380000)) == 0xffu);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(a, &observation, sizeof(observation)) == GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    /* Low-byte lane and word reads stay outside the observed subset; the next
+     * I/O region is not part of the mirror. No existing fault control moves. */
+    uint8_t byte_value = 0xa5u;
+    assert(gn_test_mvs_read_bus8(a, UINT32_C(0x380001), &byte_value) == GN_STATUS_INVALID_MEDIA);
+    assert(byte_value == 0xa5u);
+    assert(gn_observe_mvs_bus_fault(a, &observation, sizeof(observation)) == GN_STATUS_OK);
+    assert(observation.valid == 1u && observation.address == UINT32_C(0x380001) &&
+           observation.access == GN_MVS_BUS_ACCESS_READ && observation.width == 1u);
+    uint16_t word_value = 0xa5a5u;
+    assert(gn_test_mvs_read_bus(a, UINT32_C(0x380000), &word_value) == GN_STATUS_INVALID_MEDIA);
+    assert(word_value == 0xa5a5u);
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3a0000), &byte_value) == GN_STATUS_INVALID_MEDIA);
+    gn_destroy(a); gn_destroy(b); free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
     check_status_a(bundle, size);
+    check_status_b(bundle, size);
 }
 
 int main(int argc, char **argv) {
