@@ -1810,8 +1810,7 @@ static void andi_byte_immediate_neighbors_stay_unsupported(void) {
         {{0x02, 0x3c, 0x00, 0x01}, "ANDI.B #1,CCR"},
         /* Control moved from ORI.B #1,D0 (admitted by plan 05-21). */
         {{0x00, 0x50, 0x00, 0x01}, "ORI.W #1,(A0)"},
-        /* Control moved from EORI.B #1,D0 (admitted by plan 05-21). */
-        {{0x0a, 0x50, 0x00, 0x01}, "EORI.W #1,(A0)"},
+        {{0x0a, 0x00, 0x00, 0x01}, "EORI.B #1,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -1890,89 +1889,7 @@ static void ori_byte_immediate_neighbors_stay_unsupported(void) {
         {{0x00, 0x10, 0x00, 0x01}, "ORI.B #1,(A0)"},
         {{0x00, 0x3c, 0x00, 0x01}, "ORI.B #1,CCR"},
         {{0x00, 0x80, 0x00, 0x01}, "ORI.L #imm,D0"},
-        /* Control moved from EORI.B #1,D0 (admitted by plan 05-21). */
-        {{0x0a, 0x50, 0x00, 0x01}, "EORI.W #1,(A0)"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
-                                  neighbors[index].name);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
-/* EORI.B #<data>,Dn (guest demanded, plan 05-21 rerun 10). Semantics: M68000
- * Family Programmer's Reference Manual EORI, pp. 4-101 to 4-102 (the low byte
- * of Dn is exclusive-ORed with the immediate byte, taken from the low byte of
- * the extension word; Dn[31:8] preserved; N and Z from the byte, V and C
- * cleared, X unaffected). Timing: MC68000 User's Manual Rev. 9.1 Table 8-5
- * (printed p. 8-5), EORI byte to Dn 8(2/0). Bus-tally reconciliation: the
- * no-prefetch core reads the opcode and the immediate word (2 reads, 0
- * writes), equal to Section 8 with no refill read. */
-static void eori_byte_immediate_to_data_register_xors_in_8_cycles(void) {
-    static const struct {
-        uint8_t program[4];
-        unsigned destination;
-        uint32_t before;
-        uint16_t sr_before;
-        uint32_t after;
-        uint16_t sr_after;
-    } cases[] = {
-        {{0x0a, 0x00, 0x00, 0x0f}, 0u, UINT32_C(0x1234ab5a), UINT16_C(0x2700),
-         UINT32_C(0x1234ab55), UINT16_C(0x2700)},
-        {{0x0a, 0x03, 0x12, 0xa5}, 3u, UINT32_C(0xaaaa00a5), UINT16_C(0x271f),
-         UINT32_C(0xaaaa0000), UINT16_C(0x2714)},
-        {{0x0a, 0x07, 0x00, 0x80}, 7u, UINT32_C(0xffffff01), UINT16_C(0x2713),
-         UINT32_C(0xffffff81), UINT16_C(0x2718)},
-        {{0x0a, 0x01, 0x00, 0xff}, 1u, UINT32_C(0xdead00ff), UINT16_C(0x2700),
-         UINT32_C(0xdead0000), UINT16_C(0x2704)},
-    };
-    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
-        memset(&memory, 0, sizeof(memory));
-        create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
-        owned_cpu_state state;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-        state.data_registers[cases[index].destination] = cases[index].before;
-        state.sr = cases[index].sr_before;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-        const size_t reads_before = memory.reads;
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
-        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
-        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-        owned_cpu_observation observation;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
-        TEST_ASSERT_EQUAL_HEX32(cases[index].after,
-                                observation.data_registers[cases[index].destination]);
-        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
-        owned_cpu_destroy(cpu);
-        cpu = NULL;
-    }
-}
-
-/* Unobserved neighbors of EORI.B #imm,Dn stay unsupported with no side effect:
- * EORI.B #imm,(An); EORI.B #imm,CCR; EORI.W #imm,Dn; EORI.L #imm,Dn;
- * SUBI.B #imm,Dn. */
-static void eori_byte_immediate_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint8_t program[4];
-        const char *name;
-    } neighbors[] = {
-        {{0x0a, 0x10, 0x00, 0x01}, "EORI.B #1,(A0)"},
-        {{0x0a, 0x3c, 0x00, 0x01}, "EORI.B #1,CCR"},
-        {{0x0a, 0x40, 0x00, 0x01}, "EORI.W #1,D0"},
-        {{0x0a, 0x80, 0x00, 0x00}, "EORI.L #imm,D0"},
-        {{0x04, 0x00, 0x00, 0x01}, "SUBI.B #1,D0"},
+        {{0x0a, 0x00, 0x00, 0x01}, "EORI.B #1,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -4333,8 +4250,6 @@ int main(void) {
     RUN_TEST(andi_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(ori_byte_immediate_to_data_register_ors_in_8_cycles);
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
-    RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
-    RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_long_data_register_to_data_register_uses_8_cycles);
     RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_address_indirect_writes_two_words_in_20_cycles);
