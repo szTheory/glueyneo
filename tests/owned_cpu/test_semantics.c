@@ -3630,10 +3630,11 @@ static void lea_pc_displacement_address_to_register_uses_8_cycles(void) {
 }
 
 /* Unobserved neighbors of LEA (d16,PC),An stay unsupported with no side
- * effect: LEA (d8,PC,Xn),An; PEA (d16,PC); LEA (d8,An,Xn),An (substituted for
+ * effect: LEA (d8,PC,Xn),An; PEA (xxx).W; LEA (d8,An,Xn),An (substituted for
  * LEA (d16,An),An, which is admitted since plan 05-11). */
 static void lea_pc_displacement_neighbors_stay_unsupported(void) {
-    static const uint16_t opcodes[] = {0x41fbu, 0x487au, 0x43f0u};
+    /* Control moved from PEA (d16,PC): plan 05-25 rerun 23 admits it. */
+    static const uint16_t opcodes[] = {0x41fbu, 0x4878u, 0x43f0u};
     for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         setUp();
         create_cpu();
@@ -4579,6 +4580,87 @@ static void cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycle
     }
 }
 
+/* PEA (d16,PC) (05-25 rerun 23): PRM PEA p. 4-159 and PC-relative
+ * addressing p. 2-13; UM Rev. 9.1 Table 8-10 p. 8-8 16(2/2).
+ * Bus tally: opcode and displacement reads, two stack-word writes, no EA read.
+ * The fixture checks the existing push helper's high-word-first order, an
+ * implementation choice; these manual entries do not establish write order. */
+static void pea_pc_displacement_pushes_address_preserving_flags_in_16_cycles(void) {
+    const uint16_t displacements[] = {0x0011u, 0xfff0u, 0x8000u, 0x7fffu};
+    for (unsigned supervisor = 0u; supervisor < 2u; ++supervisor) {
+        for (size_t i = 0u; i < sizeof(displacements) / sizeof(displacements[0]); ++i) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            uint8_t program[4]; size_t length = 0u;
+            emit_word(program, &length, 0x487au);
+            emit_word(program, &length, displacements[i]);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.pc = UINT32_C(0xff000100);
+            before.sr = (uint16_t)(0x071fu | (supervisor << 13));
+            before.address_registers[7] = 0x1f0u;
+            if (supervisor != 0u) before.ssp = 0x1f0u;
+            else before.usp = 0x1f0u;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            uint32_t displacement = displacements[i];
+            if ((displacement & 0x8000u) != 0u) displacement |= UINT32_C(0xffff0000);
+            const uint32_t expected = before.pc + 2u + displacement;
+            const size_t reads = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(0x1ecu, memory.write_addresses[0]);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)(expected >> 16), memory.write_values[0]);
+            TEST_ASSERT_EQUAL_HEX32(0x1eeu, memory.write_addresses[1]);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)expected, memory.write_values[1]);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(before.pc + 4u, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(0x1ecu, after.address_registers[7]);
+            TEST_ASSERT_EQUAL_HEX32(supervisor != 0u ? 0x1ecu : before.ssp, after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(supervisor == 0u ? 0x1ecu : before.usp, after.usp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+                if (reg < 7u)
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+            }
+            owned_cpu_destroy(cpu); cpu = NULL;
+        }
+    }
+}
+
+static void pea_pc_displacement_odd_user_stack_takes_address_error_before_push(void) {
+    create_cpu();
+    const uint8_t program[] = {0x48u, 0x7au, 0u, 0x10u};
+    set_vector(12u, 0x140u);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = 0x071fu; before.usp = 0x1f1u; before.address_registers[7] = 0x1f1u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads); /* opcode, displacement, vector */
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts);
+    for (size_t i = 0u; i < memory.write_attempts; ++i)
+        TEST_ASSERT_NOT_EQUAL(0x1edu, memory.write_addresses[i]);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(0x140u, after.pc);
+    TEST_ASSERT_EQUAL_HEX32(0x1f1u, after.usp);
+    TEST_ASSERT_EQUAL_HEX16(0x271fu, after.sr);
+}
+
 /* CLR.W (xxx).L (05-25 rerun 22): PRM CLR pp. 4-73 to 4-74,
  * including the MC68000 read-before-clear note. UM Rev. 9.1 Table 8-6
  * p. 8-6 8(1/1)+ plus Table 8-1 p. 8-2 12(3/0) = 20(4/1).
@@ -5291,6 +5373,8 @@ int main(void) {
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
+    RUN_TEST(pea_pc_displacement_pushes_address_preserving_flags_in_16_cycles);
+    RUN_TEST(pea_pc_displacement_odd_user_stack_takes_address_error_before_push);
     RUN_TEST(clr_word_absolute_long_reads_before_clearing_in_20_cycles);
     RUN_TEST(clr_word_absolute_long_odd_address_takes_vector_three_without_operand_access);
     RUN_TEST(cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycles);
