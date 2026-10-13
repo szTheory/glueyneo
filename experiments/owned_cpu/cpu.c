@@ -1890,6 +1890,19 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2000)) {
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t value = cpu->data_registers[source_register];
+        /* MOVE.L Dm,Dn (plan 05-21, guest-observed). PRM section 4 MOVE,
+         * pp. 4-116 to 4-118: all 32 bits are copied, N/Z from the long, V/C
+         * clear, X preserved. User's Manual Rev. 9.1 Table 8-3 (p. 8-3): Dn to
+         * Dn long 4(1/0). Other sources and destinations stay unsupported. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[destination_register] = value;
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1000)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);

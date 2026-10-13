@@ -882,7 +882,8 @@ static void move_long_address_register_to_data_register_neighbors_stay_unsupport
     } neighbors[] = {
         {{0x18, 0x09}, "MOVE.B A1,D4"},
         {{0x28, 0x11}, "MOVE.L (A1),D4"},
-        {{0x28, 0x01}, "MOVE.L D1,D4"},
+        /* Control moved from MOVE.L D1,D4 (admitted by plan 05-21). */
+        {{0x28, 0x81}, "MOVE.L D1,(A4)"},
         {{0x28, 0x39}, "MOVE.L (xxx).L,D4"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -1532,7 +1533,7 @@ static void move_long_data_register_to_data_register_uses_4_cycles(void) {
          UINT16_C(0x271f), UINT16_C(0x2710)},
         {{0x22, 0x00}, 0u, 1u, UINT32_C(0x00000000), UINT32_C(0xffffffff),
          UINT16_C(0x271f), UINT16_C(0x2714)},
-        {{0x27, 0x05}, 5u, 3u, UINT32_C(0x80000000), UINT32_C(0x00000001),
+        {{0x26, 0x05}, 5u, 3u, UINT32_C(0x80000000), UINT32_C(0x00000001),
          UINT16_C(0x2700), UINT16_C(0x2708)},
         {{0x24, 0x02}, 2u, 2u, UINT32_C(0xfedcba98), UINT32_C(0xfedcba98),
          UINT16_C(0x2713), UINT16_C(0x2718)},
