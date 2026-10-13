@@ -104,7 +104,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/SUBSET.md",
-      "sha256": "27ec8909460aa5e36d87d06b5a334e17b59543388171c05dbe431cafd3480f6e",
+      "sha256": "69a89f425209f14c618a274144bdbd3ea2547bcd2dcfcd25d81e1ffe2e423a96",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -200,7 +200,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "0e0cc2f1aea35aa8728485d4b3f4586176c5524db984002979a4f93f03fee9da",
+      "sha256": "fee5328e5afdaef3ec3f9724f49b6face686099a361d7e4b39f6e6c28a4c353c",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
