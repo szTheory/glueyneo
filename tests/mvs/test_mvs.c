@@ -1809,7 +1809,7 @@ static void check_calendar_timing(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
-/* REG_STATUS_A (plan 05-22 rerun 13, D-07, kind io, citation S22-S22f). The
+/* REG_STATUS_A (plan 05-22 rerun 13, D-07, kind io, citation S22 and its continuation rows). The
  * selected boot reads the byte at $320001. Pinned MAME 31e52312 neogeo.cpp
  * maps $320000-$320001 (mirror 0x01fffe) to the AUDIO_COIN port: with nothing
  * pressed, coin 1, coin 2, service and the two unused low bits (3 and 4) read
@@ -1841,8 +1841,6 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
 
     /* TIME READ then SHIFT presents the 48 time bits, least significant
      * first, on data out (bit 7): the seed is read back through the bus. */
-    assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
-    assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
     for (unsigned bit = 0u; bit < 4u; ++bit) cal_clock_bit(instance, (CAL_TIME_READ >> bit) & 1u);
     assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
     assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);

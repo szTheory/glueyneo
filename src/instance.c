@@ -281,6 +281,18 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_DIPSW_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_DIPSW_DEFAULT UINT8_C(0xff)
 
+/* REG_STATUS_A (plan 05-22 rerun 13, docs/mvs-media.md "Input, status and
+ * calendar", sources S22-S22j): low byte of the AUDIO_COIN port at
+ * $320000-$320001, mirrored by 0x01fffe. With no input pressed, coin 1, coin 2,
+ * service and the two unused-low bits 3 and 4 read 1 (mask 0x1f); the 4-slot
+ * sense bit 5 has no handler and reads 0; bit 6 is the uPD4990A time pulse and
+ * bit 7 its data out. The high byte (sound reply) is not served here. */
+#define GN_MVS_REG_STATUS_A_ADDRESS UINT32_C(0x320001)
+#define GN_MVS_REG_STATUS_A_DECODE_MASK UINT32_C(0x01fffe)
+#define GN_MVS_REG_STATUS_A_IDLE UINT8_C(0x1f)
+#define GN_MVS_REG_STATUS_A_TP_SHIFT 6u
+#define GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT 7u
+
 /* ---- uPD4990A calendar (plan 05-21, docs/mvs-media.md "Input, status and
  * calendar", sources S21-S21k) ----------------------------------------------
  * The MVS io_control_w handler drives the chip's data_in (bit 0), clk (bit 1)
@@ -290,8 +302,8 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
  * 128/46875 chip ticks per clock with the integer remainder carried per
  * instance, so no host clock is read. Reference-emulator derived (pinned MAME
  * upd1990a.cpp); the physical phase of the sub-second divider is unverified.
- * Only the output pins are state here; wiring them to the status register is
- * left until a recorded run reads them. */
+ * The output pins are read through REG_STATUS_A at $320001 (plan 05-22
+ * rerun 13). */
 #define GN_MVS_CAL_TICK_NUMERATOR UINT64_C(128)
 #define GN_MVS_CAL_TICK_DENOMINATOR UINT64_C(46875)
 #define GN_MVS_CAL_SECOND_TICKS UINT32_C(32768)
@@ -633,6 +645,17 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
              * The NeoGeo Development Wiki "Memory mapped registers" oldid 9288
              * lists REG_DIPSW at $300001, decode mask $FE0081, active low. */
             *value = GN_MVS_REG_DIPSW_DEFAULT;
+            return 1;
+        }
+        if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) == GN_MVS_REG_STATUS_A_ADDRESS) {
+            /* Pinned MAME neogeo.cpp 31e52312 lines 1731 and 1845-1853: the
+             * AUDIO_COIN port low byte with the calendar pins read live. Data
+             * out is returned as the pin level because output enable is held
+             * high at machine start (upd1990a.cpp get_data_out). */
+            *value = (uint8_t)(GN_MVS_REG_STATUS_A_IDLE |
+                ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
+                ((unsigned)(image->mvs_calendar.data_out & 1u) <<
+                 GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
             return 1;
         }
         const int success = gn_mvs_bus_read8(

@@ -520,15 +520,28 @@ because the old program window ran past `$2fffff`.
 | Register | Address (mask) | Read value | Source |
 |---|---|---|---|
 | REG_DIPSW | `$300001` (decode `0x01ff7e` mirror) | `0xff`: every switch in its default Off/Normal/Joystick/cabinet-1 position, active low | S18, S18b, S19-S19g, S20, S20b |
+| REG_STATUS_A (byte) | `$320001` (decode `0x01fffe` mirror) | bits 0-4 `1` (coin 1, coin 2, service and two unused-low bits, nothing pressed); bit 5 `0` (4-slot sense, no handler); bit 6 uPD4990A time pulse; bit 7 uPD4990A data out | S22-S22j |
 
 The value is the pinned MAME DSW port default, not a measured MVS board
 setting; the wiki names the register and polarity only. The byte is constant per
 instance: it is not state, reset does not change it, and nothing reads the host.
 Writes at `$300001` remain the watchdog kick implemented earlier.
 
+REG_STATUS_A (plan 05-22 rerun 13) is the low byte of the pinned MAME
+`AUDIO_COIN` port. The selected set (`mslugx`) uses the `neogeo` input ports
+(S22i), so bits 3 and 4 are unused and read high; the `neogeo_mvs` variant makes
+them coin 3 and 4, active low, which reads the same with nothing pressed. Bit 5
+is a custom sense bit with no handler and reads 0 in the pinned source; whether
+the physical board senses 4 or 6 slots is not established. Data out is returned
+as the pin level because output enable is held high at machine start (S22j). No
+input is ever pressed (no host input), so coin and service bits are constant.
+The byte is not state: it is read live from the calendar pins, mutates nothing
+and is restored by reset through the calendar. The high byte (`$320000`, the
+sound reply) is not served and stays a recorded fault.
+
 No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
 (REG_SYSTYPE/test port, a separate decode, S20c), `$320000` (sound reply),
-`$340000`, `$380000` (system status) and the calendar status bits are faults
+`$340000` and `$380000` (system status) are faults
 with a recorded address, access and width until a recorded rerun demands them.
 The `--board-behavior` `io-status` group asserts the default through mirrors and
 the fault for four neighbors. The sound-CPU handshake (`$320000` command and
@@ -538,9 +551,9 @@ reply) is not implemented; YM2610 audible output remains Phase 07.
 
 The selected boot's first access after the owned 68000 encodings of plan 05-21
 was a byte write at `$380051`, the calendar control byte. Plan 05-21 rerun 8
-implements only the write side and the chip behind it; the chip's two output
-pins (data out and time pulse) are kept as state but are not yet wired to the
-status register at `$320001`, because no recorded run has read them.
+implements the write side and the chip behind it. The chip's two output pins
+(data out and time pulse) are read through the status register at `$320001`
+since plan 05-22 rerun 13 (REG_STATUS_A, above).
 
 | Item | Value | Source | Evidence class |
 |---|---|---|---|
@@ -692,6 +705,16 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S21s | The uPD4990A calendar has no leap-year feature | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/dirtc.h | 2026-10-12 | 0324b3fc55c984a477a6109b2b0dffca9a447681b356da8f66d16b74e5e1b251 | device_rtc_interface | virtual bool rtc_feature_leap_year() const { return false; } | reference emulator, differential (D-02) |
 | S21u | The new data bit enters the command register at bit 3 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-12 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | clk_w | (m_data_in << 3); | reference emulator, differential (D-02) |
 | S21t | Two-digit year (no Y2K feature) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/dirtc.h | 2026-10-12 | 0324b3fc55c984a477a6109b2b0dffca9a447681b356da8f66d16b74e5e1b251 | device_rtc_interface | virtual bool rtc_feature_y2k() const { return false; } | reference emulator, differential (D-02) |
+| S22 | REG_STATUS_A is the AUDIO_COIN port at $320000-$320001, mirror 0x01fffe | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | ngarcade_base_state::neogeo_main_map | map(0x320000, 0x320001).mirror(0x01fffe).portr("AUDIO_COIN"); | reference emulator, differential (D-02) |
+| S22b | Status bit 0 is coin 1, active low | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
+| S22c | Status bit 1 is coin 2, active low | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0002, IP_ACTIVE_LOW, IPT_COIN2 ) | reference emulator, differential (D-02) |
+| S22d | Status bit 2 is service 1, active low | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0004, IP_ACTIVE_LOW, IPT_SERVICE1 ) | reference emulator, differential (D-02) |
+| S22e | Status bits 3-4 are unused and active low | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0018, IP_ACTIVE_LOW, IPT_UNUSED ) | reference emulator, differential (D-02) |
+| S22f | Status bit 5 is the 4-slot sense custom bit | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0020, IP_ACTIVE_HIGH, IPT_CUSTOM ) // sense: 4-slot | reference emulator, differential (D-02) |
+| S22g | Status bit 6 reads the uPD4990A time pulse | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0040, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_READ_LINE_DEVICE_MEMBER("upd4990a", FUNC(upd1990a_device::tp_r)) | reference emulator, differential (D-02) |
+| S22h | Status bit 7 reads the uPD4990A data out | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0080, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_READ_LINE_DEVICE_MEMBER("upd4990a", FUNC(upd1990a_device::data_out_r)) | reference emulator, differential (D-02) |
+| S22i | The selected set mslugx uses the neogeo input ports | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | GAME mslugx | mslugx, neogeo, mslugx, neogeo, mvs_led_state | reference emulator, differential (D-02) |
+| S22j | Data out is the pin level while output enable is high | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/upd1990a.cpp | 2026-10-13 | 3c12ef633ee513eec80682a5ae4ca318ac62f5943334a6cbc79b3f4dc448b3fb | get_data_out | m_testmode) ? m_data_out : 1; | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 
