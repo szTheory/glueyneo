@@ -208,14 +208,33 @@ _SYNTHETIC_PATH_HISTORY_OBJECTS = (
     ("fd40f966998de1411b92b2ac8585f36bfa6a817d", "tests/tools/test_verify_playable.py"),
     ("fead28e7de760ab3daca8d167c3d6dc7fb0d442c", ".planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-38-PLAN.md"),
 )
+_PLAN_PATTERN_HISTORY_OBJECTS = (
+    ("01c43d2ff4a43531e2c8685533374a8ce152e02a", ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-21-PLAN.md"),
+    ("016eafeba35b6e8acbdc2fd85833adb4bc1a85a9", ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-22-PLAN.md"),
+    ("167aa3a8021e43c6a0a149531532a2becc639906", ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-22-PLAN.md"),
+    ("a39d0178b83cc9320c6ebdb45971b1d7fcf953dc", ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-22-PLAN.md"),
+    ("fe678bd5cf7d6078456184c746f1b85899ab6e63", ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-22-PLAN.md"),
+)
 _SYNTHETIC_PATH_OBJECT_IDS = [object_id for object_id, _ in _SYNTHETIC_PATH_HISTORY_OBJECTS]
+_PLAN_PATTERN_OBJECT_IDS = [object_id for object_id, _ in _PLAN_PATTERN_HISTORY_OBJECTS]
 if (len(set(_SYNTHETIC_PATH_OBJECT_IDS)) != len(_SYNTHETIC_PATH_OBJECT_IDS)
-        or HISTORY_FINDING_DISPOSITIONS.keys() & set(_SYNTHETIC_PATH_OBJECT_IDS)):
+        or len(set(_PLAN_PATTERN_OBJECT_IDS)) != len(_PLAN_PATTERN_OBJECT_IDS)
+        or HISTORY_FINDING_DISPOSITIONS.keys() & set(_SYNTHETIC_PATH_OBJECT_IDS)
+        or HISTORY_FINDING_DISPOSITIONS.keys() & set(_PLAN_PATTERN_OBJECT_IDS)
+        or set(_SYNTHETIC_PATH_OBJECT_IDS) & set(_PLAN_PATTERN_OBJECT_IDS)):
     raise RuntimeError("history disposition object IDs must be unique")  # G9IN-01: never overwrite silently
 HISTORY_FINDING_DISPOSITIONS.update({
     object_id: {"path": path, "rules": {"personal-path"},
                 "reason": "synthetic path canary in a redaction or smoke-test fixture; audited object"}
     for object_id, path in _SYNTHETIC_PATH_HISTORY_OBJECTS
+})
+HISTORY_FINDING_DISPOSITIONS.update({
+    object_id: {
+        "path": path,
+        "rules": {"personal-path"},
+        "reason": "planner-authored detector alternation in a plan check; audited with no user segment",
+    }
+    for object_id, path in _PLAN_PATTERN_HISTORY_OBJECTS
 })
 
 
