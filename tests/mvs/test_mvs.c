@@ -1901,7 +1901,7 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
 /* REG_STATUS_B high byte (05-25 rerun 25), pinned MAME 31e52312,
  * neogeo.cpp lines 1732, 919-925, 1063-1067, 1841-1843 and joystick.cpp
  * START port: released start/select lines, absent card (7), MVS type (1).
- * docs/mvs-media.md S23-S23h. Only the demanded even-byte lane is admitted. */
+ * docs/mvs-media.md S23-S23i. Only the demanded even-byte lane is admitted. */
 static void check_status_b(const uint8_t *bundle, size_t size) {
     guest_media media;
     open_guest_media(bundle, size, &media);

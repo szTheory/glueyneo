@@ -4649,6 +4649,53 @@ static void move_byte_immediate_displacement_writes_low_byte_in_16_cycles(void) 
     }
 }
 
+/* Closeout coverage for the already admitted SUBQ.L register/quick operands.
+ * PRM SUBQ pp. 4-181 to 4-182; UM Rev. 9.1 Table 8-5 p. 8-5 8(1/0). */
+static void subq_long_selects_every_register_and_every_quick_value(void) {
+    const uint32_t expected[] = {7u, 6u, 5u, 4u, 3u, 2u, 1u, 0u};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (unsigned quick = 1u; quick <= 8u; ++quick) {
+            memset(&memory, 0, sizeof(memory)); create_cpu();
+            uint8_t program[2]; size_t length = 0u;
+            emit_word(program, &length, (uint16_t)(0x5180u | ((quick & 7u) << 9) | reg));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            for (unsigned r = 0u; r < 8u; ++r) before.data_registers[r] = 0x100u + r;
+            before.data_registers[reg] = 8u; before.sr = 0x271fu;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            const size_t reads = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(0x102u, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(quick == 8u ? 0x2704u : 0x2700u, after.sr);
+            for (unsigned r = 0u; r < 8u; ++r) {
+                TEST_ASSERT_EQUAL_HEX32(r == reg ? expected[quick - 1u] : before.data_registers[r], after.data_registers[r]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
+            }
+            owned_cpu_destroy(cpu); cpu = NULL;
+        }
+    }
+}
+
+static void clr_word_absolute_long_neighbors_stay_unsupported(void) {
+    static const uint8_t programs[][6] = {
+        {0x42u, 0x78u, 0x01u, 0xe0u, 0u, 0u}, /* CLR.W (xxx).W */
+        {0x42u, 0x50u, 0u, 0u, 0u, 0u}, /* CLR.W (A0) */
+        {0x42u, 0x40u, 0u, 0u, 0u, 0u}, /* CLR.W D0 */
+        {0x42u, 0xb9u, 0u, 0u, 0x01u, 0xe0u}, /* CLR.L (xxx).L */
+    };
+    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
+        assert_unobserved_encoding_has_no_side_effect(programs[i], sizeof(programs[i]));
+}
+
 static void move_byte_immediate_displacement_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][6] = {
         {0x10u, 0xfcu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,(A0)+ */
@@ -4911,7 +4958,7 @@ static void subq_long_data_register_updates_result_flags_and_quick_count(void) {
         const char *name;
     } neighbors[] = {
         {{0x53u, 0x40u}, "SUBQ.W #1,D0"},
-        {{0x53u, 0x10u}, "SUBQ.L #1,(A0)"},
+        {{0x53u, 0x90u}, "SUBQ.L #1,(A0)"},
         {{0x53u, 0x88u}, "SUBQ.L #1,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -5453,6 +5500,8 @@ int main(void) {
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
+    RUN_TEST(subq_long_selects_every_register_and_every_quick_value);
+    RUN_TEST(clr_word_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_displacement_writes_low_byte_in_16_cycles);
     RUN_TEST(move_byte_immediate_displacement_neighbors_stay_unsupported);
     RUN_TEST(pea_pc_displacement_pushes_address_preserving_flags_in_16_cycles);
