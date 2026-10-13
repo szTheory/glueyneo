@@ -151,7 +151,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 14/20 plans executed (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
+**Plans**: 15/20 plans executed (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
 - [x] 05-01-PLAN.md — MVS media path and guest-driven selected boot
 
@@ -179,7 +179,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 - [x] 05-20-PLAN.md — Demand-driven owned-68000 encodings continued from BRA (byte displacement), bounded to 16 reruns with handoff/replan stop rule
 
 **Remaining gap closure (re-wired to depend on 05-20; waves 9-14)**
-- [ ] 05-12-PLAN.md — Demand-driven Z80 sound handshake, I/O status and calendar
+- [x] 05-12-PLAN.md — Demand-driven Z80 sound handshake, I/O status and calendar
 - [ ] 05-13-PLAN.md — Demand-driven protection, conditional user decision and final two-run selected boot result
 - [ ] 05-14-PLAN.md — MVS frame path, coin/start input and guest start-response observation through the adapter
 - [ ] 05-15-PLAN.md — Actual pinned RetroArch selected load with scripted coin/start response and malformed rejection
@@ -224,6 +224,6 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 14/20 | In Progress (gap closure 05-12..05-20 planned) | - |
+| 5. Selected MVS Boot | 15/20 | In Progress (gap closure 05-12..05-20 planned) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |

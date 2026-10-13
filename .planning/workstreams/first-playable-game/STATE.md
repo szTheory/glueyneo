@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 12
+current_plan: 13
 status: executing
-stopped_at: Completed 05-20-PLAN.md (handoff to 05-12)
-last_updated: "2026-10-13T00:03:28.098Z"
+stopped_at: "Stopped 05-12: replan-required (LEA (d16,PC),An owned-CPU encoding); GAME-02 Pending"
+last_updated: "2026-10-13T00:22:41.288Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: b1a76e059037400fc24f02a11c52860e7dc1c5e3
+state_head: a27167dcc6e79bcb8b7698fd14bdbccd45ed3999
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 82
-  completed_plans: 76
+  completed_plans: 77
   percent: 25
 ---
 
@@ -31,18 +31,18 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 12 (05-20 complete; handoff to 05-12)
+Current Plan: 13
 Total Plans in Phase: 20
-Status: Ready to execute
-Last activity: 2026-10-12 — Phase 05 execution started
-Last Activity Description: Phase 05 execution started
+Status: Blocked — replan-required (05-12 stopped at owned-CPU encoding LEA (d16,PC),An; 05-13 must not start; next: /gsd-plan-phase 05 --ws first-playable-game --gaps)
+Last activity: 2026-10-12 — Plan 05-12 stopped replan-required
+Last Activity Description: Plan 05-12 implemented REG_DIPSW and the I/O fault boundary; GAME-02 Pending
 
 Progress: [███░░░░░░░] 25%
 
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 12
+**Current Plan:** 13
 
 ## Performance Metrics
 
@@ -114,6 +114,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P18 | n/a | 3 tasks | 28 files |
 | Phase 05 P19 | ~1.5h | 3 tasks | 13 files |
 | Phase 05 P20 | 45 min | 3 tasks | 10 files |
+| Phase 05 P12 | 35min | 2 tasks | 7 files |
 
 ### Backlog
 
@@ -123,9 +124,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T00:03:21.899Z
+**Last session:** 2026-10-13T00:22:41.056Z
 
-**Stopped At:** Completed 05-20-PLAN.md (handoff to 05-12)
+**Stopped At:** Stopped 05-12: replan-required (LEA (d16,PC),An owned-CPU encoding); GAME-02 Pending
 **Resume File:** None
 
 ## Scope Notes
