@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 23
-status: planning
-stopped_at: "Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)"
-last_updated: "2026-10-13T16:52:38.975Z"
+current_plan: 25
+status: executing
+stopped_at: Completed 05-24-PLAN.md
+last_updated: "2026-10-13T17:20:30.702Z"
 last_activity: 2026-10-13
-last_activity_desc: Phase 05 recovery plans checked; 05-24 is the only initially ready plan
-state_head: 4c188310cf09198d8a47dcc2752fd82812e52d2c
+last_activity_desc: Phase 05 execution started
+state_head: d3806fb8cd6b52e872598408ed5290d2b777c407
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 90
-  completed_plans: 80
+  completed_plans: 81
   percent: 25
 ---
 
@@ -30,12 +30,12 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
-Current Plan: 23
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 2
 Total Plans in Phase: 28
-Status: Planning complete
-Last activity: 2026-10-13 — Phase 05 recovery dependency correction independently verified
-Last Activity Description: Phase 05 recovery plans checked; 05-24 is the only initially ready plan
+Status: Ready to execute
+Last activity: 2026-10-13 — Phase 05 execution started
+Last Activity Description: Phase 05 execution started
 
 Recovery planning result (2026-10-13): corrected existing 05-24's execution prerequisite from halted 05-23 to non-halted 05-22; 05-23 remains required historical recovery input and its PLAN, SUMMARY and halt are unchanged. No new plan or implementation was added. The installed OpenGSD 1.16.0 index reports 28 plans, 18 summaries, ten incomplete runnable plans with no propagated halt, and only 05-24 ready. Current remaining waves are 12-16 for 05-24..05-28, then 17-21 for 05-13..05-17; downstream evidence, independent review and guest-qualification gates remain in force. The independent plan checker passed after the roadmap wave warning was corrected; decision coverage is 8/8 and phase requirements remain assigned. The failing-direction probe still reports 14 missing statements in already executed 05-01..05-05, with none in the ten incomplete plans; historical provenance is preserved. The five-object history disposition is scheduled in 05-24, not implemented by this planning run. Phase 05 remains incomplete and GAME-02 Pending. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 
@@ -44,7 +44,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 23
+**Current Plan:** 25
 
 ## Performance Metrics
 
@@ -120,6 +120,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P21 | 82 min | 3 tasks | 9 files |
 | Phase 05 P22 | 59 min | 3 tasks | 10 files |
 | Phase 05 P23 | 30 min | 3 tasks | 6 files |
+| Phase 05 P24 | 15min | 3 tasks | 12 files |
 
 ### Backlog
 
@@ -129,9 +130,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T14:01:24.796Z
+**Last session:** 2026-10-13T17:20:00.615Z
 
-**Stopped At:** Completed 05-23-PLAN.md (halted: R23 replan-required, history scan blocked)
+**Stopped At:** Completed 05-24-PLAN.md
 **Resume File:** None
 
 ## Scope Notes
@@ -252,6 +253,9 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-22: E2 entry ran; EORI.B #imm,Dn and eight further owned-68000 encodings plus REG_STATUS_A ($320001) added test-first; R23 total bound reached with SUBQ.L #n,Dn still first (C 20 of 20)
 - [Phase 05]: 05-22: qualify_local_boot.py does not rebuild build/sdk-debug; build before every qualification run (one stale-binary run was recorded as a counted resume confirmation)
 - [Phase 05]: 05-23: demand loop stop classified R23 replan-required at SUBQ.L #n,Dn (C 20 of 20); 05-13 precondition not met, replan needed; history public-content scan flags 5 planner-authored plan-file objects (personal-path), nothing pushed
+- [Phase 05]: Selected qualification rebuilds and verifies freshness before guest work.
+- [Phase 05]: Plan-history dispositions remain limited to five audited objects and one privacy rule.
+- [Phase 05]: Odd predecrement MOVEM.L error frame records An-4 as an implementation choice; source manuals do not establish word-write order.
 
 ### Blockers
 
