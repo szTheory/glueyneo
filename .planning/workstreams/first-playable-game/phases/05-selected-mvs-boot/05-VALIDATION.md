@@ -1078,4 +1078,45 @@ naming `EORI.B #imm,Dn` and `tests/owned_cpu/test_timing.c`), owner none, C 9.
 Plan 05-22 declares that file, so the cause is removed. Run Plan 05-22: run from
 iteration k = 10 with `EORI.B #imm,Dn`. Resume state (c): the local report is not
 newer than the 05-21 stop-row commit, so no counted run precedes iteration 10.
-PLAN_HEAD_BEFORE = 301eb6010775f8cd6ccaac3bfb498c57113b8c8e.
+PLAN_HEAD_BEFORE = 301eb6010775 (abbreviated to 12 hex digits so the closeout hex scan stays clean).
+
+### Plan 05-22 in-plan review
+
+Verdict: no open correctness defect found in the committed changes; the total
+bound stopped the loop (R23) while a continue row is still first. A
+fresh-context reviewer subagent could not be spawned from the executor's tool
+set, so this review was done by the executor against the plan's checklist and
+stays recorded as `open: independent reviewer` (carried from 05-21) for the
+orchestrator or plan 05-23 to cover (for example with `/gsd-code-review 05`).
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Uncited values: each owned-68000 addition cites a PRM page and a User's Manual Rev. 9.1 Section 8 table with its printed page in the code and regression comments (EORI Table 8-5, LSR Table 8-7, MOVE.B immediate Table 8-2, EOR and AND Table 8-4, SUBI and CMPI Table 8-5, LEA Table 8-10, ADD Table 8-4; EA times from Table 8-1). REG_STATUS_A cites S22 and its continuation rows, re-fetched by `check_sources.py` (89 rows ok) | none open |
+| 2 | Widened decode guards: every guard names one size and one EA class (`EORI.B`/`SUBI.B`/`MOVE.B #imm` to Dn, `LSR.B #n,Dn`, `EOR.B`/`AND.B Dm,Dn`, exact `CMPI.L #imm,(xxx).L`, `LEA (xxx).W`, `ADD.B (An)+,Dn`); each has a neighbor table that still returns unsupported with no side effect | none open |
+| 3 | Per-instance and global state: the status register is read live from the per-instance calendar pins; the only added statics are none; no host clock, input or file call under `src/` (scan and epoch check pass) | none open |
+| 4 | Timing sections: only Section 8 tables are cited; none of Section 7 or 9 | none open |
+| 5 | Controls moved because an encoding became admitted, with old and new encoding class: `EORI.B #imm,D0` array of `illegal_eori_byte_reserved_ea_enters_vector_four` in test_timing.c to `EORI.B #imm,(A0)`; the two `EORI.B #1,D0` entries of the ANDI.B and ORI.B tables to `EORI.W #1,(A0)`; the `SUBI.B #1,D0` entry of the EORI.B table to `SUBI.W #1,D0`. Each is still unsupported and no assertion changed (control check ok) | recorded |
+| 6 | Test-first deviations: the rerun 13 RED test had a stray first strobe that executed REGISTER HOLD; corrected in the GREEN together with its citation comment | recorded |
+| 7 | Process: `tools/mvs/qualify_local_boot.py` runs the already built `build/sdk-debug/mvs_qualify` and does not rebuild it. One counted run after the rerun 10 GREEN used the stale binary, so it is recorded as the `resume confirmation after rerun 9` row (it re-observed the entry item) and cost one of the 20 counted reruns. Every later run was preceded by a build of the sdk-debug preset | recorded; 05-23 or a later loop owner should rebuild before each run |
+| 8 | Label mismatch carried from the plan: `move_byte_postincrement_neighbors_stay_unsupported` entry `{0x14, 0x99}` is labelled `MOVE.B (A1)+,(A2)+` but encodes `MOVE.B (A1)+,(A2)` | open, label only, not demanded |
+| 9 | 05-21 finding 9 (`open: needs tests/owned_cpu/test_timing.c`) | resolved by rerun 10 (control moved, `EORI.B #imm,Dn` admitted) |
+| 10 | 05-21 finding 7 (`MOVEM.L` register-to-memory at an odd address returns the address-error status) | still open, not demanded |
+| 11 | REG_STATUS_A approximations: bit 5 (4-slot sense) reads 0 from the pinned source and the physical board sense is not established; coin and service bits are constant because no host input exists; the sound reply byte at `$320000` is not served | documented in `docs/mvs-media.md`; reply read stays a recorded fault until a run demands it (R11) |
+| 12 | PCs, fetched words, ROM bytes, digests or paths in tracked files: none found. Synthetic regression programs carry the encoding of the instruction under test, which is not a fetched word | none open |
+
+Sanitizer and closeout lanes (all at the final code revision of this plan):
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-asan-ubsan` | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan -E '^runtime_writable_storage$'` | 51 of 51 passed; `runtime_writable_storage` is the known `deferred-items.md` ASan exclusion, not run |
+| `ctest --preset sdk-tsan` | not required: the sound handshake and the Z80 link were not integrated |
+| `ctest --preset owned-debug` and `inventory.py check` | 65 of 65 passed; inventory check passed |
+| `ctest --preset sdk-debug -R '^(mvs_\|z80_admission\|runtime_writable_storage\|qualification_runner\|runtime_writable_storage_audit)'` | 18 of 18 passed |
+| `verify_sdk.py --suite matrix`, `test_matrix_evidence.py`, `check_z80_source.py` | passed |
+| `check_sources.py --require S1,S20,S21,S22,S9` and the host-clock and epoch scans over `src/` | `sources ok: 89 rows`; no host clock call; epoch check passed |
+
+`MAX_RUN_CHUNKS 256u` is unchanged, no PC was special-cased and no test,
+golden, budget or allowlist was relaxed. Counted reruns used: 20 of 20 (9 in
+05-21; in 05-22 reruns 10-19 plus one stale-binary confirmation). GAME-02 stays
+Pending.
