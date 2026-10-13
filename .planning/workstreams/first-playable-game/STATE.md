@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 20
+current_plan: 12
 status: executing
-stopped_at: Completed 05-19-PLAN.md
-last_updated: "2026-10-12T23:17:17.563Z"
+stopped_at: Completed 05-20-PLAN.md (handoff to 05-12)
+last_updated: "2026-10-13T00:03:28.098Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 05 execution started
-state_head: 5d03d5b370a24dd5b5121b9e504022722d2b1ec9
+state_head: b1a76e059037400fc24f02a11c52860e7dc1c5e3
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 82
-  completed_plans: 75
+  completed_plans: 76
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md) for the current project contract.
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 20
+Current Plan: 12 (05-20 complete; handoff to 05-12)
 Total Plans in Phase: 20
 Status: Ready to execute
 Last activity: 2026-10-12 — Phase 05 execution started
@@ -42,7 +42,7 @@ Progress: [███░░░░░░░] 25%
 ## Progress
 
 **Phases Complete:** 1 (Phase 04)
-**Current Plan:** 20
+**Current Plan:** 12
 
 ## Performance Metrics
 
@@ -113,6 +113,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 05 P11 | 2h 10m | 3 tasks | 10 files |
 | Phase 05 P18 | n/a | 3 tasks | 28 files |
 | Phase 05 P19 | ~1.5h | 3 tasks | 13 files |
+| Phase 05 P20 | 45 min | 3 tasks | 10 files |
 
 ### Backlog
 
@@ -122,9 +123,9 @@ Progress: [███░░░░░░░] 25%
 
 ## Session Continuity
 
-**Last session:** 2026-10-12T23:17:17.509Z
+**Last session:** 2026-10-13T00:03:21.899Z
 
-**Stopped At:** Completed 05-19-PLAN.md
+**Stopped At:** Completed 05-20-PLAN.md (handoff to 05-12)
 **Resume File:** None
 
 ## Scope Notes
@@ -237,6 +238,8 @@ unchanged external-blocker plan. Plan/summary counts are not phase acceptance.
 - [Phase 05]: 05-18: Exception-entry clocks corrected to MC68000 Table 8-14 (reset 40, IRQ 44, address error 50, illegal/privilege/TRAP 34) as one intentional test-first baseline change; diagnostic run is 172 cycles
 - [Phase 05]: 05-19: every address-register write goes through write_address_register(), mirroring A7 into the active bank; JSR/BSR/RTS use the active stack
 - [Phase 05]: 05-19: Section 8 citation audit corrected five clocks test-first (Bcc byte/word not taken 8/12, DBcc expired 14, MOVE.B Dn,(xxx).L 16, MOVEA.L (An)+,An 12)
+- [Phase 05]: 05-20: BRA.B admitted for any nonzero displacement byte (0xff read as -1 like Bcc); BRA.W and BSR.B stay unsupported
+- [Phase 05]: 05-20: rerun 7 stall (BIOS repeats memory test) classified as 05-12 handoff: REG_DIPSW read served from program bytes; GAME-02 stays Pending
 
 ### Blockers
 
