@@ -1257,6 +1257,29 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
+        /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
+         * destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
+         * 4-19: the low byte of Dn is ANDed with the low byte of the extension
+         * word, Dn[31:8] preserved, N/Z from the byte, V/C cleared, X
+         * unchanged. User's Manual Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte to
+         * Dn 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint8_t result =
+            (uint8_t)((uint8_t)cpu->data_registers[destination_register] & (uint8_t)extension);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0240)) {
         /* ANDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * the SR/CCR forms and every memory destination stay unsupported. PRM

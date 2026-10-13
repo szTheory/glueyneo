@@ -1725,7 +1725,8 @@ static void andi_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x02, 0x00, 0x00, 0x01}, "ANDI.B #1,D0"},
+        /* Control moved from ANDI.B #1,D0 (admitted by plan 05-21). */
+        {{0x02, 0x10, 0x00, 0x01}, "ANDI.B #1,(A0)"},
         {{0x02, 0x80, 0x00, 0x00}, "ANDI.L #imm,D0"},
         {{0x02, 0x50, 0x00, 0x01}, "ANDI.W #1,(A0)"},
         {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
