@@ -1156,6 +1156,40 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10d8)) {
+        /* MOVE.B (Ay)+,(Ax)+ (plan 05-21, guest-observed). Word and long sizes
+         * and every other destination mode stay unsupported. M68000 Family PRM
+         * MOVE, pp. 4-116 to 4-118: the byte is copied, N/Z from the byte, V/C
+         * clear, X unaffected. The source is read and Ay postincremented before
+         * the destination address is formed (Ax == Ay writes the next byte);
+         * byte postincrement is two for A7 (PRM section 2). User's Manual Rev.
+         * 9.1 Table 8-2 (printed p. 8-2): (An)+ to (An)+ byte 12(2/1). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t source_address = cpu->address_registers[source_register];
+        uint8_t value = 0u;
+        status = read_byte(cpu, source_address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register,
+                               source_address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        const uint32_t destination_address = cpu->address_registers[destination_register];
+        status = write_byte(cpu, destination_address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(
+            cpu, destination_register,
+            destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * SUBI and every memory or An destination stay unsupported. PRM
