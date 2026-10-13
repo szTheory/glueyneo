@@ -967,3 +967,19 @@ started in this run (their preconditions read the latest row). `MAX_RUN_CHUNKS
 `/gsd-plan-phase 05 --ws first-playable-game --gaps` (an owned-CPU encoding plan
 that adds `LEA (d16,PC),An` and continues the loop; later rounds then return to
 sound/status/calendar demand when the guest reaches it).
+
+### Task 3 closeout — sanitizer, matrix, rights (2026-10-12)
+
+| Command | Result |
+|---|---|
+| `ctest --preset sdk-debug -R '^(mvs_\|z80_admission\|qualification_runner\|runtime_writable_storage\|runtime_writable_storage_audit)'` | 18 of 18 passed |
+| `ctest --preset sdk-asan-ubsan -R '^(mvs_\|z80_admission)'` | 15 of 15 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-tsan -R '^(mvs_\|z80_admission)'` | 13 of 15 passed; `mvs_import_contract` and `mvs_import_mutation` fail to link their test importer (`___tsan_func_entry` undefined in the prebuilt zlib archive); this is an importer test-build/toolchain problem in files this plan did not touch, `mvs_board_behavior` and the Z80 lanes pass; recorded, not fixed here |
+| `python3 tools/verify_sdk.py --suite matrix` / `tests/sdk/test_matrix_evidence.py` | pass (9 MVS ctest cases, installed static and shared package consumers pass) |
+| `python3 tools/verify_playable.py --check-docs`, `public_content.py --history-revision HEAD` | pass (rights row for `tests/mvs/test_mvs.c` refreshed) |
+| `python3 -I tools/mvs/check_sources.py --doc docs/mvs-media.md --require S1,S18,S19,S20` | `sources ok: 58 rows` |
+| grep for host clock calls under `src/` | none |
+
+`runtime_writable_storage` still fails under the full `ctest --preset sdk-asan-ubsan`
+lane (ASan instrumentation symbols); the pre-existing item in `deferred-items.md`,
+not touched. `tests/chips/Z80-ADMISSION.md` is unchanged: Task 1 did not run.
