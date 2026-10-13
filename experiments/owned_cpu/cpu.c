@@ -1280,6 +1280,29 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a00)) {
+        /* EORI.B #<data>,Dn (plan 05-22, guest-observed). Memory and CCR
+         * destinations and the word and long sizes stay unsupported. PRM
+         * section 4 EORI, pp. 4-101 to 4-102: the low byte of Dn is
+         * exclusive-ORed with the low byte of the extension word, Dn[31:8]
+         * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
+         * Manual Rev. 9.1 Table 8-5 (p. 8-5): EORI byte to Dn 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint8_t result =
+            (uint8_t)((uint8_t)cpu->data_registers[destination_register] ^ (uint8_t)extension);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
         /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
          * destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
