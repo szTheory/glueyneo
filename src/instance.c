@@ -274,6 +274,12 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
         gn_mvs_classify_pc(owned_cpu_current_instruction_pc(image->cpu)));
 }
 
+/* Hardware DIP switch register (plan 05-12). Address and the 0x01ff7e mirror
+ * mask are in gn_read8 below; the default byte is the all-switches-off DSW. */
+#define GN_MVS_REG_DIPSW_ADDRESS UINT32_C(0x300001)
+#define GN_MVS_REG_DIPSW_DECODE_MASK UINT32_C(0x01ff7e)
+#define GN_MVS_REG_DIPSW_DEFAULT UINT8_C(0xff)
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -384,6 +390,16 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
                 ? (size_t)0x2000u : 0u;
             const size_t offset = bank_offset + (size_t)(address & UINT32_C(0x1fff));
             *value = image->mvs_palette_ram[offset];
+            return 1;
+        }
+        if ((address & ~GN_MVS_REG_DIPSW_DECODE_MASK) == GN_MVS_REG_DIPSW_ADDRESS) {
+            /* REG_DIPSW. The DSW port defaults every switch to its Off/Normal
+             * position, which MAME reads as 0xff (neogeo.cpp 31e52312 lines
+             * 1814-1836); in0_edge_r returns it as the low byte of the word at
+             * $300000 (lines 899-902), mirrored by 0x01ff7e (lines 1581-1583).
+             * The NeoGeo Development Wiki "Memory mapped registers" oldid 9288
+             * lists REG_DIPSW at $300001, decode mask $FE0081, active low. */
+            *value = GN_MVS_REG_DIPSW_DEFAULT;
             return 1;
         }
         const int success = gn_mvs_bus_read8(

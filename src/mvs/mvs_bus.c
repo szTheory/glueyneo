@@ -31,6 +31,15 @@ static const gn_mvs_owned_region *find_region(
 #define GN_MVS_P1_WINDOW_START UINT32_C(0x000080)
 #define GN_MVS_P1_WINDOW_END UINT32_C(0x0fffff)
 
+/* Cartridge P2/bank window. Pinned MAME 31e52312 neogeo.cpp, neogeo_main_map
+ * comment at line 1725 ("it appears to map to cart space") and the cartridge
+ * install_* handlers at 0x200000-0x2fffff (lines 1515-1535) bound this window
+ * to 0x200000-0x2fffff. Everything from $300000 up belongs to the I/O map
+ * (lines 1713-1736), so those reads must not fall through to program bytes
+ * (plan 05-12, D-07: an I/O address is served by a cited register or faults). */
+#define GN_MVS_P2_WINDOW_START UINT32_C(0x200000)
+#define GN_MVS_P2_WINDOW_END UINT32_C(0x2fffff)
+
 int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
                      uint8_t *work_ram, size_t work_ram_size,
                      uint8_t *save_ram, size_t save_ram_size,
@@ -61,7 +70,8 @@ int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
         *value = program->bytes[(size_t)address];
         return 1;
     }
-    if (program != NULL && address >= UINT32_C(0x200000) &&
+    if (program != NULL && address >= GN_MVS_P2_WINDOW_START &&
+        address <= GN_MVS_P2_WINDOW_END &&
         (uint64_t)address - UINT32_C(0x200000) < program->size) {
         *value = program->bytes[(size_t)(address - UINT32_C(0x200000))];
         return 1;
@@ -120,7 +130,7 @@ int gn_mvs_bus_read16(const gn_mvs_owned_region *regions, size_t count,
         return 1;
     }
     if (program != NULL && program->size >= 2u &&
-        address >= UINT32_C(0x200000) &&
+        address >= GN_MVS_P2_WINDOW_START && address < GN_MVS_P2_WINDOW_END &&
         (uint64_t)address - UINT32_C(0x200000) <= program->size - 2u) {
         const size_t offset = (size_t)(address - UINT32_C(0x200000));
         *value = (uint16_t)(((uint16_t)program->bytes[offset] << 8) |
