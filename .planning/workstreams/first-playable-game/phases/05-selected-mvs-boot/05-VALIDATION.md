@@ -1027,6 +1027,7 @@ is special-cased.
 | 21 | 05-25 | cpu | `CMP.B (xxx).L,Dn` | PRM CMP pp. 4-75 to 4-76 / Table 8-4 p. 8-4 plus Table 8-1 p. 8-2 (16(4/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `CLR.W (xxx).L` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 22 |
 | 22 | 05-25 | cpu | `CLR.W (xxx).L` | PRM CLR pp. 4-73 to 4-74 / Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 (20(4/1)); RED `Expected 8 Was 6`; control moved from CLR.W (xxx).L to CLR.W (xxx).W | `unsupported_guest_event` | `PEA (d16,PC)` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 23 |
 | 23 | 05-25 | cpu | `PEA (d16,PC)` | PRM PEA p. 4-159 and PC-relative addressing p. 2-13 / Table 8-10 p. 8-8 (16(2/2)); RED `Expected 8 Was 6`; control moved from PEA (d16,PC) to PEA (xxx).W | `unsupported_guest_event` | `MOVE.B #imm,(d16,An)` (owned-68000 encoding, R1) | 05-25 | continue (kind `cpu`) | 24 |
+| 24 | 05-25 | cpu | `MOVE.B #imm,(d16,An)` | PRM MOVE pp. 4-116 to 4-118 / Table 8-2 p. 8-2 (16(3/1)); RED `Expected 8 Was 6`; control moved from MOVE.B #imm,(d16,An) to MOVE.W #imm,(An) | `mvs_bus_access_fault` | `REG_STATUS_B high byte at $380000 (read, width 1)` (R3, kind `io`) | 05-25 | continue (kind `io`) | 25 |
 
 
 ### Stop classification (plan 05-21, segment 1)
