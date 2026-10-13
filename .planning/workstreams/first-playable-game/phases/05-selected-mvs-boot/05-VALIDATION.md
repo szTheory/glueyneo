@@ -1187,6 +1187,58 @@ Entry: run. The last rerun row is Plan 05-22's R23 stop row `stop after 19
 `qualify_local_boot.py --check-fresh` is available. PLAN_HEAD_BEFORE =
 d2c9166969c9 (abbreviated to 12 hex digits so the closeout hex scan stays clean).
 
+
+### Plan 05-25 in-plan review
+
+Executor checklist self-review of PLAN_HEAD_BEFORE d2c9166969c9 through the
+segment-3a changes. This is not an independent review. The loop ended at R20,
+C 26, with output 3 unimplemented and its RED withdrawn; no selected rerun is
+needed for the coverage and fixture-only closeout changes.
+
+| Finding | Class | Disposition |
+|---|---|---|
+| 25-SR-01 | SUBQ neighbor label and encoding disagree: the long-indirect label had a byte-indirect fixture | Corrected the fixture to the stated still-unsupported long-indirect form, preserving the assertion and entry count; focused semantics passed |
+| 25-SR-02 | Supplemental operand/control coverage | Added all eight SUBQ quick values across all eight data registers, and CLR word-neighbor PC/flag/register/bus checks; focused semantics passed; these test changes add no guest behavior |
+| 25-SR-03 | Status-byte source comment omitted the card-bit placement row | Corrected the test comment to S23-S23i; all 103 fetched source rows reproduced |
+| 25-SR-04 | PEA stack-word order and odd-stack preflight evidence limits | Test comment identifies the existing push helper's order as an implementation choice; no silicon write-order or fault-restart claim is made |
+| 25-SR-05 | Existing MVS save-RAM control conflicts with output 3 | R20 stop recorded. Latch implementation and private getter withdrawn, RED reverted, existing control unchanged; only fetched S24 source ancestry retained |
+
+The changed code adds no mutable global, host clock/input/file access, public
+ABI change or dependency. Decode guards admit only the observed sizes and EA
+forms; operand register/quick fields remain general. CPU regression comments
+and rerun rows cite PRM entries and UM Rev. 9.1 Section 8. Moved controls remain
+unsupported, their assertions and entry counts are preserved. The cumulative
+counter remains 26. G3 passed after every retained commit.
+
+open: independent reviewer (05-26 checkpoint)
+
+Verification at closeout: owned-debug 65/65; sdk-debug MVS/Z80/storage
+17/17 (nine MVS cases); owned inventory passed (30 fields, ten compiled source
+files, no mutable runtime globals); 103 source rows reproduced; matrix evidence
+passed; sdk-debug qualification/storage checks 3/3; freshness, control and G3
+checks passed. Current owned-asan-ubsan passed 65/65 and sdk-asan-ubsan passed
+51/51 with only the known runtime_writable_storage exclusion. No ASan/UBSan
+runtime diagnostic occurred. TSan is not required: the sound handshake was not
+linked into the runtime.
+
+25-SR-06 (open: unexplained test instability): the first owned-asan-ubsan run
+passed 64/65, failing qualification_runner's existing
+ConsumerInputTest.test_tracked_receipt_must_match_its_committed_inventory. A
+clone archive was rejected as incomplete before the test reached its expected
+forged-inventory rejection. The unchanged test passed in isolation; a clone
+probe had all 661 expected archive entries with matching types; an instrumented
+full qualification suite passed 170/170 with zero incomplete-archive outcomes;
+and the fresh complete sanitizer command passed 65/65 and 51/51. The original
+failure is retained, not classified as fixed or skipped. Root cause remains
+unknown and is carried to 05-26; investigating a reproduced tooling defect
+would need tools/verify_playable.py and tests/tools/test_verify_playable.py,
+which are outside this plan's file set. No assertion, budget, gate or test
+exclusion changed.
+
+The last rerun row remains stop after 25 (R20, no run), C 26. No guest rerun
+was taken during closeout.
+
+
 ## Plan 05-24 loop prerequisites
 
 - Qualification now rebuilds `mvs_importer` and `mvs_qualify` before each selected run, then confirms freshness with Ninja; `--check-fresh` performs only the dry run and reports fresh/stale. Non-fresh outcomes are recorded and refuse import/guest execution.
