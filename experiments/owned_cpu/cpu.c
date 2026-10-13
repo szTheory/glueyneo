@@ -1114,6 +1114,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000)) {
+        /* AND.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes,
+         * memory sources and the Dn-to-memory direction stay unsupported. PRM
+         * section 4 AND, pp. 4-15 to 4-17: the low byte of the destination Dn
+         * (bits 11-9) is ANDed with the low byte of Dm (mode 000), Dn[31:8]
+         * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
+         * Manual Rev. 9.1 Table 8-4 (p. 8-4): AND byte <ea>,Dn with a data
+         * register source 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t result = (uint8_t)((uint8_t)cpu->data_registers[destination_register] &
+                                         (uint8_t)cpu->data_registers[source_register]);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb100)) {
         /* EOR.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes and
          * every memory destination stay unsupported. PRM section 4 EOR,
