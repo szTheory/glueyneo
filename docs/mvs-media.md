@@ -190,6 +190,7 @@ program windows": no recorded run demanded the banked P2 window.
 | ZIP32 stored/DEFLATE validation and error taxonomy | Public synthetic archive tests | Passed at the current revision; hostile-input review remains required |
 | Selected private BIOS/media identity | Local-only evidence | Unqualified; identity is not checked and no private identifier is published |
 | VBlank interrupt from emulated time, level-sensitive acknowledge | Pinned MAME source plus wiki cross-check, synthetic regressions with wrong-behavior controls | Passed at the current revision; the selected run did not need it and is unchanged by it |
+| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; sound handshake, calendar, P1/P2 inputs and system status are not implemented |
 | Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
 | Guest reaches Metal Slug X attract/start | Guest execution | Not established; GAME-02 remains Pending |
 | Actual pinned RetroArch GUI behavior | Direct app observation | Manual-only/unknown; callback tests do not close it |
@@ -508,6 +509,33 @@ stack pointer of the active mode equal to A7 after every address-register
 write, so a state captured after any A7 write restores and a later mode switch
 exposes the written value; JSR/BSR/RTS in user mode use the user stack.
 
+## Input, status and calendar
+
+Plan 05-12 implements only the I/O register the selected boot demanded. The
+rerun of the selected media after the 05-20 encodings stalled in a loop that
+polls `$300001` (REG_DIPSW) while the BIOS alternates its work-RAM and
+backup-RAM tests; that read had been answered from cartridge program bytes
+because the old program window ran past `$2fffff`.
+
+| Register | Address (mask) | Read value | Source |
+|---|---|---|---|
+| REG_DIPSW | `$300001` (decode `0x01ff7e` mirror) | `0xff`: every switch in its default Off/Normal/Joystick/cabinet-1 position, active low | S18, S18b, S19-S19g, S20, S20b |
+
+The value is the pinned MAME DSW port default, not a measured MVS board
+setting; the wiki names the register and polarity only. The byte is constant per
+instance: it is not state, reset does not change it, and nothing reads the host.
+Writes at `$300001` remain the watchdog kick implemented earlier.
+
+No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
+(REG_SYSTYPE/test port, a separate decode, S20c), `$320000` (sound reply),
+`$340000`, `$380000` (system status) and the calendar bits are faults with a
+recorded address, access and width until a recorded rerun demands them. The
+`--board-behavior` `io-status` group asserts the default through mirrors and the
+fault for four neighbors. The sound-CPU handshake (`$320000` command and reply)
+and the uPD4990A calendar were not demanded by this plan's reruns and are not
+implemented; YM2610 audible output remains Phase 07.
+
+## Cartridge program windows
 ## Cartridge program windows
 
 Mapping in force:
@@ -515,9 +543,11 @@ Mapping in force:
 - `$000000-$00007f`: vector window, BIOS by default or cartridge when the
   observed latch output selects it.
 - `$000080-$0fffff`: read-only cartridge P1 bytes at the same offset (S7).
-- `$200000-$3fffff` (except the video, latch and I/O blocks implemented in
-  `instance.c`): program bytes starting at program offset 0, linear, unbanked,
-  and writes to the bank-select range are dropped like other unmapped writes.
+- `$200000-$2fffff`: program bytes starting at program offset 0, linear,
+  unbanked, and writes to the bank-select range are dropped like other unmapped
+  writes. Plan 05-12 ended this window at `$2fffff` (S16b): `$300000` and above is
+  the I/O map, so a read there is served by a cited register or is a bus fault
+  and no longer returns program bytes (see "Input, status and calendar").
 
 Known divergence from pinned MAME, not implemented: MAME installs a banked read
 window at `$200000-$2fffff` (S16b) whose base is the second megabyte of the
@@ -587,6 +617,18 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S16c | Bank-select write range | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cartridge install | space.install_write_handler(0x2ffff0, 0x2fffff, write16smo_delegate(*this, FUNC(neogeo_base_state::write_banksel))); | reference emulator, differential (D-02) |
 | S16d | Bank base after a select | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | write_banksel | m_bank_base = (bank + 1) * 0x100000; | reference emulator, differential (D-02) |
 | S17 | LSPC mode read layout | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-12 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | get_video_control | uint16_t v_counter = m_screen->vpos() + 0x100; | reference emulator, differential (D-02) |
+| S18 | REG_DIPSW is the byte at $300001 | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-12 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_DIPSW | *Address: $300001 *Decode mask: $FE0081 (not sure for write) | community documentation (NeoGeo Development Wiki) |
+| S18b | REG_DIPSW read is the hardware DIPs, active low | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-12 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_DIPSW | [[Hardware DIPs]] (active low) | community documentation (NeoGeo Development Wiki) |
+| S19 | DSW default: setting mode off (bit 0) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x01, 0x01, "Setting Mode" ) PORT_DIPLOCATION("SW:1") | reference emulator, differential (D-02) |
+| S19b | DSW default: cabinet normal (bit 1) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x02, 0x02, DEF_STR( Cabinet ) ) PORT_DIPLOCATION("SW:2") | reference emulator, differential (D-02) |
+| S19c | DSW default: joystick controller (bit 2) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x04, 0x04, DEF_STR( Controller ) ) PORT_DIPLOCATION("SW:3") | reference emulator, differential (D-02) |
+| S19d | DSW default: cabinet number 1 (bits 3-4) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x18, 0x18, "COMM Setting (Cabinet No.)" ) PORT_DIPLOCATION("SW:4,5") | reference emulator, differential (D-02) |
+| S19e | DSW default: link off (bit 5) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x20, 0x20, "COMM Setting (Link Enable)" ) PORT_DIPLOCATION("SW:6") | reference emulator, differential (D-02) |
+| S19f | DSW default: free play off (bit 6) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x40, 0x40, DEF_STR( Free_Play ) ) PORT_DIPLOCATION("SW:7") | reference emulator, differential (D-02) |
+| S19g | DSW default: freeze off (bit 7) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x80, 0x80, "Freeze" ) PORT_DIPLOCATION("SW:8") | reference emulator, differential (D-02) |
+| S20 | Low byte of the word at $300000 is the DSW port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | in0_edge_r | return (m_edge->in0_r() << 8) | reference emulator, differential (D-02) |
+| S20b | Read handler range and mirror | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine_start | main_program_space.install_read_handler(0x300000, 0x300001, 0, 0x01ff7e, 0, read16smo_delegate(*this, FUNC(ngarcade_base_state::in0_edge_r))); | reference emulator, differential (D-02) |
+| S20c | $300080 is a separate TEST port, outside the REG_DIPSW decode | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x300080, 0x300081).mirror(0x01ff7e).portr("TEST"); | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 

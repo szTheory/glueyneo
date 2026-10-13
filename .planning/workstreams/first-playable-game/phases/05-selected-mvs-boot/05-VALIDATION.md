@@ -945,3 +945,25 @@ the runtime, no `z80_candidate` change.
 | Rerun | Added register (name, address) | Citation | Status after | Next first blocking signal | Owner | C |
 |---:|---|---|---|---|---|---:|
 | 0 | none (plan-start rerun) | n/a | `guest_instruction_budget_exhausted` (256 of 256 chunks, `TRACE_OVERFLOW`, `interrupts_taken` 0, mask 7 throughout) | `$300001` REG_DIPSW read served from cartridge program bytes (BIOS repeats its memory test); polled registers `$3c0002` and `$300001` (46 reads) | 05-12 | 0 |
+| 1 | REG_DIPSW `$300001` (mask `0x01ff7e`) default `0xff`; program window bounded to `$200000-$2fffff` so other `$300000+` reads fault | pinned MAME `neogeo.cpp` DSW port defaults, `in0_edge_r`, read mirror (S19-S20b); wiki "Memory mapped registers" oldid 9288 (S18, S18b) | `unsupported_guest_event` (the BIOS left the memory-test repeat) | `LEA (d16,PC),An` (owned-CPU encoding, not implemented; same encoding class as the scratch observation in "Plan 05-20 reruns") | 05-20 loop (owned-CPU encoding) | 1 |
+
+One counted rerun (C = 1 of the allowed 12). The `$300001` poll is gone from the
+stall: the guest no longer repeats its memory test and reaches an owned-CPU
+encoding. This confirms the 05-20 scratch diagnosis with a cited value (the DSW
+default, not a guessed all-ones answer) and a regression.
+
+### Classification of the first blocking signal
+
+| Item | Owner | Row type | Reason |
+|---|---|---|---|
+| `LEA (d16,PC),An` unsupported (owned-CPU encoding) | 05-11 / 05-20 owned-CPU encoding loop (earlier in this round than 05-12; its plans are complete) | `replan-required` | not a sound, I/O, status or calendar signal, so 05-12 does not own it; no plan after 05-12 owns CPU encodings and 05-12 must not edit `experiments/owned_cpu/` |
+| Sound latch/reply (`$320000`), system status (`$380000`), P1/P2 inputs, calendar | 05-12 | none observed | no access reached in the rerun; not implemented (D-07 demand rule) |
+| Protection range | 05-13 | none observed | no access in `$200000-$2fffff` demanded |
+
+Last row: not `attract_start`. Plan 05-12 stops at an owner outside its scope:
+`replan-required`, GAME-02 stays Pending, plan 05-13 and later plans are not
+started in this run (their preconditions read the latest row). `MAX_RUN_CHUNKS
+256u` is unchanged and no PC was special-cased. Next:
+`/gsd-plan-phase 05 --ws first-playable-game --gaps` (an owned-CPU encoding plan
+that adds `LEA (d16,PC),An` and continues the loop; later rounds then return to
+sound/status/calendar demand when the guest reaches it).
