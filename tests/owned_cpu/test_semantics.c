@@ -35,6 +35,7 @@ typedef struct {
 static memory_bus memory;
 static owned_cpu *cpu;
 static owned_cpu_status reset_with_program(const uint8_t *program, size_t length);
+static void emit_word(uint8_t *program, size_t *length, uint16_t word);
 
 static void *allocate_memory(void *userdata, size_t bytes) {
     (void)userdata;
@@ -2497,6 +2498,100 @@ static void lea_displacement_address_to_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* LEA (d16,PC),An (guest demanded, plan 05-21 rerun 1). Semantics: M68000
+ * Family Programmer's Reference Manual LEA, p. 4-110 (effective address to An,
+ * all 32 bits, condition codes unaffected); PC-relative base is the extension
+ * word address (PRM section 2, PC relative addressing). Timing: MC68000 User's
+ * Manual Rev. 9.1 Table 8-10 (printed p. 8-8), LEA (d16 PC) is 8(2/0).
+ * Bus-tally reconciliation: the no-prefetch core reads the opcode word and the
+ * extension word (2 word reads); Section 8 counts the extension read plus the
+ * next-instruction prefetch (also 2), so the tallies are equal with 0 writes
+ * and 0 byte reads. */
+static void lea_pc_displacement_address_to_register_uses_8_cycles(void) {
+    static const struct {
+        uint16_t opcode;
+        uint16_t displacement;
+        unsigned destination;
+        uint32_t expected;
+    } cases[] = {
+        {0x41fau, 0x0002u, 0u, UINT32_C(0x104)},
+        {0x41fau, 0xfffeu, 0u, UINT32_C(0x100)},
+        {0x4ffau, 0x0002u, 7u, UINT32_C(0x104)},
+        {0x4ffau, 0xfffeu, 7u, UINT32_C(0x100)},
+    };
+    static const uint16_t sr_values[] = {UINT16_C(0x2700), UINT16_C(0x271f)};
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        for (size_t flags = 0u; flags < 2u; ++flags) {
+            setUp();
+            create_cpu();
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length, cases[index].opcode);
+            emit_word(program, &length, cases[index].displacement);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            state.sr = sr_values[flags];
+            state.address_registers[0] = UINT32_C(0xdeadbeef);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+            const size_t reads_before = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, (unsigned)(memory.reads - reads_before));
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(cases[index].expected,
+                                    after.address_registers[cases[index].destination]);
+            TEST_ASSERT_EQUAL_HEX16(sr_values[flags], after.sr);
+            if (cases[index].destination == 7u) {
+                TEST_ASSERT_EQUAL_HEX32(cases[index].expected, after.ssp);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xdeadbeef), after.address_registers[0]);
+            } else {
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2000), after.address_registers[7]);
+            }
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+            tearDown();
+        }
+    }
+}
+
+/* Unobserved neighbors of LEA (d16,PC),An stay unsupported with no side
+ * effect: LEA (d8,PC,Xn),An; PEA (d16,PC); LEA (d8,An,Xn),An (substituted for
+ * LEA (d16,An),An, which is admitted since plan 05-11). */
+static void lea_pc_displacement_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {0x41fbu, 0x487au, 0x43f0u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[index]);
+        emit_word(program, &length, 0x0002u);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
+        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+        }
+        tearDown();
+    }
+}
+
 static void move_long_immediate_to_absolute_long_uses_28_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -3391,6 +3486,7 @@ static void address_register_writes_keep_the_active_stack_bank_consistent(void) 
         {"MOVEM.L (A1)+,An", 0x4cd9, -1, {0}, 1, 1, 0x150, 0x150, 0},
         {"LEA (d16,A0),An", 0x41e8, 9, {0x0010}, 1, 0, 0x160, 0x160, 0},
         {"LEA abs.l,An", 0x41f9, 9, {0x0000, 0x0124}, 2, 0, 0x124, 0x124, 0},
+        {"LEA (d16,PC),An", 0x41fa, 9, {0x0010}, 1, 0, 0x112, 0x112, 0},
         {"MOVE.W D0,(An)+", 0x30c0, 9, {0}, 0, 0, 0x142, 0x142, 0},
         {"ADDQ.L #4,An", 0x5888, 0, {0}, 0, 0, 0x144, 0x144, 0},
         {"RTS", 0x4e75, -1, {0}, 0, 0, 0, 0, 1},
@@ -3500,6 +3596,8 @@ int main(void) {
     RUN_TEST(subq_byte_displacement_address_updates_one_byte_in_16_cycles);
     RUN_TEST(move_long_immediate_to_absolute_long_uses_28_cycles);
     RUN_TEST(lea_displacement_address_to_register_uses_8_cycles);
+    RUN_TEST(lea_pc_displacement_address_to_register_uses_8_cycles);
+    RUN_TEST(lea_pc_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_postincrement_memory_uses_20_cycles);
     RUN_TEST(move_word_data_register_to_displacement_memory_uses_12_cycles);
     RUN_TEST(move_word_data_register_to_address_indirect_uses_8_cycles);
