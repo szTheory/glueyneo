@@ -1114,6 +1114,48 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb108)) {
+        /* CMPM.B (Ay)+,(Ax)+ (guest demanded, plan 05-21). Word and long
+         * sizes stay unsupported. M68000 Family PRM CMPM, pp. 4-80 to 4-81:
+         * destination minus source sets N, Z, V and C (C is the borrow); X is
+         * unaffected and neither operand is written. The source is read and Ay
+         * postincremented before the destination read, so Ax == Ay reads
+         * consecutive bytes; byte postincrement is two for A7 (PRM section 2).
+         * User's Manual Rev. 9.1 Table 8-11 (printed p. 8-9): CMPM byte is
+         * 12(3/0). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t source_address = cpu->address_registers[source_register];
+        const uint32_t source_next =
+            source_address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1));
+        const uint32_t destination_address =
+            destination_register == source_register
+                ? source_next : cpu->address_registers[destination_register];
+        uint8_t source = 0u;
+        uint8_t destination = 0u;
+        status = read_byte(cpu, source_address, &source);
+        if (status == OWNED_CPU_OK)
+            status = read_byte(cpu, destination_address, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register, source_next);
+        write_address_register(
+            cpu, destination_register,
+            destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * SUBI and every memory or An destination stay unsupported. PRM
