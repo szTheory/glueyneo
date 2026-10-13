@@ -1057,3 +1057,13 @@ Sanitizer and closeout lanes (all at the final code revision of this plan):
 
 `MAX_RUN_CHUNKS 256u` is unchanged, no PC was special-cased and no test,
 golden, budget or allowlist was relaxed. GAME-02 stays Pending.
+
+### Plan 05-22 precondition
+
+Entry: E2 (run). The last '### Rerun table' row is plan 05-21's R20 stop row:
+Rerun `stop after 9 (R20, no run)`, Plan 05-21, row type `replan-required` (R20,
+naming `EORI.B #imm,Dn` and `tests/owned_cpu/test_timing.c`), owner none, C 9.
+Plan 05-22 declares that file, so the cause is removed. Run Plan 05-22: run from
+iteration k = 10 with `EORI.B #imm,Dn`. Resume state (c): the local report is not
+newer than the 05-21 stop-row commit, so no counted run precedes iteration 10.
+PLAN_HEAD_BEFORE = 301eb6010775f8cd6ccaac3bfb498c57113b8c8e.
