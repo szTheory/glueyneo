@@ -97,6 +97,30 @@ class PublicContentTests(unittest.TestCase):
                 self.assertTrue(row["rules"])
                 self.assertTrue(row["reason"])
 
+    def test_tracked_plan_text_has_no_unaudited_privacy_finding(self) -> None:
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", ".planning"], cwd=ROOT, check=True,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ).stdout.splitlines()
+        findings: list[tuple[str, list[str]]] = []
+        for path in tracked:
+            if not path.endswith("-PLAN.md"):
+                continue
+            object_id = subprocess.run(
+                ["git", "hash-object", path], cwd=ROOT, check=True,
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            ).stdout.strip()
+            if object_id in content.HISTORY_FINDING_DISPOSITIONS:
+                continue
+            report = content.scan_bytes((ROOT / path).read_bytes(), path)
+            findings.extend((path, row["rules"]) for row in report["findings"])
+        self.assertEqual(findings, [], f"unaudited plan privacy findings: {findings}")
+
+        canary = "/".join(("", "Us" + "ers", "placeholder", "sentinel.txt"))
+        detected = content.scan_bytes(canary.encode(), "tests/synthetic-plan-canary.txt")
+        self.assertTrue(any("personal-path" in row["rules"]
+                            for row in detected["findings"]))
+
     def test_uncatalogued_binary_test_asset_fails_tree_and_archive_rights_gates(self) -> None:
         for suffix in (".bin", ".json", ".txt", ".md", ".py", ".extension", ""):
             path = f"tests/cpu/title{suffix}"
