@@ -850,6 +850,15 @@ region by this profile's existing bank-window model, so a polled address in
 `$300000-$3FFFFF` names a register the model does not implement even though the
 read did not fault.
 
+Before selected qualification, the wrapper builds the `mvs_importer` and
+`mvs_qualify` targets with the `sdk-debug` preset and confirms a no-work Ninja
+dry run. It writes `qualifier_build` in every report; a failed build or stale
+dry run produces `qualifier_build_failed` or `qualifier_stale` and runs no
+importer or guest. `python3 tools/mvs/qualify_local_boot.py --check-fresh`
+performs only that dry run and prints `qualifier fresh` or `qualifier stale`.
+A refused run is not a qualification run and adds no rerun-table row or counted
+rerun.
+
 Privacy rule: tracked records contain no PCs, fetched instruction words, ROM
 bytes, hashes of private bytes or paths. Only the ignored local report may hold
 bucketed counts, and those never include program bytes.

@@ -20,6 +20,9 @@ MAX_COMBINED_BYTES = 128 * 1024 * 1024
 MAX_ENTRY_BYTES = 8 * 1024 * 1024
 IMPORT_COMBINED_ARCHIVE_BYTES = 128 * 1024 * 1024
 IMPORT_COMBINED_EXPANDED_BYTES = 128 * 1024 * 1024
+QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
+QUALIFIER_PRESET = "sdk-debug"
+NINJA_UP_TO_DATE = "ninja: no work to do."
 GAME_IDENTITIES = {
     "250-p1.p1": (0x100000, 0x81f1f60b, "4c19f2e9824e606178ac1c9d4b0516fbaa625035"),
     "250-p2.ep1": (0x400000, 0x1fda2e12, "18aaa7a3ba8da99f78c430e9be69ccde04bc04d9"),
@@ -412,6 +415,80 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
 
 
 NEGATIVE_REPORT = Path("local/qualification/phase05-negative.json")
+
+
+def qualifier_dry_run_fresh(run=subprocess.run) -> bool:
+    """Return whether the selected qualifier targets have no pending Ninja work."""
+    command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
+               "--target", *QUALIFIER_TARGETS, "--", "-n"]
+    try:
+        result = run(command, capture_output=True, text=True, check=False)
+    except OSError:
+        return False
+    return (result.returncode == 0 and
+            NINJA_UP_TO_DATE in (getattr(result, "stdout", "") or ""))
+
+
+def ensure_fresh_qualifier(run=subprocess.run) -> str:
+    """Build the importer and qualifier, then classify the Ninja dry-run result."""
+    command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
+               "--target", *QUALIFIER_TARGETS]
+    try:
+        result = run(command, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, check=False)
+    except OSError:
+        return "build_failed"
+    if result.returncode != 0:
+        return "build_failed"
+    return "fresh" if qualifier_dry_run_fresh(run=run) else "stale"
+
+
+def run_selected_qualification(input_root: Path, importer: str | list[str],
+                               freshness=ensure_fresh_qualifier,
+                               execute=subprocess.run) -> dict[str, object]:
+    """Run local selected-media qualification only after freshness is proven."""
+    build = freshness()
+    base: dict[str, object] = {
+        "qualifier_build": build,
+        "retroarch_observation": "manual-only-unknown",
+        "private_identity_recorded": False,
+    }
+    if build != "fresh":
+        base["status"] = ("qualifier_build_failed" if build == "build_failed"
+                          else "qualifier_stale")
+        return base
+    if not input_root.is_dir():
+        return {**base, "status": "private_media_unavailable"}
+
+    pairs = find_pairs(input_root)
+    if not pairs:
+        return {**base, "status": "no_supported_role_bundle_archive",
+                "first_blocking_checkpoint": "archive_to_region_mapping",
+                "next_technical_dependency": "select and map the supported game and BIOS archives"}
+    if len(pairs) > 1:
+        return {**base, "status": "ambiguous_private_media_inputs"}
+
+    importer_command = [importer] if isinstance(importer, str) else list(importer)
+    try:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-mvs-") as temporary:
+            normalized = Path(temporary) / "normalized.gnmv"
+            imported_result = execute(
+                [*importer_command, "--selected", str(pairs[0][0]),
+                 str(pairs[0][1]), str(normalized)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            )
+            if imported_result.returncode != 0:
+                return {**base, "status": "selected_media_import_failed",
+                        "import_error_class": import_error_class(imported_result.returncode)}
+            execution = execute(["build/sdk-debug/mvs_qualify", str(normalized)],
+                                capture_output=True, text=True, check=False)
+            try:
+                decoded = json.loads(execution.stdout)
+                return {**safe_result(decoded), **base}
+            except (json.JSONDecodeError, TypeError):
+                return {**base, "status": "native_qualification_failed"}
+    except OSError:
+        return {**base, "status": "native_qualification_failed"}
 # Local-only derived controls: name -> class token the importer must report.
 # Only these tokens, never paths, member names or digests, reach the report.
 NEGATIVE_EXPECTED = {
@@ -558,7 +635,8 @@ def write_report(report_path: Path, result: dict[str, object]) -> bool:
     return True
 
 
-def negative_controls_main(input_root: Path, importer: str) -> int:
+def negative_controls_main(input_root: Path, importer: str,
+                          freshness=ensure_fresh_qualifier) -> int:
     report_path = NEGATIVE_REPORT
     report_path.parent.mkdir(parents=True, exist_ok=True)
     if not ignored(report_path):
@@ -566,7 +644,16 @@ def negative_controls_main(input_root: Path, importer: str) -> int:
         return 2
     result: dict[str, object]
     ok = False
-    if not input_root.is_dir():
+    qualifier_build = freshness()
+    if qualifier_build != "fresh":
+        result = {
+            "status": ("qualifier_build_failed" if qualifier_build == "build_failed"
+                       else "qualifier_stale"),
+            "qualifier_build": qualifier_build,
+            "retroarch_observation": "manual-only-unknown",
+            "private_identity_recorded": False,
+        }
+    elif not input_root.is_dir():
         result = {"positive_import": "private_media_unavailable"}
     else:
         pairs = find_pairs(input_root)
@@ -579,6 +666,7 @@ def negative_controls_main(input_root: Path, importer: str) -> int:
                                              dir=report_path.parent) as temporary:
                 result, ok = run_negative_controls([importer], pairs[0][0],
                                                    pairs[0][1], Path(temporary))
+    result["qualifier_build"] = qualifier_build
     if not write_report(report_path, result):
         return 1
     return 0 if ok else 1
@@ -592,7 +680,14 @@ def main() -> int:
     parser.add_argument("--negative-controls", action="store_true",
                         help="derive local-only failing copies of the selected pair "
                              "and report only class tokens")
+    parser.add_argument("--check-fresh", action="store_true",
+                        help="check selected qualifier targets with a Ninja dry run only")
     args = parser.parse_args()
+
+    if args.check_fresh:
+        fresh = qualifier_dry_run_fresh()
+        print("qualifier fresh" if fresh else "qualifier stale")
+        return 0 if fresh else 1
 
     input_root = Path(args.input_root)
     report_path = Path(args.report)
@@ -605,53 +700,7 @@ def main() -> int:
         return 2
     if args.negative_controls:
         return negative_controls_main(input_root, args.importer)
-
-    if not input_root.is_dir():
-        result = {"status": "private_media_unavailable",
-                  "retroarch_observation": "manual-only-unknown",
-                  "private_identity_recorded": False}
-    else:
-        pairs = find_pairs(input_root)
-        runner_report: dict[str, object] | None = None
-        if len(pairs) == 1:
-            with tempfile.TemporaryDirectory(prefix="glueyneo-mvs-") as temporary:
-                normalized = Path(temporary) / "normalized.gnmv"
-                imported_result = subprocess.run(
-                    [args.importer, "--selected", str(pairs[0][0]),
-                     str(pairs[0][1]), str(normalized)],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-                if imported_result.returncode == 0:
-                    execution = subprocess.run(["build/sdk-debug/mvs_qualify",
-                                                str(normalized)],
-                                               capture_output=True, text=True,
-                                               check=False)
-                    try:
-                        decoded = json.loads(execution.stdout)
-                        runner_report = safe_result(decoded)
-                    except (json.JSONDecodeError, TypeError):
-                        runner_report = {"status": "native_qualification_failed"}
-                else:
-                    runner_report = {"status": "selected_media_import_failed",
-                                     "import_error_class": import_error_class(
-                                         imported_result.returncode),
-                                     "retroarch_observation": "manual-only-unknown",
-                                     "private_identity_recorded": False}
-        if len(pairs) == 0:
-            result = {"status": "no_supported_role_bundle_archive",
-                      "retroarch_observation": "manual-only-unknown",
-                      "private_identity_recorded": False,
-                      "first_blocking_checkpoint": "archive_to_region_mapping",
-                      "next_technical_dependency": "select and map the supported game and BIOS archives"}
-        elif len(pairs) > 1:
-            result = {"status": "ambiguous_private_media_inputs",
-                      "retroarch_observation": "manual-only-unknown",
-                      "private_identity_recorded": False}
-        else:
-            result = runner_report or {"status": "native_qualification_failed",
-                                       "retroarch_observation": "manual-only-unknown",
-                                       "private_identity_recorded": False}
+    result = run_selected_qualification(input_root, args.importer)
 
     if not write_report(report_path, result):
         return 1
