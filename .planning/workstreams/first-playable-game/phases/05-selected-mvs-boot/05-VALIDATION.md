@@ -1010,3 +1010,50 @@ is special-cased.
 | 8 | 05-21 | calendar | uPD4990A control byte at `$380051` (data/clock/strobe lines, serial command register, shift register, timers; seed `GN_MVS_CALENDAR_EPOCH`) | S21 (pinned MAME neogeo.cpp, upd1990a.cpp, dirtc; seed is an emulator choice, not hardware-derived); RED guest write faulted (`gn_run_mvs == GN_STATUS_OK` assertion) | `unsupported_guest_event` | `ORI.B #imm,Dn` (owned-68000 encoding, R1) | 05-21 | continue (kind `cpu`) | 8 |
 | 9 | 05-21 | cpu | `ORI.B #imm,Dn` | PRM ORI pp. 4-152 to 4-153 / Table 8-5 p. 8-5 (8(2/0)); RED `Expected 8 Was 6` | `unsupported_guest_event` | `EORI.B #imm,Dn` (owned-68000 encoding, R1) | 05-21 | continue (kind `cpu`) | 9 |
 | stop after 9 (R20, no run) | 05-21 | cpu | none: `EORI.B #imm,Dn` not implemented (RED written, then withdrawn) | PRM EORI pp. 4-101 to 4-102 / Table 8-5 p. 8-5 (8(2/0)) would apply | `unsupported_guest_event` (unchanged; no qualification run) | `EORI.B #imm,Dn` (owned-68000 encoding, R1 demand) is blocked: admitting it flips the valid-but-unimplemented control `EORI.B #imm,D0` in `tests/owned_cpu/test_timing.c` (test `illegal_eori_byte_reserved_ea_enters_vector_four`), a file this plan does not declare | none | `replan-required` (R20: a plan that declares `tests/owned_cpu/test_timing.c` must move that control to a still-unsupported neighbor, for example `EORI.B #imm,(An)`, without weakening it, then add `EORI.B #imm,Dn` test-first) | 9 |
+
+### Stop classification (plan 05-21, segment 1)
+
+| Item | Owner | Row type | Reason |
+|---|---|---|---|
+| `EORI.B #imm,Dn` (owned-68000 encoding, the first blocking signal after rerun 9) | none until replanned | `replan-required` (R20) | admitting it flips the valid-but-unimplemented control `EORI.B #imm,D0` in `tests/owned_cpu/test_timing.c`, which this plan does not declare; the regression and decode were written and verified (only that control failed), then withdrawn |
+| Calendar status bits at `$320001` (data out, time pulse) | 05-22 or the next loop owner | none observed | no read demanded yet; the output pins are kept as state |
+| Sound latch pair at `$320000` | 05-22 or the next loop owner | none observed | no access reached |
+| Protection range | 05-13 | none observed | no access in `$2fffe0-$2fffef` demanded |
+| Counted reruns | n/a | C = 9 of 10 for this segment | the R23 handoff did not trigger; the R20 stop came first |
+
+### Plan 05-21 in-plan review
+
+Verdict: no open correctness defect found in the committed changes; one
+procedural gap stays open. A fresh-context reviewer subagent could not be
+spawned from the executor's tool set, so the review below was done by the
+executor against the plan's checklist and is recorded as `open: independent
+reviewer` for the orchestrator or plan 05-23 to cover (for example with
+`/gsd-code-review 05`).
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Uncited values: every owned-68000 addition cites a PRM page and a User's Manual Rev. 9.1 Section 8 table with its printed page in the code comment and the regression comment; the calendar behavior cites S21 and its lettered continuation rows, re-fetched by `check_sources.py` (79 rows ok); the power-on seed is labeled an emulator choice | none open |
+| 2 | Widened decode guards: each guard names one size and one EA class (`LEA` source mode 111/010 only, `CMPM.B`, `MOVE.L` Dn to Dn and Dn to (An)+, `MOVEM.L` list to -(An), `MOVE.B` (An)+ to (An)+, `ANDI.B`/`ORI.B` to Dn); each has a table of unobserved neighbors that still return unsupported with no side effect | none open |
+| 3 | Per-instance and global state: the calendar lives in `gn_image`; the only statics added are `const` arrays; the epoch check and the host-clock scan over `src/` pass | none open |
+| 4 | Timing sections: only Section 8 tables are cited; none of Section 7 or 9 | none open |
+| 5 | Test-first deviations: the rerun 3 RED regression encoded one case with the wrong destination mode (corrected together with its GREEN); the rerun 8 RED commit carried the two test-only hook scaffolds in `src/` so that the regression could compile; the rerun 8 GREEN corrected the timing expectation to the free-running chip tick phase (the RED expectation ignored the carried remainder) | recorded; the failing RED lines are the ones kept in the rows |
+| 6 | Controls moved because an encoding became admitted (not weakened): `MOVE.L D1,D4`, `MOVE.L D1,(A2)+`, `ANDI.B #1,D0`, the old `LEA` mode control and the plan's own neighbor tables | recorded |
+| 7 | `MOVEM.L` register-to-memory at an odd address returns the address-error status like the existing postincrement form instead of entering the exception; `MOVE.L Dn,(An)+` does enter it | open, not demanded; revisit if a run reaches it |
+| 8 | Calendar approximations: sub-second divider phase after time set, first-pulse phase, test mode (fault), leap day and the weekday encoding are not hardware-established | documented in `docs/mvs-media.md`; test mode is a recorded fault, not a sink |
+| 9 | `EORI.B #imm,Dn` blocked by the undeclared `tests/owned_cpu/test_timing.c` control | open: needs `tests/owned_cpu/test_timing.c` (R20); 05-23 lists it in the stop classification |
+| 10 | PCs, fetched words, ROM bytes, digests or paths in tracked files: none found; content gate G exits 0 over all loop commits | none open |
+
+Sanitizer and closeout lanes (all at the final code revision of this plan):
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-asan-ubsan` | 65 of 65 passed; no `runtime error` or AddressSanitizer output |
+| `ctest --preset sdk-asan-ubsan -E '^runtime_writable_storage$'` | 51 of 51 passed; `runtime_writable_storage` is the known `deferred-items.md` ASan exclusion, not run |
+| `ctest --preset sdk-tsan` | not required: the sound handshake and the Z80 link were not integrated |
+| `ctest --preset owned-debug` and `inventory.py check` | 65 of 65 passed; inventory check passed |
+| `ctest --preset sdk-debug` (full) | 52 of 52 passed |
+| `ctest --preset sdk-debug -R '^(qualification_runner\|runtime_writable_storage\|runtime_writable_storage_audit)$'` and `verify_sdk.py --suite matrix` | passed |
+| `check_sources.py --require S1,S21,S9,S20` and the host-clock scan over `src/` | `sources ok: 79 rows`; no host clock call |
+
+`MAX_RUN_CHUNKS 256u` is unchanged, no PC was special-cased and no test,
+golden, budget or allowlist was relaxed. GAME-02 stays Pending.
