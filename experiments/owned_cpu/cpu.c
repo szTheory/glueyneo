@@ -2116,6 +2116,29 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] = value;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x103c)) {
+        /* MOVE.B #<data>,Dn (guest demanded, plan 05-22). Other destinations
+         * and sources of byte moves stay unsupported. PRM section 4 MOVE,
+         * pp. 4-116 to 4-118: the low byte of Dn is replaced by the low byte
+         * of the extension word, Dn[31:8] preserved, N/Z from the byte, V/C
+         * cleared, X unchanged. User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
+         * immediate to Dn byte 8(2/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t value = (uint8_t)extension;
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+            (uint32_t)value;
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1000)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
