@@ -1512,6 +1512,86 @@ static void move_byte_data_register_to_data_register_neighbors_stay_unsupported(
     }
 }
 
+/* Guest-observed encoding (plan 05-21 rerun 3): MOVE.L Dm,Dn. Semantics: PRM
+ * section 4 MOVE, pp. 4-116 to 4-118 (all 32 bits copied, N/Z from the long,
+ * V/C cleared, X unaffected). Timing: MC68000 User's Manual Rev. 9.1 Table
+ * 8-3 (printed p. 8-3), Dn to Dn long 4(1/0). Bus-tally reconciliation: the
+ * no-prefetch core reads only the opcode word (1 read, 0 writes), equal to
+ * Section 8 with no refill read. */
+static void move_long_data_register_to_data_register_uses_4_cycles(void) {
+    static const struct {
+        uint8_t program[2];
+        unsigned source;
+        unsigned destination;
+        uint32_t source_value;
+        uint32_t destination_value;
+        uint16_t sr_before;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x22, 0x00}, 0u, 1u, UINT32_C(0x12345678), UINT32_C(0xffffffff),
+         UINT16_C(0x271f), UINT16_C(0x2710)},
+        {{0x22, 0x00}, 0u, 1u, UINT32_C(0x00000000), UINT32_C(0xffffffff),
+         UINT16_C(0x271f), UINT16_C(0x2714)},
+        {{0x27, 0x05}, 5u, 3u, UINT32_C(0x80000000), UINT32_C(0x00000001),
+         UINT16_C(0x2700), UINT16_C(0x2708)},
+        {{0x24, 0x02}, 2u, 2u, UINT32_C(0xfedcba98), UINT32_C(0xfedcba98),
+         UINT16_C(0x2713), UINT16_C(0x2718)},
+        {{0x2e, 0x07}, 7u, 7u, UINT32_C(0x00ff00ff), UINT32_C(0x00ff00ff),
+         UINT16_C(0x2710), UINT16_C(0x2710)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 2u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].destination_value;
+        state.data_registers[cases[index].source] = cases[index].source_value;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].source_value,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].source_value,
+                                observation.data_registers[cases[index].source]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void move_long_data_register_to_data_register_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x24, 0x81}, "MOVE.L D1,(A2)"},
+        {{0x25, 0x01}, "MOVE.L D1,-(A2)"},
+        {{0x24, 0xc1}, "MOVE.L D1,(A2)+"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-20): ADDI.W #<data>,Dn. PRM section 4 ADDI,
  * pp. 4-9 to 4-10 (low word added, Dn[31:16] preserved; X=C, N, Z, V, C all
  * set from the add); UM Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn
@@ -3692,6 +3772,8 @@ int main(void) {
     RUN_TEST(bra_unobserved_neighbors_stay_unsupported_without_side_effects);
     RUN_TEST(move_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(move_long_data_register_to_data_register_uses_4_cycles);
+    RUN_TEST(move_long_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(addi_word_immediate_to_data_register_adds_in_8_cycles);
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
