@@ -1565,6 +1565,42 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10a8)) {
+        /* MOVE.B (d16,An),(An): only the displacement-source, address-
+         * indirect destination form is admitted; other EAs and sizes stay
+         * unsupported. */
+        uint16_t displacement = 0u;
+        status = fetch_word(cpu, &cursor, &displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_base_register =
+            (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address =
+            cpu->address_registers[source_base_register] +
+            (uint32_t)(int32_t)(int16_t)displacement;
+        const uint32_t destination_address =
+            cpu->address_registers[destination_base_register];
+        /* PRM MOVE, pp. 4-116 to 4-118: N/Z from the byte, V/C cleared, X
+         * unchanged. User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2):
+         * (d16,An) to (An) is 16(3/1), including the opcode, displacement,
+         * byte operand read and one byte write. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source_address, &value);
+        if (status == OWNED_CPU_OK)
+            status = write_byte(cpu, destination_address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10c0)) {
         /* MOVE.B Dn,(An)+: keep this observed data-register source and
          * postincrement destination form narrow (plan 05-27). */
