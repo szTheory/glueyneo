@@ -30,5 +30,6 @@ After all required gates pass, the first counted guest observation is exactly th
 </resume_point>
 
 <closeout_contract>
+G3's ownership classification admits the three separately reviewed debug commits only through full immutable SHA and exact changed-path-set qualification in all three PLAN gate copies. This does not expand the 15 runtime paths or skip privacy, binary, history or private-input checks. Before execution verify those pinned authorizations against the actual Git ancestry/path sets; unknown commits and unexpected outside-scope paths still fail. Run the full original G3 at its required points with private inputs during execution; this debug's ownership-only projection is not a privacy-oracle pass.
 Write the normal canonical 05-27-SUMMARY.md with the actual execution outcome and link the byte-identical historical halt. Do not override the installed output path, create an alias plan or call a partial execution complete. Both historical archive causes remain UNKNOWN unless concrete causal evidence independently resolves them. Phase 05 and GAME-02 remain incomplete pending their actual acceptance gates.
 </closeout_contract>
