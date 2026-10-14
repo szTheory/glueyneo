@@ -594,8 +594,11 @@ The local MVS CTest lane additionally binds the importer executable selected by
 the generated CTest commands to its artifact digest and complete source closure,
 including the vendored zlib sources, headers, license, and CMake build inputs.
 The collector checks that proof immediately before and after the named MVS test
-run and rejects a missing, substituted, or stale importer identity. Existing
-non-MVS evidence records may omit this MVS-specific field.
+run and rejects a missing, substituted, or stale importer identity. Before the
+SDK Debug build, it removes the existing importer artifact and requires the
+build to recreate it before the expected digest is captured. This rejects a
+same-path substitute present before collection begins. Existing non-MVS
+evidence records may omit this MVS-specific field.
 
 CI always starts the `ci-policy` aggregate for pull requests and pushes to
 `main`; branch protection should require the current `CI / ci-policy` check.

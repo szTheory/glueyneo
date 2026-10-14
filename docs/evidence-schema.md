@@ -43,7 +43,10 @@ importer basename, artifact digest and source digest. Before and after the named
 MVS tests, the collector checks that generated CTest commands point to the
 identity's importer and that its artifact and source proof still match. MVS
 receipts without this proof fail validation. The field stays optional for
-legacy non-MVS evidence records.
+legacy non-MVS evidence records. Before capturing the SDK identity, the Debug
+build removes any existing importer at that configured path and requires the
+build to recreate it, so a pre-capture same-path substitute cannot establish
+its own expected digest.
 
 `fixtures/diagnostic/manifest.json` records the MIT original C fixture recipe,
 source identities, build-local 522-byte ROM+RAM-prefix outputs, rights and

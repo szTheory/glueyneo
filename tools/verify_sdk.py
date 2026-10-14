@@ -252,7 +252,14 @@ def failure_receipt(suite: str, lane: str | None, error: BaseException) -> dict[
 def ensure_debug_build() -> float:
     started = time.monotonic()
     run(["cmake", "--preset", "sdk-debug"], timeout=180)
+    importer = BUILD / ("mvs_importer.exe" if os.name == "nt" else "mvs_importer")
+    try:
+        importer.unlink(missing_ok=True)
+    except OSError as error:
+        raise VerificationError("could not remove the existing MVS importer before SDK Debug build") from error
     run(["cmake", "--build", "--preset", "sdk-debug", "--parallel", str(MAX_WORKERS)], timeout=300)
+    if not importer.is_file():
+        raise VerificationError("sdk-debug build did not produce the MVS importer")
     runner = BUILD / ("glueyneo-diagnostic.exe" if os.name == "nt"
                       else "glueyneo-diagnostic")
     if not runner.is_file():
