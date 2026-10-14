@@ -5493,6 +5493,79 @@ static void address_register_writes_keep_the_active_stack_bank_consistent(void) 
     }
 }
 
+/* CMPI.B #imm,(xxx).L (guest-demanded, plan 05-27 rerun 27). PRM CMPI
+ * p. 4-79: destination minus immediate updates N/Z/V/C and preserves X; the
+ * destination is unchanged. UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0)+ and
+ * Table 8-1 p. 8-2 gives absolute-long byte/word EA 12(3/0), total 20(5/0).
+ * This no-prefetch core reads opcode, immediate, two absolute-long extension
+ * words, and one byte operand: five reads total, no writes. */
+static void cmpi_byte_absolute_long_preserves_operand_and_sets_flags_in_20_cycles(void) {
+    static const struct { uint8_t destination, immediate; uint16_t flags; } cases[] = {
+        {0x44u, 0x44u, 0x0004u}, {0x00u, 0x01u, 0x0009u},
+        {0x80u, 0x01u, 0x0002u}, {0x7fu, 0xffu, 0x000bu},
+        {0x03u, 0x01u, 0x0000u},
+    };
+    for (unsigned x = 0u; x < 2u; ++x) {
+        for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            uint8_t program[8];
+            size_t length = 0u;
+            emit_word(program, &length, 0x0c39u); /* CMPI.B #imm,(xxx).L */
+            emit_word(program, &length, (uint16_t)(0xaa00u | cases[index].immediate));
+            emit_word(program, &length, 0x0000u);
+            emit_word(program, &length, 0x01e1u); /* odd byte address is valid */
+            memory.rom[0x1e1u] = cases[index].destination;
+            memory.rom[0x1e2u] = 0x5au;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.sr = (uint16_t)(0x270fu | (x << 4));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            const size_t reads = memory.reads;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_HEX32(0x1e1u, memory.byte_read_addresses[0]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX8(cases[index].destination, memory.rom[0x1e1u]);
+            TEST_ASSERT_EQUAL_HEX8(0x5au, memory.rom[0x1e2u]);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(0x108u, after.pc);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)(0x2700u | (x << 4) | cases[index].flags), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void cmpi_byte_absolute_long_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[12];
+        size_t length;
+        const char *name;
+    } neighbors[] = {
+        {{0x0cu, 0x38u, 0x00u, 0x01u, 0x01u, 0xe1u}, 6u, "CMPI.B #imm,(xxx).W"},
+        {{0x0cu, 0x79u, 0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0xe0u}, 8u,
+         "CMPI.W #imm,(xxx).L"},
+        {{0x0cu, 0xb9u, 0x00u, 0x00u, 0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0xe0u}, 10u,
+         "CMPI.L #imm,(xxx).L"},
+        {{0x0cu, 0x10u, 0x00u, 0x01u}, 4u, "CMPI.B #imm,(A0)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
+                                                      neighbors[index].length);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(reset_host_fault_stays_terminal_until_reset);
@@ -5510,6 +5583,8 @@ int main(void) {
     RUN_TEST(clr_word_absolute_long_odd_address_takes_vector_three_without_operand_access);
     RUN_TEST(cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycles);
     RUN_TEST(cmp_byte_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(cmpi_byte_absolute_long_preserves_operand_and_sets_flags_in_20_cycles);
+    RUN_TEST(cmpi_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(subq_long_data_register_updates_result_flags_and_quick_count);
     RUN_TEST(addq_long_selects_each_data_register);
     RUN_TEST(sampled_words_add_into_marker_and_store_with_word_semantics);
