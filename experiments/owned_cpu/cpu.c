@@ -1494,6 +1494,29 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10c0)) {
+        /* MOVE.B Dn,(An)+: keep this observed data-register source and
+         * postincrement destination form narrow (plan 05-27). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->address_registers[address_register];
+        const uint8_t value = (uint8_t)cpu->data_registers[source_register];
+        /* MOVE.B takes 8(1/1): opcode read and one byte write. The PRM MOVE
+         * operation sets N/Z, clears V/C, and preserves X; §2.2.4 increments
+         * A7 by two for byte postincrement to preserve stack alignment. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = write_byte(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(
+            cpu, address_register,
+            destination + (address_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x20c0)) {
         /* MOVE.L Dn,(An)+ (plan 05-21, guest-observed). Other sources and
          * destination modes stay unsupported. M68000 Family PRM MOVE, pp.
