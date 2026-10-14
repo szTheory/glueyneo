@@ -1370,6 +1370,30 @@ verification report cannot authorize another repair plan. The missing C35
 handoff and 05-13 guest precondition remain unmet.
 
 
+### Plan 05-27 precondition — 2026-10-14
+
+Entry is **E4 (run)**. The last row of the one shared rerun table remains the
+actual `stop after 25 (R20, no run)` from Plan 05-25: kind `io`, status
+`mvs_bus_access_fault`, first blocker `System latch output 3 at $3a0007` (write,
+width 1), row type `replan-required` (R20), owner `none`, and C 26. The halted
+05-25 and 05-26 summaries remain historical records.
+
+Plan 05-29 completed its bounded repairs, its summary routes **continue**, and
+its focused repair review is recorded as clean. That plan changed guest
+behavior, so this recovery begins with exactly one fresh, rebuilt and
+executable-bound resume confirmation at C 27. The confirmation adds no demand;
+it consumes one of the remaining 24 slots, C 27 through C 50. There is no
+counter reset, additional segment-start row, or counted run at C 50. The
+qualification media precondition was checked as present; no private media
+identity or path is recorded here.
+
+`PLAN_HEAD_BEFORE`: `9ad6858aacd65bfabbe0cae556f95c651ede0b6f`. C remains 26
+before the confirmation, `MAX_RUN_CHUNKS` remains 256, and the established
+budget and goldens are unchanged. This entry records routing and execution
+state only; it does not change the earlier stop row or establish selected-media
+acceptance.
+
+
 ## Plan 05-24 loop prerequisites
 
 - Qualification now rebuilds `mvs_importer` and `mvs_qualify` before each selected run, then confirms freshness with Ninja; `--check-fresh` performs only the dry run and reports fresh/stale. Non-fresh outcomes are recorded and refuse import/guest execution.
