@@ -40,7 +40,7 @@ key-decisions:
   - "Exit codes 8 to 12 are appended (missing input, unsupported set, BIOS missing, BIOS incompatible, output failed); codes 1 to 7 keep their canonical-mode meaning and IMPORT_PROFILE is no longer returned by the selected mode."
   - "The BIOS archive is verified before the game archive so a missing or wrong BIOS is reported as such regardless of the game archive."
   - "A frontend refusing XRGB8888 is logged as native load rejected; the adapter's four rejection lines are the only ones emitted."
-requirements-completed: [MEDIA-02, MEDIA-03, MEDIA-04]
+requirements-completed: [MEDIA-02]
 coverage:
   - id: D1
     description: "Every selected failure cause has its own exit code, exact generic message, no output file and a following valid import (13 cases, plus memory and output classes)"
@@ -49,7 +49,8 @@ coverage:
       - kind: integration
         ref: "ctest --preset sdk-debug -R '^mvs_import_mutation$' (tests/mvs/test_mvs_qualification.py#test_selected_import_classes_are_distinct_actionable_and_recoverable, #test_selected_memory_and_output_failures_have_their_own_classes, #test_selected_missing_input_is_distinct_from_limit)"
         status: pass
-    human_judgment: false
+    human_judgment: true
+    rationale: "These generated error-class controls do not establish selected-media identity or the complete pinned-app error flow; MEDIA-04 remains Pending."
   - id: D2
     description: "Adapter emits one fixed log line per GNMV load, retains no instance on rejection, and the next valid load succeeds"
     requirement: MEDIA-04
@@ -57,12 +58,13 @@ coverage:
       - kind: integration
         ref: "ctest --preset sdk-debug -R '^mvs_callback_contract$' (check_callbacks)"
         status: pass
-    human_judgment: false
+    human_judgment: true
+    rationale: "The generated callback rejection/recovery contract does not cover actual selected-media loading; MEDIA-04 remains Pending."
   - id: D3
     description: "Local negative controls on the selected pair classify to six pairwise-distinct tokens and a positive import, recorded as tokens only"
     requirement: MEDIA-03
     verification:
-      - kind: command
+      - kind: integration
         ref: "python3 tools/mvs/qualify_local_boot.py --negative-controls; tests/mvs/test_mvs_qualification.py#test_negative_controls_derive_classify_and_clean_up"
         status: pass
     human_judgment: true
@@ -137,3 +139,7 @@ None. The new test-only environment seam is absent from the shipping importer; s
 Task 2 (`tdd="true"`): RED `beb2191` (`test(05-09)`) precedes GREEN `2230db2` (`feat(05-09)`); no refactor commit. Task 1 was a tracer committed once after observing its RED locally; Task 3 was a non-TDD auto task.
 
 ## Self-Check: PASSED
+
+## Coverage reconciliation — 2026-10-13
+
+The invalid `command` verification kind was normalized to the installed `integration` kind. All three deliverables retain passing historical checks, but each stays routed to human review because the receipt does not establish the selected pinned-app path. `requirements-completed` now retains only MEDIA-02; MEDIA-03 and MEDIA-04 remain Pending. D3's human judgment and pinned-app uncertainty are preserved. Original commands, counts, revisions, and outcomes are unchanged.

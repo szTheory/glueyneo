@@ -49,10 +49,26 @@ rows.
 
 | Requirement | Status | Evidence and command | Limit / remaining work |
 |---|---|---|---|
-| MEDIA-02 | Complete | `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_media_contract)$' --output-on-failure`; versioned `gn_mvs_manifest`, documented MSX-shaped region map, explicit layout/size limits, owned copies, transform and failure-recovery assertions | The contract describes a structural MSX profile. It does not authenticate a selected cartridge or BIOS revision. |
-| MEDIA-03 | Pending | `ctest --preset sdk-debug -R '^(mvs_import_contract|mvs_import_mutation|mvs_callback_contract|libretro_callback)$' --output-on-failure`; public synthetic importer suite; local-only qualification | Synthetic canonical role archives pass and the configured pair imports to the native runner. Directly observed user import/load flow remains unproven. |
-| MEDIA-04 | Pending | `mvs_import_mutation`, `mvs_media_contract`, and the public synthetic importer suite exercise distinct structural errors, limits, CRC checks, allocation failure, valid recovery, and callback reload | Same-sized but incorrect cartridge/BIOS content is not identified. The selected profile identity is therefore unqualified. |
-| GAME-02 | Pending | `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_boot_checkpoint)$' --output-on-failure` proves a synthetic guest sentinel; the ignored local qualification command records a sanitized native run outcome and per-chunk state-transition profile | The selected guest executes but the latest run exhausted its bounded 256-chunk instruction budget without attract/start or a surfaced unsupported event. Device-state activity does not establish an acceptance checkpoint. |
+| MEDIA-02 | Complete | Bounded normalized fixture contract accepted with Phase 04 on 2026-10-12; `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_media_contract)$' --output-on-failure`; versioned `gn_mvs_manifest`, documented MSX-shaped region map, explicit layout/size limits, owned copies, transform and failure-recovery assertions | Acceptance is limited to the normalized structural fixture contract. It does not authenticate a selected cartridge or BIOS revision. |
+| MEDIA-03 | Pending | Current generated-input controls: `ctest --preset sdk-debug -R '^(mvs_import_contract|mvs_import_mutation|mvs_import_fuzz_corpus|mvs_callback_contract|libretro_callback)$' --output-on-failure`; public synthetic importer suite | Synthetic canonical role archives and callback controls do not prove the selected pinned-app import/load/run/input/unload/exit path. 05-15 owns that observation. |
+| MEDIA-04 | Pending | Current generated-input controls: `ctest --preset sdk-debug -R '^(mvs_import_mutation|mvs_import_fuzz_corpus|mvs_media_contract|mvs_callback_contract)$' --output-on-failure`; structural errors, limits, recovery, and callback controls | Same-sized but incorrect cartridge/BIOS content is not identified; selected-profile identity and the selected consumer error path remain unqualified. |
+| GAME-02 | Pending | Current synthetic controls: `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_boot_checkpoint|mvs_attract_predicate|mvs_board_behavior)$' --output-on-failure` | These contracts do not qualify the selected guest. The last shared-loop row remains `stop after 25 (R20, no run)` at C26; 05-26 is halted and no acceptance checkpoint is established. |
+
+### Current MVS CTest inventory — 2026-10-13
+
+`ctest --preset sdk-debug -N -L mvs` and the configured matrix inventory contain these nine cases:
+
+1. `mvs_synthetic_trace`
+2. `mvs_media_contract`
+3. `mvs_import_contract`
+4. `mvs_import_mutation`
+5. `mvs_callback_contract`
+6. `mvs_boot_checkpoint`
+7. `mvs_attract_predicate`
+8. `mvs_board_behavior`
+9. `mvs_import_fuzz_corpus`
+
+The older seven-test commands below are preserved as dated historical receipts and do not represent this current nine-test inventory. Phase 04 was accepted on 2026-10-12; that acceptance covers its bounded fixture scope and does not establish Phase 05 selected-media behavior or close MEDIA-03, MEDIA-04, or GAME-02.
 
 ## Executed verification
 

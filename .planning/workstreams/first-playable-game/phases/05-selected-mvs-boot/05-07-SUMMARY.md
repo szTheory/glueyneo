@@ -43,10 +43,33 @@ key-decisions:
   - "Predicate sources were fetched, not remembered: two NeoGeo Development Wiki revisions and pinned MAME neogeo.cpp support every element; no element was contradicted, so the halt rule did not fire."
   - "The accessor adds no state field: it returns cpu->pc while active (the run loop assigns next_pc only after execute_one) and previous_pc otherwise."
   - "Writes into the P1 window keep the existing pinned-MAME dropped-write path and counter; they are not stored."
-requirements-completed: [GAME-02]
+requirements-completed: []
 status: complete
 duration: 21min
 completed: 2026-10-12
+coverage:
+  - id: D1
+    description: "Predicate source rows and excerpts were fetched and checked against immutable revisions"
+    verification:
+      - kind: integration
+        ref: "python3 -I tools/mvs/check_sources.py --doc docs/mvs-media.md --require S1,S2,S3,S4,S5,S6,S7"
+        status: pass
+    human_judgment: true
+    rationale: "Source ancestry supports a predicate contract but does not show that the selected guest reaches attract/start; hardware truth is also unestablished."
+  - id: D2
+    description: "The cartridge P1 fixed window serves program bytes and drops writes without storing them"
+    verification:
+      - kind: integration
+        ref: "ctest --preset sdk-debug -R '^mvs_boot_checkpoint$'"
+        status: pass
+    human_judgment: false
+  - id: D3
+    description: "The owned CPU exposes the current instruction PC to write callbacks without changing observable state"
+    verification:
+      - kind: unit
+        ref: "ctest --preset owned-debug -R '^owned_cpu_semantics$'"
+        status: pass
+    human_judgment: false
 ---
 
 # Phase 05 Plan 07: Predicate source gate, P1 window and instruction-PC accessor Summary
@@ -118,7 +141,7 @@ See key-decisions. The wiki is community documentation and MAME is a differentia
 - `inventory.py refresh-manifest` only rewrites source-manifest.json; the core identity constant (SHA-256 of cpu.c) and the state-inventory hashes were updated by script, then `inventory.py check` passes.
 
 **5. [Rule 3 - Blocking] History rewrite of this plan's own unpushed commits**
-- **Found during:** Task 3 final verification. `public_content.py --history-revision HEAD` reported a `machine-identifier` finding for the first commit's `check_sources.py` blob (`parts.hostname == ...` matched the `hostname =` rule; false positive).
+- **Found during:** Task 3 final verification. `public_content.py --history-revision HEAD` reported a `machine-identifier` finding for the first commit's `check_sources.py` blob (a URL-splitting hostname attribute matched the detector's assignment-pattern rule; false positive).
 - **Fix:** Replaced the expression with `parts.netloc`, then rebuilt the six plan commits (not pushed; branch had no remote ref containing them) on top of `43cb814` in a temporary worktree via cherry-pick, moved the branch ref with a compare-and-swap `update-ref`, and re-pointed the two rights rows at the rebuilt Task 2 commit. The final tree equals the pre-rewrite tree plus that one-line change. The scan now reports `pass`, 0 findings.
 - Reflog still holds the pre-rewrite objects; the pre-rewrite tip was `9b8d087`.
 
@@ -158,5 +181,9 @@ Ready for 05-08, which implements the sourced predicate. Remaining caveats: the 
 *Completed: 2026-10-12*
 
 ## Self-Check: PASSED
+
+## Coverage reconciliation — 2026-10-13
+
+The installed coverage classifier now measures the three bounded deliverables above. The former `requirements-completed: [GAME-02]` entry was removed: the source gate, P1 window, and PC accessor do not establish selected-game boot acceptance. GAME-02 remains Pending, as stated in the original outcome. No historical command, count, revision, or result was changed; the source ancestry remains community/MAME evidence rather than hardware truth.
 
 Created files and all six commit hashes verified present.
