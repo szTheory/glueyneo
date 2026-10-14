@@ -2306,6 +2306,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, (*opcode >> 9) & 7u,
                                ((uint32_t)high << 16) | (uint32_t)low);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1140)) {
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint32_t displacement = encoded_displacement;
+        if ((displacement & UINT32_C(0x8000)) != 0u)
+            displacement |= UINT32_C(0xffff0000);
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned base_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->address_registers[base_register] + displacement;
+        const uint8_t value = (uint8_t)cpu->data_registers[source_register];
+        /* MOVE.B Dn,(d16,An) (guest demanded, plan 05-27). Only this
+         * register-to-displacement byte store is admitted. PRM section 4 MOVE,
+         * pp. 4-116 to 4-118: move the low byte, set N/Z, clear V/C, preserve
+         * X. User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2): 12(2/1).
+         */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = write_byte(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1080)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
