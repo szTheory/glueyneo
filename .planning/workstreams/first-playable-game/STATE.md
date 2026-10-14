@@ -6,17 +6,17 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27
 status: blocked
-last_updated: "2026-10-14T01:44:13.144Z"
+last_updated: "2026-10-14T02:55:19Z"
 last_activity: 2026-10-14
-last_activity_desc: 05-29 complete; 05-27 halted at archive gate with C26 unchanged
-state_head: c7890c7d0c4bb57749c3a988320eefa8c20fd98c
+last_activity_desc: Archive diagnostics reviewed; original cause UNKNOWN; C26 unchanged
+state_head: 63c1d2c217887c35de68f847ed0db59de6c6250e
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
   completed_plans: 85
   percent: 25
-stopped_at: "05-27 halted before C27: required archive verification failed; closeout then debug"
+stopped_at: "Debug awaiting failing-archive capture; 05-27 halted before C27; C26 unchanged"
 ---
 
 # Project State
@@ -34,7 +34,7 @@ Current Plan: 27 (halted)
 
 05-29 completed 4/4 tasks with focused independent review and fixes. Its source revision af5aacf passed owned Debug 65/65, SDK 17/17 selected tests, matrix 45 cases/1440 assertions, owned ASan/UBSan 65/65 and SDK 51/51 with the documented storage exclusion covered normally. Current 05-27 required ownedDebug failed 64/65 in qualification_runner GuideClaimTest.test_claims_appended_after_the_generated_block_are_rejected: archive completeness rejected before the expected status-claim assertion. Inventory and SDK 17/17 passed. No C27 guest observation or runtime change occurred; C26/table/MAX_RUN_CHUNKS256/C50 unchanged.
 
-Current closeout at c7890c7: focused repair code remains clean; security 122 rows/85 closed/31 high open/6 medium open; all 23 summary schemas valid; integration confirms missing frontend/qualification edges with existing owners. Fresh whole-phase goal report is gaps_found: 1/5 verifier truths, 1/4 roadmap criteria; all eight 29 repair findings closed. The current archive failure and historical 25-SR-06 are distinct UNKNOWN causes, not accepted deferrals or fixed by prior passes.
+The frozen whole-phase closeout at c7890c7 retains security 122 rows/85 closed/31 high open/6 medium open, valid 23-summary coverage and gaps_found: 1/5 verifier truths, 1/4 roadmap criteria. All eight 29 repair findings remain closed. Debug source 63c1d2c adds reviewed diagnostic-only counts and private capture; targeted 30/30 and owned Debug 65/65 (177 Python tests) passed, with zero natural mismatch captures. Both original archive causes remain independently UNKNOWN. Two unchanged auto-resumes stopped at the installed no-progress guard; the debug session remains investigating. These passes do not explain either original failure or complete 27/Phase 05.
 
 ## Progress
 
@@ -128,13 +128,13 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-Stopped at 05-27 required verification failure before C27. Resume evidence: phases/05-selected-mvs-boot/05-27-SUMMARY.md and 05-EXECUTION-CLOSEOUT-REVIEW.md.
+Stopped after diagnostic-only debug work with no failing-archive capture. 05-27 remains halted before C27. Resume evidence: ../../debug/git-archive-completeness-blocks.md, phases/05-selected-mvs-boot/05-27-SUMMARY.md and 05-EXECUTION-CLOSEOUT-REVIEW.md.
 
-After this execution step, next command: `$gsd-debug "Git archive completeness blocks Phase 05 recovery" --ws first-playable-game`. Diagnose the exact expected-tree/archive-member path/type mismatch and its origin; no new gap plan from UNKNOWN. Do not replay29, dispatch28/13..17, reset/rebase C, or rerun until green. Named-step pause follows current closeout.
+When a natural failure capture becomes available, next command: `$gsd-debug continue git-archive-completeness-blocks --ws first-playable-game`. Inspect its pinned commit/archive digest/path-type delta and origin; the capture command is in docs/testing.md. No more broad reruns or new gap plan from unchanged UNKNOWN. Do not replay29, dispatch28/13..17, or reset/rebase C. Any later recovery must explicitly handle 27's existing halted SUMMARY; ordinary execution will not replay it. Pause at this debug boundary.
 
 ## Blockers
 
-- Current required owned Debug 64/65 failed before claim assertion. Missing evidence is the exact differing archive path/type and repository vs environment cause. Investigation/repair ownership needs tools/verify_playable.py and tests/tools/test_verify_playable.py, outside 27's 15 paths. No speculative repair, new exclusion or archive rerun occurred.
+- Original required owned Debug 64/65 failed before claim assertion. Diagnostic-only source now preserves a bounded private discriminator on recurrence; the final 65/65 pass produced no such capture. Missing evidence remains the original differing path/type and repository vs environment cause. No causal repair, exclusion or gate relaxation is claimed.
 - Historical25-SR-06 remains UNKNOWN after one passing 29 diagnostic. Distinct named failures share an archive path without establishing shared cause. All raw failed outcomes retained.
 - C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after resolution; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
 - MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
