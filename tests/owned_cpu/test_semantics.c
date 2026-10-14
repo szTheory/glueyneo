@@ -556,6 +556,7 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
         {{0x2b, 0x8b, 0x00, 0x00}, "MOVE.L A3,(d8,A5,Xn)"},
         {{0x2b, 0xcb, 0x00, 0x20}, "MOVE.L A3,(xxx).W"},
         {{0x3b, 0x4b, 0x00, 0x20}, "MOVE.W A3,(d16,A5)"},
+        {{0x2b, 0x83, 0x00, 0x00}, "MOVE.L D3,(d8,A5,Xn)"},
         {{0x2b, 0x53, 0x00, 0x20}, "MOVE.L (A3),(d16,A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
