@@ -102,5 +102,7 @@ The original 05-27 canonical SUMMARY remains blocked 0/3 and records its actual 
 
 ## Blameless postmortem
 
+Post-inventory integration caught the existing public-content test's exact 46-item cardinality assertion: the new original test makes 47 items. The narrow assertion update and explicit admission documentation received independent review with zero findings; no byte, path, notice, provenance or rights check changed. The complete affected suite then passed 60/60 (nine G3, 32 private-path, 19 public-content tests). Existing workflow tests are explicitly excluded from inventory candidates, so this assertion-only workflow test requires no new rights row.
+
 Why not caught: the original gate applied a diagnostic punctuation heuristic directly to source, with no source-disposition regression oracle.
 Recurrence guard: tests/tools/test_g3_source.py specifies the exact historical-object disposition and fail-closed mutations, original-rule controls and equality of all three PLAN copies. The global private-sink redactor remains unchanged. Synthetic tests and full private-input G3 provide different evidence: the current report has zero guest-PC candidates, so only the synthetic control covers that rule in this debug run. Stryker was unavailable; explicit manual faults are supplemental evidence, not a Stryker pass.
