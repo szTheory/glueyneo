@@ -2784,6 +2784,37 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1028)) {
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source = cpu->address_registers[source_register] +
+                                (uint32_t)(int32_t)(int16_t)encoded_displacement;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* MOVE.B (d16,An),Dn (guest demanded, plan 05-27). PRM section 4
+         * MOVE, pp. 4-116 to 4-118: replace only Dn[7:0], set N/Z, clear V/C
+         * and preserve X. User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
+         * (d16,An) to Dn is 12(3/0). Other source and destination forms stay
+         * unsupported. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+            (uint32_t)value;
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1000)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
