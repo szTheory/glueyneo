@@ -590,6 +590,13 @@ compiler, SDK, runner image, architecture, build and fixture identities from
 the active runner. Sanitizer and seeded mutation controls run as separate Linux
 Clang lanes in `.github/workflows/ci.yml`.
 
+The local MVS CTest lane additionally binds the importer executable selected by
+the generated CTest commands to its artifact digest and complete source closure,
+including the vendored zlib sources, headers, license, and CMake build inputs.
+The collector checks that proof immediately before and after the named MVS test
+run and rejects a missing, substituted, or stale importer identity. Existing
+non-MVS evidence records may omit this MVS-specific field.
+
 CI always starts the `ci-policy` aggregate for pull requests and pushes to
 `main`; branch protection should require the current `CI / ci-policy` check.
 The workflow has no path filters. Its internal classifier sends recognized

@@ -26,6 +26,28 @@ UNITY_FILES = {
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
     "third_party/unity/LICENSE.txt": "ec6cf55f05ba2aa538b9677b2481b9ac14a87c63594fce8a0677d4f71c583980",
 }
+MVS_IMPORTER_SOURCE_FILES = tuple(sorted((
+    "CMakeLists.txt",
+    "CMakePresets.json",
+    "docs/mvs-media.md",
+    "tools/mvs/mvs_import.c",
+    "third_party/zlib/LICENSE",
+    "third_party/zlib/adler32.c",
+    "third_party/zlib/crc32.c",
+    "third_party/zlib/crc32.h",
+    "third_party/zlib/gzguts.h",
+    "third_party/zlib/inffast.c",
+    "third_party/zlib/inffast.h",
+    "third_party/zlib/inffixed.h",
+    "third_party/zlib/inflate.c",
+    "third_party/zlib/inflate.h",
+    "third_party/zlib/inftrees.c",
+    "third_party/zlib/inftrees.h",
+    "third_party/zlib/zconf.h",
+    "third_party/zlib/zlib.h",
+    "third_party/zlib/zutil.c",
+    "third_party/zlib/zutil.h",
+)))
 FIXTURES = {
     "a": {
         "file": "build/sdk-debug/diagnostic-original-a.bin",
@@ -104,6 +126,7 @@ RELEVANT_FILES = (
     "third_party/unity/src/unity_internals.h", "third_party/unity/LICENSE.txt",
     "third_party/unity/PROVENANCE.md",
 )
+RELEVANT_FILES = tuple(sorted(set(RELEVANT_FILES) | set(MVS_IMPORTER_SOURCE_FILES)))
 
 PRIVACY_PATTERNS = (
     re.compile(r"(?i)(?:^|[\s\"'=])/(?:Users|home|private/var|var/folders)/[^\s\"']+"),
@@ -347,9 +370,9 @@ def load_canonical_json(data: bytes, *, label: str = "record") -> Any:
     return value
 
 
-def _run(argv: list[str], *, timeout: int = 20) -> str:
+def _run(argv: list[str], *, timeout: int = 20, cwd: Path = ROOT) -> str:
     try:
-        result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+        result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
                                 timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise EvidenceError("identity-unavailable", f"could not inspect required build identity: {argv[0]}") from error
@@ -357,8 +380,8 @@ def _run(argv: list[str], *, timeout: int = 20) -> str:
     return result.stdout.strip()
 
 
-def _git(*args: str) -> str:
-    return _run(["git", *args])
+def _git(*args: str, cwd: Path = ROOT) -> str:
+    return _run(["git", *args], cwd=cwd)
 
 
 def _cache_value(cache: Path, name: str, fallback: str) -> str:
@@ -378,9 +401,13 @@ def _cmake_generated_value(build_dir: Path, name: str, fallback: str) -> str:
     return match.group(1) if match else fallback
 
 
-def relevant_source_rows(root: Path = ROOT) -> list[dict[str, Any]]:
+def relevant_source_rows(root: Path = ROOT,
+                         paths: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
     rows = []
-    for relative in sorted(RELEVANT_FILES):
+    selected = sorted(RELEVANT_FILES if paths is None else paths)
+    require(len(selected) == len(set(selected)), "identity-order",
+            "identity paths must be unique")
+    for relative in selected:
         path = root / relative
         require(path.is_file(), "missing-identity-row", f"required identity file is missing: {relative}")
         rows.append({"path": relative, "sha256": sha256_file(path), "bytes": path.stat().st_size})
@@ -389,11 +416,31 @@ def relevant_source_rows(root: Path = ROOT) -> list[dict[str, Any]]:
     return rows
 
 
+def mvs_importer_identity(root: Path = ROOT,
+                          build_relative: str = "build/sdk-debug") -> dict[str, Any]:
+    """Bind the configured MVS importer artifact to its complete source closure."""
+    basename = "mvs_importer.exe" if sys.platform == "win32" else "mvs_importer"
+    artifact = root / build_relative / basename
+    require(artifact.is_file(), "missing-artifact",
+            "MVS importer must be built before collecting evidence")
+    rows = relevant_source_rows(root, MVS_IMPORTER_SOURCE_FILES)
+    source_dirty = bool(_git("status", "--porcelain", "--untracked-files=all",
+                             "--", *MVS_IMPORTER_SOURCE_FILES, cwd=root))
+    return {
+        "basename": basename,
+        "sha256": sha256_file(artifact),
+        "source_files": rows,
+        "source_sha256": sha256_bytes(canonical_bytes(rows)),
+        "working_tree_dirty": source_dirty,
+    }
+
+
 def public_source_identity(root: Path = ROOT,
                            build_relative: str = "build/sdk-debug") -> dict[str, Any]:
     rows = relevant_source_rows(root)
     relevant_digest = sha256_bytes(canonical_bytes(rows))
-    dirty = bool(_git("status", "--porcelain", "--untracked-files=all", "--", *RELEVANT_FILES))
+    dirty = bool(_git("status", "--porcelain", "--untracked-files=all", "--",
+                      *RELEVANT_FILES, cwd=root))
     build_dir = root / build_relative
     cache = build_dir / "CMakeCache.txt"
     compiler_path = _cache_value(cache, "CMAKE_C_COMPILER", "unknown")
@@ -420,7 +467,7 @@ def public_source_identity(root: Path = ROOT,
     configuration = _cache_value(cache, "CMAKE_BUILD_TYPE", "unknown")
     configuration_flags = _cache_value(cache, "CMAKE_C_FLAGS_" + configuration.upper(), "")
     return {
-        "source_revision": _git("rev-parse", "HEAD"),
+        "source_revision": _git("rev-parse", "HEAD", cwd=root),
         "relevant_source_sha256": relevant_digest,
         "working_tree_dirty": dirty,
         "relevant_source_files": rows,
@@ -434,6 +481,7 @@ def public_source_identity(root: Path = ROOT,
             [{"path": p.name, "sha256": sha256_file(p)} for p in runtime] +
             [{"path": runner.name, "sha256": sha256_file(runner)}],
             key=lambda row: row["path"]),
+        "mvs_importer": mvs_importer_identity(root, build_relative),
         "compiler": {"path_basename": Path(compiler_path).name, "id": compiler_id, "version": compiler_version},
         "cmake": cmake_version,
         "generator": {"name": generator, "version": generator_version},
@@ -464,6 +512,41 @@ def scan_public_value(value: Any) -> None:
             require(pattern.search(value) is None, "privacy-contamination", "public evidence contains a personal path or identifier")
 
 
+def validate_mvs_importer_identity(importer: Any,
+                                   relevant_rows: list[dict[str, Any]]) -> None:
+    require(isinstance(importer, dict), "importer-identity-missing",
+            "MVS importer identity must be an object")
+    require(set(importer) == {"basename", "sha256", "source_files", "source_sha256",
+                              "working_tree_dirty"},
+            "importer-identity-malformed", "MVS importer identity fields are incomplete or unknown")
+    require(importer.get("basename") in {"mvs_importer", "mvs_importer.exe"},
+            "importer-identity-malformed", "MVS importer identity needs a platform executable basename")
+    require(re.fullmatch(r"[0-9a-f]{64}", str(importer.get("sha256", ""))) is not None,
+            "importer-identity-malformed", "MVS importer artifact digest is not SHA-256")
+    require(isinstance(importer.get("working_tree_dirty"), bool),
+            "importer-identity-malformed", "MVS importer dirty flag must be boolean")
+    rows = importer.get("source_files")
+    require(isinstance(rows, list) and rows and
+            rows == sorted(rows, key=lambda row: row.get("path", "")),
+            "importer-identity-order", "MVS importer source rows must be present and sorted")
+    paths = [row.get("path") for row in rows]
+    require(len(paths) == len(set(paths)), "duplicate-identity-row",
+            "MVS importer source inventory contains duplicate paths")
+    require(paths == list(MVS_IMPORTER_SOURCE_FILES), "importer-identity-mismatch",
+            "MVS importer source inventory differs from the complete pinned closure")
+    require(all(isinstance(row.get("bytes"), int) and not isinstance(row.get("bytes"), bool)
+                and row["bytes"] > 0
+                and re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256", "")))
+                for row in rows),
+            "importer-identity-malformed", "MVS importer source rows need positive sizes and SHA-256 digests")
+    require(sha256_bytes(canonical_bytes(rows)) == importer.get("source_sha256"),
+            "importer-identity-mismatch", "MVS importer source digest does not match its file inventory")
+    relevant_by_path = {row.get("path"): row for row in relevant_rows}
+    require(all(relevant_by_path.get(row["path"]) == row for row in rows),
+            "importer-identity-mismatch",
+            "MVS importer proof differs from the global relevant-source inventory")
+
+
 def validate_identity(identity: Any, expected: dict[str, Any] | None = None) -> None:
     require(isinstance(identity, dict), "identity-missing", "identity must be an object")
     missing = IDENTITY_FIELDS - identity.keys()
@@ -487,6 +570,8 @@ def validate_identity(identity: Any, expected: dict[str, Any] | None = None) -> 
             "identity-malformed", "source identity rows need positive sizes and SHA-256 digests")
     require(sha256_bytes(canonical_bytes(rows)) == identity.get("relevant_source_sha256"),
             "identity-mismatch", "relevant-source digest does not match its canonical file inventory")
+    if "mvs_importer" in identity:
+        validate_mvs_importer_identity(identity["mvs_importer"], rows)
     for field in ("owned_backend_sha256", "fixture_manifest_sha256", "fixture_sha256", "expected_output_sha256"):
         require(re.fullmatch(r"[0-9a-f]{64}", str(identity.get(field, ""))) is not None,
                 "identity-malformed", f"{field} is not SHA-256")

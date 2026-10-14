@@ -69,6 +69,8 @@ PACKAGE_CASES = {
 }
 
 EVIDENCE_CASES = {
+    "legacy_identity": "sdk_evidence_legacy_identity",
+    "stale_mvs_importer_source": "sdk_evidence_stale_mvs_importer_source",
     "missing_identity": "sdk_evidence_missing_identity",
     "malformed": "sdk_evidence_malformed",
     "duplicate_key": "sdk_evidence_duplicate_key",
@@ -89,6 +91,8 @@ EVIDENCE_CASES = {
     "unknown_outcome": "sdk_evidence_unknown_outcome",
 }
 EVIDENCE_CASE_IDS = {
+    "legacy_identity": "evidence.legacy-identity-without-mvs-importer",
+    "stale_mvs_importer_source": "evidence.stale-mvs-importer-source",
     "missing_identity": "evidence.missing-identity",
     "malformed": "evidence.malformed-truncated",
     "duplicate_key": "evidence.duplicate-key",
@@ -370,6 +374,44 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
     return total, output
 
 
+def configured_mvs_importer_path(build_dir: Path) -> Path:
+    """Read the importer path from the generated commands CTest will execute."""
+    ctest_file = build_dir / "CTestTestfile.cmake"
+    if not ctest_file.is_file():
+        raise VerificationError("configured CTest inventory is missing for the MVS importer")
+    importer_tests = {"mvs_import_contract", "mvs_import_mutation", "mvs_import_fuzz_corpus"}
+    observed: dict[str, Path] = {}
+    for line in ctest_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = re.match(r'^add_test\("([^\"]+)"\s+(.*)\)$', line)
+        if match is None or match.group(1) not in importer_tests:
+            continue
+        paths = re.findall(r'"--importer"\s+"([^\"]+)"', match.group(2))
+        if len(paths) != 1:
+            raise VerificationError("configured MVS importer test has no unique importer executable")
+        observed[match.group(1)] = Path(paths[0]).resolve()
+    if set(observed) != importer_tests or len(set(observed.values())) != 1:
+        raise VerificationError("configured MVS importer tests do not share the complete exact artifact")
+    return next(iter(observed.values()))
+
+
+def current_mvs_importer_identity(identity: dict[str, Any]) -> dict[str, Any]:
+    expected = identity.get("mvs_importer")
+    if not isinstance(expected, dict):
+        raise VerificationError("MVS identity is missing the importer artifact and source proof")
+    configured = configured_mvs_importer_path(BUILD)
+    expected_path = (BUILD / str(expected.get("basename", ""))).resolve()
+    if configured != expected_path:
+        raise VerificationError("configured MVS tests execute a different importer artifact")
+    try:
+        observed = evidence.mvs_importer_identity(
+            ROOT, BUILD.relative_to(ROOT).as_posix())
+    except (ValueError, evidence.EvidenceError) as error:
+        raise VerificationError("could not verify the configured MVS importer identity") from error
+    if observed != expected:
+        raise VerificationError("MVS importer artifact or source closure differs from SDK identity")
+    return observed
+
+
 def verify_fixture_runner(runner: Path, key: str) -> None:
     spec = evidence.FIXTURES[key]
     path = ROOT / spec["file"]
@@ -403,7 +445,11 @@ def validate_sdk_result_records(output: str, expected_suites: set[str], identity
 
 def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
     label = SUITE_LABELS[name]
+    importer_before = current_mvs_importer_identity(identity) if name == "mvs" else None
     count, output = run_existing_ctest(label, name)
+    importer_after = current_mvs_importer_identity(identity) if name == "mvs" else None
+    if name == "mvs" and importer_after != importer_before:
+        raise VerificationError("MVS importer changed during the configured CTest run")
     lane: dict[str, Any] = {
         "outcome": "pass", "label": label, "ctest_cases": count,
         "named_tests": sorted(CTEST_CASES[name]),
@@ -412,6 +458,9 @@ def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, A
         lane["output_sha256"] = preserve_output("ctest-mvs", output)
         lane["source_revision"] = identity.get("source_revision")
         lane["relevant_source_sha256"] = identity.get("relevant_source_sha256")
+        lane["importer_basename"] = importer_before["basename"]
+        lane["importer_sha256"] = importer_before["sha256"]
+        lane["importer_source_sha256"] = importer_before["source_sha256"]
         validate_mvs_lane(lane, identity)
     elif name in {"contract", "diagnostic", "run"}:
         suites = {"contract": {"diagnostic", "lifecycle", "media", "faults", "run"},
@@ -510,12 +559,22 @@ def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, A
 
 def validate_mvs_lane(lane: dict[str, Any], identity: dict[str, Any]) -> None:
     expected = sorted(CTEST_CASES["mvs"])
+    importer = identity.get("mvs_importer")
+    importer_valid = (isinstance(importer, dict) and
+                      importer.get("basename") in {"mvs_importer", "mvs_importer.exe"} and
+                      re.fullmatch(r"[0-9a-f]{64}", str(importer.get("sha256", ""))) is not None and
+                      re.fullmatch(r"[0-9a-f]{64}", str(importer.get("source_sha256", ""))) is not None and
+                      isinstance(importer.get("working_tree_dirty"), bool))
     if (lane.get("outcome") != "pass" or lane.get("label") != SUITE_LABELS["mvs"] or
             lane.get("ctest_cases") != len(expected) or lane.get("named_tests") != expected or
             lane.get("source_revision") != identity.get("source_revision") or
             lane.get("relevant_source_sha256") != identity.get("relevant_source_sha256") or
+            not importer_valid or
+            lane.get("importer_basename") != importer.get("basename") or
+            lane.get("importer_sha256") != importer.get("sha256") or
+            lane.get("importer_source_sha256") != importer.get("source_sha256") or
             re.fullmatch(r"[0-9a-f]{64}", str(lane.get("output_sha256", ""))) is None):
-        raise VerificationError("MVS receipt has missing tests, zero denominator, stale source, or no output digest")
+        raise VerificationError("MVS receipt has missing tests, stale source/importer identity, zero denominator, or no output digest")
 
 
 def suite_evidence() -> dict[str, Any]:

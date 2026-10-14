@@ -34,6 +34,17 @@ The process-heavy ThreadSanitizer CTest lane runs one test at a time; its receip
 retains the earlier parallel timeout and the serial diagnostic that identified
 host process/thread contention.
 
+Current SDK identities also carry an `mvs_importer` proof: the platform
+executable basename and SHA-256, sorted source rows and their digest, and a
+dirty flag for the exact importer closure. That closure includes the importer,
+the CMake build inputs and zlib provenance documentation, every vendored zlib
+implementation/header, and its license. The MVS CTest receipt copies the
+importer basename, artifact digest and source digest. Before and after the named
+MVS tests, the collector checks that generated CTest commands point to the
+identity's importer and that its artifact and source proof still match. MVS
+receipts without this proof fail validation. The field stays optional for
+legacy non-MVS evidence records.
+
 `fixtures/diagnostic/manifest.json` records the MIT original C fixture recipe,
 source identities, build-local 522-byte ROM+RAM-prefix outputs, rights and
 notices, no-firmware requirement, Unity pin/file notices, independent Motorola

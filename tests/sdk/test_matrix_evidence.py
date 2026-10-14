@@ -149,8 +149,11 @@ def sanitizer_failure_controls() -> None:
 
 def mvs_lane_controls() -> None:
     names = sorted(verify_sdk.CTEST_CASES["mvs"])
+    importer = evidence.mvs_importer_identity(
+        verify_sdk.ROOT, verify_sdk.BUILD.relative_to(verify_sdk.ROOT).as_posix())
     identity = {"source_revision": "a" * 40,
-                "relevant_source_sha256": "b" * 64}
+                "relevant_source_sha256": "b" * 64,
+                "mvs_importer": importer}
 
     def output_for(observed: list[str], denominator: int | None = None,
                    percent: int = 100) -> str:
@@ -211,6 +214,7 @@ class MvsLaneTests(unittest.TestCase):
                 "basename": "mvs_importer",
                 "sha256": "c" * 64,
                 "source_sha256": "d" * 64,
+                "working_tree_dirty": False,
             },
         }
         lane = {
@@ -322,6 +326,10 @@ class MvsLaneTests(unittest.TestCase):
 
 
 def main() -> int:
+    result = unittest.TextTestRunner(verbosity=1).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(MvsLaneTests))
+    if not result.wasSuccessful():
+        return 1
     mvs_lane_controls()
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
@@ -355,7 +363,8 @@ def main() -> int:
         manifest = root / evidence.MANIFEST_PATH
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_bytes(b"synthetic manifest")
-        for name in ("glueyneo.lib", "glueyneo_test.lib", "glueyneo-diagnostic.exe"):
+        for name in ("glueyneo.lib", "glueyneo_test.lib", "glueyneo-diagnostic.exe",
+                     "mvs_importer.exe"):
             (build / name).write_bytes(name.encode())
         with mock.patch.object(evidence.sys, "platform", "win32"), \
              mock.patch.object(evidence.shutil, "which", return_value=None), \

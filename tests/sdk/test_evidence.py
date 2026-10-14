@@ -132,6 +132,35 @@ def expect_rejection(name: str, action: Callable[[], Any], expected_reason: str)
 
 
 def cases() -> dict[str, Callable[[], dict[str, Any]]]:
+    def legacy_identity_without_importer() -> dict[str, Any]:
+        record = valid_record()
+        assert "mvs_importer" not in record["identity"]
+        evidence.validate_case_record(record)
+        return {"case_id": "evidence.legacy-identity-without-mvs-importer",
+                "outcome": "pass", "assertions": 2,
+                "expected": "legacy non-MVS identity remains valid",
+                "observed": "identity accepted without optional MVS proof"}
+
+    def stale_mvs_importer_source() -> dict[str, Any]:
+        record = valid_record()
+        identity = record["identity"]
+        source_rows = [{"path": path, "sha256": "a" * 64, "bytes": 1}
+                       for path in evidence.MVS_IMPORTER_SOURCE_FILES]
+        identity_rows = sorted(identity["relevant_source_files"] + source_rows,
+                               key=lambda row: row["path"])
+        identity["relevant_source_files"] = identity_rows
+        identity["relevant_source_sha256"] = evidence.sha256_bytes(
+            evidence.canonical_bytes(identity_rows))
+        identity["mvs_importer"] = {
+            "basename": "mvs_importer", "sha256": "b" * 64,
+            "source_files": source_rows, "source_sha256": "c" * 64,
+            "working_tree_dirty": False,
+        }
+        return expect_rejection(
+            "evidence.stale-mvs-importer-source",
+            lambda: evidence.validate_case_record(record),
+            "importer-identity-mismatch")
+
     def missing_identity() -> dict[str, Any]:
         record = valid_record()
         record["identity"].pop("compiler")
@@ -283,6 +312,8 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
                 "expected": "unsupported", "observed": record["memory"]["status"]}
 
     return {
+        "legacy_identity": legacy_identity_without_importer,
+        "stale_mvs_importer_source": stale_mvs_importer_source,
         "missing_identity": missing_identity,
         "malformed": malformed,
         "duplicate_key": duplicate_key,
