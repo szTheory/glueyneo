@@ -462,7 +462,8 @@ static int gn_cal_execute_command(gn_mvs_calendar *calendar) {
     const unsigned command = calendar->shift_reg[6];
     calendar->command = (uint8_t)command;
     if (command == GN_CAL_TEST) return 0;
-    if (command == GN_CAL_REGISTER_HOLD || command >= GN_CAL_TP_64HZ)
+    if (command == GN_CAL_REGISTER_HOLD ||
+        (command >= GN_CAL_TP_64HZ && command <= GN_CAL_TP_60S_INT))
         calendar->clock_running = 1u;
     switch (command) {
     case GN_CAL_REGISTER_HOLD:
