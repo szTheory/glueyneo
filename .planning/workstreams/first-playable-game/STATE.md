@@ -5,18 +5,18 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27
-status: executing
-stopped_at: "05-29 complete; same execute run continues to 05-27 counted C27 recovery"
-last_updated: "2026-10-14T01:15:40.019Z"
-last_activity: 2026-10-13
-last_activity_desc: 05-29 complete; continuing authorized 05-27 recovery
-state_head: 1971f14fd6815747e4f51cc2f7f710eedf7bc2e2
+status: blocked
+last_updated: "2026-10-14T01:44:13.144Z"
+last_activity: 2026-10-14
+last_activity_desc: 05-29 complete; 05-27 halted at archive gate with C26 unchanged
+state_head: c7890c7d0c4bb57749c3a988320eefa8c20fd98c
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
-  completed_plans: 84
+  completed_plans: 85
   percent: 25
+stopped_at: "05-27 halted before C27: required archive verification failed; closeout then debug"
 ---
 
 # Project State
@@ -29,19 +29,16 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 27
-Total Plans in Phase: 29
-Status: Executing
-Last activity: 2026-10-13 — 05-29 completed all four tasks, focused review and bounded review fixes; continuing 05-27 in this authorized execute step
+Phase: 05 (Selected MVS Boot) — BLOCKED
+Current Plan: 27 (halted)
 
-05-29 SUMMARY and focused REVIEW own the completed repairs: importer path/byte freshness, exact source IDs, calendar commands 12..14, per-instance output 3, SDK importer/zlib receipt closure, coverage and rights. Independent final review has zero unresolved findings. Owned Debug and ASan/UBSan 65/65; SDK Debug 17/17 selected tests, matrix 45 cases/1440 assertions, SDK ASan/UBSan 51/51 with documented storage exclusion separately checked normally. Archive 25-SR-06 remains UNKNOWN; no speculative fix. No selected qualification/app/hosted run in 29; C26/table/MAX_RUN_CHUNKS256/C50 unchanged.
+05-29 completed 4/4 tasks with focused independent review and fixes. Its source revision af5aacf passed owned Debug 65/65, SDK 17/17 selected tests, matrix 45 cases/1440 assertions, owned ASan/UBSan 65/65 and SDK 51/51 with the documented storage exclusion covered normally. Current 05-27 required ownedDebug failed 64/65 in qualification_runner GuideClaimTest.test_claims_appended_after_the_generated_block_are_rejected: archive completeness rejected before the expected status-claim assertion. Inventory and SDK 17/17 passed. No C27 guest observation or runtime change occurred; C26/table/MAX_RUN_CHUNKS256/C50 unchanged.
 
-Only 05-27 is ready after 29. Continue all eligible gap waves inside this same named execute step; do not pause after a scheduling wave or replay 26. First private observation is counted C27, remaining C27..50, no fabricated C35/reset. 05-13 retains exact last-row guest precondition. Phase 05 remains incomplete; MEDIA-02 Complete, MEDIA-03/04/GAME-02 Pending. The preplanning verifier/audit are point-in-time inputs; obtain fresh whole-phase closeout after actual execution, not to hash administrative tracking edits.
+Current closeout at c7890c7: focused repair code remains clean; security 122 rows/85 closed/31 high open/6 medium open; all 23 summary schemas valid; integration confirms missing frontend/qualification edges with existing owners. Fresh whole-phase goal report is gaps_found: 1/5 verifier truths, 1/4 roadmap criteria; all eight 29 repair findings closed. The current archive failure and historical 25-SR-06 are distinct UNKNOWN causes, not accepted deferrals or fixed by prior passes.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; one phase complete (04); current plan 27. Phase 05 has 22/29 summaries including historical halts; this does not establish acceptance. 05-28/13..17 await 29→27→28→13..17.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. 23/29 summaries include historical halts. Installed ready list is empty: 05-28/13..17 are blocked by halted 05-27. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
 
 ## Performance Metrics
 
@@ -121,6 +118,7 @@ Progress: [███░░░░░░░] 25%; one phase complete (04); current
 | Phase 05 P25 | 113min | 3 tasks | 9 files |
 | Phase 05 P26 | 10min | 3 tasks | 2 files |
 | Phase 05 P29 | 1h 11m | 4 tasks | 20 files |
+| Phase 05 P27 | 10min (halted) | 0 tasks | 1 files |
 
 ### Backlog
 
@@ -130,21 +128,23 @@ Progress: [███░░░░░░░] 25%; one phase complete (04); current
 
 ## Session Continuity
 
-Stopped at 05-29 completion; same authorized execute run continues to 05-27. Resume file: phases/05-selected-mvs-boot/05-27-PLAN.md.
+Stopped at 05-27 required verification failure before C27. Resume evidence: phases/05-selected-mvs-boot/05-27-SUMMARY.md and 05-EXECUTION-CLOSEOUT-REVIEW.md.
 
-Active command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Continue ready 05-27 now inside this invocation, respecting designed halts and real guest gates; named-step pause is at execution closeout.
+After this execution step, next command: `$gsd-debug "Git archive completeness blocks Phase 05 recovery" --ws first-playable-game`. Diagnose the exact expected-tree/archive-member path/type mismatch and its origin; no new gap plan from UNKNOWN. Do not replay29, dispatch28/13..17, reset/rebase C, or rerun until green. Named-step pause follows current closeout.
 
 ## Blockers
 
-- Actual selected guest outcome remains unqualified.05-27 resumes C26 at counted C27; no C35 handoff exists.05-13's guest precondition remains unmet until actual accepted last row.
-- 25-SR-06 remains UNKNOWN after one passing bounded diagnostic; neither it nor green broad checks explains the historical failure. No archive repair or additional singlecase rerun in 29.
-- MEDIA-03/04/GAME-02 Pending.05-14 owns MVS frontend frame/input bridge,05-15 the pinned selected app evidence after prerequisites, 05-16/17 final hosted/public receipts. Synthetic/MAME checks do not establish compatibility or silicon truth.
-- Fresh audit after execution must reconcile the remaining security/integration/goal gaps. Preplanning security 120 rows/33 high/10 medium open is not a current closure claim. 05-29 repairs are dispositioned in the ledger and reviewed; no accepted risks.
+- Current required owned Debug 64/65 failed before claim assertion. Missing evidence is the exact differing archive path/type and repository vs environment cause. Investigation/repair ownership needs tools/verify_playable.py and tests/tools/test_verify_playable.py, outside 27's 15 paths. No speculative repair, new exclusion or archive rerun occurred.
+- Historical25-SR-06 remains UNKNOWN after one passing 29 diagnostic. Distinct named failures share an archive path without establishing shared cause. All raw failed outcomes retained.
+- C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after resolution; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
+- MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
+- Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
 
 ## Scope Notes and Decisions
+
 - Work remains on docs/first-playable-game-milestone. Keep the pre-existing configuration/preparation edits outside these commits. No push or release occurred in this step.
 - The native runtime stays deterministic, per-instance, C17 and host-independent. PROJECT-D-48's narrow private C ymfm interface exception remains the only admitted C++ runtime dependency exception; Z80/ymfm claims remain bounded by their admission evidence.
 - Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change or qualification rerun occurred in 05-29; its measured checks/limitations are in 05-29-SUMMARY.md.
 - Phase 04 was accepted 2026-10-12; its verification and source receipts own that acceptance. Historical decisions, metrics and superseded blocker chains remain in phase artifacts and STATE history at efa8d37. This current position supersedes older routing notes; no prior unsupported outcome is retroactively passed.
 - Milestone-start triage (2026-10-07) found no open issues and one draft PR for the separate diagnostic delivery. It supplies no playable-game acceptance. A later shipping step must recheck current hosted receipts, PR status and history allowlist.
-- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains pending.05-26 and WR-02 reviews remain historical provenance.
+- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains blocked by 27.05-26 and WR-02 reviews remain historical provenance.
