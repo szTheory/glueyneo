@@ -1,0 +1,34 @@
+# 05-27 fresh Pattern C continuation
+
+This is the continuation input for the next authorized execute step, not a new plan or completed execution. Use `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; authoritative phase-plan-index discovery selects only 05-27 initially. Installed init.execute-phase still filename-counts summaries and its incomplete/runnable lists omit blocked27; follow execute-phase discover_and_group_plans, which reloads phase-plan-index and rejects ready:false. Do not dispatch the INIT runnable list. Dispatch a fresh gsd-executor with the installed Pattern C contract and this file as required reading. Do not reuse the previous executor context or start execution during this debug step.
+
+<required_reading>
+- AGENTS.md and .planning/METHODOLOGY.md
+- .planning/workstreams/first-playable-game/STATE.md and ROADMAP.md
+- .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-PLAN.md (all tasks, gates, stop rules and 15 declared paths)
+- .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SUMMARY.md (current incomplete record)
+- .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/history/05-27-2026-10-14-halt.md (immutable historical failure)
+- .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-29-SUMMARY.md and 05-VALIDATION.md
+- .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-RECOVERY-READINESS-REVIEW.md
+- docs/testing.md (existing opt-in private archive capture)
+</required_reading>
+
+<completed_tasks>
+</completed_tasks>
+
+<resume_state>
+Before dispatch, the orchestrator must independently inspect the actual selected 05-27 canonical SUMMARY (exists, blocked, 0/3), verify preparatory567a732 existence and ancestry, inspect the unchanged E4/current C26 table, and resolve the actual05-27 evaluation scope under the installed safe-resume contract. Fail closed if any state or scope cannot be established. INIT's initial13 safe-resume check does not establish27 safety; this explicit check preserves that guard's intent for the authoritative selected plan. The fresh executor repeats these checks before continuing.
+0/3 tasks completed. Preparatory E4 record commit 567a7329355e688dcbe13e30bccb105be711d45a is retained; verify its existence and ancestry before continuing. Do not redo this preparation or replay 05-29. Preserve the original PLAN_HEAD_BEFORE and preparatory commit ancestry in the eventual normal canonical SUMMARY ledger; identify continuation commits separately. Current shared table ends at actual R20/C26; no C27 has run. Historical halt bytes and all prior rows remain immutable.
+</resume_state>
+
+<resume_point>
+Task 1, at its required machine verification gates before fresh C27. Recheck the actual E4/05-29 precondition and every required Task 1 gate in 05-27-PLAN.md, including inventory, required owned Debug, SDK selected gate, qualifier freshness, counter/control and G3. The measured Debug 65/65 readiness gate at 330f88d does not substitute for checks at the future execution revision.
+
+Before directly invoking required CTest, create a fresh private mode-0700 directory outside Git and the repository. Set the existing GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR only for that direct invocation, using the docs/testing.md contract. Keep its absolute path, raw output and mismatch reports outside tracked documents and child outputs. An invalid sink is not permission to bypass strict archive rejection. On any gate failure stop; diagnose/fix an actual captured defect only within authorized scope (otherwise retain the failure for the parent), with no retry-until-green loop or speculative gate weakening.
+
+After all required gates pass, the first counted guest observation is exactly the fresh C27 resume confirmation with no new item. It uses one of the remaining 24 slots C27..50; no extra confirmation, reset/rebase, second segment-start, repeated counted row or counted run at C50. MAX_RUN_CHUNKS remains 256. Keep demand-only/test-first procedures, source evidence, strict archive checks, unchanged 15-path allowance, unchanged budgets/goldens, all stop/handoff/environment rules, Task 2/3 gates and 05-28 independent combined review. The C50 no-run R23 stop remains exact. Later plans become runnable only after actual 05-27 closeout and their own unchanged preconditions.
+</resume_point>
+
+<closeout_contract>
+Write the normal canonical 05-27-SUMMARY.md with the actual execution outcome and link the byte-identical historical halt. Do not override the installed output path, create an alias plan or call a partial execution complete. Both historical archive causes remain UNKNOWN unless concrete causal evidence independently resolves them. Phase 05 and GAME-02 remain incomplete pending their actual acceptance gates.
+</closeout_contract>

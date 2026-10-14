@@ -5,18 +5,18 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27
-status: blocked
-last_updated: "2026-10-14T02:55:19Z"
+status: in_progress
+last_updated: "2026-10-14T12:40:54Z"
 last_activity: 2026-10-14
-last_activity_desc: Archive diagnostics reviewed; original cause UNKNOWN; C26 unchanged
-state_head: 63c1d2c217887c35de68f847ed0db59de6c6250e
+last_activity_desc: Recovery gate verified; 05-27 reopened ready; original causes UNKNOWN; C26 unchanged
+state_head: 330f88d07333d86b0be17e7ccc001377f1954f75
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
-  completed_plans: 85
+  completed_plans: 84
   percent: 25
-stopped_at: "Debug awaiting failing-archive capture; 05-27 halted before C27; C26 unchanged"
+stopped_at: "Debug routing repaired; 05-27 ready for fresh Task 1 gates before C27; execute step not started"
 ---
 
 # Project State
@@ -29,16 +29,18 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — BLOCKED
-Current Plan: 27 (halted)
+Phase: 05 (Selected MVS Boot) — IN PROGRESS, acceptance incomplete
+Current Plan: 27 (reopened incomplete; ready for fresh Task 1 gates)
 
-05-29 completed 4/4 tasks with focused independent review and fixes. Its source revision af5aacf passed owned Debug 65/65, SDK 17/17 selected tests, matrix 45 cases/1440 assertions, owned ASan/UBSan 65/65 and SDK 51/51 with the documented storage exclusion covered normally. Current 05-27 required ownedDebug failed 64/65 in qualification_runner GuideClaimTest.test_claims_appended_after_the_generated_block_are_rejected: archive completeness rejected before the expected status-claim assertion. Inventory and SDK 17/17 passed. No C27 guest observation or runtime change occurred; C26/table/MAX_RUN_CHUNKS256/C50 unchanged.
+05-29 completed 4/4 tasks with its independent review and recorded checks. Historical 05-27 required owned Debug failed 64/65 before C27; its byte-identical receipt is preserved at phases/05-selected-mvs-boot/history/05-27-2026-10-14-halt.md. Both original archive causes remain independently UNKNOWN. C26/table/MAX_RUN_CHUNKS256/C50 remain unchanged.
 
-The frozen whole-phase closeout at c7890c7 retains security 122 rows/85 closed/31 high open/6 medium open, valid 23-summary coverage and gaps_found: 1/5 verifier truths, 1/4 roadmap criteria. All eight 29 repair findings remain closed. Debug source 63c1d2c adds reviewed diagnostic-only counts and private capture; targeted 30/30 and owned Debug 65/65 (177 Python tests) passed, with zero natural mismatch captures. Both original archive causes remain independently UNKNOWN. Two unchanged auto-resumes stopped at the installed no-progress guard; the debug session remains investigating. These passes do not explain either original failure or complete 27/Phase 05.
+One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
+
+The frozen whole-phase closeout at c7890c7 remains point-in-time evidence: security 122 rows/85 closed/31 high open/6 medium open; original 23-summary audit and gaps_found (1/5 truths, 1/4 roadmap criteria). All eight 29 repairs remain closed. The historical audits are not relabeled or rerun for continuity.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. 23/29 summaries include historical halts. Installed ready list is empty: 05-28/13..17 are blocked by halted 05-27. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. There are 23 physical current Phase 05 receipts, 22 countable completion records plus reopened incomplete 05-27. Native discovery initially selects exactly [05-27]; 05-28/13..17 remain unready until actual dependency closeout. Milestone total91/countable completed84 includes historical designed stops and does not establish acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
 
 ## Performance Metrics
 
@@ -128,15 +130,15 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-Stopped after diagnostic-only debug work with no failing-archive capture. 05-27 remains halted before C27. Resume evidence: ../../debug/git-archive-completeness-blocks.md, phases/05-selected-mvs-boot/05-27-SUMMARY.md and 05-EXECUTION-CLOSEOUT-REVIEW.md.
+Stopped at the debug workflow boundary after repairing recovery routing. Phase 05 and plan 05-27 remain incomplete (0/3 tasks); no guest observation ran. Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. At dispatch, include phases/05-selected-mvs-boot/05-27-RESUME.md as required reading and fresh Pattern C continuation input: empty completed_tasks, verified preparatory567a732 ancestry, resume at Task 1 required machine gates before fresh C27. This is repository handoff context, not an automatically loaded CLI selector.
 
-When a natural failure capture becomes available, next command: `$gsd-debug continue git-archive-completeness-blocks --ws first-playable-game`. Inspect its pinned commit/archive digest/path-type delta and origin; the capture command is in docs/testing.md. No more broad reruns or new gap plan from unchanged UNKNOWN. Do not replay29, dispatch28/13..17, or reset/rebase C. Any later recovery must explicitly handle 27's existing halted SUMMARY; ordinary execution will not replay it. Pause at this debug boundary.
+The scheduled next required27 gate must enable existing opt-in private capture for directly invoked CTest. Stop on any actual failure; inspect its pinned archive mismatch before causal work. The separate investigating session ../../debug/git-archive-completeness-blocks.md owns unknown causes. A spontaneous failure capture is no longer a prerequisite to producing runs. Do not replay29 or reset/rebase C. All future plan gates remain strict. Pause here before starting execute.
 
 ## Blockers
 
 - Original required owned Debug 64/65 failed before claim assertion. Diagnostic-only source now preserves a bounded private discriminator on recurrence; the final 65/65 pass produced no such capture. Missing evidence remains the original differing path/type and repository vs environment cause. No causal repair, exclusion or gate relaxation is claimed.
 - Historical25-SR-06 remains UNKNOWN after one passing 29 diagnostic. Distinct named failures share an archive path without establishing shared cause. All raw failed outcomes retained.
-- C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after resolution; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
+- C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after its fresh required gates pass; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
 - MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
 - Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
 

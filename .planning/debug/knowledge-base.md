@@ -14,3 +14,13 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Recurrence guard:** tests/tools/test_verify_playable.py:test_entry_child_writes_nothing_into_the_source_tree; open follow-up to add a directory-set check to verify_snapshot. Pattern: the raise site of a shared reason token (create_snapshot vs verify_snapshot) can be misattributed, so check which lane the receipt last recorded.
 ---
 
+## archive-recovery-deadlock — Capture prerequisite and halted receipt exclude recovery
+- **Date:** 2026-10-14
+- **Error patterns:** waiting for unavailable capture; no ready plans; halted recovery SUMMARY
+- **Root causes:** capture required before its producing run; current halted completion record excluded the unfinished plan from discovery.
+- **Fix:** preserve byte-identical halt history, record native blocked incomplete work (0/3), and supply fresh Pattern C context at strict required gates before C27.
+- **Files changed:** active STATE/ROADMAP; 05-27 receipt/history/RESUME; readiness review and dated ledger/closeout dispositions; debug session/current focus.
+- **Why not caught:** no gate connected the intended recovery command to native ready-plan output.
+- **Recurrence guard:** 05-27-RESUME.md, independent readiness review and exact native ready_plans [05-27] proof. Unknown archive causes remain in the separate investigating session; a passing gate is not causal resolution.
+---
+

@@ -58,3 +58,10 @@ _Reviewer: gsd-code-reviewer (execution closeout)_
 ## Parent Tracking Disposition — 2026-10-14
 
 WR-02 is closed: STATE/ROADMAP now record 05-27 halted before C27, no ready plans, C26 preserved, and the concrete debug handoff. The original two-warning audit remains point-in-time evidence. Current open finding: WR-01 archive gate/cause UNKNOWN. Parent changes are administrative only; no repair-code finding was introduced or resolved by this addendum.
+## Current readiness disposition — 2026-10-14
+
+The original two-warning review below remains point-in-time evidence. WR-01's historical causal question remains UNKNOWN. A new deliberately scheduled capture-enabled required gate at 330f88d passed owned Debug65/65 in161.61s and qualification_runner177/177 in152.174s, including both original cases, with no skips/mismatch captures. It permits another strict attempt after independent routing review; it does not retroactively pass the historical64/65 gate or accept deferred risk.
+
+WR-02's current routing is reconciled by preserving the original halt byte-identically in history/05-27-2026-10-14-halt.md and reopening the canonical SUMMARY as blocked incomplete work (0/3 tasks). Installed OpenGSD1.16.0 natively selects exactly05-27 initially, with the canonical provenance file still present. 05-27-RESUME.md carries fresh Pattern C context, preparatory567a732 verification and Task1 required gates before C27. 05-RECOVERY-READINESS-REVIEW.md independently reviews the concrete correction. The next ordinary execute command is `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, with that explicit handoff context. No execute step starts in this debug boundary. Later plans require real27 closeout and all unchanged gates.
+
+The next directly invoked required CTest must enable existing private capture; stop on actual failure and investigate its concrete discriminator within scope. A spontaneous capture is no longer prerequisite to its producing run. Original archive investigation stays investigating/UNKNOWN. C26/table/remaining24 slots/C50/MAX_RUN_CHUNKS256 and all source, guest, acceptance and review constraints are preserved.

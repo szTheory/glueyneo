@@ -10,7 +10,7 @@ updated: 2026-10-14T02:55:19Z
 hypothesis: UNKNOWN; a transient difference occurred at the original archive boundary, but current probes do not reproduce it.
 test: Diagnostic controls and final current-source owned-debug/content gates completed; no original or recurring mismatch was captured.
 expecting: Only a retained mismatch can identify differing relative paths/types and distinguish archive transformation from acquisition or comparison state.
-next_action: Inspect the next naturally occurring incomplete-archive capture: compare its immutable commit, archive SHA-256 and differing relative path/types with that Git tree and repository attributes/configuration. Do not run another broad suite or propose a causal repair without this discriminator.
+next_action: At the next separately authorized 05-27 Task 1 required machine gate, enable existing private capture for directly invoked CTest. If archive rejection recurs, stop and compare its immutable commit/archive SHA-256 and differing paths/types with the pinned tree and attributes/configuration before any causal repair. A spontaneous capture is not a prerequisite to that scheduled gate; no broad causal reruns are authorized here.
 reasoning_checkpoint:
   hypothesis: The existing incomplete-archive exception loses the differing path/type information because it emits only a constant string.
   confirming_evidence:
@@ -114,3 +114,8 @@ disposition: No-progress guard stop after two consecutive auto-resumes with unch
 ## Workflow stop
 
 Auto-resume 1 performed a bounded read-only check of available project/temporary evidence and found no naturally failing archive capture. Auto-resume 2 reconciled the unchanged missing evidence through a read-only debugger handoff. Neither performed tests, probes, sampling, edits or commits; both returned CONTINUE_REQUIRED with the exact recorded next_action unchanged. The installed debug workflow's two-unchanged-resume guard therefore stops this invocation. Missing evidence is the actual failing archive's immutable identity and path/type delta; another passing rerun cannot supply it.
+
+
+## Dated routing addendum — 2026-10-14
+
+The distinct archive-recovery-deadlock session supersedes the circular capture-before-producing-run disposition above. One deliberate readiness gate at330f88d passed65/65 and177/177, both original cases, no skips and zero captures; it resolves no historical cause. Plan27 is reopened incomplete with a byte-identical historical halt and fresh Pattern C required-gate handoff. Capture is scheduled at its next directly invoked required CTest, before C27; stop on actual failure. This original archive investigation remains investigating, root cause UNKNOWN, with all failed historical outcomes retained. No causal fix or archive resolution is claimed.
