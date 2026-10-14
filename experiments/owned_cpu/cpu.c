@@ -1990,6 +1990,31 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0800)) {
+        /* BTST #<data>,Dn (guest demanded, plan 05-27). This admits only the
+         * static-bit, data-register destination form; dynamic bit numbers,
+         * memory destinations and BCHG/BCLR/BSET remain unsupported. PRM BTST
+         * p. 4-60: Dn is long, the immediate bit number is modulo 32, and only
+         * Z changes. User's Manual Rev. 9.1 Table 8-4 (p. 8-4): static BTST
+         * long to Dn is 10(2/0). The core fetches opcode plus extension word. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const unsigned bit_number = (unsigned)(extension & UINT16_C(0x001f));
+        const uint32_t mask = UINT32_C(1) << bit_number;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((cpu->data_registers[destination_register] & mask) == 0u) {
+            flags = (uint16_t)(flags | SR_Z);
+        }
+        cpu->sr = flags;
+        *cycles = UINT64_C(10);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
         /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
          * destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
