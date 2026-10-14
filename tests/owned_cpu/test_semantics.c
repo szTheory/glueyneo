@@ -2297,7 +2297,7 @@ static void move_byte_data_register_to_data_register_neighbors_stay_unsupported(
         {{0x14, 0x09}, "MOVE.B A1,D2 (An source is illegal for bytes)"},
         {{0x15, 0x01}, "MOVE.B D1,-(A2)"},
         {{0x14, 0x41}, "MOVEA.B D1,A2 (illegal size for An)"},
-        {{0x14, 0xc1}, "MOVE.B D1,(A2)+"},
+        {{0x1f, 0x01}, "MOVE.B D1,-(A7)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -3041,9 +3041,9 @@ static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345681), observation.data_registers[3]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_postincrement[] = {0x18, 0xc3};
+    const uint8_t unsupported_predecrement[] = {0x19, 0x03};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_postincrement, sizeof(unsupported_postincrement)));
+        unsupported_predecrement, sizeof(unsupported_predecrement)));
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
@@ -4164,6 +4164,7 @@ static void move_byte_data_register_to_postincrement_writes_and_increments(void)
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.address_registers[5] = UINT32_C(0x181);
     state.address_registers[7] = UINT32_C(0x220);
+    state.ssp = UINT32_C(0x220);
     state.data_registers[3] = UINT32_C(0x12345680);
     state.sr = UINT16_C(0x271f);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
