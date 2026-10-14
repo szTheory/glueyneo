@@ -247,6 +247,79 @@ class MvsLaneTests(unittest.TestCase):
         }
         self.assertTrue(expected.issubset(set(evidence.RELEVANT_FILES)))
 
+    def test_public_identity_binds_windows_importer_and_zlib_mutations(self) -> None:
+        source_files = {
+            "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
+            "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
+            "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
+            "third_party/zlib/crc32.h", "third_party/zlib/gzguts.h",
+            "third_party/zlib/inffast.c", "third_party/zlib/inffast.h",
+            "third_party/zlib/inffixed.h", "third_party/zlib/inflate.c",
+            "third_party/zlib/inflate.h", "third_party/zlib/inftrees.c",
+            "third_party/zlib/inftrees.h", "third_party/zlib/zconf.h",
+            "third_party/zlib/zlib.h", "third_party/zlib/zutil.c",
+            "third_party/zlib/zutil.h",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in source_files | {"experiments/owned_cpu/cpu.c"}:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(f"synthetic source: {relative}".encode())
+            manifest = root / evidence.MANIFEST_PATH
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            manifest.write_bytes(b"synthetic manifest")
+            build = root / "build/sdk-debug"
+            build.mkdir(parents=True)
+            for name in ("glueyneo.lib", "glueyneo_test.lib", "glueyneo-diagnostic.exe"):
+                (build / name).write_bytes(name.encode())
+            importer_path = build / "mvs_importer.exe"
+            importer_path.write_bytes(b"synthetic configured importer")
+            zlib_header = root / "third_party/zlib/zlib.h"
+            original_header = zlib_header.read_bytes()
+
+            def git_output(*args: str, cwd: Path = ROOT) -> str:
+                if args[0] == "rev-parse":
+                    return "a" * 40
+                if args[0] == "status":
+                    return "" if zlib_header.read_bytes() == original_header else " M third_party/zlib/zlib.h"
+                raise AssertionError(f"unexpected git query: {args[0]}")
+
+            with mock.patch.object(evidence.sys, "platform", "win32"), \
+                 mock.patch.object(evidence.shutil, "which", return_value=None), \
+                 mock.patch.object(evidence, "RELEVANT_FILES", tuple(sorted(source_files | {"experiments/owned_cpu/cpu.c"}))), \
+                 mock.patch.object(evidence, "_git", side_effect=git_output), \
+                 mock.patch.object(evidence, "_run", return_value="synthetic version"):
+                before = evidence.public_source_identity(root)
+                self.assertIn("mvs_importer", before)
+                importer = before["mvs_importer"]
+                self.assertEqual(importer["basename"], "mvs_importer.exe")
+                self.assertEqual(importer["sha256"], evidence.sha256_file(importer_path))
+                zlib_header.write_bytes(original_header + b"\nheader mutation")
+                after = evidence.public_source_identity(root)
+
+        self.assertNotEqual(before["relevant_source_sha256"], after["relevant_source_sha256"])
+        self.assertNotEqual(before["mvs_importer"]["source_sha256"],
+                            after["mvs_importer"]["source_sha256"])
+        self.assertFalse(before["mvs_importer"]["working_tree_dirty"])
+        self.assertTrue(after["mvs_importer"]["working_tree_dirty"])
+
+    def test_mvs_collector_rejects_importer_substitution_during_ctest(self) -> None:
+        proof = {"basename": "mvs_importer", "sha256": "a" * 64,
+                 "source_sha256": "b" * 64, "working_tree_dirty": False,
+                 "source_files": []}
+        substituted = {**proof, "sha256": "c" * 64}
+        identity = {"source_revision": "d" * 40,
+                    "relevant_source_sha256": "e" * 64,
+                    "mvs_importer": proof}
+        with mock.patch.object(verify_sdk, "run_existing_ctest",
+                               return_value=(9, "all named MVS tests passed")), \
+             mock.patch.object(verify_sdk, "preserve_output", return_value="f" * 64), \
+             mock.patch.object(verify_sdk.evidence, "mvs_importer_identity",
+                               side_effect=[proof, substituted], create=True):
+            with self.assertRaises(verify_sdk.VerificationError):
+                verify_sdk.collect_ctest_lane("mvs", identity)
+
 
 def main() -> int:
     mvs_lane_controls()
