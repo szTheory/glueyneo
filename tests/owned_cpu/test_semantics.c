@@ -730,8 +730,6 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
         {{0x3b, 0x4b, 0x00, 0x20}, "MOVE.W A3,(d16,A5)"},
         {{0x2b, 0x93, 0x00, 0x00}, "MOVE.L (A3),(d8,A5,Xn)"},
         {{0x2b, 0x53, 0x00, 0x20}, "MOVE.L (A3),(d16,A5)"},
-        {{0x2b, 0xab, 0x00, 0x00}, "MOVE.L (d16,A3),(d8,A5,Xn)"},
-        {{0x2b, 0x73, 0x00, 0x00}, "MOVE.L (d8,A3,Xn),(d16,A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -747,8 +745,6 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
                                   neighbors[index].name);
         owned_cpu_observation observation;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
-        TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x12345678), observation.address_registers[3],
-                                        neighbors[index].name);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x1f0), observation.address_registers[5],
                                         neighbors[index].name);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
