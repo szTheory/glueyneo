@@ -108,6 +108,17 @@ causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
 
+The local qualification wrapper builds the configured `build/sdk-debug/mvs_importer`
+and `mvs_qualify` targets, confirms a no-work Ninja dry run, and accepts only a
+requested executable that resolves to that same importer file. It repeats the
+same-file check immediately before execution. An alternate wrapper, a multi-token
+command, or an unavailable importer is refused with the fixed
+`importer_identity_rejected` token and `qualifier_build: unchecked`; the refusal
+does not record input identity or execute an importer or guest. Synthetic path
+and digest identities are test-only and always carry
+`importer_identity_scope: synthetic`, so they cannot produce a production
+qualification result.
+
 The Libretro adapter links no archive decoder and consumes only `GNMV`. When
 the frontend offers `RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
 line per `GNMV` load, always fixed text, and `retro_load_game` returns false on

@@ -140,7 +140,9 @@ def main():
     failures = []
     seen = set()
     for sid, cells in rows:
-        seen.add(re.match(r"S\d+", sid).group(0))
+        if sid in seen:
+            failures.append((sid, "duplicate"))
+        seen.add(sid)
         kind = check_row(cells, cache)
         if kind:
             failures.append((sid, kind))

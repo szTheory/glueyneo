@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 import hashlib
 import io
 import json
@@ -13,6 +14,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -318,11 +320,194 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-qualifier-empty-") as directory:
             result = run_selected(
-                Path(directory), ["not-run"], freshness=lambda: "fresh",
+                Path(directory), self.production_importer, freshness=lambda: "fresh",
                 execute=lambda *args, **kwargs: self.fail("empty media must not execute"),
             )
         self.assertEqual(result["status"], "no_supported_role_bundle_archive")
         self.assertEqual(result["qualifier_build"], "fresh")
+
+    def test_selected_qualification_binds_execution_to_configured_importer(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-contract-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            alias = root / "importer-alias"
+            alias.symlink_to(configured)
+            wrapper = root / "wrapper"
+            wrapper.write_bytes(b"different executable")
+            wrapper.chmod(0o755)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+
+            for candidate in (None, str(configured), [str(alias)]):
+                calls: list[list[str]] = []
+
+                class Result:
+                    def __init__(self, returncode: int, stdout: str = "") -> None:
+                        self.returncode = returncode
+                        self.stdout = stdout
+
+                def execute(command: list[str], **_kwargs: object) -> Result:
+                    calls.append(command)
+                    if "--selected" in command:
+                        return Result(0)
+                    return Result(0, '{"status":"attract_start","guest_executed":true,'
+                                 '"checkpoint":{"user_request":"demo","chunk":1,'
+                                 '"user_mode_corroborated":true}}')
+
+                with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                     mock.patch.object(qualification, "find_pairs", return_value=[(game, bios)]):
+                    result = qualification.run_selected_qualification(
+                        root, candidate, freshness=lambda: "fresh", execute=execute)
+
+                self.assertEqual(result["qualifier_build"], "fresh")
+                self.assertEqual(result["status"], "attract_start")
+                self.assertEqual(calls[0][0], str(configured.resolve()))
+                self.assertEqual(calls[1], ["build/sdk-debug/mvs_qualify", str(Path(calls[0][-1]).parent / "normalized.gnmv")])
+
+            for candidate in (str(wrapper), [str(configured), "--wrapper-flag"]):
+                executed: list[object] = []
+                with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured):
+                    result = qualification.run_selected_qualification(
+                        root, candidate, freshness=lambda: "fresh",
+                        execute=lambda *args, **kwargs: executed.append((args, kwargs)))
+                self.assertEqual(result["status"], "importer_identity_rejected")
+                self.assertEqual(result["qualifier_build"], "unchecked")
+                self.assertEqual(executed, [])
+                self.assertNotIn(str(root), json.dumps(result))
+
+    def test_selected_qualification_rechecks_identity_immediately_before_execution(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-recheck-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            replacement = root / "replacement"
+            replacement.write_bytes(b"replacement executable")
+            replacement.chmod(0o755)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+            executed: list[object] = []
+
+            def pairs(_input_root: Path) -> list[tuple[Path, Path]]:
+                configured.unlink()
+                configured.symlink_to(replacement)
+                return [(game, bios)]
+
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "find_pairs", side_effect=pairs):
+                result = qualification.run_selected_qualification(
+                    root, str(configured), freshness=lambda: "fresh",
+                    execute=lambda *args, **kwargs: executed.append((args, kwargs)))
+
+            self.assertEqual(result["status"], "importer_identity_rejected")
+            self.assertEqual(result["qualifier_build"], "unchecked")
+            self.assertEqual(executed, [])
+
+    def test_check_fresh_and_negative_controls_reject_unchecked_importers(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-entrypoints-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            wrapper = root / "wrapper"
+            wrapper.write_bytes(b"wrapper")
+            wrapper.chmod(0o755)
+
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "qualifier_dry_run_fresh", return_value=True), \
+                 mock.patch("sys.argv", ["qualify_local_boot.py", "--check-fresh", "--importer", str(wrapper)]), \
+                 io.StringIO() as output, redirect_stdout(output):
+                self.assertEqual(qualification.main(), 1)
+                self.assertIn("importer_identity_rejected", output.getvalue())
+                self.assertNotIn("qualifier fresh", output.getvalue())
+
+            report = root / "negative.json"
+            executed: list[object] = []
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "NEGATIVE_REPORT", report), \
+                 mock.patch.object(qualification, "ignored", return_value=True), \
+                 mock.patch.object(qualification, "find_pairs", return_value=[(root / "game.zip", root / "bios.zip")]), \
+                 mock.patch.object(qualification, "run_negative_controls", side_effect=lambda *args, **kwargs: executed.append(args)), \
+                 mock.patch.object(qualification, "write_report", wraps=qualification.write_report):
+                result = qualification.negative_controls_main(root, str(wrapper), freshness=lambda: "fresh")
+
+            self.assertEqual(result, 1)
+            self.assertEqual(executed, [])
+            report_data = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(report_data["status"], "importer_identity_rejected")
+            self.assertEqual(report_data["qualifier_build"], "unchecked")
+            self.assertNotIn(str(root), report.read_text(encoding="utf-8"))
+
+    def test_synthetic_importer_identity_requires_exact_path_and_digest(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-synthetic-identity-") as directory:
+            executable = Path(directory) / "synthetic-importer"
+            executable.write_bytes(b"synthetic importer bytes")
+            executable.chmod(0o755)
+            expected_digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+            identity = qualification.synthetic_importer_identity(
+                str(executable), expected_path=executable, expected_sha256=expected_digest)
+            self.assertEqual(identity["importer_identity_scope"], "synthetic")
+            self.assertEqual(identity["synthetic_importer_identity"], {
+                "path": str(executable.resolve()), "sha256": expected_digest})
+            self.assertIsNone(qualification.synthetic_importer_identity(
+                str(executable), expected_path=executable, expected_sha256="0" * 64))
+            self.assertIsNone(qualification.synthetic_importer_identity(
+                [str(executable), "--wrapper"], expected_path=executable,
+                expected_sha256=expected_digest))
+
+    def test_source_gate_uses_exact_required_ids_and_rejects_duplicates(self) -> None:
+        from tools.mvs import check_sources
+
+        def run_gate(ids: list[str], required: str) -> tuple[int, str]:
+            with tempfile.TemporaryDirectory(prefix="mvs-source-id-") as directory:
+                doc = Path(directory) / "sources.md"
+                row = "| {id} | element | https://example.invalid/source | 2026-10-13 | {digest} | excerpt | text | class |\n"
+                doc.write_text("".join(row.format(id=sid, digest="0" * 64) for sid in ids),
+                               encoding="utf-8")
+                output = io.StringIO()
+                with mock.patch.object(check_sources, "check_row", return_value=None), \
+                     mock.patch("sys.argv", ["check_sources.py", "--doc", str(doc), "--require", required]), \
+                     redirect_stdout(output):
+                    result = check_sources.main()
+                return result, output.getvalue()
+
+        self.assertEqual(run_gate(["S1"], "S1")[0], 0)
+        suffix_only, suffix_output = run_gate(["S1b"], "S1")
+        self.assertEqual(suffix_only, 1)
+        self.assertIn("S1 missing", suffix_output)
+        absent, absent_output = run_gate(["S2"], "S1")
+        self.assertEqual(absent, 1)
+        self.assertIn("S1 missing", absent_output)
+        duplicate, duplicate_output = run_gate(["S1", "S1"], "S1")
+        self.assertEqual(duplicate, 1)
+        self.assertIn("S1 duplicate", duplicate_output)
+
+    def test_source_gate_keeps_digest_and_excerpt_checks(self) -> None:
+        from tools.mvs import check_sources
+
+        body = b"immutable source excerpt"
+        digest = hashlib.sha256(body).hexdigest()
+        cells = ["S1", "element", "https://raw.githubusercontent.com/o/r/" + "a" * 40 + "/file",
+                 "2026-10-13", digest, "excerpt", "immutable source excerpt", "class"]
+        with mock.patch.object(check_sources, "fetch", return_value=(body, None)):
+            self.assertIsNone(check_sources.check_row(cells, {}))
+            self.assertEqual(check_sources.check_row([*cells[:4], "0" * 64, *cells[5:]], {}),
+                             "digest_mismatch")
+            self.assertEqual(check_sources.check_row([*cells[:6], "absent text", cells[7]], {}),
+                             "excerpt_absent")
 
     def run_import(self, source: bytes) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory(prefix="mvs-test-") as directory:
@@ -1086,6 +1271,12 @@ def main() -> int:
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
             ImporterTests("test_qualifier_freshness_classifies_build_results"),
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
+            ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
+            ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
+            ImporterTests("test_check_fresh_and_negative_controls_reject_unchecked_importers"),
+            ImporterTests("test_synthetic_importer_identity_requires_exact_path_and_digest"),
+            ImporterTests("test_source_gate_uses_exact_required_ids_and_rejects_duplicates"),
+            ImporterTests("test_source_gate_keeps_digest_and_excerpt_checks"),
         ])
     elif args.mode == "mutation":
         suite = unittest.TestSuite([
@@ -1101,6 +1292,12 @@ def main() -> int:
             ImporterTests("test_selected_import_classes_are_distinct_actionable_and_recoverable"),
             ImporterTests("test_selected_memory_and_output_failures_have_their_own_classes"),
             ImporterTests("test_negative_controls_derive_classify_and_clean_up"),
+            ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
+            ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
+            ImporterTests("test_check_fresh_and_negative_controls_reject_unchecked_importers"),
+            ImporterTests("test_synthetic_importer_identity_requires_exact_path_and_digest"),
+            ImporterTests("test_source_gate_uses_exact_required_ids_and_rejects_duplicates"),
+            ImporterTests("test_source_gate_keeps_digest_and_excerpt_checks"),
         ])
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(ImporterTests)

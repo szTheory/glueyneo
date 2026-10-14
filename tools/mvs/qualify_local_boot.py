@@ -22,6 +22,8 @@ IMPORT_COMBINED_ARCHIVE_BYTES = 128 * 1024 * 1024
 IMPORT_COMBINED_EXPANDED_BYTES = 128 * 1024 * 1024
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
 QUALIFIER_PRESET = "sdk-debug"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIGURED_IMPORTER_PATH = PROJECT_ROOT / "build" / "sdk-debug" / "mvs_importer"
 NINJA_UP_TO_DATE = "ninja: no work to do."
 GAME_IDENTITIES = {
     "250-p1.p1": (0x100000, 0x81f1f60b, "4c19f2e9824e606178ac1c9d4b0516fbaa625035"),
@@ -50,6 +52,70 @@ def pair_fits_import_limits(game_bytes: int, bios_bytes: int,
 def archive_expanded_size(path: Path) -> int:
     with zipfile.ZipFile(path) as archive:
         return sum(item.file_size for item in archive.infolist())
+
+
+def _resolve_executable_path(value: str | Path | list[str] | None) -> Path | None:
+    """Resolve one existing executable path; command vectors are never shell syntax."""
+    if value is None:
+        candidate = CONFIGURED_IMPORTER_PATH
+    elif isinstance(value, (list, tuple)):
+        if len(value) != 1 or not isinstance(value[0], str) or not value[0]:
+            return None
+        candidate = Path(value[0])
+    elif isinstance(value, (str, Path)) and str(value):
+        candidate = Path(value)
+    else:
+        return None
+    if not candidate.is_absolute():
+        candidate = PROJECT_ROOT / candidate
+    try:
+        resolved = candidate.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if not resolved.is_file() or not os.access(resolved, os.X_OK):
+        return None
+    return resolved
+
+
+def checked_importer_command(importer: str | Path | list[str] | None = None) -> str | None:
+    """Return the canonical configured importer only when the request is its same file."""
+    candidate = _resolve_executable_path(importer)
+    configured = _resolve_executable_path(CONFIGURED_IMPORTER_PATH)
+    if candidate is None or configured is None:
+        return None
+    try:
+        if not os.path.samefile(candidate, configured):
+            return None
+    except OSError:
+        return None
+    return str(configured)
+
+
+def synthetic_importer_identity(
+        importer: str | Path | list[str], *, expected_path: str | Path,
+        expected_sha256: str) -> dict[str, object] | None:
+    """Validate an explicitly synthetic test executable without granting production scope."""
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        return None
+    candidate = _resolve_executable_path(importer)
+    expected = _resolve_executable_path(expected_path)
+    if candidate is None or expected is None:
+        return None
+    try:
+        if not os.path.samefile(candidate, expected):
+            return None
+        digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+    except OSError:
+        return None
+    if digest != expected_sha256:
+        return None
+    return {
+        "importer_identity_scope": "synthetic",
+        "synthetic_importer_identity": {
+            "path": str(candidate),
+            "sha256": digest,
+        },
+    }
 BIOS_IDENTITY = ("sp-s2.sp1", 0x20000, 0x9036d879,
                  "4f5ed7105b7128794654ce82b51723e16e389543")
 # `mvs_importer --selected` exit codes mapped to fixed report tokens. The
@@ -443,7 +509,8 @@ def ensure_fresh_qualifier(run=subprocess.run) -> str:
     return "fresh" if qualifier_dry_run_fresh(run=run) else "stale"
 
 
-def run_selected_qualification(input_root: Path, importer: str | list[str],
+def run_selected_qualification(input_root: Path,
+                               importer: str | Path | list[str] | None = None,
                                freshness=ensure_fresh_qualifier,
                                execute=subprocess.run) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
@@ -457,6 +524,10 @@ def run_selected_qualification(input_root: Path, importer: str | list[str],
         base["status"] = ("qualifier_build_failed" if build == "build_failed"
                           else "qualifier_stale")
         return base
+    importer_command = checked_importer_command(importer)
+    if importer_command is None:
+        return {**base, "qualifier_build": "unchecked",
+                "status": "importer_identity_rejected"}
     if not input_root.is_dir():
         return {**base, "status": "private_media_unavailable"}
 
@@ -468,12 +539,14 @@ def run_selected_qualification(input_root: Path, importer: str | list[str],
     if len(pairs) > 1:
         return {**base, "status": "ambiguous_private_media_inputs"}
 
-    importer_command = [importer] if isinstance(importer, str) else list(importer)
     try:
         with tempfile.TemporaryDirectory(prefix="glueyneo-mvs-") as temporary:
             normalized = Path(temporary) / "normalized.gnmv"
+            if checked_importer_command(importer) != importer_command:
+                return {**base, "qualifier_build": "unchecked",
+                        "status": "importer_identity_rejected"}
             imported_result = execute(
-                [*importer_command, "--selected", str(pairs[0][0]),
+                [importer_command, "--selected", str(pairs[0][0]),
                  str(pairs[0][1]), str(normalized)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
             )
@@ -635,7 +708,7 @@ def write_report(report_path: Path, result: dict[str, object]) -> bool:
     return True
 
 
-def negative_controls_main(input_root: Path, importer: str,
+def negative_controls_main(input_root: Path, importer: str | Path | list[str] | None,
                           freshness=ensure_fresh_qualifier) -> int:
     report_path = NEGATIVE_REPORT
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -653,6 +726,14 @@ def negative_controls_main(input_root: Path, importer: str,
             "retroarch_observation": "manual-only-unknown",
             "private_identity_recorded": False,
         }
+    elif (importer_command := checked_importer_command(importer)) is None:
+        qualifier_build = "unchecked"
+        result = {
+            "status": "importer_identity_rejected",
+            "qualifier_build": qualifier_build,
+            "retroarch_observation": "manual-only-unknown",
+            "private_identity_recorded": False,
+        }
     elif not input_root.is_dir():
         result = {"positive_import": "private_media_unavailable"}
     else:
@@ -662,10 +743,19 @@ def negative_controls_main(input_root: Path, importer: str,
         elif len(pairs) > 1:
             result = {"positive_import": "ambiguous_pairs"}
         else:
-            with tempfile.TemporaryDirectory(prefix="glueyneo-negative-",
-                                             dir=report_path.parent) as temporary:
-                result, ok = run_negative_controls([importer], pairs[0][0],
-                                                   pairs[0][1], Path(temporary))
+            if checked_importer_command(importer) != importer_command:
+                qualifier_build = "unchecked"
+                result = {
+                    "status": "importer_identity_rejected",
+                    "qualifier_build": qualifier_build,
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False,
+                }
+            else:
+                with tempfile.TemporaryDirectory(prefix="glueyneo-negative-",
+                                                 dir=report_path.parent) as temporary:
+                    result, ok = run_negative_controls([importer_command], pairs[0][0],
+                                                       pairs[0][1], Path(temporary))
     result["qualifier_build"] = qualifier_build
     if not write_report(report_path, result):
         return 1
@@ -685,7 +775,14 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.check_fresh:
+        importer_command = checked_importer_command(args.importer)
+        if importer_command is None:
+            print("importer_identity_rejected")
+            return 1
         fresh = qualifier_dry_run_fresh()
+        if fresh and checked_importer_command(args.importer) != importer_command:
+            print("importer_identity_rejected")
+            return 1
         print("qualifier fresh" if fresh else "qualifier stale")
         return 0 if fresh else 1
 
