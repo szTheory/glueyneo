@@ -1552,12 +1552,25 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
     assert(gn_reset(a) == GN_STATUS_OK);
     assert(io_status_byte(a, UINT32_C(0x300001)) == 0xffu);
 
+    /* The TEST port is a separate MAME decode (S20c). S20d declares active-
+     * high unused bits 0-5, a custom JAMMA sense bit with no callback, and an
+     * active-low service input; for released inputs the low byte is 0x80.
+     * This is reference-emulator default behavior, not a physical-board claim. */
+    assert(io_status_byte(a, UINT32_C(0x300081)) == 0x80u);
+    assert(io_status_byte(a, UINT32_C(0x300083)) == 0x80u);
+    assert(io_status_byte(a, UINT32_C(0x310081)) == 0x80u);
+    assert(io_status_byte(a, UINT32_C(0x31ffff)) == 0x80u);
+    assert(io_status_byte(a, UINT32_C(0x300081)) == 0x80u);
+    assert(io_status_byte(b, UINT32_C(0x300081)) == 0x80u);
+    assert(gn_reset(a) == GN_STATUS_OK);
+    assert(io_status_byte(a, UINT32_C(0x300081)) == 0x80u);
+
     /* No blanket default: reads of other I/O addresses still fault and are
      * recorded, even where cartridge program bytes exist at the old window
-     * offsets. $300081 is REG_SYSTYPE (decode mask $FE0081, bit 7 is decoded),
-     * $300000 is the P1 byte, $340001 and $380001 are not implemented here. */
+     * offsets. $300080 is the unobserved high-byte lane of TEST, $300000 is
+     * the P1 byte, and $340001 and $380001 are not implemented here. */
     const uint32_t not_implemented[] = {
-        UINT32_C(0x300081), UINT32_C(0x300000), UINT32_C(0x340001),
+        UINT32_C(0x300080), UINT32_C(0x300000), UINT32_C(0x340001),
         UINT32_C(0x380001)};
     for (size_t index = 0u; index < sizeof(not_implemented) / sizeof(not_implemented[0]);
          ++index) {
