@@ -3175,6 +3175,114 @@ static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* Guest-observed encoding (05-27): MOVE.B (d16,An),(An). The source
+ * displacement is signed, byte reads and writes allow odd addresses, and
+ * MOVE updates N/Z/V/C while preserving X. PRM section 4 MOVE, pp. 4-116 to
+ * 4-118; User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2): (d16,An) to
+ * (An) is 16(3/1). */
+static void move_byte_displacement_to_address_indirect_uses_16_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x1a, 0xac, 0xff, 0xfc, /* MOVE.B (-4,A4),(A5) */
+        0x1c, 0xab, 0x00, 0x00  /* MOVE.B (0,A3),(A6) */
+    };
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x17d] = 0x80u;
+    memory.rom[0x180] = 0x5au;
+    memory.rom[0x181] = 0x5au;
+    memory.rom[0x182] = 0x5au;
+    memory.rom[0x183] = 0x5au;
+    memory.rom[0x190] = 0u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[3] = UINT32_C(0x190);
+    state.address_registers[4] = UINT32_C(0x181);
+    state.address_registers[5] = UINT32_C(0x181);
+    state.address_registers[6] = UINT32_C(0x182);
+    state.data_registers[3] = UINT32_C(0x12345678);
+    state.sr = UINT16_C(0x271f); /* X N Z V C set before negative byte */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    size_t byte_reads_before = memory.byte_reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x17d), memory.byte_read_addresses[byte_reads_before]);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x5a), memory.rom[0x180]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.rom[0x181]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x5a), memory.rom[0x182]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[4]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[5]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+
+    /* A zero source sets Z, clears N/V/C and still preserves X. */
+    reads_before = memory.reads;
+    byte_reads_before = memory.byte_reads;
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x190), memory.byte_read_addresses[byte_reads_before]);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), memory.byte_write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.byte_write_values[1]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[0x182]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x108), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x190), observation.address_registers[3]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), observation.address_registers[6]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+}
+
+static void move_byte_displacement_to_address_indirect_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x1b, 0xac, 0x00, 0x00}, "MOVE.B (d16,A4),(d8,A5,Xn)"},
+        {{0x3a, 0xac, 0x00, 0x00}, "MOVE.W (d16,A4),(A5)"},
+        {{0x1a, 0x94, 0x00, 0x00}, "MOVE.B (A4),(A5)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.address_registers[4] = UINT32_C(0x180);
+        state.address_registers[5] = UINT32_C(0x190);
+        state.data_registers[3] = UINT32_C(0x12345678);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x180), observation.address_registers[4],
+                                        neighbors[index].name);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x190), observation.address_registers[5],
+                                        neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* MOVE.B Dn,(d16,An) (guest demanded, plan 05-27). PRM section 4 MOVE,
  * pp. 4-116 to 4-118: move the low byte, set N/Z, clear V/C, preserve X.
  * User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2): Dn to (d16,An) is
@@ -5976,6 +6084,8 @@ int main(void) {
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
     RUN_TEST(move_word_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_address_indirect_writes_one_byte);
+    RUN_TEST(move_byte_displacement_to_address_indirect_uses_16_cycles);
+    RUN_TEST(move_byte_displacement_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles);
     RUN_TEST(move_byte_data_register_to_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_postincrement_writes_and_increments);
