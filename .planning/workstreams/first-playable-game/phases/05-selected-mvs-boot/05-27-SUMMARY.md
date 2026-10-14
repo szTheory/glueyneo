@@ -107,7 +107,9 @@ The full G3 run exited non-zero on one `private-root` finding in the existing sc
 
 ## Next Phase Readiness
 
-Plan 05-27 remains blocked and incomplete; Phase 05 and GAME-02 remain open. Next workflow: `$gsd-debug "G3 private-root blocks Phase 05 recovery" --ws first-playable-game`, using the retained failure and read-only attribution. After that finding is dispositioned and the strict gate can pass, resume with a fresh Pattern C execution of `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, reading [05-27-RESUME.md](05-27-RESUME.md). The first counted observation remains C27; do not reset C or replay the historical stop.
+Plan 05-27 remains blocked and incomplete; Phase 05 and GAME-02 remain open. At this execution halt, the next workflow was focused G3 debug using the retained failure and read-only attribution. The dated debug disposition below supersedes that routing instruction; it does not change this execution outcome.
+
+Focused G3 debug disposition (2026-10-14): the exact historical-source classification defect is corrected and the amended full gate passed with actual local private inputs. This canonical receipt still records the failed execution at blocked 0/3; its Task 1 and all subsequent gates remain uncompleted. Next workflow: fresh Pattern C execution of `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, reading [05-27-RESUME.md](05-27-RESUME.md), at every required Task 1 gate before C27. The first counted observation remains C27; do not reset C or replay the historical stop. Both original archive causes remain independently UNKNOWN.
 
 ---
 *Phase: 05-selected-mvs-boot*

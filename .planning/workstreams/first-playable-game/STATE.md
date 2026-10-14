@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27
 status: in_progress
-stopped_at: 05-27 Task 1 G3 private-root gate before C27; focused debug next
+stopped_at: 05-27 Task 1 gates before C27; G3 correction verified, execute next
 last_updated: "2026-10-14T13:25:54.323Z"
 state_head: 19659ed608d5be3b704ea17074708a36a5edacaf
 progress:
@@ -16,7 +16,7 @@ progress:
   completed_plans: 84
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: 05-27 stopped at full G3 before C27; generic temp-suffix attribution retained; C26 unchanged
+last_activity_desc: Focused G3 correction verified; 05-27 remains 0/3; C26 unchanged
 ---
 
 # Project State
@@ -29,8 +29,8 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — BLOCKED at 05-27 Task 1
-Current Plan: 27 (Task 1 blocked at G3; 0/3 complete)
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; 05-27 Task 1 gates next
+Current Plan: 27 (historical blocked receipt; fresh Task 1 gates next; 0/3 complete)
 
 05-29 completed 4/4 tasks with its independent review and recorded checks. The fresh 05-27 continuation passed its entry, recovery, plan-index and scope checks, then stopped at full G3 with one private-root finding attributed to existing commit 63c1d2c. No source edit or C27 run followed; C26/table/MAX_RUN_CHUNKS256/C50 remain unchanged. The matching path and raw output remain private. Historical 05-27's required owned Debug 64/65 receipt remains byte-identical at phases/05-selected-mvs-boot/history/05-27-2026-10-14-halt.md. Both original archive causes remain independently UNKNOWN.
 
@@ -40,7 +40,7 @@ The frozen whole-phase closeout at c7890c7 remains point-in-time evidence: secur
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. There are 23 physical current Phase 05 receipts, 22 countable completion records plus reopened blocked 05-27. Native DAG discovery selects 05-27, whose execution remains blocked at G3; downstream 05-28/13..17 remain unready until actual dependency closeout. Milestone total91/countable completed84 includes historical designed stops and does not establish acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. There are 23 physical current Phase 05 receipts, 22 countable completion records plus reopened blocked 05-27. Native DAG discovery selects 05-27, whose historical blocked receipt remains incomplete after the focused G3 correction; downstream 05-28/13..17 remain unready until actual dependency closeout. Milestone total91/countable completed84 includes historical designed stops and does not establish acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
 
 ## Performance Metrics
 
@@ -132,12 +132,12 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 ## Session Continuity
 
 **Last session:** 2026-10-14T13:25:54.251Z
-**Stopped at:** 05-27 Task 1 G3 private-root gate before C27; focused debug next
+**Stopped at:** 05-27 Task 1 gates before C27; G3 correction verified, execute next
 **Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-RESUME.md
 
-Stopped at 05-27 Task 1's full G3 gate. Phase 05 and plan 05-27 remain incomplete (0/3 tasks); no guest observation ran. One existing `private-root` finding is attributed to commit 63c1d2c; raw match remains private and awaits disposition by its owning scope. Next command: `$gsd-debug "G3 private-root blocks Phase 05 recovery" --ws first-playable-game`. After disposition and a passing strict gate, resume command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. At dispatch, include phases/05-selected-mvs-boot/05-27-RESUME.md as fresh Pattern C continuation input, verify preparatory567a732 ancestry, and resume at Task 1 gates before C27. This is repository handoff context, not an automatically loaded CLI selector.
+Focused G3 debug corrected the concrete historical-source classification defect. The corrected full history gate passed with actual local private inputs and no findings; the original failed execution receipt remains unchanged at blocked 0/3. Phase 05 is incomplete. Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Include phases/05-selected-mvs-boot/05-27-RESUME.md as fresh Pattern C continuation input, verify preparatory567a732 ancestry, and resume at every Task 1 gate before C27. No owned Debug/SDK suite or counted guest observation ran in this debug step.
 
-The full G3 gate failed before the required owned Debug/SDK suites and before C27; no new tests or guest observations were run. Keep the existing opt-in private capture enabled for directly invoked CTest on a future attempt. The separate investigating session ../../debug/git-archive-completeness-blocks.md still owns the unknown archive causes; the G3 private-root finding is not evidence for either cause. Do not replay29 or reset/rebase C. All future plan gates remain strict. Pause here before another execute step.
+Keep existing opt-in private capture enabled for directly invoked required CTest on the future attempt. Both original archive causes remain independently UNKNOWN in ../../debug/git-archive-completeness-blocks.md. Do not replay29, reset/rebase C, or count this G3 correction as plan completion. All future gates remain required at the actual execution revision. Pause before the next execute step.
 
 ## Blockers
 
@@ -146,7 +146,7 @@ The full G3 gate failed before the required owned Debug/SDK suites and before C2
 - C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after its fresh required gates pass; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
 - MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
 - Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
-- Full 05-27 Task 1 G3 failed with one private-root finding attributed to existing commit 63c1d2c in tools/verify_playable.py; read-only attribution found a generic temporary-filename suffix, no specific runtime-root or username match. The strict failure remains undispositioned; C26 and raw private evidence are retained.
+- Historical 05-27 Task 1 G3 failed on a generic temporary-file suffix. Focused debug dispositions only its exact immutable commit/path/added-text bytes for the root predicate; full corrected G3 passed. Remaining Task 1 gates and C27 are unrun; C26 and the original failed receipt remain retained.
 
 ## Scope Notes and Decisions
 

@@ -46,3 +46,9 @@ The 05-27 route is ready for a separately authorized fresh executor continuation
 - Recorded readiness evidence remains one deliberate capture-enabled gate at `330f88d`: owned Debug 65/65, `qualification_runner` 177/177 including both original cases, no skips, and no mismatch captures (`05-27-SUMMARY.md:59-63`; `.planning/debug/resolved/archive-recovery-deadlock.md:57-60`). It supports a new strict attempt only; it does not explain either archive failure, establish C27, or accept Phase 05.
 
 No tests, probes, selected-media runs, or execution-plan tasks were run for this review. The INIT, phase-plan-index, and evaluation-scope queries were read-only.
+
+## Focused G3 classification correction (2026-10-14)
+
+The later 05-27 continuation actually failed full G3 on a generic temporary-file suffix in historical diagnostic source. The earlier ownership proof remains historical and did not catch this root-predicate classification defect. Focused debug now bounds the disposition to one immutable commit, exact path and full added-text digest, altering only that suffix for the private-root predicate while retaining original text for identity and every other content rule. Unknown objects, paths and mutations receive the original fail-closed predicate. Global private-sink redaction is unchanged.
+
+The corrected full G3 passed with actual local private inputs. Targeted source-disposition, private-path and public-content regressions passed; independent focused review and final provenance checks are recorded in the resolved debug session. The historical failed SUMMARY remains blocked 0/3. No required owned Debug/SDK suite or C27 ran here. This supports only a separately authorized fresh execute step at Task 1 gates; Phase 05 remains incomplete and both archive causes UNKNOWN.

@@ -24,3 +24,12 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Recurrence guard:** 05-27-RESUME.md, independent readiness review and exact native ready_plans [05-27] proof. Unknown archive causes remain in the separate investigating session; a passing gate is not causal resolution.
 ---
 
+## g3-private-root-recovery — Generic source suffix misclassified by diagnostic root heuristic
+- **Date:** 2026-10-14
+- **Error patterns:** G3 private-root; historical added Python source; generic temporary suffix
+- **Root cause:** unstructured diagnostic punctuation canonicalization treats a reviewed generic source suffix as a path root.
+- **Fix:** exact immutable commit/path/entire added-text binding dispositions only the proven suffix for the root predicate; original text remains every other rule input. Global redactor unchanged.
+- **Files changed:** tools/g3_source.py; tests/tools/test_g3_source.py; docs/testing.md; rights inventory; all three 05-27 G3 copies and current recovery docs.
+- **Why not caught:** no source-disposition oracle covered diagnostic heuristics applied to historical source.
+- **Recurrence guard:** tests/tools/test_g3_source.py and actual private-input full G3; immutable ownership qualifications remain mandatory. Historical failed 05-27 receipt and unknown archive causes remain unchanged; no C27 or phase acceptance.
+---
