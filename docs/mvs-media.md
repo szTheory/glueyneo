@@ -554,6 +554,7 @@ because the old program window ran past `$2fffff`.
 | Register | Address (mask) | Read value | Source |
 |---|---|---|---|
 | REG_DIPSW | `$300001` (decode `0x01ff7e` mirror) | `0xff`: every switch in its default Off/Normal/Joystick/cabinet-1 position, active low | S18, S18b, S19-S19g, S20, S20b |
+| TEST input port (low byte) | `$300081` (decode `0x01ff7e` mirror) | `0x80` with no host input: active-high unused bits and the callback-free JAMMA sense bit read low; active-low service input is released high | S20c-S20d |
 | REG_STATUS_A (byte) | `$320001` (decode `0x01fffe` mirror) | bits 0-4 `1` (coin 1, coin 2, service and two unused-low bits, nothing pressed); bit 5 `0` (4-slot sense, no handler); bit 6 uPD4990A time pulse; bit 7 uPD4990A data out | S22-S22j |
 | REG_STATUS_B (high byte) | `$380000` (decode `0x01fffe` mirror, even-byte lane only) | `0xff`: released start/select bits 0-3, absent-card status 7 in bits 4-6, MVS type 1 in bit 7 | S23-S23i |
 
@@ -561,6 +562,15 @@ The value is the pinned MAME DSW port default, not a measured MVS board
 setting; the wiki names the register and polarity only. The byte is constant per
 instance: it is not state, reset does not change it, and nothing reads the host.
 Writes at `$300001` remain the watchdog kick implemented earlier.
+
+The TEST value follows the pinned MAME `TEST` input declaration (S20d), not a
+physical-board measurement. With no host input, bits 0-5 are inactive
+`IPT_UNUSED` fields and bit 6 is an `IPT_CUSTOM` JAMMA sense field with no
+callback in this profile, so both contribute zero; the active-low service bit
+7 is released and contributes `0x80`. Only the low-byte lane is served at
+`$300081` and its `0x01ff7e` mirrors. The high-byte lane at `$300080` and word
+reads remain faults. This is a pinned-reference default, not a claim about a
+physical MVS input state.
 
 REG_STATUS_A (plan 05-22 rerun 13) is the low byte of the pinned MAME
 `AUDIO_COIN` port. The selected set (`mslugx`) uses the `neogeo` input ports
@@ -584,12 +594,13 @@ arcade joystick input definitions were inspected. This is reference-emulator
 differential evidence, not a physical-board measurement.
 
 No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
-(REG_SYSTYPE/test port, a separate decode, S20c), `$320000` (sound reply),
-`$340000` and `$380001` (system-status low byte) are faults
+(the unserved high-byte lane of the separate TEST decode, S20c), `$320000`
+(sound reply), `$340000` and `$380001` (system-status low byte) are faults
 with a recorded address, access and width until a recorded rerun demands them.
-The `--board-behavior` `io-status` group asserts the default through mirrors and
-the fault for four neighbors. The sound-CPU handshake (`$320000` command and
-reply) is not implemented; YM2610 audible output remains Phase 07.
+The `--board-behavior` `io-status` group asserts DIPSW and TEST defaults through
+mirrors, per-instance repeat/reset behavior and faults for four unsupported
+neighbors. The sound-CPU handshake (`$320000` command and reply) is not
+implemented; YM2610 audible output remains Phase 07.
 
 ### uPD4990A calendar (plan 05-21)
 

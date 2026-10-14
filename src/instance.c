@@ -283,6 +283,15 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_DIPSW_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_DIPSW_DEFAULT UINT8_C(0xff)
 
+/* Separate TEST input decode (sources S20c-S20d). The selected bounded
+ * profile has no host input, so the service/test line is released. The
+ * active-high unused bits and callback-free JAMMA sense line contribute zero;
+ * the active-low released service bit contributes 0x80. This is the pinned
+ * MAME input-port default, not a physical-board measurement. */
+#define GN_MVS_REG_TEST_ADDRESS UINT32_C(0x300081)
+#define GN_MVS_REG_TEST_DECODE_MASK UINT32_C(0x01ff7e)
+#define GN_MVS_REG_TEST_IDLE UINT8_C(0x80)
+
 /* REG_STATUS_A (plan 05-22 rerun 13, docs/mvs-media.md "Input, status and
  * calendar", sources S22-S22j): low byte of the AUDIO_COIN port at
  * $320000-$320001, mirrored by 0x01fffe. With no input pressed, coin 1, coin 2,
@@ -657,6 +666,10 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
              * The NeoGeo Development Wiki "Memory mapped registers" oldid 9288
              * lists REG_DIPSW at $300001, decode mask $FE0081, active low. */
             *value = GN_MVS_REG_DIPSW_DEFAULT;
+            return 1;
+        }
+        if ((address & ~GN_MVS_REG_TEST_DECODE_MASK) == GN_MVS_REG_TEST_ADDRESS) {
+            *value = GN_MVS_REG_TEST_IDLE;
             return 1;
         }
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) == GN_MVS_REG_STATUS_A_ADDRESS) {
