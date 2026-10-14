@@ -2153,32 +2153,47 @@ static void lea_address_register_indexed_to_register_uses_12_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of LEA (xxx).W,An stay unsupported with no side effect:
- * PEA (xxx).W; JMP (xxx).W; PEA (d8,An,Xn). The MC68000 User's Manual Rev. 9.1
- * Table 8-10, printed p. 8-8, lists the indexed PEA timing as 20(2/2). */
-static void lea_absolute_short_and_indexed_pea_neighbors_stay_unsupported(void) {
-    static const struct {
-        uint16_t opcode;
-        uint16_t extension;
-        const char *name;
-    } neighbors[] = {
-        {0x4878u, 0x0124u, "PEA (xxx).W"},
-        {0x4ef8u, 0x0124u, "JMP (xxx).W"},
-        {0x4870u, 0x0024u, "PEA (d8,A0,Xn)"},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+/* A full-format extension is not this core's brief MC68000 indexed form. */
+static void lea_address_register_indexed_full_extension_stays_unsupported(void) {
+    create_cpu();
+    const uint8_t program[] = {0x41u, 0xf0u, 0x01u, 0x04u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x41f0), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+    }
+    tearDown();
+}
+
+// Unobserved LEA neighbors stay unsupported: PEA (xxx).W, JMP (xxx).W and
+// PEA (d16,A0); UM Rev. 9.1 Table 8-10 p. 8-8 gives PEA (d16,An) 16(2/2).
+static void lea_absolute_short_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {0x4878u, 0x4ef8u, 0x4868u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         setUp();
         create_cpu();
         uint8_t program[4];
         size_t length = 0u;
-        emit_word(program, &length, neighbors[index].opcode);
-        emit_word(program, &length, neighbors[index].extension);
+        emit_word(program, &length, opcodes[index]);
+        emit_word(program, &length, 0x0124u);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
-        TEST_ASSERT_EQUAL_HEX16(neighbors[index].opcode, result.instruction_register);
+        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
@@ -4372,32 +4387,24 @@ static void lea_pc_displacement_address_to_register_uses_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of LEA (d16,PC),An stay unsupported with no side
- * effect: LEA (d8,PC,Xn),An; PEA (xxx).W; an An-indexed LEA full-format
- * extension, which is outside the owned brief MC68000 form. */
+// Unobserved LEA neighbors stay unsupported: LEA (d8,PC,Xn),An, PEA (xxx).W
+// and PEA (d8,An,Xn); UM Rev. 9.1 Table 8-10 p. 8-8 gives indexed PEA 20(2/2).
 static void lea_pc_displacement_neighbors_stay_unsupported(void) {
     /* Control moved from PEA (d16,PC): plan 05-25 rerun 23 admits it. */
-    static const struct {
-        uint16_t opcode;
-        uint16_t extension;
-    } neighbors[] = {
-        {0x41fbu, 0x0002u},
-        {0x4878u, 0x0002u},
-        {0x43f0u, 0x0102u},
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+    static const uint16_t opcodes[] = {0x41fbu, 0x4878u, 0x4870u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         setUp();
         create_cpu();
         uint8_t program[4];
         size_t length = 0u;
-        emit_word(program, &length, neighbors[index].opcode);
-        emit_word(program, &length, neighbors[index].extension);
+        emit_word(program, &length, opcodes[index]);
+        emit_word(program, &length, 0x0002u);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
-        TEST_ASSERT_EQUAL_HEX16(neighbors[index].opcode, result.instruction_register);
+        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
@@ -6474,7 +6481,8 @@ int main(void) {
     RUN_TEST(cmpi_long_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(lea_absolute_short_address_to_register_uses_8_cycles);
     RUN_TEST(lea_address_register_indexed_to_register_uses_12_cycles);
-    RUN_TEST(lea_absolute_short_and_indexed_pea_neighbors_stay_unsupported);
+    RUN_TEST(lea_address_register_indexed_full_extension_stays_unsupported);
+    RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
     RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
