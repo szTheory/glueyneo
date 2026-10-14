@@ -1055,6 +1055,7 @@ is special-cased.
 | 31 | 05-27 | cpu | `MOVE.B Dn,(d16,An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 Dn to (d16,An) byte: 12(2/1) | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.L (d16,An),(d16,An)` (owned CPU encoding; memory-to-memory displacement) | 05-27 | continue (kind `cpu`) | 33 |
 | 32 | 05-27 | cpu | `MOVE.L (d16,An),(d16,An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-3 p. 8-3: 28(5/2); RED accepted: expected budget, observed unsupported opcode | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.B (d16,An),(An)` (owned CPU encoding; memory displacement to address indirect) | 05-27 | continue (kind `cpu`) | 34 |
 | 33 | 05-27 | cpu | `MOVE.B (d16,An),(An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 (d16,An) to (An) byte: 16(3/1); RED accepted: expected budget, observed unsupported opcode | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.B (d16,An),Dn` (owned CPU encoding; memory displacement to data register) | 05-27 | continue (kind `cpu`) | 35 |
+| 34 | 05-27 | cpu | `MOVE.B (d16,An),Dn` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 (d16,An) to Dn byte: 12(3/0); RED accepted: expected budget, observed unsupported opcode | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.L Dn,(d8,An,Xn)` (owned CPU encoding; brief indexed destination) | 05-27 | continue (kind `cpu`) | 36 |
 
 
 ### Stop classification (plan 05-21, segment 1)
