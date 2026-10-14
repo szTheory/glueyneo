@@ -200,7 +200,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-29-PLAN.md — One bounded ledger repair: executable/source/receipt identity, calendar no-ops, recorded output-3 control ownership, coverage/validation reconciliation, archive UNKNOWN investigation and same-run focused independent review
 
 **Wave 14**
-- [x] 05-27-PLAN.md — Recover from actual R20/C26 after 05-29; counted C27 resume confirmation inside remaining C27..50, demand-only continuation and exact C50 R23 stop
+- [ ] 05-27-PLAN.md — Recover from actual R20/C26 after 05-29; counted C27 resume confirmation inside remaining C27..50, demand-only continuation and exact C50 R23 stop
 
 **Wave 15**
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -261,3 +261,5 @@ Each phase includes the automated evidence and independent review appropriate to
 | 5. Selected MVS Boot | 23/29 | Incomplete (05-27 complete at R20/C45; GAME-02 pending; selected acceptance incomplete) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
+
+Current execution routing correction (2026-10-14): P27-R20-01 independently rejected the premature C45 documentation-ownership stop. Plan 05-27 is reopened at its existing sound-command demand; C45 and the shared table remain unchanged, next eligible observation C46 after required implementation/gates. Admission-document updates remain assigned to 05-28. Continue the current execute step; do not start new planning for that deferred document. This supersedes earlier C45 R20/completion routing above; Phase 05 remains incomplete.
