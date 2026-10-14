@@ -1073,6 +1073,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(20);
+    } else if (*opcode == UINT16_C(0x0c39)) {
+        /* CMPI.B #<data>,(xxx).L (guest demanded, plan 05-27 rerun 27). Other
+         * sizes and effective addresses stay unsupported. PRM CMPI p. 4-79:
+         * destination minus the immediate updates N/Z/V/C; X is unchanged and
+         * the destination is not written. UM Rev. 9.1 Table 8-5 (printed p.
+         * 8-5) gives 8(2/0)+ and Table 8-1 (printed p. 8-2) absolute-long
+         * byte/word EA gives 12(3/0), total 20(5/0). This no-prefetch core
+         * reads opcode, immediate, two EA words and one byte operand: five
+         * reads, no writes. */
+        uint16_t immediate_word = 0u;
+        uint16_t address_high = 0u;
+        uint16_t address_low = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_word);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t address = ((uint32_t)address_high << 16) | address_low;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t destination = 0u;
+        status = read_byte(cpu, address, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t source = (uint8_t)immediate_word;
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(20);
     } else if (*opcode == UINT16_C(0x0cb9)) {
         /* CMPI.L #<data>,(xxx).L (guest demanded, plan 05-22). Other sizes and
          * effective addresses stay unsupported. Operation and condition

@@ -1151,7 +1151,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "ad99742a926b55db5c2befa8309095528f1a52e9441f841b7f7875631ebe6256",
+    "core_identity_sha256": "701ec6628d43dde30168edbdc3928c39b8ce89cc6f5a08a9f181035c2177ab9f",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1312,8 +1312,8 @@
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
     "experiments/owned_cpu/CMakeLists.txt": "57f96d4a16b708f0db9eddba953654551b7f089a70694eea1faa6e791e1db9fb",
-    "experiments/owned_cpu/cpu.c": "898f72d4ffb48bafaa61ee1a2eea8a8bd9ffbd1db5f76b6d6a1224e499953311",
-    "experiments/owned_cpu/cpu.h": "4ee473d6d26144afef24ec986dfe86b7195c84d5ca3f6496cd94c3cc3a09c5ce",
+    "experiments/owned_cpu/cpu.c": "701ec6628d43dde30168edbdc3928c39b8ce89cc6f5a08a9f181035c2177ab9f",
+    "experiments/owned_cpu/cpu.h": "074f3e0868e97e11c7d32f4ea8296f678fbbc174e6506a15365929a7cd748dd0",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",
@@ -1324,7 +1324,7 @@
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "1e7de1d4866eea31ce22d168bf714b1b4f5e7a74c4aa030335c36f950d487c74",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
-    "tests/owned_cpu/test_semantics.c": "83a365b4172ddc460f4218a83e9d36af31e55c6e168ec259e3e8f0e4990be567",
+    "tests/owned_cpu/test_semantics.c": "acc8e514be8d2e4b70793990bea4d870e6077c3abeb59609c156d9115be7faa5",
     "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
     "tests/owned_cpu/test_timing.c": "697ad07f702c9015e8e190f268ceadecf2f356617c75cd6d3006c10b49e24042",
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",

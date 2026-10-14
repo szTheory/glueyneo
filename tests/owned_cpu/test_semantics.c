@@ -1074,7 +1074,7 @@ static void cmpi_byte_immediate_to_data_register_compares_in_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2702), observation.sr);
 }
 
-/* Unobserved neighbors of CMPI.B #imm,Dn must stay unsupported. */
+/* Unobserved size and EA neighbors of the admitted CMPI.B forms stay unsupported. */
 static void cmpi_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
@@ -1084,7 +1084,7 @@ static void cmpi_neighbors_stay_unsupported(void) {
         {{0x0c, 0x80, 0x00, 0x00}, "CMPI.L #imm,D0"},
         {{0x0c, 0x10, 0x00, 0x01}, "CMPI.B #imm,(A0)"},
         {{0x0c, 0x28, 0x00, 0x01}, "CMPI.B #imm,(d16,A0)"},
-        {{0x0c, 0x39, 0x00, 0x01}, "CMPI.B #imm,(xxx).L"},
+        {{0x0c, 0x38, 0x00, 0x01}, "CMPI.B #imm,(xxx).W"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -1659,7 +1659,7 @@ static void cmpi_long_absolute_long_compares_without_writing_in_28_cycles(void) 
 
 /* Unobserved neighbors of CMPI.L #imm,(xxx).L stay unsupported with no side
  * effect: CMPI.L #imm,(xxx).W; CMPI.L #imm,(An); CMPI.W #imm,(xxx).L;
- * CMPI.B #imm,(xxx).L; CMPI.L #imm,Dn. */
+ * CMPI.B #imm,(A0); CMPI.L #imm,Dn. */
 static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[10];
@@ -1668,7 +1668,7 @@ static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
         {{0x0c, 0xb8, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0, 0x00, 0x00}, "CMPI.L #1,(xxx).W"},
         {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,(A0)"},
         {{0x0c, 0x79, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.W #1,(xxx).L"},
-        {{0x0c, 0x39, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.B #1,(xxx).L"},
+        {{0x0c, 0x10, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.B #1,(A0)"},
         {{0x0c, 0x80, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -5556,8 +5556,7 @@ static void cmpi_byte_absolute_long_neighbors_stay_unsupported(void) {
         {{0x0cu, 0x38u, 0x00u, 0x01u, 0x01u, 0xe1u}, 6u, "CMPI.B #imm,(xxx).W"},
         {{0x0cu, 0x79u, 0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0xe0u}, 8u,
          "CMPI.W #imm,(xxx).L"},
-        {{0x0cu, 0xb9u, 0x00u, 0x00u, 0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0xe0u}, 10u,
-         "CMPI.L #imm,(xxx).L"},
+        {{0x0cu, 0x50u, 0x00u, 0x01u}, 4u, "CMPI.W #imm,(A0)"},
         {{0x0cu, 0x10u, 0x00u, 0x01u}, 4u, "CMPI.B #imm,(A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
