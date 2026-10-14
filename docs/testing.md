@@ -423,6 +423,10 @@ row (see Closure gates).
   embedded-gate regressions; historical cases are explicitly skipped in a
   source archive without Git history. The oracle is the reviewed source
   literal and exact immutable addition, not output from a reference emulator.
+  Admitting this original MIT regression source adds one affirmative rights
+  inventory item, intentionally increasing the exact repository-inventory
+  assertion from 46 to 47; byte, path, notice and provenance checks remain
+  unchanged.
 - **Frontend receipt currency.** The tracked receipt is current only while no
   receipt-bound path has changed since its `source_revision`: anything under
   `src/`, `include/`, `third_party/`, `tests/fixture/` or `tests/libretro/`, or
