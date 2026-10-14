@@ -202,6 +202,51 @@ class MvsLaneTests(unittest.TestCase):
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
 
+    def test_mvs_lane_requires_matching_importer_identity(self) -> None:
+        names = sorted(verify_sdk.CTEST_CASES["mvs"])
+        identity = {
+            "source_revision": "a" * 40,
+            "relevant_source_sha256": "b" * 64,
+            "mvs_importer": {
+                "basename": "mvs_importer",
+                "sha256": "c" * 64,
+                "source_sha256": "d" * 64,
+            },
+        }
+        lane = {
+            "outcome": "pass", "label": "mvs", "ctest_cases": len(names),
+            "named_tests": names, "source_revision": identity["source_revision"],
+            "relevant_source_sha256": identity["relevant_source_sha256"],
+            "output_sha256": "e" * 64,
+            "importer_basename": "mvs_importer", "importer_sha256": "c" * 64,
+            "importer_source_sha256": "d" * 64,
+        }
+        verify_sdk.validate_mvs_lane(lane, identity)
+        for identity_variant, lane_variant in (
+                ({**identity, "mvs_importer": None}, lane),
+                (identity, {**lane, "importer_sha256": "f" * 64}),
+                (identity, {**lane, "importer_source_sha256": "0" * 64}),
+                (identity, {**lane, "importer_basename": "mvs_importer.exe"})):
+            with self.subTest(identity=identity_variant.get("mvs_importer"),
+                              basename=lane_variant.get("importer_basename")):
+                with self.assertRaises(verify_sdk.VerificationError):
+                    verify_sdk.validate_mvs_lane(lane_variant, identity_variant)
+
+    def test_mvs_importer_source_closure_is_in_sdk_identity(self) -> None:
+        expected = {
+            "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
+            "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
+            "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
+            "third_party/zlib/crc32.h", "third_party/zlib/gzguts.h",
+            "third_party/zlib/inffast.c", "third_party/zlib/inffast.h",
+            "third_party/zlib/inffixed.h", "third_party/zlib/inflate.c",
+            "third_party/zlib/inflate.h", "third_party/zlib/inftrees.c",
+            "third_party/zlib/inftrees.h", "third_party/zlib/zconf.h",
+            "third_party/zlib/zlib.h", "third_party/zlib/zutil.c",
+            "third_party/zlib/zutil.h",
+        }
+        self.assertTrue(expected.issubset(set(evidence.RELEVANT_FILES)))
+
 
 def main() -> int:
     mvs_lane_controls()
