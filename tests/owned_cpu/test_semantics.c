@@ -6801,6 +6801,91 @@ static void cmpi_byte_absolute_long_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed BTST #imm,Dn. Motorola M68000 PRM BTST, p. 4-60: Dn is
+ * tested as a 32-bit operand, the immediate bit number is modulo 32, and only
+ * Z changes. MC68000 User's Manual Rev. 9.1 Table 8-4 (printed p. 8-4) gives
+ * static BTST long-to-register 10(2/0). The no-prefetch core reads the opcode
+ * and immediate extension (2 reads, 0 writes), matching the cited bus tally. */
+static void btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles(void) {
+    static const struct {
+        uint8_t bit_number;
+        unsigned data_register;
+        uint32_t initial_value;
+        uint16_t expected_sr;
+    } cases[] = {
+        {0u, 0u, UINT32_C(0x00000000), UINT16_C(0x271f)},
+        {33u, 3u, UINT32_C(0x40000002), UINT16_C(0x271b)},
+        {63u, 5u, UINT32_C(0x7fffffff), UINT16_C(0x271f)},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        uint16_t opcode = (uint16_t)(UINT16_C(0x0800) | cases[index].data_register);
+        uint8_t program[] = {
+            (uint8_t)(opcode >> 8), (uint8_t)opcode, 0u, cases[index].bit_number
+        };
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.data_registers[cases[index].data_register] = cases[index].initial_value;
+        before.sr = UINT16_C(0x271b); /* N/V/C/X set; Z clear before every case. */
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(cases[index].expected_sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].initial_value,
+                                after.data_registers[cases[index].data_register]);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(0x104u, after.pc);
+    }
+}
+
+static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        size_t length;
+        const char *name;
+    } neighbors[] = {
+        {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
+        {{0x03u, 0x00u, 0x00u, 0x00u}, 2u, "BTST D1,D0"},
+        {{0x08u, 0xc0u, 0x00u, 0x00u}, 4u, "BSET #0,D0"},
+        {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
+        {{0x08u, 0x80u, 0x00u, 0x00u}, 4u, "BCLR #0,D0"},
+    };
+
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, neighbors[index].length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (size_t reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(reset_host_fault_stays_terminal_until_reset);
@@ -6974,5 +7059,7 @@ int main(void) {
     RUN_TEST(program_counter_keeps_logical_high_byte_while_bus_masks_to_24_bits);
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
     RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
+    RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
+    RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);
     return UNITY_END();
 }
