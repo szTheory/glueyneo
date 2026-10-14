@@ -2371,6 +2371,130 @@ static void movea_pc_index_neighbors_stay_unsupported(void) {
     }
 }
 
+/* MOVE.B (d8,PC,Xn),Dn (05-27 rerun 39). PRM section 2.2.12 p. 2-14:
+ * PC is the extension-word address; the brief displacement and word index are
+ * sign extended. PRM MOVE pp. 4-116 to 4-118 sets N/Z from the byte, clears
+ * V/C, and preserves X. UM Rev. 9.1 Table 8-2 p. 8-2 gives 14(3/0). Bus
+ * tally: opcode word, brief extension word, one byte read, no writes. */
+static void move_byte_pc_indexed_to_data_register_loads_in_14_cycles(void) {
+    static const struct {
+        uint8_t displacement;
+        int32_t index;
+        uint8_t value;
+        uint16_t flags;
+    } cases[] = {
+        {0x00u, -33, 0x80u, 0x0008u}, {0x20u, -65, 0x00u, 0x0004u},
+        {0xe0u, -1, 0x01u, 0u}, {0x01u, -34, 0xffu, 0x0008u},
+        {0x7fu, -160, 0x7fu, 0u},
+    };
+    for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg) {
+        for (unsigned index_reg = 0u; index_reg < 8u; ++index_reg) {
+            for (unsigned index_kind = 0u; index_kind < 2u; ++index_kind) {
+                for (unsigned index_size = 0u; index_size < 2u; ++index_size) {
+                    for (unsigned x = 0u; x < 2u; ++x) {
+                        for (size_t c = 0u; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+                            memset(&memory, 0, sizeof(memory));
+                            create_cpu();
+                            const uint32_t source_address = 0x00e1u;
+                            const uint32_t index_value = index_size == 0u
+                                ? (UINT32_C(0x12340000) | (uint16_t)cases[c].index)
+                                : (uint32_t)cases[c].index;
+                            const uint16_t extension = (uint16_t)(
+                                (index_kind != 0u ? UINT16_C(0x8000) : 0u) |
+                                (index_reg << 12) |
+                                (index_size != 0u ? UINT16_C(0x0800) : 0u) |
+                                cases[c].displacement);
+                            uint8_t program[4];
+                            size_t length = 0u;
+                            emit_word(program, &length,
+                                      (uint16_t)(UINT16_C(0x103b) | (data_reg << 9)));
+                            emit_word(program, &length, extension);
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+                            memory.rom[source_address] = cases[c].value;
+                            owned_cpu_state before;
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                              owned_cpu_capture_state(cpu, &before));
+                            for (unsigned i = 0u; i < 8u; ++i) {
+                                before.data_registers[i] = UINT32_C(0xaabbcc00) | i;
+                                before.address_registers[i] = UINT32_C(0x11223000) | (i * 2u);
+                            }
+                            if (index_kind == 0u) before.data_registers[index_reg] = index_value;
+                            else before.address_registers[index_reg] = index_value;
+                            before.sr = (uint16_t)(0x270fu | (x << 4));
+                            before.ssp = before.address_registers[7];
+                            const uint32_t expected_destination =
+                                (before.data_registers[data_reg] & UINT32_C(0xffffff00)) |
+                                cases[c].value;
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                              owned_cpu_restore_state(cpu, &before));
+                            const size_t reads_before = memory.reads;
+                            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+                            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                            TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+                            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+                            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+                            TEST_ASSERT_EQUAL_HEX32(source_address,
+                                                    memory.byte_read_addresses[0]);
+                            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                            TEST_ASSERT_EQUAL_HEX8(cases[c].value, memory.rom[source_address]);
+                            owned_cpu_observation observation;
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                              owned_cpu_observe(cpu, &observation));
+                            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+                            TEST_ASSERT_EQUAL_HEX16(
+                                (uint16_t)(0x2700u | (x << 4) | cases[c].flags),
+                                observation.sr);
+                            for (unsigned i = 0u; i < 8u; ++i) {
+                                const uint32_t expected = i == data_reg
+                                    ? expected_destination : before.data_registers[i];
+                                TEST_ASSERT_EQUAL_HEX32(expected, observation.data_registers[i]);
+                                TEST_ASSERT_EQUAL_HEX32(before.address_registers[i],
+                                                        observation.address_registers[i]);
+                            }
+                            owned_cpu_destroy(cpu);
+                            cpu = NULL;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void move_byte_pc_indexed_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
+        {{0x30u, 0x3bu, 0u, 0u}, "MOVE.W (d8,PC,Xn),D0"},
+        {{0x20u, 0x3bu, 0u, 0u}, "MOVE.L (d8,PC,Xn),D0"},
+        {{0x10u, 0x30u, 0u, 0u}, "MOVE.B (d8,A0,Xn),D0"},
+        {{0x10u, 0x3bu, 0x01u, 0u}, "MOVE.B full-format (bd,PC,Xn),D0"},
+        {{0x10u, 0x3bu, 0x02u, 0u}, "MOVE.B scaled (d8,PC,Xn),D0"},
+    };
+    for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[i].program, 4u));
+        owned_cpu_observation before, after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned r = 0u; r < 8u; ++r) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[r], after.data_registers[r]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): JSR (An). */
 static void jsr_address_register_indirect_pushes_return_pc_in_16_cycles(void) {
     create_cpu();
@@ -6585,6 +6709,8 @@ int main(void) {
     RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
     RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
+    RUN_TEST(move_byte_pc_indexed_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
