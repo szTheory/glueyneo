@@ -1834,6 +1834,53 @@ static void check_calendar_timing(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+static void check_calendar_interrupt_noops(const uint8_t *bundle, size_t size) {
+    static const unsigned commands[] = {12u, 13u, 14u};
+    static const uint8_t set_time[6] = {
+        0x56u, 0x34u, 0x12u, 0x28u, 0x72u, 0x24u};
+    uint8_t stopped_time[sizeof(set_time)];
+    gn_mvs_calendar after_command[sizeof(commands) / sizeof(commands[0])];
+    gn_mvs_calendar after_advance[sizeof(commands) / sizeof(commands[0])];
+
+    /* Commands 12-14 are documented no-ops in the retained source. Exercise
+     * each from the same stopped TIME SET state, then keep only the defined
+     * stopped-clock invariants separate from protocol/timer fields. */
+    for (size_t index = 0u; index < sizeof(commands) / sizeof(commands[0]); ++index) {
+        guest_media media;
+        gn_instance *instance = cal_start_idle(&media, bundle, size);
+        assert(cal_command(instance, CAL_SHIFT) == GN_STATUS_OK);
+        for (unsigned bit = 0u; bit < 48u; ++bit)
+            cal_clock_bit(instance, (set_time[bit / 8u] >> (bit % 8u)) & 1u);
+        for (unsigned bit = 0u; bit < 4u; ++bit)
+            cal_clock_bit(instance, (CAL_TIME_SET >> bit) & 1u);
+        assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+        assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+        const gn_mvs_calendar stopped = cal_state(instance);
+        assert(stopped.command == CAL_TIME_SET && stopped.clock_running == 0u);
+        memcpy(stopped_time, stopped.time_counter, sizeof(stopped_time));
+
+        assert(cal_command(instance, commands[index]) == GN_STATUS_OK);
+        after_command[index] = cal_state(instance);
+        cal_run(instance, UINT64_C(3) * CAL_SECOND_CYCLES);
+        after_advance[index] = cal_state(instance);
+        gn_destroy(instance);
+        free(media.copy);
+    }
+
+    for (size_t index = 0u; index < sizeof(commands) / sizeof(commands[0]); ++index) {
+        assert(after_command[index].command == commands[index]);
+        assert(after_command[index].shift_reg[6] == commands[index]);
+        assert(after_command[index].data_in == 0u && after_command[index].clk == 0u &&
+               after_command[index].stb == 0u);
+        assert(after_command[index].clock_running == 0u);
+        assert(after_advance[index].clock_running == 0u);
+        for (size_t field = 0u; field < sizeof(stopped_time); ++field) {
+            assert(after_command[index].time_counter[field] == stopped_time[field]);
+            assert(after_advance[index].time_counter[field] == stopped_time[field]);
+        }
+    }
+}
+
 /* REG_STATUS_A (plan 05-22 rerun 13, D-07, kind io, citation S22 and its continuation rows). The
  * selected boot reads the byte at $320001. Pinned MAME 31e52312 neogeo.cpp
  * maps $320000-$320001 (mirror 0x01fffe) to the AUDIO_COIN port: with nothing
@@ -1967,6 +2014,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_io_status(bundle, size);
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
+    check_calendar_interrupt_noops(bundle, size);
     check_status_a(bundle, size);
     check_status_b(bundle, size);
 }
