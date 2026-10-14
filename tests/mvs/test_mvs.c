@@ -2000,7 +2000,7 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
 
     /* No blanket default: the reply byte at $320000, its word read and the
      * neighboring status windows still fault and are recorded. */
-    const uint32_t still_faulting[] = {UINT32_C(0x320000), UINT32_C(0x360001)};
+    const uint32_t still_faulting[] = {UINT32_C(0x360000), UINT32_C(0x360001)};
     for (size_t index = 0u; index < sizeof(still_faulting) / sizeof(still_faulting[0]);
          ++index) {
         gn_instance *fresh = bb_start(&media);
@@ -2016,7 +2016,7 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
     }
     gn_instance *word = bb_start(&media);
     uint16_t word_value = 0xa5a5u;
-    assert(gn_test_mvs_read_bus(word, UINT32_C(0x320000), &word_value) ==
+    assert(gn_test_mvs_read_bus(word, UINT32_C(0x360000), &word_value) ==
            GN_STATUS_INVALID_MEDIA);
     gn_destroy(word);
     gn_destroy(other);
@@ -2067,6 +2067,10 @@ static void check_sound_command_reply(const uint8_t *bundle, size_t size) {
     assert(fault.valid == 0u);
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
     assert(reply == 0xc3u);
+    uint16_t audio_port = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x320000), &audio_port) ==
+           GN_STATUS_OK);
+    assert(audio_port == UINT16_C(0xc31f));
 
     /* The command and reply state belong to one instance. */
     assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
@@ -2076,6 +2080,9 @@ static void check_sound_command_reply(const uint8_t *bundle, size_t size) {
     bb_run(instance, UINT64_C(3000));
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
     assert(reply == 0x69u);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x320000), &audio_port) ==
+           GN_STATUS_OK);
+    assert(audio_port == UINT16_C(0x691f));
 
     assert(gn_reset(instance) == GN_STATUS_OK);
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);

@@ -5,6 +5,8 @@
 #include "glueyneo/glueyneo.h"
 #include "../experiments/owned_cpu/cpu.h"
 
+typedef struct z80_candidate z80_candidate;
+
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count);
@@ -122,6 +124,35 @@ typedef struct {
     uint32_t tp_remaining;
     uint32_t tp_period;
 } gn_mvs_calendar;
+
+/* Narrow, per-instance boot sound handshake. The ROM is borrowed from the
+ * owned MVS image; the candidate owns its private CPU state and the RAM/latches
+ * below remain tied to this image's lifetime. This does not synthesize YM2610
+ * output. */
+#define GN_MVS_SOUND_RAM_BYTES ((size_t)0x800u)
+typedef struct {
+    const uint8_t *program;
+    size_t program_size;
+    z80_candidate *cpu;
+    uint8_t ram[GN_MVS_SOUND_RAM_BYTES];
+    uint8_t banks[4];
+    uint8_t command;
+    uint8_t reply;
+    uint8_t command_pending;
+    uint8_t nmi_enabled;
+    uint8_t main_clock_remainder;
+    uint8_t failed;
+} gn_mvs_sound;
+
+gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
+                              size_t program_size);
+void gn_mvs_sound_destroy(gn_mvs_sound *sound);
+gn_status gn_mvs_sound_reset(gn_mvs_sound *sound);
+gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles);
+int gn_mvs_sound_write_command(gn_mvs_sound *sound, uint32_t address,
+                               uint8_t command);
+int gn_mvs_sound_read_reply(const gn_mvs_sound *sound, uint32_t address,
+                            uint8_t *reply);
 
 /* Per-instance mutable state, embedded in the instance image. */
 typedef struct {

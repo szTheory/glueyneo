@@ -137,6 +137,7 @@ typedef struct {
     uint32_t mvs_watchdog_pet_generation;
     uint64_t mvs_watchdog_remaining_cycles;
     gn_mvs_calendar mvs_calendar;
+    gn_mvs_sound mvs_sound;
     gn_mvs_protocol mvs_protocol;
     owned_cpu *cpu;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
@@ -293,11 +294,9 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_TEST_IDLE UINT8_C(0x80)
 
 /* REG_STATUS_A (plan 05-22 rerun 13, docs/mvs-media.md "Input, status and
- * calendar", sources S22-S22j): low byte of the AUDIO_COIN port at
- * $320000-$320001, mirrored by 0x01fffe. With no input pressed, coin 1, coin 2,
- * service and the two unused-low bits 3 and 4 read 1 (mask 0x1f); the 4-slot
- * sense bit 5 has no handler and reads 0; bit 6 is the uPD4990A time pulse and
- * bit 7 its data out. The high byte (sound reply) is not served here. */
+ * calendar", sources S22-S22j): low byte of AUDIO_COIN at $320000-$320001,
+ * mirrored by 0x01fffe. The high byte is the source-mapped audio reply latch
+ * (S25k-S25l). */
 #define GN_MVS_REG_STATUS_A_ADDRESS UINT32_C(0x320001)
 #define GN_MVS_REG_STATUS_A_DECODE_MASK UINT32_C(0x01fffe)
 #define GN_MVS_REG_STATUS_A_IDLE UINT8_C(0x1f)
@@ -553,6 +552,20 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     }
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) ==
+            GN_MVS_REG_STATUS_A_ADDRESS - UINT32_C(1)) {
+            uint8_t reply = 0u;
+            if (!gn_mvs_sound_read_reply(&image->mvs_sound, address, &reply)) {
+                gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
+                return 0;
+            }
+            const uint8_t status = (uint8_t)(GN_MVS_REG_STATUS_A_IDLE |
+                ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
+                ((unsigned)(image->mvs_calendar.data_out & 1u) <<
+                 GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
+            *value = (uint16_t)(((uint16_t)reply << 8) | status);
+            return 1;
+        }
         if (image->mvs_use_cart_vectors != 0u && address <= UINT32_C(0x7e)) {
             for (size_t index = 0u; index < image->mvs_region_count; ++index) {
                 if (image->mvs_regions[index].role == GN_MVS_REGION_PROGRAM &&
@@ -672,6 +685,7 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
             *value = GN_MVS_REG_TEST_IDLE;
             return 1;
         }
+        if (gn_mvs_sound_read_reply(&image->mvs_sound, address, value)) return 1;
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) == GN_MVS_REG_STATUS_A_ADDRESS) {
             /* Pinned MAME neogeo.cpp 31e52312 lines 1731 and 1845-1853: the
              * AUDIO_COIN port low byte with the calendar pins read live. Data
@@ -815,6 +829,7 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL) return 0;
     if (image->mvs_region_count != 0u) {
+        if (gn_mvs_sound_write_command(&image->mvs_sound, address, value)) return 1;
         if ((address & ~UINT32_C(0x01fffe)) == UINT32_C(0x300001)) {
             if (image->mvs_watchdog_pet_count != UINT32_MAX)
                 ++image->mvs_watchdog_pet_count;
@@ -1153,6 +1168,7 @@ static void gn_free_image(gn_image *image) {
     if (image == NULL) return;
     const gn_allocator allocator = image->allocator;
     owned_cpu_destroy(image->cpu);
+    gn_mvs_sound_destroy(&image->mvs_sound);
     for (size_t index = 0u; index < image->mvs_region_count; ++index) {
         gn_release(&allocator, image->mvs_regions[index].bytes);
     }
@@ -1196,7 +1212,8 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         gn_mvs_calendar_reset(&image->mvs_calendar);
         gn_mvs_protocol_reset(&image->mvs_protocol);
         const owned_cpu_status mvs_status = owned_cpu_reset(image->cpu);
-        return mvs_status == OWNED_CPU_OK ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
+        if (mvs_status != OWNED_CPU_OK) return GN_STATUS_CPU_FAILURE;
+        return gn_mvs_sound_reset(&image->mvs_sound);
     }
     memset(image->ram.bytes, 0, (size_t)image->ram.size);
     memcpy(image->ram.bytes, image->ram_seed, image->ram_seed_size);
@@ -1632,6 +1649,23 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
             }
         }
     }
+    const gn_mvs_owned_region *audio_program = NULL;
+    for (size_t index = 0u; index < candidate->mvs_region_count; ++index) {
+        if (candidate->mvs_regions[index].role == GN_MVS_REGION_AUDIO_PROGRAM) {
+            audio_program = &candidate->mvs_regions[index];
+            break;
+        }
+    }
+    if (audio_program == NULL) {
+        gn_free_image(candidate);
+        return GN_STATUS_INVALID_MEDIA;
+    }
+    const gn_status sound_status = gn_mvs_sound_create(
+        &candidate->mvs_sound, audio_program->bytes, audio_program->size);
+    if (sound_status != GN_STATUS_OK) {
+        gn_free_image(candidate);
+        return sound_status;
+    }
     const owned_cpu_bus bus = {candidate, gn_read16, gn_write16, gn_write8, gn_read8};
     const owned_cpu_allocator cpu_allocator = {candidate, gn_cpu_allocate,
                                                 gn_cpu_release};
@@ -1717,6 +1751,8 @@ static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
 static gn_status gn_mvs_watchdog_soft_reset(gn_image *image) {
     const owned_cpu_status cpu_status = owned_cpu_reset(image->cpu);
     if (cpu_status != OWNED_CPU_OK) return GN_STATUS_CPU_FAILURE;
+    const gn_status sound_status = gn_mvs_sound_reset(&image->mvs_sound);
+    if (sound_status != GN_STATUS_OK) return sound_status;
     image->mvs_bus_fault_address = 0u;
     image->mvs_bus_fault_access = (gn_mvs_bus_access)0;
     image->mvs_bus_fault_width = 0u;
@@ -1868,6 +1904,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         instructions += step.instructions;
         gn_mvs_advance_raster(image, step.elapsed_cycles);
         gn_mvs_calendar_advance(&image->mvs_calendar, step.elapsed_cycles);
+        const gn_status sound_status =
+            gn_mvs_sound_advance(&image->mvs_sound, step.elapsed_cycles);
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;
@@ -1877,6 +1915,13 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
             out_result->instructions = instructions;
             out_result->reason = step.reason;
             return run_status;
+        }
+        if (sound_status != GN_STATUS_OK) {
+            out_result->elapsed_cycles = elapsed;
+            out_result->overshoot_cycles = elapsed > cycle_budget ? elapsed - cycle_budget : 0u;
+            out_result->instructions = instructions;
+            out_result->reason = GN_RUN_ERROR;
+            return sound_status;
         }
 
         const int watchdog_petted =

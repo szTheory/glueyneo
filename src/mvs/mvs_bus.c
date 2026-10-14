@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/glueyneo.h"
+#include "../sdk_private.h"
+#include "../chips/z80_candidate.h"
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct {
     uint8_t *bytes;
@@ -158,5 +161,189 @@ int gn_mvs_bus_write8(uint8_t *work_ram, size_t work_ram_size,
     if (work_ram == NULL || address < UINT32_C(0x100000) ||
         (uint64_t)address - UINT32_C(0x100000) >= work_ram_size) return 0;
     work_ram[(size_t)(address - UINT32_C(0x100000))] = value;
+    return 1;
+}
+
+/* Pinned MAME 31e52312 audio_map uses a fixed 0x0000-0x7fff bank, four
+ * cartridge windows, and 0xf800-0xffff RAM. Its initial cartridge-bank values
+ * are emulator defaults for non-banked cartridges; reads from the bank ports
+ * update those windows from the Z80 port address. This remains emulator-
+ * differential evidence, not measured board behavior. */
+static int gn_mvs_sound_rom_offset(const gn_mvs_sound *sound, uint16_t address,
+                                   size_t *out_offset) {
+    size_t window_base;
+    unsigned region;
+    unsigned shift;
+    if (address < UINT16_C(0x8000)) {
+        *out_offset = (size_t)address;
+        return *out_offset < sound->program_size;
+    }
+    if (address >= UINT16_C(0xf000)) {
+        window_base = 0xf000u;
+        region = 0u;
+        shift = 11u;
+    } else if (address >= UINT16_C(0xe000)) {
+        window_base = 0xe000u;
+        region = 1u;
+        shift = 12u;
+    } else if (address >= UINT16_C(0xc000)) {
+        window_base = 0xc000u;
+        region = 2u;
+        shift = 13u;
+    } else {
+        window_base = 0x8000u;
+        region = 3u;
+        shift = 14u;
+    }
+    if (sound->program_size <= 0x10000u) return 0;
+    const size_t bank_mask = (sound->program_size - 0x10000u - 1u) & 0x3ffffu;
+    const size_t bank_base = ((size_t)sound->banks[region] << shift) & bank_mask;
+    *out_offset = 0x10000u + bank_base + ((size_t)address - window_base);
+    return *out_offset < sound->program_size;
+}
+
+static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
+                            uint16_t address, uint8_t *data) {
+    gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
+    if (sound == NULL || data == NULL) return 0;
+    if (kind == Z80_CANDIDATE_BUS_MEMORY_READ ||
+        kind == Z80_CANDIDATE_BUS_MEMORY_WRITE) {
+        if (address >= UINT16_C(0xf800)) {
+            const size_t offset = (size_t)(address - UINT16_C(0xf800));
+            if (kind == Z80_CANDIDATE_BUS_MEMORY_READ) *data = sound->ram[offset];
+            else sound->ram[offset] = *data;
+            return 1;
+        }
+        size_t offset = 0u;
+        if (!gn_mvs_sound_rom_offset(sound, address, &offset)) return 0;
+        if (kind == Z80_CANDIDATE_BUS_MEMORY_READ) *data = sound->program[offset];
+        /* The mapped audio program is ROM; writes are discarded by this
+         * read-only window, as with the source map's banked ROM entries. */
+        return 1;
+    }
+    if (kind == Z80_CANDIDATE_BUS_IO_READ) {
+        const uint8_t port = (uint8_t)address;
+        if (port == 0u) {
+            *data = sound->command;
+            sound->command_pending = 0u;
+            return 1;
+        }
+        const uint8_t port_low = (uint8_t)(port & 0x0fu);
+        if (port_low >= 8u && port_low <= 11u) {
+            const unsigned region = (unsigned)(port_low - 8u);
+            sound->banks[region] = (uint8_t)(address >> 8);
+            *data = 0u;
+            return 1;
+        }
+        return 0;
+    }
+    if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {
+        const uint8_t port = (uint8_t)address;
+        if (port == 0u) {
+            sound->command_pending = 0u;
+            return 1;
+        }
+        if ((port & UINT8_C(0xef)) == UINT8_C(0x08)) {
+            sound->nmi_enabled = (uint8_t)((port & UINT8_C(0x10)) == 0u);
+            return 1;
+        }
+        if (port == UINT8_C(0x0c)) {
+            sound->reply = *data;
+            return 1;
+        }
+        if (port >= 4u && port <= 7u) {
+            /* The addresses are source-mapped to YM2610, whose output is out
+             * of scope. Accept writes without producing chip state or audio. */
+            return 1;
+        }
+        return 0;
+    }
+    if (kind == Z80_CANDIDATE_BUS_INTERRUPT_ACK) {
+        *data = UINT8_C(0xff);
+        return 1;
+    }
+    return 0;
+}
+
+gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
+                              size_t program_size) {
+    if (sound == NULL || program == NULL || program_size < 0x20000u)
+        return GN_STATUS_INVALID_MEDIA;
+    memset(sound, 0, sizeof(*sound));
+    sound->program = program;
+    sound->program_size = program_size;
+    const z80_candidate_status status = z80_candidate_create(
+        gn_mvs_sound_bus, sound, &sound->cpu);
+    if (status == Z80_CANDIDATE_OUT_OF_MEMORY) return GN_STATUS_OUT_OF_MEMORY;
+    if (status != Z80_CANDIDATE_OK) return GN_STATUS_CPU_FAILURE;
+    const gn_status reset_status = gn_mvs_sound_reset(sound);
+    if (reset_status != GN_STATUS_OK) gn_mvs_sound_destroy(sound);
+    return reset_status;
+}
+
+void gn_mvs_sound_destroy(gn_mvs_sound *sound) {
+    if (sound == NULL) return;
+    z80_candidate_destroy(sound->cpu);
+    sound->cpu = NULL;
+    sound->program = NULL;
+    sound->program_size = 0u;
+}
+
+gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
+    if (sound == NULL || sound->cpu == NULL || sound->program == NULL)
+        return GN_STATUS_INVALID_STATE;
+    memset(sound->ram, 0, sizeof(sound->ram));
+    sound->banks[0] = UINT8_C(0x1e);
+    sound->banks[1] = UINT8_C(0x0e);
+    sound->banks[2] = UINT8_C(0x06);
+    sound->banks[3] = UINT8_C(0x02);
+    sound->command = 0u;
+    sound->reply = 0u;
+    sound->command_pending = 0u;
+    sound->nmi_enabled = 0u;
+    sound->main_clock_remainder = 0u;
+    sound->failed = 0u;
+    return z80_candidate_reset(sound->cpu) == Z80_CANDIDATE_OK
+        ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
+}
+
+gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
+    if (sound == NULL || sound->cpu == NULL || sound->failed != 0u)
+        return GN_STATUS_CPU_FAILURE;
+    if (main_cycles > UINT64_MAX - sound->main_clock_remainder) {
+        sound->failed = 1u;
+        return GN_STATUS_CPU_FAILURE;
+    }
+    const uint64_t scaled = main_cycles + sound->main_clock_remainder;
+    const uint64_t ticks = scaled / UINT64_C(3);
+    sound->main_clock_remainder = (uint8_t)(scaled % UINT64_C(3));
+    for (uint64_t tick = 0u; tick < ticks; ++tick) {
+        z80_candidate_tick_result result;
+        const z80_candidate_status status = z80_candidate_tick(
+            sound->cpu, false,
+            sound->command_pending != 0u && sound->nmi_enabled != 0u,
+            &result);
+        if (status != Z80_CANDIDATE_OK) {
+            sound->failed = 1u;
+            return GN_STATUS_CPU_FAILURE;
+        }
+    }
+    return GN_STATUS_OK;
+}
+
+int gn_mvs_sound_write_command(gn_mvs_sound *sound, uint32_t address,
+                               uint8_t command) {
+    if (sound == NULL || sound->cpu == NULL ||
+        (address & ~UINT32_C(0x01fffe)) != UINT32_C(0x320000)) return 0;
+    sound->command = command;
+    sound->command_pending = 1u;
+    return 1;
+}
+
+int gn_mvs_sound_read_reply(const gn_mvs_sound *sound, uint32_t address,
+                            uint8_t *reply) {
+    if (sound == NULL || reply == NULL ||
+        (address & ~UINT32_C(0x01fffe)) != UINT32_C(0x320000)) return 0;
+    *reply = sound->reply;
     return 1;
 }

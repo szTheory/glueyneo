@@ -124,6 +124,7 @@ set(GLUEYNEO_RUNTIME_SOURCES
   src/instance.c
   src/mvs/mvs_bus.c
   src/mvs/mvs_protocol.c
+  src/chips/z80_candidate.c
   experiments/owned_cpu/cpu.c
 )
 add_library(glueyneo ${GLUEYNEO_RUNTIME_SOURCES})
@@ -142,6 +143,9 @@ target_include_directories(glueyneo
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
   PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/experiments/owned_cpu
+)
+target_include_directories(glueyneo SYSTEM PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
 )
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(glueyneo
@@ -173,6 +177,9 @@ if(BUILD_SHARED_LIBS)
   target_include_directories(glueyneo_runtime_static
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/experiments/owned_cpu
+  )
+  target_include_directories(glueyneo_runtime_static SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
   )
   if(MSVC)
     target_compile_options(glueyneo_runtime_static PRIVATE /W4 /WX)
@@ -388,6 +395,9 @@ if(GLUEYNEO_BUILD_TESTS)
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/src
       ${CMAKE_CURRENT_SOURCE_DIR}/experiments/owned_cpu
+  )
+  target_include_directories(glueyneo_test SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
   )
   target_compile_definitions(glueyneo_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
@@ -626,7 +636,7 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_diagnostic)
 
-  # The pinned Z80 remains a private candidate until its admission gates pass.
+  # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
     tests/chips/test_z80.c
     src/chips/z80_candidate.c
