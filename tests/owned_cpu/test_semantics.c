@@ -5959,6 +5959,7 @@ static void clr_long_displacement_reads_then_clears_in_24_cycles(void) {
     }
 
     /* Failure on the second operand word prevents both writes and commit. */
+    memset(&memory, 0, sizeof(memory));
     create_cpu();
     const uint8_t program[] = {0x42u, 0xa8u, 0u, 0x20u};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
@@ -5976,6 +5977,7 @@ static void clr_long_displacement_reads_then_clears_in_24_cycles(void) {
     cpu = NULL;
 
     /* Odd longword destinations enter vector 3 before any operand access. */
+    memset(&memory, 0, sizeof(memory));
     create_cpu();
     const uint8_t odd_program[] = {0x42u, 0xa8u, 0u, 0x20u};
     set_vector(12u, UINT32_C(0x140));
