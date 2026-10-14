@@ -2132,6 +2132,20 @@ static void check_output3_latch(const uint8_t *bundle, size_t size) {
     free(guest.copy);
 }
 
+static void check_output2_latch(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *instance = bb_start(&media);
+
+    /* S24f maps system-latch output 2 to memory-card lock 1. S24c makes the
+     * address select the output and its state; the written data is ignored. */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0015), 0x00u) ==
+           GN_STATUS_OK);
+
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
@@ -2142,6 +2156,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_status_a(bundle, size);
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
+    check_output2_latch(bundle, size);
 }
 
 int main(int argc, char **argv) {
