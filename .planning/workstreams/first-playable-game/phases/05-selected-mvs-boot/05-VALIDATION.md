@@ -1407,7 +1407,7 @@ counter reset, additional segment-start row, or counted run at C 50. The
 qualification media precondition was checked as present; no private media
 identity or path is recorded here.
 
-`PLAN_HEAD_BEFORE`: `9ad6858aacd65bfabbe0cae556f95c651ede0b6f`. C remains 26
+`PLAN_HEAD_BEFORE`: `9ad6858aacd6`. C remains 26
 before the confirmation, `MAX_RUN_CHUNKS` remains 256, and the established
 budget and goldens are unchanged. This entry records routing and execution
 state only; it does not change the earlier stop row or establish selected-media
@@ -1437,3 +1437,34 @@ Plan 05-29 completed the bounded repairs from the reconciled gap ledger at code 
 - The fresh-context focused repair review is recorded in [05-29-REVIEW.md](05-29-REVIEW.md), including its exact code scope and clean result. Its documentation addendum covers the rights and execution-disposition records. The review closes the 05-29 review gate, not phase-level selected-media or hardware claims.
 
 All eight G-05-R29 ledger items are dispositioned in the dated ledger section. **Routing: continue** to revised 05-27 from the real R20/C26 stop; its first post-repair observation is the counted C27 resume confirmation within C27–C50. Phase 05 remains In Progress and incomplete.
+
+### Plan 05-27 in-plan review
+
+Verdict: no new correctness defect was found in the plan-owned changes. This is
+the executor's checklist review; it is not an independent review. The last
+shared rerun row remains `stop after 43 (R20, no run)` at C45. The demand is
+blocked by the undeclared Z80 claim-boundary file, not by an implementation
+failure; no source repair or guest run followed it.
+
+| Review class | Finding and disposition |
+|---|---|
+| Correctness and decode scope | Admitted 68000 handlers and neighboring controls were reviewed for exact opcode size/effective-address scope, extension consumption, register/flag effects, and bus counts. The owned semantic and timing suites pass; unsupported neighbors retain their no-side-effect checks. No open implementation finding. |
+| Source values and timing | CPU semantics and cycle/bus values cite the M68000 PRM and MC68000 User's Manual Rev. 9.1 Section 8 tables. MVS I/O and sound mappings cite pinned MAME rows S20 and S25-S25g, explicitly as emulator-source differential evidence rather than hardware truth. No uncited value found. |
+| State ownership | Owned CPU inventory and SDK isolation checks pass; the current inventory reports 30 owned fields across 10 compiled sources and no runtime mutable globals or callback-owner mutation. No new shared state or host dependency found. |
+| Controls and labels | Neighbor controls remain present and unsupported where required. The indexed MOVE neighbor correction is preserved in its existing commit. No assertion was weakened in this closeout. |
+| Evidence and privacy | C45's one fresh report is preserved privately and the table records only the safe event class/address and status. The prescribed rerun-section check first caught a full plan-head commit ID in older precondition prose; it was shortened to a unique 12-character Git ID and verified to resolve. The rerun-section privacy check now passes. G3 is rerun after this review commit; no guest PC, fetched word, private media identity, personal path, or binary content was admitted to tracked changes. |
+| Row-to-commit history | Actual table rows and commits do not always share a rerun number in their subject. For example, row 35 is the C37 observation recorded by `d9bfa10`, whose subject says rerun 35; older `record rerun 31/32` subjects likewise map to the table rows by their added row contents. The summary records the audited crosswalk and commit subjects as written; no historical commit was rewritten or fabricated. |
+| Ownership boundary | `tests/chips/Z80-ADMISSION.md` must change before the demanded sound command can be served. It is outside this plan's declared files, so the exact next dependency remains the R20 no-run row and is open for the next plan. |
+
+Sanitizer and final closeout results:
+
+| Command | Result |
+|---|---|
+| `ctest --preset owned-asan-ubsan --output-on-failure --no-tests=error` | 65/65 passed; no AddressSanitizer or UBSan diagnostic. |
+| `ctest --preset sdk-asan-ubsan -E '^runtime_writable_storage$' --output-on-failure --no-tests=error` | 51/51 passed; only the existing `runtime_writable_storage` instrumentation-symbol failure is excluded per `deferred-items.md`. The runtime storage audit remained included and passed. |
+| `sdk-tsan` MVS/Z80 lane | Not required: `z80_candidate.c` is absent from `GLUEYNEO_RUNTIME_SOURCES`, so the sound handshake is not linked into runtime. |
+| Independent review | `open: independent reviewer (05-28 automatic focused review)` carried. |
+
+The C45 report remains the terminal observation. GAME-02 and Phase 05 remain
+open; route to `/gsd-plan-phase 05 --ws first-playable-game --gaps` to declare
+the sound claim-boundary file before any later runtime integration.
