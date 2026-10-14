@@ -906,6 +906,77 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_flags(cpu, value);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2168)) {
+        /* MOVE.L (d16,An),(d16,An): source and destination extension words
+         * are fetched in that order. Other memory-to-memory EA combinations
+         * remain unsupported. */
+        uint16_t source_displacement = 0u;
+        uint16_t destination_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &source_displacement);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &destination_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_base_register =
+            (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address =
+            cpu->address_registers[source_base_register] +
+            (uint32_t)(int32_t)(int16_t)source_displacement;
+        const uint32_t destination_address =
+            cpu->address_registers[destination_base_register] +
+            (uint32_t)(int32_t)(int16_t)destination_displacement;
+        if ((source_address & 1u) != 0u ||
+            (destination_address & 1u) != 0u) {
+            const uint32_t fault_address = (source_address & 1u) != 0u
+                                               ? source_address
+                                               : destination_address;
+            const int read_access = (source_address & 1u) != 0u;
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             fault_address, 0, read_access);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        /* MOVE sets N/Z from the longword, clears V/C, and preserves X:
+         * M68000 Family PRM §4 MOVE, pp. 4-116 to 4-118. User's Manual
+         * Rev. 9.1 Table 8-3 (printed p. 8-3): (d16,An) to (d16,An) is
+         * 28(5/2): opcode, two extensions and two operand reads, then two
+         * ordered word writes. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(28), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, source_address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source_address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_word(cpu, destination_address, value_high);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination_address + UINT32_C(2),
+                                value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t value = ((uint32_t)value_high << 16) | value_low;
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(28);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2148)) {
         /* MOVE.L An,(d16,An): source mode 001, destination mode 101 (guest
          * demanded, plan 05-11). Admitted exactly; every other destination
