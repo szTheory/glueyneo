@@ -984,7 +984,7 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(observation.valid == 0u && observation.mvs_palette_bank_selected == 1u);
 
     const uint8_t wrong_palette_latch_output[] = {
-        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x3au, 0x00u, 0x07u};
+        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x3au, 0x00u, 0x09u};
     memcpy(vector_bios + 0x100u, wrong_palette_latch_output,
            sizeof(wrong_palette_latch_output));
     assert(gn_load_mvs(vectors, &vector_manifest) == GN_STATUS_OK);
@@ -2032,7 +2032,7 @@ static void check_output3_latch(const uint8_t *bundle, size_t size) {
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0017), 0xffu) ==
            GN_STATUS_OK);
     assert(system_latch_output3(instance) == 1u);
-    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x39ffe7), 0x00u) ==
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3bffe7), 0x00u) ==
            GN_STATUS_OK);
     assert(system_latch_output3(instance) == 0u);
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0007), 0xffu) ==
@@ -2042,9 +2042,16 @@ static void check_output3_latch(const uint8_t *bundle, size_t size) {
     /* Neighboring output 4 and the even byte lane stay unsupported. */
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0016), 0x01u) ==
            GN_STATUS_INVALID_MEDIA);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u && observation.address == UINT32_C(0x3a0016) &&
+           observation.access == GN_MVS_BUS_ACCESS_WRITE && observation.width == 1u);
+    assert(observation.mvs_save_ram_unlocked == 0u);
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(system_latch_output3(instance) == 0u);
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0009), 0x01u) ==
            GN_STATUS_INVALID_MEDIA);
-    gn_mvs_bus_fault_observation observation;
     assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
            GN_STATUS_OK);
     assert(observation.valid == 1u && observation.address == UINT32_C(0x3a0009) &&

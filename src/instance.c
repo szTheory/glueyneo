@@ -874,6 +874,11 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
         if ((address & UINT32_C(1)) != 0u &&
             (latch_address & ~UINT32_C(0x1f)) == UINT32_C(0x3a0000)) {
             const uint32_t word_offset = (latch_address - UINT32_C(0x3a0000)) >> 1;
+            if ((word_offset & UINT32_C(7)) == 3u) {
+                /* S24b maps HC259 output 3 to the memory card's unlock2 input. */
+                image->mvs_memcard_unlock2 = (uint8_t)((word_offset >> 3) & 1u);
+                return 1;
+            }
             if ((word_offset & UINT32_C(7)) == 6u) {
                 /* Pinned MAME ngarcade_base_state::set_save_ram_unlock sets
                  * this gate; save_ram_w accepts writes only while enabled. */
