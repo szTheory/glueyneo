@@ -1170,7 +1170,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
         /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
-         * Word and long sizes and every other mode stay unsupported. */
+         * Word size and every other mode stay unsupported. */
         uint16_t displacement = 0u;
         status = fetch_word(cpu, &cursor, &displacement);
         if (status != OWNED_CPU_OK) {
@@ -1198,6 +1198,58 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x42a8)) {
+        /* CLR.L (d16,An) (guest demanded, plan 05-27 rerun 41). PRM CLR pp.
+         * 4-73 to 4-74 specifies X unchanged, N/V/C cleared, Z set, and a
+         * read before clear on the MC68000. UM Rev. 9.1 Table 8-6 p. 8-6
+         * 12(1/2)+ plus Table 8-1 p. 8-2 (d16,An) long 12(3/0) = 24(4/2).
+         * The long operand is read as two words before either zero word write. */
+        uint16_t displacement = 0u;
+        status = fetch_word(cpu, &cursor, &displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[base_register] +
+                                     (uint32_t)(int32_t)(int16_t)displacement;
+        if ((destination & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                    EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(24), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t discarded_high = 0u;
+        uint16_t discarded_low = 0u;
+        status = read_word(cpu, destination, &discarded_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, destination + UINT32_C(2), &discarded_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_word(cpu, destination, 0u);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2), 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, 0u);
+        *cycles = UINT64_C(24);
     } else if (*opcode == UINT16_C(0x4279)) {
         /* CLR.W (xxx).L (05-25). PRM CLR pp. 4-73 to 4-74 requires the
          * MC68000 operand read before its zero write; X is unchanged.
