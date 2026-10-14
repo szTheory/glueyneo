@@ -230,6 +230,8 @@ gn_status gn_test_mvs_write_bus8(gn_instance *instance, uint32_t address,
 gn_status gn_test_mvs_calendar(const gn_instance *instance, gn_mvs_calendar *out);
 gn_status gn_test_mvs_system_latch_output3(const gn_instance *instance,
                                            uint8_t *out_value);
+gn_status gn_test_mvs_system_latch_output2(const gn_instance *instance,
+                                           uint8_t *out_value);
 #endif
 
 #endif

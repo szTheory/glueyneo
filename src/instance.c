@@ -129,6 +129,7 @@ typedef struct {
     uint8_t mvs_output_latch;
     uint8_t mvs_use_cart_vectors;
     uint8_t mvs_cart_audio_selected;
+    uint8_t mvs_memcard_lock1;
     uint8_t mvs_memcard_unlock2;
     uint8_t mvs_coin_lockout_mask;
     uint8_t mvs_save_ram_unlocked;
@@ -874,6 +875,11 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
         if ((address & UINT32_C(1)) != 0u &&
             (latch_address & ~UINT32_C(0x1f)) == UINT32_C(0x3a0000)) {
             const uint32_t word_offset = (latch_address - UINT32_C(0x3a0000)) >> 1;
+            if ((word_offset & UINT32_C(7)) == 2u) {
+                /* S24f maps HC259 output 2 to the memory card's lock1 input. */
+                image->mvs_memcard_lock1 = (uint8_t)((word_offset >> 3) & 1u);
+                return 1;
+            }
             if ((word_offset & UINT32_C(7)) == 3u) {
                 /* S24b maps HC259 output 3 to the memory card's unlock2 input. */
                 image->mvs_memcard_unlock2 = (uint8_t)((word_offset >> 3) & 1u);
@@ -1167,6 +1173,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_output_latch = 0u;
         image->mvs_use_cart_vectors = 0u;
         image->mvs_cart_audio_selected = 0u;
+        image->mvs_memcard_lock1 = 0u;
         image->mvs_memcard_unlock2 = 0u;
         image->mvs_coin_lockout_mask = 0u;
         image->mvs_save_ram_unlocked = 0u;
@@ -1408,6 +1415,15 @@ gn_status gn_test_mvs_system_latch_output3(const gn_instance *instance,
     if (instance->image == NULL || instance->image->mvs_region_count == 0u)
         return GN_STATUS_INVALID_STATE;
     *out_value = instance->image->mvs_memcard_unlock2;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_mvs_system_latch_output2(const gn_instance *instance,
+                                           uint8_t *out_value) {
+    if (instance == NULL || out_value == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    *out_value = instance->image->mvs_memcard_lock1;
     return GN_STATUS_OK;
 }
 #endif
