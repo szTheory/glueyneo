@@ -4,18 +4,18 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 29
+current_plan: 27
 status: executing
-stopped_at: "Phase 05 gap planning complete: 05-29 and revised 05-27/28/13..17 checked; next execute gaps-only"
-last_updated: "2026-10-13T23:34:55.931Z"
+stopped_at: "05-29 complete; same execute run continues to 05-27 counted C27 recovery"
+last_updated: "2026-10-14T01:15:40.019Z"
 last_activity: 2026-10-13
-last_activity_desc: Phase 05 gap plans checked; only 05-29 initially ready, phase acceptance incomplete
-state_head: bd8736b1b0e06ea25392916d1c58d6c0ea090ab5
+last_activity_desc: 05-29 complete; continuing authorized 05-27 recovery
+state_head: 1971f14fd6815747e4f51cc2f7f710eedf7bc2e2
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
-  completed_plans: 83
+  completed_plans: 84
   percent: 25
 ---
 
@@ -29,25 +29,19 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
-Current Plan: 26
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 27
 Total Plans in Phase: 29
-Status: Ready to execute
-Last activity: 2026-10-13 — Gap planning complete: new 05-29 and revised pending 05-27/28/13..17 passed independent checking
-Last Activity Description: Phase 05 gap plans checked; only 05-29 initially ready, phase acceptance incomplete
+Status: Executing
+Last activity: 2026-10-13 — 05-29 completed all four tasks, focused review and bounded review fixes; continuing 05-27 in this authorized execute step
 
-Fresh whole-phase assessment at bd8736b1b0e06ea25392916d1c58d6c0ea090ab5: gaps_found, 1/5 verifier truths (1/4 roadmap criteria plus the carried exact-revision evidence gate). The complete audit batch and single [05-GAP-LEDGER.md](phases/05-selected-mvs-boot/05-GAP-LEDGER.md) precede this plan. Security: 120 rows, 77 closed, 33 high open and 10 medium open; no accepted risks. Planning does not close those threats.
+05-29 SUMMARY and focused REVIEW own the completed repairs: importer path/byte freshness, exact source IDs, calendar commands 12..14, per-instance output 3, SDK importer/zlib receipt closure, coverage and rights. Independent final review has zero unresolved findings. Owned Debug and ASan/UBSan 65/65; SDK Debug 17/17 selected tests, matrix 45 cases/1440 assertions, SDK ASan/UBSan 51/51 with documented storage exclusion separately checked normally. Archive 25-SR-06 remains UNKNOWN; no speculative fix. No selected qualification/app/hosted run in 29; C26/table/MAX_RUN_CHUNKS256/C50 unchanged.
 
-New [05-29-PLAN.md](phases/05-selected-mvs-boot/05-29-PLAN.md): four tasks, fixed 22-path allowance, all actionable ledger repairs and same-run focused independent review. Revised 05-27/28/13..17 form the recovery chain; all eight plans passed a fresh independent checker after two minimal revisions. Only 05-29 is initially ready, depending on completed 05-24. No implementation or qualification occurred in planning.
-
-05-25/26 remain exact historical halt inputs. WR-02 is fixed at 4ca685e; the 05-26 review at 95ee7a04ada1 and RR_BASE5784c9b remain provenance. The shared table stays at R20/C26. 05-29 performs no selected run or count; 05-27 pays its first resume confirmation at C27 inside remaining C27..50, with no fabricated C35 or reset. MAX_RUN_CHUNKS256, C50 bound, budgets and goldens stay unchanged. 05-13 retains its exact guest precondition.
+Only 05-27 is ready after 29. Continue all eligible gap waves inside this same named execute step; do not pause after a scheduling wave or replay 26. First private observation is counted C27, remaining C27..50, no fabricated C35/reset. 05-13 retains exact last-row guest precondition. Phase 05 remains incomplete; MEDIA-02 Complete, MEDIA-03/04/GAME-02 Pending. The preplanning verifier/audit are point-in-time inputs; obtain fresh whole-phase closeout after actual execution, not to hash administrative tracking edits.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%
-**Phases Complete:** 1 (Phase 04)
-**Current Plan:** 29
-Phase 05 has 21/28 execution summaries; 05-26 is halted, so this count does not establish completion. Installed plan indexing blocks 05-27, 05-28 and 05-13..05-17 on 05-26; none started in this run.
+Progress: [███░░░░░░░] 25%; one phase complete (04); current plan 27. Phase 05 has 22/29 summaries including historical halts; this does not establish acceptance. 05-28/13..17 await 29→27→28→13..17.
 
 ## Performance Metrics
 
@@ -126,6 +120,7 @@ Phase 05 has 21/28 execution summaries; 05-26 is halted, so this count does not 
 | Phase 05 P24 | 15min | 3 tasks | 12 files |
 | Phase 05 P25 | 113min | 3 tasks | 9 files |
 | Phase 05 P26 | 10min | 3 tasks | 2 files |
+| Phase 05 P29 | 1h 11m | 4 tasks | 20 files |
 
 ### Backlog
 
@@ -135,24 +130,21 @@ Phase 05 has 21/28 execution summaries; 05-26 is halted, so this count does not 
 
 ## Session Continuity
 
-**Last session:** 2026-10-13T23:34:55.862Z
-**Stopped At:** Phase 05 gap planning complete: 05-29 and revised 05-27/28/13..17 checked; next execute gaps-only
-**Resume File:** phases/05-selected-mvs-boot/05-29-PLAN.md
+Stopped at 05-29 completion; same authorized execute run continues to 05-27. Resume file: phases/05-selected-mvs-boot/05-27-PLAN.md.
 
-Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Execute the checked recovery and eligible waves in one named step, respecting actual halts and guest gates. Planning is finished; do not replay 05-26 or plan again from its historical negative route. The fresh verifier remains a point-in-time verdict; administrative state/plan edits alone do not require another whole-phase run.
+Active command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Continue ready 05-27 now inside this invocation, respecting designed halts and real guest gates; named-step pause is at execution closeout.
 
 ## Blockers
-- WR-01, WR-03, WR-04 and WR-05 remain open until 05-29 executes: actual importer freshness; exact source IDs; calendar no-op clock mutation; complete importer/zlib source and artifact receipt binding. Regressions, contract changes and focused repair review are in that one plan.
-- R20/C26 output-3 control ownership remains unresolved behavior. 05-29 explicitly owns its source-qualified control transfer/admission; insufficient source basis halts narrowly. No C35 handoff exists and 05-13's guest precondition is unmet.
-- NV-01/02 legacy/invalid summary coverage and active nine-test validation-map reconciliation are planned in 05-29, not already fixed.
-- 25-SR-06 remains UNKNOWN. The current retained singlecase passed1/1, but neither that nor prior broad passes explains the original archive failure. Preserve original logs and no-fix claim; conditional repair requires a discriminating cause.
-- GAME-02, MEDIA-03 and MEDIA-04 remain Pending. 05-14 owns the missing MVS frontend frame/input bridge; 05-15 owns the agent-runnable selected app result after prerequisites; 05-16/17 own final hosted/public receipts. MEDIA-02 remains Complete. No synthetic test, MAME agreement or planning check establishes selected compatibility or hardware truth.
+
+- Actual selected guest outcome remains unqualified.05-27 resumes C26 at counted C27; no C35 handoff exists.05-13's guest precondition remains unmet until actual accepted last row.
+- 25-SR-06 remains UNKNOWN after one passing bounded diagnostic; neither it nor green broad checks explains the historical failure. No archive repair or additional singlecase rerun in 29.
+- MEDIA-03/04/GAME-02 Pending.05-14 owns MVS frontend frame/input bridge,05-15 the pinned selected app evidence after prerequisites, 05-16/17 final hosted/public receipts. Synthetic/MAME checks do not establish compatibility or silicon truth.
+- Fresh audit after execution must reconcile the remaining security/integration/goal gaps. Preplanning security 120 rows/33 high/10 medium open is not a current closure claim. 05-29 repairs are dispositioned in the ledger and reviewed; no accepted risks.
 
 ## Scope Notes and Decisions
-
 - Work remains on docs/first-playable-game-milestone. Keep the pre-existing configuration/preparation edits outside these commits. No push or release occurred in this step.
 - The native runtime stays deterministic, per-instance, C17 and host-independent. PROJECT-D-48's narrow private C ymfm interface exception remains the only admitted C++ runtime dependency exception; Z80/ymfm claims remain bounded by their admission evidence.
-- Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change, new guest-demanded item or qualification rerun occurred in planning; final planning content gates and checks are recorded in the plan-check receipt.
+- Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change or qualification rerun occurred in 05-29; its measured checks/limitations are in 05-29-SUMMARY.md.
 - Phase 04 was accepted 2026-10-12; its verification and source receipts own that acceptance. Historical decisions, metrics and superseded blocker chains remain in phase artifacts and STATE history at efa8d37. This current position supersedes older routing notes; no prior unsupported outcome is retroactively passed.
 - Milestone-start triage (2026-10-07) found no open issues and one draft PR for the separate diagnostic delivery. It supplies no playable-game acceptance. A later shipping step must recheck current hosted receipts, PR status and history allowlist.
-- Independent first loop review is done (05-26); WR-02 focused repair review passed. The new 05-29 same-run repair review and 05-28 combined recovery/continuation re-review remain unexecuted. Final plan-check result and revision properties are in 05-29-PLAN-CHECK.md.
+- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains pending.05-26 and WR-02 reviews remain historical provenance.

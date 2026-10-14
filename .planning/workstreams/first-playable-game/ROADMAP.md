@@ -151,7 +151,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 29 plans; 21/29 have execution summaries; 05-26 is halted with WR-01 open and does not complete the review-repair boundary; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 (14 files) and 05-22 (15 files, at the threshold, after its 2026-10-13 revision declared `tests/owned_cpu/test_timing.c` for the 05-21 R20 stop), with one shared 20-rerun counter, and documentation/rights closeout 05-23; plus round-4 gap-closure plans 05-24..05-28 planned 2026-10-13 after 05-22 stopped at the R23 total bound (`SUBQ.L #n,Dn`) and 05-23 halted on a five-object history finding: loop prerequisites 05-24 (fresh-qualifier guarantee, audited plan-text history dispositions, MOVEM.L odd-address fix), demand-loop segment 3 split by time into 05-25 and 05-27 with a fresh, in-table-recorded bound of 30 more counted reruns (cumulative C 21-50, never reset), the independent review and test-first repairs at the 3a/3b boundary in 05-26 (added on plan-check revision to reserve review room inside the bound; segment plans revised to 14 files by placing any sound-handshake map in `src/mvs/mvs_bus.c` instead of a conditional new file), and closeout 05-28 ending in the re-review checkpoint). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
+**Plans**: 22/29 plans executed; 21/29 have execution summaries; 05-26 is halted with WR-01 open and does not complete the review-repair boundary; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 (14 files) and 05-22 (15 files, at the threshold, after its 2026-10-13 revision declared `tests/owned_cpu/test_timing.c` for the 05-21 R20 stop), with one shared 20-rerun counter, and documentation/rights closeout 05-23; plus round-4 gap-closure plans 05-24..05-28 planned 2026-10-13 after 05-22 stopped at the R23 total bound (`SUBQ.L #n,Dn`) and 05-23 halted on a five-object history finding: loop prerequisites 05-24 (fresh-qualifier guarantee, audited plan-text history dispositions, MOVEM.L odd-address fix), demand-loop segment 3 split by time into 05-25 and 05-27 with a fresh, in-table-recorded bound of 30 more counted reruns (cumulative C 21-50, never reset), the independent review and test-first repairs at the 3a/3b boundary in 05-26 (added on plan-check revision to reserve review room inside the bound; segment plans revised to 14 files by placing any sound-handshake map in `src/mvs/mvs_bus.c` instead of a conditional new file), and closeout 05-28 ending in the re-review checkpoint). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
 - [x] 05-01-PLAN.md — MVS media path and guest-driven selected boot
 
@@ -191,21 +191,28 @@ Historical 05-24 depends on completed non-halted 05-22. Halted 05-23/25/26 PLAN/
 - [x] 05-24-PLAN.md — Loop prerequisites: qualifier rebuild and `--check-fresh` staleness check, audited dispositions for five plan-text history objects plus a plan-text privacy guard, MOVEM.L odd-address exception fix and neighbor-label correction
 - [x] 05-25-PLAN.md — Segment 3a executed to R20 at C26: five CPU forms and REG_STATUS_B high byte admitted; existing MVS output-3 fault control blocks the next demand, attempted RED reverted, no C35 handoff; independent review at 05-26 and GAME-02 Pending
 - [x] 05-26-PLAN.md — Review and bounded repairs executed, halted at `replan-required (WR-01)`: independent review 95ee7a04ada1 (0 Critical, 2 Warnings, 0 Info), outcome / RR_BASE 5784c9b, calendar test-text repair 4ca685e and routing f3ebce3; halted summary b8a2bcb. Importer freshness repair needs undeclared wrapper/test files; C26 unchanged, R20 and 25-SR-06 retained. 05-27 and all later plans stay blocked.
+
 **Wave 13**
-- [ ] 05-29-PLAN.md — One bounded ledger repair: executable/source/receipt identity, calendar no-ops, recorded output-3 control ownership, coverage/validation reconciliation, archive UNKNOWN investigation and same-run focused independent review
+- [x] 05-29-PLAN.md — One bounded ledger repair: executable/source/receipt identity, calendar no-ops, recorded output-3 control ownership, coverage/validation reconciliation, archive UNKNOWN investigation and same-run focused independent review
 
 **Wave 14**
 - [ ] 05-27-PLAN.md — Recover from actual R20/C26 after 05-29; counted C27 resume confirmation inside remaining C27..50, demand-only continuation and exact C50 R23 stop
+
 **Wave 15**
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
+
 **Wave 16**
 - [ ] 05-13-PLAN.md — Demand-driven protection, conditional user decision and final two-run selected boot result
+
 **Wave 17**
 - [ ] 05-14-PLAN.md — MVS frame path, coin/start input and guest start-response observation through the adapter
+
 **Wave 18**
 - [ ] 05-15-PLAN.md — Actual pinned RetroArch selected load with scripted coin/start response and malformed rejection
+
 **Wave 19**
 - [ ] 05-16-PLAN.md — Salvaged hosted MVS receipt route, CI permissions/secrets gate and independent outgoing-diff review
+
 **Wave 20**
 - [ ] 05-17-PLAN.md — Phase 04 receipt re-qualification at the final code revision, history allowlist, PR, exact-SHA hosted receipt, PR #2 closure
 
@@ -247,6 +254,6 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 21/29 summaries | In Progress (historical 05-26 halted; 05-29 repair planned; R20/C26 retained; selected qualification pending) | - |
+| 5. Selected MVS Boot | 22/29 | In Progress (historical 05-26 halted; 05-29 repair planned; R20/C26 retained; selected qualification pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
