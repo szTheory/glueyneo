@@ -411,6 +411,141 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result["qualifier_build"], "unchecked")
             self.assertEqual(executed, [])
 
+    def test_selected_qualification_rejects_same_path_byte_substitution(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-selected-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            expected_identity = {
+                "scope": "production", "path": str(configured.resolve()),
+                "sha256": hashlib.sha256(configured.read_bytes()).hexdigest(),
+            }
+            game, bios = root / "game.zip", root / "bios.zip"
+            executed: list[object] = []
+
+            class Result:
+                def __init__(self, returncode: int, stdout: str = "") -> None:
+                    self.returncode = returncode
+                    self.stdout = stdout
+
+            class FreshBuild(str):
+                def __new__(cls) -> "FreshBuild":
+                    result = str.__new__(cls, "fresh")
+                    result.importer_identity = expected_identity
+                    return result
+
+            def pairs(_input_root: Path) -> list[tuple[Path, Path]]:
+                configured.write_bytes(b"same-path substitute")
+                return [(game, bios)]
+
+            def execute(command: list[str], **_kwargs: object) -> Result:
+                executed.append(command)
+                if "--selected" in command:
+                    return Result(0)
+                return Result(0, '{"status":"attract_start","guest_executed":true,'
+                              '"checkpoint":{"user_request":"demo","chunk":1,'
+                              '"user_mode_corroborated":true}}')
+
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "find_pairs", side_effect=pairs):
+                result = qualification.run_selected_qualification(
+                    root, str(configured), freshness=FreshBuild,
+                    execute=execute)
+
+            self.assertEqual(result["status"], "importer_identity_rejected")
+            self.assertEqual(result["qualifier_build"], "unchecked")
+            self.assertEqual(executed, [])
+
+    def test_mock_freshness_status_alone_does_not_grant_importer_identity(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-mock-freshness-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured):
+                result = qualification.run_selected_qualification(
+                    root, str(configured), freshness=lambda: "fresh",
+                    execute=lambda *args, **kwargs: self.fail(
+                        "a mocked freshness status must not authorize execution"))
+
+            self.assertEqual(result["status"], "importer_identity_rejected")
+            self.assertEqual(result["qualifier_build"], "unchecked")
+
+    def test_check_fresh_rejects_same_path_byte_substitution(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-fresh-") as directory:
+            configured = Path(directory) / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+
+            def replace_bytes(**_kwargs: object) -> bool:
+                configured.write_bytes(b"same-path substitute")
+                return True
+
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "qualifier_dry_run_fresh",
+                                   side_effect=replace_bytes), \
+                 mock.patch.object(qualification.subprocess, "run") as run, \
+                 mock.patch("sys.argv", ["qualify_local_boot.py", "--check-fresh",
+                                          "--importer", str(configured)]), \
+                 io.StringIO() as output, redirect_stdout(output):
+                run.return_value.returncode = 0
+                self.assertEqual(qualification.main(), 1)
+
+            self.assertIn("importer_identity_rejected", output.getvalue())
+            self.assertNotIn("qualifier fresh", output.getvalue())
+
+    def test_negative_controls_reject_same_path_byte_substitution(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-negative-") as directory:
+            root = Path(directory)
+            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured.parent.mkdir(parents=True)
+            configured.write_bytes(b"configured importer")
+            configured.chmod(0o755)
+            expected_identity = {
+                "scope": "production", "path": str(configured.resolve()),
+                "sha256": hashlib.sha256(configured.read_bytes()).hexdigest(),
+            }
+            report = root / "negative.json"
+            executed: list[object] = []
+
+            class FreshBuild(str):
+                def __new__(cls) -> "FreshBuild":
+                    result = str.__new__(cls, "fresh")
+                    result.importer_identity = expected_identity
+                    return result
+
+            def pairs(_input_root: Path) -> list[tuple[Path, Path]]:
+                configured.write_bytes(b"same-path substitute")
+                return [(root / "game.zip", root / "bios.zip")]
+
+            with mock.patch.object(qualification, "CONFIGURED_IMPORTER_PATH", configured), \
+                 mock.patch.object(qualification, "NEGATIVE_REPORT", report), \
+                 mock.patch.object(qualification, "ignored", return_value=True), \
+                 mock.patch.object(qualification, "find_pairs", side_effect=pairs), \
+                 mock.patch.object(qualification, "run_negative_controls",
+                                   side_effect=lambda *args, **kwargs:
+                                   executed.append((args, kwargs)) or ({"positive_import": "imported"}, True)):
+                result = qualification.negative_controls_main(
+                    root, str(configured), freshness=FreshBuild)
+
+            self.assertEqual(result, 1)
+            self.assertEqual(executed, [])
+            report_data = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(report_data["status"], "importer_identity_rejected")
+            self.assertEqual(report_data["qualifier_build"], "unchecked")
+
     def test_check_fresh_and_negative_controls_reject_unchecked_importers(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
 
@@ -1273,6 +1408,10 @@ def main() -> int:
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
+            ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
+            ImporterTests("test_mock_freshness_status_alone_does_not_grant_importer_identity"),
+            ImporterTests("test_check_fresh_rejects_same_path_byte_substitution"),
+            ImporterTests("test_negative_controls_reject_same_path_byte_substitution"),
             ImporterTests("test_check_fresh_and_negative_controls_reject_unchecked_importers"),
             ImporterTests("test_synthetic_importer_identity_requires_exact_path_and_digest"),
             ImporterTests("test_source_gate_uses_exact_required_ids_and_rejects_duplicates"),
@@ -1294,6 +1433,10 @@ def main() -> int:
             ImporterTests("test_negative_controls_derive_classify_and_clean_up"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
+            ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
+            ImporterTests("test_mock_freshness_status_alone_does_not_grant_importer_identity"),
+            ImporterTests("test_check_fresh_rejects_same_path_byte_substitution"),
+            ImporterTests("test_negative_controls_reject_same_path_byte_substitution"),
             ImporterTests("test_check_fresh_and_negative_controls_reject_unchecked_importers"),
             ImporterTests("test_synthetic_importer_identity_requires_exact_path_and_digest"),
             ImporterTests("test_source_gate_uses_exact_required_ids_and_rejects_duplicates"),

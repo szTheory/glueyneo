@@ -1881,6 +1881,43 @@ static void check_calendar_interrupt_noops(const uint8_t *bundle, size_t size) {
     }
 }
 
+static void check_calendar_resume_commands(const uint8_t *bundle, size_t size) {
+    static const unsigned commands[] = {4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u};
+    static const uint8_t set_time[6] = {
+        0x56u, 0x34u, 0x12u, 0x28u, 0x72u, 0x24u};
+
+    /* TIME SET stops the counter. Every documented pulse command 4-11 then
+     * resumes it, toggles its time-pulse output at command time, and advances
+     * the counter by one emulated second. */
+    for (size_t index = 0u; index < sizeof(commands) / sizeof(commands[0]); ++index) {
+        guest_media media;
+        gn_instance *instance = cal_start_idle(&media, bundle, size);
+        assert(cal_command(instance, CAL_SHIFT) == GN_STATUS_OK);
+        for (unsigned bit = 0u; bit < 48u; ++bit)
+            cal_clock_bit(instance, (set_time[bit / 8u] >> (bit % 8u)) & 1u);
+        for (unsigned bit = 0u; bit < 4u; ++bit)
+            cal_clock_bit(instance, (CAL_TIME_SET >> bit) & 1u);
+        assert(cal_put(instance, 0u, 0u, 1u) == GN_STATUS_OK);
+        assert(cal_put(instance, 0u, 0u, 0u) == GN_STATUS_OK);
+        const gn_mvs_calendar stopped = cal_state(instance);
+        assert(stopped.clock_running == 0u);
+
+        assert(cal_command(instance, commands[index]) == GN_STATUS_OK);
+        const gn_mvs_calendar resumed = cal_state(instance);
+        assert(resumed.command == commands[index]);
+        assert(resumed.clock_running == 1u);
+        assert(resumed.tp == 1u);
+
+        cal_run(instance, CAL_SECOND_CYCLES);
+        const gn_mvs_calendar advanced = cal_state(instance);
+        assert(advanced.clock_running == 1u);
+        assert(memcmp(advanced.time_counter, stopped.time_counter,
+                      sizeof(stopped.time_counter)) != 0);
+        gn_destroy(instance);
+        free(media.copy);
+    }
+}
+
 /* REG_STATUS_A (plan 05-22 rerun 13, D-07, kind io, citation S22 and its continuation rows). The
  * selected boot reads the byte at $320001. Pinned MAME 31e52312 neogeo.cpp
  * maps $320000-$320001 (mirror 0x01fffe) to the AUDIO_COIN port: with nothing
@@ -2101,6 +2138,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
     check_calendar_interrupt_noops(bundle, size);
+    check_calendar_resume_commands(bundle, size);
     check_status_a(bundle, size);
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
