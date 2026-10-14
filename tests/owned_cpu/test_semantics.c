@@ -4150,6 +4150,83 @@ static void move_long_data_register_to_postincrement_writes_and_increments(void)
     tearDown();
 }
 
+/* MOVE.B Dn,(An)+ (guest demanded, plan 05-27). MOVE sets N/Z from the low
+ * byte, clears V/C, and preserves X (M68000 Family PRM MOVE, pp. 4-116 to
+ * 4-118). Byte postincrement is one except for A7, which advances by two to
+ * preserve stack alignment (PRM §2.2.4). Timing: MC68000 User's Manual Rev.
+ * 9.1 Table 8-2 (printed p. 8-2), Dn to (An)+ byte 8(1/1). */
+static void move_byte_data_register_to_postincrement_writes_and_increments(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x1au, 0xc3u, 0x1eu, 0xc3u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[5] = UINT32_C(0x181);
+    state.address_registers[7] = UINT32_C(0x220);
+    state.data_registers[3] = UINT32_C(0x12345680);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.byte_write_values[0]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), observation.address_registers[5]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x220), observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345680), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+
+    /* A7 uses a two-byte byte-postincrement; a zero low byte sets Z. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[3] = UINT32_C(0x12345600);
+    state.sr = UINT16_C(0x2713);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(2u, (unsigned)memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x220), memory.byte_write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.byte_write_values[1]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), observation.address_registers[5]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x222), observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345600), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+    tearDown();
+}
+
+static void move_byte_data_register_to_postincrement_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0x1b, 0x03}, "MOVE.B D3,-(A5)"},
+        {{0x1a, 0xd3}, "MOVE.B (A3),(A5)+"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+        tearDown();
+    }
+}
+
 /* Unobserved neighbors of MOVE.L Dn,(An)+ stay unsupported with no side
  * effect: MOVE.L Dn,(An); MOVE.L Dn,-(An); MOVE.L An,(An)+;
  * MOVE.L (An),(An)+. */
@@ -5760,6 +5837,8 @@ int main(void) {
     RUN_TEST(move_byte_postincrement_to_postincrement_uses_12_cycles);
     RUN_TEST(move_byte_postincrement_to_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_long_data_register_to_postincrement_writes_and_increments);
+    RUN_TEST(move_byte_data_register_to_postincrement_writes_and_increments);
+    RUN_TEST(move_byte_data_register_to_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_long_data_register_to_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_postincrement_memory_uses_20_cycles);
     RUN_TEST(move_word_data_register_to_displacement_memory_uses_12_cycles);
