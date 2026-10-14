@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 27
+current_plan: 28 of 29
 status: in_progress
-stopped_at: 05-27 Task 1 gates before C27; G3 correction verified, execute next
-last_updated: "2026-10-14T13:25:54.323Z"
-state_head: 19659ed608d5be3b704ea17074708a36a5edacaf
+stopped_at: Completed 05-27; R20 no-run stop at C45; Phase 05 remains incomplete
+last_updated: "2026-10-14T21:16:50.387Z"
+state_head: 553b31001c0ccfcde0277d63d0a58ded285ef48f
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
-  completed_plans: 84
+  completed_plans: 85
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: Focused G3 correction verified; 05-27 remains 0/3; C26 unchanged
+last_activity_desc: 05-27 completed 3/3 at C45 R20; no later plan dispatched
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; 05-27 Task 1 gates next
-Current Plan: 27 (historical blocked receipt; fresh Task 1 gates next; 0/3 complete)
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 28 of 29
 
-05-29 completed 4/4 tasks with its independent review and recorded checks. The fresh 05-27 continuation passed its entry, recovery, plan-index and scope checks, then stopped at full G3 with one private-root finding attributed to existing commit 63c1d2c. No source edit or C27 run followed; C26/table/MAX_RUN_CHUNKS256/C50 remain unchanged. The matching path and raw output remain private. Historical 05-27's required owned Debug 64/65 receipt remains byte-identical at phases/05-selected-mvs-boot/history/05-27-2026-10-14-halt.md. Both original archive causes remain independently UNKNOWN.
+05-29 completed 4/4 tasks with its independent review and recorded checks. Plan 05-27 has now completed 3/3 tasks in Pattern C: 19 counted observations from C27 through C45, with the final row an R20 no-run stop at the sound-command ownership boundary. The earlier pre-C27 G3 finding was corrected before the first counted observation; its historical failed receipt remains provenance. No C46 observation or later plan was dispatched. GAME-02 and Phase 05 remain open; the next workflow is `/gsd-plan-phase 05 --ws first-playable-game --gaps` to declare the Z80 claim-boundary file before further runtime integration.
 
 One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
 
@@ -40,7 +40,7 @@ The frozen whole-phase closeout at c7890c7 remains point-in-time evidence: secur
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. There are 23 physical current Phase 05 receipts, 22 countable completion records plus reopened blocked 05-27. Native DAG discovery selects 05-27, whose historical blocked receipt remains incomplete after the focused G3 correction; downstream 05-28/13..17 remain unready until actual dependency closeout. Milestone total91/countable completed84 includes historical designed stops and does not establish acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. The 05-27 continuation now has a complete execution receipt, but its R20 stop does not complete GAME-02 or establish selected-media acceptance. Downstream work remains paused at the GSD workflow boundary; plan the newly declared Z80 claim-boundary work before later execution. Milestone totals include historical designed stops and do not establish selected-game acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
 
 ## Performance Metrics
 
@@ -122,6 +122,7 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 | Phase 05 P29 | 1h 11m | 4 tasks | 20 files |
 | Phase 05 P27 | 10min (halted) | 0 tasks | 1 files |
 | Phase 05 P27 | 7min | 0 tasks | 0 files |
+| Phase 05 P27 | 359min | 3 tasks | 11 files |
 
 ### Backlog
 
@@ -131,11 +132,11 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-**Last session:** 2026-10-14T13:25:54.251Z
-**Stopped at:** 05-27 Task 1 gates before C27; G3 correction verified, execute next
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-RESUME.md
+**Last session:** 2026-10-14T21:16:50.317Z
+**Stopped at:** Completed 05-27-PLAN.md; R20 no-run stop at C45
+**Resume file:** None
 
-Focused G3 debug corrected the concrete historical-source classification defect. The corrected full history gate passed with actual local private inputs and no findings; the original failed execution receipt remains unchanged at blocked 0/3. Phase 05 is incomplete. Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Include phases/05-selected-mvs-boot/05-27-RESUME.md as fresh Pattern C continuation input, verify preparatory567a732 ancestry, and resume at every Task 1 gate before C27. No owned Debug/SDK suite or counted guest observation ran in this debug step.
+The earlier pre-C27 debug step corrected the concrete historical-source classification defect and passed the full history gate. The 05-27 continuation then completed all three tasks through C45. This supersedes the earlier blocked 0/3 receipt as the current execution result while retaining it as provenance. Phase 05 and GAME-02 remain incomplete. Next command: `/gsd-plan-phase 05 --ws first-playable-game --gaps` to declare the Z80 claim-boundary update before further runtime integration. No later plan was dispatched.
 
 Keep existing opt-in private capture enabled for directly invoked required CTest on the future attempt. Both original archive causes remain independently UNKNOWN in ../../debug/git-archive-completeness-blocks.md. Do not replay29, reset/rebase C, or count this G3 correction as plan completion. All future gates remain required at the actual execution revision. Pause before the next execute step.
 
@@ -143,10 +144,10 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 
 - Original required owned Debug 64/65 failed before claim assertion. Diagnostic-only source now preserves a bounded private discriminator on recurrence; the final 65/65 pass produced no such capture. Missing evidence remains the original differing path/type and repository vs environment cause. No causal repair, exclusion or gate relaxation is claimed.
 - Historical25-SR-06 remains UNKNOWN after one passing 29 diagnostic. Distinct named failures share an archive path without establishing shared cause. All raw failed outcomes retained.
-- C27 and guest continuation remain unrun; C26 last row is preserved. Existing 27 owns demand work after its fresh required gates pass; 13 exact guest gate remains unmet;28 combined review/transcription remains held.
+- Plan 05-27 completed C27-C45 and ends at the R20 no-run stop. Plan 05-13's exact guest gate remains unmet; 05-28 review/transcription remains held until the next planned owner resolves the Z80 claim boundary.
 - MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
 - Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
-- Historical 05-27 Task 1 G3 failed on a generic temporary-file suffix. Focused debug dispositions only its exact immutable commit/path/added-text bytes for the root predicate; full corrected G3 passed. Remaining Task 1 gates and C27 are unrun; C26 and the original failed receipt remain retained.
+- Historical 05-27 Task 1 G3 failed on a generic temporary-file suffix. Focused debug corrected that source predicate; the full gate passed before C27 and the completed continuation passed G3 after closeout. The original failure receipt remains retained.
 
 ## Scope Notes and Decisions
 
@@ -159,5 +160,9 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 
 ## Decisions
 
-- [Phase 05]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
-- [Phase 05]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.
+- [Phase 05, superseded before C27]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
+- [Phase 05, superseded before C27]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.
+- [Phase 05]: Preserve C through C45 and stop at R20 because the sound handshake requires an undeclared Z80 claim-boundary file.
+- [Phase 05]: Treat pinned MAME maps as emulator-source differential evidence; do not claim hardware or selected-game acceptance.
+- [Phase 05]: Preserve cumulative C through C45 and stop at R20 because the sound handshake requires an undeclared Z80 claim-boundary file.
+- [Phase 05]: Treat pinned MAME mappings as emulator-source differential evidence; do not claim selected-game or physical-hardware acceptance.
