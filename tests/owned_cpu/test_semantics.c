@@ -929,7 +929,7 @@ static void clr_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x42, 0x6d, 0x00, 0x20}, "CLR.W (d16,A5)"},
-        {{0x42, 0xad, 0x00, 0x20}, "CLR.L (d16,A5)"},
+        {{0x42, 0x95, 0x00, 0x00}, "CLR.L (A5)"},
         {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
         {{0x42, 0x00, 0x00, 0x00}, "CLR.B D0"},
         {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
@@ -5916,6 +5916,90 @@ static void clr_word_absolute_long_odd_address_takes_vector_three_without_operan
         TEST_ASSERT_NOT_EQUAL(0x1e1u, memory.write_addresses[i]);
 }
 
+/* Guest-observed encoding (05-27 rerun 41): CLR.L (d16,A0). PRM CLR pp.
+ * 4-73 to 4-74 specifies X unchanged, N/V/C cleared, Z set, and a read before
+ * clear. UM Rev. 9.1 Table 8-6 p. 8-6 (12(1/2)+) plus Table 8-1 p. 8-2
+ * (d16,An) long (12(3/0)) totals 24(4/2): opcode and displacement, two operand
+ * word reads, then two word writes. */
+static void clr_long_displacement_reads_then_clears_in_24_cycles(void) {
+    for (unsigned address_register = 0u; address_register <= 5u; address_register += 5u) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {0x42u, (uint8_t)(0xa8u | address_register), 0u, 0x20u};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        memory.rom[0x1e0u] = 0x12u;
+        memory.rom[0x1e1u] = 0x34u;
+        memory.rom[0x1e2u] = 0x56u;
+        memory.rom[0x1e3u] = 0x78u;
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[address_register] = UINT32_C(0x1c0);
+        before.sr = UINT16_C(0x271b); /* X, N, V and C set; Z clear. */
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(24));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(24u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.write_addresses[0]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e2), memory.write_addresses[1]);
+        TEST_ASSERT_EQUAL_HEX16(0u, memory.write_values[0]);
+        TEST_ASSERT_EQUAL_HEX16(0u, memory.write_values[1]);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), after.address_registers[address_register]);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+
+    /* Failure on the second operand word prevents both writes and commit. */
+    create_cpu();
+    const uint8_t program[] = {0x42u, 0xa8u, 0u, 0x20u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x1c0);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.fail_read_on = memory.reads + 4u;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(24));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+
+    /* Odd longword destinations enter vector 3 before any operand access. */
+    create_cpu();
+    const uint8_t odd_program[] = {0x42u, 0xa8u, 0u, 0x20u};
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(odd_program, sizeof(odd_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x1c1);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads); /* opcode, displacement, vector */
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts); /* exception frame only */
+    for (size_t i = 0u; i < memory.write_attempts; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e3), memory.write_addresses[i]);
+    }
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+}
+
 static void cmp_byte_absolute_long_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[6]; const char *name; } neighbors[] = {
         {{0xb0u, 0x38u, 0x01u, 0xe1u, 0u, 0u}, "CMP.B (xxx).W,D0"},
@@ -6730,6 +6814,7 @@ int main(void) {
     RUN_TEST(pea_pc_displacement_odd_user_stack_takes_address_error_before_push);
     RUN_TEST(clr_word_absolute_long_reads_before_clearing_in_20_cycles);
     RUN_TEST(clr_word_absolute_long_odd_address_takes_vector_three_without_operand_access);
+    RUN_TEST(clr_long_displacement_reads_then_clears_in_24_cycles);
     RUN_TEST(cmp_byte_absolute_long_preserves_operands_and_sets_flags_in_16_cycles);
     RUN_TEST(cmp_byte_address_indirect_to_data_register_compares_in_8_cycles);
     RUN_TEST(cmp_byte_address_indirect_neighbors_stay_unsupported);
