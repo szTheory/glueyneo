@@ -728,7 +728,7 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
         {{0x2b, 0x8b, 0x00, 0x00}, "MOVE.L A3,(d8,A5,Xn)"},
         {{0x2b, 0xcb, 0x00, 0x20}, "MOVE.L A3,(xxx).W"},
         {{0x3b, 0x4b, 0x00, 0x20}, "MOVE.W A3,(d16,A5)"},
-        {{0x2b, 0x83, 0x00, 0x00}, "MOVE.L D3,(d8,A5,Xn)"},
+        {{0x2b, 0x93, 0x00, 0x00}, "MOVE.L (A3),(d8,A5,Xn)"},
         {{0x2b, 0x53, 0x00, 0x20}, "MOVE.L (A3),(d16,A5)"},
         {{0x2b, 0xab, 0x00, 0x00}, "MOVE.L (d16,A3),(d8,A5,Xn)"},
         {{0x2b, 0x73, 0x00, 0x00}, "MOVE.L (d8,A3,Xn),(d16,A5)"},
@@ -747,6 +747,8 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
                                   neighbors[index].name);
         owned_cpu_observation observation;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x12345678), observation.address_registers[3],
+                                        neighbors[index].name);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(UINT32_C(0x1f0), observation.address_registers[5],
                                         neighbors[index].name);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts, neighbors[index].name);
@@ -5756,12 +5758,14 @@ static void stop_loads_sr_and_switches_to_the_selected_stack_bank(void) {
 
 static void unsupported_modes_and_illegal_word_report_pc_and_ir(void) {
     create_cpu();
-    const uint8_t unsupported_move[] = {0x21, 0x80};
+    const uint8_t unsupported_move[] = {
+        0x2b, 0x83, 0x27, 0x08 /* MOVE.L D3,(d8,A5,Xn) with reserved extension bits */
+    };
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(unsupported_move, sizeof(unsupported_move)));
     owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
     TEST_ASSERT_EQUAL_HEX32(0x100u, result.fault_pc);
-    TEST_ASSERT_EQUAL_HEX16(0x2180u, result.instruction_register);
+    TEST_ASSERT_EQUAL_HEX16(0x2b83u, result.instruction_register);
 
     const uint8_t unsupported_bsr_byte[] = {0x61, 0x02};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
