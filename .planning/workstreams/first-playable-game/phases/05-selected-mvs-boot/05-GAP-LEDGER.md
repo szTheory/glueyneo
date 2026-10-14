@@ -82,4 +82,21 @@ Prior broad debug/sanitizer receipts at `4ca685e` remain prior evidence: 65/65 +
 
 ## Planning and Execution Boundary
 
-This ledger authorizes planning concrete repairs; it records no repair as executed. After checked plans are committed, the next command is `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Execute all eligible planned waves in that one named step, respecting actual halt/checkpoint and guest-precondition rules. Phase 05 remains incomplete.
+At plan start, this ledger authorized planning concrete repairs and recorded no repair as executed. Its initial next-step command was `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; the dated 05-29 execution disposition below supersedes that pre-execution boundary. Phase 05 remains incomplete.
+
+## 05-29 Execution Disposition (2026-10-14)
+
+Plan 05-29 completed its bounded repair and same-run focused review. The preflight findings above are retained as the planning snapshot; their execution outcomes are:
+
+| Ledger ID | Execution disposition | Evidence / boundary |
+|---|---|---|
+| G-05-R29-01 | Closed | Production importer path and bytes are verified for freshness, selected qualification, and every negative-control invocation; same-path substitution regressions pass. |
+| G-05-R29-02 | Closed | Required source IDs are exact; suffix-only, missing, and duplicate-ID regressions reject false greens while immutable digest/excerpt checks remain. |
+| G-05-R29-03 | Closed | TIME_SET-stopped calendar state survives commands 12–14; positive resume/pulse commands 4–11, reset, and instance controls pass. MAME ancestry remains differential evidence only. |
+| G-05-R29-04 | Closed | SDK MVS identity binds the rebuilt importer artifact and complete importer/zlib source closure; substitution, dirty-source, stale/missing artifact, and legacy non-MVS controls pass. |
+| G-05-R29-05 | Closed for the recorded output-3 behavior and control ownership | Source-backed output-3 lane/address behavior, reset/reload and instance isolation are covered; the unsupported neighboring case remains a fault and save-RAM nonmutation is retained. This does not admit selected-media behavior. |
+| G-05-R29-06 | Closed for schema and coverage reconciliation | 05-07 and 05-09 classifier checks pass with measured nonzero deliverables; historical outcomes and selected-app uncertainty remain explicit, and no pending requirement was auto-closed. |
+| G-05-R29-07 | Closed | The current validation map names all nine configured MVS cases and distinguishes synthetic contracts from selected-media acceptance; Phase 04 acceptance remains scoped to its existing contract. |
+| G-05-R29-08 | Closed for the execution graph and recovery handoff | The revised dependency route retains halted 05-25/26 as provenance and routes recovery through 05-27 at C27 within C27–C50. Parent-owned STATE/ROADMAP updates remain separately owned; Phase 05 is still In Progress. |
+
+The named 25-SR-06 archive diagnostic passed on its single authorized run but did not explain the preserved earlier failure. Its cause remains **UNKNOWN**; no archive fix, exclusion, narrowed assertion, or rerun claim is made. The independent focused review at [05-29-REVIEW.md](05-29-REVIEW.md) is clean for its recorded repair diff. The repair changes guest behavior: **yes** (calendar state and output-3). **Routing: continue** to the revised existing recovery plan; MEDIA-02 remains accepted, MEDIA-03/MEDIA-04/GAME-02 remain Pending, and Phase 05 remains incomplete.
