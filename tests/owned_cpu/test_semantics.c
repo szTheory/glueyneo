@@ -485,6 +485,64 @@ static void move_long_address_register_to_displacement_stores_in_16_cycles(void)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x211), memory.write_addresses[index]);
 }
 
+/* Guest-observed encoding (05-27): MOVE.L Dn,(d16,An). The source data
+ * register is written as two words; the displacement is signed and flags
+ * follow MOVE semantics while X is preserved. */
+static void move_long_data_register_to_displacement_stores_in_16_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x2b, 0x43, 0x00, 0x20,  /* MOVE.L D3,(32,A5) */
+        0x2b, 0x43, 0xff, 0xf0,  /* MOVE.L D3,(-16,A5) */
+        0x2b, 0x43, 0x00, 0x21}; /* MOVE.L D3,(33,A5): odd destination */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[3] = UINT32_C(0x89abcdef);
+    state.address_registers[5] = UINT32_C(0x1f0);
+    state.sr = UINT16_C(0x271f); /* X N Z V C all set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x210), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x89ab), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x212), memory.write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xcdef), memory.write_values[1]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x89abcdef), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1f0), observation.address_registers[5]);
+    /* N set from bit 31, Z/V/C cleared, X preserved. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+
+    /* Negative displacement is sign extended; zero value sets Z and clears N. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[3] = 0u;
+    state.sr = UINT16_C(0x2713); /* X set, V and C set, N and Z clear */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0), memory.write_addresses[2]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e2), memory.write_addresses[3]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+
+    /* An odd destination enters the address-error path without a target write. */
+    set_vector(12u, UINT32_C(0x140));
+    result = owned_cpu_run(cpu, UINT64_C(200));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    for (size_t index = 4u; index < memory.write_attempts && index < MAX_WRITES; ++index)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x211), memory.write_addresses[index]);
+}
+
 /* Unobserved neighbors of MOVE.L An,(d16,An) must stay unsupported and must
  * not run as MOVEA.L An,An (the former mask defect). */
 static void move_long_address_register_neighbors_stay_unsupported(void) {
@@ -498,7 +556,6 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
         {{0x2b, 0x8b, 0x00, 0x00}, "MOVE.L A3,(d8,A5,Xn)"},
         {{0x2b, 0xcb, 0x00, 0x20}, "MOVE.L A3,(xxx).W"},
         {{0x3b, 0x4b, 0x00, 0x20}, "MOVE.W A3,(d16,A5)"},
-        {{0x2b, 0x43, 0x00, 0x20}, "MOVE.L D3,(d16,A5)"},
         {{0x2b, 0x53, 0x00, 0x20}, "MOVE.L (A3),(d16,A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -5607,6 +5664,7 @@ int main(void) {
     RUN_TEST(movea_long_postincrement_loads_address_register_in_12_cycles);
     RUN_TEST(movea_long_address_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_address_register_to_displacement_stores_in_16_cycles);
+    RUN_TEST(move_long_data_register_to_displacement_stores_in_16_cycles);
     RUN_TEST(move_long_address_register_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_displacement_reads_then_clears_in_16_cycles);
     RUN_TEST(clr_neighbors_stay_unsupported);
