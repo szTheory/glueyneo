@@ -2,74 +2,117 @@
 phase: 05-selected-mvs-boot
 plan: 27
 subsystem: testing
-tags: [mvs, qualification, verification, recovery]
+tags: [mvs, qualification, verification, recovery, privacy]
 requires:
   - phase: 05-selected-mvs-boot
-    provides: Actual R20/C26 stop and completed 05-29 recovery route
+    provides: Completed 05-29 recovery route and actual R20/C26 stop
 provides:
-  - Recorded E4 recovery precondition at R20/C26
-  - Current incomplete continuation state before C27; historical halt preserved separately
+  - Current blocked 05-27 continuation record before C27
 affects: [selected-mvs-boot, game-02, qualification]
 actuals:
   tokens: 2222
   tasks: 0
-  commits: 1
+  commits: 7
 plan_head_before: 9ad6858aacd65bfabbe0cae556f95c651ede0b6f
-plan_head_after: 567a7329355e688dcbe13e30bccb105be711d45a
+plan_head_after: 19659ed608d5be3b704ea17074708a36a5edacaf
 tech-stack:
   added: []
   patterns:
-    - Preserve the cumulative guest-run counter when a pre-run verification gate fails.
+    - Preserve the cumulative guest-run counter when a required pre-run gate fails.
 key-files:
-  created:
-    - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SUMMARY.md
+  created: []
   modified:
-    - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-VALIDATION.md
+    - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SUMMARY.md
+    - .planning/workstreams/first-playable-game/STATE.md
+    - .planning/workstreams/first-playable-game/ROADMAP.md
 key-decisions:
-  - Keep C at 26 and the shared rerun table unchanged because the required owned-debug verification gate failed before C27.
-  - Leave the archive-completeness failure unresolved; its tooling and test are outside this plan's declared files.
+  - Keep C at 26 and the shared rerun table unchanged because the full Task 1 G3 gate failed before C27.
+  - Preserve the existing private-root finding for disposition by its owning scope; make no source change in this continuation.
+patterns-established: []
 requirements-completed: []
 coverage:
   - id: D1
-    description: Recovery is held at the actual R20/C26 boundary before C27.
+    description: Fresh 05-27 continuation stopped at the full G3 content gate before C27.
     requirement: GAME-02
     verification:
       - kind: other
-        ref: 05-VALIDATION.md E4 precondition and shared rerun table integrity check
+        ref: 05-27 Task 1 entry, E4 and phase-plan-index gates
         status: pass
-      - kind: integration
-        ref: ctest --preset owned-debug --output-on-failure --no-tests=error
+      - kind: other
+        ref: Full G3 content/privacy gate
         status: fail
       - kind: integration
-        ref: Fresh production qualification at C27
+        ref: Counted resume confirmation at C27
         status: unknown
     human_judgment: true
-    rationale: No post-05-29 guest observation or selected-media acceptance was produced; GAME-02 remains Pending.
-duration: about 10 minutes
+    rationale: The required content gate failed; no post-repair guest observation or selected-media acceptance was produced.
+duration: 7min
 updated: 2026-10-14
 status: blocked
 ---
 
-# Phase 05 Plan 27: Reopened Incomplete Recovery Record
+# Phase 05 Plan 27: G3-blocked recovery continuation
 
-**0/3 tasks completed. Ready for a fresh strict Task 1 attempt; no C27 ran.**
+**The full G3 content gate stopped this fresh continuation at C26 before its required C27 guest observation.**
 
-The byte-identical [historical halt](history/05-27-2026-10-14-halt.md) preserves the original required owned Debug **64/65** failure and all preparatory evidence. Both that archive failure and historical 25-SR-06 remain independently **UNKNOWN**. Reopening does not relabel either outcome as passed.
+## Performance
 
-## Current readiness — 2026-10-14
+- **Duration:** about 7 minutes
+- **Started:** 2026-10-14T13:15:26Z
+- **Completed:** 2026-10-14
+- **Tasks:** 0 of 3
+- **Plan source/evidence files changed:** 0
 
-At source 330f88d07333d86b0be17e7ccc001377f1954f75, configure/build exited 0 and one deliberately scheduled required owned Debug run with existing private capture enabled passed **65/65** in 161.61 seconds. qualification_runner ran **177/177** in 152.174 seconds, including both original named cases, with no skips and zero mismatch captures. This is present readiness evidence, not causal repair, C27, guest qualification or phase acceptance. Raw evidence remains private outside Git.
+## Accomplishments
 
-Native OpenGSD 1.16.0 treats `status: blocked` as an incomplete-work record: this SUMMARY still exists for safe-resume provenance but is excluded from completion counting. The previous halted status excluded 05-27 from ordinary discovery. Current 05-27 is the only initially ready plan; downstream work remains dependent on actual closeout.
+- Reconfirmed the original plan head and recovery-preparation commit as ancestors; E4 still records the actual R20/C26 output-3 stop.
+- Confirmed 05-29 routes to continue with a clean independent review, the native phase index selects 05-27 as the sole ready plan, and branch-local evaluation scope resolves.
+- Ran the full G3 gate with its pinned commit and exact-path checks. It failed with one `private-root` finding attributed to existing commit `63c1d2c217887c35de68f847ed0db59de6c6250e` (`fix: capture bounded archive mismatch diagnostics`). The scan covered 70 segment-3 commits, 120 media digests, 30 media names and zero guest-PC candidates. The matching path and raw output remain in the private evidence sink and are omitted here.
+- Stopped immediately after that failure. No source edit, build, CTest, fresh qualification check or counted guest run was performed. C remains 26; `MAX_RUN_CHUNKS 256u` and the shared rerun table are unchanged.
 
-## Task state and commits
+## Task State and Commits
 
-- Task 1: incomplete. E4 preparation was committed as 567a7329355e688dcbe13e30bccb105be711d45a; resume at required machine gates before C27, without redoing preparation.
-- Task 2: not started.
-- Task 3: not started.
+- **Task 1:** Incomplete. Entry and recovery prerequisites passed; the required full G3 gate failed before source changes and C27.
+- **Task 2:** Not started.
+- **Task 3:** Not started.
+- **Task commits:** None in this continuation. The prior recovery-preparation commit `567a7329355e688dcbe13e30bccb105be711d45a` remains in history. The measured plan ledger spans 7 commits from the original plan head through the gate-failure revision; it does not mean 7 tasks were completed.
+- **Metadata closeout:** The executor's sandboxed GSD SDK call returned `staging_failed` because Git could not create its index lock. The index rolled back empty; the executor used no raw Git fallback. The orchestrator handles the authorized documentation commit through the native GSD SDK with escalated Git-write access; the final Git record owns its outcome. No task implementation commit was created.
 
-The actuals above retain the preparatory ledger only, not newly completed execution. Follow [05-27-RESUME.md](05-27-RESUME.md) in fresh installed Pattern C context. Keep all required gates, 15 declared paths, demand-only/test-first procedures, C26/table, remaining 24 slots C27..50, MAX_RUN_CHUNKS256 and future review unchanged. A future executor writes the normal canonical SUMMARY for its actual outcome and links the immutable historical halt.
+## Verification Results
 
-## Disposition
+| Gate | Result |
+|---|---|
+| Original plan head and preparation ancestry; E4/R20/C26; 05-29 route and review | Passed |
+| Native phase-plan-index readiness for 05-27 | Passed |
+| Branch-local 05-27 evaluation scope | Passed; 3 plan-scoped commits, including the preparation commit |
+| Full G3 content/privacy gate | **Failed:** one `private-root` finding, attributed to `63c1d2c` |
+| Owned Debug and SDK Debug build/test/inventory gates | Not run after the G3 failure |
+| Fresh qualifier identity and counter/control gates | Not run |
+| C27 resume confirmation | Not run; no new count or row |
 
-The [readiness review](05-RECOVERY-READINESS-REVIEW.md) independently checks routing and preservation. MEDIA-03/04/GAME-02 remain Pending; Phase 05 remains incomplete. The [workflow deadlock session](../../../../debug/resolved/archive-recovery-deadlock.md) addresses orchestration only; the separate original archive investigation remains unresolved.
+This privacy finding does not establish either original archive-completeness cause. Both original archive causes and historical 25-SR-06 remain **UNKNOWN**. The immutable historical halt is unchanged.
+
+## Decisions Made
+
+- Preserve the actual stop at C26 and do not continue through a failed G3 gate.
+- Leave the existing finding for disposition by its owning scope; do not edit files outside this plan’s declared set or rerun the gate to seek a different result.
+
+## Deviations from Plan
+
+None. Execution stopped at the required Task 1 gate as instructed; the remaining tasks were not attempted.
+
+## Issues Encountered
+
+The full G3 run exited non-zero on one `private-root` finding in the existing scoped history. Its raw report is retained privately outside Git. Read-only predicate attribution found a generic temporary-filename suffix in archive diagnostic code, with no specific runtime-root or bare-username match. This narrows the next investigation; it does not disposition or bypass G3. No matching path, identity, media digest, archive/member name or guest PC is copied into tracked artifacts.
+
+## Next Phase Readiness
+
+Plan 05-27 remains blocked and incomplete; Phase 05 and GAME-02 remain open. Next workflow: `$gsd-debug "G3 private-root blocks Phase 05 recovery" --ws first-playable-game`, using the retained failure and read-only attribution. After that finding is dispositioned and the strict gate can pass, resume with a fresh Pattern C execution of `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, reading [05-27-RESUME.md](05-27-RESUME.md). The first counted observation remains C27; do not reset C or replay the historical stop.
+
+---
+*Phase: 05-selected-mvs-boot*
+*Updated: 2026-10-14*
+
+## Self-Check: PASSED
+
+The canonical blocked summary exists, the recovery-preparation commit remains an ancestor, the persisted original plan-head ledger matches, and the measured 7-commit count is recorded. The summary contains no private absolute path. Task acceptance remains blocked by the documented G3 failure.
