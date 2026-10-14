@@ -1432,6 +1432,32 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(28);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb010)) {
+        /* CMP.B (An),Dn (05-27 rerun 38). PRM CMP pp. 4-75 to 4-76:
+         * byte subtraction updates N/Z/V/C while preserving X and operands.
+         * UM Rev. 9.1 Table 8-4 p. 8-4 4(1/0)+ and Table 8-1 p. 8-2
+         * (An) byte 4(1/0) = 8(2/0). One opcode-word and one byte read. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t address = cpu->address_registers[*opcode & UINT16_C(7)];
+        uint8_t source = 0u;
+        status = read_byte(cpu, address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned data_register = (*opcode >> 9) & 7u;
+        const uint8_t destination = (uint8_t)cpu->data_registers[data_register];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb039)) {
         /* CMP.B (xxx).L,Dn (05-25). PRM CMP pp. 4-75 to 4-76:
          * byte subtraction for N/Z/V/C; X and both operands unchanged.
