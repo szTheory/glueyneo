@@ -1705,6 +1705,26 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         set_move_word_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8000)) {
+        /* OR.B Dm,Dn (guest demanded, plan 05-27). Only the byte
+         * data-register-to-data-register form is admitted; other sizes,
+         * directions, and effective addresses remain unsupported. PRM
+         * section 4 OR, pp. 4-150 to 4-151: low-byte OR, N/Z from the byte,
+         * V/C clear, X unchanged. User's Manual Rev. 9.1 Table 8-4 (p. 8-4):
+         * OR byte op<ea>,Dn is 4(1/0)+; Dn effective-address time is zero.
+         */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t result =
+            (uint8_t)cpu->data_registers[destination_register] |
+            (uint8_t)cpu->data_registers[source_register];
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+            (uint32_t)result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
         /* OR.L Dm,Dn (plan 05-20, guest-observed). Byte and word sizes, the
          * Dn-to-<ea> direction, memory and immediate sources and DIVU/SBCD

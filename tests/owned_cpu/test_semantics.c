@@ -2913,7 +2913,7 @@ static void or_long_data_register_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0x84, 0x01}, "OR.B D1,D2"},
+        {{0x84, 0x10}, "OR.B (A0),D2 (memory source excluded from this slice)"},
         {{0x84, 0x41}, "OR.W D1,D2"},
         {{0x84, 0x91}, "OR.L (A1),D2"},
         {{0x85, 0x91}, "OR.L D2,(A1)"},
