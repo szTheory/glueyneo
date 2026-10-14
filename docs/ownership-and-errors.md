@@ -108,16 +108,20 @@ causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
 
-The local qualification wrapper builds the configured `build/sdk-debug/mvs_importer`
-and `mvs_qualify` targets, confirms a no-work Ninja dry run, and accepts only a
-requested executable that resolves to that same importer file. It repeats the
-same-file check immediately before execution. An alternate wrapper, a multi-token
-command, or an unavailable importer is refused with the fixed
-`importer_identity_rejected` token and `qualifier_build: unchecked`; the refusal
-does not record input identity or execute an importer or guest. Synthetic path
+The local qualification wrapper removes the configured importer artifact before
+building the `build/sdk-debug/mvs_importer` and `mvs_qualify` targets, forcing the
+configured executable to be linked again. It captures the rebuilt importer path
+and SHA-256, confirms a no-work Ninja dry run, and requires both to remain
+unchanged at each importer launch. An alternate wrapper, a multi-token command,
+a missing artifact or changed importer bytes is refused with the fixed
+`importer_identity_rejected` token and `qualifier_build: unchecked`. A refusal
+before the first launch executes no importer or guest; if changed bytes are found
+after an earlier negative-control launch, that completed diagnostic may have run,
+but subsequent launches stop and no input identity is recorded. Synthetic path
 and digest identities are test-only and always carry
 `importer_identity_scope: synthetic`, so they cannot produce a production
-qualification result.
+qualification result. The `--check-fresh` command performs the same rebuild and
+identity comparison before it can print `qualifier fresh`.
 
 The Libretro adapter links no archive decoder and consumes only `GNMV`. When
 the frontend offers `RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
