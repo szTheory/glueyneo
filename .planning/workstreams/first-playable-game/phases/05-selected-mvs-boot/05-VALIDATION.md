@@ -1049,6 +1049,7 @@ is special-cased.
 | resume confirmation after rerun 25 | 05-27 | io | none (counted C27 confirmation; no item added) | S24-S24g (pinned MAME, reference-emulator differential; confirmation only) | `mvs_bus_access_fault` (fresh qualifier; guest executed) | `System latch output 2 at $3a0015` (write, width 1, R3, kind `io`) | 05-27 | continue (kind `io`) | 27 |
 | 26 | 05-27 | io | system latch output 2 | S24f, S24g (pinned MAME system-latch behavior) | `unsupported_guest_event` (fresh qualifier; guest executed) | `CMPI.B #imm,(xxx).L` (owned CPU encoding; absolute-long effective address) | 05-27 | continue (kind `cpu`) | 28 |
 | 27 | 05-27 | cpu | `CMPI.B #imm,(xxx).L` | PRM CMPI p. 4-79; UM Rev 9.1 Table 8-5 p. 8-5 + Table 8-1 p. 8-2 (8(2/0) + 12(3/0) = 20 cycles) | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.L Dn,d16(An)` (owned CPU encoding; displacement effective address) | 05-27 | continue (kind `cpu`) | 29 |
+| 28 | 05-27 | cpu | `MOVE.L Dn,(d16,An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev 9.1 Table 8-3 p. 8-3 Dn to (d16,An): 16(2/2) | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.B Dn,(An)+` (owned CPU encoding; postincrement address mode) | 05-27 | continue (kind `cpu`) | 30 |
 
 
 ### Stop classification (plan 05-21, segment 1)
