@@ -384,6 +384,30 @@ row (see Closure gates).
   `inventory_sha256` are unchanged (directories are checked but not recorded).
   Limit: this proves the snapshot was not mutated between checks, not that a
   lane wrote nothing outside the snapshot.
+- **Archive completeness diagnostics.** `_archive_members` rejects any differing
+  committed-tree and tar-member path/type map with `incomplete-archive`. Its
+  public error reports missing, extra and changed-type counts without source
+  paths. For private investigation, the original `SnapshotError.archive_mismatch`
+  retains expected/archived totals and up to five sorted differing relative
+  paths with expected/archived types. Each path is capped at 160 characters;
+  `path_truncated` identifies truncation. For a normal Python/CTest recurrence,
+  set `GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR` to an existing private directory outside
+  the repository before directly running Python/unittest or CTest from that
+  shell (for example, `ctest --preset owned-debug -R '^qualification_runner$'
+  --output-on-failure --no-tests=error`). Capture is off by default. The setting
+  is stripped from Git/build/frontend children launched through
+  `clean_environment`, including qualification Runner children; it applies to
+  the directly invoked diagnostic process, not those nested lanes.
+  On this rejection, `create_snapshot` writes a unique mode-0600
+  `glueyneo-archive-mismatch-*.json` with the immutable commit, archive SHA-256
+  and bounded mismatch metadata. Reports appear only after a complete write;
+  stdout, stderr and public receipts contain no diagnostic directory or source
+  paths. An invalid/unavailable sink preserves the original rejection and
+  reports only that private capture was unavailable. Keep these files outside
+  Git and retain the failed archive separately when available. Wrapped
+  documentation errors retain the original exception as their cause. Unsafe archive paths
+  still fail before mismatch metadata is collected. These diagnostics do not
+  establish a cause or clear an earlier failure when a later run passes.
 - **Frontend receipt currency.** The tracked receipt is current only while no
   receipt-bound path has changed since its `source_revision`: anything under
   `src/`, `include/`, `third_party/`, `tests/fixture/` or `tests/libretro/`, or

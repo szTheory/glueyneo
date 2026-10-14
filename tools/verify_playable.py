@@ -51,6 +51,8 @@ class SnapshotError(RuntimeError):
     def __init__(self, reason: str, detail: str) -> None:
         super().__init__(detail)
         self.reason = reason
+        # Private diagnostic metadata is deliberately absent from public error text.
+        self.archive_mismatch: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ def clean_environment() -> dict[str, str]:
         "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
         "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_COUNT",
         "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM",
+        "GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR",
     }
     environment = {
         key: value for key, value in os.environ.items()
@@ -296,8 +299,29 @@ def _archive_members(
         **{path: ("file-executable" if executable else "file") for path, (_data, executable) in files.items()},
         **{path: "symlink" for path in symlinks},
     }
+    # A directory replacing a committed file is a type difference; ordinary
+    # parent directories remain outside the committed blob/symlink map.
+    archived_types.update({path: "directory" for path in directories if path in expected})
     if archived_types != expected:
-        raise SnapshotError("incomplete-archive", "Git archive does not contain the complete committed source tree")
+        missing = expected.keys() - archived_types.keys()
+        extra = archived_types.keys() - expected.keys()
+        changed = {path for path in expected.keys() & archived_types.keys()
+                   if expected[path] != archived_types[path]}
+        examples = []
+        for path in sorted(missing | extra | changed)[:5]:
+            example = {"path": path[:160], "expected": expected.get(path), "archived": archived_types.get(path)}
+            if len(path) > 160:
+                example["path_truncated"] = True
+            examples.append(example)
+        error = SnapshotError(
+            "incomplete-archive", "Git archive does not contain the complete committed source tree "
+            f"(missing={len(missing)}, extra={len(extra)}, type_mismatches={len(changed)})")
+        error.archive_mismatch = {
+            "expected_count": len(expected), "archived_count": len(archived_types),
+            "missing_count": len(missing), "extra_count": len(extra), "type_mismatch_count": len(changed),
+            "examples": examples,
+        }
+        raise error
     for path in directories:
         if path in expected or not any(candidate.startswith(path + "/") for candidate in expected):
             raise SnapshotError("ambiguous-archive", "Git archive contains an unexpected directory entry")
@@ -319,6 +343,49 @@ def _archive_members(
     return files, symlinks, tuple(rows)
 
 
+def _capture_archive_mismatch(repository: Path, commit: str, archive: bytes, error: SnapshotError) -> None:
+    """Opt-in private evidence; capture failure must not replace archive rejection."""
+    selected = os.environ.get("GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR")
+    if not selected or error.reason != "incomplete-archive":
+        return
+    directory_fd = None
+    temporary_name = None
+    recorded = False
+    try:
+        directory = Path(selected).resolve(strict=True)
+        if any(os.path.samefile(parent, root) for parent in (directory, *directory.parents)
+               for root in (repository, ROOT)):
+            raise ValueError("in-tree diagnostic directory")
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        name = f"glueyneo-archive-mismatch-{os.urandom(12).hex()}.json"
+        temporary_name = name + ".tmp"
+        descriptor = os.open(temporary_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                             0o600, dir_fd=directory_fd)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump({"schema": "glueyneo.archive-mismatch/v1", "commit": commit,
+                       "archive_sha256": hashlib.sha256(archive).hexdigest(),
+                       "mismatch": error.archive_mismatch}, stream, sort_keys=True, ensure_ascii=True)
+            stream.write("\n")
+        os.rename(temporary_name, name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+        recorded = True
+    except (OSError, ValueError, AttributeError, NotImplementedError):
+        pass
+    finally:
+        if directory_fd is not None:
+            if temporary_name is not None and not recorded:
+                try:
+                    os.unlink(temporary_name, dir_fd=directory_fd)
+                except OSError:
+                    pass
+            try:
+                os.close(directory_fd)
+            except OSError:
+                pass
+    status = "recorded" if recorded else "unavailable"
+    error.args = (f"{error} (private diagnostic {status})",)
+
+
 def create_snapshot(repository: Path, revision: str, destination: Path) -> SourceSnapshot:
     """Materialize and verify the complete committed Git archive without checkout inputs."""
     repository = repository.resolve()
@@ -326,7 +393,11 @@ def create_snapshot(repository: Path, revision: str, destination: Path) -> Sourc
     expected = _expected_tree(repository, commit)
     archive = _git_archive(repository, commit)
 
-    files, symlinks, archive_rows = _archive_members(archive, expected)
+    try:
+        files, symlinks, archive_rows = _archive_members(archive, expected)
+    except SnapshotError as error:
+        _capture_archive_mismatch(repository, commit, archive, error)
+        raise
 
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink():

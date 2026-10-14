@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -27,6 +28,142 @@ import verify_playable as playable  # noqa: E402
 
 
 class SnapshotTest(unittest.TestCase):
+    def test_archive_private_sink_is_not_in_build_child_output(self) -> None:
+        with mock.patch.dict(os.environ, {"GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR": str(self.base)}):
+            child = subprocess.run([
+                sys.executable, "-B", "-c",
+                "import os; print(os.environ.get('GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR', 'unset'))",
+            ], env=playable.clean_environment(), capture_output=True, text=True, timeout=10)
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual(child.stdout, "unset\n")
+        self.assertNotIn(str(self.base), child.stdout + child.stderr)
+
+    def test_archive_directory_replacing_committed_file_is_diagnosed(self) -> None:
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:") as tar:
+            member = tarfile.TarInfo("source.c/")
+            member.type = tarfile.DIRTYPE
+            tar.addfile(member)
+        with self.assertRaises(playable.SnapshotError) as raised:
+            playable._archive_members(archive.getvalue(), {"source.c": "file"})
+        self.assertEqual(raised.exception.reason, "incomplete-archive")
+        self.assertEqual(raised.exception.archive_mismatch["examples"], [
+            {"path": "source.c", "expected": "file", "archived": "directory"},
+        ])
+
+    def test_archive_private_capture_is_opt_in_and_bound_to_real_git_failure(self) -> None:
+        commit = self.commit_fixture_project()
+        diagnostic_directory = self.base / "diagnostics"
+        diagnostic_directory.mkdir()
+        (self.repository / ".git/info/attributes").write_text("writer.c export-ignore\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR", None)
+            with self.assertRaises(playable.SnapshotError) as raised:
+                playable.create_snapshot(self.repository, commit, self.base / "default-off")
+            self.assertEqual(raised.exception.reason, "incomplete-archive")
+            self.assertEqual(list(diagnostic_directory.iterdir()), [])
+        with mock.patch.dict(os.environ, {"GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR": str(diagnostic_directory)}):
+            with self.assertRaises(playable.SnapshotError) as raised:
+                playable.create_snapshot(self.repository, commit, self.base / "captured")
+            self.assertEqual(raised.exception.reason, "incomplete-archive")
+            self.assertIn("private diagnostic recorded", str(raised.exception))
+            self.assertNotIn(str(diagnostic_directory), str(raised.exception))
+            reports = list(diagnostic_directory.glob("glueyneo-archive-mismatch-*.json"))
+            self.assertEqual(len(reports), 1)
+            self.assertEqual(reports[0].stat().st_mode & 0o777, 0o600)
+            report = json.loads(reports[0].read_text(encoding="utf-8"))
+            self.assertEqual(report["commit"], commit)
+            self.assertEqual(report["archive_sha256"], hashlib.sha256(playable._git_archive(self.repository, commit)).hexdigest())
+            self.assertEqual(report["mismatch"]["examples"], [
+                {"path": "writer.c", "expected": "file", "archived": None},
+            ])
+            child = subprocess.run([
+                sys.executable, "-B", "-c",
+                "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                "import verify_playable as p\n"
+                "try: p.create_snapshot(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))\n"
+                "except p.SnapshotError as e: print(e); sys.exit(17)\n",
+                str(ROOT / "tools"), str(self.repository), commit, str(self.base / "child"),
+            ], env=os.environ.copy(), capture_output=True, text=True, timeout=10)
+            self.assertEqual(child.returncode, 17, child.stderr)
+            self.assertIn("private diagnostic recorded", child.stdout)
+            self.assertNotIn(str(diagnostic_directory), child.stdout + child.stderr)
+            self.assertEqual(len(list(diagnostic_directory.glob("*.json"))), 2)
+            (self.repository / ".git/info/attributes").unlink()
+            playable.create_snapshot(self.repository, commit, self.base / "matching")
+            self.assertEqual(len(list(diagnostic_directory.iterdir())), 2)
+
+    def test_archive_private_capture_rejects_in_tree_or_missing_sink_without_masking(self) -> None:
+        commit = self.commit_fixture_project()
+        (self.repository / ".git/info/attributes").write_text("writer.c export-ignore\n", encoding="utf-8")
+        for index, directory in enumerate((self.repository, ROOT, self.base / "missing")):
+            with self.subTest(index=index), mock.patch.dict(os.environ, {
+                "GLUEYNEO_ARCHIVE_DIAGNOSTIC_DIR": str(directory),
+            }):
+                with self.assertRaises(playable.SnapshotError) as raised:
+                    playable.create_snapshot(self.repository, commit, self.base / f"rejected-{index}")
+                self.assertEqual(raised.exception.reason, "incomplete-archive")
+                self.assertIn("private diagnostic unavailable", str(raised.exception))
+                self.assertNotIn(str(directory), str(raised.exception))
+
+    def test_archive_mismatch_diagnostics_are_bounded_and_not_public_paths(self) -> None:
+        expected = {"changed": "file-executable", "missing": "file"}
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:") as tar:
+            for name in ("changed", "extra-private-name"):
+                member = tarfile.TarInfo(name)
+                member.mode = 0o644
+                member.size = 1
+                tar.addfile(member, io.BytesIO(b"x"))
+        with self.assertRaises(playable.SnapshotError) as raised:
+            playable._archive_members(archive.getvalue(), expected)
+        error = raised.exception
+        self.assertEqual(error.reason, "incomplete-archive")
+        self.assertIn("missing=1, extra=1, type_mismatches=1", str(error))
+        self.assertNotIn("extra-private-name", str(error))
+        self.assertEqual(error.archive_mismatch, {
+            "expected_count": 2, "archived_count": 2,
+            "missing_count": 1, "extra_count": 1, "type_mismatch_count": 1,
+            "examples": [
+                {"path": "changed", "expected": "file-executable", "archived": "file"},
+                {"path": "extra-private-name", "expected": None, "archived": "file"},
+                {"path": "missing", "expected": "file", "archived": None},
+            ],
+        })
+
+    def test_archive_mismatch_diagnostic_sample_boundaries(self) -> None:
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:"):
+            pass
+        for count in (1, 5, 6):
+            with self.subTest(count=count):
+                expected = {f"missing-{index}": "file" for index in range(count)}
+                with self.assertRaises(playable.SnapshotError) as raised:
+                    playable._archive_members(archive.getvalue(), expected)
+                diagnostic = raised.exception.archive_mismatch
+                self.assertEqual(diagnostic["missing_count"], count)
+                self.assertEqual(len(diagnostic["examples"]), min(count, 5))
+        long_path = "a" * 300
+        with self.assertRaises(playable.SnapshotError) as raised:
+            playable._archive_members(archive.getvalue(), {long_path: "file"})
+        self.assertEqual(raised.exception.archive_mismatch["examples"], [
+            {"path": "a" * 160, "path_truncated": True, "expected": "file", "archived": None},
+        ])
+        files, symlinks, rows = playable._archive_members(archive.getvalue(), {})
+        self.assertEqual((files, symlinks, rows), ({}, {}, ()))
+
+    def test_archive_mismatch_diagnostics_keep_unsafe_path_gate(self) -> None:
+        for name in ("/absolute", "../escape", "back\\slash", "line\nbreak"):
+            with self.subTest(name=name):
+                archive = io.BytesIO()
+                with tarfile.open(fileobj=archive, mode="w:") as tar:
+                    tar.addfile(tarfile.TarInfo(name), io.BytesIO())
+                with self.assertRaises(playable.SnapshotError) as raised:
+                    playable._archive_members(archive.getvalue(), {})
+                self.assertEqual(raised.exception.reason, "unsafe-archive-path")
+                self.assertIsNone(raised.exception.archive_mismatch)
+                self.assertNotIn(name, str(raised.exception))
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="playable-snapshot-test-")
         self.addCleanup(self.temporary.cleanup)
