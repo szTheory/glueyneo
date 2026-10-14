@@ -2312,6 +2312,70 @@ static void move_byte_data_register_to_data_register_neighbors_stay_unsupported(
     }
 }
 
+/* OR.B Dn,Dn (guest demanded, plan 05-27). The low byte is ORed into the
+ * destination; upper bits and X are preserved, N/Z follow the byte result,
+ * and V/C clear (M68000 Family PRM OR, pp. 4-150 to 4-151). Timing: MC68000
+ * User's Manual Rev. 9.1 Table 8-4 (printed p. 8-4), OR byte op<ea>,Dn is
+ * 4(1/0)+; Dn effective-address time is zero (Table 8-1). */
+static void or_byte_data_register_to_data_register_uses_4_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x84u, 0x01u, 0x86u, 0x03u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[1] = UINT32_C(0x12345680);
+    state.data_registers[2] = UINT32_C(0xabcdef41);
+    state.data_registers[3] = UINT32_C(0x55aaee00);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345680), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcdefc1), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+
+    /* Aliased source/destination produces the same register and sets Z. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x2713);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55aaee00), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+    tearDown();
+}
+
+static void or_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
+    const uint8_t program[] = {0x84u, 0x41u}; /* OR.W D1,D2 remains outside this byte slice. */
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[1], after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
+}
+
 /* Guest-observed encoding (plan 05-21 rerun 3): MOVE.L Dm,Dn. Semantics: PRM
  * section 4 MOVE, pp. 4-116 to 4-118 (all 32 bits copied, N/Z from the long,
  * V/C cleared, X unaffected). Timing: MC68000 User's Manual Rev. 9.1 Table
@@ -5812,6 +5876,8 @@ int main(void) {
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
     RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
+    RUN_TEST(or_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(or_long_data_register_to_data_register_uses_8_cycles);
     RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_address_indirect_writes_two_words_in_20_cycles);
