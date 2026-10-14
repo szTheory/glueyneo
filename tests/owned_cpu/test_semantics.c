@@ -3112,6 +3112,65 @@ static void move_byte_data_register_to_address_indirect_writes_one_byte(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* MOVE.B Dn,(d16,An) (guest demanded, plan 05-27). PRM section 4 MOVE,
+ * pp. 4-116 to 4-118: move the low byte, set N/Z, clear V/C, preserve X.
+ * User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2): Dn to (d16,An) is
+ * 12(2/1), including the extension-word read and byte store. */
+static void move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x19u, 0x43u, 0xffu, 0xfcu};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x17cu] = 0x5au;
+    memory.rom[0x17du] = 0x5au;
+    memory.rom[0x17eu] = 0x5au;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[4] = UINT32_C(0x181);
+    state.data_registers[3] = UINT32_C(0x12345680);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x17d), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x5a), memory.rom[0x17c]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.rom[0x17d]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x5a), memory.rom[0x17e]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[4]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345680), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+    tearDown();
+}
+
+static void move_byte_data_register_to_displacement_neighbors_stay_unsupported(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x19u, 0x83u}; /* MOVE.B D3,(d8,A4,Xn) */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.address_registers[4], after.address_registers[4]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[3], after.data_registers[3]);
+    tearDown();
+}
+
 static void move_word_data_register_to_postincrement_writes_and_increments(void) {
     create_cpu();
     const uint8_t program[] = {0x38, 0xc3}; /* MOVE.W D3,(A4)+ */
@@ -5853,6 +5912,8 @@ int main(void) {
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
     RUN_TEST(move_word_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_address_indirect_writes_one_byte);
+    RUN_TEST(move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles);
+    RUN_TEST(move_byte_data_register_to_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_postincrement_writes_and_increments);
     RUN_TEST(dbf_word_decrements_and_branches_or_expires_with_exact_timing);
     RUN_TEST(move_word_address_indirect_to_data_register_uses_8_cycles);
