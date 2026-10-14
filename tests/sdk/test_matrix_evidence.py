@@ -236,6 +236,31 @@ class MvsLaneTests(unittest.TestCase):
                 with self.assertRaises(verify_sdk.VerificationError):
                     verify_sdk.validate_mvs_lane(lane_variant, identity_variant)
 
+    def test_debug_build_rebuilds_mvs_importer_before_identity_capture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory) / "build" / "sdk-debug"
+            build.mkdir(parents=True)
+            importer = build / ("mvs_importer.exe" if sys.platform == "win32" else "mvs_importer")
+            importer.write_bytes(b"same-path substitute")
+            runner = build / ("glueyneo-diagnostic.exe" if sys.platform == "win32"
+                              else "glueyneo-diagnostic")
+            runner.write_bytes(b"synthetic runner")
+            importer_absent_during_build: list[bool] = []
+
+            def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if command[:4] == ["cmake", "--build", "--preset", "sdk-debug"]:
+                    importer_absent_during_build.append(not importer.exists())
+                    importer.write_bytes(b"rebuilt importer")
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with mock.patch.object(verify_sdk, "BUILD", build), \
+                 mock.patch.object(verify_sdk, "run", side_effect=fake_run):
+                verify_sdk.ensure_debug_build()
+
+            self.assertEqual(importer_absent_during_build, [True],
+                             "a preexisting same-path importer must be removed before rebuilding")
+            self.assertEqual(importer.read_bytes(), b"rebuilt importer")
+
     def test_mvs_importer_source_closure_is_in_sdk_identity(self) -> None:
         expected = {
             "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
