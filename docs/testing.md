@@ -408,6 +408,21 @@ row (see Closure gates).
   documentation errors retain the original exception as their cause. Unsafe archive paths
   still fail before mismatch metadata is collected. These diagnostics do not
   establish a cause or clear an earlier failure when a later run passes.
+- **Phase 05 historical G3 source disposition.** The three 05-27 content gates
+  use `tools/g3_source.py` only for the private-root predicate. Commit
+  `63c1d2c217887c35de68f847ed0db59de6c6250e`, path `tools/verify_playable.py`,
+  and the SHA-256 of its complete added-line text must all match before the
+  exact generic temporary suffix is substituted for root scanning. The rest
+  of that text is still root-scanned; identity detection and every other G3
+  rule scan the original bytes. Unknown revisions, paths and byte changes
+  receive the original fail-closed detection. Binary, ownership and diagnostic
+  commit provenance gates retain their separate checks. This disposition does
+  not change `tools/private_paths.py`, authorize a file or commit exemption,
+  diagnose archive-completeness failures, or authorize a private scenario run.
+  Run `python3 -B tests/tools/test_g3_source.py` for the source-disposition and
+  embedded-gate regressions; historical cases are explicitly skipped in a
+  source archive without Git history. The oracle is the reviewed source
+  literal and exact immutable addition, not output from a reference emulator.
 - **Frontend receipt currency.** The tracked receipt is current only while no
   receipt-bound path has changed since its `source_revision`: anything under
   `src/`, `include/`, `third_party/`, `tests/fixture/` or `tests/libretro/`, or
