@@ -306,6 +306,7 @@ typedef struct {
     gn_mvs_manifest manifest;
     uint8_t *bios;
     uint8_t *program;
+    uint8_t *audio;
 } guest_media;
 
 static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *media) {
@@ -315,13 +316,16 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
     media->manifest = bundle_manifest(media->copy, size, NULL);
     media->bios = NULL;
     media->program = NULL;
+    media->audio = NULL;
     for (size_t index = 0u; index < media->manifest.region_count; ++index) {
         if (media->manifest.regions[index].role == GN_MVS_REGION_BIOS)
             media->bios = (uint8_t *)media->manifest.regions[index].source;
         if (media->manifest.regions[index].role == GN_MVS_REGION_PROGRAM)
             media->program = (uint8_t *)media->manifest.regions[index].source;
+        if (media->manifest.regions[index].role == GN_MVS_REGION_AUDIO_PROGRAM)
+            media->audio = (uint8_t *)media->manifest.regions[index].source;
     }
-    assert(media->bios != NULL && media->program != NULL);
+    assert(media->bios != NULL && media->program != NULL && media->audio != NULL);
     memset(media->bios, 0, 0x400u);
     memset(media->program, 0, 0x400u);
     /* Reset vectors: SSP 0x0010fffe, PC 0x00c00100 (BIOS region). */
@@ -2020,6 +2024,74 @@ static void check_status_a(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Synthetic source-qualified audio program: enable NMI, read and clear the
+ * command latch from port $00, complement the command, and write the result to
+ * the reply latch at port $0c. The main guest issues the first command through
+ * its ordinary MVS byte-write path. */
+static void install_sound_reply_fixture(guest_media *media, uint8_t command) {
+    static const uint8_t z80_boot[] = {
+        0x31u, 0xffu, 0xffu,       /* LD SP,$ffff */
+        0x3eu, 0x01u,               /* LD A,1 */
+        0xd3u, 0x08u,               /* OUT ($08),A: enable command NMI */
+        0x76u,                       /* HALT */
+        0x18u, 0xfdu                /* JR back to HALT */
+    };
+    static const uint8_t z80_nmi[] = {
+        0xdbu, 0x00u,               /* IN A,($00): read and clear command */
+        0x2fu,                       /* CPL */
+        0xd3u, 0x0cu,               /* OUT ($0c),A: write reply */
+        0xedu, 0x45u                /* RETN */
+    };
+    assert(media != NULL && media->bios != NULL && media->audio != NULL);
+    memcpy(media->audio, z80_boot, sizeof(z80_boot));
+    memcpy(media->audio + 0x66u, z80_nmi, sizeof(z80_nmi));
+    uint8_t *code = emit_move_b_imm(media->bios + 0x100u, command,
+                                    UINT32_C(0x320000));
+    *code++ = 0x60u;                /* BRA.s -2: keep the main CPU running */
+    *code = 0xfeu;
+}
+
+static void check_sound_command_reply(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    install_sound_reply_fixture(&media, 0x3cu);
+    gn_instance *instance = bb_start(&media);
+    gn_instance *other = bb_start(&media);
+    gn_run_result run;
+    uint8_t reply = 0u;
+
+    assert(gn_run_mvs(instance, UINT64_C(5000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_BUDGET);
+    gn_mvs_bus_fault_observation fault;
+    assert(gn_observe_mvs_bus_fault(instance, &fault, sizeof(fault)) == GN_STATUS_OK);
+    assert(fault.valid == 0u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xc3u);
+
+    /* The command and reply state belong to one instance. */
+    assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x320000), 0x96u) ==
+           GN_STATUS_OK);
+    bb_run(instance, UINT64_C(3000));
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0x69u);
+
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    assert(gn_run_mvs(other, UINT64_C(5000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_BUDGET);
+    assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xc3u);
+
+    gn_destroy(other);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 /* REG_STATUS_B high byte (05-25 rerun 25), pinned MAME 31e52312,
  * neogeo.cpp lines 1732, 919-925, 1063-1067, 1841-1843 and joystick.cpp
  * START port: released start/select lines, absent card (7), MVS type (1).
@@ -2232,6 +2304,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_interrupt_noops(bundle, size);
     check_calendar_resume_commands(bundle, size);
     check_status_a(bundle, size);
+    check_sound_command_reply(bundle, size);
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
