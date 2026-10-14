@@ -125,3 +125,17 @@ The original 05-27 halt is preserved byte-identically in history/05-27-2026-10-1
 ## Focused G3 debug disposition — 2026-10-14
 
 The concrete full-G3 historical-source false positive is corrected by exact commit/path/added-text binding and verified with actual local private inputs. The fail-closed global redactor, original content predicates, binary/ownership checks and exact runtime allowance remain intact. The canonical 05-27 failed execution stays blocked 0/3; both original archive causes remain independently UNKNOWN. No owned Debug/SDK or counted guest run occurred; C26/table, 24 remaining slots, MAX_RUN_CHUNKS256, budgets and goldens remain unchanged. Next command `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`, fresh Pattern C at Task 1 before C27; no automatic workflow chaining.
+
+## Current captured sound candidate — 2026-10-14
+
+Code identity: WIP `5830235`; recorded guest count C45, unchanged table, no C46. Candidate review: `05-27-SOUND-REVIEW.md`.
+
+| Item | Actual evidence | Disposition |
+|---|---|---|
+| Package staging / BL-03 | owned Debug 63/65; static/shared SDK docs source builds omit vendored Z80 header tree | Open; helper `tests/consumers/check_package.py` is outside 27's 15 paths |
+| Bus-event timing / BL-01 | sound catch-up happens after main-CPU instruction, not before command/reply access | Open |
+| Audio selection / BL-02 | current Z80 fixed-ROM callback does not consult board audio selector | Open; required input-source availability must be checked |
+| Runtime identity / WR-01 | linked candidate/vendor headers omitted from evidence source closure | Open |
+| Clock evidence / WR-02 | candidate ratio lacks fetched clock row and partition boundary regression | Open |
+
+P27-R20-01 rejected the earlier admission-document ownership stop; that deferred file belongs to28 and is not the new blocker. The preserved candidate and exact failing logs support one concrete follow-up, not another attempt to produce a spontaneous capture. No gate, budget, golden or candidate-source waiver was applied. Full-candidate sanitizer/TSan and combined28 review remain pending. Proposed next named workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. No new gap plan is created from the stale phase verdict here.

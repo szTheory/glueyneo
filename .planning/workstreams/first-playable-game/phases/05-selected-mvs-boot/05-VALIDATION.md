@@ -1440,6 +1440,8 @@ All eight G-05-R29 ledger items are dispositioned in the dated ledger section. *
 
 ### Plan 05-27 in-plan review
 
+Historical pre-sound checklist and sanitizer receipt: superseded as the current disposition by P27-R20-01 and the sound WIP record below. Its recorded passes qualify its earlier source only.
+
 Verdict: no new correctness defect was found in the plan-owned changes. This is
 the executor's checklist review; it is not an independent review. The last
 shared rerun row remains `stop after 43 (R20, no run)` at C45. The demand is
@@ -1471,3 +1473,11 @@ Sanitizer and final closeout results:
 The C45 report remains the terminal observation. GAME-02 and Phase 05 remain
 open; route to `/gsd-plan-phase 05 --ws first-playable-game --gaps` to declare
 the sound claim-boundary file before any later runtime integration.
+
+### Plan 05-27 sound WIP disposition — 2026-10-14
+
+Current C is 45/50; the shared rerun table and C45 report are unchanged, and no C46 run occurred. Independent stop review rejected the earlier Z80-admission-document R20: 05-28 owns that deferred transcription. The sound attempt then established a concrete package dependency outside the 15 paths: `stage_documentation_project` in `tests/consumers/check_package.py` omits `third_party/chips`, causing `sdk_package_docs_static` and `sdk_package_docs_shared` to fail. Full owned Debug is 63/65; the focused sound board test passes 1/1, but the candidate is not qualified.
+
+RED `4155acb` and candidate WIP `5830235` preserve the work. `05-27-SOUND-REVIEW.md` independently records three blockers (bus-access catch-up ordering, audio selection, package staging) and two warnings (runtime identity closure and clock-source/partition evidence), all open. This is a focused candidate review, not the pending combined 05-28 review. Current candidate sanitizer/conditional TSan closeout remains incomplete; the historical 65/65 and 51/51 passes above must not be attributed to it.
+
+No runtime source outside the declared set was changed. A private bundle retains both patches, accepted RED evidence and failed gate logs; a rejected withdrawal was not retried through a different route. The WIP commit preserves the implementation without discarding it. Phase 05 and GAME-02 remain incomplete. Next workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Keep the existing C45 demand, repair/recheck before C46, and leave later plans unstarted.

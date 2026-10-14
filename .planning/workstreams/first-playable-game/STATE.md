@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27 of 29
 status: in_progress
-stopped_at: 05-27 reopened at C45 after independent stop-classification correction
+stopped_at: 05-27 blocked at C45; sound WIP package and independent review findings
 last_updated: "2026-10-14T21:16:50.387Z"
 state_head: 553b31001c0ccfcde0277d63d0a58ded285ef48f
 progress:
@@ -16,7 +16,7 @@ progress:
   completed_plans: 84
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: Independent review rejected C45 documentation R20; sound continuation remains within existing plan
+last_activity_desc: C45 preserved; sound WIP has captured package failure and five open review findings
 ---
 
 # Project State
@@ -32,7 +32,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 27 of 29
 
-05-29 completed 4/4 tasks. Plan 05-27 retains 19 counted observations C27-C45. Independent review P27-R20-01 rejected the premature R20: Z80-ADMISSION.md is explicitly deferred to 05-28, while the existing plan permits sound integration in its declared runtime/build/evidence/test seams. The premature 3/3 receipt is archived byte-identically; current 05-27 is incomplete (Task 1 complete, Task 2 ongoing, Task 3 recheck required). The shared table and C45 remain unchanged. Resume the already-recorded sound-command demand, with next eligible observation C46 only after GREEN and all gates. No new named workflow or gap planning is needed for that deferred document. Phase 05 and GAME-02 remain open. See phases/05-selected-mvs-boot/05-27-STOP-REVIEW.md.
+05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. P27-R20-01 rejected the false admission-document ownership stop. The permitted sound attempt now has WIP commit 5830235, passing focused test, and two concrete failed package consumers (63/65 owned Debug). Independent sound review has three blockers and two warnings, all open. A real required staging helper is outside the 15 paths. No C46 or C45 replay occurred; the shared table is unchanged. Next workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Preserve the candidate and captured failures; fix/recheck before C46. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
 
 One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
 
@@ -168,3 +168,5 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 - [Phase 05]: Treat pinned MAME mappings as emulator-source differential evidence; do not claim selected-game or physical-hardware acceptance.
 
 Current stop-review correction (2026-10-14): all earlier C45 R20/completion/planning statements in this state are superseded by P27-R20-01 above. Preserve their provenance; do not use them to replay or replan the existing demand.
+
+Current execution boundary (2026-10-14): the captured sound WIP/package/review findings above supersede earlier statements to immediately continue or plan the deferred admission document. Next: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Do not replay C45 or begin later plans.
