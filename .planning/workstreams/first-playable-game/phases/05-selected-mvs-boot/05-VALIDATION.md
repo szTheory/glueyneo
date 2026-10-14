@@ -1053,6 +1053,7 @@ is special-cased.
 | 29 | 05-27 | cpu | `MOVE.B Dn,(An)+` | PRM MOVE pp. 4-116 to 4-118; PRM §2.2.4; UM Rev 9.1 Table 8-2 p. 8-2 Dn to (An)+ byte: 8(1/1) | `unsupported_guest_event` (fresh qualifier; guest executed) | `OR.B Dn,Dn` (owned CPU encoding; data-register direct OR) | 05-27 | continue (kind `cpu`) | 31 |
 | 30 | 05-27 | cpu | `OR.B Dn,Dn` | PRM OR pp. 4-150 to 4-151; UM Rev 9.1 Table 8-4 p. 8-4 OR byte op<ea>,Dn: 4(1/0)+ (Dn EA time zero) | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.B Dn,(d16,An)` (owned CPU encoding; register-to-displacement byte store) | 05-27 | continue (kind `cpu`) | 32 |
 | 31 | 05-27 | cpu | `MOVE.B Dn,(d16,An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 Dn to (d16,An) byte: 12(2/1) | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.L (d16,An),(d16,An)` (owned CPU encoding; memory-to-memory displacement) | 05-27 | continue (kind `cpu`) | 33 |
+| 32 | 05-27 | cpu | `MOVE.L (d16,An),(d16,An)` | PRM MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-3 p. 8-3: 28(5/2); RED accepted: expected budget, observed unsupported opcode | `unsupported_guest_event` (fresh qualifier; guest executed) | `MOVE.B (d16,An),(An)` (owned CPU encoding; memory displacement to address indirect) | 05-27 | continue (kind `cpu`) | 34 |
 
 
 ### Stop classification (plan 05-21, segment 1)
