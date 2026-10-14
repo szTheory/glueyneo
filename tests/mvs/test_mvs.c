@@ -935,10 +935,10 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_observe_mvs_bus_fault(vectors, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 0u && observation.mvs_save_ram_unlocked == 1u);
 
-    const uint8_t wrong_saveram_latch_output[] = {
-        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x3au, 0x00u, 0x07u};
-    memcpy(vector_bios + 0x100u, wrong_saveram_latch_output,
-           sizeof(wrong_saveram_latch_output));
+    const uint8_t unsupported_output4_saveram_control[] = {
+        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x3au, 0x00u, 0x09u};
+    memcpy(vector_bios + 0x100u, unsupported_output4_saveram_control,
+           sizeof(unsupported_output4_saveram_control));
     assert(gn_load_mvs(vectors, &vector_manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(vectors, 1u, &run) == GN_STATUS_OK);
     assert(gn_run_mvs(vectors, 20u, &run) == GN_STATUS_CPU_FAILURE);
@@ -2009,6 +2009,85 @@ static void check_status_b(const uint8_t *bundle, size_t size) {
     gn_destroy(a); gn_destroy(b); free(media.copy);
 }
 
+static uint8_t system_latch_output3(const gn_instance *instance) {
+    uint8_t value = 0xffu;
+    assert(gn_test_mvs_system_latch_output3(instance, &value) == GN_STATUS_OK);
+    return value;
+}
+
+static void check_output3_latch(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *instance = bb_start(&media);
+    gn_instance *other = bb_start(&media);
+    assert(system_latch_output3(instance) == 0u);
+    assert(system_latch_output3(other) == 0u);
+
+    /* Output 3 is an address-selected HC259 latch: the odd lane at output 3,
+     * including its mirror, selects unlock2 regardless of the written byte. */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0017), 0x00u) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(instance) == 1u);
+    assert(system_latch_output3(other) == 0u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0017), 0xffu) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(instance) == 1u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x39ffe7), 0x00u) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(instance) == 0u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0007), 0xffu) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(instance) == 0u);
+
+    /* Neighboring output 4 and the even byte lane stay unsupported. */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0016), 0x01u) ==
+           GN_STATUS_INVALID_MEDIA);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a0009), 0x01u) ==
+           GN_STATUS_INVALID_MEDIA);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u && observation.address == UINT32_C(0x3a0009) &&
+           observation.access == GN_MVS_BUS_ACCESS_WRITE && observation.width == 1u);
+    assert(observation.mvs_save_ram_unlocked == 0u);
+    assert(system_latch_output3(instance) == 0u);
+
+    /* Latch state is per image and cleared by reset and successful reload. */
+    assert(gn_test_mvs_write_bus8(other, UINT32_C(0x3a0017), 0x00u) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(other) == 1u);
+    assert(system_latch_output3(instance) == 0u);
+    assert(gn_reset(other) == GN_STATUS_OK);
+    assert(system_latch_output3(other) == 0u);
+    assert(gn_test_mvs_write_bus8(other, UINT32_C(0x3a0017), 0xffu) ==
+           GN_STATUS_OK);
+    assert(system_latch_output3(other) == 1u);
+    assert(gn_load_mvs(other, &media.manifest) == GN_STATUS_OK);
+    assert(system_latch_output3(other) == 0u);
+    gn_destroy(other);
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* A guest byte write follows the same latch path and continues normally. */
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    uint8_t *code = guest.bios + 0x100u;
+    code = emit_move_b_imm(code, 0x00u, UINT32_C(0x3a0017));
+    code = emit_move_w_imm(code, UINT16_C(0x1234), UINT32_C(0x100100));
+    emit_stop(code);
+    instance = bb_start(&guest);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    uint16_t guest_marker = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x100100), &guest_marker) ==
+           GN_STATUS_OK);
+    assert(guest_marker == UINT16_C(0x1234));
+    assert(system_latch_output3(instance) == 1u);
+    gn_destroy(instance);
+    free(guest.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
@@ -2017,6 +2096,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_interrupt_noops(bundle, size);
     check_status_a(bundle, size);
     check_status_b(bundle, size);
+    check_output3_latch(bundle, size);
 }
 
 int main(int argc, char **argv) {

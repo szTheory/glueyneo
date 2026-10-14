@@ -129,6 +129,7 @@ typedef struct {
     uint8_t mvs_output_latch;
     uint8_t mvs_use_cart_vectors;
     uint8_t mvs_cart_audio_selected;
+    uint8_t mvs_memcard_unlock2;
     uint8_t mvs_coin_lockout_mask;
     uint8_t mvs_save_ram_unlocked;
     uint8_t mvs_palette_bank_selected;
@@ -1161,6 +1162,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_output_latch = 0u;
         image->mvs_use_cart_vectors = 0u;
         image->mvs_cart_audio_selected = 0u;
+        image->mvs_memcard_unlock2 = 0u;
         image->mvs_coin_lockout_mask = 0u;
         image->mvs_save_ram_unlocked = 0u;
         image->mvs_palette_bank_selected = 0u;
@@ -1392,6 +1394,15 @@ gn_status gn_test_mvs_calendar(const gn_instance *instance, gn_mvs_calendar *out
     if (instance->image == NULL || instance->image->mvs_region_count == 0u)
         return GN_STATUS_INVALID_STATE;
     *out = instance->image->mvs_calendar;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_mvs_system_latch_output3(const gn_instance *instance,
+                                           uint8_t *out_value) {
+    if (instance == NULL || out_value == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    *out_value = instance->image->mvs_memcard_unlock2;
     return GN_STATUS_OK;
 }
 #endif
