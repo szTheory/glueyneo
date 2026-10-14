@@ -131,9 +131,10 @@ static void set_move_byte_flags(owned_cpu *cpu, uint8_t result) {
     if ((result & UINT8_C(0x80)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
 }
 
-/* ADDQ/SUBQ byte arithmetic shared by the admitted memory forms. Computes the
+/* ADDQ/SUBQ byte arithmetic shared by register and memory forms. Computes the
  * new byte and the X, N, Z, V, C flags (PRM section 4, ADDQ pp. 4-11 to 4-12
- * and SUBQ); the caller commits `*sr_out` only after the write succeeds. */
+ * and SUBQ); the caller commits `*sr_out` only after its register or memory
+ * write succeeds. */
 static uint8_t addsubq_byte(uint16_t sr, uint8_t before, unsigned quick,
                             int subtract, uint16_t *sr_out) {
     const uint16_t full_result = subtract
@@ -2799,6 +2800,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5100)) {
+        /* SUBQ.B #<1..8>,Dn. PRM SUBQ pp. 4-181 to 4-182: subtraction
+         * updates X/N/Z/V/C, with X receiving the borrow. UM Rev. 9.1
+         * Table 8-5 p. 8-5 gives byte/word Dn quick arithmetic 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        unsigned quick = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        if (quick == 0u) quick = 8u;
+        uint16_t flags = 0u;
+        const uint8_t before = (uint8_t)cpu->data_registers[reg];
+        const uint8_t after = addsubq_byte(cpu->sr, before, quick, 1, &flags);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)after;
+        cpu->sr = flags;
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
         /* ADDQ.B #<quick>,Dn. MC68000 User's Manual Rev. 9.1 Table 8-5
          * (p. 8-5): 4(1/0); only the low byte is modified. */
