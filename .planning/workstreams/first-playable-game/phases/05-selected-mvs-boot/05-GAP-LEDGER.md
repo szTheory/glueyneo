@@ -1,3 +1,76 @@
+# Phase 05 — Current Reconciled Gap Ledger
+
+## Current Frozen Batch — 2026-10-15
+
+Source revision: `6a51aa5ea8033555662d2ea557b9ed48b778b466`. This section supersedes the historical planning/routing sections below. The fresh whole-phase verdict is `gaps_found`: **2/5 verifier truths, 2/4 roadmap criteria**. These scores measure the stated media/error controls and missing boot/app/hosted evidence, not percentage progress toward a playable emulator. MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain Pending.
+
+| Required assessment | Current evidence | Result / limit |
+|---|---|---|
+| Whole-phase goal verification | [05-VERIFICATION.md](05-VERIFICATION.md) | Current source/dataflow and passing named synthetic controls; no attract/start or selected app result. Previous c7890c7 report preserved in history. |
+| Independent code review | [05-CLOSEOUT-REVIEW.md](05-CLOSEOUT-REVIEW.md) | WR-01 lost failure discriminator; WR-02 stale C27 resume note. No inferred execution root cause. |
+| Security | [05-SECURITY.md](05-SECURITY.md) | 122 existing-plan rows: 86 closed, 29 high open, seven medium open; SEC05-NMI-01 is the missing disabled-NMI control. Remaining open rows keep existing owners. |
+| Integration and Nyquist/validation | Current closeout review, validation map and verifier | Actual MVS frame/input link absent and already owned by 05-14; current error-category and disabled-NMI coverage gaps join this repair. Older integration/Nyquist snapshots remain historical. |
+| Preflight | Current SDK Debug configure/build and named CTest gate | `mvs_qualify`, `mvs_test`, `mvs_importer` build successfully; `mvs_board_behavior`, `mvs_import_contract`, `qualification_runner`: **3/3 passed**, generated inputs only. No selected guest or app run. |
+
+All applicable assessment results are reconciled before planning. Source is unchanged during this batch; later administrative planning edits do not authorize another verifier run solely for a fingerprint change.
+
+## Actionable Repository Ledger for One Bounded Repair
+
+| ID | Classification / evidence | Repair / required evidence |
+|---|---|---|
+| G-05-R30-01 | Repository diagnostic defect; closeout WR-01 and fresh verifier R22 gap | Preserve bounded private failure component/stage/reason through sound/main execution, native producer and safe wrapper. Test disjoint synthetic failure classes, guest-progress semantics and privacy rejection. Preserve the public C API/ABI unless a separately justified contract change is unavoidable. No cause of C46 can be inferred retroactively. |
+| G-05-R30-02 | Missing declared security regression; SEC05-NMI-01, T-05-34/T-05-70 | Exercise a pending command with NMI disabled and prove no handler/reply shortcut, then enable and observe guest-produced reply. Retain reset, timing, and two-instance controls; source-backed behavior only. No runtime bypass was demonstrated by this audit. |
+| G-05-R30-03 | Repository handoff defect; closeout WR-02 | Preserve the old 05-27-RESUME content with a first-visible supersession guard pointing to current C46/R22 and the actual new plan. Never direct a replay at C27 or C45. |
+
+Plan 05-30 owns the three actionable findings together, including regression, evidence/docs and a same-run independent repair review. Any new plan-specific content-gate allowance must be exact and reviewed, preserve every existing predicate/disposition and retain rejection of undeclared files. Do not discover a known gate/ownership conflict only after implementation. The old 05-27 `halted` receipt remains historical truth, never silently converted to successful boot.
+
+## 05-30 Planning Disposition — 2026-10-15
+
+The new [05-30-PLAN.md](05-30-PLAN.md) owns G-05-R30-01/02/03 in three tasks: real native-to-wrapper diagnostic tracer and controls, source-qualified disabled-NMI control, then fresh affected gates and same-run independent review before at most one changed-diagnostics selected observation. No repair, selected run or review is claimed by this planning record. C remains 46/50, R22; MAX_RUN_CHUNKS remains 256. Both original archive causes remain independently UNKNOWN.
+
+Native routing is completed non-halted 05-29 → 05-30 (wave14), then only accepted continuing output → 05-28 (wave15) → unchanged05-13..17 (waves16..20). Historical05-27 remains halted with its real3/3 receipt. Every unaccepted30 outcome uses native halted/blocked status, preserving empty downstream readiness; mere task completion is not a continuing output. R22 gets a concrete component/stage/reason/progress debug question, other CPU/board continuation demands get an explicit scope/debug handoff, and only source-qualified R17/R18/R19 satisfying13's unchanged entry condition may reach28 combined review. No C48+ observation belongs to30 and no run starts atC50.
+
+The first-visible guard prepended to05-27-RESUME preserves every original byte below it. Existing28 runtime-admission/oracle/subset/combined-review duties and13..17 product owners are unchanged.
+
+Revision1 closes the two planning blockers: 05-30 explicitly owns tools/verify_sdk.py and tests/sdk/test_matrix_evidence.py, updates the exact MVS lane to ten cases and preserves historical denominators; wrapper-owned invocation state proves the C47 attempt boundary independently of completed-instruction progress. Zero-instruction errors and uncertain entry/result consume the one attempt; only proven pre-entry zero-call refusal stays C46. Synthetic controls exercise all three distinctions. No runtime repair or selected invocation occurred during revision.
+
+### Final rights preflight prerequisite
+
+The final planning preflight `python3 -I tools/public_content.py --root . --history-revision HEAD` returned exit2 with `rights-digest`. Direct inventory/blob comparison identifies exactly four existing stale rows: tests/mvs/test_mvs.c, tests/mvs/test_mvs_qualification.py, tests/tools/check_runtime_storage.py and tests/tools/test_check_runtime_storage.py. Their runtime bytes remain unchanged from frozen6a51aa5 during this planning step. Existing05-30 Task3 ownership of docs/rights-inventory.md includes refreshing all four rows from actual committed matching blobs and immutable source/last-change revisions, preserving affirmative provenance/license. The two storage-checker sources are not new runtime ownership and must remain unchanged. The new original qualification_failure_driver.c requires an affirmative rights-cleared MIT source-bound inventory row under its current scanner rights-candidate classification; no scanner, third-party-row, exemption, history-allowlist or gate weakening is authorized. This is a recorded prerequisite, not a passing full-content result or an executed rights repair.
+
+### Exact G3 new-owner contract
+
+All eight owning commands in05-25/27/28 plus the new30 command retain the full outer immutable-source/disposition wrapper and original root/name/digest/PC/binary/deletion/undeclared-file predicates. Only two locations change:
+1. Append `AL["30"]` with exactly: `src/instance.c`, `src/sdk_private.h`, `src/mvs/mvs_bus.c`, `tools/mvs/mvs_qualify.c`, `tools/mvs/qualify_local_boot.py`, `tests/mvs/test_mvs.c`, `tests/mvs/test_mvs_qualification.py`, `tests/mvs/qualification_failure_driver.c`, `CMakeLists.txt`, `tools/sdk_evidence.py`, `tools/verify_sdk.py`, `tests/sdk/test_matrix_evidence.py`, `tests/sdk/test_evidence.py`, `docs/mvs-media.md`, `docs/ownership-and-errors.md`, `docs/testing.md`, `docs/rights-inventory.md`.
+2. Extend the plan-owner capture from `(2[4-9])` to `(2[4-9]|30)`.
+
+All historical AL24..29 sets, DA entries, SD/TD ledger guards/digests, fetches and DQ predicates are unchanged. No old disposition or source-ledger expansion occurs. Reversing these two substitutions recovers the original full command byte-for-byte. Negative controls must reject an unknown owner05-31 even for a30-owned path and reject05-30 with an undeclared runtime path; known owner30 with an exact declared path succeeds. These are planning-level predicate controls, not execution of the private-input G3 body. The full G3 remains an execution gate after each30 commit.
+
+## Preserved Boundaries and Existing Owners
+
+- Current selected state is **C46/50, R22 native_execution_error**, with **MAX_RUN_CHUNKS 256**. The report lacks a safe first event. No post-C46 observation occurred in this planning step. No counter reset, new segment start, budget extension, fabricated event or silent retry is allowed. Any diagnostic observation in the new execution contract must be freshly built, explicitly counted and justified by changed diagnostics; C50 retains its no-further-run stop.
+- The previously repaired eight 05-29 findings and five Z80 debug findings stay closed at their recorded synthetic/source scope. Passing batches do not causally explain either original archive failure; both remain independently UNKNOWN.
+- 05-28 retains the Z80 runtime-claim boundary (including T-05-79/T-05-71), segment-3 oracle/subset/rights transcription and automatic combined review. This planning batch is not that review and does not satisfy its preconditions.
+- 05-13 owns exact attract/start/protection/Condition B acceptance; 05-14 owns the MVS libretro execution and input bridge; 05-15 owns the agent-runnable selected pinned RetroArch observation; 05-16/17 own exact-SHA hosted/outgoing qualification. Keep their technical and acceptance gates. Do not create duplicates or label them human-only.
+- Broader game compatibility and original-hardware truth are unqualified. Phases 06/07 still own active-scene graphics/control and audible/full-scenario qualification.
+- No scope deferral, risk acceptance, publication, hosted action, frontend launch, commercial input redistribution or new dependency is part of planning.
+
+## Planning Recommendation and Alternatives
+
+Repair the evidence producer and disabled-NMI control together before consuming more of the four remaining observations. A blind rerun cannot distinguish the same collapsed failure; a speculative CPU/audio fix has no observed cause. A broad frontend rewrite duplicates existing owners. The bounded repair must state a deterministic stop and a concrete handoff for each resulting class, retaining external/physical unknowns rather than manufacturing another identical gap plan.
+
+## Planning Closeout Checks — 2026-10-15 UTC
+
+Plan 05-30 passed the independent plan checker after one revision: exact ten-case SDK inventory ownership and conservative zero-instruction/uncertain-attempt accounting are explicit. No current issues remain in 05-30-CHECK.md. Native frontmatter and plan structure validation pass with three tasks and no warnings; state validation passes. All 12 new-plan shell commands parse, all 12 new-plan and six modified 05-28 verification commands have stated failure signals. The path probe reports not_applicable, not path resolution. Its global 14 missing-signal entries are confined to historical executed 05-01..05-05 and were not rewritten.
+
+Requirement coverage is 4/4 and decision coverage 8/8; workstream-scoped post-planning gap analysis is 12/12 with no missing items. The SDK preflight gate passed 3/3 in 132.65 seconds. Nine owning G3 bodies are identical; only exact AL30 (17 nonplanning paths) and explicit owner 30 recognition differ from the original body. Reversing those two edits reproduces the original, historical AL24..29/dispositions/predicates are unchanged, and unknown-owner/undeclared-path controls reject. The exact current owning G3 passes at the frozen committed source (156 segment commits; zero guest PCs); final commit adds planning artifacts only.
+
+The original verifier is byte-preserved in history; the historical 05-27 halted receipt and original resume suffix remain byte-identical. Unrelated pre-existing configuration/preparation edits remain untouched. No runtime source or selected observation changed. Plan 05-30 is the only ready plan, dependent on completed 05-29. Phase 05 remains incomplete. Next user-invoked step: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+
+## Historical Ledgers and Superseded Routes
+
+The following entries are dated provenance. Current evidence, counters and routing are owned by the section above and the current STATE/PLAN files.
+
 # Phase 05 — Reconciled Gap Ledger
 
 Planning input frozen at `bd8736b1b0e06ea25392916d1c58d6c0ea090ab5`, 2026-10-13. The fresh whole-phase verifier is `gaps_found`, **1/5 verifier truths** (1/4 roadmap success criteria; the fifth is the carried exact-revision evidence gate). MEDIA-02 remains Complete; MEDIA-03, MEDIA-04 and GAME-02 remain Pending. This ledger combines the entire applicable preplanning audit batch; the older negative report does not authorize this plan.

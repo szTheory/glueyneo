@@ -1,3 +1,11 @@
+# Superseded continuation receipt — current C46/R22
+
+The original 05-27 resume input below is historical. Plan 05-27 completed its three-task designed halt at C46/50 with R22 native_execution_error; its receipt is preserved. Do not execute its old C27/C45/C46 instructions. Current planning assigns diagnostic repair and at most one counted changed-diagnostics observation to [05-30-PLAN.md](05-30-PLAN.md), with MAX_RUN_CHUNKS 256 and the C50 no-further-start bound unchanged. Read current STATE.md, 05-27-SUMMARY.md and 05-GAP-LEDGER.md before selecting work. Native readiness and 05-30's accepted-output guard decide whether 05-28 may run; historical 27 is never converted into a continuing dependency.
+
+The original next-step request was `$gsd-plan-phase 05 --ws first-playable-game --gaps`; this dated planning supersession authorizes no execution by itself. Every original resume byte follows this separator.
+
+---
+
 # 05-27 fresh Pattern C continuation
 
 This is the continuation input for the next authorized execute step, not a new plan or completed execution. Use `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; authoritative phase-plan-index discovery selects only 05-27 initially. Installed init.execute-phase still filename-counts summaries and its incomplete/runnable lists omit blocked27; follow execute-phase discover_and_group_plans, which reloads phase-plan-index and rejects ready:false. Do not dispatch the INIT runnable list. Dispatch a fresh gsd-executor with the installed Pattern C contract and this file as required reading. Do not reuse the previous executor context or start execution during this debug step.

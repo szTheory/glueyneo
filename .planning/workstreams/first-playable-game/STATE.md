@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 27 of 29
-status: in_progress
-stopped_at: Completed 05-27-PLAN.md at C46 (R22 replan-required)
-last_updated: "2026-10-15T01:34:20.703Z"
-state_head: e9018d00b82b455dfc3fe60fdaf72dbd3bfbec0b
+current_plan: 30 of 30
+status: ready_to_execute
+stopped_at: Planned 05-30-PLAN.md; execution not started
+last_updated: "2026-10-15T02:24:07Z"
+state_head: 6a51aa5ea8033555662d2ea557b9ed48b778b466
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 91
+  total_plans: 92
   completed_plans: 85
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: Plan 05-27 complete at C46/R22; selected execution error remains unresolved
+last_activity_desc: Plan 05-30 ready after fresh phase evidence and independent plan check; C46/R22 unresolved
 ---
 
 # Project State
@@ -29,14 +29,16 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 27 of 29
+Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
+Current Plan: 30 of 30
 
-Plan 05-27 is complete, 3/3 tasks, at C46/50. The fresh selected qualification returned `native_execution_error` without a first-event discriminator and is recorded as the plan's R22 replan-required stop. C27-C45 remain preserved, no C45 replay occurred, and no further selected run is authorized by this receipt. The repaired sound integration passes its bounded synthetic controls and applicable repository gates; this does not establish selected-game boot or audio. Plan 05-28 and later runtime plans wait for resolution of R22. Phase 05 and GAME-02 remain incomplete. Next command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`; apply METHODOLOGY.md's fresh-evidence requirement before creating another repair plan. See phases/05-selected-mvs-boot/05-27-SUMMARY.md for the current receipt. Earlier C45/debug statements below are historical provenance.
+Plan 05-30 is planned, not executed: one bounded repair for the R22 failure discriminator, disabled-NMI regression and superseded C27 handoff. Independent plan checking passed after one revision. The native scheduler selects only 05-30, depending on completed 05-29. Plan 05-27 retains its historical `halted` 3/3 receipt at C46/R22; no selected observation occurred during planning.
 
-One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
+Current run state remains **C46/50**, **MAX_RUN_CHUNKS 256**. After diagnostic/control GREEN, current gates and actual independent repair review, 05-30 allows exactly one changed-diagnostics C47 attempt. Every native launcher attempt, including zero completed instructions or uncertain entry/result, consumes that slot; only proven zero-call pre-entry refusal remains C46. No further observation occurs in 05-30. Only the unchanged accepted 05-13 R17/R18/R19 preconditions can unlock 05-28; otherwise a halted/blocked summary keeps downstream work held and names the concrete debug question.
 
-The frozen whole-phase closeout at c7890c7 remains point-in-time evidence: security 122 rows/85 closed/31 high open/6 medium open; original 23-summary audit and gaps_found (1/5 truths, 1/4 roadmap criteria). All eight 29 repairs remain closed. The historical audits are not relabeled or rerun for continuity.
+The fresh whole-phase assessment at frozen source `6a51aa5` is gaps_found, 2/5 verifier truths and 2/4 roadmap criteria; this is not a playability percentage. Current security assessment covers 122 pre-existing-plan rows: 86 closed, 29 high open, seven medium open. Current code review, integration and validation coverage are reconciled in 05-GAP-LEDGER.md. Both original archive causes remain independently UNKNOWN. Phase 05 and GAME-02 remain incomplete; MEDIA-02 Complete, MEDIA-03/04/GAME-02 Pending.
+
+Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Preserve the workflow pause before execution. Current report fingerprints remain point-in-time evidence; do not repeat the verifier solely to hash administrative planning changes.
 
 ## Progress
 
@@ -133,23 +135,19 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-**Last session:** 2026-10-15T01:31:49.844Z
-**Stopped at:** Completed 05-27-PLAN.md at C46 (R22 replan-required)
-**Resume file:** None
+**Last session:** 2026-10-15T02:24:07Z
+**Stopped at:** Planned 05-30-PLAN.md; execution not started
+**Resume file:** phases/05-selected-mvs-boot/05-30-PLAN.md
 
-The resumed 05-27 execution completed all three tasks at C46/R22 after the resolved Z80 debug repair. The earlier C45 completion and blocker receipts remain provenance. The fresh execution error is unresolved; do not replay C45, repeat C46, or dispatch 05-28 from dependency readiness alone. Phase 05 and GAME-02 remain incomplete. Next is the R22 gap-planning boundary, subject to METHODOLOGY.md's fresh-evidence requirement. No later plan was dispatched.
-
-Keep existing opt-in private capture enabled for directly invoked required CTest on the future attempt. Both original archive causes remain independently UNKNOWN in ../../debug/git-archive-completeness-blocks.md. Do not replay29, reset/rebase C, or count this G3 correction as plan completion. All future gates remain required at the actual execution revision. Pause before the next execute step.
+The authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- Original required owned Debug 64/65 failed before claim assertion. Diagnostic-only source now preserves a bounded private discriminator on recurrence; the final 65/65 pass produced no such capture. Missing evidence remains the original differing path/type and repository vs environment cause. No causal repair, exclusion or gate relaxation is claimed.
-- Historical25-SR-06 remains UNKNOWN after one passing 29 diagnostic. Distinct named failures share an archive path without establishing shared cause. All raw failed outcomes retained.
-- Plan 05-27 has retained C27-C45 and is reopened after P27-R20-01; next is its already-declared sound integration. Plan 05-13's exact guest gate remains unmet; 05-28 waits for actual 27 closeout.
-- MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
-- Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
-- Historical 05-27 Task 1 G3 failed on a generic temporary-file suffix. Focused debug corrected that source predicate; the full gate passed before C27 and the completed continuation passed G3 after closeout. The original failure receipt remains retained.
-- C46 fresh qualification returned native_execution_error without safe first-event detail; R22 requires replan before another selected run. Keep GAME-02 pending; do not replay C45 or rerun at C46.
+- C46/R22 native_execution_error has no component/stage/reason discriminator. Plan 05-30 owns the private diagnostic repair, controls and one counted changed-diagnostics observation; C46's underlying cause remains UNKNOWN.
+- T-05-34/T-05-70 lack the disabled-NMI no-handler/no-reply control; 05-30 owns that regression. No runtime bypass was demonstrated.
+- Actual attract/start is unaccepted; 05-13's exact protection/guest preconditions remain. 05-28 owns runtime admission transcription and combined review only after accepted 05-30 output; 05-14/15 own the frontend bridge and agent-runnable selected RetroArch flow; 05-16/17 own current hosted/outgoing receipts.
+- Both original archive failures remain independently UNKNOWN. Subsequent passing full gates do not explain them; retain original failed outcomes and capture a discriminator only if a failure recurs.
+- Current security remains OPEN_THREATS, 29 high open and seven medium open across the frozen 122-row audit. Most open rows are existing pending implementation/qualification owners; no risk was accepted. Plan 05-30's new proposed mitigations require execution and audit evidence before closure.
 
 ## Scope Notes and Decisions
 
@@ -158,9 +156,11 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 - Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change or qualification rerun occurred in 05-29; its measured checks/limitations are in 05-29-SUMMARY.md.
 - Phase 04 was accepted 2026-10-12; its verification and source receipts own that acceptance. Historical decisions, metrics and superseded blocker chains remain in phase artifacts and STATE history at efa8d37. This current position supersedes older routing notes; no prior unsupported outcome is retroactively passed.
 - Milestone-start triage (2026-10-07) found no open issues and one draft PR for the separate diagnostic delivery. It supplies no playable-game acceptance. A later shipping step must recheck current hosted receipts, PR status and history allowlist.
-- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains blocked by 27.05-26 and WR-02 reviews remain historical provenance.
+- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review waits for accepted 05-30 output.05-26 and WR-02 reviews remain historical provenance.
 
 ## Decisions
+
+Historical decisions and routing notes below retain their dates and outcomes. The Current Position and Plan 05-30 supersede all earlier continuation/replanning commands; do not replay them.
 
 - [Phase 05, superseded before C27]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
 - [Phase 05, superseded before C27]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.
@@ -178,3 +178,5 @@ Current execution boundary (2026-10-14): the captured sound WIP/package/review f
 - [Phase 05]: HC259 reset selects audio BIOS 0; missing audio BIOS is reported without substitution or a held-reset assumption.
 - [Phase 05]: A fresh C46 native_execution_error is R22 and ends observations pending replan.
 - [Phase 05]: Plan 05-27 is complete 3/3 at C46/R22; Phase 05 remains incomplete, and replan gaps before 05-28.
+
+Current planning boundary (2026-10-15 UTC): 05-30 planned and independently checked; execution not started, C46/R22 unchanged, Phase 05 incomplete. Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.

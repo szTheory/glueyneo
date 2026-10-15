@@ -2,18 +2,20 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 31
+threats_open: 29
 asvs_level: 1
 created: "2026-10-09"
-audited: "2026-10-14"
-source_revision: c7890c7d0c4bb57749c3a988320eefa8c20fd98c
+audited: "2026-10-15"
+source_revision: 6a51aa5ea8033555662d2ea557b9ed48b778b466
 ---
 
 # Phase 05 — Security
 
-Current independent execution closeout at the frozen revision above reconciles all 29 PLAN threat blocks: 122 unique plan-scoped rows, 85 closed, 31 high open and six medium open. High: 91 = 60 closed + 31 open; medium: 31 = 25 closed + 6 open. Only high-open rows count toward `threats_open`. The implementation is unchanged since af5aacf; 05-29 repairs are reviewed, 05-27 halted before C27. No accepted risks, private qualification, app launch, hosted action or test rerun occurred in this audit.
+Current independent pre-planning audit at the frozen revision above reconciles the 29 existing PLAN threat blocks: 122 unique plan-scoped rows, 86 closed, 29 high open and seven medium open. High: 91 = 62 closed + 29 open; medium: 31 = 24 closed + 7 open. Only high-open rows count toward `threats_open`. This is a point-in-time OPEN_THREATS assessment before the R22 repair plan, not phase acceptance or Plan 05-28's combined review.
 
-Pending implementation and current qualification/publication evidence retain existing owners. These open threats are not newly discovered code defects. The two archive failures retain distinct UNKNOWN causes and one active required-gate blocker. Older reports remain dated provenance in Git.
+T-05-36 closes on unchanged pinned candidate bytes, per-instance state, strict storage audit and retained full unexcluded TSan evidence. T-05-90 closes on preserved historical rows and the counted C46/50 R22 stop. T-05-79 reopens (medium) because runtime now links the Z80 while the admission document still says test-target-only; existing 05-28 owns that update. T-05-71 retains its complete runtime-boundary obligation. T-05-34/T-05-70 stay open: the enabled handshake tests do not prove suppression while NMI is disabled. This missing regression is actionable; the audit demonstrated no runtime bypass.
+
+Other open rows retain existing implementation, app, combined-review, hosted or publication owners. They are not 36 new code defects. No risk was accepted. Both original archive causes remain independently UNKNOWN despite subsequent passing batches; neither establishes the cause of C46. No selected run, app launch, hosted action, build or full suite was performed by this audit. Source and targeted control checks, retained current receipts and independent counter/history checks underpin this assessment.
 
 ## Trust Boundaries
 
@@ -75,7 +77,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-SC-11 | 05-11-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; no new dependencies | closed |
 | T-05-34 | 05-12-PLAN.md | Tampering | Sound handshake reply | high | mitigate | Reply produced only by Z80 execution of the loaded audio program; no-shortcut and NMI-disabled controls; no constant reply path | open |
 | T-05-35 | 05-12-PLAN.md | Tampering | Calendar and input determinism | medium | mitigate | Fixed epoch constant and emulated-cycle advancement; grep gate for host clock calls in src/; repeat-run identity assertion | closed |
-| T-05-36 | 05-12-PLAN.md | Elevation of privilege | Z80 candidate global state in runtime | high | mitigate | Audit pinned z80.h for mutable globals before linking; per-instance ownership; runtime writable-storage audit and tsan two-instance lane | open |
+| T-05-36 | 05-12-PLAN.md | Elevation of privilege | Z80 candidate global state in runtime | high | mitigate | Audit pinned z80.h for mutable globals before linking; per-instance ownership; runtime writable-storage audit and tsan two-instance lane | closed |
 | T-05-37 | 05-12-PLAN.md | Information disclosure | Rerun rows | high | mitigate | Register names and counts only; public-content history scan before commit | closed |
 | T-05-SC-12 | 05-12-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; pinned in-tree Z80 source only | closed |
 | T-05-38 | 05-13-PLAN.md | Tampering | Protection responses | high | mitigate | Only guest-demanded commands, cited to pinned prot_mslugx.cpp lines and labeled reference-derived; unresolved selector path requires a recorded user decision; wrong-command/isolation/reset controls | open |
@@ -124,7 +126,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-SC-22 | 05-22-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; only the pinned in-tree Z80 source already admitted in Phase 04 | closed |
 | T-05-77 | 05-23-PLAN.md | Tampering | ORACLE.md and SUBSET.md transcription | high | mitigate | Values copied from the regression comments, never re-derived; Task 1's automated check matches every cpu rerun row to an ORACLE "Table 8-" line and a SUBSET entry; a comment/test disagreement is an open finding, not a silent choice | closed |
 | T-05-78 | 05-23-PLAN.md | Information disclosure | Stop classification, claim table and Z80 claim boundary | high | mitigate | Class names, register names/addresses, rerun numbers and evidence classes only; content gate G over every loop commit, full public_content history scan and --check-docs at the final commit, before 05-17 pushes; a finding blocks instead of being edited away | open |
-| T-05-79 | 05-23-PLAN.md | Repudiation | Z80 runtime claim boundary | medium | mitigate | Written only when z80_candidate.c is in GLUEYNEO_RUNTIME_SOURCES (automated check); names the synthetic and selected handshake workloads only and excludes YM2610 and audible claims | closed |
+| T-05-79 | 05-23-PLAN.md | Repudiation | Z80 runtime claim boundary | medium | mitigate | Written only when z80_candidate.c is in GLUEYNEO_RUNTIME_SOURCES (automated check); names the synthetic and selected handshake workloads only and excludes YM2610 and audible claims | open |
 | T-05-SC-23 | 05-23-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs | closed |
 | T-05-82 | 05-24-PLAN.md | Repudiation | tools/mvs/qualify_local_boot.py observation provenance | medium | mitigate | Build both targets before every run, Ninja dry-run confirmation, refusal statuses with no guest run, `qualifier_build` in every report, `--check-fresh`, unit regressions in the CTest positive suite | closed |
 | T-05-83 | 05-24-PLAN.md | Information disclosure | tools/public_content.py history dispositions | high | mitigate | Exact object ID plus path plus the personal-path rule only; a value-free automated audit proves an empty user component in every match before any row is added; uniqueness guard; the provenance-bound disposition test; a failed audit halts as a user decision | closed |
@@ -139,7 +141,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-94 | 05-26-PLAN.md | Tampering | Review repairs in cpu.c, src/instance.c, src/mvs/mvs_bus.c and their tests | high | mitigate | Failing-first regression per repair; control and assertion-count checks against the parent of the first `(05-25)` commit; rerun table byte-identical to the scope commit; MAX_RUN_CHUNKS check; sanitizer lanes after any repair; `repair changes guest behavior` flag forces a counted re-observation in 05-27 | closed |
 | T-05-95 | 05-26-PLAN.md | Repudiation | Independent review claim and routing | medium | mitigate | blocking-human checkpoint that auto mode cannot approve; report path, revision and severity counts recorded before the carried finding is marked first-round done; open blocking findings force `Routing: replan-required` and stop the execute run | closed |
 | T-05-SC-26 | 05-26-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs | closed |
-| T-05-90 | 05-27-PLAN.md | Tampering | Counter C across the 05-25/05-27 cut | high | mitigate | Entry requires actual R20/C26 and successful 05-29 recovery; counted C27 confirmation is within remaining 24 slots; no fabricated C35/reset/rebase/extra segment start; preserve C50 no-run stop. E4/halt safety is recorded, but no C27 receipt exists; retain OPEN for the full mitigation. | open |
+| T-05-90 | 05-27-PLAN.md | Tampering | Counter C across the 05-25/05-27 cut | high | mitigate | Entry requires actual R20/C26 and successful 05-29 recovery; counted C27 confirmation is within remaining 24 slots; no fabricated C35/reset/rebase/extra segment start; preserve C50 no-run stop. Current audit verifies the counted C27 confirmation, preserved history and C46/R22 stop. | closed |
 | T-05-SC-27 | 05-27-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs | closed |
 | T-05-91 | 05-28-PLAN.md | Tampering | ORACLE.md and SUBSET.md transcription for segment 3 | high | mitigate | Values copied from regression comments, never re-derived; automated mnemonic-to-ORACLE/SUBSET match including the MOVEM.L odd-address regressions; disagreements become open findings | open |
 | T-05-92 | 05-28-PLAN.md | Information disclosure | Segment-3 classification, claim table and Z80 boundary | high | mitigate | Class names, register names and counts only; G3 over every segment-3 commit, the plan-text guard, --check-docs and the full history scan before any push; a finding blocks instead of being edited away | open |
@@ -149,7 +151,11 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-96 | 05-29-PLAN.md | Tampering | Repair completion/routing and review | high | mitigate | Same-run independent focused diff review, exact current checks, byte-identical shared history and explicit continue/halt summary; no green-rerun UNKNOWN closure | closed |
 | T-05-SC (Plan 05-29) | 05-29-PLAN.md | Tampering | Dependency/source identity | high | mitigate | No package install/new dependency; bind existing pinned zlib build inputs and license/provenance, retain private importer-only linkage | closed |
 
-## Mitigation Evidence and Remaining Owners
+## Historical c7890c7 Audit Detail — Superseded by the Current Assessment
+
+The following dated audit detail is retained as provenance only. Its C26/C27 routing and counts are superseded by the current frozen assessment at the top of this file.
+
+### Mitigation Evidence and Remaining Owners
 
 The independent read-only auditor confirmed importer path/digest checks across selected, negative-control and freshness routes; SDK rebuild-before-identity and before/after CTest binding; exact source IDs; calendar 12..14 no-op and 4..11 resume controls; source-qualified output 3 lane/reset/isolation; dependency closure. Evidence: 05-29-SUMMARY.md and 05-29-REVIEW.md, source revision af5aacf. Six existing statuses close and two new 05-29 rows close. Other 77 previously closed rows remain closed.
 
@@ -157,13 +163,13 @@ Blocking owners: existing 05-27/13 guest/protection/checkpoint and demand eviden
 
 The six medium-open rows retain 05-14 input/log/reset controls, 05-16 outgoing review, 05-17 PR/receipt gates and 05-28 combined review ownership. No duplicate repair plan is proposed for existing owners.
 
-## Required Verification Failure and Unknowns
+### Required Verification Failure and Unknowns
 
 Historical25-SR-06: ConsumerInputTest.test_tracked_receipt_must_match_its_committed_inventory failed the owned sanitizer gate 64/65 before its intended forged-inventory rejection. Later passes do not explain it.
 
 Current 05-27: GuideClaimTest.test_claims_appended_after_the_generated_block_are_rejected failed required owned Debug 64/65 when archive completeness rejected before the expected status-claim assertion. Tools/verify_playable.py checks receipt archive completeness before guide claims. Exact differing expected-tree/archive path/type evidence is absent; cause UNKNOWN. Shared infrastructure does not establish a shared cause. Archive tooling/tests are outside 05-27's 15 paths. No archive rerun, fix, exclusion or accepted deferral occurred. C26/shared table/MAX_RUN_CHUNKS256 remain unchanged; no C27.
 
-## Checks Actually Performed
+### Checks Actually Performed
 
 Read-only current source inspection, threat/count reconciliation, af5aacf..c7890c7 source-diff check, byte-identical shared-table comparison and cumulative-count validation. No suite/archive/guest/app/hosted test ran in this security audit. Execution receipts remain attributed to their summaries: 05-29 earlier passes and 05-27 current failed gate are distinct.
 
@@ -174,3 +180,5 @@ None. The historical 05-22 proposed acceptance is superseded by explicit mitigat
 ## Security Audit Trail
 
 2026-10-14: current typed independent execution audit at c7890c7,122 rows/85 closed/31 high open/6 medium open. All29 models covered; original six SC identities preserved andSC(Plan 05-29) added. Prior preplanning report at a3f30e0 covered120 rows/77 closed/33 high open/10 medium open and frozen bd8736b. The original 30-row audit remains historical provenance in Git. No current closure claim rests on historical hosted receipts.
+
+2026-10-15: fresh typed independent pre-planning audit at `6a51aa5`: 122 rows, 86 closed, 29 high open and seven medium open. T-05-36/T-05-90 closed and T-05-79 reopened; T-05-34/T-05-70 require the disabled-NMI regression. Current verifier and closeout review agree that C46/R22 remains unclassified. This audit does not perform or close Plan 05-28.
