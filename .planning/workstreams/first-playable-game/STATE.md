@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
-current_plan: 14 of 33
+current_plan: 33 of 33
 status: in_progress
-stopped_at: "CR-01 debug repaired; resume incomplete 05-14 closeout"
-last_updated: "2026-10-15T21:45:26.511711+00:00"
-state_head: 800e49f8385203a08fc56c09faa073c59314e6eb
+stopped_at: "05-14 complete; ready for gated 05-33 continuation"
+last_updated: "2026-10-15T23:58:15.812876+00:00"
+state_head: d087bc00bf6fb2d54048cb333b18c506a4461169
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 95
-  completed_plans: 88
+  completed_plans: 89
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: CR-01 source-semantic repair and independent review complete; 05-14 closeout and selected acceptance remain incomplete
+last_activity_desc: 05-14 synthetic input bridge and reviewed freshness repair complete; 05-33 is the next gated execution plan
 ---
 
 # Project State
@@ -30,58 +30,44 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 ## Current Position
 
 Phase: 05 (selected-mvs-boot) — INCOMPLETE
-Current Plan: 14 of 33
+Current Plan: 33 of 33
 Total Plans in Phase: 33
-Status: 05-14 incomplete; Tasks1/2 and qualifier implemented, CR-01 debug repaired; resume retained closeout.
+Status: 05-14 complete, 3/3 tasks; 05-33 is the sole next ready plan.
 
-The authorized debug step reproduced the timeout-only false positive, repaired
-it in `fb5078a`, and bound synthetic test rights in `800e49f`. A fresh
-BIOS-written P1 BIOS_START_FLAG indication after ordered coin/Start and before
-PLAYER_START now supports the bounded source-semantic BIOS response. Host
-edges and input reads alone do not qualify. The public field/log explicitly
-name the P1 indication; game acceptance, credit deduction and arbitrary-BIOS
-or physical causality are not claimed. Selected response remains unestablished.
-See `phases/05-selected-mvs-boot/05-14-DEBUG-REVIEW.md` and the resolved debug
-session for independent review and exact controls, receipts and limitations.
+The resumed closeout retained Tasks1/2 and the CR-01 BIOS P1 indication repair.
+Same-run independent full-entry review found CR-02 in native-qualifier freshness.
+Source9c556c2 now rebuilds and byte-binds both executables, rechecks the runner
+before import and guest execution, and refuses substitutions without a guest
+invocation. Rights191c811 binds the new synthetic regression. Current review
+has zero findings; historical review outcomes remain intact. Completion receipt
+05-14-SUMMARY.md was committed before this shared progress update.
 
-Fresh affected Debug34/34 (runner177/177), ASan/UBSan4/4, source141rows,
-manual predicate revert/reapply, clean independent review/re-review and final
-committed source/rights docs/public/exact-G3 gates pass. The final fixture-only
-cleanup retains identical synthetic auxiliary payloads and passed2/2affected
-checks. No source or security predicate was weakened. The historical CR-01
-report remains provenance; its runtime defect is closed for this contract.
+Fresh post-wave owned Debug67/67, repaired affected CTest2/2, positive40/40,
+mutation23/23 and SDK matrix46cases/1,440assertions pass. Exact source/rights
+G3 passes218commits/196digests/49names/0guestPCs; HEAD public scan has zero
+findings. Source141rows and the earlier affected SDK34/34 remain accurately
+bounded receipts. No selected-media or app check occurred in14.
 
-No Plan05-14 completion SUMMARY or requirement completion was created in this
-debug step. Resume its implemented commits and remaining closeout, not Tasks1/2
-from scratch. The installed safe-resume gate may detect those commits without
-a completion SUMMARY; use the current review/debug receipts as continuation
-context. D-07 and the original acceptance predicates remain unchanged.
+The approved chain now continues33→28→13→15→16→17. Plan33 requires fresh full
+gates, its exclusive durable observation reservation and exact-tree independent
+review before C48; C49 requires a material in-scope repair and fresh gates/review.
+C47/50 remains the last observation; its exact cause and both original archive
+causes remain independently UNKNOWN. C1..C47, total50/MAX_RUN_CHUNKS256/C50 R23
+no-run are unchanged. Plan14 synthetic success is not selected acceptance.
 
-The planned chain stays14→33→28→13→15→16→17. Successors remain held until
-actual14closeout. Plan33 C48/conditional materially changedC49 remain gated by
-its fresh full-test and exact-tree review receipts; this debug step ran no
-selected media, frontend or hosted work. C47/50 remains the last observation,
-its exact cause and both original archive causes independently UNKNOWN.
-C1..C47, total50, MAX_RUN_CHUNKS256 and C50 R23 no-run are unchanged.
+Phase05 remains incomplete. MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain
+Pending. The security register is unchanged at137rows/103closed/27highopen/
+7mediumopen. The prior61ed03d whole-phase gaps_found report is historical.
 
-Phase05 remains incomplete; the prior whole-phase61ed03d gaps_found report
-is historical, not fresh acceptance. MEDIA-02 remains Complete;
-MEDIA-03/04/GAME-02 remain Pending. The security register retains its existing
-137rows/103closed/27highopen/7mediumopen statuses.
-
-Next user-invoked command:
-`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`
-
-Resume incomplete05-14 from the repaired implementation and current receipts;
-do not redo its implemented tasks, infer selected acceptance from synthetic
-success, or advance the named workflow before the user continues.
+Within the current user-authorized execute-phase run, continue ready05-33 only
+after final14 metadata gates. If interrupted, resume with
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete.
-26/33 Phase 05 execution receipts remain; incomplete 05-14 has two implemented
-tasks and a repaired runtime review blocker; closeout remains. No requirement or plan
-completion was recorded by this run.
+Progress: [███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
+27/33 Phase05 execution receipts; Plan14 complete for its bounded synthetic
+contract, no selected requirement completion. Six plans remain.
 
 ## Performance Metrics
 
@@ -178,24 +164,22 @@ completion was recorded by this run.
 ## Session Continuity
 
 **Last session:** 2026-10-15T21:45:26.511711+00:00
-**Stopped at:** CR-01 debug repaired; incomplete05-14 retained closeout
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-DEBUG-REVIEW.md
+**Stopped at:** 05-14 complete; ready for gated05-33 continuation
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-SUMMARY.md
 
 Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- 05-14 closeout remains incomplete. CR-01 runtime repair and independent
-  re-review are complete; successors require actual plan closeout, not this
-  synthetic debug result.
-- C47 halted at sound_cpu/bus_access/bus_failure; exact causality is UNKNOWN.
-  Separately planned 33 may use C48 and conditional materially changed C49
-  only after its gates/review. Preserve C47, total 50/256 and C50 no-run.
-- GAME-02 and MEDIA-03/04 remain pending. Plans 28/13/15..17 retain their exact
-  guest, app, hosted and security prerequisites; missing evidence is not passed.
-- Security acceptance retains 27 high and seven medium open threats with no
-  accepted risk. Both original archive causes remain independently UNKNOWN.
-- Historical05-14 CR-01 halt is preserved. S29b now supplies the fresh BIOS P1 semantic discriminator; the selected response remains unattempted, not passed.
+- Plan33 requires its own exact-tree tests/review and exclusive reservation
+  before C48. No selected observation has followed C47.
+- C47 halted at sound_cpu/bus_access/bus_failure; exact causality remains UNKNOWN.
+- GAME-02 and MEDIA-03/04 remain Pending; retained28/13/15..17 keep their exact
+  guest, app, hosted and security prerequisites.
+- Security acceptance retains27high and7medium open threats, no accepted risk.
+  Both original archive causes remain independently UNKNOWN.
+- Historical CR-01 and CR-02 findings are repaired for their stated bounded
+  contracts; no selected BIOS P1 response or game acceptance is inferred.
 
 ## Scope Notes and Decisions
 

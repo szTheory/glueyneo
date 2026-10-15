@@ -208,7 +208,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-32-PLAN.md — Real inventory self-test regression/repair, exact five-path identity/docs cascade, current gates, same-run independent review, and one C47 diagnostic halted at a sound-CPU bus-access error
 
 **Wave 14 — independent implementation**
-- [ ] 05-14-PLAN.md — Two tasks implemented; CR-01 debug repaired and reviewed; retained closeout incomplete; no selected check
+- [x] 05-14-PLAN.md — Two tasks implemented; CR-01 debug repaired and reviewed; retained closeout incomplete; no selected check
 
 **Wave 15 — bounded post-debug continuation**
 - [ ] 05-33-PLAN.md — Real C48 diagnosis, one demonstrated CPU/board repair with exact evidence consequences and independent review; C49 only after material fix; preserve total50/256/C50 no-run
@@ -266,7 +266,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 26/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 27/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
@@ -288,9 +288,7 @@ Current planning boundary (2026-10-15): 05-31 is planned, three tasks, sole read
 
 Current planning boundary after05-31 (2026-10-15): Plan05-32 is planned with three tasks, sole ready wave14 owner after completed29. Exactly five nonplanning paths cover actual inventory self-test regression/repair, two source_hashes and three generated manifest records, dated testing evidence, current gates and same-run independent review/fixes/re-review. Security table repair is already measured; new32 threat statuses remain proposed until execution/audit. At most one conditional diagnosticC47 follows all gates/review; every unaccepted result uses native halted/blocked and holds28/13..17. C46/R22 and256chunks unchanged; both archive causes UNKNOWN. Phase05 remains incomplete. Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; pause before execution.
 
-
 Current debug boundary (2026-10-15): independently reproduced missing YM port/clock/timer/IRQ integration repaired in d8d7437, rights bound in a4a9de6, exact current-guard declarations in61ed03d. Independent re-review has no open findings; final Debug/ASan affected13/13 and TSan20/20 pass. Exact C47 cause and both original archive causes remain independently UNKNOWN. No selected rerun or C48+ occurred. Fresh whole-phase verification at61ed03d is gaps_found,2/5 truths and2/4 criteria; current ledger retains frame/input, selected, hosted and security owners. Phase05/GAME-02/MEDIA-04 remain incomplete;05-28 stays unexecuted and held. Next user-invoked command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`. Do not auto-start planning or another observation.
-
 
 Current planning boundary after C47 debug (2026-10-15): new 05-33 has three tasks;
 retained 05-14 is the only initially ready plan for synthetic frame/input work.
@@ -311,7 +309,6 @@ Plans33/28/13/15..17 remain held; C1..C47 and the50/256/C50 no-run bounds are
 unchanged. No selected-media, app or hosted action occurred. Next user-invoked
 command: `$gsd-debug "Phase 05 input-response false positive" --ws first-playable-game`.
 
-
 Current debug boundary after05-14 (2026-10-15): CR-01 is repaired for the
 source-semantic fresh BIOS P1 Start indication plus PLAYER_START transfer,
 with polling-but-ignored timer negatives and independent clean re-review.
@@ -325,3 +322,14 @@ retained14closeout via `$gsd-execute-phase 05 --gaps-only --ws first-playable-ga
 Do not redo Tasks1/2 or advance before user continuation. C1..C47,
 total50/MAX_RUN_CHUNKS256/C50 R23 no-run and all selected acceptance predicates
 remain unchanged; exactC47 and both original archive causes remain UNKNOWN.
+
+
+Current execution continuation after05-14 closeout: Plan14 is complete3/3 with
+committed SUMMARY, zero current independent findings, owned Debug67/67 and
+reviewed byte-bound qualifier freshness. Source9c556c2 and rights191c811 preserve
+the bounded BIOS P1 indication contract. No selected call occurred; C47 remains
+the last observation. Phase05 is incomplete,27/33 execution receipts; requirements
+and security acceptance remain pending. Within this authorized execute step the
+sole next ready owner is05-33, gated by its own full tests, exclusive durable
+reservation and exact-tree review. If interrupted resume with
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
