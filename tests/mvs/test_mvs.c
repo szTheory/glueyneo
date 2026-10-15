@@ -541,6 +541,7 @@ static void prepare_input_guest(guest_media *media, const uint8_t *bundle,
     } else {
         code = emit_status_wait(code, UINT32_C(0x00320001));
         code = emit_status_wait(code, UINT32_C(0x00380000));
+        code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
         code = emit_jsr(code, UINT32_C(0x000128));
         emit_stop(code);
     }
@@ -563,7 +564,118 @@ static void run_input_guest(gn_instance *instance, uint64_t cycles) {
     assert(run.reason == GN_RUN_BUDGET || run.reason == GN_RUN_STOPPED);
 }
 
+static void check_start_flag_controls(const uint8_t *bundle, size_t size) {
+    /* Independent neighbors of the source-semantic oracle: P1 vs P2,
+     * byte/word lanes, stale indication, clear and cartridge authorship. */
+    for (unsigned variant = 0u; variant < 7u; ++variant) {
+        guest_media media;
+        open_guest_media(bundle, size, &media);
+        uint8_t *code = emit_move_b_imm(media.bios + 0x100u,
+            GN_MVS_REQUEST_DEMO, GN_MVS_BIOS_USER_REQUEST);
+        code = emit_jsr(code, GN_MVS_USER_ENTRY);
+        if (variant == 3u)
+            code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
+        code = emit_status_wait(code, UINT32_C(0x320001));
+        code = emit_status_wait(code, UINT32_C(0x380000));
+        if (variant == 0u)
+            code = emit_move_b_imm(code, 2u, GN_MVS_BIOS_START_FLAG);
+        if (variant == 1u || variant == 2u)
+            code = emit_move_w_imm(code, variant == 1u ? 0x0100u : 0x0001u,
+                                   GN_MVS_BIOS_START_FLAG);
+        if (variant >= 4u) {
+            code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
+            if (variant == 4u)
+                code = emit_move_b_imm(code, 0u, GN_MVS_BIOS_START_FLAG);
+            if (variant == 5u) {
+                code = emit_jsr(code, UINT32_C(0x200));
+                uint8_t *cart = emit_move_b_imm(media.program + 0x200u,
+                                               1u, GN_MVS_BIOS_START_FLAG);
+                emit_rts(cart);
+            }
+        }
+        code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
+        emit_stop(code);
+        emit_rts(media.program + GN_MVS_USER_ENTRY);
+        emit_rts(media.program + GN_MVS_PLAYER_START_ENTRY);
+        gn_instance *instance = NULL;
+        assert(gn_create(&instance) == GN_STATUS_OK);
+        assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+        run_input_guest(instance, 12000u);
+        assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) == GN_STATUS_OK);
+        run_input_guest(instance, 12000u);
+        assert(gn_set_mvs_inputs(instance,
+            GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+        run_input_guest(instance, 12000u);
+        gn_mvs_progress_observation progress;
+        observe_input_progress(instance, &progress);
+        assert(progress.player_start_entered == 1u);
+        assert(progress.player_start_with_p1_indication ==
+               (uint8_t)(variant == 1u || variant == 6u));
+        gn_destroy(instance);
+        free(media.copy);
+    }
+    /* A fresh Start edge invalidates an indication from an earlier epoch,
+     * even if the flag was never cleared in memory. */
+    gn_mvs_protocol protocol;
+    gn_mvs_protocol_reset(&protocol);
+    protocol.guest_active = 1u;
+    protocol.attract_start_reached = 1u;
+    gn_mvs_protocol_note_input_change(&protocol, 0u, GN_MVS_INPUT_COIN1);
+    gn_mvs_protocol_note_input_change(&protocol, GN_MVS_INPUT_COIN1,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START);
+    gn_mvs_protocol_note_write(&protocol, GN_MVS_BIOS_START_FLAG, 1u, 1u,
+                               GN_MVS_PC_BIOS);
+    gn_mvs_protocol_note_input_change(&protocol,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START, GN_MVS_INPUT_COIN1);
+    gn_mvs_protocol_note_input_change(&protocol, GN_MVS_INPUT_COIN1,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START);
+    gn_mvs_protocol_note_player_start(&protocol);
+    assert(protocol.player_start_with_p1_indication == 0u);
+    gn_mvs_protocol_note_write(&protocol, GN_MVS_BIOS_START_FLAG, 1u, 1u,
+                               GN_MVS_PC_BIOS);
+    gn_mvs_protocol_note_player_start(&protocol);
+    assert(protocol.player_start_with_p1_indication == 1u);
+}
+
 static void check_start_input(const uint8_t *bundle, size_t size) {
+    /* Timer-only negative control: read both inputs but never branch on them.
+     * DBRA, rather than input values, determines entry into PLAYER_START. */
+    guest_media timeout;
+    open_guest_media(bundle, size, &timeout);
+    uint8_t *timer = emit_move_b_imm(timeout.bios + 0x100u,
+        GN_MVS_REQUEST_DEMO, GN_MVS_BIOS_USER_REQUEST);
+    timer = emit_jsr(timer, GN_MVS_USER_ENTRY);
+    timer = emit16(timer, 0x747fu); /* MOVEQ #127,D2 */
+    uint8_t *poll = timer;
+    timer = emit_move_b_from(timer, UINT32_C(0x320001));
+    timer = emit_move_b_from(timer, UINT32_C(0x380000));
+    timer = emit16(emit16(timer, 0x51cau),
+        (uint16_t)(poll - (timer + 2u))); /* DBRA D2,poll */
+    timer = emit_jsr(timer, GN_MVS_PLAYER_START_ENTRY);
+    emit_stop(timer);
+    emit_rts(timeout.program + GN_MVS_USER_ENTRY);
+    emit_rts(timeout.program + GN_MVS_PLAYER_START_ENTRY);
+    gn_instance *timer_instance = NULL;
+    assert(gn_create(&timer_instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(timer_instance, &timeout.manifest) == GN_STATUS_OK);
+    run_input_guest(timer_instance, 1000u);
+    assert(gn_set_mvs_inputs(timer_instance, GN_MVS_INPUT_COIN1) == GN_STATUS_OK);
+    run_input_guest(timer_instance, 1000u);
+    assert(gn_set_mvs_inputs(timer_instance,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+    /* A host test write cannot impersonate a BIOS protocol indication. */
+    assert(gn_test_mvs_write_bus8(timer_instance, GN_MVS_BIOS_START_FLAG, 1u) ==
+           GN_STATUS_OK);
+    run_input_guest(timer_instance, 12000u);
+    gn_mvs_progress_observation timer_progress;
+    observe_input_progress(timer_instance, &timer_progress);
+    assert(timer_progress.attract_start_reached == 1u);
+    assert(timer_progress.player_start_entered == 1u);
+    assert(timer_progress.player_start_with_p1_indication == 0u);
+    gn_destroy(timer_instance);
+    free(timeout.copy);
+    check_start_flag_controls(bundle, size);
+
     guest_media media;
     prepare_input_guest(&media, bundle, size, 0);
     gn_instance *instance = NULL;
@@ -576,7 +688,8 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     gn_mvs_progress_observation progress;
     observe_input_progress(instance, &progress);
     assert(progress.attract_start_reached == 0u &&
-           progress.player_start_entered == 0u);
+           progress.player_start_entered == 0u &&
+           progress.player_start_with_p1_indication == 0u);
     assert(gn_set_mvs_inputs(instance, 0u) == GN_STATUS_OK);
     assert(gn_set_mvs_inputs(isolated, 0u) == GN_STATUS_OK);
     run_input_guest(instance, 12000u);
@@ -604,7 +717,7 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     observe_input_progress(instance, &progress);
     assert(progress.attract_start_reached == 1u &&
            progress.player_start_entered == 1u &&
-           progress.player_start_after_input == 1u);
+           progress.player_start_with_p1_indication == 1u);
     gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
     size_t event_count = 0u;
     uint32_t dropped = 0u;
@@ -616,7 +729,7 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     observe_input_progress(isolated, &progress);
     assert(progress.attract_start_reached == 1u &&
            progress.player_start_entered == 0u &&
-           progress.player_start_after_input == 0u);
+           progress.player_start_with_p1_indication == 0u);
 
     /* An unsupported mask leaves the last valid coin state in place. */
     assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) == GN_STATUS_OK);
@@ -627,7 +740,8 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     assert(io_status_byte(instance, UINT32_C(0x320001)) == UINT8_C(0x1f));
     observe_input_progress(instance, &progress);
     assert(progress.attract_start_reached == 0u &&
-           progress.player_start_entered == 0u);
+           progress.player_start_entered == 0u &&
+           progress.player_start_with_p1_indication == 0u);
     gn_destroy(instance);
     gn_destroy(isolated);
     free(media.copy);
@@ -644,7 +758,7 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     run_input_guest(instance, 12000u);
     observe_input_progress(instance, &progress);
     assert(progress.player_start_entered == 0u &&
-           progress.player_start_after_input == 0u);
+           progress.player_start_with_p1_indication == 0u);
     gn_destroy(instance);
     free(media.copy);
 
@@ -657,7 +771,7 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     observe_input_progress(instance, &progress);
     assert(progress.attract_start_reached == 1u &&
            progress.player_start_entered == 1u &&
-           progress.player_start_after_input == 0u);
+           progress.player_start_with_p1_indication == 0u);
     gn_destroy(instance);
     free(media.copy);
 
@@ -1525,7 +1639,8 @@ static void RETRO_CALLCONV adapter_video_refresh(const void *data,
     ++adapter_video_calls;
 }
 
-static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size) {
+static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
+                                         int timeout_only) {
     uint8_t *copy = (uint8_t *)malloc(size);
     assert(copy != NULL);
     memcpy(copy, bundle, size);
@@ -1536,8 +1651,17 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size) {
     code = emit_move_b_imm(code, GN_MVS_REQUEST_DEMO,
                            GN_MVS_BIOS_USER_REQUEST);
     code = emit_jsr(code, GN_MVS_USER_ENTRY);
-    code = emit_status_wait(code, UINT32_C(0x00320001));
-    code = emit_status_wait(code, UINT32_C(0x00380000));
+    if (timeout_only != 0) {
+        code = emit16(emit16(code, 0x343cu), 0x7fffu); /* MOVE.W #32767,D2 */
+        uint8_t *poll = code;
+        code = emit_move_b_from(code, UINT32_C(0x320001));
+        code = emit_move_b_from(code, UINT32_C(0x380000));
+        code = emit16(emit16(code, 0x51cau), (uint16_t)(poll - (code + 2u)));
+    } else {
+        code = emit_status_wait(code, UINT32_C(0x00320001));
+        code = emit_status_wait(code, UINT32_C(0x00380000));
+        code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
+    }
     code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
     emit_stop(code);
     emit_rts(program + GN_MVS_USER_ENTRY);
@@ -1547,7 +1671,7 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size) {
 
 static void check_mvs_adapter_start_response(const uint8_t *bundle,
                                              size_t bundle_size) {
-    uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size);
+    uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 0);
     struct retro_game_info game = {
         NULL, adapter_bundle, bundle_size, NULL};
     memset(adapter_video_data, 0, sizeof(adapter_video_data));
@@ -1571,7 +1695,7 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
     assert(log_line_count == 0u);
     adapter_joypad_state = UINT16_C(0x0003);
     retro_run();
-    expect_one_log_line("glueyneo: MVS start response observed");
+    expect_one_log_line("glueyneo: MVS P1 start indication observed");
     retro_run();
     assert(log_line_count == 0u);
 
@@ -1584,6 +1708,20 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
         const uint32_t *pixels = (const uint32_t *)adapter_video_data[frame];
         for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
             assert(pixels[pixel] == 0u);
+    }
+    retro_unload_game();
+    free(adapter_bundle);
+
+    adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 1);
+    game.data = adapter_bundle;
+    adapter_joypad_state = 0u;
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    for (unsigned frame = 0u; frame < 9u; ++frame) {
+        adapter_joypad_state = frame == 1u ? UINT16_C(1) :
+                              frame == 2u ? UINT16_C(2) : UINT16_C(0);
+        retro_run();
+        assert(log_line_count == 0u);
     }
     retro_unload_game();
     free(adapter_bundle);

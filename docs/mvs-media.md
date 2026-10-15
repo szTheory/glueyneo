@@ -185,13 +185,14 @@ joypad Start as P1 Start, updates the instance input mask, and runs one nominal
 MVS frame budget of 202,752 68000 clocks from "Interrupts and timing". The
 adapter sends its owned 320x224 black frame to the video callback; these pixels
 are deliberately not presented as game video, which remains a Phase 06 task.
-The current generic log line `glueyneo: MVS start response observed` is emitted
+The generic log line `glueyneo: MVS P1 start indication observed` is emitted
 once per load after the native observer reports a guest PLAYER_START fetch
-following the accepted attract entry and ordered coin/start input edges. This
-is only a temporal correlation: S29 also documents a PLAYER_START call on title
-timeout, so this log does not prove the guest accepted or acted on the host
-inputs. Do not treat it as evidence of an input response; the response remains
-unestablished until a source-supported predicate distinguishes those paths.
+following the accepted attract entry and ordered coin/start input edges, with
+a fresh BIOS-written P1 `BIOS_START_FLAG` indication (S29b). An unindicated
+title-timeout transfer does not emit this line. This is the documented BIOS P1
+Start protocol indication, not proof that the game accepted the start or that
+credits were deducted after return. Selected-media response remains unestablished
+until its separately authorized run; synthetic evidence does not qualify it.
 GNFX continues using its existing 200,000-cycle fixture frame path. Synthetic
 callback tests cover this adapter behavior; they do not establish real
 RetroArch content selection, the selected title's response, or physical-board
@@ -203,9 +204,9 @@ Frames are counted from the accepted attract/start checkpoint, must be between
 1 and 64, and the coin frame must precede the start frame. Each scheduled frame
 uses the same nominal 202,752-clock budget as the adapter. The local wrapper's
 `--scripted-start` option uses the fixed schedule `coin@1,start@2`; its public
-`input_response` field currently uses `observed` or `not_observed` for that same
-temporal correlation. Because S29 permits the timeout path, neither token
-establishes an input response; the current response result is unestablished. A
+`input_response` field uses `observed` or `not_observed` for that same bounded
+BIOS P1 Start protocol indication. `observed` requires the semantic flag and
+transfer; ordered host edges or input-register reads alone do not qualify. A
 stale or failed qualifier build stops before selected-media import or guest
 execution. This is a synthetic/local aid and makes no claim about selected
 private media unless a separately authorized run is recorded.
@@ -674,11 +675,20 @@ cartridge USER entry, any instruction start at the documented cartridge
 PLAYER_START header offset `$000128`, and whether that fetch follows distinct
 host coin-1 and then P1 Start press edges after attract. S29 documents that the
 System ROM also calls PLAYER_START on title timeout. Therefore
-`player_start_entered` reports the guest transfer alone, while
-`player_start_after_input` proves only the temporal ordering of those host
-edges and the transfer. It cannot distinguish a credited start from timeout
-and does not establish an input response. The synthetic guest does not model
-the BIOS credit counter, and physical-board input behavior is also unverified.
+`player_start_entered` reports the guest transfer alone. The version-1 public
+field `player_start_with_p1_indication` requires a BIOS-region guest write of
+P1 bit 0 set in `BIOS_START_FLAG` ($10FDB4.b, S29b) after the latest ordered host
+coin/Start press edges and before the transfer. A later clear or cartridge
+write invalidates the candidate; a new Start edge requires a new indication.
+Byte writes and the high byte of aligned word writes use the same P1 bit.
+The observer latches the first qualifying transfer until successful load/reset.
+This conservatively distinguishes an unindicated timeout from the documented
+BIOS P1 Start indication. It does not prove game acceptance, credit deduction,
+or physical causality, and may miss BIOS implementations that do not write the
+indication in that interval. The field was renamed before any SDK release;
+its layout and observation prefix size are unchanged. Synthetic guests cover
+input-dependent and timer-only paths, including polling-but-ignored inputs.
+The BIOS credit counter and physical-board input behavior remain unverified.
 All source rows are fetched and digest-checked by `tools/mvs/check_sources.py`.
 
 ### uPD4990A calendar (plan 05-21)
@@ -900,6 +910,7 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S28 | REG_STATUS_B P1 Start is the bit-0 field | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-15 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_STATUS_B 8BitRegister fields are ordered bit 7 through bit 0 | Start P1 | community documentation (NeoGeo Development Wiki) |
 | S28b | REG_STATUS_B player controls are active low | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-15 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_STATUS_B polarity | The player controls bits are active low. | community documentation (NeoGeo Development Wiki) |
 | S29 | System ROM calls PLAYER_START for a credited start or title timeout | https://wiki.neogeodev.org/index.php?title=PLAYER_START_subroutine&oldid=9009 | 2026-10-15 | 45b08b268d003c235a1a399ac4e552f3675125a9eef7df34d3aa328afd6265af | PLAYER_START call conditions | The PLAYER_START subroutine is called by the [[System ROM]] if one of the start buttons are pressed while the corresponding player has enough credits or when the time runs out while the game's title screen is being displayed. | community documentation (NeoGeo Development Wiki) |
+| S29b | BIOS_START_FLAG address, active-high indication and P1 bit 0 | https://wiki.neogeodev.org/index.php?title=PLAYER_START_subroutine&oldid=9009 | 2026-10-15 | 45b08b268d003c235a1a399ac4e552f3675125a9eef7df34d3aa328afd6265af | BIOS P1 Start indication (8BitRegister fields ordered bit 7 through bit 0) | BIOS_START_FLAG ($10FDB4.b) indicates which player(s) pushed start (active high): | community documentation (NeoGeo Development Wiki) |
 | S30 | MAME models coin 1 as active-low bit 0 of AUDIO_COIN | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
 | S30b | MAME routes SYSTEM start/select inputs through its edge-joy callback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
 | S30c | MAME models Start 1 as active-low bit 0 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-15 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |

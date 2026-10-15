@@ -28,7 +28,7 @@ static retro_input_poll_t input_poll_cb;
 static retro_input_state_t input_state_cb;
 static gn_instance *instance;
 static bool instance_is_mvs;
-static bool mvs_start_response_logged;
+static bool mvs_start_indication_logged;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 
@@ -55,7 +55,7 @@ static void unload_instance(void) {
         instance = NULL;
     }
     instance_is_mvs = false;
-    mvs_start_response_logged = false;
+    mvs_start_indication_logged = false;
 }
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -198,7 +198,7 @@ bool retro_load_game(const struct retro_game_info *game) {
                 : "glueyneo: MVS bundle rejected: native load rejected");
         }
         instance_is_mvs = true;
-        mvs_start_response_logged = false;
+        mvs_start_indication_logged = false;
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
@@ -231,7 +231,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         return false;
     }
     instance_is_mvs = false;
-    mvs_start_response_logged = false;
+    mvs_start_indication_logged = false;
     return true;
 }
 
@@ -276,11 +276,11 @@ void retro_run(void) {
         gn_mvs_progress_observation progress;
         if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) ==
                 GN_STATUS_OK &&
-            progress.player_start_after_input != 0u &&
-            !mvs_start_response_logged) {
+            progress.player_start_with_p1_indication != 0u &&
+            !mvs_start_indication_logged) {
             log_mvs_outcome(RETRO_LOG_INFO,
-                            "glueyneo: MVS start response observed");
-            mvs_start_response_logged = true;
+                            "glueyneo: MVS P1 start indication observed");
+            mvs_start_indication_logged = true;
         }
         return;
     }

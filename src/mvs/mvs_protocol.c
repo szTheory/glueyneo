@@ -4,8 +4,8 @@
  * Contract: docs/mvs-media.md "Attract/start predicate". Sources are the fetched
  * rows S1-S6 there (NeoGeo Development Wiki, community documentation) and S7
  * (pinned MAME, differential evidence); neither is hardware truth. The trace
- * records only guest-performed writes to the three documented BIOS RAM
- * variables and instruction starts at the documented USER entry, each with the
+ * records guest-performed writes to the three attract BIOS RAM variables,
+ * the S29b BIOS P1 start indication, and documented USER/PLAYER_START entries, with the
  * region of the executing instruction. It reads no program bytes and keeps no
  * file-scope mutable state: every field lives in the caller's gn_mvs_protocol.
  */
@@ -65,6 +65,20 @@ void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
                                 unsigned width_bytes, uint16_t value,
                                 gn_mvs_pc_region writer_region) {
     if (protocol == NULL || protocol->guest_active == 0u) return;
+    /* S29b: BIOS_START_FLAG identifies the player who pushed Start. Track
+     * every overlapping write, including clears and cartridge writes, so a
+     * stale or game-authored indication cannot qualify a later BIOS transfer.
+     * A word at the even flag address supplies the high byte. */
+    if (address == GN_MVS_BIOS_START_FLAG) {
+        const uint8_t flag = width_bytes == 2u ? (uint8_t)(value >> 8) :
+                                                 (uint8_t)value;
+        protocol->bios_p1_start_input_sequence =
+            writer_region == GN_MVS_PC_BIOS && (flag & 1u) != 0u &&
+            protocol->start_input_sequence > protocol->coin_input_sequence &&
+            protocol->coin_input_sequence > protocol->attract_input_sequence &&
+            protocol->attract_start_reached != 0u ?
+                protocol->start_input_sequence : 0u;
+    }
     static const uint32_t variables[] = {
         GN_MVS_BIOS_SYSTEM_MODE, GN_MVS_BIOS_USER_REQUEST, GN_MVS_BIOS_USER_MODE};
     for (size_t index = 0u; index < sizeof(variables) / sizeof(variables[0]); ++index) {
@@ -129,8 +143,9 @@ void gn_mvs_protocol_note_player_start(gn_mvs_protocol *protocol) {
     if (protocol->attract_start_reached != 0u &&
         protocol->coin_input_sequence > protocol->attract_input_sequence &&
         protocol->start_input_sequence > protocol->coin_input_sequence &&
+        protocol->bios_p1_start_input_sequence == protocol->start_input_sequence &&
         protocol->player_start_input_sequence >= protocol->start_input_sequence) {
-        protocol->player_start_after_input = 1u;
+        protocol->player_start_with_p1_indication = 1u;
     }
     /* The attract verdict is already final at this point. Preserve its trace
      * overflow result if the bounded event ring is full; the public progress

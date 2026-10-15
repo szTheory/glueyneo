@@ -94,6 +94,7 @@ def make_split_archives(*, replace_program: bool = False,
                         wrong_bios_member: bool = False,
                         attract_guest: bool = False,
                         attract_loop: bool = False,
+                        attract_timeout: bool = False,
                         spin_guest: bool = False,
                         drop_member: str | None = None,
                         oversize_member: str | None = None,
@@ -142,10 +143,20 @@ def make_split_archives(*, replace_program: bool = False,
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(ATTRACT_BIOS)] = swap_pairs(ATTRACT_BIOS)
                 if attract_loop:
-                    # After the initial BIOS handoff returns, keep calling the
-                    # public PLAYER_START entry so scheduled coin/start input
-                    # can be observed on a later guest fetch.
-                    repeat_entry = bytes.fromhex("4eb9000001284ef900c0010e")
+                    # Poll coin then Start through their active-low bits;
+                    # publish the documented BIOS P1 start indication before
+                    # calling PLAYER_START. Entry alone is also a timeout path.
+                    repeat_entry = bytes.fromhex(
+                        "1039003200010800000066f4"
+                        "1039003800000800000066f4"
+                        "13fc00010010fdb4"
+                        "4eb9000001284e722700")
+                    if attract_timeout:
+                        # Reads observe asserted values but do not control the
+                        # transfer: only the DBRA countdown does. No P1 flag.
+                        repeat_entry = bytes.fromhex(
+                            "343c7fff10390032000110390038000051cafff2"
+                            "4eb9000001284e722700")
                     loop_offset = 0x100 + len(ATTRACT_BIOS) - 4
                     data[loop_offset:loop_offset + len(repeat_entry)] = swap_pairs(
                         repeat_entry)
@@ -1316,6 +1327,25 @@ class ImporterTests(unittest.TestCase):
                     capture_output=True, text=True, check=False)
                 self.assertEqual(rejected.returncode, 2, invalid)
                 self.assertEqual(rejected.stdout, "", invalid)
+            # Reuse the same synthetic auxiliary members for both paths.
+            with zipfile.ZipFile(io.BytesIO(bios)) as archive:
+                extras = tuple((name, archive.read(name))
+                               for name in archive.namelist() if name != BIOS_MEMBER)
+            timeout_game, timeout_bios = make_split_archives(
+                attract_guest=True, attract_loop=True, attract_timeout=True,
+                bios_extras=extras)
+            Path(game_path).write_bytes(timeout_game)
+            Path(bios_path).write_bytes(timeout_bios)
+            timeout_import = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(timeout_import.returncode, 0, timeout_import.stderr)
+            timeout_execution = subprocess.run(
+                [runner, output_path, "--input-script", "coin@1,start@2"],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(timeout_execution.returncode, 0, timeout_execution.stdout)
+            self.assertEqual(json.loads(timeout_execution.stdout)["input_response"],
+                             "not_observed")
         self.assertEqual(execution.returncode, 0, execution.stdout)
         self.assertEqual(
             execution.stdout.strip(),

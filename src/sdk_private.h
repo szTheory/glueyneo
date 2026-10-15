@@ -20,6 +20,7 @@ gn_status gn_private_mvs_fetch_trace(
 #define GN_MVS_BIOS_SYSTEM_MODE UINT32_C(0x10fd80)
 #define GN_MVS_BIOS_USER_REQUEST UINT32_C(0x10fdae)
 #define GN_MVS_BIOS_USER_MODE UINT32_C(0x10fdaf)
+#define GN_MVS_BIOS_START_FLAG UINT32_C(0x10fdb4)
 #define GN_MVS_USER_ENTRY UINT32_C(0x000122)
 #define GN_MVS_PLAYER_START_ENTRY UINT32_C(0x000128)
 #define GN_MVS_REQUEST_DEMO 2u
@@ -228,13 +229,14 @@ typedef struct {
     uint64_t coin_input_sequence;
     uint64_t start_input_sequence;
     uint64_t player_start_input_sequence;
+    uint64_t bios_p1_start_input_sequence;
     uint8_t guest_active;
     uint8_t decided;
     uint8_t corroborated;
     uint8_t attract_start_reached;
     uint8_t user_request;
     uint8_t player_start_entered;
-    uint8_t player_start_after_input;
+    uint8_t player_start_with_p1_indication;
     gn_mvs_polled_register polled[GN_MVS_POLLED_TABLE_CAPACITY];
     uint32_t polled_count;
     uint64_t polled_untracked_reads;

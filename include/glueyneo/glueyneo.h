@@ -139,7 +139,7 @@ typedef struct {
     uint8_t attract_start_reached;
     uint8_t user_request;
     uint8_t player_start_entered;
-    uint8_t player_start_after_input;
+    uint8_t player_start_with_p1_indication;
 } gn_mvs_progress_observation;
 
 typedef struct {
@@ -236,9 +236,12 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
 GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask);
 /* Reports only guest-observed protocol events. The caller owns the output
  * buffer; buffers shorter than the stable prefix through
- * player_start_after_input are rejected, and no more than out_observation_size
+ * player_start_with_p1_indication are rejected, and no more than out_observation_size
  * bytes are written. A response requires a guest fetch at PLAYER_START after
- * attract and after the observed coin then start input edges. */
+ * attract and ordered host coin/start edges, with a fresh BIOS-written P1
+ * BIOS_START_FLAG indication after Start. This source-semantic observation
+ * excludes an unindicated title timeout; it does not qualify selected media
+ * or physical-board behavior. */
 GN_API gn_status gn_observe_mvs_progress(
     const gn_instance *instance, gn_mvs_progress_observation *out_observation,
     size_t out_observation_size);

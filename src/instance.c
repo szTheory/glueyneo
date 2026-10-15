@@ -334,7 +334,7 @@ static void gn_record_mvs_bus_fault(gn_image *image, uint32_t address,
 static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
                                     unsigned width_bytes, uint16_t value) {
     if (image->mvs_protocol.guest_active == 0u ||
-        address < GN_MVS_BIOS_SYSTEM_MODE || address > GN_MVS_BIOS_USER_MODE) return;
+        address < GN_MVS_BIOS_SYSTEM_MODE || address > GN_MVS_BIOS_START_FLAG) return;
     gn_mvs_protocol_note_write(
         &image->mvs_protocol, address, width_bytes, value,
         gn_mvs_classify_pc(owned_cpu_current_instruction_pc(image->cpu)));
@@ -2344,8 +2344,8 @@ GN_API gn_status gn_observe_mvs_progress(
     size_t out_observation_size) {
     if (out_observation == NULL) return GN_STATUS_INVALID_ARGUMENT;
     const size_t minimum_size =
-        offsetof(gn_mvs_progress_observation, player_start_after_input) +
-        sizeof(out_observation->player_start_after_input);
+        offsetof(gn_mvs_progress_observation, player_start_with_p1_indication) +
+        sizeof(out_observation->player_start_with_p1_indication);
     if (out_observation_size < minimum_size) return GN_STATUS_INVALID_ARGUMENT;
     gn_mvs_progress_observation current;
     memset(&current, 0, sizeof(current));
@@ -2365,7 +2365,7 @@ GN_API gn_status gn_observe_mvs_progress(
     current.attract_start_reached = protocol->attract_start_reached;
     current.user_request = protocol->user_request;
     current.player_start_entered = protocol->player_start_entered;
-    current.player_start_after_input = protocol->player_start_after_input;
+    current.player_start_with_p1_indication = protocol->player_start_with_p1_indication;
     memcpy(out_observation, &current, copy_size);
     return GN_STATUS_OK;
 }

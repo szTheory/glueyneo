@@ -119,6 +119,7 @@ static int report_attract_start(const gn_instance *instance, unsigned chunk) {
     return 1;
 }
 
+#ifndef GN_MVS_QUALIFY_NO_MAIN
 static int parse_input_script(const char *text, input_script *out_script) {
     static const char prefix[] = "coin@";
     if (text == NULL || out_script == NULL ||
@@ -146,8 +147,9 @@ static int parse_input_script(const char *text, input_script *out_script) {
     out_script->start_frame = values[1];
     return 1;
 }
+#endif
 
-static void print_scripted_input_response(unsigned attract_chunk,
+static void print_scripted_start_indication(unsigned attract_chunk,
                                          const gn_mvs_attract_verdict *verdict,
                                          int observed) {
     printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
@@ -233,13 +235,13 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             (void)print_native_execution_error(instance);
             return 1;
         }
-        if (progress.player_start_after_input != 0u) {
-            print_scripted_input_response(attract_chunk, verdict, 1);
+        if (progress.player_start_with_p1_indication != 0u) {
+            print_scripted_start_indication(attract_chunk, verdict, 1);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) break;
     }
-    print_scripted_input_response(attract_chunk, verdict, 0);
+    print_scripted_start_indication(attract_chunk, verdict, 0);
     return 0;
 }
 
