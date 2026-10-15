@@ -739,12 +739,24 @@ def run_selected_qualification(input_root: Path,
             try:
                 execution = execute(["build/sdk-debug/mvs_qualify", str(normalized)],
                                     capture_output=True, text=True, check=False)
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, subprocess.TimeoutExpired, UnicodeError):
                 base["qualification_invocation_state"] = "uncertain"
                 return {**base, "status": "native_qualification_failed"}
             try:
                 decoded = json.loads(execution.stdout)
+                # A positive checkpoint is trustworthy only when the producer
+                # itself exited successfully. Exit 1 is reserved for the
+                # bounded native execution-error diagnostic path; other
+                # nonzero and signal exits cannot carry affirmative fields.
+                if execution.returncode != 0 and not (
+                        execution.returncode == 1 and
+                        isinstance(decoded, dict) and
+                        decoded.get("status") == "native_execution_error"):
+                    return {**base, "status": "native_qualification_failed"}
                 return {**safe_result(decoded), **base}
+            except UnicodeError:
+                base["qualification_invocation_state"] = "uncertain"
+                return {**base, "status": "native_qualification_failed"}
             except (json.JSONDecodeError, TypeError):
                 return {**base, "status": "native_qualification_failed"}
     except OSError:

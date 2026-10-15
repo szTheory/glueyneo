@@ -962,6 +962,16 @@ instructions, elapsed or idle clocks, interrupt-only steps, and Z80 ticks do
 not count. Older generic `native_execution_error` reports without this field
 remain unclassified; progress is never inferred from the status token.
 
+The host wrapper accepts `attract_start` only when the native qualifier exits
+with status 0 and the exact checkpoint schema above. Exit status 1 may carry the
+existing bounded `native_execution_error` schema, including its validated
+completed-instruction progress; other nonzero or signal-termination results
+become generic `native_qualification_failed` receipts without producer fields.
+After native launcher entry, a stdout or stderr text-decoding error is also a
+generic failure with `qualification_invocation_state: uncertain`. The main
+command writes that safe receipt atomically and never includes raw output,
+decoder details, or signal values.
+
 The core stores only the first native cause, so later catch-up and unwind errors
 cannot replace the event that first stopped the run. The metadata belongs to
 one loaded MVS image, is cleared by `gn_reset` and successful image replacement,
