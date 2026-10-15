@@ -12,6 +12,7 @@ provides:
   - Current gate and review evidence with routing halted before selected observation
 affects: [05-28, 05-13, 05-14, 05-15, 05-16, 05-17, MEDIA-04, GAME-02]
 actuals:
+  # Diff-size calibration units (chars/4), not runtime token use; runtime use is unknown.
   tokens: 14230
   tasks: 3
   commits: 7
@@ -40,6 +41,36 @@ key-decisions:
   - "Require zero native exit for attract acceptance; preserve valid exit-one native_execution_error diagnostics and progress."
   - "Keep C46/R22 and halt before C47 while mandatory self-test and aggregate gates fail."
 requirements-completed: []
+coverage:
+  - id: P05-31-D1
+    description: "Exit-aware positive acceptance and durable uncertain decoding-failure receipts on synthetic inputs"
+    requirement: MEDIA-04
+    verification:
+      - kind: integration
+        ref: "ctest --preset sdk-debug -R '^(mvs_failure_diagnostics|mvs_board_behavior|mvs_import_contract|qualification_runner)$' --output-on-failure --no-tests=error; 4/4 at the repair revision"
+        status: pass
+    human_judgment: false
+  - id: P05-31-D2
+    description: "CMake-only manifest reconciliation; required inventory self-test remains failed"
+    verification:
+      - kind: other
+        ref: "python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug; 31 fields and 10 sources"
+        status: pass
+      - kind: other
+        ref: "python3 tools/owned_cpu/inventory.py self-test --build-dir build/owned-debug; obsolete missing-field expectation"
+        status: fail
+    human_judgment: false
+  - id: P05-31-D3
+    description: "Required current gates and independent review; halt before selected observation"
+    requirement: GAME-02
+    verification:
+      - kind: other
+        ref: "05-31-REVIEW.md; clean repair review at b764c223533d"
+        status: pass
+      - kind: integration
+        ref: "Owned Debug 65/66, owned ASan/UBSan 65/66 and SDK ASan/UBSan 52/53; security-register consistency failed"
+        status: fail
+    human_judgment: false
 duration: 66m
 completed: 2026-10-15
 status: halted
@@ -77,6 +108,7 @@ plan_head_after: 14b5fce49b38b503f3e5e7557e22abdc08d465ef
 7. **Task 3: same-run independent review disposition** — `14b5fce` (docs)
 
 The required final metadata commit is separate from the measured seven plan commits.
+The `actuals.tokens` figure measures diff-size calibration units (characters divided by four), not model token consumption. Runtime token use is unknown.
 
 ## Verification and Review
 

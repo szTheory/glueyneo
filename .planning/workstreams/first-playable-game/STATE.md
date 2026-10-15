@@ -5,7 +5,7 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
 current_plan: 31 of 31
-status: executing
+status: blocked
 stopped_at: Halted 05-31 before selected observation on mandatory current-source gates
 last_updated: "2026-10-15T14:22:49.616Z"
 state_head: 14b5fce49b38b503f3e5e7557e22abdc08d465ef
