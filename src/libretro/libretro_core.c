@@ -15,6 +15,9 @@
 #define GN_FRAME_PITCH (GN_FRAME_WIDTH * sizeof(uint32_t))
 #define GN_FRAME_BYTES (GN_FRAME_PITCH * GN_FRAME_HEIGHT)
 #define GN_AUDIO_MAX_FRAMES 800u
+/* Derived from docs/mvs-media.md "Interrupts and timing":
+ * 264 lines * 768 68000 clocks per line. */
+#define GN_MVS_FRAME_CYCLES UINT64_C(202752)
 
 static retro_environment_t environment_cb;
 static retro_log_printf_t log_cb;
@@ -24,6 +27,8 @@ static retro_audio_sample_batch_t audio_batch_cb;
 static retro_input_poll_t input_poll_cb;
 static retro_input_state_t input_state_cb;
 static gn_instance *instance;
+static bool instance_is_mvs;
+static bool mvs_start_response_logged;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 
@@ -49,6 +54,8 @@ static void unload_instance(void) {
         gn_destroy(instance);
         instance = NULL;
     }
+    instance_is_mvs = false;
+    mvs_start_response_logged = false;
 }
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -190,6 +197,8 @@ bool retro_load_game(const struct retro_game_info *game) {
                 ? "glueyneo: MVS bundle rejected: allocation failed"
                 : "glueyneo: MVS bundle rejected: native load rejected");
         }
+        instance_is_mvs = true;
+        mvs_start_response_logged = false;
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
@@ -221,6 +230,8 @@ bool retro_load_game(const struct retro_game_info *game) {
         unload_instance();
         return false;
     }
+    instance_is_mvs = false;
+    mvs_start_response_logged = false;
     return true;
 }
 
@@ -242,6 +253,38 @@ void retro_run(void) {
     }
 
     input_poll_cb();
+    if (instance_is_mvs) {
+        uint32_t input_mask = 0u;
+        if (input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u,
+                           RETRO_DEVICE_ID_JOYPAD_SELECT) != 0) {
+            input_mask |= GN_MVS_INPUT_COIN1;
+        }
+        if (input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u,
+                           RETRO_DEVICE_ID_JOYPAD_START) != 0) {
+            input_mask |= GN_MVS_INPUT_P1_START;
+        }
+        gn_run_result run;
+        if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK ||
+            gn_run_mvs(instance, GN_MVS_FRAME_CYCLES, &run) != GN_STATUS_OK ||
+            run.reason == GN_RUN_ERROR || run.reason == GN_RUN_FAULT) {
+            video_cb(NULL, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+            return;
+        }
+        /* Phase 06 owns rendering; never show stale GNFX pixels as MVS video. */
+        memset(pixels, 0, sizeof(pixels));
+        video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+        gn_mvs_progress_observation progress;
+        if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) ==
+                GN_STATUS_OK &&
+            progress.player_start_after_input != 0u &&
+            !mvs_start_response_logged) {
+            log_mvs_outcome(RETRO_LOG_INFO,
+                            "glueyneo: MVS start response observed");
+            mvs_start_response_logged = true;
+        }
+        return;
+    }
+
     uint32_t input_mask = 0u;
     if (input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u,
                        RETRO_DEVICE_ID_JOYPAD_RIGHT) != 0) {
