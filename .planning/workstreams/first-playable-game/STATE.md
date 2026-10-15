@@ -5,18 +5,18 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 30 of 30
-status: ready_to_execute
-stopped_at: Planned 05-30-PLAN.md; execution not started
-last_updated: "2026-10-15T02:24:07Z"
-state_head: 6a51aa5ea8033555662d2ea557b9ed48b778b466
+status: executing
+stopped_at: Halted 05-30 Task 3 at owned Debug inventory failure; C47 not started
+last_updated: "2026-10-15T03:39:23.376Z"
+state_head: 7c95f2e6b842adb9d8a25569e4238efb31d39d1e
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 92
-  completed_plans: 85
+  completed_plans: 86
   percent: 25
-last_activity: 2026-10-14
-last_activity_desc: Plan 05-30 ready after fresh phase evidence and independent plan check; C46/R22 unresolved
+last_activity: 2026-10-15
+last_activity_desc: Plan 05-30 halted at owned CPU source-manifest mismatch; C46/R22 retained, C47 not started
 ---
 
 # Project State
@@ -29,16 +29,16 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — READY TO EXECUTE
+Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 30 of 30
 
-Plan 05-30 is planned, not executed: one bounded repair for the R22 failure discriminator, disabled-NMI regression and superseded C27 handoff. Independent plan checking passed after one revision. The native scheduler selects only 05-30, depending on completed 05-29. Plan 05-27 retains its historical `halted` 3/3 receipt at C46/R22; no selected observation occurred during planning.
+Plan 05-30 has a halted 2/3 execution receipt at Task 3: required owned Debug CTest reached 65/66, and `owned_cpu_inventory_check` rejected the changed `CMakeLists.txt` source-manifest record. No manifest waiver/change, later aggregate gate, or selected invocation occurred; C46/R22 remains unchanged and C47 was not started. The concrete ownership question and next user-invoked planning command are recorded in `05-30-SUMMARY.md`.
 
 Current run state remains **C46/50**, **MAX_RUN_CHUNKS 256**. After diagnostic/control GREEN, current gates and actual independent repair review, 05-30 allows exactly one changed-diagnostics C47 attempt. Every native launcher attempt, including zero completed instructions or uncertain entry/result, consumes that slot; only proven zero-call pre-entry refusal remains C46. No further observation occurs in 05-30. Only the unchanged accepted 05-13 R17/R18/R19 preconditions can unlock 05-28; otherwise a halted/blocked summary keeps downstream work held and names the concrete debug question.
 
 The fresh whole-phase assessment at frozen source `6a51aa5` is gaps_found, 2/5 verifier truths and 2/4 roadmap criteria; this is not a playability percentage. Current security assessment covers 122 pre-existing-plan rows: 86 closed, 29 high open, seven medium open. Current code review, integration and validation coverage are reconciled in 05-GAP-LEDGER.md. Both original archive causes remain independently UNKNOWN. Phase 05 and GAME-02 remain incomplete; MEDIA-02 Complete, MEDIA-03/04/GAME-02 Pending.
 
-Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Preserve the workflow pause before execution. Current report fingerprints remain point-in-time evidence; do not repeat the verifier solely to hash administrative planning changes.
+Next user-invoked command: `$gsd-plan-phase 05 --ws first-playable-game --gaps` to resolve the `CMakeLists.txt` / owned CPU source-manifest ownership question before another current-source gate run. Preserve the workflow pause before planning; do not continue to 05-28 from this halt.
 
 ## Progress
 
@@ -126,6 +126,7 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 | Phase 05 P27 | 7min | 0 tasks | 0 files |
 | Phase 05 P27 | 359min | 3 tasks | 11 files |
 | Phase 05 P27 | 33min | 3 tasks | 14 files |
+| Phase 05 P30 | 1h 5m | 2 tasks | 23 files |
 
 ### Backlog
 
@@ -135,8 +136,8 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-**Last session:** 2026-10-15T02:24:07Z
-**Stopped at:** Planned 05-30-PLAN.md; execution not started
+**Last session:** 2026-10-15T03:39:23.190Z
+**Stopped at:** Halted 05-30 Task 3 at owned Debug inventory failure; C47 not started
 **Resume file:** phases/05-selected-mvs-boot/05-30-PLAN.md
 
 The authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
@@ -148,6 +149,7 @@ The authorized gap-planning step refreshed the whole-phase evidence batch, recon
 - Actual attract/start is unaccepted; 05-13's exact protection/guest preconditions remain. 05-28 owns runtime admission transcription and combined review only after accepted 05-30 output; 05-14/15 own the frontend bridge and agent-runnable selected RetroArch flow; 05-16/17 own current hosted/outgoing receipts.
 - Both original archive failures remain independently UNKNOWN. Subsequent passing full gates do not explain them; retain original failed outcomes and capture a discriminator only if a failure recurs.
 - Current security remains OPEN_THREATS, 29 high open and seven medium open across the frozen 122-row audit. Most open rows are existing pending implementation/qualification owners; no risk was accepted. Plan 05-30's new proposed mitigations require execution and audit evidence before closure.
+- Plan 05-30 is halted before C47: required owned Debug CTest passed 65/66 and owned_cpu_inventory_check rejected the changed CMakeLists.txt source-manifest record. The manifest is outside this plan's ownership; no waiver, manifest edit, later aggregate gate, or selected invocation occurred.
 
 ## Scope Notes and Decisions
 
@@ -180,3 +182,4 @@ Current execution boundary (2026-10-14): the captured sound WIP/package/review f
 - [Phase 05]: Plan 05-27 is complete 3/3 at C46/R22; Phase 05 remains incomplete, and replan gaps before 05-28.
 
 Current planning boundary (2026-10-15 UTC): 05-30 planned and independently checked; execution not started, C46/R22 unchanged, Phase 05 incomplete. Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+- [Phase 05]: Plan 05-30 stopped before C47 at the owned CPU source-manifest gate; preserve C46/R22 and plan the CMake ownership resolution before another current-source gate run.

@@ -203,7 +203,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 
 **Wave 14** *(05-30 depends on completed 05-29; historical 05-27 halt is preserved)*
 - [x] 05-27-PLAN.md — Historical 3/3 execution receipt at C46/R22; halted output preserves unresolved selected execution error
-- [ ] 05-30-PLAN.md — One bounded R22 diagnostic and disabled-NMI repair, exact ten-case inventory, independent repair review and one counted C47 attempt; every unaccepted output halts
+- [x] 05-30-PLAN.md — One bounded R22 diagnostic and disabled-NMI repair, exact ten-case inventory, independent repair review and one counted C47 attempt; every unaccepted output halts
 
 **Wave 15** *(blocked on successful 05-30 with unchanged accepted R17/R18/R19 guest preconditions)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -261,7 +261,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 23 historical receipts / 30 plans | Incomplete (C46/R22; 05-30 ready; GAME-02 pending) | - |
+| 5. Selected MVS Boot | 24/30 | Incomplete (C46/R22; 05-30 ready; GAME-02 pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
