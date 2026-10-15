@@ -1589,7 +1589,7 @@ The immutable entry and all 14 checksum-bound entry/history snapshots still veri
 | SDK ASan/UBSan | 52/53; failed only the same security-register consistency check. | `local/qualification/05-31-sdk-asan-ubsan.log` and `.result.json` |
 | SDK MVS/Z80 TSan | 16/16 pass, no skipped tests, no unsupported signal; the configured selection includes MVS and Z80 admission tests without exclusions. | `local/qualification/05-31-sdk-tsan.log` and `.result.json` |
 | Documentation, current rights and public-content checks | Pass; all 48 rights rows validate, including the committed qualification-test blob/revision binding. | `local/qualification/05-31-docs-content.log` and `.result.json` |
-| Strict G3 | Pass after the rights commit: 176 segment-3 commits, 196 media digests, 49 media names, zero guest PCs. | `local/qualification/05-31-g3-task3-rights.log` |
+| Strict G3 | Pass after the gate-record commit: 177 segment-3 commits, 196 media digests, 49 media names, zero guest PCs. | `local/qualification/05-31-g3-task3-evidence.log` |
 
 The unchanged `05-SECURITY.md` reports 28 open threats while 27 rows satisfy `block_on`; this single register mismatch accounts for the full-suite and sanitizer failures and is outside this plan's six repair paths. Both that mismatch and the inventory self-test expectation are preserved in `deferred-items.md`. Since required gates remain unmet, Task 3 halts before observation and the independent repair review is pending. No accepted R17/R18/R19 outcome can be inferred from diagnostic tests or source checks.
 
