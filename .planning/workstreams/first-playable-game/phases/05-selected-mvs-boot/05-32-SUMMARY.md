@@ -69,11 +69,11 @@ coverage:
       - kind: other
         ref: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-VALIDATION.md#Plan-05-32-execution-disposition
         status: pass
-    human_judgment: true
-    rationale: "The native result is an error, not an accepted protection, attract/start, or sustained-progress checkpoint; a human must judge any later product-acceptance work."
+    human_judgment: false
+    rationale: "The automated receipt classifies a native error and enforces the halt; it establishes no accepted protection, attract/start, or sustained-progress checkpoint."
 duration: 55min
 completed: 2026-10-15
-status: complete
+status: halted
 ---
 
 # Phase 05 Plan 32: Selected MVS Boot Summary
@@ -108,6 +108,8 @@ status: complete
 9. **Task 3:** `242e24b` (docs) — record the single C47 halted outcome.
 
 The final metadata commit records this summary and the workstream state/roadmap update.
+
+The `actuals.tokens` value is diff-size calibration (characters divided by four), not measured model token consumption. Actual model token use is unknown.
 
 ## Files Created/Modified
 
@@ -158,7 +160,9 @@ None.
 
 ## Next Phase Readiness
 
-Plan 05-32 is complete at its designed halt. The C47 error requires a focused source/debug investigation of the sound-CPU bus-access failure before any later counted observation. The unchanged 05-13 predicate was not met, so 05-28 and the later product-acceptance plans are not ready. Phase 05 and GAME-02 remain incomplete. Do not start another plan in this execution step.
+**Routing: halt.** Plan 05-32 executed all three tasks and stopped at its designed halt. The C47 error requires a focused source/debug investigation of the sound-CPU bus-access failure before any later counted observation. The unchanged 05-13 predicate was not met, so 05-28 and the later product-acceptance plans are not ready. Phase 05 and GAME-02 remain incomplete. Do not start another plan in this execution step.
+
+Orchestrator closeout corrected the initial `status: complete` metadata, which incorrectly readied 05-28 despite the recorded halt. Native `status: halted` now enforces the same routing as the receipt. This correction changes no source, gate result, or observation.
 
 *Phase: 05-selected-mvs-boot*
 *Completed: 2026-10-15*

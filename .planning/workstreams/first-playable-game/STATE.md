@@ -4,8 +4,8 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
-current_plan: 28
-status: executing
+current_plan: 32 of 32
+status: blocked
 stopped_at: Completed 05-32-PLAN.md; halted at counted C47
 last_updated: "2026-10-15T17:24:52.638Z"
 state_head: 242e24bf357da4dbc609027b01235b6f3f132852
@@ -29,8 +29,8 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — EXECUTING
-Current Plan: 28
+Phase: 05 (selected-mvs-boot) — BLOCKED AT C47
+Current Plan: 32 of 32
 Total Plans in Phase: 32
 Status: Paused at the Plan 05-32 execution boundary; Phase 05 remains incomplete.
 
@@ -54,8 +54,8 @@ medium open. Consistency passes; `--require-closed` correctly fails on the 27
 remaining downstream threats. T-05-108 closes on the reviewed conservative
 halt. Both original archive causes remain independently UNKNOWN.
 
-Next user-invoked command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`
-to plan the safe sound-CPU bus-access discriminator before any later counted
+Next user-invoked command: `$gsd-debug "Phase 05 C47 sound CPU bus failure" --ws first-playable-game`
+to diagnose the recorded sound-CPU bus-access failure before planning any later counted
 observation. No subsequent GSD workflow step has started.
 
 ## Progress
@@ -207,4 +207,4 @@ Current planning boundary (2026-10-15 UTC): 05-30 planned and independently chec
 Historical planning boundary before Plan 05-32 execution (2026-10-15): 05-32 was planned and independently rechecked after one argument correction; only 32 was ready, Phase 05 incomplete, C46/R22 retained and C47 unspent. This was superseded by the execution receipt above.
 - [Phase 05]: Count the single attempted C47 native error (sound_cpu/bus_access/bus_failure) and route halt; do not retry or claim selected-game acceptance.
 
-Current execution boundary after Plan 05-32 (2026-10-15 UTC): all three tasks, required gates, and same-run independent review completed; the sole carried observation halted at C47 with `native_execution_error` (`sound_cpu / bus_access / bus_failure`). Phase 05, GAME-02, and MEDIA-04 remain incomplete; do not retry or start later acceptance plans. Next user-invoked command: `$gsd-plan-phase 05 --ws first-playable-game --gaps` to plan the focused source/debug investigation.
+Current execution boundary after Plan 05-32 (2026-10-15 UTC): all three tasks, required gates, and same-run independent review completed; the sole carried observation halted at C47 with `native_execution_error` (`sound_cpu / bus_access / bus_failure`). Phase 05, GAME-02, and MEDIA-04 remain incomplete; do not retry or start later acceptance plans. Next user-invoked command: `$gsd-debug "Phase 05 C47 sound CPU bus failure" --ws first-playable-game` to diagnose the preserved failure before another bounded plan.
