@@ -46,7 +46,7 @@ set_target_properties(glueyneo_mvs_zlib PROPERTIES C_STANDARD 17
   C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON)
 
 option(GLUEYNEO_BUILD_TESTS "Build SDK tests and the headless diagnostic" ${BUILD_TESTING})
-option(GLUEYNEO_YM2610_ADMISSION "Build the private ymfm YM2610 admission candidate" ${GLUEYNEO_BUILD_TESTS})
+option(GLUEYNEO_YM2610_ADMISSION "Build the separate private ymfm YM2610 admission tests" ${GLUEYNEO_BUILD_TESTS})
 option(GLUEYNEO_CPU_EXPERIMENT "Build the private CPU acceptance experiment" OFF)
 option(GLUEYNEO_OWNED_CPU_EXPERIMENT "Build the private owned MC68000 experiment" OFF)
 option(GLUEYNEO_PRE_SHIP_HISTORY_CHECK "Register the pre-ship history allowlist CTest (needs full branch history)" OFF)
@@ -60,9 +60,8 @@ if(NOT GLUEYNEO_SDK_SANITIZER MATCHES "^(NONE|ADDRESS_UNDEFINED|THREAD)$")
   message(FATAL_ERROR "Unknown SDK sanitizer mode: ${GLUEYNEO_SDK_SANITIZER}")
 endif()
 
-if(GLUEYNEO_YM2610_ADMISSION)
-  enable_language(CXX)
-endif()
+# The admitted YM2610 is part of the MVS runtime even without admission tests.
+enable_language(CXX)
 
 set(GLUEYNEO_SDK_SANITIZER_FLAGS "")
 set(GLUEYNEO_SDK_SANITIZER_LINK_FLAGS "")
@@ -129,7 +128,41 @@ set(GLUEYNEO_RUNTIME_SOURCES
   src/mvs/mvs_protocol.c
   src/chips/z80_candidate.c
   experiments/owned_cpu/cpu.c
+  src/chips/ym2610_candidate.cpp
+  third_party/ymfm/src/ymfm_opn.cpp
+  third_party/ymfm/src/ymfm_adpcm.cpp
+  third_party/ymfm/src/ymfm_ssg.cpp
 )
+
+function(glueyneo_configure_runtime_ym target)
+  target_compile_features(${target} PRIVATE cxx_std_14)
+  set_target_properties(${target} PROPERTIES CXX_STANDARD 14
+    CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+    CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+  target_include_directories(${target} SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm/src)
+  target_compile_definitions(${target} PRIVATE GLUEYNEO_YM2610_CANDIDATE_INTERNAL)
+  if(GLUEYNEO_SDK_SANITIZER STREQUAL "THREAD" AND NOT MSVC)
+    # The real per-tick chip workload exceeded the unchanged TSan time bound
+    # at -O0. Clang's TSan usage recommends -O1 or higher; retain full
+    # instrumentation and debug info, optimizing only this C++ dependency.
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-O1>")
+  endif()
+  # C-only installed consumers cannot infer the private C++ runtime from their
+  # enabled languages. Keep its link requirement on static archives only.
+  get_target_property(_runtime_type ${target} TYPE)
+  if(_runtime_type STREQUAL "STATIC_LIBRARY")
+    if("stdc++" IN_LIST CMAKE_CXX_IMPLICIT_LINK_LIBRARIES)
+      # Includes GNU/Clang MinGW: WIN32 is true there, UNIX is false.
+      target_link_libraries(${target} INTERFACE "$<$<LINK_LANGUAGE:C>:stdc++>")
+    elseif("c++" IN_LIST CMAKE_CXX_IMPLICIT_LINK_LIBRARIES OR APPLE)
+      target_link_libraries(${target} INTERFACE "$<$<LINK_LANGUAGE:C>:c++>")
+    elseif(UNIX)
+      target_link_libraries(${target} INTERFACE "$<$<LINK_LANGUAGE:C>:stdc++>")
+    endif()
+  endif()
+endfunction()
+
 add_library(glueyneo ${GLUEYNEO_RUNTIME_SOURCES})
 add_library(Glueyneo::glueyneo ALIAS glueyneo)
 target_compile_features(glueyneo PRIVATE c_std_17)
@@ -157,10 +190,11 @@ if(BUILD_SHARED_LIBS)
   )
 endif()
 if(MSVC)
-  target_compile_options(glueyneo PRIVATE /W4 /WX)
+  target_compile_options(glueyneo PRIVATE /W4 "$<$<COMPILE_LANGUAGE:C>:/WX>")
 else()
-  target_compile_options(glueyneo PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_compile_options(glueyneo PRIVATE -Wall -Wextra -Wpedantic "$<$<COMPILE_LANGUAGE:C>:-Werror>")
 endif()
+glueyneo_configure_runtime_ym(glueyneo)
 glueyneo_apply_sdk_sanitizer(glueyneo)
 
 # A static copy of the production runtime (no test hooks) for binaries that
@@ -185,11 +219,12 @@ if(BUILD_SHARED_LIBS)
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
   )
   if(MSVC)
-    target_compile_options(glueyneo_runtime_static PRIVATE /W4 /WX)
+    target_compile_options(glueyneo_runtime_static PRIVATE /W4 "$<$<COMPILE_LANGUAGE:C>:/WX>")
   else()
     target_compile_options(glueyneo_runtime_static PRIVATE
-      -Wall -Wextra -Wpedantic -Werror)
+      -Wall -Wextra -Wpedantic "$<$<COMPILE_LANGUAGE:C>:-Werror>")
   endif()
+  glueyneo_configure_runtime_ym(glueyneo_runtime_static)
   glueyneo_apply_sdk_sanitizer(glueyneo_runtime_static)
 else()
   add_library(glueyneo_runtime_static ALIAS glueyneo)
@@ -354,6 +389,8 @@ install(DIRECTORY include/glueyneo
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/Glueyneo")
+install(FILES third_party/ymfm/LICENSE third_party/ymfm/NOTICE.md
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/Glueyneo/ymfm")
 install(FILES "${GLUEYNEO_DIAGNOSTIC_FIXTURE}"
   DESTINATION "${CMAKE_INSTALL_DATADIR}/glueyneo")
 
@@ -407,10 +444,11 @@ if(GLUEYNEO_BUILD_TESTS)
     OWNED_CPU_TEST_HOOKS
   )
   if(MSVC)
-    target_compile_options(glueyneo_test PRIVATE /W4 /WX)
+    target_compile_options(glueyneo_test PRIVATE /W4 "$<$<COMPILE_LANGUAGE:C>:/WX>")
   else()
-    target_compile_options(glueyneo_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(glueyneo_test PRIVATE -Wall -Wextra -Wpedantic "$<$<COMPILE_LANGUAGE:C>:-Werror>")
   endif()
+  glueyneo_configure_runtime_ym(glueyneo_test)
   glueyneo_apply_sdk_sanitizer(glueyneo_test)
 
   add_library(glueyneo_unity STATIC third_party/unity/src/unity.c)
@@ -782,13 +820,16 @@ set(_sdk_nm "@CMAKE_NM@")
 set(_sdk_windows "@WIN32@")
 set(_sdk_dumpbin "@GLUEYNEO_SDK_DUMPBIN@")
 set(_sdk_host_names "fopen|freopen|fread|fwrite|remove|rename|open|close|read|write|time|clock|gettimeofday|socket|connect|accept|system|fork|execve|pthread_create|pthread_mutex_lock|CreateFileA|CreateFileW|ReadFile|WriteFile|DeleteFileA|DeleteFileW|MoveFileA|MoveFileW|GetSystemTime|GetSystemTimeAsFileTime|GetSystemTimePreciseAsFileTime|GetTickCount|GetTickCount64|QueryPerformanceCounter|QueryPerformanceFrequency|timeGetTime|GetEnvironmentVariableA|GetEnvironmentVariableW|WSAStartup|closesocket|getaddrinfo|send|recv|bind|listen|CreateThread|_beginthread|_beginthreadex|CreateMutexA|CreateMutexW|WaitForSingleObject|WaitForMultipleObjects|EnterCriticalSection|AcquireSRWLockExclusive|AcquireSRWLockShared|Sleep|SleepEx|SwitchToThread")
-set(_sdk_host_calls "(^|[^A-Za-z0-9_])(${_sdk_host_names})[ \t]*\\(")
-foreach(_sdk_source IN LISTS _sdk_sources)
-  file(READ "${_sdk_source}" _sdk_text)
-  if(_sdk_text MATCHES "${_sdk_host_calls}")
-    message(FATAL_ERROR "Ambient host call found in runtime source: ${_sdk_source}")
-  endif()
-endforeach()
+# Immutable ymfm source is audited by its exact pinned-byte/license gate.
+# Owned C++ distinguishes member expressions from global host calls. All
+# compiled objects remain subject to the forbidden-symbol checks below.
+execute_process(COMMAND "@Python3_EXECUTABLE@"
+  "@CMAKE_CURRENT_SOURCE_DIR@/tests/tools/check_runtime_host.py"
+  --root "@CMAKE_CURRENT_SOURCE_DIR@" --names "${_sdk_host_names}" ${_sdk_sources}
+  RESULT_VARIABLE _sdk_source_result)
+if(NOT _sdk_source_result EQUAL 0)
+  message(FATAL_ERROR "Runtime host-call source/provenance audit failed")
+endif()
 if(_sdk_windows)
   # /SYMBOLS exposes each COFF object's external definitions and references in
   # the static archive. /GL objects lack this table and must fail qualification.
@@ -982,6 +1023,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     # production sources/properties with instrumentation explicitly disabled.
     add_library(glueyneo_storage_audit STATIC ${GLUEYNEO_RUNTIME_SOURCES})
     foreach(property C_STANDARD C_STANDARD_REQUIRED C_EXTENSIONS
+        CXX_STANDARD CXX_STANDARD_REQUIRED CXX_EXTENSIONS
+        CXX_VISIBILITY_PRESET VISIBILITY_INLINES_HIDDEN
         POSITION_INDEPENDENT_CODE C_VISIBILITY_PRESET INCLUDE_DIRECTORIES
         SYSTEM_INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
       get_target_property(value glueyneo_runtime_static ${property})
@@ -990,7 +1033,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
       endif()
     endforeach()
     target_include_directories(glueyneo_storage_audit SYSTEM PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips)
+      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
+      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm/src)
     target_compile_options(glueyneo_storage_audit PRIVATE -fno-sanitize=all)
     set(GLUEYNEO_STORAGE_AUDIT_TARGET glueyneo_storage_audit)
     set(GLUEYNEO_STORAGE_AUDIT_ARGS
@@ -1000,6 +1044,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_runtime_storage.py"
             --nm "${CMAKE_NM}" ${GLUEYNEO_STORAGE_AUDIT_ARGS}
             "$<TARGET_FILE:${GLUEYNEO_STORAGE_AUDIT_TARGET}>")
+  add_test(NAME runtime_host_source_audit
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_runtime_host.py")
   add_test(NAME runtime_writable_storage_audit
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_runtime_storage.py")
   set_tests_properties(runtime_writable_storage PROPERTIES SKIP_RETURN_CODE 77)
@@ -1007,6 +1053,7 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     qualification_independent_review
     qualification_frontend_smoke
     planning_security_register_mutations runtime_writable_storage runtime_writable_storage_audit
+    runtime_host_source_audit
     PROPERTIES LABELS "qualification-tools" TIMEOUT 300)
 
   # CI builds tests only against a static libglueyneo, where hidden private

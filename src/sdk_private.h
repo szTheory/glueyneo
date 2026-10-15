@@ -6,6 +6,7 @@
 #include "../experiments/owned_cpu/cpu.h"
 
 typedef struct z80_candidate z80_candidate;
+typedef struct ym2610_candidate ym2610_candidate;
 
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
@@ -171,8 +172,8 @@ typedef struct {
 
 /* Narrow, per-instance boot sound handshake. The ROM is borrowed from the
  * owned MVS image; the candidate owns its private CPU state and the RAM/latches
- * below remain tied to this image's lifetime. This does not synthesize YM2610
- * output. */
+ * below remain tied to this image's lifetime. YM2610 chip samples are clocked
+ * internally and discarded; no host audio or public output claim is made. */
 #define GN_MVS_SOUND_RAM_BYTES ((size_t)0x800u)
 typedef struct {
     const uint8_t *program;
@@ -181,6 +182,10 @@ typedef struct {
     size_t bios_program_size;
     uint8_t cart_selected;
     z80_candidate *cpu;
+    ym2610_candidate *ym;
+    const uint8_t *samples;
+    size_t samples_size;
+    uint8_t ym_irq;
     uint8_t ram[GN_MVS_SOUND_RAM_BYTES];
     uint8_t banks[4];
     uint8_t command;

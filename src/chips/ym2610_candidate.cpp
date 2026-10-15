@@ -182,6 +182,21 @@ struct ym2610_candidate {
 
 namespace {
 
+template <typename Factory>
+ym2610_candidate_status create_guarded(ym2610_candidate **out_candidate,
+                                       Factory &&factory) noexcept {
+    *out_candidate = nullptr;
+    try {
+        *out_candidate = factory();
+    } catch (const std::bad_alloc &) {
+        return YM2610_CANDIDATE_NO_MEMORY;
+    } catch (...) {
+        return YM2610_CANDIDATE_EXCEPTION;
+    }
+    return *out_candidate == nullptr ? YM2610_CANDIDATE_NO_MEMORY
+                                     : YM2610_CANDIDATE_OK;
+}
+
 template <typename Function>
 ym2610_candidate_status guarded(ym2610_candidate *candidate,
                                 Function &&function) noexcept {
@@ -214,14 +229,9 @@ extern "C" ym2610_candidate_status ym2610_candidate_create(
     if (out_candidate == nullptr || callbacks == nullptr) {
         return YM2610_CANDIDATE_INVALID_ARGUMENT;
     }
-    *out_candidate = nullptr;
-    try {
-        *out_candidate = new (std::nothrow) ym2610_candidate(callbacks, userdata);
-    } catch (...) {
-        return YM2610_CANDIDATE_EXCEPTION;
-    }
-    return *out_candidate == nullptr ? YM2610_CANDIDATE_NO_MEMORY
-                                     : YM2610_CANDIDATE_OK;
+    return create_guarded(out_candidate, [callbacks, userdata] {
+        return new (std::nothrow) ym2610_candidate(callbacks, userdata);
+    });
 }
 
 extern "C" void ym2610_candidate_destroy(ym2610_candidate *candidate) {
@@ -262,6 +272,19 @@ extern "C" ym2610_candidate_status ym2610_candidate_write(
     return guarded(candidate, [candidate, port, value] {
         candidate->chip.write(port, value);
         return candidate->interface.failure();
+    });
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_read(
+    ym2610_candidate *candidate, uint32_t port, uint8_t *value) {
+    if (candidate == nullptr || port > 3u || value == nullptr) {
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    }
+    return guarded(candidate, [candidate, port, value] {
+        const uint8_t result = candidate->chip.read(port);
+        const ym2610_candidate_status status = candidate->interface.failure();
+        if (status == YM2610_CANDIDATE_OK) *value = result;
+        return status;
     });
 }
 
@@ -318,6 +341,13 @@ extern "C" ym2610_candidate_status ym2610_candidate_sample_rate(
 }
 
 #ifdef GLUEYNEO_YM2610_TEST_HOOKS
+extern "C" ym2610_candidate_status ym2610_candidate_test_create_oom(void) {
+    ym2610_candidate *candidate = nullptr;
+    return create_guarded(&candidate, []() -> ym2610_candidate * {
+        throw std::bad_alloc();
+    });
+}
+
 extern "C" ym2610_candidate_status ym2610_candidate_test_probe_read(
     ym2610_candidate *candidate, uint32_t access, uint32_t address) {
     if (candidate == nullptr) return YM2610_CANDIDATE_INVALID_ARGUMENT;

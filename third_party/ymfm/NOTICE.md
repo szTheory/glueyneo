@@ -32,3 +32,29 @@ The closure is determined by the YM2610 implementation's direct header includes 
 - **State serialization:** upstream `ymfm_saved_state` is an internal byte-vector visitor, with no version, size cap, format identifier, or validation contract of its own (restore reads missing bytes as zero). Glueyneo does not expose it as public save state or promise durable snapshots. The admission test compares replay at the explicitly supported reset boundary only.
 - **Clock/sample assumptions:** YM2610's documented API requires the consumer to clock the chip and call `generate`; `sample_rate(input_clock)` is clock divided by 144 for MIN/MED fidelity and divided by 16 for MAX. The candidate fixes MAX fidelity and uses an integer rational accumulator at a caller-supplied input clock; it emits only complete chip-native sample ticks. No host wall clock, resampling, or frontend audio API is used.
 - **Evidence limit:** source and compile closure are reviewed; YM2610-specific determinism, reset, instance isolation, failure containment, static/shared C consumption and admission are established only by the executable gate report. None of this establishes audible game output, driver compatibility, or physical-hardware fidelity.
+
+## MVS board integration inventory (2026-10-15)
+
+The owned C17 `gn_mvs_sound` owns one opaque candidate per instance, its IRQ
+level, and borrowed immutable sample pointer/size. The image owns those sample
+bytes and destroys the chip before releasing its media. The copied callback
+table points back to that same sound instance; no global owner or singleton is
+introduced. ADPCM-A and B reads use checked offsets into the normalized sample
+region (the pinned MAME fallback is documented as S26 in docs/mvs-media.md).
+Missing or out-of-bounds sample reads latch failure instead of substituting
+bytes. This does not claim the mapped span covers all chip address patterns.
+
+At each Z80 edge the board clocks two YM input clocks before the CPU bus
+operation; the existing three-main-clock remainder carries between calls.
+The wrapper retains its own clock/sample remainder, busy end, timer due/active
+state, failure latch, chip registers/engines and callback reentry flag. IRQ
+updates affect only the owning Z80's next tick. Reset clears the wrapper's
+timing/failure state and invokes the chip's reset; destroy releases ownership.
+The C read entry has the same argument, callback and exception containment as
+write/clock and writes the output byte only after successful completion.
+
+The runtime embeds this same pinned source closure with hidden symbols and
+C++14 behind the private C interface, including builds with admission tests
+disabled. Samples are generated into a bounded local scratch buffer and
+discarded. No frontend device, host timing, audible-output, snapshot format,
+selected-driver or physical-hardware claim is added.

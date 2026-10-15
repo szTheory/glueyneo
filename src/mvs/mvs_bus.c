@@ -2,6 +2,7 @@
 #include "glueyneo/glueyneo.h"
 #include "../sdk_private.h"
 #include "../chips/z80_candidate.h"
+#include "../chips/ym2610_candidate.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -219,6 +220,24 @@ static int gn_mvs_sound_bus_failure(gn_mvs_sound *sound) {
     return 0;
 }
 
+static int gn_mvs_sound_sample_read(void *userdata, uint32_t access,
+                                    uint32_t address, uint8_t *value) {
+    const gn_mvs_sound *sound = (const gn_mvs_sound *)userdata;
+    /* Selected normalized media has one ADPCM-A region. Pinned MAME
+     * ymopn.cpp device_start maps absent ADPCM-B to that same region. */
+    if (sound == NULL || value == NULL || sound->samples == NULL ||
+        (access != YM2610_CANDIDATE_ACCESS_ADPCM_A &&
+         access != YM2610_CANDIDATE_ACCESS_ADPCM_B) ||
+        address >= sound->samples_size) return 1;
+    *value = sound->samples[address];
+    return 0;
+}
+
+static void gn_mvs_sound_ym_irq(void *userdata, int asserted) {
+    gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
+    sound->ym_irq = (uint8_t)(asserted != 0);
+}
+
 static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
                             uint16_t address, uint8_t *data) {
     gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
@@ -258,6 +277,11 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
     }
     if (kind == Z80_CANDIDATE_BUS_IO_READ) {
         const uint8_t port = (uint8_t)address;
+        if (port >= 4u && port <= 7u) {
+            if (ym2610_candidate_read(sound->ym, port - 4u, data) !=
+                YM2610_CANDIDATE_OK) return gn_mvs_sound_bus_failure(sound);
+            return 1;
+        }
         if (port == 0u) {
             *data = sound->command;
             sound->command_pending = 0u;
@@ -287,8 +311,8 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
             return 1;
         }
         if (port >= 4u && port <= 7u) {
-            /* The addresses are source-mapped to YM2610, whose output is out
-             * of scope. Accept writes without producing chip state or audio. */
+            if (ym2610_candidate_write(sound->ym, port - 4u, *data) !=
+                YM2610_CANDIDATE_OK) return gn_mvs_sound_bus_failure(sound);
             return 1;
         }
         return gn_mvs_sound_bus_failure(sound);
@@ -311,6 +335,17 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
         gn_mvs_sound_bus, sound, &sound->cpu);
     if (status == Z80_CANDIDATE_OUT_OF_MEMORY) return GN_STATUS_OUT_OF_MEMORY;
     if (status != Z80_CANDIDATE_OK) return GN_STATUS_CPU_FAILURE;
+    const ym2610_candidate_callbacks callbacks = {
+        gn_mvs_sound_sample_read, NULL, gn_mvs_sound_ym_irq,
+        (uint32_t)GN_MVS_SAMPLES_BYTES, (uint32_t)GN_MVS_SAMPLES_BYTES, 0u
+    };
+    const ym2610_candidate_status ym_status = ym2610_candidate_create(
+        &callbacks, sound, &sound->ym);
+    if (ym_status != YM2610_CANDIDATE_OK) {
+        gn_mvs_sound_destroy(sound);
+        return ym_status == YM2610_CANDIDATE_NO_MEMORY
+            ? GN_STATUS_OUT_OF_MEMORY : GN_STATUS_CPU_FAILURE;
+    }
     const gn_status reset_status = gn_mvs_sound_reset(sound);
     if (reset_status != GN_STATUS_OK) gn_mvs_sound_destroy(sound);
     return reset_status;
@@ -319,6 +354,8 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
 void gn_mvs_sound_destroy(gn_mvs_sound *sound) {
     if (sound == NULL) return;
     z80_candidate_destroy(sound->cpu);
+    ym2610_candidate_destroy(sound->ym);
+    sound->ym = NULL;
     sound->cpu = NULL;
     sound->program = NULL;
     sound->program_size = 0u;
@@ -336,6 +373,7 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     sound->reply = 0u;
     sound->command_pending = 0u;
     sound->nmi_enabled = 0u;
+    sound->ym_irq = 0u;
     /* S25r: HC259 reset clears output5, selecting the audio BIOS. Slot-init
      * entry1 (S25o) is not the reset source. Missing BIOS stays unsupported. */
     sound->cart_selected = 0u;
@@ -348,6 +386,13 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     sound->test_fail_bus = 0u;
     sound->test_fail_tick_limit = 0u;
 #endif
+    if (ym2610_candidate_reset(sound->ym) != YM2610_CANDIDATE_OK) {
+        gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                                    GN_MVS_FAILURE_REASON_INTERNAL_FAILURE,
+                                    Z80_CANDIDATE_INVALID_ARGUMENT);
+        sound->failed = 1u;
+        return GN_STATUS_CPU_FAILURE;
+    }
     const z80_candidate_status status = z80_candidate_reset(sound->cpu);
     if (status != Z80_CANDIDATE_OK) {
         gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
@@ -384,9 +429,23 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
     }
 #endif
     for (uint64_t tick = 0u; tick < ticks; ++tick) {
+        /* Pinned neogeo.h: YM master/3, Z80 master/6. Advance the old
+         * register/timer state to the Z80 bus edge before servicing it.
+         * MAX fidelity generates at most one sample per two input clocks;
+         * discard locally until a separate audio-output contract exists. */
+        int32_t samples[3];
+        size_t produced = 0u;
+        if (ym2610_candidate_clock(sound->ym, 2u, samples, 1u, &produced) !=
+            YM2610_CANDIDATE_OK) {
+            sound->failed = 1u;
+            gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                                        GN_MVS_FAILURE_REASON_INTERNAL_FAILURE,
+                                        Z80_CANDIDATE_INVALID_ARGUMENT);
+            return GN_STATUS_CPU_FAILURE;
+        }
         z80_candidate_tick_result result;
         const z80_candidate_status status = z80_candidate_tick(
-            sound->cpu, false,
+            sound->cpu, sound->ym_irq != 0u,
             sound->command_pending != 0u && sound->nmi_enabled != 0u,
             &result);
         if (status != Z80_CANDIDATE_OK) {

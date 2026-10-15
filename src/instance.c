@@ -1808,6 +1808,10 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
             candidate->mvs_sound.bios_program = candidate->mvs_regions[index].bytes;
             candidate->mvs_sound.bios_program_size = candidate->mvs_regions[index].size;
         }
+        if (candidate->mvs_regions[index].role == GN_MVS_REGION_SAMPLES) {
+            candidate->mvs_sound.samples = candidate->mvs_regions[index].bytes;
+            candidate->mvs_sound.samples_size = candidate->mvs_regions[index].size;
+        }
     }
     const owned_cpu_bus bus = {candidate, gn_read16, gn_write16, gn_write8, gn_read8};
     const owned_cpu_allocator cpu_allocator = {candidate, gn_cpu_allocate,

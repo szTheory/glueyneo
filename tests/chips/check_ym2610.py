@@ -260,7 +260,7 @@ set_property(TARGET ym2610_installed_consumer PROPERTY C_EXTENSIONS OFF)
                               if name.startswith("_ym2610_candidate_"))
             unexpected = sorted(name for name in nm.stdout.splitlines()
                                 if name.startswith("__Z") or name.startswith("_ZN"))
-            if unexpected or len(exported) != 8:
+            if unexpected or len(exported) != 10:
                 raise RuntimeError(
                     f"unexpected shared exports: ym2610={exported}, C++={unexpected}"
                 )

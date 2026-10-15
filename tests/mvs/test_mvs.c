@@ -3,6 +3,7 @@
 #include "libretro.h"
 #include "sdk_private.h"
 #include "chips/z80_candidate.h"
+#include "chips/ym2610_candidate.h"
 
 #include <assert.h>
 #include <stdarg.h>
@@ -2244,7 +2245,165 @@ static void check_sound_bus_boundary(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Derived oracle: pinned YM2610 read_data returns the programmed SSG register;
+ * a constant status stub cannot satisfy this guest-driven round trip. */
+static void check_sound_ym_registers(void) {
+    uint8_t cart[0x20000u] = {0};
+    uint8_t bios[0x8000u] = {0};
+    const uint8_t code[] = {
+        0x3e, 0x08, 0xd3, 0x04, /* select SSG volume */
+        0x3e, 0x0b, 0xd3, 0x05, /* program a nonzero value */
+        0xdb, 0x05, 0x32, 0x00, 0xf8, /* read data to sound RAM */
+        0x76
+    };
+    memcpy(bios, code, sizeof(code));
+    gn_mvs_sound sound;
+    assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+    sound.bios_program = bios;
+    sound.bios_program_size = sizeof(bios);
+    assert(gn_mvs_sound_advance(&sound, 600u) == GN_STATUS_OK);
+    assert(sound.ram[0] == 0x0bu);
+    gn_mvs_sound_destroy(&sound);
+}
+
+static void sound_ym_write(gn_mvs_sound *sound, uint8_t reg, uint8_t value) {
+    assert(ym2610_candidate_write(sound->ym, 0u, reg) == YM2610_CANDIDATE_OK);
+    assert(ym2610_candidate_write(sound->ym, 1u, value) == YM2610_CANDIDATE_OK);
+}
+
+static void sound_timer_a(gn_mvs_sound *sound) {
+    sound_ym_write(sound, 0x24u, 0xffu);
+    sound_ym_write(sound, 0x25u, 3u);
+    sound_ym_write(sound, 0x27u, 5u);
+}
+
+static void check_sound_ym_sample_bounds(void) {
+    uint8_t cart[0x20000u] = {0};
+    uint8_t bios[0x8000u] = {0x76u};
+    uint8_t samples[256u] = {0};
+    gn_mvs_sound sound;
+    assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+    sound.bios_program = bios;
+    sound.bios_program_size = sizeof(bios);
+    for (unsigned engine = 0; engine < 2u; ++engine) {
+        for (unsigned valid = 0; valid < 2u; ++valid) {
+            assert(gn_mvs_sound_reset(&sound) == GN_STATUS_OK);
+            sound.samples = samples;
+            sound.samples_size = valid ? sizeof(samples) : 1u;
+            if (engine == 0u) {
+                /* ADPCM-A channel zero, start/end block zero. */
+                assert(ym2610_candidate_write(sound.ym, 2u, 0u) == YM2610_CANDIDATE_OK);
+                assert(ym2610_candidate_write(sound.ym, 3u, 1u) == YM2610_CANDIDATE_OK);
+            } else {
+                /* ADPCM-B start/end block zero, maximum delta. */
+                sound_ym_write(&sound, 0x19u, 0xffu);
+                sound_ym_write(&sound, 0x1au, 0xffu);
+                sound_ym_write(&sound, 0x10u, 0x80u);
+            }
+            const gn_status status = gn_mvs_sound_advance(&sound, 20000u);
+            assert(status == (valid ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE));
+            if (!valid) {
+                assert(sound.failure_stage == GN_MVS_FAILURE_STAGE_SOUND_CATCHUP);
+                assert(sound.failure_reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
+                assert(gn_mvs_sound_advance(&sound, 3u) == GN_STATUS_CPU_FAILURE);
+            }
+        }
+    }
+    gn_mvs_sound_destroy(&sound);
+}
+
+static void check_sound_ym_board(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    const uint8_t code[] = {
+        0x01, 0x04, 0x7f, 0x3e, 0x08, 0xed, 0x79, /* mirrored SSG select */
+        0x0c, 0x3e, 0x0b, 0xed, 0x79, /* mirrored data write */
+        0xed, 0x78, 0xd3, 0x0c, 0x76 /* read register, publish real reply */
+    };
+    memcpy(media.audio_bios, code, sizeof(code));
+    media.bios[0x100u] = 0x60u;
+    media.bios[0x101u] = 0xfeu;
+    gn_instance *a = bb_start(&media), *b = bb_start(&media);
+    uint8_t reply = 0u;
+    bb_run(a, 3000u);
+    assert(gn_test_mvs_read_bus8(a, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0x0bu);
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    assert(gn_reset(a) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(a, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    bb_run(b, 3000u);
+    bb_run(a, 3000u);
+    assert(gn_test_mvs_read_bus8(a, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0x0bu);
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0x0bu);
+    gn_destroy(b);
+    gn_destroy(a);
+    free(media.copy);
+}
+
+/* Derived oracle: pinned ymfm update_timer is (1024-A)*24*6 input
+ * clocks; MAME master/3 YM vs master/6 Z80 means 216 main clocks here.
+ * Boundary neighbors expose ratio, expiry, IRQ-clear and partition errors. */
+static void check_sound_ym_timers(void) {
+    uint8_t cart[0x20000u] = {0};
+    uint8_t bios[0x8000u] = {0x76u}; /* HALT with IRQ masked */
+    gn_mvs_sound a, b;
+    assert(gn_mvs_sound_create(&a, cart, sizeof(cart)) == GN_STATUS_OK);
+    assert(gn_mvs_sound_create(&b, cart, sizeof(cart)) == GN_STATUS_OK);
+    a.bios_program = b.bios_program = bios;
+    a.bios_program_size = b.bios_program_size = sizeof(bios);
+    for (unsigned split = 0u; split <= 219u; ++split) {
+        uint8_t status = 0u, other = 0u;
+        assert(gn_mvs_sound_reset(&a) == GN_STATUS_OK);
+        assert(gn_mvs_sound_reset(&b) == GN_STATUS_OK);
+        sound_timer_a(&a);
+        sound_timer_a(&b);
+        assert(gn_mvs_sound_advance(&a, 213u) == GN_STATUS_OK);
+        assert(a.ym_irq == 0u);
+        assert(ym2610_candidate_read(a.ym, 0u, &status) == YM2610_CANDIDATE_OK);
+        assert((status & 1u) == 0u);
+        assert(gn_mvs_sound_advance(&a, 3u) == GN_STATUS_OK);
+        assert(a.ym_irq == 1u);
+        assert(gn_mvs_sound_advance(&a, 3u) == GN_STATUS_OK);
+        assert(gn_mvs_sound_advance(&b, split) == GN_STATUS_OK);
+        assert(gn_mvs_sound_advance(&b, 219u - split) == GN_STATUS_OK);
+        assert(b.ym_irq == 1u);
+        assert(ym2610_candidate_read(a.ym, 0u, &status) == YM2610_CANDIDATE_OK);
+        assert(ym2610_candidate_read(b.ym, 0u, &other) == YM2610_CANDIDATE_OK);
+        assert(status == other && (status & 1u) != 0u);
+        sound_ym_write(&a, 0x27u, 0x10u);
+        assert(a.ym_irq == 0u && b.ym_irq == 1u);
+        assert(gn_mvs_sound_reset(&b) == GN_STATUS_OK);
+        assert(b.ym_irq == 0u);
+    }
+    /* IM1/EI/HALT must actually vector the Z80 and execute an ISR.
+     * The handler clears timer A, leaves a marker, and returns. */
+    const uint8_t boot[] = {0x31, 0xff, 0xff, 0xed, 0x56, 0xfb, 0x76, 0x18, 0xfd};
+    const uint8_t handler[] = {
+        0x3e, 0x27, 0xd3, 0x04, 0x3e, 0x10, 0xd3, 0x05,
+        0x3e, 0xa6, 0x32, 0x00, 0xf8, 0xed, 0x4d
+    };
+    memset(bios, 0, sizeof(bios));
+    memcpy(bios, boot, sizeof(boot));
+    memcpy(bios + 0x38u, handler, sizeof(handler));
+    assert(gn_mvs_sound_reset(&a) == GN_STATUS_OK);
+    assert(gn_mvs_sound_reset(&b) == GN_STATUS_OK);
+    sound_timer_a(&a);
+    assert(gn_mvs_sound_advance(&a, 3000u) == GN_STATUS_OK);
+    assert(a.ram[0] == 0xa6u && a.ym_irq == 0u);
+    assert(gn_mvs_sound_advance(&b, 3000u) == GN_STATUS_OK);
+    assert(b.ram[0] == 0u && b.ym_irq == 0u);
+    gn_mvs_sound_destroy(&b);
+    gn_mvs_sound_destroy(&a);
+}
+
 static void check_sound_clock_and_sources(void) {
+    check_sound_ym_registers();
+    check_sound_ym_timers();
+    check_sound_ym_sample_bounds();
     uint8_t *cart = (uint8_t *)calloc(0x20000u, 1u);
     uint8_t bios[0x8000u] = {0u};
     assert(cart != NULL);
@@ -2553,6 +2712,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_disabled_nmi_pending_then_enable();
     check_sound_bus_boundary(bundle, size);
     check_sound_clock_and_sources();
+    check_sound_ym_board(bundle, size);
     check_sound_selector_reset(bundle, size);
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
@@ -2588,6 +2748,7 @@ int main(int argc, char **argv) {
         check_sound_bus_boundary(bundle, bundle_size);
     } else if (strcmp(argv[1], "--sound-sources") == 0) {
         check_sound_clock_and_sources();
+        check_sound_ym_board(bundle, bundle_size);
         check_sound_selector_reset(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
         check_media_contract(bundle, bundle_size);

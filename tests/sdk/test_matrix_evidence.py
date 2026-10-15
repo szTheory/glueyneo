@@ -399,6 +399,8 @@ def main() -> int:
         "src/libretro/libretro_core.c", "experiments/owned_cpu/cpu.c",
         "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
         "tests/mvs/qualification_failure_driver.c",
+            "src/chips/ym2610_candidate.cpp", "src/chips/ym2610_candidate.h",
+            "third_party/ymfm/src/ymfm_opn.cpp", "third_party/ymfm/NOTICE.md",
         "tests/mvs/fuzz_import.c", "tests/libretro/retroarch_smoke.py",
         "tests/libretro/test_retroarch_smoke.py", "CMakeLists.txt",
         "docs/mvs-media.md",

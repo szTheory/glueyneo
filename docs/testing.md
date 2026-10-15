@@ -824,3 +824,59 @@ ends at C46/R22 and the single carried C47 observation remains unattempted.
 The same-run full-entry-base repair review is CLEAR with zero open findings. The immutable entry's two original snapshot pointer strings remain unresolved; the separate checksum-bound alias mapping was independently verified against the fixed base, and all 47 protected items match.
 
 After all required current gates and the immediate post-review exact G3 pass, the one carried diagnostic invocation returned exit 1. The ignored safe receipt records a fresh qualifier build, native invocation attempted, guest execution, and `native_execution_error`, with the bounded discriminator `sound_cpu` / `bus_access` / `bus_failure`. This consumes C47 and is not a selected-game acceptance result. The existing C1-C46 history remains unchanged; the new C47 row routes halted with no retry.
+
+## Phase 05 C47 synthetic YM integration repair — 2026-10-15
+
+The retained C47 discriminator does not identify the exact rejected access.
+Inspection and an original synthetic program independently reproduced the
+missing chip connection: YM writes were discarded and mapped reads failed.
+The SSG register round-trip regression failed before repair, then passed with
+real per-instance register state. No selected-media execution was repeated;
+C47 and both original archive causes retain their existing unknown limits.
+
+`build/sdk-debug/mvs_test --sound-sources` exercises that round trip, a
+mirrored-port public `gn_run_mvs` reply with reset and two-instance controls,
+timer-A expiry at 216 main clocks with adjacent boundaries and all 220
+partitions through 219 clocks, IRQ clear/isolation, actual Z80 IM1 handler
+execution, and ADPCM-A/B checked-sample failure/recovery boundaries. Oracles
+derive from the immutable MAME mapping/clock/IRQ/fallback rows S25x-S26 and
+the pinned ymfm timer/register logic. They establish emulator-differential
+synthetic behavior, not selected-driver or physical-hardware fidelity.
+
+The initial full SDK Debug and ASan/UBSan runs passed 54/54 each (the added
+runtime host-source audit accounts for the increase from 53). The initial
+affected TSan selection passed 19/20 and timed out `mvs_board_behavior` at
+180.20 seconds. That failure is retained. The instrumented C++ runtime now
+uses `-O1`, retaining `-g`, full TSan instrumentation, all tests and the
+unchanged 180-second bound, following [Clang's TSan usage guidance](https://clang.llvm.org/docs/ThreadSanitizer.html#usage).
+Fresh results after that correction and review repairs are recorded below.
+
+The source host-call audit now runs the existing exact pinned ymfm source,
+license and inventory gate before treating those immutable C++ sources as
+audited. Owned member calls are distinguished from global host calls;
+global, `::` and `std::` calls remain rejected. Mutated upstream bytes fail
+the pin, and the complete linked-symbol and writable-storage gates remain
+mandatory. This lexical check is not a general C++ parser or whole-program
+call-graph proof. All runtime copies contain the same admitted C++14 closure,
+also when separate admission tests are disabled; packages retain its notices.
+Chip-native samples are discarded internally. Audible output, public state
+compatibility and Windows/MinGW execution remain unqualified.
+
+Final affected checks after the allocator/linkage review repairs:
+
+| Check | Measured result | Scope |
+|---|---|---|
+| SDK Debug affected board/admission/package/host/storage | 13/13, 21.99 seconds | Current repair source |
+| SDK ASan/UBSan same affected selection | 13/13, 62.96 seconds | No sanitizer findings |
+| SDK TSan complete MVS/Z80/YM/host/storage selection | 20/20, 182.85 seconds total; board test 132.63 seconds | Full instrumentation, no exclusions, unchanged per-test limits |
+| Candidate installed static and shared C consumers | Five tests each pass, ten expected C exports, no unexpected C++ exports | Private candidate interface; native shared runtime symbols remain hidden |
+| Matrix and evidence controls | Eight matrix tests; 28 evidence cases / 66 assertions | Full linked YM source and private-header identity controls |
+| Pinned source and owned inventory | 132 source rows; 31 owned fields / ten compiled sources; self-test pass | Generated owned manifest changes only the current CMake record; CPU state inventory unchanged |
+
+Four isolated repair-site mutants (missing read, discarded write, wrong clock,
+missing IRQ) fail the driving assertions. Compiling the entry-original board
+source against the same regression fails; recompiling repaired source passes.
+These checks touch no selected workload. Independent re-review cleared the
+compiler-runtime linkage and nested-allocation findings. Committed rights,
+history/content/security and owning-G3 evidence is recorded by the debug
+closeout separately; the earlier executed plan receipts remain immutable.

@@ -8,7 +8,13 @@
 extern "C" {
 #endif
 
-#if defined(_WIN32)
+#if defined(GLUEYNEO_YM2610_CANDIDATE_INTERNAL)
+#if defined(__GNUC__)
+#define YM2610_CANDIDATE_API __attribute__((visibility("hidden")))
+#else
+#define YM2610_CANDIDATE_API
+#endif
+#elif defined(_WIN32)
 #if defined(GLUEYNEO_YM2610_CANDIDATE_BUILD)
 #define YM2610_CANDIDATE_API __declspec(dllexport)
 #elif defined(GLUEYNEO_YM2610_CANDIDATE_SHARED)
@@ -63,6 +69,8 @@ YM2610_CANDIDATE_API void ym2610_candidate_destroy(ym2610_candidate *candidate);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_reset(ym2610_candidate *candidate);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_write(ym2610_candidate *candidate,
                                                 uint32_t port, uint8_t value);
+YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_read(ym2610_candidate *candidate,
+                                               uint32_t port, uint8_t *value);
 /* Produces at most capacity_frames interleaved L/R/SSG int32 triplets. */
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_clock(
     ym2610_candidate *candidate, uint32_t input_clocks, int32_t *samples,
@@ -71,6 +79,7 @@ YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_sample_rate(uint32
                                                       uint32_t *rate);
 
 #ifdef GLUEYNEO_YM2610_TEST_HOOKS
+YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_create_oom(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_probe_read(
     ym2610_candidate *candidate, uint32_t access, uint32_t address);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_throw(void);

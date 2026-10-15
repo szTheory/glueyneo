@@ -205,6 +205,8 @@ static void callback_failure_latches_until_reset_and_exceptions_are_contained(vo
     ym2610_candidate *candidate = NULL;
     int32_t samples[3] = {0};
     size_t produced = 0u;
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_NO_MEMORY,
+        ym2610_candidate_test_create_oom());
     TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
         ym2610_candidate_create(&CALLBACKS, &userdata, &candidate));
     userdata.candidate = candidate;
@@ -253,6 +255,23 @@ static void capacities_and_clock_limits_fail_before_mutation(void) {
         ym2610_candidate_create(&CALLBACKS, &userdata_b, &b));
     program_ssg_tone(a);
     program_ssg_tone(b);
+    uint8_t value = 0xa5u;
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_INVALID_ARGUMENT,
+        ym2610_candidate_read(NULL, 0u, &value));
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_INVALID_ARGUMENT,
+        ym2610_candidate_read(a, 4u, &value));
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_INVALID_ARGUMENT,
+        ym2610_candidate_read(a, 0u, NULL));
+    TEST_ASSERT_EQUAL_UINT8(0xa5u, value);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_read(a, 1u, &value));
+    TEST_ASSERT_EQUAL_UINT8(0x0fu, value);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_read(a, 2u, &value));
+    TEST_ASSERT_EQUAL_UINT8(0u, value);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_read(a, 3u, &value));
+    TEST_ASSERT_EQUAL_UINT8(0u, value);
     TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_CAPACITY,
         ym2610_candidate_clock(a, 16u, samples_a, 0u, &produced_a));
     TEST_ASSERT_EQUAL_UINT(0u, produced_a);

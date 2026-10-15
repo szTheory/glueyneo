@@ -122,7 +122,9 @@ def installed_layout(prefix: Path, variant: str) -> dict[str, Path]:
     license_file = prefix / "share" / "licenses" / "Glueyneo" / "LICENSE"
     fixture = prefix / "share" / "glueyneo" / "diagnostic-original-a.bin"
     runner_candidates = list((prefix / "bin").glob("glueyneo-diagnostic*"))
-    for path in (version_file, targets_file, header, license_file, fixture):
+    ymfm_notices = prefix / "share" / "licenses" / "Glueyneo" / "ymfm"
+    for path in (version_file, targets_file, header, license_file, fixture,
+                 ymfm_notices / "LICENSE", ymfm_notices / "NOTICE.md"):
         if not path.is_file():
             code = "missing-header" if path == header else "missing-fixture" if path == fixture else "missing-package-metadata"
             raise CheckError(f"Missing installed package artifact: {path.relative_to(prefix)}", code=code)
@@ -852,7 +854,7 @@ def stage_documentation_project(destination: Path) -> None:
         shutil.copy2(ROOT / file, destination / file)
     for directory in (
         "cmake", "include", "src", "experiments/owned_cpu",
-        "third_party/libretro", "third_party/zlib", "third_party/chips",
+        "third_party/libretro", "third_party/zlib", "third_party/chips", "third_party/ymfm",
     ):
         shutil.copytree(ROOT / directory, destination / directory)
     for relative in (

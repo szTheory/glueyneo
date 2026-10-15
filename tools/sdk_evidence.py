@@ -26,7 +26,16 @@ UNITY_FILES = {
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
     "third_party/unity/LICENSE.txt": "ec6cf55f05ba2aa538b9677b2481b9ac14a87c63594fce8a0677d4f71c583980",
 }
-MVS_IMPORTER_SOURCE_FILES = tuple(sorted((
+YM2610_RUNTIME_SOURCE_FILES = (
+    "src/chips/ym2610_candidate.cpp", "src/chips/ym2610_candidate.h",
+    "third_party/ymfm/LICENSE", "third_party/ymfm/NOTICE.md",
+    "third_party/ymfm/src/ymfm.h", "third_party/ymfm/src/ymfm_adpcm.cpp",
+    "third_party/ymfm/src/ymfm_adpcm.h", "third_party/ymfm/src/ymfm_fm.h",
+    "third_party/ymfm/src/ymfm_fm.ipp", "third_party/ymfm/src/ymfm_opn.cpp",
+    "third_party/ymfm/src/ymfm_opn.h", "third_party/ymfm/src/ymfm_ssg.cpp",
+    "third_party/ymfm/src/ymfm_ssg.h",
+)
+MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
     "CMakeLists.txt",
     "CMakePresets.json",
     "docs/mvs-media.md",
@@ -55,7 +64,7 @@ MVS_IMPORTER_SOURCE_FILES = tuple(sorted((
     "third_party/zlib/zlib.h",
     "third_party/zlib/zutil.c",
     "third_party/zlib/zutil.h",
-)))
+)) | set(YM2610_RUNTIME_SOURCE_FILES)))
 FIXTURES = {
     "a": {
         "file": "build/sdk-debug/diagnostic-original-a.bin",
@@ -124,6 +133,8 @@ RELEVANT_FILES = (
     "src/chips/z80_candidate.c", "src/chips/z80_candidate.h",
     "third_party/chips/z80.h",
     "tests/tools/check_runtime_storage.py", "tests/tools/test_check_runtime_storage.py",
+    "tests/tools/check_runtime_host.py", "tests/tools/test_check_runtime_host.py",
+    "tests/chips/check_ym2610.py",
     "src/libretro/libretro_core.c", "tools/mvs/mvs_import.c",
     "tools/mvs/qualify_local_boot.py", "tools/mvs/mvs_qualify.c",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",

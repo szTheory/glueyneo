@@ -167,6 +167,8 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
             "tools/mvs/mvs_qualify.c", "tools/mvs/qualify_local_boot.py",
             "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
             "tests/mvs/qualification_failure_driver.c",
+            "src/chips/ym2610_candidate.cpp", "src/chips/ym2610_candidate.h",
+            "third_party/ymfm/src/ymfm_opn.cpp", "third_party/ymfm/NOTICE.md",
         }
         missing = expected - set(evidence.MVS_IMPORTER_SOURCE_FILES)
         if missing:
