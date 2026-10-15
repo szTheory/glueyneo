@@ -22,14 +22,18 @@
 /* Stable process exit codes: `--selected` returns the status value itself, so
  * the numeric values are an interface (docs/ownership-and-errors.md "MVS import
  * and load errors"). Append new classes; never renumber. IMPORT_PROFILE is
- * returned only by the canonical six-member mode; the selected mode reports the
+ * returned only by the canonical profile mode; the selected mode reports the
  * split classes instead so one code never covers two distinct causes. */
 enum { IMPORT_OK, IMPORT_MALFORMED, IMPORT_UNSUPPORTED, IMPORT_LIMIT,
        IMPORT_PROFILE, IMPORT_DECOMPRESS, IMPORT_MEMORY, IMPORT_AMBIGUOUS,
        IMPORT_MISSING_INPUT, IMPORT_UNSUPPORTED_SET, IMPORT_BIOS_MISSING,
        IMPORT_BIOS_INCOMPATIBLE, IMPORT_OUTPUT };
 
-#define ZIP_ENTRIES_MAX 6u
+#define ZIP_LEGACY_ENTRIES 6u
+#define ZIP_ENTRIES_MAX 7u
+#define AUDIO_BIOS_ROLE 7u
+#define GNMV_VERSION_LEGACY 1u
+#define GNMV_VERSION_AUDIO_BIOS 2u
 #define SOURCE_ENTRIES_MAX 64u
 #define SOURCE_ZIP_MAX (96u * 1024u * 1024u)
 #define ZIP_INPUT_MAX (64u * 1024u * 1024u)
@@ -81,6 +85,13 @@ static const source_member selected_sources[] = {
 static const source_member selected_bios = {
     "sp-s2.sp1", 0x20000u, 1u, 0u, TRANSFORM_WORD_SWAP,
     0x9036d879u, "4f5ed7105b7128794654ce82b51723e16e389543"
+};
+
+/* Metadata from pinned MAME neogeo.cpp at 31e52312c59e4d60d70235118bcbccd220f5232e.
+ * When absent, no replacement or generated audio-BIOS content is supplied. */
+static const source_member selected_audio_bios = {
+    "sm1.sm1", 0x20000u, AUDIO_BIOS_ROLE, 0u, TRANSFORM_COPY,
+    0x94416d67u, "42f9d7ddd6c0931fd64226a60dc73602b2819dcf"
 };
 
 typedef struct {
@@ -165,7 +176,7 @@ static int zip_flags_valid(uint16_t flags, uint16_t method) {
 static uint32_t role_for_name(const uint8_t *name, size_t length) {
     static const char *const names[ZIP_ENTRIES_MAX] = {
         "bios.bin", "program.bin", "fixed.bin", "audio.bin",
-        "samples.bin", "sprites.bin"};
+        "samples.bin", "sprites.bin", "audio-bios.bin"};
     for (uint32_t index = 0u; index < ZIP_ENTRIES_MAX; ++index) {
         if (strlen(names[index]) == length &&
             memcmp(name, names[index], length) == 0) return index + 1u;
@@ -175,7 +186,8 @@ static uint32_t role_for_name(const uint8_t *name, size_t length) {
 
 static uint32_t expected_size(uint32_t role) {
     static const uint32_t sizes[ZIP_ENTRIES_MAX] = {
-        0x80000u, 0x500000u, 0x20000u, 0x20000u, 0xa00000u, 0x3000000u};
+        0x80000u, 0x500000u, 0x20000u, 0x20000u, 0xa00000u, 0x3000000u,
+        0x20000u};
     return role == 0u || role > ZIP_ENTRIES_MAX ? 0u : sizes[role - 1u];
 }
 
@@ -206,7 +218,7 @@ static int extra_fields_valid(const uint8_t *extra, size_t length) {
 }
 
 static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
-                           zip_entry entries[6], size_t *entry_count) {
+                           zip_entry entries[ZIP_ENTRIES_MAX], size_t *entry_count) {
     if (!span(size, (uint32_t)eocd, 22u)) return IMPORT_MALFORMED;
     const uint8_t *end = zip + eocd;
     const uint16_t comment = get16(end + 20u);
@@ -216,7 +228,8 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
     const uint16_t count = get16(end + 10u);
     const uint32_t central_size = get32(end + 12u);
     const uint32_t central_offset = get32(end + 16u);
-    if (count != ZIP_ENTRIES_MAX) return IMPORT_PROFILE;
+    if (count < ZIP_LEGACY_ENTRIES || count > ZIP_ENTRIES_MAX)
+        return IMPORT_PROFILE;
     if (central_offset > eocd || central_size != eocd - central_offset ||
         !span(size, central_offset, central_size)) return IMPORT_MALFORMED;
     uint32_t seen = 0u;
@@ -285,7 +298,8 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
         memcpy(entry->name, name, name_length); entry->name[name_length] = '\0';
         pos += rec_size;
     }
-    if (pos != (size_t)central_offset + central_size || seen != UINT32_C(0x7e))
+    if (pos != (size_t)central_offset + central_size ||
+        (seen != UINT32_C(0x7e) && seen != UINT32_C(0xfe)))
         return IMPORT_PROFILE;
     for (size_t i = 0u; i < count; ++i) {
         for (size_t j = i + 1u; j < count; ++j) {
@@ -297,7 +311,8 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
     return IMPORT_OK;
 }
 
-static int parse_zip(const uint8_t *zip, size_t size, zip_entry entries[6],
+static int parse_zip(const uint8_t *zip, size_t size,
+                     zip_entry entries[ZIP_ENTRIES_MAX],
                      size_t *entry_count) {
     if (zip == NULL) return IMPORT_MALFORMED;
     if (size > ZIP_INPUT_MAX) return IMPORT_LIMIT;
@@ -344,10 +359,17 @@ int mvs_import_memory(const uint8_t *zip, size_t zip_size,
     }
     uint8_t *bundle = (uint8_t *)malloc(output_size);
     if (bundle == NULL) return IMPORT_MEMORY;
-    memcpy(bundle, "GNMV", 4u); put32(bundle + 4u, 1u);
-    put32(bundle + 8u, UINT32_C(0x4d53584d)); put32(bundle + 12u, (uint32_t)count);
+    int has_audio_bios = 0;
+    for (size_t index = 0u; index < count; ++index)
+        if (entries[index].role == AUDIO_BIOS_ROLE) has_audio_bios = 1;
+    const uint32_t output_count = ZIP_LEGACY_ENTRIES + (uint32_t)has_audio_bios;
+    memcpy(bundle, "GNMV", 4u);
+    put32(bundle + 4u, has_audio_bios
+        ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
+    put32(bundle + 8u, UINT32_C(0x4d53584d));
+    put32(bundle + 12u, output_count);
     size_t cursor = BUNDLE_HEADER;
-    for (uint32_t role = 1u; role <= ZIP_ENTRIES_MAX; ++role) {
+    for (uint32_t role = 1u; role <= output_count; ++role) {
         size_t found = count;
         for (size_t index = 0u; index < count; ++index)
             if (entries[index].role == role) found = index;
@@ -516,12 +538,21 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
      * alone decides whether the whole selected set is present. */
     if (game_count != sizeof(selected_sources) / sizeof(selected_sources[0])) return IMPORT_UNSUPPORTED_SET;
     size_t selected_bios_count = 0u;
+    size_t selected_audio_bios_count = 0u;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_bios.name) == 0) ++selected_bios_count;
+    for (size_t i = 0u; i < bios_count; ++i)
+        if (strcmp(bios[i].name, selected_audio_bios.name) == 0)
+            ++selected_audio_bios_count;
     if (selected_bios_count == 0u) return IMPORT_BIOS_MISSING;
     if (selected_bios_count != 1u) return IMPORT_AMBIGUOUS;
+    if (selected_audio_bios_count > 1u) return IMPORT_AMBIGUOUS;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_bios.name) == 0 && bios[i].expanded != selected_bios.size)
+            return IMPORT_BIOS_INCOMPATIBLE;
+    for (size_t i = 0u; i < bios_count; ++i)
+        if (strcmp(bios[i].name, selected_audio_bios.name) == 0 &&
+            bios[i].expanded != selected_audio_bios.size)
             return IMPORT_BIOS_INCOMPATIBLE;
     size_t expanded_total = 0u;
     for (size_t i = 0u; i < game_count; ++i) expanded_total += game[i].expanded;
@@ -529,8 +560,11 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
         if (bios[i].expanded > 128u * 1024u * 1024u - expanded_total) return IMPORT_LIMIT;
         expanded_total += bios[i].expanded;
     }
-    const size_t output_size = BUNDLE_HEADER + 6u * BUNDLE_ENTRY_HEADER +
-        expected_size(1u) + expected_size(2u) + expected_size(3u) + expected_size(4u) + expected_size(5u) + expected_size(6u);
+    const uint32_t output_count = ZIP_LEGACY_ENTRIES +
+        (uint32_t)(selected_audio_bios_count != 0u);
+    size_t output_size = BUNDLE_HEADER + (size_t)output_count * BUNDLE_ENTRY_HEADER;
+    for (uint32_t role = 1u; role <= output_count; ++role)
+        output_size += expected_size(role);
     if (output_size > OUTPUT_MAX) return IMPORT_LIMIT;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     /* Test-only allocation-failure seam, absent from the shipping importer. */
@@ -541,9 +575,13 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
     uint8_t *bundle = (uint8_t *)calloc(1u, output_size);
 #endif
     if (bundle == NULL) return IMPORT_MEMORY;
-    memcpy(bundle, "GNMV", 4u); put32(bundle + 4u, 1u); put32(bundle + 8u, UINT32_C(0x4d53584d)); put32(bundle + 12u, 6u);
-    uint8_t *regions[7] = {NULL}; size_t cursor = BUNDLE_HEADER;
-    for (uint32_t role = 1u; role <= 6u; ++role) {
+    memcpy(bundle, "GNMV", 4u);
+    put32(bundle + 4u, selected_audio_bios_count != 0u
+        ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
+    put32(bundle + 8u, UINT32_C(0x4d53584d));
+    put32(bundle + 12u, output_count);
+    uint8_t *regions[ZIP_ENTRIES_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
+    for (uint32_t role = 1u; role <= output_count; ++role) {
         put32(bundle + cursor, role); put64(bundle + cursor + 4u, expected_size(role)); cursor += BUNDLE_ENTRY_HEADER;
         regions[role] = bundle + cursor; cursor += expected_size(role);
     }
@@ -558,14 +596,31 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
         for (size_t i = 0u; i < count; ++i) {
             status = source_expand(zip, &entries[i], temporary);
             if (status != IMPORT_OK) { free(temporary); goto selected_fail; }
-            if (z == 1u && strcmp(entries[i].name, "sp-s2.sp1") != 0) continue;
+            if (z == 1u && strcmp(entries[i].name, selected_bios.name) != 0 &&
+                strcmp(entries[i].name, selected_audio_bios.name) != 0)
+                continue;
             const source_member *member = z == 1u ? NULL : find_source(entries[i].name);
             if (z == 1u) {
+                const source_member *bios_member =
+                    strcmp(entries[i].name, selected_bios.name) == 0
+                        ? &selected_bios : &selected_audio_bios;
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
                 char digest[41]; sha1_hex(temporary, entries[i].expanded, digest);
-                if (entries[i].crc != selected_bios.crc || strcmp(digest, selected_bios.sha1) != 0) { free(temporary); status = IMPORT_BIOS_INCOMPATIBLE; goto selected_fail; }
+                if (entries[i].crc != bios_member->crc ||
+                    strcmp(digest, bios_member->sha1) != 0) {
+                    free(temporary); status = IMPORT_BIOS_INCOMPATIBLE;
+                    goto selected_fail;
+                }
 #endif
-                for (size_t j = 0u; j < 0x20000u; j += 2u) { regions[1][j] = temporary[j + 1u]; regions[1][j + 1u] = temporary[j]; }
+                if (bios_member == &selected_bios) {
+                    for (size_t j = 0u; j < selected_bios.size; j += 2u) {
+                        regions[selected_bios.role][j] = temporary[j + 1u];
+                        regions[selected_bios.role][j + 1u] = temporary[j];
+                    }
+                } else {
+                    memcpy(regions[selected_audio_bios.role], temporary,
+                           selected_audio_bios.size);
+                }
                 continue;
             }
             if (member == NULL || entries[i].expanded != member->size) { free(temporary); status = IMPORT_UNSUPPORTED_SET; goto selected_fail; }

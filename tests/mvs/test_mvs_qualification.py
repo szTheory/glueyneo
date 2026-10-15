@@ -29,6 +29,8 @@ NAMES = (
     "sprites.bin",
 )
 SIZES = (0x80000, 0x500000, 0x20000, 0x20000, 0xA00000, 0x3000000)
+AUDIO_BIOS_NAME = "audio-bios.bin"
+AUDIO_BIOS_SIZE = 0x20000
 
 # Test-only member names mirror the pinned MAME mslugx declaration.  These
 # fixture identities are intentionally synthetic and never compile into the
@@ -219,9 +221,11 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
-        sanitizer_flags = (["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-                           if cache_values.get("GLUEYNEO_SDK_SANITIZER") == "ADDRESS_UNDEFINED"
-                           else [])
+        sanitizer_flags = {
+            "NONE": [],
+            "ADDRESS_UNDEFINED": ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"],
+            "THREAD": ["-fsanitize=thread", "-fno-omit-frame-pointer"],
+        }[cache_values.get("GLUEYNEO_SDK_SANITIZER", "NONE")]
         command = [compiler, "-std=c17", *sanitizer_flags,
                    "-DMVS_IMPORT_TEST_IDENTITIES",
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"), str(library),
@@ -233,7 +237,9 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
 
 
 def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
-                 wrong_size: bool = False, duplicate: bool = False) -> bytes:
+                 wrong_size: bool = False, duplicate: bool = False,
+                 audio_bios: bytes | None = None,
+                 duplicate_audio_bios: bool = False) -> bytes:
     data = [bytearray(size) for size in SIZES]
     data[0][0:8] = bytes.fromhex("0010fffe00000100")
     data[0][0x100:0x10C] = bytes.fromhex("725a33c1001000004e722700")
@@ -245,15 +251,37 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
         with zipfile.ZipFile(target, "w", compression=method,
                              compresslevel=6, allowZip64=False) as archive:
             for index, (name, payload) in enumerate(zip(NAMES, data)):
+                if duplicate_audio_bios and name == "sprites.bin":
+                    continue
                 if duplicate and index == 2:
                     continue
                 archive.writestr(name, payload)
             if duplicate:
                 archive.writestr("program.bin", bytes(SIZES[1]))
+            if audio_bios is not None:
+                archive.writestr(AUDIO_BIOS_NAME, audio_bios)
+            if duplicate_audio_bios:
+                archive.writestr(AUDIO_BIOS_NAME, bytes([0xA8]) * AUDIO_BIOS_SIZE)
     return target.getvalue()
 
 
 class ImporterTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX sanitizer compiler contract")
+    def test_identity_importer_links_configured_sanitizer(self) -> None:
+        for mode, flag in (("NONE", None), ("ADDRESS_UNDEFINED", "-fsanitize=address,undefined"),
+                           ("THREAD", "-fsanitize=thread")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                build = Path(directory)
+                (build / "CMakeCache.txt").write_text(
+                    "CMAKE_C_COMPILER:FILEPATH=cc\nGLUEYNEO_SDK_SANITIZER:STRING=" + mode + "\n")
+                with mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                    _binary, owner = test_identity_importer(str(build / "mvs_importer"))
+                try:
+                    command = run.call_args.args[0]
+                    sanitizer = [arg for arg in command if arg.startswith("-fsanitize=")]
+                    self.assertEqual(sanitizer, [flag, flag] if flag else [])
+                finally:
+                    owner.cleanup()
     importer = os.environ.get("MVS_IMPORTER", "build/sdk-debug/mvs_importer")
     production_importer = importer
 
@@ -752,6 +780,48 @@ class ImporterTests(unittest.TestCase):
             cursor += 12 + actual_size
         self.assertEqual(cursor, len(bundle))
 
+    def test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes(self) -> None:
+        # Rights-safe synthetic payload: unique from the six other regions and
+        # never presented as an authentic BIOS image.
+        audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
+        source = make_archive(audio_bios=audio_bios)
+        with tempfile.TemporaryDirectory(prefix="mvs-test-audio-bios-") as directory:
+            input_path = os.path.join(directory, "input.zip")
+            output_path = os.path.join(directory, "output.gnmv")
+            with open(input_path, "wb") as handle:
+                handle.write(source)
+            checked = subprocess.run([self.importer, input_path, output_path],
+                                     capture_output=True, text=True, check=False)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            with open(output_path, "rb") as handle:
+                bundle = handle.read()
+        self.assertEqual(bundle[:4], b"GNMV")
+        self.assertEqual(struct.unpack_from(">III", bundle, 4),
+                         (2, 0x4D53584D, 7))
+        cursor = 16
+        regions: dict[int, bytes] = {}
+        for role, expected_size in enumerate((*SIZES, AUDIO_BIOS_SIZE), 1):
+            actual_role, actual_size = struct.unpack_from(">IQ", bundle, cursor)
+            self.assertEqual((actual_role, actual_size), (role, expected_size))
+            cursor += 12
+            regions[role] = bundle[cursor:cursor + actual_size]
+            cursor += actual_size
+        self.assertEqual(cursor, len(bundle))
+        self.assertEqual(regions[7], audio_bios)
+
+    def test_optional_audio_bios_rejects_wrong_size_and_duplicate_role(self) -> None:
+        cases = (
+            ("audio_bios_size", make_archive(audio_bios=bytes(AUDIO_BIOS_SIZE + 1)), 3),
+            ("audio_bios_duplicate", make_archive(
+                audio_bios=bytes(AUDIO_BIOS_SIZE), duplicate_audio_bios=True), 7),
+        )
+        for label, archive, expected in cases:
+            with self.subTest(label=label):
+                result = self.run_import(archive)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertNotIn("/", result.stderr)
+                self.assertNotIn(".bin", result.stderr)
+
     def test_selected_split_archives_normalize_exact_mslugx_map(self) -> None:
         game, bios = make_split_archives()
         with tempfile.TemporaryDirectory(prefix="mvs-split-test-") as directory:
@@ -772,14 +842,11 @@ class ImporterTests(unittest.TestCase):
             runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
             execution = subprocess.run([runner, output_path], capture_output=True,
                                        text=True, check=False)
-            # This legacy synthetic vector starts execution at 0x000100, which
-            # the cartridge P1 fixed window (0x000080-0x0fffff, plan 05-07) now
-            # serves from the synthetic 0x11 filler; qualification must stop
-            # safely at that unsupported opcode instead of a bus fault.
+            # The six-region legacy contract loads, then explicitly stops
+            # before guest execution because reset selects its absent audio BIOS.
             self.assertEqual(execution.returncode, 0, execution.stdout)
-            self.assertIn('"guest_executed":true', execution.stdout)
-            self.assertIn('"status":"unsupported_guest_event"', execution.stdout)
-            self.assertIn('"pc":256,"opcode":4369', execution.stdout)
+            self.assertEqual(execution.stdout.strip(),
+                             '{"status":"missing_audio_region"}')
         self.assertEqual(bundle[:4], b"GNMV")
         self.assertEqual(struct.unpack_from(">III", bundle, 4),
                          (1, 0x4D53584D, 6))
@@ -806,6 +873,43 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(regions[5][0x800000:0x800004], bytes.fromhex("17171717"))
         self.assertEqual(regions[6][:4], bytes.fromhex("18191819"))
         self.assertEqual(regions[6][1:5], bytes.fromhex("19181918"))
+
+    def test_selected_optional_audio_bios_emits_v2_bundle_and_loads(self) -> None:
+        # Synthetic fixture identity deliberately bypasses only public BIOS
+        # hashes; this verifies optional-region transport and loader handling.
+        audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
+        game, bios = make_split_archives(
+            bios_extras=(("sm1.sm1", audio_bios),))
+        with tempfile.TemporaryDirectory(prefix="mvs-selected-audio-bios-") as directory:
+            game_path = os.path.join(directory, "game.zip")
+            bios_path = os.path.join(directory, "bios.zip")
+            output_path = os.path.join(directory, "selected.gnmv")
+            for path, payload in ((game_path, game), (bios_path, bios)):
+                with open(path, "wb") as handle:
+                    handle.write(payload)
+            checked = subprocess.run(
+                [self.importer, "--selected", game_path, bios_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            bundle = Path(output_path).read_bytes()
+            runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+            execution = subprocess.run([runner, output_path], capture_output=True,
+                                       text=True, check=False)
+        self.assertEqual(struct.unpack_from(">III", bundle, 4),
+                         (2, 0x4D53584D, 7))
+        cursor = 16
+        regions: dict[int, bytes] = {}
+        for role, expected_size in enumerate((*SIZES, AUDIO_BIOS_SIZE), 1):
+            actual_role, actual_size = struct.unpack_from(">IQ", bundle, cursor)
+            self.assertEqual((actual_role, actual_size), (role, expected_size))
+            cursor += 12
+            regions[role] = bundle[cursor:cursor + actual_size]
+            cursor += actual_size
+        self.assertEqual(cursor, len(bundle))
+        self.assertEqual(regions[7], audio_bios)
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+        self.assertNotIn('"status":"normalized_bundle_unavailable"', execution.stdout)
+        self.assertIn('"guest_executed":true', execution.stdout)
 
     def test_selected_bios_ignores_flat_bounded_extras_after_crc_validation(self) -> None:
         extras = (("synthetic-extra-a.bin", b"extra-a" * 64),
@@ -931,7 +1035,9 @@ class ImporterTests(unittest.TestCase):
         self.assertNotIn("checkpoint", spoofed)
 
     def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
-        game, bios = make_split_archives(attract_guest=True)
+        game, bios = make_split_archives(
+            attract_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         with tempfile.TemporaryDirectory(prefix="mvs-attract-test-") as directory:
             game_path = os.path.join(directory, "game.zip")
             bios_path = os.path.join(directory, "bios.zip")
@@ -991,8 +1097,21 @@ class ImporterTests(unittest.TestCase):
                 self.assertIsNot(result.get("guest_executed"), True)
                 self.assertNotIn("checkpoint", result)
 
+    def test_missing_audio_region_is_a_safe_stop_without_guest_execution(self) -> None:
+        self.assertEqual(safe_result({"status": "missing_audio_region"}), {
+            "status": "missing_audio_region",
+            "retroarch_observation": "manual-only-unknown",
+            "private_identity_recorded": False,
+        })
+        spoofed = safe_result({"status": "missing_audio_region",
+                               "guest_executed": True})
+        self.assertEqual(spoofed["status"], "native_qualification_failed")
+        self.assertNotIn("guest_executed", spoofed)
+
     def test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier(self) -> None:
-        game, bios = make_split_archives(spin_guest=True)
+        game, bios = make_split_archives(
+            spin_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         with tempfile.TemporaryDirectory(prefix="mvs-spin-test-") as directory:
             game_path = os.path.join(directory, "game.zip")
             bios_path = os.path.join(directory, "bios.zip")
@@ -1215,7 +1334,8 @@ class ImporterTests(unittest.TestCase):
         """Every selected failure cause has its own exit code and generic
         message, leaves no output, and the next valid pair still imports and
         loads through the native API (mvs_qualify -> gn_load_mvs)."""
-        valid_game, valid_bios = make_split_archives()
+        valid_game, valid_bios = make_split_archives(
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         game_corrupt_crc = mutate_zip_record(valid_game, corrupt_crc=True)
         central_signature_broken = bytearray(valid_game)
         central_signature_broken[central_signature_broken.find(b"PK\x01\x02") + 3] = 0x03
@@ -1234,6 +1354,11 @@ class ImporterTests(unittest.TestCase):
             ("unsupported_set", make_split_archives(drop_member="250-m1.m1")[0], valid_bios, test),
             ("bios_missing", valid_game, make_split_archives(omit_bios_member=True)[1], test),
             ("bios_incompatible", valid_game, make_split_archives(short_bios=True)[1], test),
+            ("bios_incompatible", valid_game, make_split_archives(
+                bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE - 1)),))[1], test),
+            ("ambiguous", valid_game, make_split_archives(
+                bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),
+                             ("sm1.sm1", bytes(AUDIO_BIOS_SIZE))))[1], test),
             # Synthetic zero-filled bytes of the right size fail the pinned
             # CRC/SHA-1 identity that only the production importer enforces.
             ("bios_incompatible", valid_game, make_split_archives(wrong_bios_member=True)[1], production),
@@ -1466,14 +1591,19 @@ def main() -> int:
         ImporterTests.importer = test_importer
     if args.mode == "positive":
         suite = unittest.TestSuite([
+            ImporterTests("test_identity_importer_links_configured_sanitizer"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
+            ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),
+            ImporterTests("test_optional_audio_bios_rejects_wrong_size_and_duplicate_role"),
             ImporterTests("test_eocd_signature_inside_comment_does_not_hide_directory"),
             ImporterTests("test_classifier_candidate_requires_exact_central_extent"),
             ImporterTests("test_classifier_pair_respects_combined_import_limit"),
             ImporterTests("test_budget_result_keeps_only_bounded_private_diagnostic_fields"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
+            ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
+            ImporterTests("test_missing_audio_region_is_a_safe_stop_without_guest_execution"),
             ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
             ImporterTests("test_diagnosis_keeps_only_the_whitelisted_public_shape"),
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),

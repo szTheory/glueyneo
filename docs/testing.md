@@ -524,6 +524,16 @@ empty `--nm`, it reports `unsupported` (CTest skip code 77) instead of passing; 
 failing `nm` still fails. The unit tests (`runtime_writable_storage_audit`) cover
 canned Mach-O and ELF `nm` output.
 
+Sanitizer builds retain the same strict symbol parser and build a storage-audit
+archive from the production runtime source list with the production compile
+properties and a final `-fno-sanitize=all`. The audit compares actual compile
+commands: source closure and all options except output filenames and that final
+override must match. Missing sources, changed definitions, or a later inherited
+sanitizer option fail. `nm` still rejects every writable symbol, including any
+remaining instrumentation metadata. Sanitizer execution uses the instrumented
+runtime; this separate archive establishes the source's mutable-global property,
+not absence of compiler-generated storage in an instrumented binary.
+
 The configure-time `sdk_private.h` guard in `CMakeLists.txt` stays heuristic and
 is an accepted residual: it inspects direct `.c`/`.cpp` sources only, top-level
 targets only, ignores generator-expression links, and is enforced in static

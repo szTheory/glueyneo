@@ -258,10 +258,10 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 23/29 | Incomplete (05-27 complete at R20/C45; GAME-02 pending; selected acceptance incomplete) | - |
+| 5. Selected MVS Boot | 23/29 | Incomplete (05-27 at C45; debug repair self-verified; GAME-02 pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
 Current execution routing correction (2026-10-14): P27-R20-01 independently rejected the premature C45 documentation-ownership stop. Plan 05-27 is reopened at its existing sound-command demand; C45 and the shared table remain unchanged, next eligible observation C46 after required implementation/gates. Admission-document updates remain assigned to 05-28. Continue the current execute step; do not start new planning for that deferred document. This supersedes earlier C45 R20/completion routing above; Phase 05 remains incomplete.
 
-Current execution boundary (2026-10-14): 05-27 remains incomplete at C45 after the independently corrected documentation stop exposed an actual package-helper dependency and five open sound-review findings. Candidate WIP5830235 is preserved; no C46 occurred. Next: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Plan28 and later runtime plans await the repaired/currently-qualified27 continuation. This supersedes earlier immediate-continuation or admission-document planning routes.
+Current execution boundary (2026-10-14): 05-27 remains incomplete at C45. The authorized Z80 debug repair passes full applicable gates and CLEAN focused review; manager commit/revision checks remain. Candidate WIP5830235 and initial failures are preserved. An alternate compatible private input is staged with originals retained; no selected import or C46 occurred. This debug step advances no named workflow. Plan28 and later runtime plans await actual resumed27 closeout. This supersedes earlier immediate-continuation or admission-document planning routes.

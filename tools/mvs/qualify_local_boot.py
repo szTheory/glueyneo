@@ -219,7 +219,7 @@ def import_error_class(returncode: int) -> str:
 
 
 SAFE_RUNNER_STATUSES = frozenset({
-    "mvs_bus_access_fault", "native_execution_error",
+    "missing_audio_region", "mvs_bus_access_fault", "native_execution_error",
     "unsupported_guest_event", "guest_stopped",
     "guest_instruction_budget_exhausted", "attract_start",
 })
@@ -480,6 +480,12 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
     }
+    if status == "missing_audio_region":
+        if set(report) != {"status"}:
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        return clean
     if status == "attract_start":
         # The positive result is accepted only in its exact documented shape:
         # guest_executed true and a checkpoint with exactly three keys. Anything

@@ -139,3 +139,14 @@ Code identity: WIP `5830235`; recorded guest count C45, unchanged table, no C46.
 | Clock evidence / WR-02 | candidate ratio lacks fetched clock row and partition boundary regression | Open |
 
 P27-R20-01 rejected the earlier admission-document ownership stop; that deferred file belongs to28 and is not the new blocker. The preserved candidate and exact failing logs support one concrete follow-up, not another attempt to produce a spontaneous capture. No gate, budget, golden or candidate-source waiver was applied. Full-candidate sanitizer/TSan and combined28 review remain pending. Proposed next named workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. No new gap plan is created from the stale phase verdict here.
+
+## Active sound debug repair — 2026-10-14
+
+The authorized debug step implements the five findings plus their direct
+sanitizer prerequisites. Focused v2 integration, full applicable gates and CLEAN
+focused rereview pass; manager commit/revision checks remain. Independent review rejected reset-to-cart:
+the explicit audio BIOS region now participates in version-2 loading, with safe
+legacy reads and a missing-source stop. Initial package/audit/TSan failures remain
+recorded; none is waived or erased. C45, the shared rerun table, selected-media
+qualification and historical receipts remain unchanged. This entry advances no
+named workflow and does not mark Plan 27, Phase 05 or GAME-02 complete.

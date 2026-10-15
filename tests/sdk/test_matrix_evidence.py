@@ -276,6 +276,27 @@ class MvsLaneTests(unittest.TestCase):
         }
         self.assertTrue(expected.issubset(set(evidence.RELEVANT_FILES)))
 
+    def test_z80_headers_are_hashed_and_in_dirty_pathspec(self) -> None:
+        headers = {"src/chips/z80_candidate.h", "third_party/chips/z80.h"}
+        self.assertTrue(headers.issubset(evidence.RELEVANT_FILES))
+        rows = evidence.relevant_source_rows(ROOT)
+        by_path = {row["path"]: row for row in rows}
+        for header in headers:
+            self.assertEqual(by_path[header]["sha256"],
+                             evidence.sha256_file(ROOT / header))
+        # Exercise the actual public collector's Git pathspec. Report dirty
+        # only when the mutated header was included in that query.
+        for header in headers:
+            def git_output(*args: str, cwd: Path = ROOT) -> str:
+                if args[0] == "rev-parse":
+                    return "a" * 40
+                if args[0] == "status":
+                    return " M " + header if header in args else ""
+                raise AssertionError(args)
+            with mock.patch.object(evidence, "_git", side_effect=git_output):
+                identity = evidence.public_source_identity(ROOT, "build/owned-debug")
+            self.assertTrue(identity["working_tree_dirty"], header)
+
     def test_public_identity_binds_windows_importer_and_zlib_mutations(self) -> None:
         source_files = {
             "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",

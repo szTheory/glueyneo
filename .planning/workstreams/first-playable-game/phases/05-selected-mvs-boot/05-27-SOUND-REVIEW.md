@@ -48,3 +48,25 @@ The candidate source audit passed locally: `python3 tests/chips/check_z80_source
 ## Current disposition
 
 All five findings remain open. The candidate is preserved as WIP and is not qualified; Task 2/3 of 05-27 remain incomplete. C45 and every existing rerun row are unchanged. Required follow-up must cover the concrete package helper and the runtime/identity/source findings together, then the affected automated gates.
+
+## Authorized debug repair disposition — 2026-10-14
+
+The finding text and reviewed WIP above remain point-in-time evidence. All five
+repairs are implemented and pass focused integrated regressions, full applicable
+gates and CLEAN independent rereview. Manager commit/revision checks remain.
+BL-02 required a larger correction than
+the initial fix: pinned HC259 reset selects BIOS, so slot-init cart entry 1 is
+not a reset oracle. The version-2 contract carries a separate audio BIOS and
+tests source switching, watchdog/manual reset, instance isolation and the
+legacy six-entry ABI boundary. Missing legacy source bytes stop explicitly.
+BL-01 remains bounded to the documented sequential MOVE transfer model;
+prefetch, internal-idle placement, wait states and physical timing are not
+qualified. The debug session owns current evidence and retains initial failures.
+
+| Finding | Repair evidence |
+|---|---|
+| BL-01 | Read/write transfer-boundary tests; targeted omissions fail, restored implementation passes |
+| BL-02 | v2 explicit BIOS/cart source, reset/watchdog/isolation and exact legacy-prefix ASan tests; bounded frontend/qualifier missing-source stops |
+| BL-03 | Relocated static/shared documentation consumers pass |
+| WR-01 | Both headers hashed and queried for dirty identity; matrix evidence passes |
+| WR-02 | Immutable ratio row, 5,151 partition boundaries and fetched reset/hold sources; 128 source rows pass |

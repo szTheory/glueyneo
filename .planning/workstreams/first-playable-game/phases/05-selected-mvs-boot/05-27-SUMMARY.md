@@ -75,8 +75,12 @@ The candidate, RED evidence, exact package-failure logs and source/control check
 
 Token-use telemetry is unavailable; no character-count-derived token figure is treated as measured usage. The original plan base/preparation ancestry and all prior counted observations remain retained.
 
-## Next authorized workflow
+## Current debug continuation — 2026-10-14
 
-$gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game
+The authorized `phase05-z80-integration` debugging step repairs all five findings together. The captured WIP and original 63/65 result above remain historical evidence. Current repairs add before-transfer sound catch-up, explicit BIOS/cart source selection, relocated header staging, complete header identity, and fetched clock/partition evidence. Independent review rejected an initial reset-to-cart assumption: the pinned HC259 reset clears the selector to BIOS. Manifest/bundle v2 therefore appends a distinct audio BIOS region; v1 retains its six-entry read boundary and reports a missing source without substitution. Original synthetic programs test source switching, reset/watchdog behavior and instance isolation.
 
-This proposed debug step should repair the captured package/runtime/identity/source findings together, then recheck the affected gates before any C46 run. Do not create another plan from the old phase verdict or replay 05-29/C45. Plan 05-28 transcription, rights and combined independent review remain pending actual 05-27 closeout. Later phase/selected-media acceptance remains unqualified.
+The direct sanitizer prerequisites also required repairs: test-only importer compilation now propagates THREAD flags; the storage audit retains its strict parser and compares production-source/option closure for a separate uninstrumented archive. A repeated unchanged-budget TSan timeout was traced to the aggregate duplicating the entire required standalone board workload; only that duplicate call was removed, preserving its standalone assertions and timeout. Initial failures remain recorded in the debug session.
+
+Focused integrated tests, 128 fetched source rows and independent focused rereview pass. Full owned Debug 65/65, SDK Debug 52/52, owned ASan/UBSan 65/65, SDK ASan/UBSan 52/52, applicable TSan 15/15 and matrix 45 cases/1440 assertions pass without exclusions or changed timeouts. The final bounded Libretro legacy-source preflight was covered by the current full SDK Debug/owned ASan/TSan lanes and an affected SDK ASan rerun 4/4 after the full SDK ASan batch. Initial failed batches remain evidence, including the corrected v2 negative-version fixture.
+
+The manager still owns commit and revision-sensitive checks. These repairs do not close Task 2/3 or qualify selected media. C remains 45/50 and the shared table is unchanged. No C46, C45 replay, downstream plan or next named GSD step is authorized by this receipt. Plan 05-28 transcription and combined review await actual resumed 05-27 closeout. A compatible alternate private input is staged with originals retained and restrictive permissions; this is input readiness, not an executed qualification.

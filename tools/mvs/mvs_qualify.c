@@ -149,13 +149,17 @@ static uint64_t read64be(const uint8_t *p) {
 
 static int load_bundle(const uint8_t *bytes, size_t size, gn_mvs_manifest *manifest) {
     if (size < HEADER_BYTES || memcmp(bytes, "GNMV", 4u) != 0 ||
-        read32be(bytes + 4u) != 1u ||
-        read32be(bytes + 8u) != GN_MVS_PROFILE_MSX ||
-        read32be(bytes + 12u) != GN_MVS_MAX_REGIONS) return 0;
+        read32be(bytes + 8u) != GN_MVS_PROFILE_MSX) return 0;
+    const uint32_t version = read32be(bytes + 4u);
+    const uint32_t region_count = read32be(bytes + 12u);
+    if (!((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
+           region_count == GN_MVS_LEGACY_REGIONS) ||
+          (version == GN_MVS_MANIFEST_VERSION &&
+           region_count == GN_MVS_MAX_REGIONS))) return 0;
     memset(manifest, 0, sizeof(*manifest));
-    manifest->version = GN_MVS_MANIFEST_VERSION;
+    manifest->version = version;
     manifest->profile = GN_MVS_PROFILE_MSX;
-    manifest->region_count = GN_MVS_MAX_REGIONS;
+    manifest->region_count = region_count;
     size_t cursor = HEADER_BYTES;
     for (size_t i = 0u; i < manifest->region_count; ++i) {
         if (cursor > size || size - cursor < REGION_HEADER_BYTES) return 0;
@@ -202,6 +206,15 @@ int main(int argc, char **argv) {
     free(bytes);
     if (load_status != GN_STATUS_OK) {
         gn_destroy(instance); puts("{\"status\":\"normalized_profile_rejected\"}"); return 1;
+    }
+    if (manifest.version == GN_MVS_MANIFEST_VERSION_LEGACY) {
+        /* Legacy bundles can load safely, but the board resets to the audio
+         * BIOS source and that sixth-region contract has no audio-BIOS bytes.
+         * Report the missing source before guest execution instead of
+         * substituting cartridge bytes or turning the stop into a CPU error. */
+        gn_destroy(instance);
+        puts("{\"status\":\"missing_audio_region\"}");
+        return 0;
     }
     uint32_t last_pc = 0u;
     uint16_t last_opcode = 0u;

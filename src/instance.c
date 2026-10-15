@@ -138,6 +138,7 @@ typedef struct {
     uint64_t mvs_watchdog_remaining_cycles;
     gn_mvs_calendar mvs_calendar;
     gn_mvs_sound mvs_sound;
+    uint64_t mvs_sound_step_cycles;
     gn_mvs_protocol mvs_protocol;
     owned_cpu *cpu;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
@@ -545,6 +546,16 @@ static int gn_mvs_calendar_write_lines(gn_mvs_calendar *calendar, uint8_t value)
 }
 /* ---- end uPD4990A calendar ---------------------------------------------- */
 
+static int gn_mvs_sound_catch_up(gn_image *image) {
+    if (image->mvs_protocol.guest_active == 0u) return 1;
+    const uint64_t position = owned_cpu_current_bus_cycles(image->cpu);
+    if (position < image->mvs_sound_step_cycles) return 0;
+    const gn_status status = gn_mvs_sound_advance(
+        &image->mvs_sound, position - image->mvs_sound_step_cycles);
+    image->mvs_sound_step_cycles = position;
+    return status == GN_STATUS_OK;
+}
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -555,6 +566,7 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) ==
             GN_MVS_REG_STATUS_A_ADDRESS - UINT32_C(1)) {
             uint8_t reply = 0u;
+            if (!gn_mvs_sound_catch_up(image)) return 0;
             if (!gn_mvs_sound_read_reply(&image->mvs_sound, address, &reply)) {
                 gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
                 return 0;
@@ -685,7 +697,10 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
             *value = GN_MVS_REG_TEST_IDLE;
             return 1;
         }
-        if (gn_mvs_sound_read_reply(&image->mvs_sound, address, value)) return 1;
+        if ((address & ~UINT32_C(0x01fffe)) == UINT32_C(0x320000)) {
+            if (!gn_mvs_sound_catch_up(image)) return 0;
+            return gn_mvs_sound_read_reply(&image->mvs_sound, address, value);
+        }
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) == GN_MVS_REG_STATUS_A_ADDRESS) {
             /* Pinned MAME neogeo.cpp 31e52312 lines 1731 and 1845-1853: the
              * AUDIO_COIN port low byte with the calendar pins read live. Data
@@ -829,7 +844,10 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL) return 0;
     if (image->mvs_region_count != 0u) {
-        if (gn_mvs_sound_write_command(&image->mvs_sound, address, value)) return 1;
+        if ((address & ~UINT32_C(0x01fffe)) == UINT32_C(0x320000)) {
+            if (!gn_mvs_sound_catch_up(image)) return 0;
+            return gn_mvs_sound_write_command(&image->mvs_sound, address, value);
+        }
         if ((address & ~UINT32_C(0x01fffe)) == UINT32_C(0x300001)) {
             if (image->mvs_watchdog_pet_count != UINT32_MAX)
                 ++image->mvs_watchdog_pet_count;
@@ -853,9 +871,12 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
             if ((word_offset & UINT32_C(7)) == 5u) {
                 /* The selected MAME output calls set_use_cart_audio, which
                  * switches fixed-layer source and the audio program bank.
-                 * Only the per-instance select bit is represented here. */
+                 * Version 2 supplies the separate BIOS source; legacy v1
+                 * selection fails on its first absent-source fetch. */
+                if (!gn_mvs_sound_catch_up(image)) return 0;
                 image->mvs_cart_audio_selected =
                     (uint8_t)((word_offset >> 3) & 1u);
+                image->mvs_sound.cart_selected = image->mvs_cart_audio_selected;
                 return 1;
             }
         }
@@ -1563,21 +1584,24 @@ GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
 GN_API gn_status gn_load_mvs(gn_instance *instance,
                              const gn_mvs_manifest *manifest) {
     if (instance == NULL || manifest == NULL) return GN_STATUS_INVALID_ARGUMENT;
-    if (manifest->version != GN_MVS_MANIFEST_VERSION ||
+    if ((manifest->version != GN_MVS_MANIFEST_VERSION &&
+         manifest->version != GN_MVS_MANIFEST_VERSION_LEGACY) ||
         manifest->profile != GN_MVS_PROFILE_MSX) {
         return GN_STATUS_UNSUPPORTED_PROFILE;
     }
-    if (manifest->region_count != GN_MVS_MAX_REGIONS) return GN_STATUS_INVALID_MEDIA;
+    const size_t required_regions = manifest->version == GN_MVS_MANIFEST_VERSION_LEGACY
+        ? GN_MVS_LEGACY_REGIONS : GN_MVS_MAX_REGIONS;
+    if (manifest->region_count != required_regions) return GN_STATUS_INVALID_MEDIA;
     uint32_t roles = 0u;
     size_t total = 0u;
     static const size_t expected_sizes[GN_MVS_MAX_REGIONS] = {
         GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
         GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_SAMPLES_BYTES,
-        GN_MVS_SPRITES_BYTES};
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES};
     for (size_t index = 0u; index < manifest->region_count; ++index) {
         const gn_mvs_region *region = &manifest->regions[index];
         if (region->role < GN_MVS_REGION_BIOS ||
-            region->role > GN_MVS_REGION_SPRITES ||
+            (unsigned)region->role > required_regions ||
             region->source == NULL || region->source_size == 0u ||
             region->source_size != region->mapped_size ||
             region->source_size != expected_sizes[(unsigned)region->role - 1u] ||
@@ -1596,7 +1620,7 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
     }
     uint32_t expected_roles = 0u;
     for (unsigned role = GN_MVS_REGION_BIOS;
-         role <= GN_MVS_REGION_SPRITES; ++role) {
+         role <= required_regions; ++role) {
         expected_roles |= UINT32_C(1) << role;
     }
     if (roles != expected_roles) return GN_STATUS_INVALID_MEDIA;
@@ -1665,6 +1689,12 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
     if (sound_status != GN_STATUS_OK) {
         gn_free_image(candidate);
         return sound_status;
+    }
+    for (size_t index = 0u; index < candidate->mvs_region_count; ++index) {
+        if (candidate->mvs_regions[index].role == GN_MVS_REGION_AUDIO_BIOS) {
+            candidate->mvs_sound.bios_program = candidate->mvs_regions[index].bytes;
+            candidate->mvs_sound.bios_program_size = candidate->mvs_regions[index].size;
+        }
     }
     const owned_cpu_bus bus = {candidate, gn_read16, gn_write16, gn_write8, gn_read8};
     const owned_cpu_allocator cpu_allocator = {candidate, gn_cpu_allocate,
@@ -1753,6 +1783,7 @@ static gn_status gn_mvs_watchdog_soft_reset(gn_image *image) {
     if (cpu_status != OWNED_CPU_OK) return GN_STATUS_CPU_FAILURE;
     const gn_status sound_status = gn_mvs_sound_reset(&image->mvs_sound);
     if (sound_status != GN_STATUS_OK) return sound_status;
+    image->mvs_cart_audio_selected = 0u;
     image->mvs_bus_fault_address = 0u;
     image->mvs_bus_fault_access = (gn_mvs_bus_access)0;
     image->mvs_bus_fault_width = 0u;
@@ -1875,6 +1906,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
 
         const uint32_t pet_generation = image->mvs_watchdog_pet_generation;
         gn_run_result step;
+        image->mvs_sound_step_cycles = 0u;
         image->mvs_protocol.guest_active = 1u;
         const gn_status run_status = gn_run_cpu(instance, step_budget, &step);
         image->mvs_protocol.guest_active = 0u;
@@ -1904,8 +1936,10 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         instructions += step.instructions;
         gn_mvs_advance_raster(image, step.elapsed_cycles);
         gn_mvs_calendar_advance(&image->mvs_calendar, step.elapsed_cycles);
-        const gn_status sound_status =
-            gn_mvs_sound_advance(&image->mvs_sound, step.elapsed_cycles);
+        const gn_status sound_status = step.elapsed_cycles >= image->mvs_sound_step_cycles
+            ? gn_mvs_sound_advance(&image->mvs_sound,
+                                  step.elapsed_cycles - image->mvs_sound_step_cycles)
+            : (run_status == GN_STATUS_OK ? GN_STATUS_CPU_FAILURE : run_status);
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;

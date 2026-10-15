@@ -216,7 +216,16 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
         }
         size_t offset = 0u;
         if (!gn_mvs_sound_rom_offset(sound, address, &offset)) return 0;
-        if (kind == Z80_CANDIDATE_BUS_MEMORY_READ) *data = sound->program[offset];
+        if (address < UINT16_C(0x8000) && sound->cart_selected == 0u) {
+            /* S25n-S25p: a missing normalized BIOS is an unsupported source,
+             * never permission to substitute cartridge bytes. */
+            if (sound->bios_program == NULL || offset >= sound->bios_program_size)
+                return 0;
+            if (kind == Z80_CANDIDATE_BUS_MEMORY_READ)
+                *data = sound->bios_program[offset];
+        } else if (kind == Z80_CANDIDATE_BUS_MEMORY_READ) {
+            *data = sound->program[offset];
+        }
         /* The mapped audio program is ROM; writes are discarded by this
          * read-only window, as with the source map's banked ROM entries. */
         return 1;
@@ -301,6 +310,9 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     sound->reply = 0u;
     sound->command_pending = 0u;
     sound->nmi_enabled = 0u;
+    /* S25r: HC259 reset clears output5, selecting the audio BIOS. Slot-init
+     * entry1 (S25o) is not the reset source. Missing BIOS stays unsupported. */
+    sound->cart_selected = 0u;
     sound->main_clock_remainder = 0u;
     sound->failed = 0u;
     return z80_candidate_reset(sound->cpu) == Z80_CANDIDATE_OK
@@ -314,6 +326,8 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
         sound->failed = 1u;
         return GN_STATUS_CPU_FAILURE;
     }
+    /* S25q with S9/S9b: master/2 main, master/6 audio. Emulator
+     * differential clock contract; not a physical timing qualification. */
     const uint64_t scaled = main_cycles + sound->main_clock_remainder;
     const uint64_t ticks = scaled / UINT64_C(3);
     sound->main_clock_remainder = (uint8_t)(scaled % UINT64_C(3));

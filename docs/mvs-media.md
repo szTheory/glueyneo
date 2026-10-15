@@ -1,6 +1,6 @@
 # Selected MVS media contract
 
-This document describes the current, bounded `GNMV` version-1 role-bundle
+This document describes the current, bounded `GNMV` version-2 role-bundle (with explicit version-1 compatibility)
 contract and the exact public MAME metadata used for the selected Metal Slug X
 profile. It does not claim that the private archive or BIOS has been accepted,
 that the title boots, or that MAME describes original hardware perfectly.
@@ -19,8 +19,9 @@ The public `ROM_START(mslugx)` declaration specifies these mapped regions:
 | Audio program | `cslot1:audiocpu` | `0x20000` | `NEO_BIOS_AUDIO_128K` |
 | Samples | `cslot1:ymsnd:adpcma` | `0xa00000` | Three contiguous sample loads: 4 MiB, 4 MiB, 2 MiB |
 | Sprites | `cslot1:sprites` | `0x3000000` | Six 8 MiB `ROM_LOAD16_BYTE` lanes, interleaved in pairs |
+| Audio BIOS (v2) | `audiobios` | `0x20000` | Separate SM1 source in `NEO_BIOS_AUDIO_128K`; S25t |
 
-The total normalized region payload is `0x3fc0000` bytes (63.75 MiB). These
+The v2 normalized region payload is `0x3fe0000` bytes (63.875 MiB); legacy v1 remains `0x3fc0000` bytes (63.75 MiB). These
 sizes and transforms come from MAME source metadata. They are not observations
 of physical silicon. The MAME source comment at the Metal Slug X protection
 selector still asks how a selector should be calculated; that path remains an
@@ -34,11 +35,21 @@ The shared BIOS region is declared in
 
 ## Native API and bundle
 
-`GN_MVS_MANIFEST_VERSION` is additive; the diagnostic manifest-v1 ABI remains
-unchanged. `gn_load_mvs` accepts exactly the six roles above, requires their
+`GN_MVS_MANIFEST_VERSION` is 2; the diagnostic manifest-v1 ABI remains
+unchanged. The MVS region array appends role 7 without renumbering roles 1-6.
+`gn_load_mvs` accepts v2/count7 or legacy v1/count6, never reads a seventh
+legacy entry, and requires their
 profile-specific sizes, validates the aggregate limit and byte-lane descriptor,
 then owns its copies. A candidate image is initialized before it replaces the
 previous image. A rejected candidate leaves the current image intact.
+
+The native v1 prefix remains loadable, but its absent audio BIOS cannot supply
+the reset-selected source. The Libretro loader rejects a structurally valid v1
+bundle with a bounded `missing audio BIOS` log before creating an instance; the
+qualifier emits `missing_audio_region` without running the guest. A subsequent
+valid v2 load still succeeds. The pinned reset path resumes the clocked Z80 at
+PC zero (S25r-S25w); no main-CPU-controlled reset hold is wired in that source.
+This is emulator differential evidence, not a measured physical reset sequence.
 
 `gn_observe_mvs_bus_fault` takes the writable observation-buffer size and copies
 no more than that size. The stable prefix through `valid` is required; appended
@@ -48,13 +59,13 @@ the function signature and prefix are now fixed for size-aware evolution, while
 the observation `version` identifies the full set of fields the library knows.
 
 `GNMV` contains a 16-byte big-endian header (`GNMV`, bundle version, profile
-identifier, role count), followed by six 12-byte role/64-bit-length descriptors
+identifier, role count), followed by seven (v2) or six (v1) 12-byte role/64-bit-length descriptors
 and the region bytes. The native API consumes only this normalized in-memory
 representation. The Libretro adapter recognizes the bundle magic, bounds each
 descriptor against the supplied content span, copies the media via the native
 API, and does not link the archive decoder.
 
-The standalone C17 `mvs_importer` retains the canonical six-role ZIP32 mode and
+The standalone C17 `mvs_importer` retains the canonical ZIP32 role mode (six legacy roles plus optional `audio-bios.bin`) and
 adds a selected-source mode:
 
 ```text
@@ -70,7 +81,11 @@ The selected mode accepts exactly one `mslugx` game archive and a separate
 BIOS archive. Its fixed member table pins all 13 game members and the selected
 Europe MVS v2 BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source
 revision above. The game archive cannot contain extra members. The BIOS archive
-must contain exactly one `sp-s2.sp1` member; other entries may have flat safe
+must contain exactly one `sp-s2.sp1` member. Optional `sm1.sm1` is admitted only
+at the exact public length/CRC/SHA-1 below and becomes role 7 in v2. If absent,
+the importer emits legacy v1/count6; native source fetch remains unsupported and
+the qualifier stops with `missing_audio_region`. A mismatched optional member
+is rejected, never ignored or replaced. Other entries may have flat safe
 names and are ignored only after ZIP32 metadata/extents, bounded decompression,
 and CRC validation. The BIOS archive remains limited to 64 entries, 8 MiB per
 entry, 128 MiB combined expanded data, and the existing source archive limits.
@@ -91,11 +106,17 @@ compatible with physical hardware.
 | `250-v1.v1`, `250-v2.v2`, `250-v3.v3` | Samples | Concatenate at `0x000000`, `0x400000`, `0x800000` |
 | `250-c1.c1` through `250-c6.c6` | Sprites | Three 8 MiB pairs interleaved into even/odd byte lanes |
 | `sp-s2.sp1` | BIOS | Adjacent byte swap into a zero-filled `0x80000` region |
+| `sm1.sm1` (optional) | Audio BIOS, role 7 | Exact `0x20000` copy; never synthesized |
 
 The selected source identities are:
 
+The optional audio BIOS pin is transcribed from the immutable
+[`NEO_BIOS_AUDIO_128K` declaration](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp).
+It is public metadata, not a locally derived identity or a redistribution grant.
+
 | Member | Length | CRC-32 | SHA-1 |
 |---|---:|---|---|
+| `sm1.sm1` (optional) | `0x020000` | `94416d67` | `42f9d7ddd6c0931fd64226a60dc73602b2819dcf` |
 | `250-p1.p1` | `0x100000` | `81f1f60b` | `4c19f2e9824e606178ac1c9d4b0516fbaa625035` |
 | `250-p2.ep1` | `0x400000` | `1fda2e12` | `18aaa7a3ba8da99f78c430e9be69ccde04bc04d9` |
 | `250-s1.s1` | `0x020000` | `fb6f441d` | `2cc392ecde5d5afb28ddbaa1030552b48571dcfb` |
@@ -125,7 +146,7 @@ Resource ceilings are 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
 source data, and 64 MiB for the complete GNMV. The command holds both bounded
 input archives, one 8 MiB expansion buffer, and the final bundle concurrently;
 the bound is below 200 MiB. The canonical mode retains its existing 64 MiB ZIP,
-six-entry and 64 MiB output limits. Synthetic expected identities are compiled
+seven-entry and 64 MiB output limits. Synthetic expected identities are compiled
 only into a temporary test executable and are not an option in the shipping
 importer.
 
@@ -195,7 +216,7 @@ program windows": no recorded run demanded the banked P2 window.
 | I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`) with released inputs and no card | Pinned MAME source (S23-S23i), mirror/reset/isolation and fault controls | Passed by the synthetic board test (plan 05-25 rerun 25); reference-emulator differential, not hardware truth; pressed inputs, low-byte and word reads remain unsupported |
 | Board registers: system-status low-byte/word reads, system latches, P1/P2 inputs (`$300000`, `$340000`), LSPC registers | Pinned MAME source (S24-S24g) and synthetic latch regressions | System-latch outputs 2 and 3 are retained per image as the memory-card lock1/unlock2 lines; odd-byte address selection, reset, reload and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; the other listed registers still fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
-| Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25m), synthetic loaded-program NMI/read/reply regression | Unqualified WIP candidate: the synthetic NMI command/read/reply test passes, but bus-access timing, audio-source selection, source identity, clock-ratio evidence and relocated package builds have open findings. The candidate currently divides main-CPU clocks by three; that ratio is not qualified by the cited rows. No post-integration selected run has occurred; YM2610 audible output remains outside this slice |
+| Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering, source-selection and partition regressions | Repair candidate under automated review: sound catches up before latch transfers using sequential four-clock MOVE bus slots, then consumes remaining instruction clocks once. The 3:1 main/audio ratio derives from S9/S9b/S25q. This bounded model does not qualify prefetch, internal-idle placement, wait states or physical bus timing. S25n-S25t connect the fixed-window selector and qualify reset output zero (BIOS); init_audio entry 1 is slot initialization, not reset evidence. Version 2 carries the separate immutable audio BIOS explicitly. Legacy v1 has no such bytes and stops when the reset-selected source is fetched; no BIOS bytes are fabricated and no cartridge fallback is applied. Public tests use original synthetic audio BIOS programs. No post-integration selected run has occurred; YM2610 audible output remains outside this slice |
 | Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
 | Guest reaches Metal Slug X attract/start | Guest execution | Not established; GAME-02 remains Pending |
 | Actual pinned RetroArch GUI behavior | Direct app observation | Manual-only/unknown; callback tests do not close it |
@@ -297,8 +318,7 @@ The MVS profile also models the pinned MAME watchdog reset window at
 CPU soft reset while preserving work RAM. Accounting occurs at instruction
 boundaries, so the reset observation has that deterministic granularity. The
 source is MAME differential evidence, not physical-board proof. The profile also
-records the observed cartridge-audio source-select latch bit without claiming
-audio CPU, sound handshake, fixed-layer or audio-bank behavior. Video register
+records the cartridge-audio source-select latch bit and connects it to the fixed audio window (S25n-S25p); fixed-layer rendering remains outside this slice. Video register
 video-register indexes 0-2 implement the pinned MAME VRAM offset, data, and
 modulo registers. The selected profile allocates zeroed per-instance VRAM and
 tracks the data read buffer; index 1 writes one word, advances the offset by the
@@ -799,6 +819,19 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S25k | `get_audio_result` returns the audio-to-main reply latch | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_state::get_audio_result | return m_soundlatch2->read(); | reference emulator, differential (D-02) |
 | S25l | The `AUDIO_COIN` port high byte reads `get_audio_result` | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0xff00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(neogeo_base_state::get_audio_result)) | reference emulator, differential (D-02) |
 | S25m | Z80 port `$08` enables and `$18` disables NMI | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_state::audio_cpu_enable_nmi_w | out ($08) enables the nmi, out ($18) disables it | reference emulator, differential (D-02) |
+
+| S25n | Board audio output selects fixed ROM source | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | set_use_cart_audio | m_bank_audio_main->set_entry(m_use_cart_audio); | reference emulator, differential (D-02) |
+| S25o | Fixed cart source is initialized independently of the board latch | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | init_audio | m_bank_audio_main->configure_entry(1, ROM); m_bank_audio_main->set_entry(1); | reference emulator, differential (D-02) |
+| S25p | Fixed source zero uses a separate audio BIOS when present | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | init_audio | m_bank_audio_main->configure_entry(0, (m_region_audiobios != nullptr) ? m_region_audiobios->base() : ROM); | reference emulator, differential (D-02) |
+| S25q | Audio CPU uses master divided by six | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-14 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_AUDIO_CPU_CLOCK | #define NEOGEO_AUDIO_CPU_CLOCK (NEOGEO_MASTER_CLOCK / 6) | reference emulator, differential (D-02) |
+
+| S25r | Latch reset clears outputs | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/74259.cpp | 2026-10-14 | eb80c6358a18c13b7a1f75f34f62f552b82b9e5abca1dcac20cf52d2ceabe7e6 | addressable_latch_device::device_reset | clear_outputs(m_enable ? u8(m_data) << m_address : 0); | reference emulator, differential (D-02) |
+| S25s | Latch output five drives audio source selection | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | MVS machine configuration | m_systemlatch->q_out_cb<5>().set(FUNC(ngarcade_base_state::set_use_cart_audio)); | reference emulator, differential (D-02) |
+| S25t | Audio BIOS is a separate region in the selected audio macro | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | NEO_BIOS_AUDIO_128K | ROM_REGION( 0x20000, "audiobios", 0 ) | reference emulator, differential (D-02) |
+
+| S25u | Machine reset disables audio NMI rather than holding the CPU reset | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-14 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_state::machine_reset | m_audionmi->in_w<1>(0); | reference emulator, differential (D-02) |
+| S25v | Clocked enabled devices resume during reset | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/diexec.cpp | 2026-10-14 | 4205a1f2cc15ca8fa358646faea259c14dcbeaa83137ed996fe1ede8beb03fe7 | device_execute_interface::interface_pre_reset | else if (device().clock() != 0) resume(SUSPEND_ANY_REASON); | reference emulator, differential (D-02) |
+| S25w | Z80 reset leaves HALT and starts at address zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/z80/z80.cpp | 2026-10-14 | 138bd48f9f6cd12e3422383e28abe4f73e39610b4d5db54064e29f4bfaadbb73 | z80_device::device_reset | leave_halt(); m_ref = 0xffff00; PC = 0; | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 

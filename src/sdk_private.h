@@ -133,6 +133,9 @@ typedef struct {
 typedef struct {
     const uint8_t *program;
     size_t program_size;
+    const uint8_t *bios_program;
+    size_t bios_program_size;
+    uint8_t cart_selected;
     z80_candidate *cpu;
     uint8_t ram[GN_MVS_SOUND_RAM_BYTES];
     uint8_t banks[4];

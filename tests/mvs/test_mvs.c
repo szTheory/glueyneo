@@ -2,6 +2,7 @@
 #include "glueyneo/glueyneo.h"
 #include "libretro.h"
 #include "sdk_private.h"
+#include "chips/z80_candidate.h"
 
 #include <assert.h>
 #include <stdarg.h>
@@ -15,7 +16,7 @@
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
                       uint8_t **out_bundle, size_t *out_size);
 
-enum { REGION_COUNT = 6 };
+enum { REGION_COUNT = 7 };
 #define MAME_MVS_WATCHDOG_CPU_CYCLES UINT64_C(1622015)
 static unsigned pixel_requests;
 /* Fake frontend log interface: captures every formatted line. */
@@ -80,11 +81,11 @@ static void build_zip(uint8_t *zip, size_t capacity, size_t *out_size,
                       size_t lengths[REGION_COUNT]) {
     static const char *const names[REGION_COUNT] = {
         "bios.bin", "program.bin", "fixed.bin", "audio.bin",
-        "samples.bin", "sprites.bin"};
+        "samples.bin", "sprites.bin", "audio-bios.bin"};
     static const size_t expected[REGION_COUNT] = {
         GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
         GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_SAMPLES_BYTES,
-        GN_MVS_SPRITES_BYTES};
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES};
     for (size_t i = 0u; i < REGION_COUNT; ++i) {
         lengths[i] = expected[i];
         regions[i] = (uint8_t *)calloc(lengths[i], 1u);
@@ -156,7 +157,7 @@ static void build_zip(uint8_t *zip, size_t capacity, size_t *out_size,
 static gn_mvs_manifest bundle_manifest(const uint8_t *bundle, size_t size,
                                        uint8_t *copies[REGION_COUNT]) {
     assert(size >= 16u && memcmp(bundle, "GNMV", 4u) == 0);
-    assert(get32be(bundle + 4u) == 1u);
+    assert(get32be(bundle + 4u) == GN_MVS_MANIFEST_VERSION);
     assert(get32be(bundle + 8u) == GN_MVS_PROFILE_MSX);
     assert(get32be(bundle + 12u) == REGION_COUNT);
     gn_mvs_manifest manifest;
@@ -307,6 +308,7 @@ typedef struct {
     uint8_t *bios;
     uint8_t *program;
     uint8_t *audio;
+    uint8_t *audio_bios;
 } guest_media;
 
 static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *media) {
@@ -317,6 +319,7 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
     media->bios = NULL;
     media->program = NULL;
     media->audio = NULL;
+    media->audio_bios = NULL;
     for (size_t index = 0u; index < media->manifest.region_count; ++index) {
         if (media->manifest.regions[index].role == GN_MVS_REGION_BIOS)
             media->bios = (uint8_t *)media->manifest.regions[index].source;
@@ -324,8 +327,11 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
             media->program = (uint8_t *)media->manifest.regions[index].source;
         if (media->manifest.regions[index].role == GN_MVS_REGION_AUDIO_PROGRAM)
             media->audio = (uint8_t *)media->manifest.regions[index].source;
+        if (media->manifest.regions[index].role == GN_MVS_REGION_AUDIO_BIOS)
+            media->audio_bios = (uint8_t *)media->manifest.regions[index].source;
     }
     assert(media->bios != NULL && media->program != NULL && media->audio != NULL);
+    assert(media->audio_bios != NULL);
     memset(media->bios, 0, 0x400u);
     memset(media->program, 0, 0x400u);
     /* Reset vectors: SSP 0x0010fffe, PC 0x00c00100 (BIOS region). */
@@ -1333,10 +1339,21 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     assert(log_line_count == 0u);
 
     memcpy(mutated, bundle, bundle_size);
-    mutated[7] = 2u; /* bundle version 2 is outside the selected profile */
+    mutated[7] = (uint8_t)(GN_MVS_MANIFEST_VERSION + 1u);
     struct retro_game_info wrong_version = {NULL, mutated, bundle_size, NULL};
     assert(!retro_load_game(&wrong_version));
     expect_one_log_line("glueyneo: MVS bundle rejected: unsupported profile");
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+
+    memcpy(mutated, bundle, bundle_size);
+    mutated[7] = (uint8_t)GN_MVS_MANIFEST_VERSION_LEGACY;
+    mutated[15] = (uint8_t)GN_MVS_LEGACY_REGIONS;
+    struct retro_game_info missing_audio_bios = {
+        NULL, mutated, bundle_size - 12u - GN_MVS_AUDIO_BIOS_BYTES, NULL};
+    assert(!retro_load_game(&missing_audio_bios));
+    expect_one_log_line("glueyneo: MVS bundle rejected: missing audio BIOS");
     assert(retro_load_game(&game));
     expect_one_log_line("glueyneo: MVS bundle loaded");
     retro_unload_game();
@@ -2045,6 +2062,8 @@ static void install_sound_reply_fixture(guest_media *media, uint8_t command) {
     assert(media != NULL && media->bios != NULL && media->audio != NULL);
     memcpy(media->audio, z80_boot, sizeof(z80_boot));
     memcpy(media->audio + 0x66u, z80_nmi, sizeof(z80_nmi));
+    memcpy(media->audio_bios, z80_boot, sizeof(z80_boot));
+    memcpy(media->audio_bios + 0x66u, z80_nmi, sizeof(z80_nmi));
     uint8_t *code = emit_move_b_imm(media->bios + 0x100u, command,
                                     UINT32_C(0x320000));
     *code++ = 0x60u;                /* BRA.s -2: keep the main CPU running */
@@ -2094,6 +2113,165 @@ static void check_sound_command_reply(const uint8_t *bundle, size_t size) {
     assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
     assert(reply == 0xc3u);
 
+    gn_destroy(other);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
+/* Specified oracle: sequential no-wait MOVE transfers cost four clocks each.
+ * Z80 LD A,n / OUT (n),A publishes the reply during the absolute-long read's
+ * 16 clocks, after the main CPU's 40-clock reset event. */
+static void check_sound_bus_boundary(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    const uint8_t audio[] = {0x3eu, 0x5au, 0xd3u, 0x0cu, 0x76u};
+    memcpy(media.audio, audio, sizeof(audio));
+    memcpy(media.audio_bios, audio, sizeof(audio));
+    uint8_t *code = emit32(emit16(media.bios + 0x100u, 0x1239u),
+                            UINT32_C(0x320000));
+    code = emit32(emit16(code, 0x33c1u), UINT32_C(0x100000));
+    (void)emit_stop(code);
+    gn_instance *instance = bb_start(&media);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 40u, &run) == GN_STATUS_OK);
+    uint8_t reply = 0xffu;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    assert(gn_run_mvs(instance, 16u, &run) == GN_STATUS_OK);
+    assert(run.elapsed_cycles == 16u);
+    bb_run(instance, 20u);
+    uint16_t sampled = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x100000), &sampled) == GN_STATUS_OK);
+    assert(sampled == 0x5au);
+    gn_destroy(instance);
+    free(media.copy);
+
+    open_guest_media(bundle, size, &media);
+    /* NOP then IN samples old command during the main CPU's immediate
+     * absolute-long write (five transfers, 20 clocks). OUT publishes later. */
+    const uint8_t poll[] = {0x00u, 0xdbu, 0x00u, 0xd3u, 0x0cu, 0x76u};
+    memcpy(media.audio, poll, sizeof(poll));
+    memcpy(media.audio_bios, poll, sizeof(poll));
+    code = emit_move_b_imm(media.bios + 0x100u, 0x6du, UINT32_C(0x320000));
+    (void)emit_stop(code);
+    instance = bb_start(&media);
+    assert(gn_run_mvs(instance, 40u, &run) == GN_STATUS_OK);
+    assert(gn_run_mvs(instance, 20u, &run) == GN_STATUS_OK);
+    assert(run.elapsed_cycles == 20u);
+    bb_run(instance, 80u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0u);
+    gn_destroy(instance);
+    instance = bb_start(&media);
+    /* A legacy manifest carries only its six original region entries. The
+     * runtime must never read a seventh entry or substitute cartridge bytes. */
+    const size_t legacy_bytes = offsetof(gn_mvs_manifest, regions) +
+        GN_MVS_LEGACY_REGIONS * sizeof(gn_mvs_region);
+    gn_mvs_manifest *legacy = (gn_mvs_manifest *)malloc(legacy_bytes);
+    assert(legacy != NULL);
+    memcpy(legacy, &media.manifest, legacy_bytes);
+    legacy->version = GN_MVS_MANIFEST_VERSION_LEGACY;
+    legacy->region_count = GN_MVS_LEGACY_REGIONS;
+    assert(gn_load_mvs(instance, legacy) == GN_STATUS_OK);
+    legacy->version = GN_MVS_MANIFEST_VERSION;
+    assert(gn_load_mvs(instance, legacy) == GN_STATUS_INVALID_MEDIA);
+    legacy->version = UINT32_C(3);
+    assert(gn_load_mvs(instance, legacy) == GN_STATUS_UNSUPPORTED_PROFILE);
+    free(legacy);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a000b), 0u) == GN_STATUS_OK);
+    assert(gn_run_mvs(instance, 40u, &run) == GN_STATUS_CPU_FAILURE);
+    gn_destroy(instance);
+    free(media.copy);
+}
+
+static void check_sound_clock_and_sources(void) {
+    uint8_t *cart = (uint8_t *)calloc(0x20000u, 1u);
+    uint8_t bios[0x8000u] = {0u};
+    assert(cart != NULL);
+    /* Original distinguishable programs; no commercial source bytes. */
+    const uint8_t cart_code[] = {0x3eu, 0x35u, 0xd3u, 0x0cu, 0x76u};
+    const uint8_t bios_code[] = {0x3eu, 0xcau, 0xd3u, 0x0cu, 0x76u};
+    memcpy(cart, cart_code, sizeof(cart_code));
+    memcpy(bios, bios_code, sizeof(bios_code));
+    gn_mvs_sound a, b;
+    assert(gn_mvs_sound_create(&a, cart, 0x20000u) == GN_STATUS_OK);
+    assert(gn_mvs_sound_create(&b, cart, 0x20000u) == GN_STATUS_OK);
+    a.bios_program = bios;
+    a.bios_program_size = sizeof(bios);
+    a.cart_selected = 0u;
+    b.cart_selected = 1u;
+    assert(gn_mvs_sound_advance(&a, 90u) == GN_STATUS_OK);
+    assert(gn_mvs_sound_advance(&b, 90u) == GN_STATUS_OK);
+    assert(a.reply == 0xcau && b.reply == 0x35u);
+    assert(gn_mvs_sound_reset(&a) == GN_STATUS_OK);
+    assert(a.cart_selected == 0u);
+    assert(gn_mvs_sound_advance(&a, 90u) == GN_STATUS_OK);
+    assert(a.reply == 0xcau);
+    assert(gn_mvs_sound_reset(&a) == GN_STATUS_OK);
+    a.bios_program = NULL;
+    a.bios_program_size = 0u;
+    a.cart_selected = 0u;
+    assert(gn_mvs_sound_advance(&a, 30u) == GN_STATUS_CPU_FAILURE);
+    /* Boundary neighbors 0/1/2/3/4 and every remainder: partitioning cannot
+     * create or lose a tick, nor alter candidate continuation state. */
+    for (uint64_t total = 0u; total <= 100u; ++total) {
+        for (uint64_t split = 0u; split <= total; ++split) {
+            assert(gn_mvs_sound_reset(&a) == GN_STATUS_OK);
+            assert(gn_mvs_sound_reset(&b) == GN_STATUS_OK);
+            a.cart_selected = 1u;
+            b.cart_selected = 1u;
+            assert(gn_mvs_sound_advance(&a, total) == GN_STATUS_OK);
+            assert(gn_mvs_sound_advance(&b, split) == GN_STATUS_OK);
+            assert(gn_mvs_sound_advance(&b, total - split) == GN_STATUS_OK);
+            z80_candidate_snapshot sa, sb;
+            assert(z80_candidate_capture(a.cpu, &sa) == Z80_CANDIDATE_OK);
+            assert(z80_candidate_capture(b.cpu, &sb) == Z80_CANDIDATE_OK);
+            assert(sa.cycles == total / 3u && sb.cycles == sa.cycles);
+            assert(sa.pins == sb.pins);
+            assert(memcmp(&sa.cpu, &sb.cpu, sizeof(sa.cpu)) == 0);
+            assert(a.main_clock_remainder == total % 3u);
+            assert(a.main_clock_remainder == b.main_clock_remainder);
+        }
+    }
+    gn_mvs_sound_destroy(&b);
+    gn_mvs_sound_destroy(&a);
+    free(cart);
+}
+
+static void check_sound_selector_reset(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    const uint8_t bios[] = {0x3eu, 0xcau, 0xd3u, 0x0cu, 0x18u, 0xfau};
+    const uint8_t cart[] = {0x3eu, 0x35u, 0xd3u, 0x0cu, 0x18u, 0xfau};
+    memcpy(media.audio_bios, bios, sizeof(bios));
+    memcpy(media.audio, cart, sizeof(cart));
+    (void)emit_stop(media.bios + 0x100u);
+    gn_instance *instance = bb_start(&media);
+    gn_instance *other = bb_start(&media);
+    bb_run(instance, 300u);
+    bb_run(other, 300u);
+    uint8_t reply = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xcau);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a001b), 0u) == GN_STATUS_OK);
+    bb_run(instance, 300u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0x35u);
+    assert(gn_test_mvs_read_bus8(other, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xcau);
+    gn_run_result run;
+    run_mvs_in_bounded_chunks(instance, MAME_MVS_WATCHDOG_CPU_CYCLES + 300u, &run);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) == GN_STATUS_OK);
+    assert(observation.mame_watchdog_reset_count == 1u);
+    assert(observation.mvs_cart_audio_selected == 0u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xcau);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a001b), 0u) == GN_STATUS_OK);
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    bb_run(instance, 300u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x320000), &reply) == GN_STATUS_OK);
+    assert(reply == 0xcau);
     gn_destroy(other);
     gn_destroy(instance);
     free(media.copy);
@@ -2312,6 +2490,9 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_resume_commands(bundle, size);
     check_status_a(bundle, size);
     check_sound_command_reply(bundle, size);
+    check_sound_bus_boundary(bundle, size);
+    check_sound_clock_and_sources();
+    check_sound_selector_reset(bundle, size);
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
@@ -2337,9 +2518,16 @@ int main(int argc, char **argv) {
         check_cartridge_p1_window(bundle, bundle_size);
         check_attract_predicate(bundle, bundle_size);
         check_stall_diagnosis(bundle, bundle_size);
-        check_board_behavior(bundle, bundle_size);
+        /* Board behavior has its own required mvs_board_behavior CTest.
+         * Running its long calendar workload again here exceeded this
+         * aggregate's unchanged 60-second TSan budget. No checks are lost. */
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--sound-boundary") == 0) {
+        check_sound_bus_boundary(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--sound-sources") == 0) {
+        check_sound_clock_and_sources();
+        check_sound_selector_reset(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
         check_media_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--boot-checkpoint") == 0) {
@@ -2359,7 +2547,9 @@ int main(int argc, char **argv) {
         check_high_bios_mirror(bundle, bundle_size);
     }
     assert(argc == 1 || argc == 2);
-    assert(argc == 1 || strcmp(argv[1], "--media-contract") == 0 ||
+    assert(argc == 1 || strcmp(argv[1], "--sound-boundary") == 0 ||
+           strcmp(argv[1], "--sound-sources") == 0 ||
+           strcmp(argv[1], "--media-contract") == 0 ||
            strcmp(argv[1], "--boot-checkpoint") == 0 ||
            strcmp(argv[1], "--attract-predicate") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||

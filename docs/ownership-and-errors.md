@@ -98,7 +98,7 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
 | 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete | Supply the supported game archive |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
-| 11 | `bios_incompatible` | The `sp-s2.sp1` member has the wrong size, CRC or SHA-1 | Supply the Europe MVS v2 BIOS archive |
+| 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
 
 Matching is by content and identity, never by file name alone. A BIOS archive
@@ -135,8 +135,16 @@ behave the same and stay silent.
 | `glueyneo: MVS bundle loaded` | The bundle was accepted by `gn_load_mvs` |
 | `glueyneo: MVS bundle rejected: malformed` | Truncated bundle, a region descriptor outside the content, or an unrepresentable length |
 | `glueyneo: MVS bundle rejected: unsupported profile` | Bundle version, profile, region count or total size outside the selected profile |
+| `glueyneo: MVS bundle rejected: missing audio BIOS` | Legacy v1 lacks the reset-selected audio source; rejection occurs before instance creation |
 | `glueyneo: MVS bundle rejected: native load rejected` | `gn_load_mvs` returned a status other than success or out-of-memory, or the frontend refused XRGB8888 |
 | `glueyneo: MVS bundle rejected: allocation failed` | `gn_create` failed or `gn_load_mvs` returned `GN_STATUS_OUT_OF_MEMORY` |
+
+The native MVS v1 prefix remains loadable for compatibility; execution cannot
+fetch missing audio BIOS bytes. The local qualifier reports
+`missing_audio_region` without guest execution for such a bundle. Version 2
+carries an explicit audio BIOS region and retains the existing size, ownership
+and transactional-load validation. A failed Libretro legacy load leaves the
+adapter ready to accept a valid v2 bundle.
 
 The `allocation failed` line has no automated fault-injection test in the
 adapter suite (the allocator seam covers the native library, not the adapter);

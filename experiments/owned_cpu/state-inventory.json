@@ -870,6 +870,21 @@
       "name": "fetch_trace_run_sequence",
       "owner": "one opaque owned_cpu instance",
       "reset_disposition": "diagnostic ring is transient per-instance state and is not part of guest continuation"
+    },
+    {
+      "capture_disposition": "excluded transfer-position scratch; reconstructed from zero on the next instruction, no boundary continuation effect",
+      "classification": "derived-transient",
+      "declaration": "uint64_t bus_cycles",
+      "mutation_sites": [
+        "read_word",
+        "read_byte",
+        "write_word",
+        "write_byte",
+        "owned_cpu_run"
+      ],
+      "name": "bus_cycles",
+      "owner": "one opaque owned_cpu instance",
+      "reset_disposition": "restarted at every executing instruction or exception; irrelevant outside active execution"
     }
   ],
   "file_scope_objects": [
@@ -1151,7 +1166,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "61e751d61e0820932059515d33228d75a5a750e002df16ea38d8fb499f936259",
+    "core_identity_sha256": "39095e238540842c1b02c38e9b9735b92f05c3f52c9d23db9ef2987d978d7345",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1312,8 +1327,8 @@
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
     "experiments/owned_cpu/CMakeLists.txt": "57f96d4a16b708f0db9eddba953654551b7f089a70694eea1faa6e791e1db9fb",
-    "experiments/owned_cpu/cpu.c": "61e751d61e0820932059515d33228d75a5a750e002df16ea38d8fb499f936259",
-    "experiments/owned_cpu/cpu.h": "5f43d737faabf3336a2d49969112c79fe98d4f52a232dc04695ae8483a48a582",
+    "experiments/owned_cpu/cpu.c": "39095e238540842c1b02c38e9b9735b92f05c3f52c9d23db9ef2987d978d7345",
+    "experiments/owned_cpu/cpu.h": "ac2797796f0c48308648dbbfbc386020538cc451fd67b5eab2c4d7a1074ee86e",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",

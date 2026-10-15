@@ -115,6 +115,9 @@ function(glueyneo_apply_sdk_sanitizer target)
 endfunction()
 
 glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
+if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 if(GLUEYNEO_CPU_EXPERIMENT AND GLUEYNEO_OWNED_CPU_EXPERIMENT)
   message(FATAL_ERROR "Select one whole CPU backend experiment per build directory")
@@ -542,7 +545,7 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(mvs_test tests/mvs/test_mvs.c)
   target_include_directories(mvs_test PRIVATE
-    src third_party/libretro third_party/zlib)
+    src third_party/libretro third_party/zlib third_party/chips)
   target_compile_features(mvs_test PRIVATE c_std_17)
   target_compile_definitions(mvs_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS)
   set_target_properties(mvs_test PROPERTIES C_STANDARD 17
@@ -948,9 +951,31 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_security_register.py")
   # The duplicated runtime copies in libretro_callback_test must share no
   # mutable state: reject any writable or zero-initialized runtime symbol.
+  set(GLUEYNEO_STORAGE_AUDIT_TARGET glueyneo_runtime_static)
+  if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
+    # Sanitizers inject writable registration/diagnostic metadata. Keep the
+    # strict symbol audit (no symbol allowlist), but inspect the exact same
+    # production sources/properties with instrumentation explicitly disabled.
+    add_library(glueyneo_storage_audit STATIC ${GLUEYNEO_RUNTIME_SOURCES})
+    foreach(property C_STANDARD C_STANDARD_REQUIRED C_EXTENSIONS
+        POSITION_INDEPENDENT_CODE C_VISIBILITY_PRESET INCLUDE_DIRECTORIES
+        SYSTEM_INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+      get_target_property(value glueyneo_runtime_static ${property})
+      if(NOT value STREQUAL "value-NOTFOUND")
+        set_property(TARGET glueyneo_storage_audit PROPERTY ${property} "${value}")
+      endif()
+    endforeach()
+    target_include_directories(glueyneo_storage_audit SYSTEM PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips)
+    target_compile_options(glueyneo_storage_audit PRIVATE -fno-sanitize=all)
+    set(GLUEYNEO_STORAGE_AUDIT_TARGET glueyneo_storage_audit)
+    set(GLUEYNEO_STORAGE_AUDIT_ARGS
+      --compile-commands "${CMAKE_BINARY_DIR}/compile_commands.json")
+  endif()
   add_test(NAME runtime_writable_storage
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_runtime_storage.py"
-            --nm "${CMAKE_NM}" "$<TARGET_FILE:glueyneo_runtime_static>")
+            --nm "${CMAKE_NM}" ${GLUEYNEO_STORAGE_AUDIT_ARGS}
+            "$<TARGET_FILE:${GLUEYNEO_STORAGE_AUDIT_TARGET}>")
   add_test(NAME runtime_writable_storage_audit
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_runtime_storage.py")
   set_tests_properties(runtime_writable_storage PROPERTIES SKIP_RETURN_CODE 77)

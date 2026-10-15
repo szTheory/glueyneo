@@ -139,14 +139,17 @@ bool retro_load_game(const struct retro_game_info *game) {
         const uint32_t version = read_u32_be(content + 4u);
         const uint32_t profile = read_u32_be(content + 8u);
         const uint32_t count = read_u32_be(content + 12u);
-        if (version != 1u || profile != GN_MVS_PROFILE_MSX ||
-            count != GN_MVS_MAX_REGIONS ||
+        if (profile != GN_MVS_PROFILE_MSX ||
+            !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
+               count == GN_MVS_LEGACY_REGIONS) ||
+              (version == GN_MVS_MANIFEST_VERSION &&
+               count == GN_MVS_MAX_REGIONS)) ||
             game->size > GN_MVS_MAX_MEDIA_BYTES + 16u +
                          GN_MVS_MAX_REGIONS * 12u)
             return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
         gn_mvs_manifest manifest;
         memset(&manifest, 0, sizeof(manifest));
-        manifest.version = GN_MVS_MANIFEST_VERSION;
+        manifest.version = version;
         manifest.profile = profile;
         manifest.region_count = count;
         size_t cursor = 16u;
@@ -169,6 +172,8 @@ bool retro_load_game(const struct retro_game_info *game) {
         }
         if (cursor != game->size)
             return reject_mvs("glueyneo: MVS bundle rejected: malformed");
+        if (version == GN_MVS_MANIFEST_VERSION_LEGACY)
+            return reject_mvs("glueyneo: MVS bundle rejected: missing audio BIOS");
         enum retro_pixel_format pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
         /* A frontend that cannot supply XRGB8888 rejects the load before the
          * native core is touched. */

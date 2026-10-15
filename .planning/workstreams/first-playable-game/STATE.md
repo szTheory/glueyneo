@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27 of 29
 status: in_progress
-stopped_at: 05-27 blocked at C45; sound WIP package and independent review findings
+stopped_at: 05-27 at C45; Z80 debug repair self-verified and clean-reviewed, manager commit/revision checks pending
 last_updated: "2026-10-14T21:16:50.387Z"
 state_head: 553b31001c0ccfcde0277d63d0a58ded285ef48f
 progress:
@@ -16,7 +16,7 @@ progress:
   completed_plans: 84
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: C45 preserved; sound WIP has captured package failure and five open review findings
+last_activity_desc: C45 preserved; sound repairs pass full applicable gates and clean focused review, no selected run
 ---
 
 # Project State
@@ -32,7 +32,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 27 of 29
 
-05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. P27-R20-01 rejected the false admission-document ownership stop. The permitted sound attempt now has WIP commit 5830235, passing focused test, and two concrete failed package consumers (63/65 owned Debug). Independent sound review has three blockers and two warnings, all open. A real required staging helper is outside the 15 paths. No C46 or C45 replay occurred; the shared table is unchanged. Next workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Preserve the candidate and captured failures; fix/recheck before C46. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
+05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. The authorized Z80 debug repair passes full applicable Debug/ASan/TSan/package/matrix gates and CLEAN focused review; manager commit/revision checks remain. Manifest v2 explicitly carries audio BIOS bytes, with reset/watchdog/isolation, transfer-boundary, clock-partition and safe legacy-prefix evidence. WIP5830235 and initial failures remain preserved. A compatible alternate private input is staged with originals retained; no selected import, C46 or C45 replay occurred, and the shared table is unchanged. No named workflow is advanced here. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
 
 One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
 

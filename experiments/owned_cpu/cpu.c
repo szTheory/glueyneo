@@ -60,6 +60,7 @@ struct owned_cpu {
     uint8_t ready;
     uint8_t faulted;
     uint8_t active;
+    uint64_t bus_cycles;
     uint8_t reset_pending;
     uint8_t last_exception_vector;
     uint64_t instructions;
@@ -89,6 +90,7 @@ static owned_cpu_status read_word(owned_cpu *cpu, uint32_t address, uint16_t *va
     if ((address & 1u) != 0u) {
         return OWNED_CPU_ADDRESS_ERROR;
     }
+    cpu->bus_cycles += UINT64_C(4);
     if (cpu->bus.read16(cpu->bus.userdata, bus_address(address), value) == 0) {
         cpu->faulted = 1u;
         return OWNED_CPU_HOST_FAULT;
@@ -97,6 +99,7 @@ static owned_cpu_status read_word(owned_cpu *cpu, uint32_t address, uint16_t *va
 }
 
 static owned_cpu_status read_byte(owned_cpu *cpu, uint32_t address, uint8_t *value) {
+    cpu->bus_cycles += UINT64_C(4);
     if (cpu->bus.read8 == NULL ||
         cpu->bus.read8(cpu->bus.userdata, bus_address(address), value) == 0) {
         cpu->faulted = 1u;
@@ -109,6 +112,7 @@ static owned_cpu_status write_word(owned_cpu *cpu, uint32_t address, uint16_t va
     if ((address & 1u) != 0u) {
         return OWNED_CPU_ADDRESS_ERROR;
     }
+    cpu->bus_cycles += UINT64_C(4);
     if (cpu->bus.write16(cpu->bus.userdata, bus_address(address), value) == 0) {
         cpu->faulted = 1u;
         return OWNED_CPU_HOST_FAULT;
@@ -117,6 +121,7 @@ static owned_cpu_status write_word(owned_cpu *cpu, uint32_t address, uint16_t va
 }
 
 static owned_cpu_status write_byte(owned_cpu *cpu, uint32_t address, uint8_t value) {
+    cpu->bus_cycles += UINT64_C(4);
     if (cpu->bus.write8 == NULL ||
         cpu->bus.write8(cpu->bus.userdata, bus_address(address), value) == 0) {
         cpu->faulted = 1u;
@@ -3706,6 +3711,7 @@ owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget) {
         cpu->total_cycles += RESET_EVENT_CYCLES;
     }
     while (result.elapsed_cycles < cycle_budget) {
+        cpu->bus_cycles = 0u;
         unsigned level = cpu->irq_level;
         unsigned mask = (unsigned)((cpu->sr & SR_INTERRUPT_MASK) >> 8);
         int irq7 = cpu->irq7_pending != 0u || (level == 7u && mask < 7u);
@@ -3777,6 +3783,10 @@ owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget) {
         result.overshoot_cycles = result.elapsed_cycles - cycle_budget;
     }
     return result;
+}
+
+uint64_t owned_cpu_current_bus_cycles(const owned_cpu *cpu) {
+    return cpu != NULL && cpu->active != 0u ? cpu->bus_cycles : 0u;
 }
 
 owned_cpu_status owned_cpu_set_irq(owned_cpu *cpu, unsigned level) {
