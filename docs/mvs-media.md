@@ -193,6 +193,17 @@ callback tests cover this adapter behavior; they do not establish real
 RetroArch content selection, the selected title's response, or physical-board
 input behavior.
 
+The local `mvs_qualify` command can accept the bounded diagnostic option
+`--input-script coin@<frame>,start@<frame>` after the normalized bundle path.
+Frames are counted from the accepted attract/start checkpoint, must be between
+1 and 64, and the coin frame must precede the start frame. Each scheduled frame
+uses the same nominal 202,752-clock budget as the adapter. The local wrapper's
+`--scripted-start` option uses the fixed schedule `coin@1,start@2`; its public
+`input_response` field is limited to `observed` or `not_observed`. A stale or
+failed qualifier build stops before selected-media import or guest execution.
+This is a synthetic/local qualification aid and makes no claim about selected
+private media unless a separately authorized run is recorded.
+
 The selected MVS bus maps the low `0x000000-0x00007f` vector window, the
 cartridge P1 fixed window described below, plus the
 BIOS at `0xc00000-0xc1ffff` mirrored across `0xc00000-0xcfffff`. BIOS vectors

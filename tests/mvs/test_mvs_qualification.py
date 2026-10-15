@@ -93,6 +93,7 @@ def make_split_archives(*, replace_program: bool = False,
                         duplicate_program: bool = False,
                         wrong_bios_member: bool = False,
                         attract_guest: bool = False,
+                        attract_loop: bool = False,
                         spin_guest: bool = False,
                         drop_member: str | None = None,
                         oversize_member: str | None = None,
@@ -115,6 +116,13 @@ def make_split_archives(*, replace_program: bool = False,
                 payload[:12] = bytes.fromhex("5a72c13310000000724e0027")
                 if attract_guest:
                     payload[0x122:0x122 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
+                if attract_loop:
+                    # Keep the attract handoff entry distinct from the public
+                    # PLAYER_START entry at 0x128 used by the progress observer.
+                    player_start_entry = bytes.fromhex("4ef900000140")
+                    payload[0x122:0x128] = swap_pairs(player_start_entry)
+                    payload[0x128:0x12A] = swap_pairs(bytes.fromhex("4e75"))
+                    payload[0x140:0x140 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
             if name == zip64_member:
                 info = zipfile.ZipInfo(name)
                 info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
@@ -133,6 +141,14 @@ def make_split_archives(*, replace_program: bool = False,
             if attract_guest:
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(ATTRACT_BIOS)] = swap_pairs(ATTRACT_BIOS)
+                if attract_loop:
+                    # After the initial BIOS handoff returns, keep calling the
+                    # public PLAYER_START entry so scheduled coin/start input
+                    # can be observed on a later guest fetch.
+                    repeat_entry = bytes.fromhex("4eb9000001284ef900c0010e")
+                    loop_offset = 0x100 + len(ATTRACT_BIOS) - 4
+                    data[loop_offset:loop_offset + len(repeat_entry)] = swap_pairs(
+                        repeat_entry)
             if spin_guest:
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(SPIN_BIOS)] = swap_pairs(SPIN_BIOS)
@@ -378,6 +394,60 @@ class ImporterTests(unittest.TestCase):
             )
         self.assertEqual(result["status"], "no_supported_role_bundle_archive")
         self.assertEqual(result["qualifier_build"], "unchecked")
+
+    def test_scripted_start_keeps_qualifier_freshness(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        calls: list[list[str]] = []
+
+        for freshness, expected in (("stale", "qualifier_stale"),
+                                    ("build_failed", "qualifier_build_failed")):
+            with tempfile.TemporaryDirectory(prefix="mvs-scripted-freshness-") as directory:
+                result = qualification.run_selected_qualification(
+                    Path(directory), ["not-run"],
+                    freshness=lambda value=freshness: value,
+                    execute=lambda command, **kwargs: calls.append(command),
+                    scripted_start=True)
+            self.assertEqual(result["status"], expected)
+            self.assertEqual(result["qualifier_build"], freshness)
+            self.assertEqual(result["qualification_invocation_state"], "not_started")
+            self.assertEqual(calls, [])
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        class Result:
+            def __init__(self, returncode: int, stdout: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def execute(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            if command[0] == "fixture-importer":
+                return Result(0)
+            return Result(0, '{"status":"attract_start","guest_executed":true,'
+                          '"checkpoint":{"user_request":"demo","chunk":1,'
+                          '"user_mode_corroborated":true},'
+                          '"input_response":"observed"}')
+
+        with tempfile.TemporaryDirectory(prefix="mvs-scripted-freshness-fresh-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "find_pairs", return_value=[(
+                 Path("synthetic-game.zip"), Path("synthetic-bios.zip"))]):
+            result = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, scripted_start=True)
+
+        self.assertEqual(result["status"], "attract_start")
+        self.assertEqual(result["qualifier_build"], "fresh")
+        self.assertEqual(result["input_response"], "observed")
+        self.assertEqual(result["qualification_invocation_state"], "attempted")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1][-2:], ["--input-script", "coin@1,start@2"])
 
     def test_selected_qualification_binds_execution_to_configured_importer(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -1219,7 +1289,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
         game, bios = make_split_archives(
-            attract_guest=True,
+            attract_guest=True, attract_loop=True,
             bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         with tempfile.TemporaryDirectory(prefix="mvs-attract-test-") as directory:
             game_path = os.path.join(directory, "game.zip")
@@ -1236,6 +1306,16 @@ class ImporterTests(unittest.TestCase):
             runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
             execution = subprocess.run([runner, output_path], capture_output=True,
                                        text=True, check=False)
+            scripted = subprocess.run(
+                [runner, output_path, "--input-script", "coin@1,start@2"],
+                capture_output=True, text=True, check=False)
+            for invalid in ("coin@0,start@2", "coin@2,start@2",
+                            "coin@1,start@65", "coin@1,start@2x"):
+                rejected = subprocess.run(
+                    [runner, output_path, "--input-script", invalid],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(rejected.returncode, 2, invalid)
+                self.assertEqual(rejected.stdout, "", invalid)
         self.assertEqual(execution.returncode, 0, execution.stdout)
         self.assertEqual(
             execution.stdout.strip(),
@@ -1245,6 +1325,10 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(safe["status"], "attract_start")
         self.assertEqual(safe["checkpoint"], {
             "user_request": "demo", "chunk": 1, "user_mode_corroborated": True})
+        self.assertEqual(scripted.returncode, 0, scripted.stdout)
+        self.assertEqual(json.loads(scripted.stdout)["input_response"], "observed")
+        scripted_safe = safe_result(json.loads(scripted.stdout))
+        self.assertEqual(scripted_safe["input_response"], "observed")
 
     def test_attract_start_accepts_only_the_exact_checkpoint_shape(self) -> None:
         good = {"user_request": "title", "chunk": 256, "user_mode_corroborated": False}
@@ -1254,6 +1338,17 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(safe["status"], "attract_start")
         self.assertIs(safe["guest_executed"], True)
         self.assertEqual(safe["checkpoint"], good)
+        for token in ("observed", "not_observed"):
+            scripted = safe_result({"status": "attract_start", "guest_executed": True,
+                                    "checkpoint": dict(good), "input_response": token})
+            self.assertEqual(scripted["input_response"], token)
+        for token in ("yes", "PLAYER_START", 1, None):
+            spoof = safe_result({"status": "attract_start", "guest_executed": True,
+                                 "checkpoint": dict(good), "input_response": token})
+            self.assertEqual(spoof["status"], "native_qualification_failed")
+        spoof = safe_result({"status": "guest_stopped", "guest_executed": True,
+                             "input_response": "observed"})
+        self.assertEqual(spoof["status"], "native_qualification_failed")
         self.assertIs(safe["private_identity_recorded"], False)
         self.assertNotIn("archive_path", safe)
         spoofs = {
@@ -1933,6 +2028,7 @@ def main() -> int:
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
             ImporterTests("test_qualifier_freshness_classifies_build_results"),
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
+            ImporterTests("test_scripted_start_keeps_qualifier_freshness"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
             ImporterTests("test_nonzero_native_positive_is_rejected"),
             ImporterTests("test_invalid_utf8_preserves_durable_uncertain_receipt"),

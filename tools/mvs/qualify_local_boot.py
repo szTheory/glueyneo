@@ -223,6 +223,7 @@ SAFE_RUNNER_STATUSES = frozenset({
     "unsupported_guest_event", "guest_stopped",
     "guest_instruction_budget_exhausted", "attract_start",
 })
+SCRIPTED_START_INPUT_SCRIPT = "coin@1,start@2"
 
 def safe_flat_member(name: str) -> bool:
     return (1 <= len(name) < 64 and name[0] != "." and
@@ -516,6 +517,12 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         return {"status": "native_qualification_failed",
                 "retroarch_observation": "manual-only-unknown",
                 "private_identity_recorded": False}
+    if ("input_response" in report and
+            (status != "attract_start" or
+             report["input_response"] not in ("observed", "not_observed"))):
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
     clean: dict[str, object] = {
         "status": status,
         "retroarch_observation": "manual-only-unknown",
@@ -562,6 +569,9 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
             "chunk": checkpoint["chunk"],
             "user_mode_corroborated": checkpoint["user_mode_corroborated"],
         }
+        if "input_response" in report:
+            input_response = report["input_response"]
+            clean["input_response"] = input_response
         return clean
     if report.get("guest_executed") is True:
         clean["guest_executed"] = True
@@ -670,7 +680,8 @@ def run_selected_qualification(input_root: Path,
                                importer: str | Path | list[str] | None = None,
                                freshness=ensure_fresh_qualifier,
                                execute=subprocess.run,
-                               synthetic_identity: dict[str, object] | None = None) -> dict[str, object]:
+                               synthetic_identity: dict[str, object] | None = None,
+                               scripted_start: bool = False) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
     build = freshness()
     build_status = str(build)
@@ -737,7 +748,10 @@ def run_selected_qualification(input_root: Path,
                         "status": "importer_identity_rejected"}
             base["qualification_invocation_state"] = "attempted"
             try:
-                execution = execute(["build/sdk-debug/mvs_qualify", str(normalized)],
+                native_command = ["build/sdk-debug/mvs_qualify", str(normalized)]
+                if scripted_start:
+                    native_command.extend(("--input-script", SCRIPTED_START_INPUT_SCRIPT))
+                execution = execute(native_command,
                                     capture_output=True, text=True, check=False)
             except (OSError, subprocess.TimeoutExpired, UnicodeError):
                 base["qualification_invocation_state"] = "uncertain"
@@ -997,6 +1011,8 @@ def main() -> int:
                              "and report only class tokens")
     parser.add_argument("--check-fresh", action="store_true",
                         help="rebuild selected qualifier targets and check importer identity")
+    parser.add_argument("--scripted-start", action="store_true",
+                        help="run the bounded documented coin/start input schedule")
     args = parser.parse_args()
 
     if args.check_fresh:
@@ -1030,11 +1046,18 @@ def main() -> int:
         return 2
     if args.negative_controls:
         return negative_controls_main(input_root, args.importer)
-    result = run_selected_qualification(input_root, args.importer)
+    if args.scripted_start:
+        result = run_selected_qualification(input_root, args.importer,
+                                            scripted_start=True)
+    else:
+        result = run_selected_qualification(input_root, args.importer)
 
     if not write_report(report_path, result):
         return 1
-    return 0 if result.get("status") == "attract_start" and result.get("guest_executed") is True else 1
+    return 0 if (result.get("status") == "attract_start" and
+                 result.get("guest_executed") is True and
+                 (not args.scripted_start or
+                  result.get("input_response") == "observed")) else 1
 
 
 if __name__ == "__main__":

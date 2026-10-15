@@ -12,6 +12,13 @@
 #define MAX_BUNDLE_BYTES (GN_MVS_MAX_MEDIA_BYTES + HEADER_BYTES + \
                           GN_MVS_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
+#define MAX_INPUT_SCRIPT_FRAMES 64u
+#define MVS_FRAME_CYCLES UINT64_C(202752)
+
+typedef struct {
+    uint32_t coin_frame;
+    uint32_t start_frame;
+} input_script;
 
 typedef struct {
     uint32_t chunks;
@@ -88,16 +95,152 @@ static int repeated_boundary_suffix(const uint32_t *boundaries, size_t count) {
  * The checkpoint carries only the public request name, the chunk number and
  * whether the optional BIOS_USER_MODE corroboration was seen; it never names a
  * title, a program address or any program byte. */
-static int report_attract_start(const gn_instance *instance, unsigned chunk) {
-    gn_mvs_attract_verdict verdict;
-    if (gn_private_mvs_attract_verdict(instance, &verdict) != GN_STATUS_OK ||
-        verdict.accepted == 0u) return 0;
+static void print_attract_start(unsigned chunk,
+                                const gn_mvs_attract_verdict *verdict) {
     printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
            "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
            "\"user_mode_corroborated\":%s}}\n",
-           verdict.user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo", chunk,
-           verdict.user_mode_corroborated != 0u ? "true" : "false");
+           verdict->user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo", chunk,
+           verdict->user_mode_corroborated != 0u ? "true" : "false");
+}
+
+static int get_attract_start(const gn_instance *instance,
+                             gn_mvs_attract_verdict *out_verdict) {
+    return gn_private_mvs_attract_verdict(instance, out_verdict) == GN_STATUS_OK &&
+           out_verdict->accepted != 0u;
+}
+
+static int print_native_execution_error(const gn_instance *instance);
+
+static int report_attract_start(const gn_instance *instance, unsigned chunk) {
+    gn_mvs_attract_verdict verdict;
+    if (!get_attract_start(instance, &verdict)) return 0;
+    print_attract_start(chunk, &verdict);
     return 1;
+}
+
+static int parse_input_script(const char *text, input_script *out_script) {
+    static const char prefix[] = "coin@";
+    if (text == NULL || out_script == NULL ||
+        strncmp(text, prefix, sizeof(prefix) - 1u) != 0) return 0;
+    const char *cursor = text + sizeof(prefix) - 1u;
+    uint32_t values[2] = {0u, 0u};
+    for (size_t field = 0u; field < 2u; ++field) {
+        if (*cursor < '0' || *cursor > '9') return 0;
+        uint32_t value = 0u;
+        do {
+            const uint32_t digit = (uint32_t)(*cursor - '0');
+            if (value > (MAX_INPUT_SCRIPT_FRAMES - digit) / 10u) return 0;
+            value = value * 10u + digit;
+            ++cursor;
+        } while (*cursor >= '0' && *cursor <= '9');
+        if (value == 0u || value > MAX_INPUT_SCRIPT_FRAMES) return 0;
+        values[field] = value;
+        if (field == 0u) {
+            if (strncmp(cursor, ",start@", 7u) != 0) return 0;
+            cursor += 7u;
+        }
+    }
+    if (*cursor != '\0' || values[0] >= values[1]) return 0;
+    out_script->coin_frame = values[0];
+    out_script->start_frame = values[1];
+    return 1;
+}
+
+static void print_scripted_input_response(unsigned attract_chunk,
+                                         const gn_mvs_attract_verdict *verdict,
+                                         int observed) {
+    printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
+           "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
+           "\"user_mode_corroborated\":%s},\"input_response\":\"%s\"}\n",
+           verdict->user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo",
+           attract_chunk,
+           verdict->user_mode_corroborated != 0u ? "true" : "false",
+           observed != 0 ? "observed" : "not_observed");
+}
+
+static int scripted_frame_failure(const gn_instance *instance,
+                                  gn_status status, const gn_run_result *result,
+                                  int *out_exit_code) {
+    if (status != GN_STATUS_OK || result->reason == GN_RUN_ERROR) {
+        gn_mvs_bus_fault_observation observation;
+        if (status == GN_STATUS_CPU_FAILURE && result->reason == GN_RUN_ERROR &&
+            gn_observe_mvs_bus_fault(instance, &observation,
+                                     sizeof(observation)) == GN_STATUS_OK &&
+            observation.version == GN_MVS_BUS_FAULT_OBSERVATION_VERSION &&
+            observation.valid == 1u &&
+            (observation.access == GN_MVS_BUS_ACCESS_READ ||
+             observation.access == GN_MVS_BUS_ACCESS_WRITE)) {
+            gn_mvs_failure progress;
+            const int has_progress =
+                gn_private_mvs_failure(instance, &progress) == GN_STATUS_OK;
+            printf("{\"status\":\"mvs_bus_access_fault\",\"guest_executed\":%s,"
+                   "\"first_unsupported_event\":{\"kind\":\"mvs_bus_access\","
+                   "\"address\":%u,\"operation\":\"%s\",\"width\":%u,"
+                   "\"mame_unmapped_write_count\":%u}}\n",
+                   has_progress != 0 && progress.guest_executed != 0u
+                       ? "true" : "false",
+                   observation.address,
+                   observation.access == GN_MVS_BUS_ACCESS_READ ? "read" : "write",
+                   (unsigned)observation.width,
+                   observation.mame_unmapped_write_count);
+            *out_exit_code = 0;
+            return 1;
+        }
+        *out_exit_code = print_native_execution_error(instance);
+        return 1;
+    }
+    if (result->reason == GN_RUN_FAULT) {
+        gn_mvs_bus_fault_observation observation;
+        memset(&observation, 0, sizeof(observation));
+        (void)gn_observe_mvs_bus_fault(instance, &observation,
+                                        sizeof(observation));
+        printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":true,"
+               "\"first_unsupported_event\":{\"pc\":%u,\"opcode\":%u,"
+               "\"mame_unmapped_write_count\":%u,"
+               "\"mame_watchdog_pet_count\":%u,"
+               "\"mame_watchdog_reset_count\":%u}}\n",
+               result->fault_pc, (unsigned)result->instruction_register,
+               observation.mame_unmapped_write_count,
+               observation.mame_watchdog_pet_count,
+               observation.mame_watchdog_reset_count);
+        *out_exit_code = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
+                              const gn_mvs_attract_verdict *verdict,
+                              const input_script *script) {
+    for (uint32_t frame = 1u; frame <= MAX_INPUT_SCRIPT_FRAMES; ++frame) {
+        uint32_t inputs = 0u;
+        if (frame == script->coin_frame) inputs |= GN_MVS_INPUT_COIN1;
+        if (frame == script->start_frame) inputs |= GN_MVS_INPUT_P1_START;
+        if (gn_set_mvs_inputs(instance, inputs) != GN_STATUS_OK) {
+            (void)print_native_execution_error(instance);
+            return 1;
+        }
+        gn_run_result result;
+        const gn_status status = gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
+        int failure_exit_code = 0;
+        if (scripted_frame_failure(instance, status, &result,
+                                   &failure_exit_code)) return failure_exit_code;
+        gn_mvs_progress_observation progress;
+        memset(&progress, 0, sizeof(progress));
+        if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) !=
+            GN_STATUS_OK) {
+            (void)print_native_execution_error(instance);
+            return 1;
+        }
+        if (progress.player_start_after_input != 0u) {
+            print_scripted_input_response(attract_chunk, verdict, 1);
+            return 0;
+        }
+        if (result.reason == GN_RUN_STOPPED) break;
+    }
+    print_scripted_input_response(attract_chunk, verdict, 0);
+    return 0;
 }
 
 /* Privacy-safe stall diagnosis for a budget-exhausted run (docs/mvs-media.md
@@ -259,7 +402,8 @@ int gn_mvs_qualify_parse_bundle(const uint8_t *bytes, size_t size,
     return cursor == size;
 }
 
-int gn_mvs_qualify_execute(gn_instance *instance) {
+static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
+                                               const input_script *script) {
     if (instance == NULL) return 1;
     uint32_t last_pc = 0u;
     uint16_t last_opcode = 0u;
@@ -316,7 +460,13 @@ int gn_mvs_qualify_execute(gn_instance *instance) {
             previous_observation = current_observation;
             have_previous_observation = 1;
         }
-        if (report_attract_start(instance, profile.chunks)) return 0;
+        if (script != NULL) {
+            gn_mvs_attract_verdict verdict;
+            if (get_attract_start(instance, &verdict))
+                return run_scripted_start(instance, profile.chunks, &verdict, script);
+        } else if (report_attract_start(instance, profile.chunks)) {
+            return 0;
+        }
         if (result.reason == GN_RUN_FAULT) {
             gn_mvs_bus_fault_observation observation;
             memset(&observation, 0, sizeof(observation));
@@ -379,9 +529,20 @@ int gn_mvs_qualify_execute(gn_instance *instance) {
     return 0;
 }
 
+int gn_mvs_qualify_execute(gn_instance *instance) {
+    return gn_mvs_qualify_execute_with_script(instance, NULL);
+}
+
 #ifndef GN_MVS_QUALIFY_NO_MAIN
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    input_script script;
+    const input_script *script_pointer = NULL;
+    if (argc == 4 && strcmp(argv[2], "--input-script") == 0) {
+        if (!parse_input_script(argv[3], &script)) return 2;
+        script_pointer = &script;
+    } else if (argc != 2) {
+        return 2;
+    }
     FILE *file = fopen(argv[1], "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
         if (file != NULL) fclose(file);
@@ -421,7 +582,7 @@ int main(int argc, char **argv) {
         puts("{\"status\":\"missing_audio_region\"}");
         return 0;
     }
-    const int result = gn_mvs_qualify_execute(instance);
+    const int result = gn_mvs_qualify_execute_with_script(instance, script_pointer);
     gn_destroy(instance);
     return result;
 }
