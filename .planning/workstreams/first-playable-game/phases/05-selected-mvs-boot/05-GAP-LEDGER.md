@@ -490,3 +490,32 @@ The real self-test repair and exact identity cascade are complete, all required 
 | G-05-R32-03 | Closed for plan execution: current gates and independent review pass; C47 is honestly counted and the unaccepted native error is halted without retry. Downstream selected-game acceptance remains open. |
 
 The new row is C47/50; all C1-C46 rows remain byte-identical. No accepted 05-13 predicate or Condition B result occurred. **Routing: halt.** GAME-02, MEDIA-04 and Phase 05 remain incomplete; both original archive causes remain UNKNOWN. The next discriminator is a focused source/debug investigation of the safe sound-CPU bus-access failure, without another selected-media call.
+
+## C47 synthetic sound-bus repair disposition — 2026-10-15
+
+The focused source investigation found that the board rejected real YM2610
+register reads and discarded writes. The repair admits the candidate chip's
+port accesses, clock/timer-IRQ routing and per-instance state, with a guest
+SSG register read/write regression. Current synthetic evidence at `61ed03d`
+records the affected Debug 13/13, ASan/UBSan 13/13 and TSan 20/20 checks, four
+killed mutants, isolated-revert failure/reapply pass, and an independent
+review with no findings. The initial TSan timeout and unchanged 180-second
+limit are retained. Current source, rights, docs and the unexecuted-plan G3
+checks are separately recorded; the expected security require-closed check
+still fails on 27 high and seven medium open threats.
+
+This synthetic defect is not established as the exact cause of the prior
+C47 selected observation. C47 remains `native_execution_error` at
+`sound_cpu` / `bus_access` / `bus_failure`; it is not rewritten or retried.
+No selected media execution or qualifier retry occurred after the repair.
+Both original archive causes remain UNKNOWN, the C1-C47 ledger and prior
+execution receipts remain immutable, and no accepted R17/R18/R19 or Condition
+B outcome exists. MEDIA-03, MEDIA-04, GAME-02 and Phase 05 remain incomplete;
+05-28 is not ready from synthetic source repair alone.
+
+Current whole-phase blockers are the unsupported MVS frame path in
+`gn_advance_frame`/`retro_run` and the unaccepted selected guest, plus the
+current-head hosted receipt and open security threats. Preserve the existing
+05-14/05-15 frame and app owners, 05-13/05-28 guest owners, and 05-16/05-17
+hosted-evidence owners. A bounded gap-plan reconciliation may adjust these
+owners after the fresh verifier report; it does not authorize a selected run.

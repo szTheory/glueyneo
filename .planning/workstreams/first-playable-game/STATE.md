@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: selected-mvs-boot
 current_plan: 32 of 32
 status: blocked
-stopped_at: Completed 05-32-PLAN.md; halted at counted C47
+stopped_at: Completed C47 sound bus debug; synthetic repair verified; C47 halt preserved
 last_updated: "2026-10-15T17:24:52.638Z"
 state_head: 242e24bf357da4dbc609027b01235b6f3f132852
 progress:
@@ -16,7 +16,7 @@ progress:
   completed_plans: 88
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: Plan 05-32 completed repair/review and halted at counted C47 sound-CPU bus-access error; no retry authorized
+last_activity_desc: Sound bus synthetic repair reviewed and committed; fresh Phase 05 verdict gaps_found; bounded gap planning next
 ---
 
 # Project State
@@ -32,7 +32,18 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 Phase: 05 (selected-mvs-boot) — BLOCKED AT C47
 Current Plan: 32 of 32
 Total Plans in Phase: 32
-Status: Paused at the Plan 05-32 execution boundary; Phase 05 remains incomplete.
+Status: Paused after the C47 sound bus debug step; Phase 05 remains incomplete.
+
+The debug step fixed the independently reproduced missing MVS-to-YM2610
+connection in `d8d7437`, with real per-instance registers, emulated clocks,
+timers, IRQ and checked sample callbacks. Rights provenance is bound in
+`a4a9de6`; `61ed03d` adds exact immutable debug commit/path declarations to
+the unexecuted 05-28 current content guard. Independent repair and gate
+re-review have no open findings. Final affected Debug and ASan/UBSan are
+13/13 each; TSan is 20/20. The initial TSan timeout remains recorded, with
+the measured C++ instrumentation configuration correction and unchanged
+180-second limit. Exact C47 causality remains UNKNOWN; no selected execution
+occurred. The resolved debug session records the complete evidence.
 
 Plan **05-32** completed all three tasks. The actual inventory self-test and
 all named/four-manifest controls pass; the identity cascade changes only the
@@ -54,16 +65,17 @@ medium open. Consistency passes; `--require-closed` correctly fails on the 27
 remaining downstream threats. T-05-108 closes on the reviewed conservative
 halt. Both original archive causes remain independently UNKNOWN.
 
-Fresh whole-phase closeout at d799e67 remains gaps_found:2/5 truths and2/4
-roadmap criteria. It independently closes the inventory/identity and current
-aggregate findings, confirms the C47 halt and six blocked downstream plans,
-and leaves the existing product/security/hosted owners open. Coverage is
-26summaries/81entries:51auto-passed,30present,zero errors. The current gap
-ledger supersedes its older planned routes.
+Fresh whole-phase closeout at `61ed03d` remains gaps_found: 2/5 truths and
+2/4 roadmap criteria. It recognizes the synthetic repair while retaining the
+MVS frame/input, selected guest, hosted and security gaps and their existing
+owners. Coverage is 26 summaries/81 entries: 51 auto-passed, 30 present, zero
+schema errors. The preceding d799e67-source verdict is preserved byte-for-byte
+in the phase history directory. Later continuity edits do not establish a new
+implementation verdict. No existing continuation plan is ready.
 
-Next user-invoked command: `$gsd-debug "Phase 05 C47 sound CPU bus failure" --ws first-playable-game`
-to diagnose the recorded sound-CPU bus-access failure before planning any later counted
-observation. No subsequent GSD workflow step has started.
+Next user-invoked command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`
+to reconcile one bounded plan against the fresh actionable gap ledger. No
+planning, later counted observation or next named workflow has started.
 
 ## Progress
 
@@ -171,7 +183,7 @@ Historical planning boundary, before this execution: the authorized gap-planning
 
 ## Blockers
 
-- The counted C47 diagnostic ended at `native_execution_error` (`sound_cpu / bus_access / bus_failure`). Investigate the sound-CPU bus-access failure before any later counted observation; do not retry C47 or claim selected-game acceptance.
+- The counted C47 diagnostic ended at `native_execution_error` (`sound_cpu / bus_access / bus_failure`). The synthetic YM integration defect is repaired, but exact C47 causality remains UNKNOWN. Reconcile the fresh verifier's bounded gaps before any later authorized observation; do not retry C47 or claim selected-game acceptance.
 - GAME-02 and MEDIA-04 remain pending. The unchanged 05-13 predicate was not met, so 05-28 and later product-acceptance plans are not ready.
 - Security acceptance remains open: 27 high and seven medium threats remain with their existing owners. Register consistency passes; `--require-closed` correctly fails on the remaining high threats.
 - Both original archive causes remain independently UNKNOWN; later passing gates explain neither. Keep private capture and actual failures without unchanged retry loops.
