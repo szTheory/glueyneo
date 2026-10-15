@@ -1,3 +1,45 @@
+# Phase 05 — Current Execution Closeout after 05-32 (2026-10-15)
+
+This section supersedes all older current/planned/ready routes below. Fresh
+whole-phase verification at **d799e6729adefbe988c25e3d35378133a4cd5c05** is
+**gaps_found: 2/5 truths, 2/4 roadmap criteria**. Plan05-32 executed three
+tasks and stopped at its designed halt; Phase05 remains incomplete. The
+prior770f616 verifier report is preserved byte-for-byte in history.
+
+| Assessment | Current evidence and disposition | Limit / owner |
+|---|---|---|
+| Inventory CR-01 / G-05-R32-01 / T-05-103 | Closed: real entrypoint RED/GREEN,13/13 tests, actual self-test and check pass; fresh independent verifier confirms controls | No runtime or guest acceptance change |
+| G-05-R32-02 identity cascade | Closed: exactly two source hashes and three generated record digests;38 paths/order/other metadata unchanged | Five declared nonplanning paths only |
+| Required current gates | OwnedDebug66/66,SDKDebug18/18,matrix8,evidence28cases/62assertions,ownedASan66/66,SDKASan53/53,SDKTSan16/16; sources/docs/freshness/content/history/G3 pass | Historical failed receipts remain unchanged |
+| Independent repair review | 05-32-REVIEW.md CLEAR,zero findings; complete original-base repair reviewed beforeC47 | Does not replace28 combinedreview fromRR_BASE5784c9b |
+| Security |137rows:103closed,27highopen,7mediumopen; consistencyPASS,require-closedFAIL as expected | No accepted risk; existing threat owners remain |
+| Integration | Fresh verifier confirms importer/load edge, fixture-only adapter frame path, and unaccepted selected result | Existing14/15 own frame/input/app;16/17 own outgoing/hosted evidence |
+| Coverage/Nyquist |26summaries,81entries:51auto-passed,30present,zero classifier errors;8/8 decisions honored | Coverage of safe diagnostic halt is not GAME-02 acceptance |
+| C47 observation | One fresh attempted native call: native_execution_error, safe sound_cpu / bus_access / bus_failure;C47consumed | No acceptedR17/R18/R19/ConditionB;noC48+,retry,reset/rebase or budget change |
+| Machine routing |05-32SUMMARY status:halted and Routing:halt; zero ready plans;28/13..17 explicitly blocked_by05-32 | Initial complete metadata corrected and native index verified |
+
+C1-C46 row bytes and executed27/30/31 receipts remain unchanged. Both original
+archive causes remain independently **UNKNOWN**. Raw media identities, paths,
+private diagnostics and snapshots remain ignored. No app, hosted action, push
+or release occurred. MEDIA-02 Complete;MEDIA-03/04/GAME-02 Pending.
+
+The new concrete blocker is a source diagnosis of the recorded sound-CPU
+bus-access failure. It is not an external-only acceptance blocker and no new
+blind retry is justified. Existing14/15/16/17 ownership remains; do not duplicate
+that work or rerun planning against unchanged findings. The native generic
+verification router suggests gap planning; the fresh verifier specifically
+recommends diagnosis first, before defining a bounded new repair.
+
+Next user-invoked command:
+`$gsd-debug "Phase 05 C47 sound CPU bus failure" --ws first-playable-game`.
+This execute step ends here; the next named workflow has not started.
+
+The verifier is a point-in-time verdict about d799e67. Subsequent ledger/state
+continuity edits record that verdict; per METHODOLOGY they do not trigger a
+second whole-phase verification or change its source/digest to force routing.
+
+## Superseded pre-execution ledger and dated provenance
+
 # Phase 05 — Current Frozen Gap Ledger after 05-31 (2026-10-15)
 
 Frozen acceptance source: `770f6164d60da61d14744f9fcfd8f55c38440a3e`.
