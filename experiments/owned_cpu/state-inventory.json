@@ -1337,7 +1337,7 @@
     "tests/owned_cpu/test_cold.c": "e2bcb33eea1a24cdc8c0a5340928e4b5d3705b4f0649b6299c370d5560e26d63",
     "tests/owned_cpu/test_diagnostic.c": "932048abcda82d7db5165d5b465ffd3522515f639a0a84eb420aeadc718a1918",
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
-    "tests/owned_cpu/test_inventory.py": "1e7de1d4866eea31ce22d168bf714b1b4f5e7a74c4aa030335c36f950d487c74",
+    "tests/owned_cpu/test_inventory.py": "526e09b25d292a87f6fc3b857e24b1ae671df0068580ef6176d68cd82c34465f",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
     "tests/owned_cpu/test_semantics.c": "2fff832aba7ab6e729838b73fe32abbdb29a9bf05d88778c8792e9dd82b0e57a",
     "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
@@ -1345,7 +1345,7 @@
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
     "third_party/unity/src/unity.h": "b30ba4db1e0be1a1f6c862d359d73c91025a114977e41d3dad17103363804334",
     "third_party/unity/src/unity_internals.h": "35bffad23ebc533977291e7a848c646027513572268fbfa9bd03d5ec21ee818a",
-    "tools/owned_cpu/inventory.py": "8d5be1ea3abc0dc51f1e1c7ef756798feae545d9a06fd2d8ead42d71961dff5b"
+    "tools/owned_cpu/inventory.py": "576a0a5a37cacf441f56daa2aa292f7d507f3da9fa0e648c9c7677c047659250"
   },
   "sources": {
     "compiled_closure": "build-dir compile_commands.json; paths normalized to repository-relative names",
