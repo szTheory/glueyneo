@@ -1439,7 +1439,7 @@ Plan 05-29 completed the bounded repairs from the reconciled gap ledger at code 
 
 All eight G-05-R29 ledger items are dispositioned in the dated ledger section. **Routing: continue** to revised 05-27 from the real R20/C26 stop; its first post-repair observation is the counted C27 resume confirmation within C27–C50. Phase 05 remains In Progress and incomplete.
 
-### Plan 05-27 in-plan review
+### Plan 05-27 pre-sound in-plan review — historical, superseded
 
 Historical pre-sound checklist and sanitizer receipt: superseded as the current disposition by P27-R20-01 and the sound WIP record below. Its recorded passes qualify its earlier source only.
 
@@ -1499,3 +1499,22 @@ The safe report supplied no first-event detail, so this result does not identify
 another guest demand or establish selected-game audio or gameplay progress. The
 table records the counted C46 result as the R22 replan-required stop. C is 46/50;
 `MAX_RUN_CHUNKS` remains 256 and no later run was started.
+
+The C45 sound WIP disposition above records the candidate before the terminal
+debug repair. That repair resolved the five captured sound findings and passed
+its focused independent repair review; the earlier failure counts remain
+historical and are not current-candidate results.
+
+### Plan 05-27 in-plan review
+
+Final executor checklist review for 2026-10-14; this is not an independent
+phase review. The next independent focused review remains assigned to 05-28.
+
+| Review class | Current result |
+|---|---|
+| Entry and ownership | P27-R20-01 corrected the premature C45 ownership stop without changing any C27-C45 table row. The existing sound demand was implemented within the declared allowance; `tests/chips/Z80-ADMISSION.md` remains owned by 05-28. The fresh C46 run is recorded as rerun 44 at C46. |
+| Sound behavior | The source-qualified synthetic command/NMI/reply test passes, including instance and reset controls. This does not establish selected-game audio. C46 returned `native_execution_error` with a fresh qualifier; its safe report has no first-event detail. R22 therefore stops further observations, with no PC, opcode, or next guest demand inferred. |
+| CPU and board controls | Owned Debug passed 65/65; SDK Debug MVS/Z80/storage passed 17/17. Inventory passed with 31 owned fields across 10 compiled sources and no runtime mutable globals or callback-owner mutation. Source check passed for 128 rows; timing control passed 361 assertions and all 51 neighbor tables. `MAX_RUN_CHUNKS` remains 256. |
+| Sanitizers | Owned ASan/UBSan passed 65/65. After consulting the terminal debug repair evidence, current SDK ASan/UBSan passed 52/52 with no exclusion, including `runtime_writable_storage`; linked-Z80 SDK TSan passed 15/15 with no exclusion. The plan's older named exclusions were superseded by those repaired lane prerequisites. |
+| Final Debug and evidence | Rebuilt SDK Debug `qualification_runner`, `runtime_writable_storage`, and `runtime_writable_storage_audit` passed 3/3. Matrix evidence passed 45 cases/1,440 assertions; rerun-section privacy scan passed. G3 passed after the C46 recording commit with 152 segment-3 commits, 196 local media digests, 49 local names, and zero guest-PC matches; it is rerun after this closeout commit. |
+| Remaining scope | GAME-02 and Phase 05 remain incomplete. The actual run ended at R22; no selected-media acceptance, attract/start, audible-output, or hardware-truth claim is made. The original archive-test cause remains UNKNOWN. |
