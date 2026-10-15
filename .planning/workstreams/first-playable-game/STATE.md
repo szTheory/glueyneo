@@ -5,10 +5,10 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
 current_plan: 14 of 33
-status: ready
-stopped_at: Completed Phase 05 gap planning; 05-14 ready and 05-33 planned
-last_updated: "2026-10-15T19:41:49.870Z"
-state_head: 5b1f16a960a39240217cb9f7409dac03ef58a67d
+status: blocked
+stopped_at: "Blocked 05-14: input response unestablished by S29 timeout path"
+last_updated: "2026-10-15T21:10:40.142Z"
+state_head: 23227ade2d9ad796cd49f37aa4595256168d6c7c
 progress:
   total_phases: 4
   completed_phases: 1
@@ -16,7 +16,7 @@ progress:
   completed_plans: 88
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: Gap plans independently checked after one revision; synthetic bridge 05-14 is the only initially ready plan
+last_activity_desc: 05-14 stopped after two tasks; independent CR-01 blocks causal input-response acceptance and dependent plans
 ---
 
 # Project State
@@ -29,60 +29,62 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — READY TO EXECUTE
+Phase: 05 (selected-mvs-boot) — BLOCKED
 Current Plan: 14 of 33
 Total Plans in Phase: 33
-Status: Gap planning complete; Phase 05 itself remains incomplete.
+Status: 05-14 incomplete, two tasks implemented; Task 3 blocked by CR-01.
 
-New **05-33** is planned with three tasks. Retained **05-14** is the only
-initially ready plan: its synthetic MVS frame/input implementation consumes
-the verified foundation after completed 05-29 without requiring selected-game
-acceptance. It performs no selected run or app launch and closes with its own
-independent repair review. Successful synthetic 14 then enables 33.
+This execute run implemented coin/start input delivery, versioned public
+progress observation, the MVS adapter frame path and a bounded synthetic
+scripted qualifier. Focused synthetic tests passed, but independent review
+found **CR-01 BLOCKER**: source S29 permits PLAYER_START on title timeout as
+well as a credited start. Host coin/start edges followed by that transfer
+prove temporal ordering only. The existing `input_response: observed` token
+and adapter response log therefore cannot establish that input caused the
+transfer. Documentation and validation now record the response unestablished;
+the runtime signal itself remains an open reviewed defect.
 
-The reviewed sequential schedule is 14 → 33 → 28 → 13 → 15 → 16 → 17.
-Plan 33 permits one fresh C48 observation, at most one source-demonstrated
-CPU or existing-board behavior repair and conditional C49 only after a
-material fix. Both counted calls require fresh full-gate receipts with actual
-test names/denominators and independent review bound to the exact pre-call
-source/evidence tree. CPU changes include their conditional ORACLE/SUBSET,
-manifest and rights consequences. Only the unchanged exact 13 predicate and
-an eligible actual R17/R18/R19 result can unlock 28 and selected acceptance.
-Every other 33 outcome halts honestly; no unchanged retry is authorized.
+Plan 05-14 explicitly stops under D-07 when the response predicate is
+contradicted. No acceptance contract was weakened and no successful SUMMARY
+was written. The nine partial execution/review commits run from 9209039
+through 23227ad. The final independent source review covers entry 2eeb938
+through 69a61ae; 23227ad commits that review report only. Resume from these
+commits and CR-01, never re-execute Tasks 1/2 from scratch. The installed
+safe-resume gate will detect the existing commits without a completion
+SUMMARY; this is a deliberate blocked checkpoint, not missing work to redo.
 
-Independent plan checking found two blockers and one warning; one revision
-resolved all three, and a fresh independent checker passed with no open
-findings. Seven active plans have valid structure; all four requirements and
-eight decisions are covered. Post-planning analysis covers 12/12 items. Exact
-current guard ownership additions preserve the original predicates, with
-inverse and negative controls; nine guard copies agree. The 52 executed
-PLAN/SUMMARY artifacts and pre-existing unrelated changes remain unchanged.
+The planned chain remains 14 → 33 → 28 → 13 → 15 → 16 → 17, but every
+successor stays unexecuted while 14 is incomplete. In particular, 33's
+C48/conditional materially changed C49 observations remain gated by its
+fresh full-test and exact-tree independent-review receipts. No selected
+media, app or hosted action occurred in this run.
 
-The last consumed observation remains **C47/50**, a halted sound-CPU bus-access
-error. The later per-instance YM repair has synthetic evidence, while exact
-C47 causality and both original archive causes remain independently UNKNOWN.
-C1..C47 stay immutable; total 50, MAX_RUN_CHUNKS 256 and C50 R23 no-run remain.
-No selected observation, runtime implementation, app or hosted action occurred
-in this planning step. Historical 05-32 remains halted with Routing: halt.
+The last consumed observation remains **C47/50**. Its exact cause and both
+original archive causes remain independently UNKNOWN. C1..C47, the total
+50 bound, MAX_RUN_CHUNKS 256 and C50 R23 no-run remain unchanged.
 
-The fresh whole-phase report at 61ed03d remains gaps_found: 2/5 truths and
-2/4 criteria. It is a point-in-time implementation verdict; planning and
-continuity changes do not establish a new one. MEDIA-02 is Complete;
-MEDIA-03/04/GAME-02 and Phase 05 acceptance remain pending. Security has
-137 rows: 103 closed, 27 high and seven medium open; proposed 33 threats are
-not pre-closed or counted as executed mitigations. Consistency is not closure.
+The whole-phase report at 61ed03d remains the earlier point-in-time
+`gaps_found` verdict (2/5 truths, 2/4 criteria); it predates these runtime
+changes and is not a current acceptance report. No fresh whole-phase verdict
+was obtained at this incomplete-plan checkpoint. MEDIA-02 remains Complete;
+MEDIA-03/04/GAME-02 and Phase 05 acceptance remain Pending. The security
+register retains 137 rows: 103 closed, 27 high and seven medium open.
 
 Next user-invoked command:
-`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
-Pause here for the workflow/model checkpoint; execution has not started.
+`$gsd-debug "Phase 05 input-response false positive" --ws first-playable-game`
+
+Use the concrete CR-01 finding to investigate a source-supported
+input-response discriminator, with a timeout-only negative control. If none
+is supportable, preserve the blocker and surface the necessary contract
+decision; do not accept temporal ordering as causality or replan against an
+unchanged report. Pause here at the named workflow boundary.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. Gap planning
-created 05-33 and released existing 05-14 for independent synthetic bridge work.
-26/33 Phase 05 execution receipts, including historical designed halts, do not
-establish selected-game acceptance. C47 remains the last observation; guest,
-actual-app, hosted and security acceptance retain their existing owners.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete.
+26/33 Phase 05 execution receipts remain; incomplete 05-14 has two implemented
+tasks and an open independent-review blocker. No requirement or plan
+completion was recorded by this run.
 
 ## Performance Metrics
 
@@ -178,16 +180,17 @@ actual-app, hosted and security acceptance retain their existing owners.
 
 ## Session Continuity
 
-**Last session:** 2026-10-15T19:41:49.870Z
-**Stopped at:** Completed gap planning for 05-33; existing 05-14 is ready
-**Resume file:** None
+**Last session:** 2026-10-15T21:10:40.142Z
+**Stopped at:** Blocked 05-14: input response unestablished by S29 timeout path
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-REVIEW.md
 
 Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- The MVS frame/input bridge remains an actionable implementation gap. Execute
-  existing 05-14 first; synthetic completion does not pass selected acceptance.
+- 05-14 has a concrete false-positive input-response defect (CR-01). Its
+  frame/input implementation is committed, but acceptance and dependent plans
+  remain blocked pending a source-supported repair and independent re-review.
 - C47 halted at sound_cpu/bus_access/bus_failure; exact causality is UNKNOWN.
   Separately planned 33 may use C48 and conditional materially changed C49
   only after its gates/review. Preserve C47, total 50/256 and C50 no-run.
@@ -195,6 +198,7 @@ Historical planning boundary, before this execution: the authorized gap-planning
   guest, app, hosted and security prerequisites; missing evidence is not passed.
 - Security acceptance retains 27 high and seven medium open threats with no
   accepted risk. Both original archive causes remain independently UNKNOWN.
+- 05-14 halted: independent review found that S29 permits PLAYER_START on title timeout, so host coin/start edge ordering does not establish an input response; response recorded unestablished pending a source-supported discriminator or revised acceptance contract.
 
 ## Scope Notes and Decisions
 
