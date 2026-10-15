@@ -43,3 +43,13 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Why not caught:** long-delay handshake masked transfer order; latch-only tests did not inspect fetched source; manually maintained dependency lists omitted newly linked inputs; conditional sanitizer prerequisites were not qualified.
 - **Recurrence guard:** check_sound_bus_boundary omission mutants; check_sound_clock_and_sources 5,151 partitions; reset/watchdog/isolation and exact legacy-prefix ASan checks; relocated static/shared consumers; header identity regression; strict storage compile-closure tests; final full Debug/ASan and applicable TSan gates. Resolved session retained in place; Plan 27 acceptance remains incomplete.
 ---
+
+## phase05-input-response-false — Timeout entry falsely attributed to host input
+- **Date:** 2026-10-15
+- **Error patterns:** input_response observed, PLAYER_START timeout, host-edge ordering, false-positive response, CR-01
+- **Root cause(s):** Host-edge-only observer ignored the source-documented title-timeout alternate entry; the native positive fixture also entered PLAYER_START without depending on input.
+- **Fix:** Require a fresh BIOS-origin P1 BIOS_START_FLAG indication after ordered host coin/Start before the entry; invalidate clear/cart/stale-epoch candidates. Public field/log explicitly name the indication; selected input acceptance and game/credit acceptance are not inferred. Source fb5078a, rights800e49f.
+- **Files changed:** include/glueyneo/glueyneo.h; src/instance.c; src/sdk_private.h; src/mvs/mvs_protocol.c; src/libretro/libretro_core.c; tools/mvs/mvs_qualify.c; tests/mvs/test_mvs.c; tests/mvs/test_mvs_qualification.py; docs/mvs-media.md; docs/rights-inventory.md; active05-14/15 interfaces and continuity/evidence.
+- **Why not caught:** Board/import tests mirrored the observer assumption and lacked a timer-only negative; source fetch gates verify citation identity, not semantic sufficiency. Independent review identified the mismatch.
+- **Recurrence guard:** tests/mvs/test_mvs.c:check_start_input timer-negative, check_start_flag_controls and callback timer-negative; tests/mvs/test_mvs_qualification.py:test_synthetic_handoff_reaches_attract_start_through_real_qualifier uses real positive and timeout paths. Removing the semantic flag conjunct fails the timer assertion; exact reapply passes. Final Debug34/34, ASan4/4, fixture cleanup2/2, source141 and exact committed G3/public/docs pass. Plan05-14/Phase05 remain incomplete, C47/50 retained and no selected run.
+---

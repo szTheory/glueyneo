@@ -1706,3 +1706,67 @@ native scripted start not attempted: GAME-02 Pending. No selected-media
 qualifier or RetroArch application was invoked; no accepted 05-13 owner is
 recorded. This plan leaves C1-C47 unchanged, both original archive-test causes
 UNKNOWN, and GAME-02, MEDIA-03 and MEDIA-04 pending.
+
+### Plan 05-14 input-response debug repair (2026-10-15)
+
+The preceding implementation receipt remains historical evidence. CR-01 was
+reproduced with an independently authored synthetic timer guest: it reads coin
+and Start, ignores their values, and enters PLAYER_START on DBRA expiry after
+the host edges. The original observer failed its negative assertion (0/1).
+Removing only the new semantic flag guard reproduced the same failure; exact
+reapplication passed (1/1, 10.56s). This manual C predicate mutant was killed;
+Stryker is not configured for this C project.
+
+input source gate: passed — the exact retained command now additionally
+requires S27/S27b/S28/S28b/S29/**S29b**/S30/S30b/S30c without removing its
+previous S5/S8-S11 requirements; live fetch/digest/excerpt verification passes
+141 rows. S29b binds BIOS_START_FLAG $10FDB4.b, active-high P1 bit0, to the
+same immutable revision9009 digest. The repaired predicate requires a fresh
+BIOS-written P1 indication after the latest ordered coin/Start edges and before
+PLAYER_START; clears, cartridge writes and stale Start epochs cannot qualify.
+The public pre-release field and generic adapter log now name the P1
+indication. The `input_response` token retains its exact observed/not_observed
+contract for this bounded source-semantic BIOS response, not game acceptance,
+credit deduction or arbitrary-BIOS/physical causality. See current
+`docs/mvs-media.md` and `05-14-DEBUG-REVIEW.md` for scope and limitations.
+
+Final source worktree checks: full SDK Debug build passed; affected Debug
+CTest34/34 passed (147.05s), including qualification_runner177/177 (144.742s
+internal; 147.04s CTest), positive importer39/39 and mutation23/23. Affected
+ASan/UBSan CTest4/4 passed (69.31s): board behavior, callback contract, importer
+positive contract and failure diagnostics. Tests cover input-dependent
+positives and polling-but-ignored timer negatives through native, qualifier
+and callback consumers; P2-only/word lanes/stale/clear/cart writes, host-write
+exclusion, new Start epoch, reset and instance isolation. No skip or selected
+guest run establishes these synthetic results. Source identities, committed
+rights and final exact G3/public-content/docs receipts follow in this debug
+record after commit coordination.
+
+native scripted start not attempted: GAME-02 Pending. This debug step does not
+complete Plan05-14, Phase05 or any requirement; no completion SUMMARY is added.
+The original D-07 halt rule and security predicates remain, selected
+acceptance is unestablished, both original archive causes and exact C47 cause
+remain UNKNOWN, C1..C47 unchanged, total50/MAX_RUN_CHUNKS256/C50 R23 no-run
+unchanged. No C48+, frontend or hosted action occurred.
+
+Final debug identities and gates: source
+`fb5078a25b29b232aa619a3bcdeeb94ccd737e4b`, rights-only commit
+`800e49f8385203a08fc56c09faa073c59314e6eb`. The first local source candidate
+was rejected by exact G3 for a duplicated existing fixture-member literal;
+the amended source reuses identical synthetic auxiliary members instead.
+Independent re-review proved member/payload equivalence, and final affected
+positive39/39 plus mutation23/23 tests passed2/2 (8.85s). Both rights rows
+were independently checked against final committed and worktree bytes.
+The original failed receipt remains in the debug/review provenance.
+
+At committed rights revision800e49f, `python3 tools/verify_playable.py
+--check-docs` passed; the exact unchanged G3 command extracted from owning
+`05-14-PLAN.md` passed214segment-3commits/196media-digests/49media-names/0guest-PCs.
+`python3 tools/public_content.py --root . --history-revision HEAD` passed
+with zero findings, 50rights rows,3817historyobjects and138sourcefiles. The
+default all-ref scan's unrelated historical findings are not a negative
+HEAD-history result; this receipt uses the owning command's exact HEAD scope.
+Independent focused review and fixture/rights re-review have zero Critical,
+Warning or Info findings. CR-01's host-ordering-only runtime defect is closed
+for the documented BIOS P1-indication contract; selected acceptance remains
+unestablished and the retained Plan05-14/Phase05 completion boundary is unchanged.

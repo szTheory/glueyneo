@@ -5,10 +5,10 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
 current_plan: 14 of 33
-status: blocked
-stopped_at: "Blocked 05-14: input response unestablished by S29 timeout path"
-last_updated: "2026-10-15T21:10:40.142Z"
-state_head: 23227ade2d9ad796cd49f37aa4595256168d6c7c
+status: in_progress
+stopped_at: "CR-01 debug repaired; resume incomplete 05-14 closeout"
+last_updated: "2026-10-15T21:45:26.511711+00:00"
+state_head: 800e49f8385203a08fc56c09faa073c59314e6eb
 progress:
   total_phases: 4
   completed_phases: 1
@@ -16,7 +16,7 @@ progress:
   completed_plans: 88
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: 05-14 stopped after two tasks; independent CR-01 blocks causal input-response acceptance and dependent plans
+last_activity_desc: CR-01 source-semantic repair and independent review complete; 05-14 closeout and selected acceptance remain incomplete
 ---
 
 # Project State
@@ -29,61 +29,58 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — BLOCKED
+Phase: 05 (selected-mvs-boot) — INCOMPLETE
 Current Plan: 14 of 33
 Total Plans in Phase: 33
-Status: 05-14 incomplete, two tasks implemented; Task 3 blocked by CR-01.
+Status: 05-14 incomplete; Tasks1/2 and qualifier implemented, CR-01 debug repaired; resume retained closeout.
 
-This execute run implemented coin/start input delivery, versioned public
-progress observation, the MVS adapter frame path and a bounded synthetic
-scripted qualifier. Focused synthetic tests passed, but independent review
-found **CR-01 BLOCKER**: source S29 permits PLAYER_START on title timeout as
-well as a credited start. Host coin/start edges followed by that transfer
-prove temporal ordering only. The existing `input_response: observed` token
-and adapter response log therefore cannot establish that input caused the
-transfer. Documentation and validation now record the response unestablished;
-the runtime signal itself remains an open reviewed defect.
+The authorized debug step reproduced the timeout-only false positive, repaired
+it in `fb5078a`, and bound synthetic test rights in `800e49f`. A fresh
+BIOS-written P1 BIOS_START_FLAG indication after ordered coin/Start and before
+PLAYER_START now supports the bounded source-semantic BIOS response. Host
+edges and input reads alone do not qualify. The public field/log explicitly
+name the P1 indication; game acceptance, credit deduction and arbitrary-BIOS
+or physical causality are not claimed. Selected response remains unestablished.
+See `phases/05-selected-mvs-boot/05-14-DEBUG-REVIEW.md` and the resolved debug
+session for independent review and exact controls, receipts and limitations.
 
-Plan 05-14 explicitly stops under D-07 when the response predicate is
-contradicted. No acceptance contract was weakened and no successful SUMMARY
-was written. The nine partial execution/review commits run from 9209039
-through 23227ad. The final independent source review covers entry 2eeb938
-through 69a61ae; 23227ad commits that review report only. Resume from these
-commits and CR-01, never re-execute Tasks 1/2 from scratch. The installed
-safe-resume gate will detect the existing commits without a completion
-SUMMARY; this is a deliberate blocked checkpoint, not missing work to redo.
+Fresh affected Debug34/34 (runner177/177), ASan/UBSan4/4, source141rows,
+manual predicate revert/reapply, clean independent review/re-review and final
+committed source/rights docs/public/exact-G3 gates pass. The final fixture-only
+cleanup retains identical synthetic auxiliary payloads and passed2/2affected
+checks. No source or security predicate was weakened. The historical CR-01
+report remains provenance; its runtime defect is closed for this contract.
 
-The planned chain remains 14 → 33 → 28 → 13 → 15 → 16 → 17, but every
-successor stays unexecuted while 14 is incomplete. In particular, 33's
-C48/conditional materially changed C49 observations remain gated by its
-fresh full-test and exact-tree independent-review receipts. No selected
-media, app or hosted action occurred in this run.
+No Plan05-14 completion SUMMARY or requirement completion was created in this
+debug step. Resume its implemented commits and remaining closeout, not Tasks1/2
+from scratch. The installed safe-resume gate may detect those commits without
+a completion SUMMARY; use the current review/debug receipts as continuation
+context. D-07 and the original acceptance predicates remain unchanged.
 
-The last consumed observation remains **C47/50**. Its exact cause and both
-original archive causes remain independently UNKNOWN. C1..C47, the total
-50 bound, MAX_RUN_CHUNKS 256 and C50 R23 no-run remain unchanged.
+The planned chain stays14→33→28→13→15→16→17. Successors remain held until
+actual14closeout. Plan33 C48/conditional materially changedC49 remain gated by
+its fresh full-test and exact-tree review receipts; this debug step ran no
+selected media, frontend or hosted work. C47/50 remains the last observation,
+its exact cause and both original archive causes independently UNKNOWN.
+C1..C47, total50, MAX_RUN_CHUNKS256 and C50 R23 no-run are unchanged.
 
-The whole-phase report at 61ed03d remains the earlier point-in-time
-`gaps_found` verdict (2/5 truths, 2/4 criteria); it predates these runtime
-changes and is not a current acceptance report. No fresh whole-phase verdict
-was obtained at this incomplete-plan checkpoint. MEDIA-02 remains Complete;
-MEDIA-03/04/GAME-02 and Phase 05 acceptance remain Pending. The security
-register retains 137 rows: 103 closed, 27 high and seven medium open.
+Phase05 remains incomplete; the prior whole-phase61ed03d gaps_found report
+is historical, not fresh acceptance. MEDIA-02 remains Complete;
+MEDIA-03/04/GAME-02 remain Pending. The security register retains its existing
+137rows/103closed/27highopen/7mediumopen statuses.
 
 Next user-invoked command:
-`$gsd-debug "Phase 05 input-response false positive" --ws first-playable-game`
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`
 
-Use the concrete CR-01 finding to investigate a source-supported
-input-response discriminator, with a timeout-only negative control. If none
-is supportable, preserve the blocker and surface the necessary contract
-decision; do not accept temporal ordering as causality or replan against an
-unchanged report. Pause here at the named workflow boundary.
+Resume incomplete05-14 from the repaired implementation and current receipts;
+do not redo its implemented tasks, infer selected acceptance from synthetic
+success, or advance the named workflow before the user continues.
 
 ## Progress
 
 Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete.
 26/33 Phase 05 execution receipts remain; incomplete 05-14 has two implemented
-tasks and an open independent-review blocker. No requirement or plan
+tasks and a repaired runtime review blocker; closeout remains. No requirement or plan
 completion was recorded by this run.
 
 ## Performance Metrics
@@ -180,17 +177,17 @@ completion was recorded by this run.
 
 ## Session Continuity
 
-**Last session:** 2026-10-15T21:10:40.142Z
-**Stopped at:** Blocked 05-14: input response unestablished by S29 timeout path
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-REVIEW.md
+**Last session:** 2026-10-15T21:45:26.511711+00:00
+**Stopped at:** CR-01 debug repaired; incomplete05-14 retained closeout
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-DEBUG-REVIEW.md
 
 Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- 05-14 has a concrete false-positive input-response defect (CR-01). Its
-  frame/input implementation is committed, but acceptance and dependent plans
-  remain blocked pending a source-supported repair and independent re-review.
+- 05-14 closeout remains incomplete. CR-01 runtime repair and independent
+  re-review are complete; successors require actual plan closeout, not this
+  synthetic debug result.
 - C47 halted at sound_cpu/bus_access/bus_failure; exact causality is UNKNOWN.
   Separately planned 33 may use C48 and conditional materially changed C49
   only after its gates/review. Preserve C47, total 50/256 and C50 no-run.
@@ -198,7 +195,7 @@ Historical planning boundary, before this execution: the authorized gap-planning
   guest, app, hosted and security prerequisites; missing evidence is not passed.
 - Security acceptance retains 27 high and seven medium open threats with no
   accepted risk. Both original archive causes remain independently UNKNOWN.
-- 05-14 halted: independent review found that S29 permits PLAYER_START on title timeout, so host coin/start edge ordering does not establish an input response; response recorded unestablished pending a source-supported discriminator or revised acceptance contract.
+- Historical05-14 CR-01 halt is preserved. S29b now supplies the fresh BIOS P1 semantic discriminator; the selected response remains unattempted, not passed.
 
 ## Scope Notes and Decisions
 

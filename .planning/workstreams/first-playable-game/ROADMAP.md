@@ -151,7 +151,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**:33 total plans;26 current execution receipts including designed halts. Current gap reconciliation after fresh61ed03d verdict and reviewed synthetic YM debug releases existing14 synthetic frame/input implementation independently, then new33 bounded C48/conditionalC49 diagnosis/one-demand repair with complete identities/rights/docs and same-run review. C47 remains consumed and halted; exact causality and both original archive causes remain UNKNOWN. Total50, MAX_RUN_CHUNKS256 and C50 R23 no-run remain.28/13 and15..17 acceptance stay held until actual eligible33 output and unchanged13 predicate;14 synthetic completion is not selected acceptance. Security remains137rows/103closed/27highopen/7mediumopen before new proposed33 threats are executed/audited. MEDIA02 Complete;MEDIA03/04/GAME02 Pending;Phase05 incomplete. Execution checkpoint:14 now has two implemented tasks but remains incomplete after independent CR-01 found that a timeout-driven PLAYER_START can falsely appear to be an input response. All successors remain held; no C48, selected app or hosted work occurred. Resume the existing commits, not Tasks1/2 from scratch. Next user-invoked command:`$gsd-debug "Phase 05 input-response false positive" --ws first-playable-game`.
+**Plans**:33 total plans;26 current execution receipts including designed halts. Current gap reconciliation after fresh61ed03d verdict and reviewed synthetic YM debug releases existing14 synthetic frame/input implementation independently, then new33 bounded C48/conditionalC49 diagnosis/one-demand repair with complete identities/rights/docs and same-run review. C47 remains consumed and halted; exact causality and both original archive causes remain UNKNOWN. Total50, MAX_RUN_CHUNKS256 and C50 R23 no-run remain.28/13 and15..17 acceptance stay held until actual eligible33 output and unchanged13 predicate;14 synthetic completion is not selected acceptance. Security remains137rows/103closed/27highopen/7mediumopen before new proposed33 threats are executed/audited. MEDIA02 Complete;MEDIA03/04/GAME02 Pending;Phase05 incomplete. Execution checkpoint after debug:14 still has two implemented tasks and no completion SUMMARY; CR-01 runtime repair fb5078a and rights800e49f pass independent review and source/affected/content gates. The response is now the fresh BIOS P1 semantic indication plus transfer, not host ordering alone. Selected response remains unattempted. All successors stay held pending actual14closeout; noC48, app or hosted work occurred. Resume existing commits and receipts, not Tasks1/2 from scratch. Next user-invoked command:`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 
 Historical planning provenance (superseded for current counts/routing): 23 physical current receipts, 22/29 countable completion records plus reopened incomplete 05-27; historical designed halts remain provenance; 05-26 is a historical halt; 05-29 closed its actionable repair ledger, and the original 05-27 halt before C27 is preserved byte-identically in history/05-27-2026-10-14-halt.md; current 05-27 is reopened incomplete with 0/3 tasks; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 (14 files) and 05-22 (15 files, at the threshold, after its 2026-10-13 revision declared `tests/owned_cpu/test_timing.c` for the 05-21 R20 stop), with one shared 20-rerun counter, and documentation/rights closeout 05-23; plus round-4 gap-closure plans 05-24..05-28 planned 2026-10-13 after 05-22 stopped at the R23 total bound (`SUBQ.L #n,Dn`) and 05-23 halted on a five-object history finding: loop prerequisites 05-24 (fresh-qualifier guarantee, audited plan-text history dispositions, MOVEM.L odd-address fix), demand-loop segment 3 split by time into 05-25 and 05-27 with a fresh, in-table-recorded bound of 30 more counted reruns (cumulative C 21-50, never reset), the independent review and test-first repairs at the 3a/3b boundary in 05-26 (added on plan-check revision to reserve review room inside the bound; segment plans revised to 14 files by placing any sound-handshake map in `src/mvs/mvs_bus.c` instead of a conditional new file), and closeout 05-28 ending in the re-review checkpoint). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
@@ -208,7 +208,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-32-PLAN.md — Real inventory self-test regression/repair, exact five-path identity/docs cascade, current gates, same-run independent review, and one C47 diagnostic halted at a sound-CPU bus-access error
 
 **Wave 14 — independent implementation**
-- [ ] 05-14-PLAN.md — Two tasks implemented; blocked by independent CR-01 input-response false positive from the source-documented title-timeout path; no selected check
+- [ ] 05-14-PLAN.md — Two tasks implemented; CR-01 debug repaired and reviewed; retained closeout incomplete; no selected check
 
 **Wave 15 — bounded post-debug continuation**
 - [ ] 05-33-PLAN.md — Real C48 diagnosis, one demonstrated CPU/board repair with exact evidence consequences and independent review; C49 only after material fix; preserve total50/256/C50 no-run
@@ -266,7 +266,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 26/33 | Blocked: 05-14 CR-01, two tasks implemented; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 26/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
@@ -310,3 +310,18 @@ commits after a source-supported fix rather than re-executing Tasks1/2.
 Plans33/28/13/15..17 remain held; C1..C47 and the50/256/C50 no-run bounds are
 unchanged. No selected-media, app or hosted action occurred. Next user-invoked
 command: `$gsd-debug "Phase 05 input-response false positive" --ws first-playable-game`.
+
+
+Current debug boundary after05-14 (2026-10-15): CR-01 is repaired for the
+source-semantic fresh BIOS P1 Start indication plus PLAYER_START transfer,
+with polling-but-ignored timer negatives and independent clean re-review.
+Source fb5078a and rights800e49f pass affected Debug34/34, ASan4/4, source141,
+manual predicate mutation/revert/reapply and committed exactG3/public/docs
+gates; fixture-only cleanup passed2/2 and preserves payloads. No game/credit
+acceptance, arbitrary-BIOS causality or selected-media result is inferred.
+Plan05-14 and Phase05 remain incomplete; no SUMMARY or requirement completion
+was created. The earlier debug-command checkpoint is superseded: resume
+retained14closeout via `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Do not redo Tasks1/2 or advance before user continuation. C1..C47,
+total50/MAX_RUN_CHUNKS256/C50 R23 no-run and all selected acceptance predicates
+remain unchanged; exactC47 and both original archive causes remain UNKNOWN.
