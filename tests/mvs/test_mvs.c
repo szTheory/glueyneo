@@ -20,6 +20,7 @@ int mvs_import_memory(const uint8_t *zip, size_t zip_size,
 enum { REGION_COUNT = 7 };
 #define MAME_MVS_WATCHDOG_CPU_CYCLES UINT64_C(1622015)
 static unsigned pixel_requests;
+static uint8_t io_status_byte(const gn_instance *instance, uint32_t address);
 /* Fake frontend log interface: captures every formatted line. */
 #define LOG_LINES_MAX 8u
 static bool log_interface_offered;
@@ -505,6 +506,179 @@ static void check_attract_predicate(const uint8_t *bundle, size_t size) {
     assert(count == 0u);
     gn_destroy(instance);
     free(media.copy);
+}
+
+static uint8_t *emit_move_b_from(uint8_t *at, uint32_t address) {
+    return emit32(emit16(at, 0x1039u), address); /* MOVE.B (xxx).L,D0 */
+}
+
+static uint8_t *emit_btst_imm0_d0(uint8_t *at) {
+    return emit16(emit16(at, 0x0800u), 0u); /* BTST #0,D0 */
+}
+
+static uint8_t *emit_bne_s_to(uint8_t *at, const uint8_t *target) {
+    const intptr_t displacement = target - (at + 2u);
+    assert(displacement >= -128 && displacement <= 127);
+    return emit16(at, (uint16_t)(0x6600u | (uint8_t)displacement));
+}
+
+static uint8_t *emit_status_wait(uint8_t *at, uint32_t address) {
+    uint8_t *loop = at;
+    at = emit_move_b_from(at, address);
+    at = emit_btst_imm0_d0(at);
+    return emit_bne_s_to(at, loop);
+}
+
+static void prepare_input_guest(guest_media *media, const uint8_t *bundle,
+                                size_t size, int early_player_start) {
+    open_guest_media(bundle, size, media);
+    uint8_t *code = media->bios + 0x100u;
+    code = emit_move_b_imm(code, GN_MVS_REQUEST_DEMO, GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    if (early_player_start != 0) {
+        code = emit_jsr(code, UINT32_C(0x000128));
+        emit_stop(code);
+    } else {
+        code = emit_status_wait(code, UINT32_C(0x00320001));
+        code = emit_status_wait(code, UINT32_C(0x00380000));
+        code = emit_jsr(code, UINT32_C(0x000128));
+        emit_stop(code);
+    }
+    emit_rts(media->program + GN_MVS_USER_ENTRY);
+    emit_rts(media->program + UINT32_C(0x000128));
+}
+
+static void observe_input_progress(const gn_instance *instance,
+                                   gn_mvs_progress_observation *observation) {
+    memset(observation, 0, sizeof(*observation));
+    assert(gn_observe_mvs_progress(instance, observation, sizeof(*observation)) ==
+           GN_STATUS_OK);
+    assert(observation->version == GN_MVS_PROGRESS_OBSERVATION_VERSION);
+    assert(observation->size == sizeof(*observation));
+}
+
+static void run_input_guest(gn_instance *instance, uint64_t cycles) {
+    gn_run_result run;
+    assert(gn_run_mvs(instance, cycles, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_BUDGET || run.reason == GN_RUN_STOPPED);
+}
+
+static void check_start_input(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    prepare_input_guest(&media, bundle, size, 0);
+    gn_instance *instance = NULL;
+    gn_instance *isolated = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_create(&isolated) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    assert(gn_load_mvs(isolated, &media.manifest) == GN_STATUS_OK);
+
+    gn_mvs_progress_observation progress;
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 0u &&
+           progress.player_start_entered == 0u);
+    assert(gn_set_mvs_inputs(instance, 0u) == GN_STATUS_OK);
+    assert(gn_set_mvs_inputs(isolated, 0u) == GN_STATUS_OK);
+    run_input_guest(instance, 12000u);
+    run_input_guest(isolated, 12000u);
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 1u &&
+           progress.user_request == GN_MVS_REQUEST_DEMO &&
+           progress.player_start_entered == 0u);
+    assert(io_status_byte(instance, UINT32_C(0x320001)) == UINT8_C(0x1f));
+    assert(io_status_byte(instance, UINT32_C(0x380000)) == UINT8_C(0xff));
+
+    /* Coin is visible on the active-low AUDIO_COIN bit and remains local to
+     * the instance. The other guest is left polling its released input. */
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x320001)) == UINT8_C(0x1e));
+    assert(io_status_byte(isolated, UINT32_C(0x320001)) == UINT8_C(0x1f));
+    run_input_guest(instance, 12000u);
+    run_input_guest(isolated, 12000u);
+    assert(gn_set_mvs_inputs(instance,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x380000)) == UINT8_C(0xfe));
+    assert(io_status_byte(isolated, UINT32_C(0x380000)) == UINT8_C(0xff));
+    run_input_guest(instance, 12000u);
+    run_input_guest(isolated, 12000u);
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 1u &&
+           progress.player_start_entered == 1u &&
+           progress.player_start_after_input == 1u);
+    gn_mvs_protocol_event events[GN_MVS_PROTOCOL_TRACE_CAPACITY];
+    size_t event_count = 0u;
+    uint32_t dropped = 0u;
+    assert(gn_private_mvs_protocol_trace(instance, events,
+        GN_MVS_PROTOCOL_TRACE_CAPACITY, &event_count, &dropped) == GN_STATUS_OK);
+    assert(dropped == 0u && event_count >= 3u);
+    assert(events[event_count - 1u].kind == GN_MVS_PROTOCOL_PLAYER_START_FETCH);
+    assert(events[event_count - 1u].input_sequence == 2u);
+    observe_input_progress(isolated, &progress);
+    assert(progress.attract_start_reached == 1u &&
+           progress.player_start_entered == 0u &&
+           progress.player_start_after_input == 0u);
+
+    /* An unsupported mask leaves the last valid coin state in place. */
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) == GN_STATUS_OK);
+    assert(gn_set_mvs_inputs(instance, UINT32_C(0x80000000)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(io_status_byte(instance, UINT32_C(0x320001)) == UINT8_C(0x1e));
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x320001)) == UINT8_C(0x1f));
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 0u &&
+           progress.player_start_entered == 0u);
+    gn_destroy(instance);
+    gn_destroy(isolated);
+    free(media.copy);
+
+    /* No input, and start without coin, both remain in the BIOS poll loops. */
+    prepare_input_guest(&media, bundle, size, 0);
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    run_input_guest(instance, 12000u);
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 1u &&
+           progress.player_start_entered == 0u);
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+    run_input_guest(instance, 12000u);
+    observe_input_progress(instance, &progress);
+    assert(progress.player_start_entered == 0u &&
+           progress.player_start_after_input == 0u);
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* A guest can reach the documented cartridge entry before host input, but
+     * that transfer alone is not attributed to a user input response. */
+    prepare_input_guest(&media, bundle, size, 1);
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    run_input_guest(instance, 12000u);
+    observe_input_progress(instance, &progress);
+    assert(progress.attract_start_reached == 1u &&
+           progress.player_start_entered == 1u &&
+           progress.player_start_after_input == 0u);
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* A loaded diagnostic image is not an MVS input target. */
+    uint8_t fixture_rom[512] = {0};
+    uint8_t fixture_ram[10] = {0};
+    fixture_rom[0] = 0x00u; fixture_rom[1] = 0x00u;
+    fixture_rom[2] = 0x20u; fixture_rom[3] = 0x00u;
+    fixture_rom[7] = 0x08u;
+    fixture_rom[8] = 0x4eu; fixture_rom[9] = 0x72u;
+    fixture_rom[10] = 0x27u; fixture_rom[11] = 0x00u;
+    const gn_manifest fixture = {
+        GN_MANIFEST_VERSION, GN_PROFILE_DIAGNOSTIC, 2u,
+        {{0u, 512u, fixture_rom, sizeof(fixture_rom), GN_REGION_ROM},
+         {0x1000u, 0x1000u, fixture_ram, sizeof(fixture_ram), GN_REGION_RAM}}
+    };
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load(instance, &fixture) == GN_STATUS_OK);
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) ==
+           GN_STATUS_UNSUPPORTED_PROFILE);
+    gn_destroy(instance);
 }
 
 /* Stall diagnosis (plan 05-08, D-07, docs/mvs-media.md "Stall diagnosis"):
@@ -2701,6 +2875,7 @@ static void check_output2_latch(const uint8_t *bundle, size_t size) {
 }
 
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
+    check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
     check_calendar(bundle, size);

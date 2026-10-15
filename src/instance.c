@@ -96,6 +96,7 @@ typedef struct {
     size_t ram_seed_size;
     uint32_t profile;
     uint16_t frame_input;
+    uint32_t mvs_inputs;
     uint8_t marker_tile[GN_FIXTURE_TILE_SIZE];
     gn_mvs_owned_region mvs_regions[GN_MVS_MAX_REGIONS];
     size_t mvs_region_count;
@@ -373,6 +374,23 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_STATUS_B_DECODE_MASK UINT32_C(0x01fffe)
 #define GN_MVS_REG_STATUS_B_IDLE UINT8_C(0xff)
 
+static uint8_t gn_mvs_status_a_value(const gn_image *image) {
+    uint8_t status = (uint8_t)(GN_MVS_REG_STATUS_A_IDLE |
+        ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
+        ((unsigned)(image->mvs_calendar.data_out & 1u) <<
+         GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
+    if ((image->mvs_inputs & GN_MVS_INPUT_COIN1) != 0u)
+        status = (uint8_t)(status & (uint8_t)~GN_MVS_INPUT_COIN1);
+    return status;
+}
+
+static uint8_t gn_mvs_status_b_value(const gn_image *image) {
+    uint8_t status = GN_MVS_REG_STATUS_B_IDLE;
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_START) != 0u)
+        status = (uint8_t)(status & (uint8_t)~UINT8_C(0x01));
+    return status;
+}
+
 /* ---- uPD4990A calendar (plan 05-21, docs/mvs-media.md "Input, status and
  * calendar", sources S21-S21k) ----------------------------------------------
  * The MVS io_control_w handler drives the chip's data_in (bit 0), clk (bit 1)
@@ -641,10 +659,7 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
                 gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
                 return 0;
             }
-            const uint8_t status = (uint8_t)(GN_MVS_REG_STATUS_A_IDLE |
-                ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
-                ((unsigned)(image->mvs_calendar.data_out & 1u) <<
-                 GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
+            const uint8_t status = gn_mvs_status_a_value(image);
             *value = (uint16_t)(((uint16_t)reply << 8) | status);
             return 1;
         }
@@ -776,14 +791,11 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
              * AUDIO_COIN port low byte with the calendar pins read live. Data
              * out is returned as the pin level because output enable is held
              * high at machine start (upd1990a.cpp get_data_out). */
-            *value = (uint8_t)(GN_MVS_REG_STATUS_A_IDLE |
-                ((unsigned)(image->mvs_calendar.tp & 1u) << GN_MVS_REG_STATUS_A_TP_SHIFT) |
-                ((unsigned)(image->mvs_calendar.data_out & 1u) <<
-                 GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
+            *value = gn_mvs_status_a_value(image);
             return 1;
         }
         if ((address & ~GN_MVS_REG_STATUS_B_DECODE_MASK) == GN_MVS_REG_STATUS_B_ADDRESS) {
-            *value = GN_MVS_REG_STATUS_B_IDLE;
+            *value = gn_mvs_status_b_value(image);
             return 1;
         }
         const int success = gn_mvs_bus_read8(
@@ -1293,6 +1305,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_video_auto_animation_disabled = 0u;
         image->mvs_display_position_interrupt_control = 0u;
         image->mvs_irq_pending_mask = 0u;
+        image->mvs_inputs = 0u;
         image->mvs_frame_cycle = 0u;
         image->mvs_frame_count = 0u;
         image->mvs_output_data = 0u;
@@ -1840,6 +1853,21 @@ GN_API gn_status gn_reset(gn_instance *instance) {
     return gn_initialize_candidate(instance->image);
 }
 
+GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask) {
+    if ((input_mask & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    gn_image *image = instance->image;
+    if (image->mvs_region_count == 0u) return GN_STATUS_UNSUPPORTED_PROFILE;
+    if (image->mvs_inputs != input_mask) {
+        gn_mvs_protocol_note_input_change(&image->mvs_protocol,
+                                           image->mvs_inputs, input_mask);
+        image->mvs_inputs = input_mask;
+    }
+    return GN_STATUS_OK;
+}
+
 static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result) {
     if (out_result == NULL) return GN_STATUS_INVALID_ARGUMENT;
@@ -2099,6 +2127,10 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
             cpu_observation.pc == GN_MVS_USER_ENTRY) {
             gn_mvs_protocol_note_user_entry(&image->mvs_protocol);
         }
+        if (cpu_observation.stopped == 0u && !irq_acceptable &&
+            cpu_observation.pc == GN_MVS_PLAYER_START_ENTRY) {
+            gn_mvs_protocol_note_player_start(&image->mvs_protocol);
+        }
 
         const uint32_t pet_generation = image->mvs_watchdog_pet_generation;
         gn_run_result step;
@@ -2303,6 +2335,37 @@ GN_API gn_status gn_observe_mvs_bus_fault(
     current.mvs_coin_lockout_mask = image->mvs_coin_lockout_mask;
     current.mvs_save_ram_unlocked = image->mvs_save_ram_unlocked;
     current.mvs_palette_bank_selected = image->mvs_palette_bank_selected;
+    memcpy(out_observation, &current, copy_size);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_observe_mvs_progress(
+    const gn_instance *instance, gn_mvs_progress_observation *out_observation,
+    size_t out_observation_size) {
+    if (out_observation == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    const size_t minimum_size =
+        offsetof(gn_mvs_progress_observation, player_start_after_input) +
+        sizeof(out_observation->player_start_after_input);
+    if (out_observation_size < minimum_size) return GN_STATUS_INVALID_ARGUMENT;
+    gn_mvs_progress_observation current;
+    memset(&current, 0, sizeof(current));
+    current.size = sizeof(current);
+    current.version = GN_MVS_PROGRESS_OBSERVATION_VERSION;
+    const size_t copy_size = out_observation_size < sizeof(current)
+        ? out_observation_size : sizeof(current);
+    if (instance == NULL) {
+        memcpy(out_observation, &current, copy_size);
+        return GN_STATUS_INVALID_ARGUMENT;
+    }
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u) {
+        memcpy(out_observation, &current, copy_size);
+        return GN_STATUS_INVALID_STATE;
+    }
+    const gn_mvs_protocol *protocol = &instance->image->mvs_protocol;
+    current.attract_start_reached = protocol->attract_start_reached;
+    current.user_request = protocol->user_request;
+    current.player_start_entered = protocol->player_start_entered;
+    current.player_start_after_input = protocol->player_start_after_input;
     memcpy(out_observation, &current, copy_size);
     return GN_STATUS_OK;
 }

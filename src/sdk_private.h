@@ -21,6 +21,7 @@ gn_status gn_private_mvs_fetch_trace(
 #define GN_MVS_BIOS_USER_REQUEST UINT32_C(0x10fdae)
 #define GN_MVS_BIOS_USER_MODE UINT32_C(0x10fdaf)
 #define GN_MVS_USER_ENTRY UINT32_C(0x000122)
+#define GN_MVS_PLAYER_START_ENTRY UINT32_C(0x000128)
 #define GN_MVS_REQUEST_DEMO 2u
 #define GN_MVS_REQUEST_TITLE 3u
 #define GN_MVS_USER_MODE_TITLE_DEMO 1u
@@ -32,7 +33,8 @@ gn_status gn_private_mvs_fetch_trace(
 
 typedef enum {
     GN_MVS_PROTOCOL_BIOS_VAR_WRITE = 1,
-    GN_MVS_PROTOCOL_USER_ENTRY_FETCH = 2
+    GN_MVS_PROTOCOL_USER_ENTRY_FETCH = 2,
+    GN_MVS_PROTOCOL_PLAYER_START_FETCH = 3
 } gn_mvs_protocol_kind;
 
 typedef enum {
@@ -95,6 +97,7 @@ typedef struct {
     uint8_t reserved;
     uint64_t total_cycles;
     uint64_t sequence;
+    uint64_t input_sequence;
 } gn_mvs_protocol_event;
 
 typedef enum {
@@ -220,9 +223,18 @@ typedef struct {
     uint32_t dropped;
     uint64_t sequence;
     uint64_t cycle_base;
+    uint64_t input_sequence;
+    uint64_t attract_input_sequence;
+    uint64_t coin_input_sequence;
+    uint64_t start_input_sequence;
+    uint64_t player_start_input_sequence;
     uint8_t guest_active;
     uint8_t decided;
     uint8_t corroborated;
+    uint8_t attract_start_reached;
+    uint8_t user_request;
+    uint8_t player_start_entered;
+    uint8_t player_start_after_input;
     gn_mvs_polled_register polled[GN_MVS_POLLED_TABLE_CAPACITY];
     uint32_t polled_count;
     uint64_t polled_untracked_reads;
@@ -240,6 +252,10 @@ void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
                                 unsigned width_bytes, uint16_t value,
                                 gn_mvs_pc_region writer_region);
 void gn_mvs_protocol_note_user_entry(gn_mvs_protocol *protocol);
+void gn_mvs_protocol_note_input_change(gn_mvs_protocol *protocol,
+                                       uint32_t previous_mask,
+                                       uint32_t next_mask);
+void gn_mvs_protocol_note_player_start(gn_mvs_protocol *protocol);
 void gn_mvs_protocol_note_read(gn_mvs_protocol *protocol, uint32_t address);
 void gn_mvs_protocol_note_read_fault(gn_mvs_protocol *protocol);
 void gn_mvs_protocol_note_irq_ack(gn_mvs_protocol *protocol);

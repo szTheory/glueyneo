@@ -36,13 +36,15 @@ static int is_cartridge_region(unsigned region) {
 }
 
 static void append(gn_mvs_protocol *protocol, uint32_t address, unsigned kind,
-                   uint8_t value, gn_mvs_pc_region region) {
+                   uint8_t value, gn_mvs_pc_region region,
+                   uint64_t input_sequence) {
     if (protocol->count > 0u) {
         const gn_mvs_protocol_event *last = &protocol->events[protocol->count - 1u];
         /* An identical consecutive event adds no information to an ordered
          * verdict, so it is coalesced instead of consuming a slot. */
         if (last->kind == kind && last->address == address &&
-            last->value == value && last->writer_pc_region == region) return;
+            last->value == value && last->writer_pc_region == region &&
+            last->input_sequence == input_sequence) return;
     }
     if (protocol->count == GN_MVS_PROTOCOL_TRACE_CAPACITY) {
         if (protocol->dropped != UINT32_MAX) ++protocol->dropped;
@@ -56,6 +58,7 @@ static void append(gn_mvs_protocol *protocol, uint32_t address, unsigned kind,
     event->reserved = 0u;
     event->total_cycles = protocol->cycle_base;
     event->sequence = ++protocol->sequence;
+    event->input_sequence = input_sequence;
 }
 
 void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
@@ -84,7 +87,8 @@ void gn_mvs_protocol_note_write(gn_mvs_protocol *protocol, uint32_t address,
             }
             continue;
         }
-        append(protocol, variable, GN_MVS_PROTOCOL_BIOS_VAR_WRITE, byte, writer_region);
+        append(protocol, variable, GN_MVS_PROTOCOL_BIOS_VAR_WRITE, byte,
+               writer_region, 0u);
     }
 }
 
@@ -93,8 +97,50 @@ void gn_mvs_protocol_note_user_entry(gn_mvs_protocol *protocol) {
      * so it does not depend on guest_active (which gates bus-callback writes). */
     if (protocol == NULL || protocol->decided != 0u) return;
     append(protocol, GN_MVS_USER_ENTRY, GN_MVS_PROTOCOL_USER_ENTRY_FETCH, 0u,
-           gn_mvs_classify_pc(GN_MVS_USER_ENTRY));
-    if (gn_mvs_protocol_verdict(protocol).accepted != 0u) protocol->decided = 1u;
+           gn_mvs_classify_pc(GN_MVS_USER_ENTRY), 0u);
+    const gn_mvs_attract_verdict verdict = gn_mvs_protocol_verdict(protocol);
+    if (verdict.accepted != 0u) {
+        protocol->decided = 1u;
+        protocol->attract_start_reached = 1u;
+        protocol->user_request = verdict.user_request;
+        protocol->attract_input_sequence = protocol->input_sequence;
+    }
+}
+
+void gn_mvs_protocol_note_input_change(gn_mvs_protocol *protocol,
+                                       uint32_t previous_mask,
+                                       uint32_t next_mask) {
+    if (protocol == NULL || previous_mask == next_mask) return;
+    if (protocol->input_sequence != UINT64_MAX) ++protocol->input_sequence;
+    if ((previous_mask & GN_MVS_INPUT_COIN1) == 0u &&
+        (next_mask & GN_MVS_INPUT_COIN1) != 0u) {
+        protocol->coin_input_sequence = protocol->input_sequence;
+    }
+    if ((previous_mask & GN_MVS_INPUT_P1_START) == 0u &&
+        (next_mask & GN_MVS_INPUT_P1_START) != 0u) {
+        protocol->start_input_sequence = protocol->input_sequence;
+    }
+}
+
+void gn_mvs_protocol_note_player_start(gn_mvs_protocol *protocol) {
+    if (protocol == NULL) return;
+    protocol->player_start_entered = 1u;
+    protocol->player_start_input_sequence = protocol->input_sequence;
+    if (protocol->attract_start_reached != 0u &&
+        protocol->coin_input_sequence > protocol->attract_input_sequence &&
+        protocol->start_input_sequence > protocol->coin_input_sequence &&
+        protocol->player_start_input_sequence >= protocol->start_input_sequence) {
+        protocol->player_start_after_input = 1u;
+    }
+    /* The attract verdict is already final at this point. Preserve its trace
+     * overflow result if the bounded event ring is full; the public progress
+     * fields above still record the later guest transfer. */
+    if (protocol->count < GN_MVS_PROTOCOL_TRACE_CAPACITY) {
+        append(protocol, GN_MVS_PLAYER_START_ENTRY,
+               GN_MVS_PROTOCOL_PLAYER_START_FETCH, 0u,
+               gn_mvs_classify_pc(GN_MVS_PLAYER_START_ENTRY),
+               protocol->player_start_input_sequence);
+    }
 }
 
 gn_mvs_attract_verdict gn_mvs_protocol_verdict(const gn_mvs_protocol *protocol) {

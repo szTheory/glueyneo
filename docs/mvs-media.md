@@ -598,17 +598,20 @@ REG_STATUS_A (plan 05-22 rerun 13) is the low byte of the pinned MAME
 them coin 3 and 4, active low, which reads the same with nothing pressed. Bit 5
 is a custom sense bit with no handler and reads 0 in the pinned source; whether
 the physical board senses 4 or 6 slots is not established. Data out is returned
-as the pin level because output enable is held high at machine start (S22j). No
-input is ever pressed (no host input), so coin and service bits are constant.
-The byte is not state: it is read live from the calendar pins, mutates nothing
-and is restored by reset through the calendar. The high byte (`$320000`, the
-sound reply) is not served and stays a recorded fault.
+as the pin level because output enable is held high at machine start (S22j). The
+public MVS input API can press coin 1 at bit 0; coin 2, service and bits 3-5
+remain unchanged. The byte is read live from the calendar pins and per-instance
+input state, mutates nothing and returns to released coin 1 on reset or load.
+The high byte (`$320000`, the sound reply) is not served and stays a recorded
+fault.
 
 REG_STATUS_B (plan 05-25 rerun 25) is the high byte of the pinned MAME
-`SYSTEM` port. Start and select lines are released, the memory card is absent,
-and the hardware-type bit identifies MVS. This constant is not state: reads
-mutate nothing, reset preserves it and no host input is read. Only the
-observed high-byte lane is served; low-byte and word reads remain faults.
+`SYSTEM` port. With no host input, start and select lines are released, the
+memory card is absent, and the hardware-type bit identifies MVS. The public
+MVS input API can press P1 Start at bit 0; all other `SYSTEM` bits remain
+unchanged. Reads mutate nothing, and reset or load releases the start line.
+Only the observed high-byte lane is served; low-byte and word reads remain
+faults.
 S23-S23i were fetched on 2026-10-13; the system port, its callbacks and the
 arcade joystick input definitions were inspected. This is reference-emulator
 differential evidence, not a physical-board measurement.
@@ -621,6 +624,31 @@ The `--board-behavior` `io-status` group asserts DIPSW and TEST defaults through
 mirrors, per-instance repeat/reset behavior and faults for four unsupported
 neighbors. The sound-CPU handshake (`$320000` command and reply) is not
 implemented; YM2610 audible output remains Phase 07.
+
+### Host input and PLAYER_START observation (plan 05-14)
+
+`gn_set_mvs_inputs` accepts only coin 1 and P1 Start for this bounded profile.
+Inputs are owned by one instance, remain held until the next setter call, and
+clear after a successful MVS load or `gn_reset`. Coin 1 drives active-low bit 0
+of REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start drives active-low bit 0
+of the REG_STATUS_B high byte at `$380000` (S28, S28b, S30b, S30c). The other
+bits keep their prior idle or calendar-derived values. MAME's `SYSTEM` start
+bits are callbacks (S30b), so the bit mapping is supported here by the fetched
+memory-register definition and joystick START declaration (S28, S28b, S30c),
+not by a claim of hardware equivalence.
+
+The progress observer latches an accepted BIOS request followed by the
+cartridge USER entry, any instruction start at the documented cartridge
+PLAYER_START header offset `$000128`, and the narrower response condition:
+after attract, the guest must start PLAYER_START after distinct host coin-1
+and then P1 Start press edges. S29 documents that the System ROM calls
+PLAYER_START after a credited start or title-screen timeout. Therefore
+`player_start_entered` reports the guest transfer alone, while
+`player_start_after_input` requires the explicit coin/start edge sequence; the
+timeout path is not counted as an input response. This observer does not claim
+that the synthetic guest models the BIOS credit counter or that a physical
+board accepts these inputs identically. All source rows are fetched and
+digest-checked by `tools/mvs/check_sources.py`.
 
 ### uPD4990A calendar (plan 05-21)
 
@@ -697,7 +725,7 @@ bank-select behavior are Not established.
 
 ## Predicate sources (fetched)
 
-These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Plan 05-21 appended S21-S21u (uPD4990A calendar, MAME `upd1990a.cpp`, `upd1990a.h`, `dirtc.cpp`, `dirtc.h` and `neogeo.cpp` at the same pinned commit), fetched 2026-10-12 and read in full; excerpts with a pipe character are cut to a pipe-free substring because the table cell separator is the pipe. Required IDs are complete row IDs, including suffixes; `S1b` cannot satisfy `S1`, and duplicate exact IDs fail. The current 103-row inventory is preserved. Raw copies stay under ignored `local/sources/`.
+These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Plan 05-21 appended S21-S21u (uPD4990A calendar, MAME `upd1990a.cpp`, `upd1990a.h`, `dirtc.cpp`, `dirtc.h` and `neogeo.cpp` at the same pinned commit), fetched 2026-10-12 and read in full; excerpts with a pipe character are cut to a pipe-free substring because the table cell separator is the pipe. Required IDs are complete row IDs, including suffixes; `S1b` cannot satisfy `S1`, and duplicate exact IDs fail. The source inventory is append-only; existing IDs are preserved. Raw copies stay under ignored `local/sources/`.
 
 | id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
 |---|---|---|---|---|---|---|---|
@@ -836,6 +864,14 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S25y | YM2610 uses master divided by three, twice the audio CPU clock | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.h | 2026-10-15 | 7722a1c642843eb46dbff72e66ee3bf86860c0010bdf803ab1185ee800b7fb09 | NEOGEO_YM2610_CLOCK | #define NEOGEO_YM2610_CLOCK (NEOGEO_MASTER_CLOCK / 3) | reference emulator, differential (D-02) |
 | S25z | YM2610 IRQ feeds the audio CPU maskable interrupt | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine configuration | m_ym->irq_handler().set_inputline(m_audiocpu, 0); | reference emulator, differential (D-02) |
 | S26 | Missing ADPCM-B region falls back to the ADPCM-A region | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/sound/ymopn.cpp | 2026-10-15 | 5f0d3b178856fc830551cce2e88bb8ed415625104d7a5980527ac5b67bd298d6 | ym2610_device_base device_start | else if (m_adpcm_a_region) space(1).install_rom(0, m_adpcm_a_region->bytes() - 1, m_adpcm_a_region->base()); | reference emulator, differential (D-02); checked bounds remain explicit |
+| S27 | REG_STATUS_A coin-in 1 is the bit-0 field | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-15 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_STATUS_A 8BitRegister fields are ordered bit 7 through bit 0 | Coin-in 1 | community documentation (NeoGeo Development Wiki) |
+| S27b | REG_STATUS_A coin switches are active low | https://wiki.neogeodev.org/index.php?title=Coin_switch&oldid=4697 | 2026-10-15 | 92ab9f0329d1418454d3b11ea771e39a90800cd0e92bae8bf8656d635d7c8423 | REG_STATUS_A coin switch input | active-low bits 1 and 0 | community documentation (NeoGeo Development Wiki) |
+| S28 | REG_STATUS_B P1 Start is the bit-0 field | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-15 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_STATUS_B 8BitRegister fields are ordered bit 7 through bit 0 | Start P1 | community documentation (NeoGeo Development Wiki) |
+| S28b | REG_STATUS_B player controls are active low | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-15 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_STATUS_B polarity | The player controls bits are active low. | community documentation (NeoGeo Development Wiki) |
+| S29 | System ROM calls PLAYER_START for a credited start or title timeout | https://wiki.neogeodev.org/index.php?title=PLAYER_START_subroutine&oldid=9009 | 2026-10-15 | 45b08b268d003c235a1a399ac4e552f3675125a9eef7df34d3aa328afd6265af | PLAYER_START call conditions | The PLAYER_START subroutine is called by the [[System ROM]] if one of the start buttons are pressed while the corresponding player has enough credits or when the time runs out while the game's title screen is being displayed. | community documentation (NeoGeo Development Wiki) |
+| S30 | MAME models coin 1 as active-low bit 0 of AUDIO_COIN | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
+| S30b | MAME routes SYSTEM start/select inputs through its edge-joy callback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
+| S30c | MAME models Start 1 as active-low bit 0 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-15 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |
 
 ## Attract/start predicate
 

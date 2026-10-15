@@ -208,6 +208,8 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_run_mvs",
     "gn_observe",
     "gn_observe_mvs_bus_fault",
+    "gn_set_mvs_inputs",
+    "gn_observe_mvs_progress",
     "gn_advance_frame",
     "gn_unload",
     "gn_destroy",

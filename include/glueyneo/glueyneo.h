@@ -27,6 +27,10 @@ extern "C" {
 #define GN_MVS_MANIFEST_VERSION_LEGACY UINT32_C(1)
 #define GN_MVS_MANIFEST_VERSION UINT32_C(2)
 #define GN_MVS_PROFILE_MSX UINT32_C(0x4d53584d)
+#define GN_MVS_INPUT_COIN1 UINT32_C(0x00000001)
+#define GN_MVS_INPUT_P1_START UINT32_C(0x00000002)
+#define GN_MVS_INPUT_SUPPORTED_MASK \
+    (GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START)
 #define GN_MVS_LEGACY_REGIONS 6u
 #define GN_MVS_MAX_REGIONS 7u
 #define GN_MVS_MAX_REGION_BYTES ((size_t)48u * 1024u * 1024u)
@@ -128,6 +132,16 @@ typedef struct {
     uint16_t video_ram_modulo;
 } gn_mvs_bus_fault_observation;
 
+#define GN_MVS_PROGRESS_OBSERVATION_VERSION UINT32_C(1)
+typedef struct {
+    size_t size;
+    uint32_t version;
+    uint8_t attract_start_reached;
+    uint8_t user_request;
+    uint8_t player_start_entered;
+    uint8_t player_start_after_input;
+} gn_mvs_progress_observation;
+
 typedef struct {
     uint32_t version;
     uint32_t profile;
@@ -216,6 +230,18 @@ GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result);
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
+/* MVS inputs belong to one instance, remain held until changed and clear on
+ * successful MVS load or gn_reset. Bits follow the cited active-low status
+ * registers. A diagnostic-profile image does not accept MVS inputs. */
+GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask);
+/* Reports only guest-observed protocol events. The caller owns the output
+ * buffer; buffers shorter than the stable prefix through
+ * player_start_after_input are rejected, and no more than out_observation_size
+ * bytes are written. A response requires a guest fetch at PLAYER_START after
+ * attract and after the observed coin then start input edges. */
+GN_API gn_status gn_observe_mvs_progress(
+    const gn_instance *instance, gn_mvs_progress_observation *out_observation,
+    size_t out_observation_size);
 /* out_observation_size must describe the caller's writable buffer. The function
  * rejects buffers smaller than the stable prefix ending at `valid`, and writes
  * no more than the supplied size so older prefix-sized callers remain safe. */

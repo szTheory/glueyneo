@@ -1672,3 +1672,14 @@ Schema drift reports no drift; codebase drift is explicitly skipped because
 no STRUCTURE.md exists. Both original archive causes remain independentlyUNKNOWN.
 Only administrative continuity evidence changed after the point-in-time report;
 no additional selected run or runtime change occurred.
+
+### Plan 05-14 input source gate (2026-10-15)
+
+input source gate: passed — immutable Wiki revisions S27/S27b (REG_STATUS_A
+coin 1 bit and active-low polarity), S28/S28b (REG_STATUS_B P1 Start bit and
+active-low polarity), and S29 (System ROM PLAYER_START call conditions) were
+fetched and digest-checked; pinned MAME differential rows S30/S30b/S30c were
+also fetched. `tools/mvs/check_sources.py --require
+S5,S27,S27b,S28,S28b,S29,S30,S30b,S30c` passed with 140 rows. The pre-existing
+S8-S11 IDs already belong to plan 05-10 timing/banking evidence and remain
+unchanged; plan 05-14 uses the new append-only S27-S30c rows instead.
