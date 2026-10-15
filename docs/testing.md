@@ -529,6 +529,27 @@ mode-0700 archive-capture directory produced zero mismatch reports. This is a
 measured partial gate, not an owned Debug pass; later SDK and sanitizer gates
 and a selected-media observation were stopped at that failure.
 
+### Plan 05-31 source-manifest reconciliation — 2026-10-15
+
+The 05-30 CTest registration changed the authored `CMakeLists.txt` blob, so the
+owned CPU source manifest correctly rejected its old file identity. Plan 05-31
+used the existing `inventory.py refresh-manifest` generator; the only changed
+manifest record is `CMakeLists.txt`. Its SHA-256 changed from
+`25cc6cf4216e374b032e8a37215e3f00f9fefbb7d4bee0a393f9ec66330ed465` to
+`fa9d01ea9081cb3c475a68253b6e64ad51ea91c51b58bedf16c2cb4864648540`. All 38
+closure paths and other manifest fields are unchanged. The owned CPU source,
+header, state inventory, timing tests and historical `acceptance-results.json`
+remain byte-identical to the pre-refresh capture. The current manifest check
+passes for 31 fields and 10 compiled sources. This reconciles source identity;
+it does not qualify additional CPU behavior or rewrite the historical
+acceptance receipt.
+
+The separate `inventory.py self-test` currently fails before reaching its
+mutation controls: it removes the final `bus_cycles` field and receives that
+correct missing-field error, but its expected message is still hard-coded as
+`reset_signal_events`. The generator and its rules remain unchanged; see
+Phase 05 `deferred-items.md` for the preserved out-of-scope gate defect.
+
 ## Runtime writable-storage audit
 
 `libretro_callback_test` intentionally links two runtime copies: the core's

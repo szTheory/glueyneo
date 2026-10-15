@@ -30,3 +30,14 @@
   from the TSan lane with a documented rationale.
 - The pre-existing ASan `runtime_writable_storage` item above was likewise
   confirmed failing at 18e78b2.
+
+## Plan 05-31 (2026-10-15)
+
+- `python3 tools/owned_cpu/inventory.py self-test --build-dir
+  build/owned-debug` exits 1 before the manifest refresh: its missing-field
+  control removes the final `bus_cycles` inventory entry and correctly detects
+  that absence, but the self-test hard-codes the former `reset_signal_events`
+  message. `inventory.py` and `state-inventory.json` are unchanged and outside
+  this plan's owned paths; Task 2 explicitly prohibits editing the generator or
+  its rules. Preserve this as an unrelated current gate defect rather than
+  waiving the control or altering CPU state evidence.
