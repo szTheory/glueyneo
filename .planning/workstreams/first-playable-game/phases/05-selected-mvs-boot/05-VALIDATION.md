@@ -1066,6 +1066,7 @@ is special-cased.
 | 42 | 05-27 | io | TEST input port low-byte read at `$300081` (MAME TEST decode; mirror `0x01ff7e`) | S20c-S20d (pinned MAME; emulator-source differential); RED `check_io_status` successful read assertion failed | `unsupported_guest_event` (fresh qualifier; guest executed; wrapper exit 1) | `BTST #imm,D0` (owned 68000 instruction; static bit test in data register) | 05-27 | continue (kind `cpu`) | 44 |
 | 43 | 05-27 | cpu | `BTST #imm,Dn` (static immediate bit test in Dn, modulo-32 bit number) | PRM BTST p. 4-60; UM Rev. 9.1 Table 8-4 p. 8-4 (static long-to-Dn: 10(2/0)); RED accepted: expected `OWNED_CPU_BUDGET`, observed `OWNED_CPU_UNSUPPORTED_OPCODE`; flag, modulo, bus-count and neighbor controls passed | `mvs_bus_access_fault` (fresh qualifier after rerun 43; guest executed; wrapper exit 1) | sound command byte write at `$320000` (pinned MAME audio-command map, S25; kind `sound`) | 05-27 | continue (kind `sound`) | 45 |
 | stop after 43 (R20, no run) | 05-27 | sound | none: serving the `$320000` command write requires updating `tests/chips/Z80-ADMISSION.md`, outside this plan's 15-path allowance | S25-S25g (pinned MAME command, reply and NMI map; emulator differential only) | `mvs_bus_access_fault` (C45 preserved; no further qualification run) | `$320000` sound command byte write remains first; successor plan must update the Z80 runtime claim boundary for the named synthetic handshake before runtime integration | none | replan-required (R20: declare and update `tests/chips/Z80-ADMISSION.md`; replace its test-target-only status with the exact rights-clear synthetic command/NMI/reply workload boundary, retaining private-driver and physical-board uncertainty) | 45 |
+| 44 | 05-27 | sound | Source-qualified sound command/NMI/reply handshake for the observed sound-command demand (synthetic audio-program controls only) | S25-S25g (pinned MAME command, reply and NMI map; emulator differential only); RED sound-command regression accepted; repaired sound tests and current Debug gates pass | `native_execution_error` (fresh qualifier; no first-event detail in the safe report) | `native_execution_error` (R22 producer/run status; no further guest signal is classified) | none | replan-required (R22: native runner returned `native_execution_error` with media present; diagnose before any further observation) | 46 |
 
 
 ### Stop classification (plan 05-21, segment 1)
@@ -1492,3 +1493,9 @@ remains read-only for 05-28. The repaired candidate passed the current owned
 Debug, focused SDK Debug, source, counter/control, inventory, Z80-source and
 freshness gates. C remains 45 until the next eligible fresh observation at C46;
 no C45 replay or new qualification run has occurred.
+
+C46 post-GREEN qualification was fresh and returned `native_execution_error`.
+The safe report supplied no first-event detail, so this result does not identify
+another guest demand or establish selected-game audio or gameplay progress. The
+table records the counted C46 result as the R22 replan-required stop. C is 46/50;
+`MAX_RUN_CHUNKS` remains 256 and no later run was started.
