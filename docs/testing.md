@@ -770,3 +770,23 @@ captured unittest report as `RED_EVIDENCE_OK`; the complete report remains in
 ignored local evidence. This records the original failure before the
 implementation changed. The dated 05-31 failure above remains historical
 evidence and is not rewritten by this repair.
+
+After GREEN, the two new entry-point regressions passed (2/2), the complete
+owned inventory Python suite passed (13 tests), and the actual inventory
+self-test passed. The inventory check reports 31 owned fields and 10 compiled
+sources. The committed repair source identities are
+`tools/owned_cpu/inventory.py` SHA-256
+`576a0a5a37cacf441f56daa2aa292f7d507f3da9fa0e648c9c7677c047659250` and
+`tests/owned_cpu/test_inventory.py` SHA-256
+`526e09b25d292a87f6fc3b857e24b1ae671df0068580ef6176d68cd82c34465f`.
+Only these two `source_hashes` entries changed in `state-inventory.json`.
+After that commit, the existing generator updated exactly three manifest
+records (`inventory.py`, `test_inventory.py`, and `state-inventory.json`),
+changing only their `sha256` values. The manifest still has 38 paths in the
+same order; every other record and top-level value is equal to the immutable
+entry copy, including the `CMakeLists.txt` record
+`fa9d01ea9081cb3c475a68253b6e64ad51ea91c51b58bedf16c2cb4864648540`.
+The immutable CPU, header, private-state, timing, acceptance, oracle, budget,
+scanner and rights identities remain unchanged. The owned Debug configured
+denominator remains 66 pending the complete current gate; no CMake test
+registration changed.
