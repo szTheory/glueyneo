@@ -2,20 +2,22 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 29
+threats_open: 28
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-15"
-source_revision: 6a51aa5ea8033555662d2ea557b9ed48b778b466
+source_revision: 1e331a206e86f908119bb1048513ac1d228f93e3
 ---
 
 # Phase 05 — Security
 
-Current independent pre-planning audit at the frozen revision above reconciles the 29 existing PLAN threat blocks: 122 unique plan-scoped rows, 86 closed, 29 high open and seven medium open. High: 91 = 62 closed + 29 open; medium: 31 = 24 closed + 7 open. Only high-open rows count toward `threats_open`. This is a point-in-time OPEN_THREATS assessment before the R22 repair plan, not phase acceptance or Plan 05-28's combined review.
+Fresh independent pre-planning audit at the frozen revision above reconciles all 30 PLAN threat models: **129 unique plan-scoped rows, 94 closed, 28 high open and seven medium open**. High: 97 = 69 closed + 28 open; medium: 32 = 25 closed + 7 open. Only high-open rows count toward `threats_open`. Verdict: **OPEN_THREATS**; no risk acceptance or phase acceptance.
 
-T-05-36 closes on unchanged pinned candidate bytes, per-instance state, strict storage audit and retained full unexcluded TSan evidence. T-05-90 closes on preserved historical rows and the counted C46/50 R22 stop. T-05-79 reopens (medium) because runtime now links the Z80 while the admission document still says test-target-only; existing 05-28 owns that update. T-05-71 retains its complete runtime-boundary obligation. T-05-34/T-05-70 stay open: the enabled handshake tests do not prove suppression while NMI is disabled. This missing regression is actionable; the audit demonstrated no runtime bypass.
+T-05-34/T-05-70 close on the source-mapped disabled-NMI pending/no-handler/no-reply then guest-enable/reply control. Plan 05-30 adds seven rows: T-05-97..102 and its plan-scoped SC. All are closed at their bounded synthetic/source scope except **T-05-101**, reopened by the independently reproduced CR-31-01 nonzero-exit false acceptance and CR-31-02 invalid-UTF-8 post-launch receipt loss. These are actionable repository defects before C47; existing malformed non-object JSON controls do not cover them.
 
-Other open rows retain existing implementation, app, combined-review, hosted or publication owners. They are not 36 new code defects. No risk was accepted. Both original archive causes remain independently UNKNOWN despite subsequent passing batches; neither establishes the cause of C46. No selected run, app launch, hosted action, build or full suite was performed by this audit. Source and targeted control checks, retained current receipts and independent counter/history checks underpin this assessment.
+The separate owned inventory failure is an actionable source-manifest ownership prerequisite: `CMakeLists.txt` changed during Plan 05-30, but its manifest was outside that plan. No refresh or waiver occurred. Other open threats retain existing guest/protection, runtime-admission, frontend, combined review, hosted or publication owners. They are not 35 new code defects. T-05-79 remains medium/open because the admission document still describes a test-only Z80 boundary; 05-28 owns the correction.
+
+The auditor executed four existing mocked wrapper-accounting tests, including malformed top-level JSON shapes, and additional schema/source-count checks. Coordinated root preflight built the configured targets and passed two focused diagnostics/NMI tests, SDK matrix eight tests, evidence 28 cases/62 assertions, Phase 04 docs and full public-content/history scan (48 rights rows, zero findings); the exact MVS inventory is ten. Inventory still fails. The prior owned Debug 65/66 receipt remains failed; no fresh full suite, sanitizer aggregate, selected game, app or hosted run is claimed. C46/50 and R22 remain unchanged; C47 was not attempted. Both original archive causes remain independently UNKNOWN.
 
 ## Trust Boundaries
 
@@ -75,7 +77,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-47 | 05-11-PLAN.md | Tampering | Owned 68000 decode/semantics additions | high | mitigate | Only observed encodings, each cited to Motorola section/page with CCR and cycle regressions; unobserved-neighbor controls prove no silent widening; owned-asan-ubsan lane; identity refresh | closed |
 | T-05-48 | 05-11-PLAN.md | Information disclosure | CPU rerun rows | high | mitigate | Rows carry mnemonic/size/EA class and counts, never raw instruction words or PCs; public-content scan before commit | closed |
 | T-05-SC-11 | 05-11-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; no new dependencies | closed |
-| T-05-34 | 05-12-PLAN.md | Tampering | Sound handshake reply | high | mitigate | Reply produced only by Z80 execution of the loaded audio program; no-shortcut and NMI-disabled controls; no constant reply path | open |
+| T-05-34 | 05-12-PLAN.md | Tampering | Sound handshake reply | high | mitigate | Reply produced only by Z80 execution of the loaded audio program; no-shortcut and NMI-disabled controls; no constant reply path | closed |
 | T-05-35 | 05-12-PLAN.md | Tampering | Calendar and input determinism | medium | mitigate | Fixed epoch constant and emulated-cycle advancement; grep gate for host clock calls in src/; repeat-run identity assertion | closed |
 | T-05-36 | 05-12-PLAN.md | Elevation of privilege | Z80 candidate global state in runtime | high | mitigate | Audit pinned z80.h for mutable globals before linking; per-instance ownership; runtime writable-storage audit and tsan two-instance lane | closed |
 | T-05-37 | 05-12-PLAN.md | Information disclosure | Rerun rows | high | mitigate | Register names and counts only; public-content history scan before commit | closed |
@@ -113,7 +115,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-67 | 05-20-PLAN.md | Denial of service | Unbounded demand loop | medium | mitigate | Fixed bound of 16 counted reruns after rerun 0, resume-confirmation reruns included and each recorded as a row; MAX_RUN_CHUNKS unchanged; spent bound records replan-required instead of extending | closed |
 | T-05-68 | 05-21-PLAN.md | Tampering | Owned 68000 decode/semantics additions | high | mitigate | Only observed encodings, each cited to a PRM page and a UM Section 8 table/page, with result, CCR, clock and memory_bus bus-tally regressions; unobserved-neighbor controls prove no silent widening; owned-asan-ubsan lane; identity refresh and inventory check | closed |
 | T-05-69 | 05-21-PLAN.md | Tampering | I/O, board-register and calendar values | high | mitigate | Each value from a fetched S-row that check_sources.py re-verifies; still-faulting-neighbor control in io-status; no blanket default; per-instance state with isolation and reset assertions; host-clock grep gate over src/ | closed |
-| T-05-70 | 05-21-PLAN.md | Tampering | Sound handshake reply | high | mitigate | Reply produced only by Z80 execution of the loaded audio program; NMI-disabled, no-shortcut and two-instance controls; no constant reply path; missing Z80 ROM region stops as replan-required instead of substituting bytes | open |
+| T-05-70 | 05-21-PLAN.md | Tampering | Sound handshake reply | high | mitigate | Reply produced only by Z80 execution of the loaded audio program; NMI-disabled, no-shortcut and two-instance controls; no constant reply path; missing Z80 ROM region stops as replan-required instead of substituting bytes | closed |
 | T-05-71 | 05-21-PLAN.md | Elevation of privilege | Z80 candidate global state in the runtime | high | mitigate | `python3 tests/chips/check_z80_source.py` (pinned identity and mutable-state inventory of third_party/chips/z80.h, recorded in the Phase 04 admission) passes before the runtime link and in Task 2's verify; z80_candidate.c/.h compiled unchanged; per-instance ownership; runtime writable-storage audit; sdk-tsan two-instance lane when integrated; 05-23 records the runtime claim boundary | open |
 | T-05-72 | 05-21-PLAN.md | Information disclosure | Plan 05-21 loop commits (code, tests, docs, rerun rows, review record, commit messages) | high | mitigate | Rows carry kind, class names, register names/addresses, status, owner and counts only, never PCs, fetched words, ROM bytes, paths or media hashes; content gate G after every loop commit (public_content/private_paths privacy rules plus locally derived media-digest, media-name and guest-PC deny sets, binary and undeclared-file checks, value-free output) with amend-before-advance; reviewer check for fetched words in Task 3; the full public_content history scan runs in 05-23 before anything is pushed | closed |
 | T-05-73 | 05-21-PLAN.md | Denial of service | Unbounded demand loop | medium | mitigate | One counter C shared with 05-22, at most 20 counted reruns after rerun 0, resume confirmations included and recorded; this plan stops at C = 10 with an R23 handoff; MAX_RUN_CHUNKS unchanged; the spent total bound in 05-22 records replan-required naming the exact next signal instead of extending | closed |
@@ -151,6 +153,21 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-96 | 05-29-PLAN.md | Tampering | Repair completion/routing and review | high | mitigate | Same-run independent focused diff review, exact current checks, byte-identical shared history and explicit continue/halt summary; no green-rerun UNKNOWN closure | closed |
 | T-05-SC (Plan 05-29) | 05-29-PLAN.md | Tampering | Dependency/source identity | high | mitigate | No package install/new dependency; bind existing pinned zlib build inputs and license/provenance, retain private importer-only linkage | closed |
 
+| T-05-97 | 05-30-PLAN.md | Information disclosure | native_failure producer/wrapper | high | mitigate | Exact enum-only shape, extra-field/private-value rejection, real producer plus wrapper controls and unchanged full G3 | closed |
+| T-05-98 | 05-30-PLAN.md | Tampering | First failure and guest progress attribution | high | mitigate | First-error precedence, all error exits, cumulative completed-main-instruction proof, zero-progress/IRQ/tick controls | closed |
+| T-05-99 | 05-30-PLAN.md | Tampering | Test injection vs production runtime | high | mitigate | Per-instance hooks only in glueyneo_test; production links static runtime without test options; synthetic driver uses actual production producer | closed |
+| T-05-100 | 05-30-PLAN.md | Tampering | NMI disabled command/reply | high | mitigate | Source-qualified pending/no-handler/no-reply then guest-enable control, reset/instance/time/no-shortcut retention | closed |
+| T-05-101 | 05-30-PLAN.md | Tampering | C47 observation and dependency output | high | mitigate | One counted changed-diagnostics call, no replay/C50 start; native halted status for every unaccepted outcome, exact 28/13 precondition | open |
+| T-05-102 | 05-30-PLAN.md | Denial of service | Diagnostic allocation/time/output | medium | mitigate | Fixed-size per-instance record, finite enum tokens, existing chunk/cycle ceilings, reset and bounded output tests | closed |
+| T-05-SC (Plan 05-30) | 05-30-PLAN.md | Tampering | Existing pinned dependencies | high | mitigate | No install/new dependency or third-party byte change; preserve source pin/license checks | closed |
+
+## Current Mitigation Evidence — 2026-10-15
+
+- T-05-34/T-05-70/T-05-100: `tests/mvs/test_mvs.c` disabled-NMI command/reply control; `src/mvs/mvs_bus.c` guest I/O enable; S25b–S25e pinned source ancestry. This is emulator-source evidence, not physical hardware or selected-game acceptance.
+- T-05-97/T-05-98/T-05-99/T-05-102: finite diagnostic schema, private first-failure/guest-progress state, production/test-link separation, real synthetic producer and reset/isolation controls. See 05-30-SUMMARY.md and its scoped coverage; no new public ABI or dependency.
+- T-05-101: **OPEN** for CR-31-01/02 in 05-CLOSEOUT-REVIEW.md, confirmed by direct integration trace. The existing four malformed-JSON-shape regressions pass but do not establish exit-code integrity or durable invalid-encoding accounting. One bounded repair must address both before any C47 call. Valid nonzero execution-error diagnostics must remain usable; a failed process can never establish an attract/start checkpoint.
+- The exact 05-30 source/test rights records pass the current full content gate. Source-manifest identity still rejects CMakeLists.txt. Neither green content nor synthetic diagnostics waive that failure.
+
 ## Historical c7890c7 Audit Detail — Superseded by the Current Assessment
 
 The following dated audit detail is retained as provenance only. Its C26/C27 routing and counts are superseded by the current frozen assessment at the top of this file.
@@ -182,3 +199,5 @@ None. The historical 05-22 proposed acceptance is superseded by explicit mitigat
 2026-10-14: current typed independent execution audit at c7890c7,122 rows/85 closed/31 high open/6 medium open. All29 models covered; original six SC identities preserved andSC(Plan 05-29) added. Prior preplanning report at a3f30e0 covered120 rows/77 closed/33 high open/10 medium open and frozen bd8736b. The original 30-row audit remains historical provenance in Git. No current closure claim rests on historical hosted receipts.
 
 2026-10-15: fresh typed independent pre-planning audit at `6a51aa5`: 122 rows, 86 closed, 29 high open and seven medium open. T-05-36/T-05-90 closed and T-05-79 reopened; T-05-34/T-05-70 require the disabled-NMI regression. Current verifier and closeout review agree that C46/R22 remains unclassified. This audit does not perform or close Plan 05-28.
+
+2026-10-15: fresh typed independent planning audit at `1e331a2`, amended after the two reproduced wrapper findings: 129 rows, 94 closed, 28 high open, seven medium open. T-05-34/T-05-70 close; T-05-101 remains open. No implementation, selected count, risk acceptance or historical outcome changed.

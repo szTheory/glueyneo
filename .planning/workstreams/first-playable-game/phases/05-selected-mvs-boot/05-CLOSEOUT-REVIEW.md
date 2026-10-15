@@ -1,73 +1,85 @@
 ---
 phase: 05-selected-mvs-boot
-reviewed: 2026-10-15T01:50:31Z
+reviewed: 2026-10-15T12:32:23Z
 depth: deep
-source_revision: 6a51aa5ea8033555662d2ea557b9ed48b778b466
-status: issues_found
+source_revision: 1e331a206e86f908119bb1048513ac1d228f93e3
+diff_base: 3e724e76e04e9522c23865acbcb32ce8dc0daefb
+files_reviewed: 17
+files_reviewed_list:
+  - CMakeLists.txt
+  - docs/mvs-media.md
+  - docs/ownership-and-errors.md
+  - docs/rights-inventory.md
+  - docs/testing.md
+  - src/instance.c
+  - src/mvs/mvs_bus.c
+  - src/sdk_private.h
+  - tests/mvs/qualification_failure_driver.c
+  - tests/mvs/test_mvs.c
+  - tests/mvs/test_mvs_qualification.py
+  - tests/sdk/test_evidence.py
+  - tests/sdk/test_matrix_evidence.py
+  - tools/mvs/mvs_qualify.c
+  - tools/mvs/qualify_local_boot.py
+  - tools/sdk_evidence.py
+  - tools/verify_sdk.py
 findings:
-  blocker: 0
-  warning: 2
+  blocker: 2
+  warning: 0
+  info: 0
   total: 2
+status: issues_found
 ---
 
 # Phase 05 Frozen Closeout Review
 
+**Reviewed:** 2026-10-15T12:32:23Z
+**Frozen source:** `1e331a206e86f908119bb1048513ac1d228f93e3`
+**Diff reviewed:** `3e724e76e04e9522c23865acbcb32ce8dc0daefb..1e331a206e86f908119bb1048513ac1d228f93e3`
+**Depth:** deep
+**Files reviewed:** 17
+**Status:** issues_found
+
 ## Summary
 
-At frozen source revision `6a51aa5ea8033555662d2ea557b9ed48b778b466`, the C46/R22 result remains unclassified below `native_execution_error`. The current native error path discards the distinction between owned-CPU and Z80 failures, preventing a repair plan from being grounded in the existing observation. The retained public-safe result and diagnostic records do not narrow R22; no cause can be assigned without better producer diagnostics. A stale resume handoff also still directs execution at C27 even though the current position is C46/R22 and the next step is gap planning.
+I reviewed all 17 changed runtime, tool, test, and documentation files at the frozen source. The native diagnostic record is per MVS image, retains its first failure, counts completed main-CPU instructions, and stays outside guest state and public ABI. The producer and wrapper limit failure details to the documented finite token set. The synthetic driver covers main and sound failure paths and reset/instance isolation. I found two remaining wrapper defects that can accept an unsuccessful native invocation as `attract_start` or lose the receipt for an invocation that did run.
 
-No selected guest, private archive, frontend, hosted workflow, or CTest body was run for this review. No underlying CPU or sound root cause is inferred.
+Both defects must be repaired and independently reviewed before another selected call. The current position remains C46/50 at R22; C47 was not attempted. Phase 05 success criteria remain unmet: MEDIA-02 is Complete, while MEDIA-03, MEDIA-04, and GAME-02 remain Pending. This review ran no selected media, full suite, or hosted/app path. Its only probes used synthetic mock outputs and a synthetic child process that emitted invalid UTF-8.
 
-## Review scope and methods
+## Narrative Findings
 
-- Frozen repository HEAD: `6a51aa5ea8033555662d2ea557b9ed48b778b466`. The current 05-27 summary records no runtime source change during its resumed execution step.
-- Reviewed the current MVS sound bus and execution/error path in `src/mvs/mvs_bus.c`, `src/instance.c`, `src/sdk_private.h`, `src/chips/z80_candidate.c`, and `src/chips/z80_candidate.h`; the safe producer and wrapper path in `tools/mvs/mvs_qualify.c` and `tools/mvs/qualify_local_boot.py`; and related synthetic coverage in `tests/mvs/test_mvs.c` and `tests/mvs/test_mvs_qualification.py`. Cross-checked importer/manifest changes and their test registration, plus current validation, integration, summary, state, and handoff records.
-- Read the public-safe `local/qualification/phase05.json` fields and privately inspected retained C46 diagnostics. The only reportable execution classification is `native_execution_error`; no safe component, first-event, or run-stage discriminator is retained.
-- Ran `ctest --preset sdk-debug -N` as an inventory query only. It listed 52 registered tests, including `mvs_board_behavior`, `mvs_import_contract`, and `qualification_runner`; no test body ran. No selected-media or private-input operation was performed.
+### CR-31-01: A nonzero qualifier exit can be accepted as attract/start — BLOCKER
 
-## Narrative findings
+**File:** `tools/mvs/qualify_local_boot.py:745-747`
 
-### WR-01: Native execution failures discard the failing stage
+**Issue:** After launching `mvs_qualify`, the wrapper parses stdout and passes it to `safe_result` without checking `execution.returncode`. A valid `attract_start` JSON object is accepted even when the child exits nonzero. I reproduced this through `run_selected_qualification`: a synthetic `CompletedProcess` with return code 9 and the exact valid positive JSON returned status `attract_start`. That can turn a failed or interrupted run into a false GAME-02 checkpoint and authorize downstream work.
 
-**Severity:** WARNING
-**Owner:** No existing plan owns this diagnostic repair. The Phase 05 gap planner should assign it before any later selected qualification; it is separate from the already-owned 05-14 through 05-17 integration work.
-**Files:** `src/mvs/mvs_bus.c:334-342`; `src/instance.c:1946-1958`; `tools/mvs/mvs_qualify.c:233-255`; `tools/mvs/qualify_local_boot.py:472-513`; related existing generic-status assertion: `tests/mvs/test_mvs.c:2214`.
+**Fix:** Require `execution.returncode == 0` before accepting any producer result. If it is nonzero, return the generic `native_qualification_failed` status, omit guest progress/checkpoint fields, and retain `qualification_invocation_state: attempted` because the launcher was invoked. Add a regression with valid attract/start JSON and nonzero exit status, alongside the existing zero-exit positive control. A selected invocation still consumes its slot on this error.
 
-`gn_mvs_sound_advance` drops the `z80_candidate_status` and returns only `GN_STATUS_CPU_FAILURE`. `gn_run_mvs` returns that same status and `GN_RUN_ERROR` for sound failure and for main-CPU failure. The qualifier special-cases an observed MVS bus fault, but all other failures become the same `native_execution_error` JSON. The safe wrapper copies `guest_executed` only when the producer supplies it, and the native error branch supplies no such field. Consequently C46/R22 cannot establish whether the failure arose in the owned CPU, the sound CPU, or another internal run path, or whether an instruction completed. The checked C46 record has no evidence to narrow those alternatives.
+### CR-31-02: Invalid UTF-8 can escape before the attempted receipt is written — BLOCKER
 
-**Bounded repair:** Preserve a small internal failure-stage/reason enum across the sound and main-CPU return paths, then map only approved coarse categories into the producer's safe JSON schema. Report guest progress only when the runtime can establish it explicitly. Do not include PCs, opcodes, bus addresses, media identities, paths, or raw diagnostics. Add synthetic fault-injection tests for a main-CPU internal failure and distinct Z80 bus/tick failures; assert disjoint safe categories, correct run-stage semantics, and rejection/redaction of extra private fields.
+**File:** `tools/mvs/qualify_local_boot.py:740-749`
 
-**Acceptance and preflight:** Build `mvs_qualify`, `mvs_test`, and `mvs_importer`, then run the generated-input/synthetic tests with `cmake --preset sdk-debug && cmake --build --preset sdk-debug --target mvs_qualify mvs_test mvs_importer && ctest --preset sdk-debug -R '^(mvs_board_behavior|mvs_import_contract|qualification_runner)$' --output-on-failure --no-tests=error`. The tests should demonstrate distinct safe outcomes without selected media. This repair would make the next plan actionable; it would not diagnose C46's underlying cause or count as selected-game acceptance.
+**Issue:** The native launch requests `text=True`. `subprocess.run` decodes stdout strictly, so invalid UTF-8 raises `UnicodeDecodeError` during `execute`. The launch handler catches only `OSError` and `TimeoutExpired`, and the following handler catches only `JSONDecodeError` and `TypeError`; the decode exception escapes `run_selected_qualification`. The wrapper's in-memory state has already changed to `attempted`, but `main` never receives a result to persist. I confirmed a child that writes byte `0xff` makes `subprocess.run(..., capture_output=True, text=True)` raise `UnicodeDecodeError`, and the exception is not handled by this path. A caller can therefore lose the durable count receipt and mistakenly retry beyond the selected-run budget.
 
-### WR-02: The continuation handoff still instructs a C27 execution
+**Fix:** Read raw bytes and decode within an explicit guarded step, or catch `UnicodeError` around the launch/result decoding. Return and persist a generic `native_qualification_failed` result with `qualification_invocation_state: uncertain` for a lost or undecodable result after launch; keep private bytes out of the report. Add a regression proving that invalid output does not escape and that the slot remains consumed. Do not retry the selected launcher to validate this path.
 
-**Severity:** WARNING
-**Owner:** Phase 05 handoff/closeout owner; update the stale handoff as part of the next planning closeout.
-**Files:** `.planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-RESUME.md:3,19-29,41`; current position is recorded in `.planning/workstreams/first-playable-game/STATE.md:35` and `05-27-SUMMARY.md:112-123`.
+## Historical Finding Dispositions
 
-The resume file says to execute 05-27, reports 0/3 tasks and C26, and directs the first observation to C27. Current state and summary instead record 05-27 complete at C46/R22, prohibit another selected run before replanning, and name `$gsd-plan-phase 05 --ws first-playable-game --gaps` as the next command. The stale instructions conflict with the authoritative current position and could route a later continuation into an invalid execution path.
+- The prior closeout review's **WR-01** (native failure stage/progress discarded) is fixed by the current per-instance native record, bounded producer schema, and wrapper handling; the independent `05-30-REVIEW.md` records its tests and evidence.
+- The prior closeout review's **WR-02** (stale C27 handoff) is fixed by the supersession notice prepended to `05-27-RESUME.md`; the historical body remains preserved.
+- `05-30-REVIEW.md` **CR-01** (non-object runner JSON could discard the counted attempt) is fixed and its four JSON-shape regressions are present. Its **WR-03** (stale qualification-test rights digest) is recorded fixed at `9fdf082`; the current row was separately reported hash-matched. Neither is reopened by this review.
 
-**Fix:** Preserve the original continuation receipt, but prepend a clear superseded notice with the current C46/R22 stop and the gap-planning command. Point readers to current STATE and 05-27-SUMMARY.
-**Acceptance:** A reader opening the resume file first sees that it is historical and receives no instruction to execute C27; current plan-index readiness remains respected.
+## Scope, Inventory, and C47 Boundary
 
-## Validation coverage and Nyquist assessment
+The reviewed code and tests add diagnostic coverage, but they do not satisfy Phase 05's selected load, actionable media-error recovery, and guest attract/start criteria. The halted 05-30 receipt remains 65/66 on the required owned Debug suite: `owned_cpu_inventory_check` rejected the stale `CMakeLists.txt` source-manifest record changed by the CTest registration. That ownership/manifest failure is an execution prerequisite, not an additional runtime defect found by this review. The missing SDK/storage and sanitizer aggregate gates did not run after that first required failure.
 
-The current `05-27-SUMMARY.md` and tail of `05-VALIDATION.md` record the final candidate gates: owned Debug 65/65, SDK Debug MVS/Z80/storage 17/17, owned ASan/UBSan 65/65, SDK ASan/UBSan 52/52 without exclusions, linked-Z80 SDK TSan 15/15 without exclusions, and matrix evidence of 45 cases / 1,440 assertions. The validation map also records source, timing, inventory, and freshness checks. These are current source/control evidence; they do not turn C46's native execution error into a selected-game pass. The C46 row explicitly remains R22 with no first-event detail and no later run (`05-VALIDATION.md:1497-1501,1513-1520`).
+The root preflight separately reports current public-content/history validation passing with 48 rights rows and the owned inventory still failing on `CMakeLists.txt`. Resolve the manifest owner and intended identity contract in the next planning step, repair the two findings above with focused regressions, and complete the required current-source gates plus same-run independent review before C47. No waiver, manifest refresh, or further selected observation is implied by this review. The frozen table remains C46/50 and R22, and both original archive-test causes remain independently UNKNOWN.
 
-The relevant synthetic sound test currently proves a generic CPU-failure result for its missing-source case (`tests/mvs/test_mvs.c:2214`); it does not exercise separate safe producer categories for main-CPU and sound-CPU failures. `ctest --preset sdk-debug -N` confirmed the targeted existing test names above, but this review ran none of them. The proposed fault-injection and safe-schema assertions are the new Nyquist coverage for WR-01. The earlier `05-NYQUIST-AUDIT.md` and `05-INTEGRATION.md` identify their source revision as `c7890c7...` and their C26/R20 position as historical; they must not be presented as current C46 evidence.
-
-## Integration links and existing owner boundaries
-
-The existing integration map describes the still-open product edges, and this review found no basis to transfer their ownership:
-
-- 05-14 owns the native/libretro MVS frame and Select/Start input bridge.
-- 05-15 owns selected pinned-app load/run/input/error/unload/exit evidence.
-- 05-16 and 05-17 own downstream hosted/public receipts after the selected path prerequisites.
-- 05-28 still owns segment-3 ORACLE/SUBSET transcription, source-manifest refresh, stop classification, and the combined independent review. It remains pending behind the C46/R22 replan; this review does not mark it complete or transcribe its existing IDs.
-
-The existing synthetic importer, callback, CPU/board, and qualification checks remain useful at their declared scope. None supplies the missing selected-app flow or narrows the C46 producer error. The historical archive failure remains **UNKNOWN** and is independent of R22; no archive diagnosis or rerun is proposed here.
+The review applies the phase's emulator, host-safety, evidence, and integrator boundaries together: synthetic diagnostics can test the native-to-wrapper contract, but do not establish selected game behavior, hardware truth, pinned RetroArch behavior, or sound qualification. No source changes were made.
 
 ---
-_Reviewed: 2026-10-15T01:50:31Z_
-_Reviewer: gsd-code-reviewer (frozen closeout audit)_
+
+_Reviewed: 2026-10-15T12:32:23Z_
+_Reviewer: gsd-code-reviewer (independent frozen closeout review)_
 _Depth: deep_

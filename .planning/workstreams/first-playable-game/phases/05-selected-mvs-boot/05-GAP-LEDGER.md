@@ -1,3 +1,59 @@
+# Phase 05 — Current Frozen Gap Ledger (2026-10-15)
+
+Frozen acceptance source: `1e331a206e86f908119bb1048513ac1d228f93e3`. The complete applicable pre-planning batch finished after the 05-30 repair changed acceptance-relevant evidence. The new verifier remains **gaps_found, 2/5 truths and 2/4 roadmap criteria**. MEDIA-02 is Complete; MEDIA-03, MEDIA-04 and GAME-02 remain Pending. This section supersedes every older routing, count and current-work claim below; older dated records remain provenance.
+
+## Completed evidence batch
+
+| Audit | Current artifact / fresh result | Limit |
+|---|---|---|
+| Whole-phase verification | 05-VERIFICATION.md, all 30 plans and 24 summaries, frozen source above | No selected checkpoint or exact-current hosted receipt; previous report byte-preserved in history. |
+| Independent code review | 05-CLOSEOUT-REVIEW.md, exact 17-file repair diff; two reproduced Blockers | Earlier WR-01/WR-02 and 05-30 CR-01/WR-03 stay closed at their recorded scopes. |
+| Security | 05-SECURITY.md: 129 rows, 94 closed, 28 high open, seven medium open | T-05-34/T-05-70 close on disabled-NMI control. T-05-101 stays high/open for the two new wrapper defects; no risk accepted. |
+| Integration | 05-INTEGRATION.md, direct current source trace | Existing 05-14/15 frontend owners retained; 05-15 malformed-app precheck needs a prompt clarification. |
+| Validation / Nyquist | 05-VALIDATION.md: 24 summaries / 75 entries, 47 auto-passed, 28 present, zero classifier errors | Two wrapper regressions missing; synthetic coverage does not establish selected boot. |
+
+Fresh root preflight: configured SDK targets build; focused diagnostic/NMI CTests **2/2** pass (5.82 seconds wall); exact MVS inventory ten names (enumeration); SDK matrix eight tests and evidence 28 cases/62 assertions pass; Phase 04 docs pass; full content/history passes 48 rights rows with zero findings; unchanged exact owning G3 passes 171 segment-3 commits. Inventory **fails** on stale CMakeLists.txt. The prior required owned Debug result remains **65/66**, not a current all-gates pass. This batch did not repeat the full suite, SDK/storage aggregate or sanitizers; no selected import/native call, app or hosted action occurred.
+
+## One bounded immediate repair
+
+All three actionable repository findings belong together in planned Plan **05-31**, including test-first repair, exact identities/rights/docs, required current gates, automatic same-run independent focused review and fixes/re-review, then at most one changed-wrapper/diagnostics selected observation. No repair is claimed by this planning ledger.
+
+| Ledger ID | Finding / classification | Repair / direct acceptance |
+|---|---|---|
+| G-05-R31-01 | Required owned CPU source-manifest record for CMakeLists.txt is stale after 05-30 CTest wiring; repository metadata/ownership defect | Explicitly own experiments/owned_cpu/source-manifest.json; justify the expected identity-only change, run existing manifest mutation controls and required current owned Debug/inventory gates. No CPU/state/golden/acceptance rewrite or waiver. |
+| G-05-R31-02 | CR-31-01 / T-05-101: nonzero native exit plus valid positive JSON falsely accepts attract/start | Require exit zero for positive acceptance; regression rejects nonzero positive output with attempted accounting, retains exit-zero positive control, and preserves legitimate exit-one native_execution_error diagnostics/progress. |
+| G-05-R31-03 | CR-31-02 / T-05-101: invalid UTF-8 escapes after launch before receipt persistence | Catch decoding failure and persist generic native_qualification_failed / uncertain accounting with no raw bytes. Synthetic regression proves conservative slot consumption and the durable report path. No private selected call to test the defect. |
+
+New regressions belong in the configured positive/importer harness (currently 36 explicit Python cases; adding the two gives 38 unless further review controls are added), preserving ten registered MVS CTests. Each command must report actual denominators. The source-manifest ownership omission and all directly affected evidence sources, test-rights rows and documentation belong in the same atomic repair set; another known ownership halt is avoidable. Review findings must fit the same execute run before any C47 observation.
+
+## Existing owners and planning corrections
+
+- Keep 05-30 PLAN/SUMMARY and 05-27 historical SUMMARY/RESUME unchanged. 05-30 remains halted 2/3. A new ready repair depends on completed non-halted 05-29 and consumes the already implemented 05-30 changes as inspected input; it cannot depend on halted 05-30 or mark that receipt complete.
+- Rewire only unexecuted 05-28 and later dependency/precondition text to accepted 05-31 output. Existing 05-28 still owns segment-3 ORACLE/SUBSET transcription, admission claims and combined review; 05-13 retains exact protection/Condition B/attract-start preconditions; 05-14 owns MVS frame/coin/start bridge; 05-15 owns the selected pinned app; 05-16/17 own outgoing/hosted receipts. These are pending existing owners, not duplicate 05-31 runtime tasks.
+- Clarify unexecuted 05-15's malformed-app route: its controlled negative bundle must reach the adapter rejection log while default structural preflight remains strict. The current smoke rejects it before launch. This is a plan/consumer mismatch repaired in that held prompt here; it does not authorize frontend implementation during planning or add it to 05-31.
+- Exact new G3 ownership must follow the chosen 05-31 nonplanning paths. Extend only the new allowance and explicit owner recognition in new31 and the unexecuted downstream command copies. Retain all AL24..30 sets, immutable source/disposition guards and root/name/digest/PC/binary/deletion/undeclared-file predicates. Executed30/27 prompts and historical dispositions remain unchanged. Negative owner/path controls must still reject.
+
+## Attempt and acceptance boundary
+
+C is **46/50**, last selected result **R22 native_execution_error**, MAX_RUN_CHUNKS **256**. C47 was not attempted. At most one C47 call is eligible only after every required current-source gate and clear independent repair review. Attempted/uncertain launch consumes C47 independently of completed main instructions; only proven pre-entry zero-call refusal stays C46. No C48+ loop, reset/rebase, extra segment start, budget/golden relaxation or run starting at C50 is authorized.
+
+Only actual source-qualified R17/R18/R19 satisfying 05-13's unchanged entry condition can produce continuing output to 05-28; every other result halts with its concrete discriminator and next debug/scope question. A classified native execution error is useful diagnosis, not game acceptance. Both original archive causes remain independently **UNKNOWN**; later passes close neither. The remaining acceptance gaps require repository work with existing owners, not a machine-observable confirmation from the user. No new external-only blocker or risk deferral is manufactured.
+
+## Decision synthesis
+
+| Option | Assessment |
+|---|---|
+| Bundle wrapper result integrity, decode accounting and exact manifest identity before one observation | Recommended: covers every new actionable batch finding, preserves diagnostic value and reserves same-run review. |
+| Refresh only the manifest and retry | Reject: leaves two reproduced result/accounting blockers. |
+| Reject all nonzero JSON or relax inventory/budgets | Reject: discards valid failure diagnostics or weakens evidence. |
+| Implement frontend/CPU behavior now | Reject: duplicates held owners or guesses the unobserved cause of C46. |
+
+Confidence is high for the three reproduced repository findings, limited for the selected guest's next outcome. A new current gate failure or C47 diagnostic is retained as measured; no blind retry follows. Planning is the selected named step; execution remains a separate user-invoked boundary.
+
+## Historical ledgers and superseded planning boundaries
+
+The following content is retained dated provenance; its earlier current/ready descriptions do not override the frozen ledger above.
+
 # Phase 05 — Current Reconciled Gap Ledger
 
 ## Current Frozen Batch — 2026-10-15
@@ -236,3 +292,10 @@ Plan 05-30 implemented and focused-tested the three scoped repairs, completed th
 | G-05-R30-03 | C46/R22 supersession notice precedes the retained historical resume bytes; 05-27 summary remains unchanged. The unchanged G3 guard passed at the reviewed repair revision. |
 
 **Routing: halt.** Task 3 is incomplete; no C47 or 05-28 handoff is authorized. The concrete follow-up is a planning-level ownership decision for the CMake source-manifest mismatch before any gate rerun. Suggested next user-invoked command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`. This is a recommendation only; no later workflow step was started.
+
+
+## Plan 05-31 planning closeout — 2026-10-15
+
+One three-task gap plan passed independent plan recheck after one revision: startup REPAIR_BASE capture now precedes all repair mutations and survives resumption; held13/14 atomic scopes are explicitly justified. Zero open checker findings. New31 has12 automated commands with failure directions; all45 active command rows pass that probe. The global14 legacy omissions remain confined to executed01..05. The path probe's202 not_applicable rows reflect its limited parser, not semantic command verification. Schema/structure and direct tracked-path/syntax checks cover the changed prompts separately.
+
+All4 requirements and8 decisions remain planned. The six-path AL31 owner addition retains the exact historical predicates/dispositions; held28 receives it, and held13..17 retain accepted31/unchanged13 entry. Held15 now specifies a controlled expected-malformed-app route with strict default preflight. Native initial ready set is exactly[05-31]; no completed/halted receipt was rewritten. Proposed31 mitigations remain unexecuted. Next user-invoked step: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. No runtime/media observation occurred.

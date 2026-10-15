@@ -42,33 +42,34 @@ superseded by the exact-candidate evidence recorded at the end of this map.
   or behavior change was accepted. Phase 04 status and artifacts were not
   changed.
 
-Phase 05 validation accumulates evidence across its execution plans. The results
-below do not change Phase 04's `gaps_found` verdict,
-HOST-02/frontend QUAL-03 unknown/manual-only status, or its seven open threat
-rows.
+Phase 05 validation accumulates dated evidence across its execution plans. The
+current map below supersedes older routing and denominators. Phase 04 was
+accepted on 2026-10-12 for its bounded public fixture; that acceptance does not
+qualify selected MVS media, the selected game, or the MVS frontend path.
 
 | Requirement | Status | Evidence and command | Limit / remaining work |
 |---|---|---|---|
 | MEDIA-02 | Complete | Bounded normalized fixture contract accepted with Phase 04 on 2026-10-12; `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_media_contract)$' --output-on-failure`; versioned `gn_mvs_manifest`, documented MSX-shaped region map, explicit layout/size limits, owned copies, transform and failure-recovery assertions | Acceptance is limited to the normalized structural fixture contract. It does not authenticate a selected cartridge or BIOS revision. |
 | MEDIA-03 | Pending | Current generated-input controls: `ctest --preset sdk-debug -R '^(mvs_import_contract|mvs_import_mutation|mvs_import_fuzz_corpus|mvs_callback_contract|libretro_callback)$' --output-on-failure`; public synthetic importer suite | Synthetic canonical role archives and callback controls do not prove the selected pinned-app import/load/run/input/unload/exit path. 05-15 owns that observation. |
-| MEDIA-04 | Pending | Current generated-input controls: `ctest --preset sdk-debug -R '^(mvs_import_mutation|mvs_import_fuzz_corpus|mvs_media_contract|mvs_callback_contract)$' --output-on-failure`; structural errors, limits, recovery, and callback controls | Same-sized but incorrect cartridge/BIOS content is not identified; selected-profile identity and the selected consumer error path remain unqualified. |
-| GAME-02 | Pending | Current synthetic controls: `ctest --preset sdk-debug -R '^(mvs_synthetic_trace|mvs_boot_checkpoint|mvs_attract_predicate|mvs_board_behavior)$' --output-on-failure` | These contracts do not qualify the selected guest. The last shared-loop row remains `stop after 25 (R20, no run)` at C26; 05-26 is halted and no acceptance checkpoint is established. |
+| MEDIA-04 | Pending | Generated-input error/recovery controls and `mvs_failure_diagnostics` cover bounded errors, private first-failure serialization and invocation accounting | Selected consumer errors remain unqualified; the current review also identifies nonzero-exit false acceptance and invalid-UTF-8 receipt loss in the wrapper. Synthetic passes do not close those findings. |
+| GAME-02 | Pending | Synthetic `mvs_synthetic_trace`, `mvs_boot_checkpoint`, `mvs_attract_predicate` and `mvs_board_behavior` | The latest counted observation is C46/50, R22 `native_execution_error`. Plan 05-30 halted 2/3 at the owned Debug source-manifest gate before C47. No selected attract/start checkpoint is accepted. |
 
-### Current MVS CTest inventory — 2026-10-13
+### Current MVS CTest inventory — 2026-10-15
 
-`ctest --preset sdk-debug -N -L mvs` and the configured matrix inventory contain these nine cases:
+`ctest --preset sdk-debug -N -L mvs` and the configured matrix inventory contain these ten cases:
 
 1. `mvs_synthetic_trace`
 2. `mvs_media_contract`
 3. `mvs_import_contract`
-4. `mvs_import_mutation`
-5. `mvs_callback_contract`
-6. `mvs_boot_checkpoint`
-7. `mvs_attract_predicate`
-8. `mvs_board_behavior`
-9. `mvs_import_fuzz_corpus`
+4. `mvs_failure_diagnostics`
+5. `mvs_import_mutation`
+6. `mvs_callback_contract`
+7. `mvs_boot_checkpoint`
+8. `mvs_attract_predicate`
+9. `mvs_board_behavior`
+10. `mvs_import_fuzz_corpus`
 
-The older seven-test commands below are preserved as dated historical receipts and do not represent this current nine-test inventory. Phase 04 was accepted on 2026-10-12; that acceptance covers its bounded fixture scope and does not establish Phase 05 selected-media behavior or close MEDIA-03, MEDIA-04, or GAME-02.
+The older seven- and nine-test commands below remain dated historical receipts. Fresh planning preflight at `1e331a2` confirmed the ten-case inventory and its omission controls; it ran only the two focused diagnostic/NMI cases, not all ten or the full suites. Phase 04 fixture acceptance does not establish Phase 05 selected-media behavior or close MEDIA-03, MEDIA-04, or GAME-02.
 
 ## Executed verification
 
@@ -1538,3 +1539,26 @@ Repair base: `3e724e76e04e9522c23865acbcb32ce8dc0daefb`. Task commits through th
 The selected-call precondition was present locally and the retained table still ended at C46/R22, but the mandatory owned Debug failure preceded the observation gate. **No selected launcher call occurred in Plan 05-30; no attempt was consumed, no C47 row was added, and C remains 46/50 at R22.** `MAX_RUN_CHUNKS` and the 05-13 acceptance predicate are unchanged. Both original archive-test causes remain independently **UNKNOWN**. Phase 05 and GAME-02 remain incomplete. **Routing: halt**; no 05-28 readiness or handoff is asserted.
 
 Concrete follow-up discriminator: determine the authorized owner and intended contract for the `CMakeLists.txt` identity held by the owned CPU source manifest when a test-only CTest registration is added. Do not refresh or relax the manifest inside this halt receipt. A later user-invoked planning step can declare the cross-owner repair before resuming current-source gates.
+
+
+## Frozen pre-planning validation / Nyquist batch — 2026-10-15
+
+Acceptance source: `1e331a206e86f908119bb1048513ac1d228f93e3`. The independent read-only coverage auditor reconciled all 24 SUMMARY files: 75 entries, 47 `auto_passed`, 28 `present`, zero schema errors. Classification is evidence metadata, not a fresh run or phase acceptance. Plan 05-30 has three entries: two auto-covered synthetic deliverables and one `verification_not_passing`; its required gate remains failed.
+
+| Check actually run in this planning preflight | Result | Scope / limit |
+|---|---|---|
+| SDK Debug configure and existing `mvs_test`, `mvs_qualify`, `mvs_importer`, `mvs_failure_driver` targets | Pass | Current source/build targets; no selected import or guest invocation. |
+| `ctest --preset sdk-debug -R '^(mvs_board_behavior|mvs_failure_diagnostics)$' --output-on-failure --no-tests=error` | 2/2 pass, 5.82 seconds wall | Synthetic diagnostic/NMI controls; no selected-game claim. |
+| `ctest --test-dir build/sdk-debug -N -L mvs` | Exact ten-case list | Enumeration only; not ten fresh executions. |
+| `python3 tests/sdk/test_matrix_evidence.py` | Eight tests pass | Exact inventory and omission/identity/count controls. |
+| `python3 tests/sdk/test_evidence.py --all` | 28 cases / 62 assertions pass | Correct CLI, not zero-test unittest discovery. |
+| `python3 tools/verify_playable.py --check-docs` | Pass | Accepted Phase 04 documentation contract only. |
+| `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | **Fail**, stale `CMakeLists.txt` record | Reproduced metadata blocker; no refresh or waiver during planning. |
+| `python3 -I tools/public_content.py --root . --history-revision HEAD` | Pass, 48 rights rows, zero findings | At frozen HEAD; does not waive the inventory failure. |
+| Exact 05-30 G3 command | Pass, 171 segment-3 commits | Same predicates, source disposition and ownership; no private data publication. |
+
+The independent reviewer reproduced CR-31-01 (nonzero native exit with valid positive JSON falsely accepts attract/start) and CR-31-02 (invalid UTF-8 escapes after launch before the receipt). Existing nearby tests do not cover either; both need test-first wrapper regressions in the configured positive/importer suite. Its current 36 cases should become 38 when the two tests are registered; CTest registration remains ten MVS cases. Require zero exit for positive acceptance while preserving valid exit-1 `native_execution_error` diagnostics/progress. Decode failure must yield generic failure, `uncertain` invocation state, conservative slot consumption and no raw output. Exercise the durable report path with synthetic inputs before any selected call.
+
+The source-manifest repair must explicitly own `experiments/owned_cpu/source-manifest.json`, justify the CMake identity delta, and prove only expected records changed. Existing inventory mutation controls and a fresh required owned Debug run decide the repair. Do not edit CPU behavior, state manifests, oracle baselines or historical acceptance receipts to obtain green.
+
+The prior full owned Debug result is still **65/66**; all ten MVS cases passed within that failed run. No full owned rerun, SDK/storage aggregate, ASan/UBSan or TSan aggregate ran in this planning batch. Those current-source prerequisites and same-run independent repair review remain required before at most one C47 observation. C46/50, R22 and MAX_RUN_CHUNKS 256 remain unchanged. Both original archive causes remain independently UNKNOWN. Existing 05-28 and 05-13..17 retain their conditional product/evidence ownership; no external-only blocker or human confirmation replaces these machine checks.
