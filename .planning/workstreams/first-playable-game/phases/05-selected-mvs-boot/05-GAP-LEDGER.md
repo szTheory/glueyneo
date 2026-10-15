@@ -189,6 +189,7 @@ The separate authorized debug step committed diagnostic-only source at `63c1d2c2
 The original 05-27 failure and historical 25-SR-06 remain independently **UNKNOWN**. This is an observability repair, not a causal archive repair or closure of WR-01. Two unchanged auto-resumes stopped at the installed debug no-progress guard; the unresolved [debug session](../../../../debug/git-archive-completeness-blocks.md) owns the missing discriminator. The frozen whole-phase reports above remain point-in-time verdicts; administrative continuity does not require rerunning them merely to hash these edits.
 
 The next causal action needs a naturally failing archive capture, compared with its immutable Git tree and relevant repository/archive configuration. The tested opt-in command is documented in [docs/testing.md](../../../../../docs/testing.md). Once that evidence exists, use `$gsd-debug continue git-archive-completeness-blocks --ws first-playable-game`. No unchanged broad rerun or new gap plan is authorized by these passes. C26 and the shared table remain unchanged; 05-27 and all later plans remain held, and Phase 05 is incomplete.
+
 ## Current recovery routing supersession — 2026-10-14
 
 This dated disposition supersedes the capture-before-any-run prerequisite below; earlier audit results remain point-in-time evidence. One deliberate capture-enabled required owned Debug gate at 330f88d passed 65/65 (161.61s), qualification_runner 177/177 (152.174s), both original cases with no skips or mismatch captures. It establishes readiness for another strict attempt, not either historical cause or phase acceptance.
@@ -223,3 +224,15 @@ legacy reads and a missing-source stop. Initial package/audit/TSan failures rema
 recorded; none is waived or erased. C45, the shared rerun table, selected-media
 qualification and historical receipts remain unchanged. This entry advances no
 named workflow and does not mark Plan 27, Phase 05 or GAME-02 complete.
+
+## Plan 05-30 Execution Disposition — 2026-10-15
+
+Plan 05-30 implemented and focused-tested the three scoped repairs, completed the same-run independent review, and halted at its first required current-source gate. The owned Debug suite passed 65/66; `owned_cpu_inventory_check` rejected the changed `CMakeLists.txt` source-manifest record. Because that manifest is outside Plan 05-30 ownership and the plan forbids refreshing it, the failure is preserved without waiver or speculative manifest edit. No selected invocation occurred; the shared table remains C46/R22 and both original archive causes remain UNKNOWN.
+
+| Ledger ID | 05-30 disposition |
+|---|---|
+| G-05-R30-01 | Repair and focused synthetic/native-to-wrapper controls pass, including exact first-error/progress semantics and conservative receipt preservation for malformed JSON. Review findings CR-01 and WR-03 were fixed and independently rechecked. Plan-level acceptance remains held because the required owned Debug gate failed. |
+| G-05-R30-02 | Source-mapped disabled-NMI/no-handler/no-reply then guest-enabled reply regression passes with reset and instance controls. Plan-level acceptance remains held behind the same required gate. |
+| G-05-R30-03 | C46/R22 supersession notice precedes the retained historical resume bytes; 05-27 summary remains unchanged. The unchanged G3 guard passed at the reviewed repair revision. |
+
+**Routing: halt.** Task 3 is incomplete; no C47 or 05-28 handoff is authorized. The concrete follow-up is a planning-level ownership decision for the CMake source-manifest mismatch before any gate rerun. Suggested next user-invoked command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`. This is a recommendation only; no later workflow step was started.
