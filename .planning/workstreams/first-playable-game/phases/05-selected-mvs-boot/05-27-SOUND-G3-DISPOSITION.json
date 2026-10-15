@@ -51,5 +51,24 @@
     "25": "e02bf39c5f1473b41b2dcfea7e626676f26ffda6ff3cef5e0bb58c0c72e308b5",
     "27": "51e7901c3d4ac09e2bfa4d22d7e3f97b480d71f93e35f31803577dff47a19fad",
     "28": "f74819301066a6856ff98028a9aece170e9ff435e0513eb0d60cede402a8d071"
+  },
+  "terminal_documentation": {
+    "commit": "07d4c0dd60728986a00c6bfabc8ba71832f232ce",
+    "entire_added_text_sha256": {
+      ".planning/debug/knowledge-base.md": "120a290ba9a153e59061219b3ab2d7bf2ce746412e0d50ff9466e453fa85a2b0",
+      ".planning/debug/phase05-z80-integration.md": "c57b99a81f5abf3f442e4d9e3658d8d2181d80eb7276f8201b5c8e772e8baf7d"
+    },
+    "owned_paths": [
+      ".planning/debug/knowledge-base.md",
+      ".planning/debug/phase05-z80-integration.md",
+      ".planning/workstreams/first-playable-game/ROADMAP.md",
+      ".planning/workstreams/first-playable-game/STATE.md",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-25-PLAN.md",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-PLAN.md",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SOUND-G3-DISPOSITION.json",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SUMMARY.md",
+      ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-28-PLAN.md"
+    ]
   }
 }
