@@ -26,6 +26,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIGURED_IMPORTER_PATH = PROJECT_ROOT / "build" / "sdk-debug" / (
     "mvs_importer.exe" if os.name == "nt" else "mvs_importer")
 DEFAULT_IMPORTER_ARGUMENT = CONFIGURED_IMPORTER_PATH.relative_to(PROJECT_ROOT).as_posix()
+CONFIGURED_QUALIFIER_PATH = PROJECT_ROOT / "build" / "sdk-debug" / (
+    "mvs_qualify.exe" if os.name == "nt" else "mvs_qualify")
 NINJA_UP_TO_DATE = "ninja: no work to do."
 
 
@@ -33,11 +35,14 @@ class QualifierFreshness(str):
     """A build status plus the artifact identity captured from that build."""
 
     importer_identity: dict[str, str] | None
+    qualifier_identity: dict[str, str] | None
 
     def __new__(cls, status: str,
-                importer_identity: dict[str, str] | None = None) -> "QualifierFreshness":
+                importer_identity: dict[str, str] | None = None,
+                qualifier_identity: dict[str, str] | None = None) -> "QualifierFreshness":
         result = str.__new__(cls, status)
         result.importer_identity = importer_identity
+        result.qualifier_identity = qualifier_identity
         return result
 
 
@@ -146,6 +151,25 @@ def checked_importer_command(importer: str | Path | list[str] | None = None,
     if not _importer_identity_matches(importer, identity):
         return None
     return _canonical_importer_command(importer)
+
+
+def _production_qualifier_identity() -> dict[str, str] | None:
+    configured = _resolve_executable_path(CONFIGURED_QUALIFIER_PATH)
+    if configured is None:
+        return None
+    try:
+        return {"scope": "production", "path": str(configured),
+                "sha256": hashlib.sha256(configured.read_bytes()).hexdigest()}
+    except OSError:
+        return None
+
+
+def checked_qualifier_command(*, identity: object) -> str | None:
+    """Use only the configured runner whose bytes were captured after rebuilding."""
+    current = _production_qualifier_identity()
+    if current is None or current != identity:
+        return None
+    return current["path"]
 
 
 def checked_synthetic_importer_command(
@@ -651,10 +675,11 @@ def qualifier_dry_run_fresh(run=None) -> bool:
 
 
 def ensure_fresh_qualifier(run=None) -> QualifierFreshness:
-    """Rebuild the qualifier targets and bind freshness to the built importer bytes."""
+    """Force both executables to rebuild and bind freshness to their built bytes."""
     run = subprocess.run if run is None else run
     try:
         CONFIGURED_IMPORTER_PATH.unlink(missing_ok=True)
+        CONFIGURED_QUALIFIER_PATH.unlink(missing_ok=True)
     except OSError:
         return QualifierFreshness("build_failed")
     command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
@@ -667,13 +692,16 @@ def ensure_fresh_qualifier(run=None) -> QualifierFreshness:
     if result.returncode != 0:
         return QualifierFreshness("build_failed")
     identity = _production_importer_identity()
-    if identity is None:
+    qualifier_identity = _production_qualifier_identity()
+    if identity is None or qualifier_identity is None:
         return QualifierFreshness("build_failed")
     if not qualifier_dry_run_fresh(run=run):
         return QualifierFreshness("stale")
     if not _importer_identity_matches(identity["path"], identity):
         return QualifierFreshness("unchecked")
-    return QualifierFreshness("fresh", identity)
+    if checked_qualifier_command(identity=qualifier_identity) is None:
+        return QualifierFreshness("stale")
+    return QualifierFreshness("fresh", identity, qualifier_identity)
 
 
 def run_selected_qualification(input_root: Path,
@@ -708,6 +736,11 @@ def run_selected_qualification(input_root: Path,
     if importer_command is None:
         return {**base, "qualifier_build": "unchecked",
                 "status": "importer_identity_rejected"}
+    qualifier_identity = getattr(build, "qualifier_identity", None)
+    qualifier_command = (None if synthetic_scope else
+                         checked_qualifier_command(identity=qualifier_identity))
+    if not synthetic_scope and qualifier_command is None:
+        return {**base, "qualifier_build": "stale", "status": "qualifier_stale"}
     if synthetic_scope:
         base["qualifier_build"] = "unchecked"
     if not input_root.is_dir():
@@ -731,6 +764,9 @@ def run_selected_qualification(input_root: Path,
             if command_is_current != importer_command:
                 return {**base, "qualifier_build": "unchecked",
                         "status": "importer_identity_rejected"}
+            if (not synthetic_scope and
+                    checked_qualifier_command(identity=qualifier_identity) != qualifier_command):
+                return {**base, "qualifier_build": "stale", "status": "qualifier_stale"}
             imported_result = execute(
                 [importer_command, "--selected", str(pairs[0][0]),
                  str(pairs[0][1]), str(normalized)],
@@ -746,9 +782,11 @@ def run_selected_qualification(input_root: Path,
             if checked_importer_command(importer, identity=production_identity) != importer_command:
                 return {**base, "qualifier_build": "unchecked",
                         "status": "importer_identity_rejected"}
+            if checked_qualifier_command(identity=qualifier_identity) != qualifier_command:
+                return {**base, "qualifier_build": "stale", "status": "qualifier_stale"}
             base["qualification_invocation_state"] = "attempted"
             try:
-                native_command = ["build/sdk-debug/mvs_qualify", str(normalized)]
+                native_command = [qualifier_command, str(normalized)]
                 if scripted_start:
                     native_command.extend(("--input-script", SCRIPTED_START_INPUT_SCRIPT))
                 execution = execute(native_command,
@@ -1010,7 +1048,7 @@ def main() -> int:
                         help="derive local-only failing copies of the selected pair "
                              "and report only class tokens")
     parser.add_argument("--check-fresh", action="store_true",
-                        help="rebuild selected qualifier targets and check importer identity")
+                        help="rebuild selected qualifier targets and check executable identities")
     parser.add_argument("--scripted-start", action="store_true",
                         help="run the bounded documented coin/start input schedule")
     args = parser.parse_args()
@@ -1031,6 +1069,9 @@ def main() -> int:
                 args.importer, identity=getattr(fresh, "importer_identity", None)) !=
                 importer_command):
             print("importer_identity_rejected")
+            return 1
+        if checked_qualifier_command(identity=getattr(fresh, "qualifier_identity", None)) is None:
+            print("qualifier stale")
             return 1
         print("qualifier fresh")
         return 0
