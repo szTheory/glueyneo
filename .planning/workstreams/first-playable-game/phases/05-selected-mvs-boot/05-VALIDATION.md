@@ -1770,3 +1770,49 @@ Independent focused review and fixture/rights re-review have zero Critical,
 Warning or Info findings. CR-01's host-ordering-only runtime defect is closed
 for the documented BIOS P1-indication contract; selected acceptance remains
 unestablished and the retained Plan05-14/Phase05 completion boundary is unchanged.
+
+
+## Plan 05-14 resumed closeout — 2026-10-15
+
+Entry `daa722583bf7a2975b47e3a3d99b4d99fee0c4b0`; retained original
+implementation base `2eeb938084822e70abe003e75cd081377891400e`.
+Tasks 1/2 and the native script were resumed from their existing commits.
+The historical CR-01 repair remains source-semantic BIOS P1 indication plus
+PLAYER_START transfer, with no game acceptance or credit claim.
+
+Same-run independent full-entry review found CR-02: importer-only byte identity
+allowed a stale same-path native qualifier to restore the obsolete positive
+token. The new substitution regression was RED against that implementation
+and GREEN after repair. Source `9c556c2ee2a46d60b2ef1dd5b619aa1268b33a8e`
+forces both executable artifacts to rebuild and binds both resolved paths and
+SHA-256 values. It rechecks the qualifier before selected import and immediately
+before guest launch, executes the verified path, and refuses changed/missing
+runner identity as qualifier_stale with no guest invocation. Tests cover newer
+timestamps, replacement before/after import, absent identity and unchanged
+bytes. The rights-only commit `191c811abc18ae3118d8908a883681e084980e52` binds the changed synthetic test source.
+The complete review and final identity addendum are in 05-14-CLOSEOUT-REVIEW.md;
+zero current findings. Historical review outcomes are preserved.
+
+| Check | Actual outcome and boundary |
+|---|---|
+| Initial affected SDK CTest | 34/34, 171.53 s, before Python-only CR-02 repair |
+| Repaired positive suite | 40/40; later affected importer CTest also passed |
+| Repaired mutation suite | 23/23, 5.741 s |
+| Repaired affected CTest | 2/2, 170.31 s; qualification_runner 177/177 |
+| SDK matrix after repair | 46 cases, 1,440 assertions, 10 lane executions, 27.594825 s |
+| Real default-path freshness | qualifier fresh; no selected import or guest |
+| Post-wave owned Debug at committed source/rights | 67/67, 156.23 s; private archive capture enabled, no mismatch captures |
+| Fetched source rows | 141 verified; receipt predates CR-02 narrative-only documentation edit, source rows unchanged |
+| Exact G3 at source/rights HEAD | 218 segment-3 commits; 196 media digests, 49 media names, zero guest PCs; no findings |
+| HEAD-scoped public-content | pass, zero findings, 50 rights rows |
+| Documentation gate | exit zero; existing Phase 04 documentation gate only |
+
+native scripted start not attempted: GAME-02 Pending
+
+No selected-media launcher, RetroArch application, hosted check, PR, push or
+release occurred. C1..C47, total50/MAX_RUN_CHUNKS256/C50 R23 no-run remain.
+Exact C47 cause and both original archive causes remain independently UNKNOWN.
+Plan14's synthetic implementation and explicit non-attempt closeout are complete;
+Phase05 and MEDIA-03/04/GAME-02 remain incomplete. No security threat or
+whole-phase acceptance is closed by this receipt. Three pre-existing unrelated
+configuration/preparation edits remain outside these commits.
