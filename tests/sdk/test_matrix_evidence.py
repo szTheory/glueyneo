@@ -169,9 +169,18 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 9 and lane["named_tests"] == names
+    assert lane["ctest_cases"] == 10 and lane["named_tests"] == names
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
+
+    without_failure_diagnostics = [
+        name for name in names if name != "mvs_failure_diagnostics"]
+    try:
+        collect(output_for(without_failure_diagnostics))
+    except verify_sdk.VerificationError:
+        pass
+    else:
+        raise AssertionError("MVS CTest collector accepted the lane without mvs_failure_diagnostics")
 
     for observed, denominator, percent, returncode in (
             (names[:-1], 7, 100, 0),
@@ -201,9 +210,26 @@ class MvsLaneTests(unittest.TestCase):
             "mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
-            "mvs_import_fuzz_corpus",
+            "mvs_import_fuzz_corpus", "mvs_failure_diagnostics",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
+
+    def test_mvs_lane_rejects_omitted_failure_diagnostics(self) -> None:
+        names = sorted(verify_sdk.CTEST_CASES["mvs"])
+        identity = {"source_revision": "a" * 40,
+                    "relevant_source_sha256": "b" * 64,
+                    "mvs_importer": {"basename": "mvs_importer", "sha256": "c" * 64,
+                                     "source_sha256": "d" * 64,
+                                     "working_tree_dirty": False}}
+        omitted = [name for name in names if name != "mvs_failure_diagnostics"]
+        output = "\n".join([*(f"Start {index}: {name}"
+                               for index, name in enumerate(omitted, 1)),
+                            f"100% tests passed out of {len(omitted)}"])
+        with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
+                [], 0, output, "")), \
+             mock.patch.object(verify_sdk, "preserve_output", return_value="e" * 64):
+            with self.assertRaises(verify_sdk.VerificationError):
+                verify_sdk.collect_ctest_lane("mvs", identity)
 
     def test_mvs_lane_requires_matching_importer_identity(self) -> None:
         names = sorted(verify_sdk.CTEST_CASES["mvs"])
@@ -298,18 +324,7 @@ class MvsLaneTests(unittest.TestCase):
             self.assertTrue(identity["working_tree_dirty"], header)
 
     def test_public_identity_binds_windows_importer_and_zlib_mutations(self) -> None:
-        source_files = {
-            "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
-            "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
-            "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
-            "third_party/zlib/crc32.h", "third_party/zlib/gzguts.h",
-            "third_party/zlib/inffast.c", "third_party/zlib/inffast.h",
-            "third_party/zlib/inffixed.h", "third_party/zlib/inflate.c",
-            "third_party/zlib/inflate.h", "third_party/zlib/inftrees.c",
-            "third_party/zlib/inftrees.h", "third_party/zlib/zconf.h",
-            "third_party/zlib/zlib.h", "third_party/zlib/zutil.c",
-            "third_party/zlib/zutil.h",
-        }
+        source_files = set(evidence.MVS_IMPORTER_SOURCE_FILES)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative in source_files | {"experiments/owned_cpu/cpu.c"}:
@@ -380,8 +395,10 @@ def main() -> int:
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
         "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",
+        "src/instance.c", "src/sdk_private.h",
         "src/libretro/libretro_core.c", "experiments/owned_cpu/cpu.c",
         "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+        "tests/mvs/qualification_failure_driver.c",
         "tests/mvs/fuzz_import.c", "tests/libretro/retroarch_smoke.py",
         "tests/libretro/test_retroarch_smoke.py", "CMakeLists.txt",
         "docs/mvs-media.md",

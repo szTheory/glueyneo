@@ -161,6 +161,20 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
             lambda: evidence.validate_case_record(record),
             "importer-identity-mismatch")
 
+    def mvs_diagnostic_sources_in_closure() -> dict[str, Any]:
+        expected = {
+            "src/instance.c", "src/sdk_private.h", "src/mvs/mvs_bus.c",
+            "tools/mvs/mvs_qualify.c", "tools/mvs/qualify_local_boot.py",
+            "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+            "tests/mvs/qualification_failure_driver.c",
+        }
+        missing = expected - set(evidence.MVS_IMPORTER_SOURCE_FILES)
+        if missing:
+            raise AssertionError("MVS diagnostic sources omitted from identity closure")
+        return {"case_id": "evidence.mvs-diagnostic-source-closure",
+                "outcome": "pass", "assertions": len(expected),
+                "expected": len(expected), "observed": len(expected)}
+
     def missing_identity() -> dict[str, Any]:
         record = valid_record()
         record["identity"].pop("compiler")
@@ -314,6 +328,7 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
     return {
         "legacy_identity": legacy_identity_without_importer,
         "stale_mvs_importer_source": stale_mvs_importer_source,
+        "mvs_diagnostic_source_closure": mvs_diagnostic_sources_in_closure,
         "missing_identity": missing_identity,
         "malformed": malformed,
         "duplicate_key": duplicate_key,

@@ -202,10 +202,35 @@ static int gn_mvs_sound_rom_offset(const gn_mvs_sound *sound, uint16_t address,
     return *out_offset < sound->program_size;
 }
 
+static void gn_mvs_sound_record_failure(gn_mvs_sound *sound,
+                                        gn_mvs_failure_stage stage,
+                                        gn_mvs_failure_reason reason,
+                                        z80_candidate_status status) {
+    if (sound == NULL || sound->failure_reason != GN_MVS_FAILURE_REASON_NONE) return;
+    sound->failure_stage = (uint8_t)stage;
+    sound->failure_reason = (uint8_t)reason;
+    sound->failure_status = (uint8_t)status;
+}
+
+static int gn_mvs_sound_bus_failure(gn_mvs_sound *sound) {
+    gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_BUS_ACCESS,
+                                GN_MVS_FAILURE_REASON_BUS_FAILURE,
+                                Z80_CANDIDATE_BUS_FAILURE);
+    return 0;
+}
+
 static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
                             uint16_t address, uint8_t *data) {
     gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
-    if (sound == NULL || data == NULL) return 0;
+    if (sound == NULL || data == NULL) return gn_mvs_sound_bus_failure(sound);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (sound->test_fail_bus != 0u &&
+        (kind == Z80_CANDIDATE_BUS_IO_READ ||
+         kind == Z80_CANDIDATE_BUS_IO_WRITE)) {
+        sound->test_fail_bus = 0u;
+        return gn_mvs_sound_bus_failure(sound);
+    }
+#endif
     if (kind == Z80_CANDIDATE_BUS_MEMORY_READ ||
         kind == Z80_CANDIDATE_BUS_MEMORY_WRITE) {
         if (address >= UINT16_C(0xf800)) {
@@ -215,12 +240,13 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
             return 1;
         }
         size_t offset = 0u;
-        if (!gn_mvs_sound_rom_offset(sound, address, &offset)) return 0;
+        if (!gn_mvs_sound_rom_offset(sound, address, &offset))
+            return gn_mvs_sound_bus_failure(sound);
         if (address < UINT16_C(0x8000) && sound->cart_selected == 0u) {
             /* S25n-S25p: a missing normalized BIOS is an unsupported source,
              * never permission to substitute cartridge bytes. */
             if (sound->bios_program == NULL || offset >= sound->bios_program_size)
-                return 0;
+                return gn_mvs_sound_bus_failure(sound);
             if (kind == Z80_CANDIDATE_BUS_MEMORY_READ)
                 *data = sound->bios_program[offset];
         } else if (kind == Z80_CANDIDATE_BUS_MEMORY_READ) {
@@ -244,7 +270,7 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
             *data = 0u;
             return 1;
         }
-        return 0;
+        return gn_mvs_sound_bus_failure(sound);
     }
     if (kind == Z80_CANDIDATE_BUS_IO_WRITE) {
         const uint8_t port = (uint8_t)address;
@@ -265,13 +291,13 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
              * of scope. Accept writes without producing chip state or audio. */
             return 1;
         }
-        return 0;
+        return gn_mvs_sound_bus_failure(sound);
     }
     if (kind == Z80_CANDIDATE_BUS_INTERRUPT_ACK) {
         *data = UINT8_C(0xff);
         return 1;
     }
-    return 0;
+    return gn_mvs_sound_bus_failure(sound);
 }
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
@@ -315,8 +341,21 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     sound->cart_selected = 0u;
     sound->main_clock_remainder = 0u;
     sound->failed = 0u;
-    return z80_candidate_reset(sound->cpu) == Z80_CANDIDATE_OK
-        ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
+    sound->failure_stage = 0u;
+    sound->failure_reason = 0u;
+    sound->failure_status = 0u;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    sound->test_fail_bus = 0u;
+    sound->test_fail_tick_limit = 0u;
+#endif
+    const z80_candidate_status status = z80_candidate_reset(sound->cpu);
+    if (status != Z80_CANDIDATE_OK) {
+        gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                                    GN_MVS_FAILURE_REASON_INVALID_STATE, status);
+        sound->failed = 1u;
+        return GN_STATUS_CPU_FAILURE;
+    }
+    return GN_STATUS_OK;
 }
 
 gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
@@ -324,6 +363,9 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
         return GN_STATUS_CPU_FAILURE;
     if (main_cycles > UINT64_MAX - sound->main_clock_remainder) {
         sound->failed = 1u;
+        gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                                    GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW,
+                                    Z80_CANDIDATE_INVALID_ARGUMENT);
         return GN_STATUS_CPU_FAILURE;
     }
     /* S25q with S9/S9b: master/2 main, master/6 audio. Emulator
@@ -331,6 +373,16 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
     const uint64_t scaled = main_cycles + sound->main_clock_remainder;
     const uint64_t ticks = scaled / UINT64_C(3);
     sound->main_clock_remainder = (uint8_t)(scaled % UINT64_C(3));
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (sound->test_fail_tick_limit != 0u && ticks != 0u) {
+        sound->test_fail_tick_limit = 0u;
+        sound->failed = 1u;
+        gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                                    GN_MVS_FAILURE_REASON_CYCLE_LIMIT,
+                                    Z80_CANDIDATE_CYCLE_LIMIT);
+        return GN_STATUS_CPU_FAILURE;
+    }
+#endif
     for (uint64_t tick = 0u; tick < ticks; ++tick) {
         z80_candidate_tick_result result;
         const z80_candidate_status status = z80_candidate_tick(
@@ -339,6 +391,19 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
             &result);
         if (status != Z80_CANDIDATE_OK) {
             sound->failed = 1u;
+            if (status == Z80_CANDIDATE_CYCLE_LIMIT) {
+                gn_mvs_sound_record_failure(
+                    sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                    GN_MVS_FAILURE_REASON_CYCLE_LIMIT, status);
+            } else if (status == Z80_CANDIDATE_BUS_FAILURE) {
+                gn_mvs_sound_record_failure(
+                    sound, GN_MVS_FAILURE_STAGE_BUS_ACCESS,
+                    GN_MVS_FAILURE_REASON_BUS_FAILURE, status);
+            } else {
+                gn_mvs_sound_record_failure(
+                    sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                    GN_MVS_FAILURE_REASON_INVALID_STATE, status);
+            }
             return GN_STATUS_CPU_FAILURE;
         }
     }

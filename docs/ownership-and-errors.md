@@ -146,6 +146,39 @@ carries an explicit audio BIOS region and retains the existing size, ownership
 and transactional-load validation. A failed Libretro legacy load leaves the
 adapter ready to accept a valid v2 bundle.
 
+## Private MVS execution diagnostics
+
+`native_execution_error` remains an error even if the guest protocol observer
+also saw an attract/start predicate; an execution failure cannot be promoted
+to success. The current qualifier may attach a `native_failure` object with the
+exact shape `{component, stage, reason}`. `safe_result` accepts only known ASCII
+tokens and valid combinations: `main_cpu` observe/IRQ-update/execute internal
+failures or bus-access failures; `sound_cpu` bus-access failures or sound
+catch-up failures (`internal_failure`, `cycle_limit`, `invalid_state`, or
+`clock_overflow`); a board watchdog-reset internal failure; or an internal
+timing-accounting mismatch. Extra keys, missing keys, wrong types, Unicode
+confusables, and unknown combinations fail closed. Older generic error results
+without `native_failure` remain unclassified rather than acquiring an inferred
+cause.
+
+The top-level `guest_executed` boolean describes completed main-CPU
+instructions for this one native qualifier invocation. It stays false when an
+instruction was only attempted, when elapsed time contains only idle or
+interrupt clocks, or when only the sound CPU advanced. Counts accumulate over
+all bounded main-CPU chunks and the first failure remains stable while later
+catch-up or unwind work runs. Reset and successful reload clear both the first
+failure and cumulative progress. Per-sound-candidate status resets with the
+candidate; this host diagnostic state is private per instance and is not guest
+snapshot or durable-save state.
+
+The wrapper separately owns `qualification_invocation_state`: `not_started`
+means no native qualifier launch occurred, `attempted` is set immediately
+before launch and counts even a zero-instruction result, and `uncertain` records
+a timeout or lost result after launch may have begun. Producer JSON cannot
+assert this state. Importer rejection remains `not_started`; neither progress
+nor a missing result grants a free selected invocation. The state is written
+only to the ignored local qualification report.
+
 The `allocation failed` line has no automated fault-injection test in the
 adapter suite (the allocator seam covers the native library, not the adapter);
 the importer's `memory` class is exercised through a test-only build seam.

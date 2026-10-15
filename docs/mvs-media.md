@@ -941,3 +941,31 @@ bytes, hashes of private bytes or paths. Only the ignored local report may hold
 bucketed counts, and those never include program bytes.
 
 Current sound candidate disposition: see `05-27-SOUND-REVIEW.md` in the Phase 05 planning directory. Its five open findings and the failing relocated package consumers prevent qualification; synthetic-handler execution does not close timing, bank-selection or selected-program support.
+
+## Native failure diagnosis and guest progress
+
+The private qualifier reports a native execution error as `native_execution_error`.
+When the native core captured a first failure, its `native_failure` value has
+exactly three string fields: `component`, `stage`, and `reason`. Components are
+`main_cpu`, `sound_cpu`, `board`, or `internal`; stages are `observe`,
+`irq_update`, `execute`, `bus_access`, `sound_catchup`, `watchdog_reset`, or
+`timing_accounting`; reasons are `internal_failure`, `bus_failure`,
+`cycle_limit`, `invalid_state`, `clock_overflow`, or `accounting_mismatch`.
+Only the tested component/stage/reason combinations are valid. The wrapper
+rejects malformed or extra fields and never copies PCs, opcodes, addresses,
+media identity, paths, hashes, or raw native diagnostics into this object.
+
+`guest_executed` is independent of the failure category. It is true only after
+at least one main-CPU instruction completed in this loaded qualifier instance,
+including instructions completed in an earlier bounded run chunk. Attempted
+instructions, elapsed or idle clocks, interrupt-only steps, and Z80 ticks do
+not count. Older generic `native_execution_error` reports without this field
+remain unclassified; progress is never inferred from the status token.
+
+The core stores only the first native cause, so later catch-up and unwind errors
+cannot replace the event that first stopped the run. The metadata belongs to
+one loaded MVS image, is cleared by `gn_reset` and successful image replacement,
+and is not canonical guest state or a snapshot/persistence field. The sound
+candidate's retained status and stage reset with its own machine state. These
+diagnostics explain a native failure; they do not change guest execution or
+qualify a title boot.

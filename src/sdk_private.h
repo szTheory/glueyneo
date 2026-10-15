@@ -42,6 +42,50 @@ typedef enum {
     GN_MVS_PC_OTHER
 } gn_mvs_pc_region;
 
+typedef enum {
+    GN_MVS_FAILURE_COMPONENT_NONE = 0,
+    GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
+    GN_MVS_FAILURE_COMPONENT_SOUND_CPU,
+    GN_MVS_FAILURE_COMPONENT_BOARD,
+    GN_MVS_FAILURE_COMPONENT_INTERNAL
+} gn_mvs_failure_component;
+
+typedef enum {
+    GN_MVS_FAILURE_STAGE_NONE = 0,
+    GN_MVS_FAILURE_STAGE_OBSERVE,
+    GN_MVS_FAILURE_STAGE_IRQ_UPDATE,
+    GN_MVS_FAILURE_STAGE_EXECUTE,
+    GN_MVS_FAILURE_STAGE_BUS_ACCESS,
+    GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+    GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
+    GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING
+} gn_mvs_failure_stage;
+
+typedef enum {
+    GN_MVS_FAILURE_REASON_NONE = 0,
+    GN_MVS_FAILURE_REASON_INTERNAL_FAILURE,
+    GN_MVS_FAILURE_REASON_BUS_FAILURE,
+    GN_MVS_FAILURE_REASON_CYCLE_LIMIT,
+    GN_MVS_FAILURE_REASON_INVALID_STATE,
+    GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW,
+    GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH
+} gn_mvs_failure_reason;
+
+typedef struct {
+    gn_mvs_failure_component component;
+    gn_mvs_failure_stage stage;
+    gn_mvs_failure_reason reason;
+    uint8_t valid;
+    uint8_t guest_executed;
+    uint64_t completed_main_instructions;
+} gn_mvs_failure;
+
+void gn_mvs_failure_clear(gn_mvs_failure *failure);
+void gn_mvs_failure_record(gn_mvs_failure *failure,
+                           gn_mvs_failure_component component,
+                           gn_mvs_failure_stage stage,
+                           gn_mvs_failure_reason reason);
+
 typedef struct {
     uint32_t address;
     uint8_t kind;
@@ -145,6 +189,13 @@ typedef struct {
     uint8_t nmi_enabled;
     uint8_t main_clock_remainder;
     uint8_t failed;
+    uint8_t failure_stage;
+    uint8_t failure_reason;
+    uint8_t failure_status;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    uint8_t test_fail_bus;
+    uint8_t test_fail_tick_limit;
+#endif
 } gn_mvs_sound;
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
@@ -202,6 +253,8 @@ gn_status gn_private_mvs_attract_verdict(const gn_instance *instance,
                                          gn_mvs_attract_verdict *out);
 gn_status gn_private_mvs_stall_diagnosis(const gn_instance *instance,
                                          gn_mvs_stall_diagnosis *out);
+gn_status gn_private_mvs_failure(const gn_instance *instance,
+                                 gn_mvs_failure *out);
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 typedef struct {
@@ -236,6 +289,18 @@ typedef enum {
     GN_TEST_MUTATION_TRACE_ORDER
 } gn_test_mutation;
 
+typedef enum {
+    GN_TEST_MVS_FAILURE_NONE = 0,
+    GN_TEST_MVS_FAILURE_SOUND_BUS,
+    GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT,
+    GN_TEST_MVS_FAILURE_MAIN_OBSERVE,
+    GN_TEST_MVS_FAILURE_MAIN_IRQ_UPDATE,
+    GN_TEST_MVS_FAILURE_MAIN_EXECUTE,
+    GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION,
+    GN_TEST_MVS_FAILURE_SOUND_BEFORE_MAIN_PROGRESS,
+    GN_TEST_MVS_FAILURE_FIRST_ERROR_PRECEDENCE
+} gn_test_mvs_failure;
+
 void gn_test_allocator_init(gn_test_allocator *allocator);
 void gn_test_allocator_arm(gn_test_allocator *allocator, size_t fail_at);
 void gn_test_allocator_disarm(gn_test_allocator *allocator);
@@ -249,6 +314,8 @@ gn_status gn_test_seed_counters(gn_instance *instance, uint64_t instructions,
                                 uint64_t idle_cycles, uint64_t total_cycles);
 gn_status gn_test_fail_next_bus_callback(gn_instance *instance);
 gn_status gn_test_set_mutation(gn_instance *instance, gn_test_mutation mutation);
+gn_status gn_test_mvs_set_failure(gn_instance *instance,
+                                  gn_test_mvs_failure failure);
 gn_status gn_test_trace_clear(gn_instance *instance);
 gn_status gn_test_trace_read(const gn_instance *instance,
                              gn_test_bus_event *events, size_t capacity,

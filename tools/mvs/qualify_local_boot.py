@@ -413,6 +413,17 @@ ATTRACT_REJECTION_NAMES = frozenset({
     "NONE", "NO_REQUEST", "WRONG_VALUE", "WRONG_SOURCE", "WRONG_ORDER",
     "TRACE_OVERFLOW",
 })
+NATIVE_FAILURE_COMPONENTS = frozenset({
+    "main_cpu", "sound_cpu", "board", "internal",
+})
+NATIVE_FAILURE_STAGES = frozenset({
+    "observe", "irq_update", "execute", "bus_access", "sound_catchup",
+    "watchdog_reset", "timing_accounting",
+})
+NATIVE_FAILURE_REASONS = frozenset({
+    "internal_failure", "bus_failure", "cycle_limit", "invalid_state",
+    "clock_overflow", "accounting_mismatch",
+})
 MAX_POLLED_ROWS = 8
 UINT64_MAX = 0xFFFFFFFFFFFFFFFF
 
@@ -469,6 +480,32 @@ def safe_diagnosis(diagnosis: object) -> dict[str, object] | None:
     return clean
 
 
+def safe_native_failure(value: object) -> dict[str, str] | None:
+    """Accept only the exact finite, privacy-safe native failure record."""
+    if not isinstance(value, dict) or set(value) != {"component", "stage", "reason"}:
+        return None
+    component, stage, reason = value["component"], value["stage"], value["reason"]
+    if (not isinstance(component, str) or component not in NATIVE_FAILURE_COMPONENTS or
+            not isinstance(stage, str) or stage not in NATIVE_FAILURE_STAGES or
+            not isinstance(reason, str) or reason not in NATIVE_FAILURE_REASONS):
+        return None
+    valid = (
+        (component == "main_cpu" and stage in {"observe", "irq_update", "execute"} and
+         reason == "internal_failure") or
+        (component == "main_cpu" and stage == "bus_access" and reason == "bus_failure") or
+        (component == "sound_cpu" and stage == "bus_access" and reason == "bus_failure") or
+        (component == "sound_cpu" and stage == "sound_catchup" and
+         reason in {"internal_failure", "cycle_limit", "invalid_state", "clock_overflow"}) or
+        (component == "board" and stage == "watchdog_reset" and
+         reason == "internal_failure") or
+        (component == "internal" and stage == "timing_accounting" and
+         reason == "accounting_mismatch")
+    )
+    if not valid:
+        return None
+    return {"component": component, "stage": stage, "reason": reason}
+
+
 def safe_result(report: dict[str, object]) -> dict[str, object]:
     status = report.get("status")
     if not isinstance(status, str) or status not in SAFE_RUNNER_STATUSES:
@@ -480,6 +517,19 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
     }
+    if "native_failure" in report:
+        native_failure = safe_native_failure(report["native_failure"])
+        if status != "native_execution_error" or native_failure is None:
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        clean["native_failure"] = native_failure
+    if "guest_executed" in report:
+        if type(report["guest_executed"]) is not bool:
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        clean["guest_executed"] = report["guest_executed"]
     if status == "missing_audio_region":
         if set(report) != {"status"}:
             return {"status": "native_qualification_failed",
@@ -624,6 +674,7 @@ def run_selected_qualification(input_root: Path,
         "qualifier_build": build_status,
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
+        "qualification_invocation_state": "not_started",
     }
     if build_status != "fresh":
         if build_status == "unchecked":
@@ -680,8 +731,13 @@ def run_selected_qualification(input_root: Path,
             if checked_importer_command(importer, identity=production_identity) != importer_command:
                 return {**base, "qualifier_build": "unchecked",
                         "status": "importer_identity_rejected"}
-            execution = execute(["build/sdk-debug/mvs_qualify", str(normalized)],
-                                capture_output=True, text=True, check=False)
+            base["qualification_invocation_state"] = "attempted"
+            try:
+                execution = execute(["build/sdk-debug/mvs_qualify", str(normalized)],
+                                    capture_output=True, text=True, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                base["qualification_invocation_state"] = "uncertain"
+                return {**base, "status": "native_qualification_failed"}
             try:
                 decoded = json.loads(execution.stdout)
                 return {**safe_result(decoded), **base}

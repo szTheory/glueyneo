@@ -139,6 +139,88 @@ static void print_diagnosis(const gn_instance *instance) {
            gn_private_mvs_attract_rejection_name(diagnosis.attract_rejection));
 }
 
+static const char *failure_component_name(gn_mvs_failure_component value) {
+    switch (value) {
+        case GN_MVS_FAILURE_COMPONENT_MAIN_CPU: return "main_cpu";
+        case GN_MVS_FAILURE_COMPONENT_SOUND_CPU: return "sound_cpu";
+        case GN_MVS_FAILURE_COMPONENT_BOARD: return "board";
+        case GN_MVS_FAILURE_COMPONENT_INTERNAL: return "internal";
+        default: return NULL;
+    }
+}
+
+static const char *failure_stage_name(gn_mvs_failure_stage value) {
+    switch (value) {
+        case GN_MVS_FAILURE_STAGE_OBSERVE: return "observe";
+        case GN_MVS_FAILURE_STAGE_IRQ_UPDATE: return "irq_update";
+        case GN_MVS_FAILURE_STAGE_EXECUTE: return "execute";
+        case GN_MVS_FAILURE_STAGE_BUS_ACCESS: return "bus_access";
+        case GN_MVS_FAILURE_STAGE_SOUND_CATCHUP: return "sound_catchup";
+        case GN_MVS_FAILURE_STAGE_WATCHDOG_RESET: return "watchdog_reset";
+        case GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING: return "timing_accounting";
+        default: return NULL;
+    }
+}
+
+static const char *failure_reason_name(gn_mvs_failure_reason value) {
+    switch (value) {
+        case GN_MVS_FAILURE_REASON_INTERNAL_FAILURE: return "internal_failure";
+        case GN_MVS_FAILURE_REASON_BUS_FAILURE: return "bus_failure";
+        case GN_MVS_FAILURE_REASON_CYCLE_LIMIT: return "cycle_limit";
+        case GN_MVS_FAILURE_REASON_INVALID_STATE: return "invalid_state";
+        case GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW: return "clock_overflow";
+        case GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH: return "accounting_mismatch";
+        default: return NULL;
+    }
+}
+
+static int failure_tokens_are_valid(const gn_mvs_failure *failure) {
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU) {
+        return ((failure->stage == GN_MVS_FAILURE_STAGE_OBSERVE ||
+                 failure->stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE ||
+                 failure->stage == GN_MVS_FAILURE_STAGE_EXECUTE) &&
+                failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE) ||
+               (failure->stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS &&
+                failure->reason == GN_MVS_FAILURE_REASON_BUS_FAILURE);
+    }
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_SOUND_CPU) {
+        return (failure->stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS &&
+                failure->reason == GN_MVS_FAILURE_REASON_BUS_FAILURE) ||
+               (failure->stage == GN_MVS_FAILURE_STAGE_SOUND_CATCHUP &&
+                (failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE ||
+                 failure->reason == GN_MVS_FAILURE_REASON_CYCLE_LIMIT ||
+                 failure->reason == GN_MVS_FAILURE_REASON_INVALID_STATE ||
+                 failure->reason == GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW));
+    }
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_BOARD)
+        return failure->stage == GN_MVS_FAILURE_STAGE_WATCHDOG_RESET &&
+               failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE;
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_INTERNAL)
+        return failure->stage == GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING &&
+               failure->reason == GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH;
+    return 0;
+}
+
+static int print_native_execution_error(const gn_instance *instance) {
+    gn_mvs_failure failure;
+    if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
+        puts("{\"status\":\"native_execution_error\"}");
+        return 1;
+    }
+    printf("{\"status\":\"native_execution_error\",\"guest_executed\":%s",
+           failure.guest_executed != 0u ? "true" : "false");
+    const char *component = failure_component_name(failure.component);
+    const char *stage = failure_stage_name(failure.stage);
+    const char *reason = failure_reason_name(failure.reason);
+    if (failure.valid != 0u && failure_tokens_are_valid(&failure) &&
+        component != NULL && stage != NULL && reason != NULL) {
+        printf(",\"native_failure\":{\"component\":\"%s\",\"stage\":\"%s\","
+               "\"reason\":\"%s\"}", component, stage, reason);
+    }
+    puts("}");
+    return 1;
+}
+
 static uint32_t read32be(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | p[3];
@@ -147,8 +229,10 @@ static uint64_t read64be(const uint8_t *p) {
     return ((uint64_t)read32be(p) << 32) | read32be(p + 4u);
 }
 
-static int load_bundle(const uint8_t *bytes, size_t size, gn_mvs_manifest *manifest) {
-    if (size < HEADER_BYTES || memcmp(bytes, "GNMV", 4u) != 0 ||
+int gn_mvs_qualify_parse_bundle(const uint8_t *bytes, size_t size,
+                                gn_mvs_manifest *manifest) {
+    if (bytes == NULL || manifest == NULL || size < HEADER_BYTES ||
+        memcmp(bytes, "GNMV", 4u) != 0 ||
         read32be(bytes + 8u) != GN_MVS_PROFILE_MSX) return 0;
     const uint32_t version = read32be(bytes + 4u);
     const uint32_t region_count = read32be(bytes + 12u);
@@ -175,47 +259,8 @@ static int load_bundle(const uint8_t *bytes, size_t size, gn_mvs_manifest *manif
     return cursor == size;
 }
 
-int main(int argc, char **argv) {
-    if (argc != 2) return 2;
-    FILE *file = fopen(argv[1], "rb");
-    if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
-        if (file != NULL) fclose(file);
-        puts("{\"status\":\"normalized_bundle_unavailable\"}");
-        return 1;
-    }
-    const long length = ftell(file);
-    if (length < 0 || (unsigned long)length > MAX_BUNDLE_BYTES ||
-        fseek(file, 0, SEEK_SET) != 0) {
-        fclose(file); puts("{\"status\":\"normalized_bundle_out_of_bounds\"}"); return 1;
-    }
-    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
-    if (bytes == NULL || fread(bytes, 1u, (size_t)length, file) != (size_t)length) {
-        free(bytes); fclose(file);
-        puts("{\"status\":\"normalized_bundle_read_failed\"}"); return 1;
-    }
-    fclose(file);
-    gn_mvs_manifest manifest;
-    if (!load_bundle(bytes, (size_t)length, &manifest)) {
-        free(bytes); puts("{\"status\":\"normalized_bundle_malformed\"}"); return 1;
-    }
-    gn_instance *instance = NULL;
-    if (gn_create(&instance) != GN_STATUS_OK || instance == NULL) {
-        free(bytes); puts("{\"status\":\"native_instance_unavailable\"}"); return 1;
-    }
-    const gn_status load_status = gn_load_mvs(instance, &manifest);
-    free(bytes);
-    if (load_status != GN_STATUS_OK) {
-        gn_destroy(instance); puts("{\"status\":\"normalized_profile_rejected\"}"); return 1;
-    }
-    if (manifest.version == GN_MVS_MANIFEST_VERSION_LEGACY) {
-        /* Legacy bundles can load safely, but the board resets to the audio
-         * BIOS source and that sixth-region contract has no audio-BIOS bytes.
-         * Report the missing source before guest execution instead of
-         * substituting cartridge bytes or turning the stop into a CPU error. */
-        gn_destroy(instance);
-        puts("{\"status\":\"missing_audio_region\"}");
-        return 0;
-    }
+int gn_mvs_qualify_execute(gn_instance *instance) {
+    if (instance == NULL) return 1;
     uint32_t last_pc = 0u;
     uint16_t last_opcode = 0u;
     uint64_t total_instructions = 0u;
@@ -231,9 +276,6 @@ int main(int argc, char **argv) {
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
-            if (report_attract_start(instance, (unsigned)iteration + 1u)) {
-                gn_destroy(instance); return 0;
-            }
             gn_mvs_bus_fault_observation observation;
             if (status == GN_STATUS_CPU_FAILURE && result.reason == GN_RUN_ERROR &&
                 gn_observe_mvs_bus_fault(instance, &observation,
@@ -242,17 +284,22 @@ int main(int argc, char **argv) {
                 observation.valid == 1u &&
                 (observation.access == GN_MVS_BUS_ACCESS_READ ||
                  observation.access == GN_MVS_BUS_ACCESS_WRITE)) {
-                printf("{\"status\":\"mvs_bus_access_fault\",\"guest_executed\":true,"
+                gn_mvs_failure progress;
+                const int has_progress =
+                    gn_private_mvs_failure(instance, &progress) == GN_STATUS_OK;
+                printf("{\"status\":\"mvs_bus_access_fault\",\"guest_executed\":%s,"
                        "\"first_unsupported_event\":{\"kind\":\"mvs_bus_access\","
                        "\"address\":%u,\"operation\":\"%s\",\"width\":%u,"
                        "\"mame_unmapped_write_count\":%u}}\n",
+                       has_progress != 0 && progress.guest_executed != 0u
+                           ? "true" : "false",
                        observation.address,
                        observation.access == GN_MVS_BUS_ACCESS_READ ? "read" : "write",
                        (unsigned)observation.width,
                        observation.mame_unmapped_write_count);
-                gn_destroy(instance); return 0;
+                return 0;
             }
-            gn_destroy(instance); puts("{\"status\":\"native_execution_error\"}"); return 1;
+            return print_native_execution_error(instance);
         }
         last_pc = result.boundary_pc;
         last_opcode = result.instruction_register;
@@ -269,9 +316,7 @@ int main(int argc, char **argv) {
             previous_observation = current_observation;
             have_previous_observation = 1;
         }
-        if (report_attract_start(instance, profile.chunks)) {
-            gn_destroy(instance); return 0;
-        }
+        if (report_attract_start(instance, profile.chunks)) return 0;
         if (result.reason == GN_RUN_FAULT) {
             gn_mvs_bus_fault_observation observation;
             memset(&observation, 0, sizeof(observation));
@@ -286,10 +331,9 @@ int main(int argc, char **argv) {
                    observation.mame_unmapped_write_count,
                    observation.mame_watchdog_pet_count,
                    observation.mame_watchdog_reset_count);
-            gn_destroy(instance); return 0;
+            return 0;
         }
         if (result.reason == GN_RUN_STOPPED) {
-            gn_destroy(instance);
             puts("{\"status\":\"guest_stopped\",\"guest_executed\":true}");
             return 0;
         }
@@ -332,6 +376,53 @@ int main(int argc, char **argv) {
     printf("],");
     print_diagnosis(instance);
     puts("}");
-    gn_destroy(instance);
     return 0;
 }
+
+#ifndef GN_MVS_QUALIFY_NO_MAIN
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    FILE *file = fopen(argv[1], "rb");
+    if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
+        if (file != NULL) fclose(file);
+        puts("{\"status\":\"normalized_bundle_unavailable\"}");
+        return 1;
+    }
+    const long length = ftell(file);
+    if (length < 0 || (unsigned long)length > MAX_BUNDLE_BYTES ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file); puts("{\"status\":\"normalized_bundle_out_of_bounds\"}"); return 1;
+    }
+    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
+    if (bytes == NULL || fread(bytes, 1u, (size_t)length, file) != (size_t)length) {
+        free(bytes); fclose(file);
+        puts("{\"status\":\"normalized_bundle_read_failed\"}"); return 1;
+    }
+    fclose(file);
+    gn_mvs_manifest manifest;
+    if (!gn_mvs_qualify_parse_bundle(bytes, (size_t)length, &manifest)) {
+        free(bytes); puts("{\"status\":\"normalized_bundle_malformed\"}"); return 1;
+    }
+    gn_instance *instance = NULL;
+    if (gn_create(&instance) != GN_STATUS_OK || instance == NULL) {
+        free(bytes); puts("{\"status\":\"native_instance_unavailable\"}"); return 1;
+    }
+    const gn_status load_status = gn_load_mvs(instance, &manifest);
+    free(bytes);
+    if (load_status != GN_STATUS_OK) {
+        gn_destroy(instance); puts("{\"status\":\"normalized_profile_rejected\"}"); return 1;
+    }
+    if (manifest.version == GN_MVS_MANIFEST_VERSION_LEGACY) {
+        /* Legacy bundles can load safely, but the board resets to the audio
+         * BIOS source and that sixth-region contract has no audio-BIOS bytes.
+         * Report the missing source before guest execution instead of
+         * substituting cartridge bytes or turning the stop into a CPU error. */
+        gn_destroy(instance);
+        puts("{\"status\":\"missing_audio_region\"}");
+        return 0;
+    }
+    const int result = gn_mvs_qualify_execute(instance);
+    gn_destroy(instance);
+    return result;
+}
+#endif

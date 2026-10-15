@@ -284,6 +284,7 @@ class ImporterTests(unittest.TestCase):
                     owner.cleanup()
     importer = os.environ.get("MVS_IMPORTER", "build/sdk-debug/mvs_importer")
     production_importer = importer
+    failure_driver: str | None = None
 
     def test_qualifier_freshness_classifies_build_results(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -437,6 +438,67 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(result["qualifier_build"], "unchecked")
                 self.assertEqual(executed, [])
                 self.assertNotIn(str(root), json.dumps(result))
+
+    def run_wrapper_attempt(self, *, importer_returncode: int = 0,
+                             runner_result: subprocess.CompletedProcess[str] | None = None,
+                             runner_exception: BaseException | None = None
+                             ) -> tuple[dict[str, object], list[list[str]]]:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness:
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+
+            def __str__(self) -> str:
+                return "fresh"
+
+        calls: list[list[str]] = []
+
+        def execute(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            calls.append(command)
+            if command[0] == "fixture-importer":
+                return subprocess.CompletedProcess(command, importer_returncode, "", "")
+            if runner_exception is not None:
+                raise runner_exception
+            assert runner_result is not None
+            return runner_result
+
+        with tempfile.TemporaryDirectory(prefix="mvs-wrapper-attempt-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "find_pairs",
+                               return_value=[(Path("game.zip"), Path("bios.zip"))]):
+            result = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute)
+        return result, calls
+
+    def test_runner_zero_instruction_attempt_is_counted(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        native = {"status": "native_execution_error", "guest_executed": False,
+                  "native_failure": {"component": "main_cpu", "stage": "observe",
+                                     "reason": "internal_failure"}}
+        runner = subprocess.CompletedProcess(["mvs_qualify"], 1,
+                                             json.dumps(native), "")
+        result, calls = self.run_wrapper_attempt(runner_result=runner)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["qualification_invocation_state"], "attempted")
+        self.assertEqual(result["status"], "native_execution_error")
+        self.assertIs(result["guest_executed"], False)
+        self.assertEqual(result["native_failure"], native["native_failure"])
+
+    def test_pre_entry_refusal_is_not_counted(self) -> None:
+        result, calls = self.run_wrapper_attempt(importer_returncode=9)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["status"], "selected_media_import_failed")
+        self.assertEqual(result["qualification_invocation_state"], "not_started")
+
+    def test_ambiguous_runner_attempt_consumes_slot(self) -> None:
+        timeout = subprocess.TimeoutExpired(["mvs_qualify"], 1)
+        result, calls = self.run_wrapper_attempt(runner_exception=timeout)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["status"], "native_qualification_failed")
+        self.assertEqual(result["qualification_invocation_state"], "uncertain")
 
     def test_selected_qualification_rechecks_identity_immediately_before_execution(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -1237,7 +1299,108 @@ class ImporterTests(unittest.TestCase):
             "component": "sound_cpu", "stage": "bus_access",
             "reason": "bus_failure"})
 
+    def run_failure_diagnostic_case(self, case: str) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+        if getattr(self, "failure_driver", None) is None:
+            self.skipTest("failure driver is supplied by the configured CTest target")
+        audio_bios = bytearray(AUDIO_BIOS_SIZE)
+        audio_bios[:5] = bytes((0x3e, 0x5a, 0xd3, 0x02, 0x76))
+        source = make_archive(audio_bios=bytes(audio_bios))
+        with tempfile.TemporaryDirectory(prefix="mvs-failure-driver-") as directory:
+            input_path = os.path.join(directory, "synthetic.zip")
+            output_path = os.path.join(directory, "selected.gnmv")
+            with open(input_path, "wb") as handle:
+                handle.write(source)
+            imported = subprocess.run(
+                [self.importer, input_path, output_path],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            execution = subprocess.run([self.failure_driver, output_path, case],
+                                       capture_output=True, text=True, check=False)
+        try:
+            report = json.loads(execution.stdout)
+        except json.JSONDecodeError as error:
+            self.fail(f"failure driver emitted invalid JSON: {error}")
+        return execution, report
 
+    def assert_native_failure(self, case: str, expected: dict[str, str],
+                              guest_executed: bool) -> None:
+        execution, native = self.run_failure_diagnostic_case(case)
+        self.assertEqual(execution.returncode, 1, execution.stdout)
+        safe = safe_result(native)
+        self.assertEqual(safe["status"], "native_execution_error")
+        self.assertIs(safe["guest_executed"], guest_executed)
+        self.assertEqual(safe["native_failure"], expected)
+        self.assertEqual(set(safe), {"status", "retroarch_observation",
+                                     "private_identity_recorded", "guest_executed",
+                                     "native_failure"})
+
+    def test_failure_driver_main_failure_before_instruction(self) -> None:
+        self.assert_native_failure("main_failure_before_instruction", {
+            "component": "main_cpu", "stage": "observe",
+            "reason": "internal_failure"}, False)
+
+    def test_failure_driver_main_failure_after_instruction(self) -> None:
+        self.assert_native_failure("main_failure_after_instruction", {
+            "component": "main_cpu", "stage": "execute",
+            "reason": "internal_failure"}, True)
+
+    def test_failure_driver_sound_tick_limit(self) -> None:
+        self.assert_native_failure("sound_tick_limit", {
+            "component": "sound_cpu", "stage": "sound_catchup",
+            "reason": "cycle_limit"}, False)
+
+    def test_failure_driver_sound_before_main_progress(self) -> None:
+        self.assert_native_failure("sound_before_main_progress", {
+            "component": "sound_cpu", "stage": "bus_access",
+            "reason": "bus_failure"}, False)
+
+    def test_failure_driver_first_error_precedence(self) -> None:
+        self.assert_native_failure("first_error_precedence", {
+            "component": "sound_cpu", "stage": "bus_access",
+            "reason": "bus_failure"}, False)
+
+    def test_failure_driver_diagnostic_reset_isolation(self) -> None:
+        execution, report = self.run_failure_diagnostic_case(
+            "diagnostic_reset_isolation")
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+        self.assertEqual(report, {"status": "diagnostic_reset_isolation_pass"})
+
+    def test_native_failure_schema_rejects_empty_extra_and_invalid_tokens(self) -> None:
+        expected = {"component": "sound_cpu", "stage": "bus_access",
+                    "reason": "bus_failure"}
+        safe = safe_result({"status": "native_execution_error",
+                            "guest_executed": False,
+                            "native_failure": expected})
+        self.assertEqual(safe["native_failure"], expected)
+        self.assertIs(safe["guest_executed"], False)
+        malformed = (
+            {}, {**expected, "pc": 0x1234},
+            {"component": "sound_cpu", "stage": "bus_access",
+             "reason": "bus_failure", "private_identity": "secret"},
+            {"component": "sound_cpu", "stage": "bus_access",
+             "reason": "bus_failure "},
+            {"component": "sound_cpu", "stage": "bus_access",
+             "reason": "bυs_failure"},
+            {"component": "sound_cpu", "stage": "bus_access",
+             "reason": b"bus_failure"},
+            {"component": "main_cpu", "stage": "bus_access",
+             "reason": "internal_failure"},
+        )
+        for record in malformed:
+            with self.subTest(record=record):
+                rejected = safe_result({"status": "native_execution_error",
+                                        "guest_executed": False,
+                                        "native_failure": record})
+                self.assertEqual(rejected["status"], "native_qualification_failed")
+                self.assertNotIn("native_failure", rejected)
+        for progress in (0, 1, "false", None):
+            with self.subTest(progress=progress):
+                rejected = safe_result({"status": "native_execution_error",
+                                        "guest_executed": progress})
+                self.assertEqual(rejected["status"], "native_qualification_failed")
+        legacy = safe_result({"status": "native_execution_error"})
+        self.assertEqual(legacy["status"], "native_execution_error")
+        self.assertNotIn("guest_executed", legacy)
 
     def test_selected_bios_rejects_corrupt_flat_extra_without_output(self) -> None:
         game, bios = make_split_archives(
@@ -1600,8 +1763,9 @@ class ImporterTests(unittest.TestCase):
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--importer")
+    parser.add_argument("--failure-driver")
     parser.add_argument("--fuzzer")
-    parser.add_argument("--mode", choices=("positive", "mutation", "fuzz"))
+    parser.add_argument("--mode", choices=("positive", "mutation", "fuzz", "failure"))
     args = parser.parse_args()
     if args.mode == "fuzz":
         if not args.fuzzer:
@@ -1618,8 +1782,10 @@ def main() -> int:
         return 0
     if args.importer:
         ImporterTests.importer = args.importer
+    if args.failure_driver:
+        ImporterTests.failure_driver = args.failure_driver
     test_importer_dir = None
-    if args.mode in ("positive", "mutation") and args.importer:
+    if args.mode in ("positive", "mutation", "failure") and args.importer:
         ImporterTests.production_importer = args.importer
         test_importer, test_importer_dir = test_identity_importer(args.importer)
         ImporterTests.importer = test_importer
@@ -1633,6 +1799,7 @@ def main() -> int:
             ImporterTests("test_classifier_candidate_requires_exact_central_extent"),
             ImporterTests("test_classifier_pair_respects_combined_import_limit"),
             ImporterTests("test_budget_result_keeps_only_bounded_private_diagnostic_fields"),
+            ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
@@ -1646,6 +1813,9 @@ def main() -> int:
             ImporterTests("test_qualifier_freshness_classifies_build_results"),
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
+            ImporterTests("test_runner_zero_instruction_attempt_is_counted"),
+            ImporterTests("test_pre_entry_refusal_is_not_counted"),
+            ImporterTests("test_ambiguous_runner_attempt_consumes_slot"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
             ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
             ImporterTests("test_mock_freshness_status_alone_does_not_grant_importer_identity"),
@@ -1656,6 +1826,17 @@ def main() -> int:
             ImporterTests("test_synthetic_importer_identity_requires_exact_path_and_digest"),
             ImporterTests("test_source_gate_uses_exact_required_ids_and_rejects_duplicates"),
             ImporterTests("test_source_gate_keeps_digest_and_excerpt_checks"),
+        ])
+    elif args.mode == "failure":
+        suite = unittest.TestSuite([
+            ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
+            ImporterTests("test_failure_driver_main_failure_before_instruction"),
+            ImporterTests("test_failure_driver_main_failure_after_instruction"),
+            ImporterTests("test_failure_driver_sound_tick_limit"),
+            ImporterTests("test_failure_driver_sound_before_main_progress"),
+            ImporterTests("test_failure_driver_first_error_precedence"),
+            ImporterTests("test_failure_driver_diagnostic_reset_isolation"),
+            ImporterTests("test_native_failure_schema_rejects_empty_extra_and_invalid_tokens"),
         ])
     elif args.mode == "mutation":
         suite = unittest.TestSuite([

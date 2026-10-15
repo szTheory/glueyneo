@@ -565,7 +565,12 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_media_contract COMMAND mvs_test --media-contract)
   add_test(NAME mvs_import_contract
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
-            --importer $<TARGET_FILE:mvs_importer> --mode positive)
+            --importer $<TARGET_FILE:mvs_importer>
+            --failure-driver $<TARGET_FILE:mvs_failure_driver> --mode positive)
+  add_test(NAME mvs_failure_diagnostics
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --failure-driver $<TARGET_FILE:mvs_failure_driver> --mode failure)
   add_test(NAME mvs_import_mutation
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer> --mode mutation)
@@ -573,7 +578,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_boot_checkpoint COMMAND mvs_test --boot-checkpoint)
   add_test(NAME mvs_attract_predicate COMMAND mvs_test --attract-predicate)
   add_test(NAME mvs_board_behavior COMMAND mvs_test --board-behavior)
-  set_tests_properties(mvs_media_contract mvs_import_contract mvs_import_mutation
+  set_tests_properties(mvs_media_contract mvs_import_contract mvs_failure_diagnostics
+    mvs_import_mutation
     mvs_callback_contract mvs_boot_checkpoint mvs_attract_predicate
     mvs_board_behavior
     PROPERTIES LABELS "mvs" TIMEOUT 180)
@@ -610,6 +616,24 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(mvs_qualify PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_qualify)
+
+  add_executable(mvs_failure_driver
+    tests/mvs/qualification_failure_driver.c tools/mvs/mvs_qualify.c)
+  target_include_directories(mvs_failure_driver PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_compile_features(mvs_failure_driver PRIVATE c_std_17)
+  target_compile_definitions(mvs_failure_driver PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS GN_MVS_QUALIFY_NO_MAIN)
+  set_target_properties(mvs_failure_driver PROPERTIES C_STANDARD 17
+    C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(mvs_failure_driver PRIVATE glueyneo_test)
+  if(MSVC)
+    target_compile_options(mvs_failure_driver PRIVATE /W4 /WX)
+  else()
+    target_compile_options(mvs_failure_driver PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(mvs_failure_driver)
 
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)
