@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
-current_plan: 32 of 32
-status: blocked
-stopped_at: Completed C47 sound bus debug; synthetic repair verified; C47 halt preserved
-last_updated: "2026-10-15T17:24:52.638Z"
-state_head: 242e24bf357da4dbc609027b01235b6f3f132852
+current_plan: 14 of 33
+status: ready
+stopped_at: Completed Phase 05 gap planning; 05-14 ready and 05-33 planned
+last_updated: "2026-10-15T19:41:49.870Z"
+state_head: 5b1f16a960a39240217cb9f7409dac03ef58a67d
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 94
+  total_plans: 95
   completed_plans: 88
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: Sound bus synthetic repair reviewed and committed; fresh Phase 05 verdict gaps_found; bounded gap planning next
+last_activity_desc: Gap plans independently checked after one revision; synthetic bridge 05-14 is the only initially ready plan
 ---
 
 # Project State
@@ -29,57 +29,60 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — BLOCKED AT C47
-Current Plan: 32 of 32
-Total Plans in Phase: 32
-Status: Paused after the C47 sound bus debug step; Phase 05 remains incomplete.
+Phase: 05 (selected-mvs-boot) — READY TO EXECUTE
+Current Plan: 14 of 33
+Total Plans in Phase: 33
+Status: Gap planning complete; Phase 05 itself remains incomplete.
 
-The debug step fixed the independently reproduced missing MVS-to-YM2610
-connection in `d8d7437`, with real per-instance registers, emulated clocks,
-timers, IRQ and checked sample callbacks. Rights provenance is bound in
-`a4a9de6`; `61ed03d` adds exact immutable debug commit/path declarations to
-the unexecuted 05-28 current content guard. Independent repair and gate
-re-review have no open findings. Final affected Debug and ASan/UBSan are
-13/13 each; TSan is 20/20. The initial TSan timeout remains recorded, with
-the measured C++ instrumentation configuration correction and unchanged
-180-second limit. Exact C47 causality remains UNKNOWN; no selected execution
-occurred. The resolved debug session records the complete evidence.
+New **05-33** is planned with three tasks. Retained **05-14** is the only
+initially ready plan: its synthetic MVS frame/input implementation consumes
+the verified foundation after completed 05-29 without requiring selected-game
+acceptance. It performs no selected run or app launch and closes with its own
+independent repair review. Successful synthetic 14 then enables 33.
 
-Plan **05-32** completed all three tasks. The actual inventory self-test and
-all named/four-manifest controls pass; the identity cascade changes only the
-two declared Python hashes and three generated record digests. All required
-current gates pass, and the same-run independent repair review is CLEAR with
-zero open findings.
+The reviewed sequential schedule is 14 → 33 → 28 → 13 → 15 → 16 → 17.
+Plan 33 permits one fresh C48 observation, at most one source-demonstrated
+CPU or existing-board behavior repair and conditional C49 only after a
+material fix. Both counted calls require fresh full-gate receipts with actual
+test names/denominators and independent review bound to the exact pre-call
+source/evidence tree. CPU changes include their conditional ORACLE/SUBSET,
+manifest and rights consequences. Only the unchanged exact 13 predicate and
+an eligible actual R17/R18/R19 result can unlock 28 and selected acceptance.
+Every other 33 outcome halts honestly; no unchanged retry is authorized.
 
-The single carried observation was counted as **C47/50**. The fresh qualifier
-reached native execution and returned `native_execution_error` after guest
-execution, with safe discriminator `sound_cpu / bus_access / bus_failure`.
-It is halted/blocked with **Routing: halt**. The C1-C46 rows remain
-byte-identical; no C48+, retry, reset/rebase, extra segment, or budget/golden
-change is authorized. The unchanged 05-13 predicate was not met, so 05-28 and
-the later product-acceptance plans are not ready. GAME-02 and MEDIA-04 remain
-pending; Phase 05 is incomplete.
+Independent plan checking found two blockers and one warning; one revision
+resolved all three, and a fresh independent checker passed with no open
+findings. Seven active plans have valid structure; all four requirements and
+eight decisions are covered. Post-planning analysis covers 12/12 items. Exact
+current guard ownership additions preserve the original predicates, with
+inverse and negative controls; nine guard copies agree. The 52 executed
+PLAN/SUMMARY artifacts and pre-existing unrelated changes remain unchanged.
 
-The security register now has 137 rows: 103 closed, 27 high open, and seven
-medium open. Consistency passes; `--require-closed` correctly fails on the 27
-remaining downstream threats. T-05-108 closes on the reviewed conservative
-halt. Both original archive causes remain independently UNKNOWN.
+The last consumed observation remains **C47/50**, a halted sound-CPU bus-access
+error. The later per-instance YM repair has synthetic evidence, while exact
+C47 causality and both original archive causes remain independently UNKNOWN.
+C1..C47 stay immutable; total 50, MAX_RUN_CHUNKS 256 and C50 R23 no-run remain.
+No selected observation, runtime implementation, app or hosted action occurred
+in this planning step. Historical 05-32 remains halted with Routing: halt.
 
-Fresh whole-phase closeout at `61ed03d` remains gaps_found: 2/5 truths and
-2/4 roadmap criteria. It recognizes the synthetic repair while retaining the
-MVS frame/input, selected guest, hosted and security gaps and their existing
-owners. Coverage is 26 summaries/81 entries: 51 auto-passed, 30 present, zero
-schema errors. The preceding d799e67-source verdict is preserved byte-for-byte
-in the phase history directory. Later continuity edits do not establish a new
-implementation verdict. No existing continuation plan is ready.
+The fresh whole-phase report at 61ed03d remains gaps_found: 2/5 truths and
+2/4 criteria. It is a point-in-time implementation verdict; planning and
+continuity changes do not establish a new one. MEDIA-02 is Complete;
+MEDIA-03/04/GAME-02 and Phase 05 acceptance remain pending. Security has
+137 rows: 103 closed, 27 high and seven medium open; proposed 33 threats are
+not pre-closed or counted as executed mitigations. Consistency is not closure.
 
-Next user-invoked command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`
-to reconcile one bounded plan against the fresh actionable gap ledger. No
-planning, later counted observation or next named workflow has started.
+Next user-invoked command:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Pause here for the workflow/model checkpoint; execution has not started.
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. Plan 05-32 completed its inventory repair, exact identity cascade, current gates, and independent review, then halted at counted C47 on a sound-CPU bus-access error. The subsequent debug step repaired and verified the synthetic YM integration defect; exact C47 causality remains UNKNOWN. This does not complete GAME-02 or MEDIA-04 or establish selected-media acceptance. Plan 05-28 and later acceptance work await bounded gap planning against the fresh verifier report. Milestone totals include historical designed stops and do not establish selected-game acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. Gap planning
+created 05-33 and released existing 05-14 for independent synthetic bridge work.
+26/33 Phase 05 execution receipts, including historical designed halts, do not
+establish selected-game acceptance. C47 remains the last observation; guest,
+actual-app, hosted and security acceptance retain their existing owners.
 
 ## Performance Metrics
 
@@ -175,18 +178,23 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-**Last session:** 2026-10-15T17:24:52.332Z
-**Stopped at:** Completed 05-32-PLAN.md; halted at counted C47
+**Last session:** 2026-10-15T19:41:49.870Z
+**Stopped at:** Completed gap planning for 05-33; existing 05-14 is ready
 **Resume file:** None
 
 Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- The counted C47 diagnostic ended at `native_execution_error` (`sound_cpu / bus_access / bus_failure`). The synthetic YM integration defect is repaired, but exact C47 causality remains UNKNOWN. Reconcile the fresh verifier's bounded gaps before any later authorized observation; do not retry C47 or claim selected-game acceptance.
-- GAME-02 and MEDIA-04 remain pending. The unchanged 05-13 predicate was not met, so 05-28 and later product-acceptance plans are not ready.
-- Security acceptance remains open: 27 high and seven medium threats remain with their existing owners. Register consistency passes; `--require-closed` correctly fails on the remaining high threats.
-- Both original archive causes remain independently UNKNOWN; later passing gates explain neither. Keep private capture and actual failures without unchanged retry loops.
+- The MVS frame/input bridge remains an actionable implementation gap. Execute
+  existing 05-14 first; synthetic completion does not pass selected acceptance.
+- C47 halted at sound_cpu/bus_access/bus_failure; exact causality is UNKNOWN.
+  Separately planned 33 may use C48 and conditional materially changed C49
+  only after its gates/review. Preserve C47, total 50/256 and C50 no-run.
+- GAME-02 and MEDIA-03/04 remain pending. Plans 28/13/15..17 retain their exact
+  guest, app, hosted and security prerequisites; missing evidence is not passed.
+- Security acceptance retains 27 high and seven medium open threats with no
+  accepted risk. Both original archive causes remain independently UNKNOWN.
 
 ## Scope Notes and Decisions
 
@@ -195,11 +203,11 @@ Historical planning boundary, before this execution: the authorized gap-planning
 - Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change or qualification rerun occurred in 05-29; its measured checks/limitations are in 05-29-SUMMARY.md.
 - Phase 04 was accepted 2026-10-12; its verification and source receipts own that acceptance. Historical decisions, metrics and superseded blocker chains remain in phase artifacts and STATE history at efa8d37. This current position supersedes older routing notes; no prior unsupported outcome is retroactively passed.
 - Milestone-start triage (2026-10-07) found no open issues and one draft PR for the separate diagnostic delivery. It supplies no playable-game acceptance. A later shipping step must recheck current hosted receipts, PR status and history allowlist.
-- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains blocked pending investigation of the C47 sound-CPU bus-access error and eligible 05-13 result. 05-26 and WR-02 reviews remain historical provenance.
+- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains held pending eligible actual 05-33 output and the unchanged 05-13 predicate. 05-26 and WR-02 reviews remain historical provenance.
 
 ## Decisions
 
-Historical decisions and routing notes below retain their dates and outcomes. The Current Position and Plan 05-32 supersede earlier continuation/replanning commands; do not replay them.
+Historical decisions and routing notes below retain their dates and outcomes. The Current Position and reviewed Plan 05-33 supersede earlier continuation/replanning commands; do not replay them.
 
 - [Phase 05, superseded before C27]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
 - [Phase 05, superseded before C27]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.

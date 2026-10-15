@@ -1,3 +1,97 @@
+# Phase 05 — Current Bounded Gap Plan after C47 Debug (2026-10-15)
+
+This section supersedes older current routes below. Fresh whole-phase verdict
+at61ed03d is gaps_found:2/5 truths,2/4 criteria. The independently verified
+synthetic YM repair is a material source change; exact C47 causal access and
+both original archive causes remain independently UNKNOWN. C47 is consumed
+and unchanged. No selected call, app/hosted action or acceptance occurred in
+this planning step. Phase04 is accepted at its bounded public-fixture scope.
+
+| Finding | Classification | Current owner and direct acceptance |
+|---|---|---|
+| G-05-R33-01 MVS frame/input path rejects MVS | Actionable implementation, independent of selected acceptance | Retained14 moves before33; original synthetic guest and callback/input/reset/isolation/export/source tests, full entry-base independent review/fixes/re-review. No selected call in14. |
+| G-05-R33-02 Current selected guest has no accepted checkpoint | Actionable bounded diagnosis/repair after material source change | New33: real C48, at most one source-demonstrated existing CPU/board repair and exact identity/rights/docs cascade including conditional ORACLE/SUBSET rows and manifest identities; both C48/C49 refuse before native invocation without fresh full-current-gate receipts with actual names/denominators and independent exact-tree review. C49 also requires material fix. No unchanged retry. |
+| Guest admission/protection/ConditionB/final acceptance | Existing actionable owner with genuine guest prerequisite |28 retains historical admission/transcription, preserves conditional33 CPU contract rows and checks them in combined RR_BASE5784c9b review;13 retains its exact last-row precondition/protection/source uncertainty/final two-run duties. Only actual eligible R17/R18/R19 from33 can unlock them. |
+| Selected pinned-app load/input/malformed rejection/recovery | Existing actionable agent-runnable work |15 after accepted13 and completed14; controlled actual adapter rejection with default strict preflight intact. No manual-only substitution. |
+| Exact-current hosted receipt/outgoing review | Existing actionable work after local prerequisites |16/17 preserve current-SHA source/artifact/event binding; no hosted action in planning or33. |
+|27high/7medium open security threats | Existing acceptance gates, no accepted risk |14/28/13/15/16/17 retain mitigations;33 adds proposed109..111/SC33, not pre-closed. Consistency is not closure. |
+| Prior inventory/wrapper/identity defects | Closed repository defects with historical halted acceptance | Do not replay30/31/32 or rewrite executed plans, summaries, reviews or history. |
+| Initial stale security preflight path | Planner command defect corrected | tools/check_security_register.py does not exist; actual tests/tools/check_security_register.py consistency passes27blocking. |
+
+Methodology decision: separating synthetic implementation from selected
+acceptance removes an artificial sequencing block.14 consumes the already
+verified MVS foundation after29; no selected guest observation is needed to
+prove a synthetic coin/start and frame bridge. Its absent13 summary means
+selected check not attempted, never an implied pass. Then33 consumes actual
+successful14/review, not halted32. This advances implementation even if the
+later selected observation stops. All shared-source/evidence plans remain
+sequential:14wave14 →33wave15 →28wave16 →13wave17 →15wave18 →16wave19 →17wave20.
+Native initial ready must be exactly14; every acceptance owner remains held.
+
+The alternative one-diagnostic/replan cycle leaves a known bridge defect
+unimplemented and repeatedly rediscovers metadata/review ownership. The chosen
+complete unit carries one actual demand plus all exact consequences and
+same-run review. It permits C48 and conditionally C49, never a blind repeat.
+Total50, MAX_RUN_CHUNKS256, C50 R23 no-run, original segment-start and exact13
+predicate remain. Unavailable gates, missing exact demand/source, new modules,
+undeclared paths or a wider required family halt with the concrete missing
+evidence/owner. No invented C47 root cause, golden/budget change or extra
+segment is authorized. Counted observations cannot be undone; exclusive durable
+reservations count attempted/uncertain entry even at zero main instructions.
+
+Guard ownership decision: unexecuted13..17/28 and new33 use the canonical28
+guard with exact immutable debug commit/path declarations. Add exact existing
+owner13..17 and33 nonplanning file sets and owner recognition only.33's exact
+union includes conditional tests/owned_cpu/ORACLE.md and experiments/owned_cpu/SUBSET.md;
+board-only33 must leave them unchanged. Removing only these two paths recovers
+the pre-revision active guard byte-for-byte; inverse owner migration then
+recovers the entry canonical28 command byte-for-byte. Actual negative owner,
+extra/omitted immutable-path and undeclared controls must fail. Every privacy,
+name/digest/PC/binary/deletion/undeclared predicate remains intact. Executed
+guards and historical failed ownership receipts remain unchanged.
+
+No SPEC exists. Exact native edge report has7items/applicable7/unclassified1:
+six classified edges have explicit plan acceptance predicates; MEDIA02
+unclassified remains an assumption, not a fabricated backstop. The detector's
+second-segment-start signal is prohibition text: existing single ledger identity
+stays primary, no-change. All four requirements and D01..D08 have retained
+owner coverage; deferred Phase06/07 behavior is excluded.
+
+Plan33 has three tasks; retained14 has three. Native schema/structure and
+independent plan checking precede execution. Planning preflight current28G3,
+qualifier freshness, inventory, security consistency and callbacks pass; the
+additional exact board/failure/callback selection passes3/3 in15.82seconds.
+No full aggregate/sanitizer claim is made by this planning preflight.
+
+## Planning verification and closeout
+
+Fresh independent plan check passed after one revision resolved two blockers
+and one warning: enforce exact-tree full-gate/review receipts before either
+counted call; include conditional CPU ORACLE/SUBSET and manifest consequences;
+make14's native-script capability synthetic/pending rather than an unowned
+selected-result truth. No open findings remain. Seven active plan structures
+are valid; requirements4/4, decisions8/8 and post-planning coverage12/12 pass.
+The broad33 declaration is a mutually exclusive CPU/board union with at most
+five primary files actually changed plus required atomic evidence consequences.
+Nine guards agree; exact inverse, accepted/wrong/unknown owner and immutable
+DA-path negative controls pass. Native initial ready is exactly05-14.
+
+Native command probes inspected230 commands: no path blockers/warnings;
+14 missing failure statements belong only to immutable executed01..05.
+All active13..17/28/33 command rows have stated failure directions. Historical
+omissions are preserved as provenance, not rewritten or counted as new work.
+The52 executed PLAN/SUMMARY artifacts, original validation table and fresh
+implementation verdict remain byte-identical. No runtime change, selected call,
+app or hosted action occurred in planning. Plans and administrative continuity
+are the only changes; the pre-existing configuration/preparation edits remain
+outside this step's commit.
+
+Next user-invoked command:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Pause here; no next named workflow has started.
+
+## Superseded execution closeout after05-32
+
 # Phase 05 — Current Execution Closeout after 05-32 (2026-10-15)
 
 This section supersedes all older current/planned/ready routes below. Fresh
