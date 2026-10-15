@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 27 of 29
 status: in_progress
-stopped_at: 05-27 at C45; Z80 debug repair self-verified and clean-reviewed, manager commit/revision checks pending
+stopped_at: 05-27 at C45; Z80 debug repair self-verified and clean-reviewed, repair committed; final documentation revision checks manager-owned
 last_updated: "2026-10-14T21:16:50.387Z"
 state_head: 553b31001c0ccfcde0277d63d0a58ded285ef48f
 progress:
@@ -32,7 +32,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 27 of 29
 
-05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. The authorized Z80 debug repair passes full applicable Debug/ASan/TSan/package/matrix gates and CLEAN focused review; manager commit/revision checks remain. Manifest v2 explicitly carries audio BIOS bytes, with reset/watchdog/isolation, transfer-boundary, clock-partition and safe legacy-prefix evidence. WIP5830235 and initial failures remain preserved. A compatible alternate private input is staged with originals retained; no selected import, C46 or C45 replay occurred, and the shared table is unchanged. No named workflow is advanced here. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
+05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. The authorized Z80 debug repair passes full applicable Debug/ASan/TSan/package/matrix gates and CLEAN focused review; repair commit identity/source/control and exact source-disposition G3 pass; final documentation revision checks are manager-owned. Manifest v2 explicitly carries audio BIOS bytes, with reset/watchdog/isolation, transfer-boundary, clock-partition and safe legacy-prefix evidence. WIP5830235 and initial failures remain preserved. A compatible alternate private input is staged with originals retained; no selected import, C46 or C45 replay occurred, and the shared table is unchanged. No named workflow is advanced here. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
 
 One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
 
@@ -169,4 +169,6 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 
 Current stop-review correction (2026-10-14): all earlier C45 R20/completion/planning statements in this state are superseded by P27-R20-01 above. Preserve their provenance; do not use them to replay or replan the existing demand.
 
-Current execution boundary (2026-10-14): the captured sound WIP/package/review findings above supersede earlier statements to immediately continue or plan the deferred admission document. Next: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Do not replay C45 or begin later plans.
+Current execution boundary (2026-10-14): the captured sound WIP/package/review findings above supersede earlier statements to immediately continue or plan the deferred admission document. The debug step is resolved in place. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Do not replay C45 or begin later plans.
+
+2026-10-14 terminal debug boundary: repair `4c99656` is committed and independently reviewed. Plan 05-27 remains incomplete 1/3 at C45; Phase 05 and GAME-02 remain incomplete. Exact owning G3 uses the reviewed public-source disposition, preserving original strict findings and every other predicate. No selected import or execution occurred. Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.

@@ -1,5 +1,5 @@
 ---
-status: verifying
+status: resolved
 trigger: "Phase 05 Z80 integration blockers"
 created: 2026-10-14
 updated: 2026-10-14
@@ -9,10 +9,10 @@ entry_head: 976e0012d4f863111eb0676a519a9586d2f54989
 
 ## Current Focus
 
-hypothesis: The preserved sound candidate has incomplete runtime timing/selection and build/evidence dependency closure; validate each independent review finding before fixing.
-test: Reproduce the package failures and add focused failing regressions for confirmed timing, selection and identity defects; inspect immutable source evidence for the clock contract.
-expecting: Concrete repository fixes and automated evidence can remove the sound-integration blockers without another selected-media run or changing the C45 recovery history.
-next_action: manager validates explicit owned paths and independent review binding, commits the repair, and reruns revision-sensitive identity/control/G3 checks; do not start C46 or another named workflow
+hypothesis: All five confirmed runtime/build/evidence defects are repaired and independently reviewed; exact public source dispositions close the revision-bound ownership/media metadata findings without changing strict global predicates.
+test: Committed repair identity/source/control gates and the exact synchronized owning Plan 27 G3 command.
+expecting: Preserve the original strict G3 findings and qualify only the exact reviewed repair paths and immutable public metadata.
+next_action: Pause at the resolved debug boundary; the next user-invoked command is $gsd-execute-phase 05 --gaps-only --ws first-playable-game. Manager completes the documentation commit and its final revision controls; no selected execution here.
 bug_class: Bohrbug (deterministic missing dependencies and instruction-boundary ordering)
 sbfl: skipped; no per-test coverage spectrum is configured
 known_pattern_candidate: none; previous knowledge-base entries concern archive tooling rather than runtime sound
@@ -128,7 +128,7 @@ verification:
   revert_and_reconfirm: {result: pass, bug_returned_on_revert: true, fixed_on_reapply: true}
   guardrail_verdict: accepted
   independent_review: clean
-  commit_revision_checks: pending
+  commit_revision_checks: repair 4c99656605781aea7eedec72502d495c3567d136 identity clean, source 128 rows, inventory 31 fields/10 sources, exact C45 control pass; owning G3 exact reviewed disposition pass over 148 commits; final documentation commit checks manager-owned
 files_changed:
   - .planning/debug/phase05-z80-integration.md
   - .planning/workstreams/first-playable-game/ROADMAP.md
@@ -175,4 +175,12 @@ recurrence_guards:
 
 private_input_readiness: Initial size-only availability was insufficient to establish the public audio pin. A separately supplied compatible candidate is now staged with original bytes retained outside discovery, restrictive permissions, ignored/untracked checks and exactly one pair. No identity/path is published here, and no selected import or execution was performed.
 
-remaining: Manager commits explicit owned paths using the installed native query, then binds identity/source/control/G3 to that revision. Keep the session unarchived until that handoff completes. Plan 27 remains incomplete, C45 and protected histories are unchanged, and no named next workflow starts in this debug step.
+remaining: Manager commits the reviewed terminal documentation and checks its exact revision. The resolved session stays at this path; no deletion or future archive authorization is added. Plan 27 remains incomplete 1/3, C45 and protected histories are unchanged. The next user-invoked command is `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; it is not run here.
+
+## Revision-bound closure — 2026-10-14
+
+Repair commit `4c99656605781aea7eedec72502d495c3567d136` has clean runtime identity, 128 fetched source rows, 31-field/10-source inventory and exact C45/control evidence. Original strict postcommit G3 rejected the new authorized debug paths and added public BIOS metadata; that failure is retained and is not called a strict pass. Active Plans 25/27/28 now carry eight identical owning G3 commands with an exact commit/path/entire-added-text disposition ledger and freshly fetched hash-pinned immutable primary source. The exact owning Plan 27 command passes over 148 commits, 196 media digests, 49 media names and zero guest PCs. Forty-one positive/negative controls retain original provenance, deletion and binary predicates, reject changed ledger/source bytes, wrong commit/path/text/token, raw private roots and guest PCs. Independent contract review and final documentation revision gates are manager-owned.
+
+Final TSan was 15/15 in 177.49 seconds. The earlier description of an uninstrumented zlib archive was incorrect: the archive was instrumented, while the test-only importer helper omitted THREAD compile/link flags. The repeated aggregate timeout was separately reproduced at the unchanged budget and repaired by removing only the duplicate required standalone workload. Initial failures remain evidence.
+
+MemPalace is unavailable in this session; the append-only knowledge base is the durable fallback. Resolved-in-place retention follows the authorized terminal summary contract and avoids creating an archive deletion exception.

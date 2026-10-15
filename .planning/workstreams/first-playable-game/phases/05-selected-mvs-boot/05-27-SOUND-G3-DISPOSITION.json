@@ -1,0 +1,55 @@
+{
+  "authorized_commit": "4c99656605781aea7eedec72502d495c3567d136",
+  "entire_added_text_sha256": {
+    "docs/mvs-media.md": "0a81772c54c9e0df26759b0c46bb9ccb831fc558274a8d00ba7d6a4f6095bcff",
+    "tests/mvs/test_mvs_qualification.py": "b1d761682fc21bd74e4d36afbf2bb4ca74ef1dd6d7ad3b9368c3a48a1566ca1b",
+    "tools/mvs/mvs_import.c": "2d0fb46e46280bb29572ea3eaa98c21ed8fecd52dc97ccef49b5a6b968df4a83"
+  },
+  "existing_public_name_reflow": {
+    "parent_blob_sha256": "a652f7028e41f5c9e995b4b58bb1524af0888843840632efc8b6f0b620ebb409",
+    "path": "docs/mvs-media.md"
+  },
+  "owned_paths": [
+    ".planning/debug/phase05-z80-integration.md",
+    ".planning/workstreams/first-playable-game/ROADMAP.md",
+    ".planning/workstreams/first-playable-game/STATE.md",
+    ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md",
+    ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SUMMARY.md",
+    ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-GAP-LEDGER.md",
+    "CMakeLists.txt",
+    "docs/mvs-media.md",
+    "docs/ownership-and-errors.md",
+    "docs/testing.md",
+    "experiments/owned_cpu/cpu.c",
+    "experiments/owned_cpu/cpu.h",
+    "experiments/owned_cpu/source-manifest.json",
+    "experiments/owned_cpu/state-inventory.json",
+    "include/glueyneo/glueyneo.h",
+    "src/instance.c",
+    "src/libretro/libretro_core.c",
+    "src/mvs/mvs_bus.c",
+    "src/sdk_private.h",
+    "tests/consumers/check_package.py",
+    "tests/mvs/test_mvs.c",
+    "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/test_matrix_evidence.py",
+    "tests/tools/check_runtime_storage.py",
+    "tests/tools/test_check_runtime_storage.py",
+    "tools/mvs/mvs_import.c",
+    "tools/mvs/mvs_qualify.c",
+    "tools/mvs/qualify_local_boot.py",
+    "tools/sdk_evidence.py"
+  ],
+  "public_source": {
+    "excerpt_id": "NEO_BIOS_AUDIO_128K",
+    "sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "url": "https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp"
+  },
+  "schema_version": 1,
+  "scope": "Only exact primary-public audio metadata tokens in the bound repair; raw root, public-content, guest-PC, binary and other media predicates remain unchanged. No deletion or future archive authorization is added. The doc-only main BIOS filename reflow is bound to its parent document and exact primary-source line.",
+  "superseded_command_sha256": {
+    "25": "e02bf39c5f1473b41b2dcfea7e626676f26ffda6ff3cef5e0bb58c0c72e308b5",
+    "27": "51e7901c3d4ac09e2bfa4d22d7e3f97b480d71f93e35f31803577dff47a19fad",
+    "28": "f74819301066a6856ff98028a9aece170e9ff435e0513eb0d60cede402a8d071"
+  }
+}

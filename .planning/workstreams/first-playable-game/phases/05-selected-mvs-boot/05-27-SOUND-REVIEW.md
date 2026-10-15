@@ -70,3 +70,5 @@ qualified. The debug session owns current evidence and retains initial failures.
 | BL-03 | Relocated static/shared documentation consumers pass |
 | WR-01 | Both headers hashed and queried for dirty identity; matrix evidence passes |
 | WR-02 | Immutable ratio row, 5,151 partition boundaries and fetched reset/hold sources; 128 source rows pass |
+
+Current repair evidence is committed at `4c99656`; final TSan is 15/15. The earlier uninstrumented-zlib premise is superseded: the test-only importer helper omitted THREAD flags while the archive was instrumented. Historical findings and failed batches remain above. Plan 27 remains incomplete 1/3; selected acceptance has not been rerun.

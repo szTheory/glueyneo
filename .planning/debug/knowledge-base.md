@@ -33,3 +33,13 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Why not caught:** no source-disposition oracle covered diagnostic heuristics applied to historical source.
 - **Recurrence guard:** tests/tools/test_g3_source.py and actual private-input full G3; immutable ownership qualifications remain mandatory. Historical failed 05-27 receipt and unknown archive causes remain unchanged; no C27 or phase acceptance.
 ---
+
+## phase05-z80-integration — Sound transfer ordering, media source and dependency closure
+- **Date:** 2026-10-14
+- **Error patterns:** Z80 post-instruction latch timing; disconnected BIOS selector; relocated source package compile failure; omitted header identity; sanitizer importer link
+- **Root cause(s):** instruction-only sound catch-up; disconnected source selector plus absent normalized BIOS bytes; incomplete staging/header identity lists; missing fetched clock oracle; omitted test-helper THREAD flags.
+- **Fix:** advance old sound state before bus callbacks; versioned explicit BIOS region and consistent source reset with safe legacy reads; complete source packaging/identity; immutable clock/reset evidence; strict compile-closure audit and configured helper sanitizer flags.
+- **Files changed:** src/mvs/mvs_bus.c; src/instance.c; src/libretro/libretro_core.c; include/glueyneo/glueyneo.h; experiments/owned_cpu; tools/mvs; tools/sdk_evidence.py; tests/consumers/check_package.py; tests/mvs; tests/tools; active G3 plans and exact disposition ledger.
+- **Why not caught:** long-delay handshake masked transfer order; latch-only tests did not inspect fetched source; manually maintained dependency lists omitted newly linked inputs; conditional sanitizer prerequisites were not qualified.
+- **Recurrence guard:** check_sound_bus_boundary omission mutants; check_sound_clock_and_sources 5,151 partitions; reset/watchdog/isolation and exact legacy-prefix ASan checks; relocated static/shared consumers; header identity regression; strict storage compile-closure tests; final full Debug/ASan and applicable TSan gates. Resolved session retained in place; Plan 27 acceptance remains incomplete.
+---
