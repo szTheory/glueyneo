@@ -57,6 +57,38 @@ patterns-established:
   - "A malformed native producer result still returns the wrapper-owned attempted/uncertain accounting receipt."
   - "A passing synthetic guest control is emulator-source differential evidence, not selected-game or hardware acceptance."
 requirements-completed: []
+coverage:
+  - id: P05-30-D1
+    description: "Private native failure diagnostics and wrapper-owned invocation accounting on synthetic inputs"
+    requirement: MEDIA-04
+    verification:
+      - kind: integration
+        ref: "ctest --preset sdk-debug -R '^mvs_failure_diagnostics$' --output-on-failure --no-tests=error"
+        status: pass
+      - kind: integration
+        ref: "tests/mvs/test_mvs_qualification.py#test_non_object_runner_json_preserves_counted_attempt"
+        status: pass
+    human_judgment: false
+  - id: P05-30-D2
+    description: "Source-mapped pending-command disabled-NMI control and exact ten-case SDK inventory"
+    verification:
+      - kind: integration
+        ref: "ctest --preset sdk-debug -R '^mvs_board_behavior$' --output-on-failure --no-tests=error"
+        status: pass
+      - kind: unit
+        ref: "python3 tests/sdk/test_matrix_evidence.py"
+        status: pass
+    human_judgment: false
+  - id: P05-30-D3
+    description: "Independent repair-review receipt; selected boot remains blocked before any invocation"
+    verification:
+      - kind: other
+        ref: "05-30-REVIEW.md, exact repair source 9fdf082, CR-01 and WR-03 fixed"
+        status: pass
+      - kind: other
+        ref: "python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug"
+        status: fail
+    human_judgment: false
 duration: 1h 5m 27s
 completed: 2026-10-15
 status: halted
