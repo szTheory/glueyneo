@@ -1481,3 +1481,14 @@ Current C is 45/50; the shared rerun table and C45 report are unchanged, and no 
 RED `4155acb` and candidate WIP `5830235` preserve the work. `05-27-SOUND-REVIEW.md` independently records three blockers (bus-access catch-up ordering, audio selection, package staging) and two warnings (runtime identity closure and clock-source/partition evidence), all open. This is a focused candidate review, not the pending combined 05-28 review. Current candidate sanitizer/conditional TSan closeout remains incomplete; the historical 65/65 and 51/51 passes above must not be attributed to it.
 
 No runtime source outside the declared set was changed. A private bundle retains both patches, accepted RED evidence and failed gate logs; a rejected withdrawal was not retried through a different route. The WIP commit preserves the implementation without discarding it. Phase 05 and GAME-02 remain incomplete. Next workflow: $gsd-debug "Phase 05 Z80 integration blockers" --ws first-playable-game. Keep the existing C45 demand, repair/recheck before C46, and leave later plans unstarted.
+
+### Plan 05-27 resumed sound classification — 2026-10-14
+
+Correction P27-R20-01: retain the historical C45 no-run R20 row byte-for-byte,
+but supersede its ownership conclusion. The existing sound-command demand is a
+05-27 continue item; the runtime, private-state, build, evidence and MVS-test
+seams are in the declared 15-path allowance. `tests/chips/Z80-ADMISSION.md`
+remains read-only for 05-28. The repaired candidate passed the current owned
+Debug, focused SDK Debug, source, counter/control, inventory, Z80-source and
+freshness gates. C remains 45 until the next eligible fresh observation at C46;
+no C45 replay or new qualification run has occurred.
