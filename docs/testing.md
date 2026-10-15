@@ -817,3 +817,10 @@ after each task-3 commit and its final result is recorded in the execution
 summary. Full logs and raw private reports remain in ignored local qualification
 storage. Before the required fresh review, the shared validation table still
 ends at C46/R22 and the single carried C47 observation remains unattempted.
+
+
+## Phase 05 Plan 05-32 independent review and diagnostic outcome — 2026-10-15
+
+The same-run full-entry-base repair review is CLEAR with zero open findings. The immutable entry's two original snapshot pointer strings remain unresolved; the separate checksum-bound alias mapping was independently verified against the fixed base, and all 47 protected items match.
+
+After all required current gates and the immediate post-review exact G3 pass, the one carried diagnostic invocation returned exit 1. The ignored safe receipt records a fresh qualifier build, native invocation attempted, guest execution, and `native_execution_error`, with the bounded discriminator `sound_cpu` / `bus_access` / `bus_failure`. This consumes C47 and is not a selected-game acceptance result. The existing C1-C46 history remains unchanged; the new C47 row routes halted with no retry.

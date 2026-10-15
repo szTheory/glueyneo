@@ -435,3 +435,16 @@ launcher has run. The local selected media and qualification configuration are
 present, but the observation remains held until the reviewer independently
 checks the original entry base, AL32 controls, unchanged 05-13 precondition and
 Condition B. Both original archive causes remain independently UNKNOWN.
+
+
+## Plan 05-32 execution disposition — 2026-10-15
+
+The real self-test repair and exact identity cascade are complete, all required current gates pass, and the same-run independent review is CLEAR. One authorized C47 diagnostic was captured after the post-review exact G3 pass. The fresh qualifier reached native execution and returned `native_execution_error`; the safe native discriminator is `sound_cpu` / `bus_access` / `bus_failure`.
+
+| Ledger ID | Final 05-32 disposition |
+|---|---|
+| G-05-R32-01 | Closed for the owned tooling repair: real entry-point regressions, suppressed/misreported rejection controls, complete inventory suite, self-test and current inventory check pass. |
+| G-05-R32-02 | Closed: only the two declared Python source hashes and three manifest record digests changed; all 38 paths/order and protected runtime/acceptance evidence remain unchanged. |
+| G-05-R32-03 | Closed for plan execution: current gates and independent review pass; C47 is honestly counted and the unaccepted native error is halted without retry. Downstream selected-game acceptance remains open. |
+
+The new row is C47/50; all C1-C46 rows remain byte-identical. No accepted 05-13 predicate or Condition B result occurred. **Routing: halt.** GAME-02, MEDIA-04 and Phase 05 remain incomplete; both original archive causes remain UNKNOWN. The next discriminator is a focused source/debug investigation of the safe sound-CPU bus-access failure, without another selected-media call.

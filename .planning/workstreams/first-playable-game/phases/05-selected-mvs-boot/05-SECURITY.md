@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 28
+threats_open: 27
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-15"
@@ -170,7 +170,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-SC (Plan 05-31) | 05-31-PLAN.md | Tampering | Existing pinned dependencies | high | mitigate | No install or dependency source/pin changes; existing source/license checks retained | closed |
 | T-05-106 | 05-32-PLAN.md | Tampering | run_self_test real control traversal | high | mitigate | Actual self-test regression observes all named and four manifest controls; suppressed and misreported named errors fail closed | closed |
 | T-05-107 | 05-32-PLAN.md | Tampering | Two-hash/three-record identity cascade | high | mitigate | Immutable entry, exact parsed delta, committed source ordering, and unchanged CPU/header/private-state/acceptance/timing and CMake record | closed |
-| T-05-108 | 05-32-PLAN.md | Repudiation | AL32/full-range review and observation routing | high | mitigate | Exact five-path allowance/owner controls/inverse equality, independent original-base review, current gates, and conservative native halt for unaccepted results | open |
+| T-05-108 | 05-32-PLAN.md | Repudiation | AL32/full-range review and observation routing | high | mitigate | Exact five-path allowance/owner controls/inverse equality, independent original-base review, current gates, and conservative native halt after the unaccepted C47 result | closed |
 | T-05-SC-32 | 05-32-PLAN.md | Tampering | Existing pinned dependency closure | high | mitigate | No installs/pin/source changes; current MVS/Z80 and rights checks | closed |
 
 ## Current Mitigation Evidence — 2026-10-15
@@ -182,7 +182,7 @@ Categories, components, severities, declared dispositions and mitigations are tr
 - T-05-SC (Plan 05-31): CLOSED. No dependency source or pins change. CMake retains pinned importer-only zlib linkage; `tests/chips/check_z80_source.py` passes immutable source, notice and state checks.
 - T-05-106: CLOSED. `tools/owned_cpu/inventory.py self-test --build-dir build/owned-debug` reaches all named and four manifest controls. The two actual `run_self_test` entry-point tests pass and reject suppressed or misreported named errors with the exact `InventoryError`.
 - T-05-107: CLOSED. The immutable-entry comparison changes only the two Python source hashes and exactly three manifest record digests; all 38 paths/order, other metadata, CMake identity and captured CPU/header/private-state/timing/acceptance/oracle/budget/scanner/rights identities remain unchanged.
-- T-05-108: OPEN pending the same-run independent review and final observation routing. Current gate evidence is recorded; no unaccepted native result may be routed as accepted boot. The reviewer must verify the original entry base, five-path controls and actual C46/R22 precondition before a no-call halt or the single carried observation.
+- T-05-108: CLOSED. The same-run original-base review is CLEAR, all required gates pass, and the one carried C47 call is conservatively routed halted after `native_execution_error` (`sound_cpu` / `bus_access` / `bus_failure`). C1-C46 remain byte-identical; no accepted 05-13 handoff or GAME-02 result is inferred.
 - T-05-SC-32: CLOSED. No dependency installation, pin or source change occurred. Required pinned MVS/Z80 checks, qualifier freshness and the current 48-row rights/content/history scan passed.
 - Existing native/parser controls remain in `tools/mvs/mvs_import.c`, `src/instance.c`, `src/mvs/mvs_bus.c`, `tools/mvs/mvs_qualify.c`, `experiments/owned_cpu/cpu.c` and their regression suites. The comparison against the preceding audit changes no runtime implementation or dependency source.
 
@@ -224,4 +224,7 @@ None. The historical 05-22 proposed acceptance is superseded by explicit mitigat
 
 Post-write actual checks: `python3 tests/tools/check_security_register.py first-playable-game --phase 05` exited 0, **PASS: one register, 28 blocking open rows, threshold high**. Adding `--require-closed` exited 1, **FAIL: 28 blocking open threats**. Consistency is repaired; security acceptance remains blocked. No aggregate suite was repeated to replace the historical 05-31 failures.
 
-2026-10-15: Plan 05-32 execution reconciles T-05-103 and adds T-05-106/107/108/SC32 from their declared mitigations. The complete self-test and immutable identity delta passed; current Debug, SDK, sanitizer, source, rights/content/history and G3 results are recorded in the 05-32 validation and summary. T-05-108 remains open until the independent original-base review and final C46/C47 route are verified. Current register: 137 rows, 102 closed, 28 high open, seven medium open; no accepted risk or Phase 05 acceptance.
+2026-10-15: Plan 05-32 execution reconciles T-05-103 and adds T-05-106/107/108/SC32 from their declared mitigations. The complete self-test and immutable identity delta passed; current Debug, SDK, sanitizer, source, rights/content/history and G3 results are recorded in the 05-32 validation and summary. T-05-108 remains open until the independent original-base review and final C46/C47 route are verified. Current register: 137 rows, 103 closed, 27 high open, seven medium open; no accepted risk or Phase 05 acceptance.
+
+
+2026-10-15: Plan 05-32 completed its carried C47 observation and conservative halt. T-05-108 closes on the clear independent review, exact post-review gates, and honest native failure routing; the remaining 27 high and seven medium threats retain their existing owners. GAME-02, MEDIA-04 and Phase 05 remain incomplete.
