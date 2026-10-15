@@ -1627,3 +1627,23 @@ all threat-row/table/count reconciliation. Passing synthetic controls do not
 qualify selected boot. C46/R22, MAX_RUN_CHUNKS 256 and every historical table
 row remain unchanged; C47 is unspent, and both original archive causes remain
 independently UNKNOWN. No selected media or app was invoked.
+
+## Plan 05-32 pre-review execution checkpoint — 2026-10-15
+
+The immutable entry remains bound to REPAIR_BASE
+`3e537838f556edbe93bb2400efaf6bd213677668`; all 47 private snapshot/checksum
+items verify, and the C1-C46 validation history remains unchanged. The repaired
+inventory regressions, complete 13-test Python suite, real self-test, and
+31-field/10-source current inventory check pass. Current owned Debug is 66/66;
+SDK Debug is 18/18, with 8 matrix controls and 28 evidence cases/62 assertions;
+owned and SDK ASan/UBSan are 66/66 and 53/53; SDK MVS/Z80 TSan is 16/16.
+Pinned MVS S25/S25b/S25c/S25d/S25e and Z80 source checks, qualifier freshness,
+Phase 04 documentation, and rights/content/history checks pass. The security
+register consistency check passes with 28 true blocking high-open rows; its
+`--require-closed` check correctly fails with those open downstream owners.
+
+The same-run independent review and final one-observation decision remain
+pending. At this checkpoint the shared row still ends C46/R22; no selected
+launcher call or C47 row exists. Both original archive causes remain UNKNOWN.
+No current gate or historical result is waived. The execution summary records
+the later review verdict and the actual C46/C47 route.

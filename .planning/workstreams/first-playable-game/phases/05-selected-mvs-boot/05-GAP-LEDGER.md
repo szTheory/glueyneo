@@ -420,3 +420,18 @@ The two wrapper regressions were added test-first and registered, and the wrappe
 Same-run independent review at `b764c223533ddb5467551486f4cddb6c497ad9fc` is clean with zero critical, warning or informational findings. G-05-R31-01 is clear for the manifest delta but plan acceptance remains blocked because the inventory self-test expects removed `reset_signal_events` after actually removing `bus_cycles`; G-05-R31-02 and G-05-R31-03 are clear. SDK Debug passed 18/18, SDK TSan 16/16 without exclusions, source, rights/content and strict G3 checks passed. The owned Debug and owned/SDK ASan/UBSan gates each failed only on the unchanged `05-SECURITY.md` count mismatch (28 declared open threats versus 27 qualifying rows). No selected launcher ran and no gate was waived.
 
 **Routing: halt.** The shared table remains C46/R22; no C47 was attempted and 05-28 and 05-13..17 remain held. A separately authorized gap plan should assign owners for the security-register count and stale inventory self-test expectation, then rerun every required current gate and obtain a fresh focused review before considering C47. Suggested next user-invoked command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`. No subsequent workflow step was started.
+
+
+## Plan 05-32 pre-review execution checkpoint — 2026-10-15
+
+| Ledger ID | Current evidence | Disposition at checkpoint |
+|---|---|---|
+| G-05-R32-01 | The real `run_self_test` entry-point regressions, suppressed/misreported error controls, full 13-test suite, inventory self-test and 31-field/10-source check pass. | Source repair and direct validation complete; independent review remains required before plan acceptance. |
+| G-05-R32-02 | Exactly two Python source hashes and three manifest-record digests changed. All 38 paths/order, other metadata, CMake identity, and captured CPU/header/private-state/timing/acceptance/oracle/budget/scanner/rights identities remain unchanged. | Identity cascade complete; immutable-base review remains required. |
+| G-05-R32-03 | Required Debug, SDK, ASan/UBSan, TSan, source, freshness, docs, rights/content/history and security-consistency gates pass. `--require-closed` reports 28 real high-open downstream threats. | Awaiting same-run independent review and the single carried C46/C47 decision. No current gate or open threat is waived. |
+
+At this checkpoint the exact shared table remains C46/R22 and no selected
+launcher has run. The local selected media and qualification configuration are
+present, but the observation remains held until the reviewer independently
+checks the original entry base, AL32 controls, unchanged 05-13 precondition and
+Condition B. Both original archive causes remain independently UNKNOWN.

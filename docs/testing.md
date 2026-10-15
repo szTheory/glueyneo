@@ -790,3 +790,30 @@ The immutable CPU, header, private-state, timing, acceptance, oracle, budget,
 scanner and rights identities remain unchanged. The owned Debug configured
 denominator remains 66 pending the complete current gate; no CMake test
 registration changed.
+
+## Phase 05 Plan 05-32 current gates — 2026-10-15
+
+The repaired inventory entry point is green on the real current document: the
+two targeted regressions pass, the complete owned inventory suite passes 13
+tests, `inventory.py self-test` reaches every named and four manifest control,
+and `inventory.py check` reports 31 fields and 10 compiled sources with zero
+mutable globals or callback-owner mutation. The full owned Debug CTest suite
+passes 66/66 (126.92 seconds) with the existing private archive-capture sink
+enabled; it produced no mismatch capture. This does not explain either
+historical archive failure.
+
+| Gate | Actual result | Evidence boundary |
+|---|---|---|
+| SDK Debug MVS/Z80/storage | 18/18 CTests pass; SDK matrix controls 8/8; evidence 28 cases and 62 assertions pass; qualifier freshness passes | Synthetic/build/identity controls only; no selected boot claim |
+| Pinned sources | MVS S25, S25b, S25c, S25d and S25e pass; the pinned Z80 source/state/license check passes | Exact existing source identities; no pin or dependency changes |
+| Owned ASan/UBSan | 66/66 CTests pass (132.38 seconds) | Current owned Debug target |
+| SDK ASan/UBSan | 53/53 CTests pass | Current SDK target |
+| SDK MVS/Z80 TSan | 16/16 CTests pass (136.65 seconds), with no exclusions or unsupported cases | Required MVS/Z80 selection |
+| Phase 04 docs and public content/history | Pass; 48 rights rows, 136 current source files, 3,724 history files and zero findings | Detector coverage only; no redistribution-rights claim |
+
+The task-2 G3 run passed after commit `19367c7` (188 segment-3 commits,
+196 local media digests, 49 media names, zero guest PCs). Task-3 G3 is rerun
+after each task-3 commit and its final result is recorded in the execution
+summary. Full logs and raw private reports remain in ignored local qualification
+storage. Before the required fresh review, the shared validation table still
+ends at C46/R22 and the single carried C47 observation remains unattempted.
