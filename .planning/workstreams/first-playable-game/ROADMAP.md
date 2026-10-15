@@ -204,7 +204,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 **Wave 14** *(05-31 depends on completed05-29; halted05-30 and historical05-27 receipts are preserved)*
 - [x] 05-27-PLAN.md — Historical 3/3 execution receipt at C46/R22; halted output preserves unresolved selected execution error
 - [x] 05-30-PLAN.md — Halted execution receipt, 2/3 tasks: diagnostics, disabled-NMI control and independent repair review; owned Debug inventory failure blocks remaining gates and C47, which was not attempted
-- [ ] 05-31-PLAN.md — Wrapper result/receipt integrity, exact CMake manifest identity, current gates and same-run review before at most one C47
+- [x] 05-31-PLAN.md — Wrapper result/receipt integrity, exact CMake manifest identity, current gates and same-run review before at most one C47
 
 **Wave 15** *(blocked on accepted05-31 output with unchanged accepted R17/R18/R19 guest preconditions)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -262,7 +262,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 24/31 receipts including halts | Incomplete (C46/R22; only05-31 ready; GAME-02 pending) | - |
+| 5. Selected MVS Boot | 25/31 | Incomplete (C46/R22; 05-31 halted at required gates; downstream plans held; GAME-02 pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
