@@ -1486,6 +1486,109 @@ static void expect_one_log_line(const char *expected) {
     log_line_count = 0u;
 }
 
+static uint16_t adapter_joypad_state;
+static size_t adapter_input_polls;
+static size_t adapter_video_calls;
+static const void *adapter_video_data[4];
+static unsigned adapter_video_width[4];
+static unsigned adapter_video_height[4];
+static size_t adapter_video_pitch[4];
+
+static void RETRO_CALLCONV adapter_input_poll(void) {
+    ++adapter_input_polls;
+}
+
+static int16_t RETRO_CALLCONV adapter_input_state(unsigned port,
+                                                  unsigned device,
+                                                  unsigned index,
+                                                  unsigned id) {
+    (void)index;
+    if (port != 0u || device != RETRO_DEVICE_JOYPAD) return 0;
+    if (id == RETRO_DEVICE_ID_JOYPAD_SELECT)
+        return (adapter_joypad_state & UINT16_C(0x0001)) != 0u;
+    if (id == RETRO_DEVICE_ID_JOYPAD_START)
+        return (adapter_joypad_state & UINT16_C(0x0002)) != 0u;
+    return 0;
+}
+
+static void RETRO_CALLCONV adapter_video_refresh(const void *data,
+                                                 unsigned width,
+                                                 unsigned height,
+                                                 size_t pitch) {
+    if (adapter_video_calls < sizeof(adapter_video_data) /
+                              sizeof(adapter_video_data[0])) {
+        adapter_video_data[adapter_video_calls] = data;
+        adapter_video_width[adapter_video_calls] = width;
+        adapter_video_height[adapter_video_calls] = height;
+        adapter_video_pitch[adapter_video_calls] = pitch;
+    }
+    ++adapter_video_calls;
+}
+
+static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size) {
+    uint8_t *copy = (uint8_t *)malloc(size);
+    assert(copy != NULL);
+    memcpy(copy, bundle, size);
+    const gn_mvs_manifest manifest = bundle_manifest(copy, size, NULL);
+    uint8_t *bios = (uint8_t *)manifest.regions[0].source;
+    uint8_t *program = (uint8_t *)manifest.regions[1].source;
+    uint8_t *code = bios + 0x100u;
+    code = emit_move_b_imm(code, GN_MVS_REQUEST_DEMO,
+                           GN_MVS_BIOS_USER_REQUEST);
+    code = emit_jsr(code, GN_MVS_USER_ENTRY);
+    code = emit_status_wait(code, UINT32_C(0x00320001));
+    code = emit_status_wait(code, UINT32_C(0x00380000));
+    code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
+    emit_stop(code);
+    emit_rts(program + GN_MVS_USER_ENTRY);
+    emit_rts(program + GN_MVS_PLAYER_START_ENTRY);
+    return copy;
+}
+
+static void check_mvs_adapter_start_response(const uint8_t *bundle,
+                                             size_t bundle_size) {
+    uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size);
+    struct retro_game_info game = {
+        NULL, adapter_bundle, bundle_size, NULL};
+    memset(adapter_video_data, 0, sizeof(adapter_video_data));
+    memset(adapter_video_width, 0, sizeof(adapter_video_width));
+    memset(adapter_video_height, 0, sizeof(adapter_video_height));
+    memset(adapter_video_pitch, 0, sizeof(adapter_video_pitch));
+    adapter_video_calls = 0u;
+    adapter_input_polls = 0u;
+    adapter_joypad_state = 0u;
+    retro_set_input_poll(adapter_input_poll);
+    retro_set_input_state(adapter_input_state);
+    retro_set_video_refresh(adapter_video_refresh);
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+
+    /* The no-input frame and coin-only frame do not claim a start response. */
+    retro_run();
+    assert(log_line_count == 0u);
+    adapter_joypad_state = UINT16_C(0x0001);
+    retro_run();
+    assert(log_line_count == 0u);
+    adapter_joypad_state = UINT16_C(0x0003);
+    retro_run();
+    expect_one_log_line("glueyneo: MVS start response observed");
+    retro_run();
+    assert(log_line_count == 0u);
+
+    assert(adapter_video_calls == 4u && adapter_input_polls == 4u);
+    for (size_t frame = 0u; frame < adapter_video_calls; ++frame) {
+        assert(adapter_video_data[frame] != NULL);
+        assert(adapter_video_width[frame] == 320u);
+        assert(adapter_video_height[frame] == 224u);
+        assert(adapter_video_pitch[frame] == 320u * sizeof(uint32_t));
+        const uint32_t *pixels = (const uint32_t *)adapter_video_data[frame];
+        for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
+            assert(pixels[pixel] == 0u);
+    }
+    retro_unload_game();
+    free(adapter_bundle);
+}
+
 static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     retro_set_environment(environment);
     struct retro_game_info game = {NULL, bundle, bundle_size, NULL};
@@ -1546,6 +1649,7 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     assert(!retro_load_game(&truncated));
     assert(log_line_count == 0u);
     retro_unload_game();
+    check_mvs_adapter_start_response(bundle, bundle_size);
     retro_deinit();
     free(mutated);
     log_interface_offered = false;
