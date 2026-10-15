@@ -504,6 +504,31 @@ in a source archive. An explicitly set name that names no
 `GLUEYNEO_PLANNING_WORKSTREAM=<name> names no .planning/workstreams directory`.
 The mutation suite stays registered unconditionally.
 
+## Phase 05 MVS lane evidence (2026-10-14)
+
+The configured SDK MVS lane is this exact ten-case inventory:
+
+- `mvs_synthetic_trace`
+- `mvs_media_contract`
+- `mvs_import_contract`
+- `mvs_failure_diagnostics`
+- `mvs_import_mutation`
+- `mvs_callback_contract`
+- `mvs_boot_checkpoint`
+- `mvs_attract_predicate`
+- `mvs_board_behavior`
+- `mvs_import_fuzz_corpus`
+
+Historical nine-case receipts remain dated evidence and are not the current
+inventory. At source revision
+`e3cdebb395ca1ace8a6a54fe1fb4b309372c18c5`, the configured owned Debug run
+executed 66 cases: 65 passed and `owned_cpu_inventory_check` failed because
+the `CMakeLists.txt` source-manifest record was stale. All ten MVS-labeled
+cases, including `mvs_failure_diagnostics`, passed. The run's private
+mode-0700 archive-capture directory produced zero mismatch reports. This is a
+measured partial gate, not an owned Debug pass; later SDK and sanitizer gates
+and a selected-media observation were stopped at that failure.
+
 ## Runtime writable-storage audit
 
 `libretro_callback_test` intentionally links two runtime copies: the core's
