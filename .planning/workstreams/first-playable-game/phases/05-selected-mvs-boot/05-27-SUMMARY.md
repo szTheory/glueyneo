@@ -11,7 +11,6 @@ provides:
   - Counted C46 qualification result and R22 stop classification
 affects: [05-28, GAME-02, G-05-3]
 actuals:
-  tokens: 56130
   tasks: 3
   commits: 90
 plan_head_before: 9ad6858aacd65bfabbe0cae556f95c651ede0b6f
@@ -61,16 +60,18 @@ coverage:
       - kind: integration
         ref: Fresh C46 selected qualification; safe report contains native_execution_error with no first-event detail.
         status: unknown
-    human_judgment: true
-    rationale: The selected run did not expose a safe first event or establish gameplay or audible output; the R22 stop requires replan before another observation.
+    human_judgment: false
+    rationale: The selected run did not expose a safe first event or establish gameplay or audible output; R22 requires technical diagnosis before another observation. Human confirmation cannot clear the execution error.
 duration: 39min
 completed: 2026-10-14
-status: complete
+status: halted
 ---
 
 # Phase 05 Plan 27: Demand-Loop Sound Integration Summary
 
 **The synthetic per-instance sound command/NMI/reply path passes source-qualified controls; selected qualification stopped at C46/R22.**
+
+All three plan tasks have an execution receipt. The installed `halted` summary status records the designed R22 stop and blocks dependent plans; it does not mark Phase 05 or GAME-02 complete.
 
 ## Performance
 
@@ -79,7 +80,7 @@ status: complete
 - **Completed:** 2026-10-14 21:35:00 EDT
 - **Tasks:** 3/3
 - **Plan paths modified:** 14 of 15 declared paths
-- **Plan commits:** 90 measured from the persisted plan ledger through `c8f0e1c`
+- **Plan commits:** 90 reachable commits from the recorded base through `c8f0e1c`
 
 ## Accomplishments
 
@@ -90,7 +91,7 @@ status: complete
 
 ## Task Commits
 
-Tasks used multiple atomic RED/GREEN/evidence commits across the bounded loop. The persisted ledger measures 90 commits from `9ad6858aacd65bfabbe0cae556f95c651ede0b6f` through `c8f0e1cc6928b762476c061272da8c127dedf3e2`.
+Tasks used multiple atomic RED/GREEN/evidence commits across the bounded loop. Git history contains 90 reachable commits from `9ad6858aacd65bfabbe0cae556f95c651ede0b6f` through `c8f0e1cc6928b762476c061272da8c127dedf3e2`.
 
 1. **Task 1: Confirm recovery and serve the first observed demand through C45** — demand and boundary records culminated in `c068042` (the C45 stop record; its ownership conclusion was later corrected).
 2. **Task 2: Continue the demand loop through the sound item and C46** — `b9f6daa` records rerun 44 and the R22 result. The resolved runtime repair is preserved at `4c99656605781aea7eedec72502d495c3567d136` from the completed debug step.
@@ -127,4 +128,10 @@ Plan 05-27 is complete at its designed R22 stop. Phase 05 and GAME-02 remain inc
 
 ## Self-Check: PASSED
 
-The summary exists, and task-closeout commits `c068042`, `b9f6daa`, `c8f0e1c` plus the resolved repair commit `4c99656605781aea7eedec72502d495c3567d136` are ancestors of the current HEAD. Actual token count, task count, commit count, and plan base/head values were measured from the persisted ledger and plan-path diff.
+The summary exists, and task-closeout commits `c068042`, `b9f6daa`, `c8f0e1c` plus the resolved repair commit `4c99656605781aea7eedec72502d495c3567d136` are ancestors of the current HEAD. Task receipts, Git history and the plan-path diff support the task count, commit count and plan base/head values. Token-use telemetry is unavailable; no exact token count is claimed.
+
+## Orchestrator closeout
+
+The post-wave owned Debug configure/build passed, and CTest passed 65/65 in 143.91 seconds with private archive diagnostics enabled and zero mismatch captures. This passing batch does not resolve the original archive cause. All earlier shared-table rows remain byte-identical; exactly one new observation records C46. No runtime source changed during this resumed execute step.
+
+Independent receipt review confirmed the actual R22 classification and current sanitizer receipts. Its routing blocker is closed by the installed `halted` summary status; its unsupported token-telemetry warning is closed by removing that claim. The current STATE position is aligned with C46/R22. The native plan index has no ready plans and blocks 05-28 and 05-13 through 05-17 on 05-27. These are receipt corrections, not a fresh whole-phase verification or Plan 05-28's combined review. Phase 05 and GAME-02 remain incomplete; the next named step is gap planning under METHODOLOGY.md's fresh-evidence requirement.

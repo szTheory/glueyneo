@@ -4,7 +4,7 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 24 of 29
+current_plan: 27 of 29
 status: in_progress
 stopped_at: Completed 05-27-PLAN.md at C46 (R22 replan-required)
 last_updated: "2026-10-15T01:34:20.703Z"
@@ -16,7 +16,7 @@ progress:
   completed_plans: 85
   percent: 25
 last_activity: 2026-10-14
-last_activity_desc: C45 preserved; sound repairs pass full applicable gates and clean focused review, no selected run
+last_activity_desc: Plan 05-27 complete at C46/R22; selected execution error remains unresolved
 ---
 
 # Project State
@@ -30,9 +30,9 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 24 of 29
+Current Plan: 27 of 29
 
-05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. The authorized Z80 debug repair passes full applicable Debug/ASan/TSan/package/matrix gates and CLEAN focused review; repair commit identity/source/control and exact source-disposition G3 pass; final documentation revision checks are manager-owned. Manifest v2 explicitly carries audio BIOS bytes, with reset/watchdog/isolation, transfer-boundary, clock-partition and safe legacy-prefix evidence. WIP5830235 and initial failures remain preserved. A compatible alternate private input is staged with originals retained; no selected import, C46 or C45 replay occurred, and the shared table is unchanged. No named workflow is advanced here. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
+Plan 05-27 is complete, 3/3 tasks, at C46/50. The fresh selected qualification returned `native_execution_error` without a first-event discriminator and is recorded as the plan's R22 replan-required stop. C27-C45 remain preserved, no C45 replay occurred, and no further selected run is authorized by this receipt. The repaired sound integration passes its bounded synthetic controls and applicable repository gates; this does not establish selected-game boot or audio. Plan 05-28 and later runtime plans wait for resolution of R22. Phase 05 and GAME-02 remain incomplete. Next command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`; apply METHODOLOGY.md's fresh-evidence requirement before creating another repair plan. See phases/05-selected-mvs-boot/05-27-SUMMARY.md for the current receipt. Earlier C45/debug statements below are historical provenance.
 
 One deliberately scheduled capture-enabled readiness gate at 330f88d passed owned Debug 65/65 in 161.61s, qualification_runner 177/177 in 152.174s including both original named cases, no skips and zero mismatch captures. This supports a new strict attempt, not causal repair or acceptance. The focused readiness review checks the native incomplete-record route and fresh Pattern C continuation.
 
@@ -40,7 +40,7 @@ The frozen whole-phase closeout at c7890c7 remains point-in-time evidence: secur
 
 ## Progress
 
-Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. The 05-27 continuation now has a complete execution receipt, but its R20 stop does not complete GAME-02 or establish selected-media acceptance. The current execute step continues 05-27; downstream plans await its actual closeout. Milestone totals include historical designed stops and do not establish selected-game acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
+Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 incomplete. Plan 05-27 has a complete execution receipt at the C46/R22 stop; it does not complete GAME-02 or establish selected-media acceptance. Downstream plans await resolution of that execution error. Milestone totals include historical designed stops and do not establish selected-game acceptance. MEDIA-02 Complete; MEDIA-03/04/GAME-02 Pending.
 
 ## Performance Metrics
 
@@ -137,7 +137,7 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 **Stopped at:** Completed 05-27-PLAN.md at C46 (R22 replan-required)
 **Resume file:** None
 
-The earlier pre-C27 debug step corrected the concrete historical-source classification defect and passed the full history gate. The 05-27 continuation then completed all three tasks through C45. This supersedes the earlier blocked 0/3 receipt as the current execution result while retaining it as provenance. Phase 05 and GAME-02 remain incomplete. Current routing supersession: continue 05-27 within this execute run after P27-R20-01; admission-document transcription belongs to 05-28. No later plan was dispatched.
+The resumed 05-27 execution completed all three tasks at C46/R22 after the resolved Z80 debug repair. The earlier C45 completion and blocker receipts remain provenance. The fresh execution error is unresolved; do not replay C45, repeat C46, or dispatch 05-28 from dependency readiness alone. Phase 05 and GAME-02 remain incomplete. Next is the R22 gap-planning boundary, subject to METHODOLOGY.md's fresh-evidence requirement. No later plan was dispatched.
 
 Keep existing opt-in private capture enabled for directly invoked required CTest on the future attempt. Both original archive causes remain independently UNKNOWN in ../../debug/git-archive-completeness-blocks.md. Do not replay29, reset/rebase C, or count this G3 correction as plan completion. All future gates remain required at the actual execution revision. Pause before the next execute step.
 
