@@ -81,7 +81,7 @@ plan_head_after: 14b5fce49b38b503f3e5e7557e22abdc08d465ef
 
 # Phase 05 Plan 31: Native Qualification Integrity Summary
 
-**The MVS wrapper now rejects misleading positive exits and preserves uncertain decode failures; C46/R22 remains the last accepted boundary.**
+**The MVS wrapper now rejects misleading positive exits and preserves uncertain decode failures; C46/R22 remains the last recorded observation.**
 
 ## Performance
 
