@@ -1,40 +1,40 @@
 # Phase 05 Cross-Module Integration Audit
 
-Frozen acceptance source: `1e331a206e86f908119bb1048513ac1d228f93e3`, audited 2026-10-15 by an independent integration checker. The orchestrator persists its read-only structured return under the single-writer contract. This supersedes the prior C26/c7890c7 integration routing, retained in Git. Current position is **C46/50, R22**; 05-30 halted 2/3 before C47. Phase 05 remains incomplete.
+Frozen acceptance source: `770f6164d60da61d14744f9fcfd8f55c38440a3e`, audited 2026-10-15 by an independent integration checker. The orchestrator persists its read-only structured return under the single-writer contract. Previous report is byte-preserved in [history](history/05-INTEGRATION-2026-10-15-pre-32-770f616.md). C46/50, R22 and MAX_RUN_CHUNKS 256 are unchanged; C47 is unspent. Phase 05 remains incomplete.
+
+**New unowned integration defects: none.** The old wrapper blockers and CMake source-manifest identity mismatch are resolved in 05-31, whose focused repair review is clean. Remaining cross-module breaks have existing held owners; the immediate new repository repair is the inventory self-test with its complete identity cascade.
 
 ## Connection trace
 
 | Connection | Current direct evidence | Verdict / owner |
 |---|---|---|
-| Selected archives → bounded importer → normalized GNMV | `tools/mvs/mvs_import.c:525` validates selected archives; its CLI writes the normalized bundle atomically at lines 725–740. | Structurally wired; selected acceptance remains pending. |
-| GNMV → native qualifier → MVS load/run | `tools/mvs/qualify_local_boot.py:713` invokes the importer and native qualifier; `tools/mvs/mvs_qualify.c:232` parses, loads and invokes `gn_run_mvs` (402–426). `include/glueyneo/glueyneo.h:77` documents copied region ownership. | Structurally wired. No selected call after the 05-30 gate failure. |
-| Native first failure → bounded JSON → wrapper | `src/instance.c:235`, `tools/mvs/mvs_qualify.c:204`, `tools/mvs/qualify_local_boot.py:509` expose, serialize and validate the private record. | Wired with two current wrapper blockers below. |
-| Libretro GNMV load → native MVS instance | `src/libretro/libretro_core.c:138` parses GNMV, creates/loads an instance and emits bounded rejection messages. | Load edge wired. |
-| Libretro frame/input → MVS execution | `retro_run` at `src/libretro/libretro_core.c:238` polls Right and calls fixture-only `gn_advance_frame`; `src/instance.c:2337` rejects MVS there. `tests/libretro/callback_harness.c:124` exercises GNFX. | **Broken**; existing 05-14 owns MVS frame/coin/start/input and generated-MVS callback controls. |
-| Qualifier bundle output → selected pinned-app smoke | Qualifier parser at `tools/mvs/qualify_local_boot.py:978` lacks bundle-output flags; `tests/libretro/retroarch_smoke.py:1015` injects Right and marks input unknown, and line 1065 forces selected-MVS overall unknown. | **Broken**; existing 05-15 owns output flags, scripted input and MVS load/start-log classification. |
-| Malformed GNMV → actual adapter rejection → app exit | `tests/libretro/retroarch_smoke.py:903` rejects malformed GNMV before `run_smoke` launches the app at line 938. | **Broken**; clarify existing 05-15's controlled malformed-app route while retaining strict default preflight. A harness-only refusal does not satisfy actual adapter rejection. |
-| Segment-3 citations → central CPU/admission evidence | Source comments exist; central ORACLE/SUBSET transcription, source-manifest refresh and combined review are pending. | Existing 05-28 owns this after an accepted unchanged 05-13 precondition; halted 05-30 supplies none. |
-
-## Actionable repair findings
-
-- **CR-31-01 — BLOCKER:** `run_selected_qualification` parses native stdout at lines 745–747 without checking the process exit before accepting attract/start. Independent synthetic reproduction returns `attract_start` for valid positive JSON and exit 9. Require zero exit for a positive checkpoint; preserve legitimate nonzero execution-error diagnostics. A nonzero exit still consumes the attempt.
-- **CR-31-02 — BLOCKER:** `text=True` at lines 740–741 can raise `UnicodeDecodeError`; neither launch nor JSON handlers catch it. Independent reproduction confirms a post-launch exception before `main` writes the receipt. Return a sanitized failed/uncertain receipt and conservatively consume the slot. The integration checker initially rated this Warning from source inspection; the independent reproduced review and budget consequence support Blocker. This is one finding, not two severity variants.
-- **Source-manifest prerequisite:** current `owned_cpu_inventory_check` rejects the changed `CMakeLists.txt` identity. 05-30 ownership excluded the manifest, so no refresh occurred. Explicitly own and justify the identity update in one bounded repair; do not waive the gate or imply CPU behavior changed.
+| Selected archives → bounded importer → GNMV → native qualifier | `tools/mvs/mvs_import.c:525-646` validates the selected set; `:689-740` writes atomically. `tools/mvs/qualify_local_boot.py:713-730` invokes the importer; `tools/mvs/mvs_qualify.c:232-260,383-425` parses, loads and calls gn_run_mvs. | Structurally wired; selected acceptance remains pending. |
+| Native diagnostic → wrapper → durable receipt | `qualify_local_boot.py:738-761` requires exit zero for a positive, preserves bounded exit-one native errors and converts decoding failure to uncertain; `:896-910,1033-1037` persist sanitized output atomically. | Wired; both prior CR-31 blockers closed. |
+| GNMV → adapter → native MVS instance | `src/libretro/libretro_core.c:131-194` parses normalized GNMV, loads MVS and emits generic malformed rejection; synthetic callback tests cover loading/recovery. | Structural load edge wired; no selected app acceptance. |
+| Admitted Z80 → MVS sound CPU | `CMakeLists.txt:126-132` includes the candidate in runtime sources; `src/mvs/mvs_bus.c:303-315,361-409` creates, resets and ticks it. | Structurally wired, synthetic scope only. Audible/game sound remains Phase 07. |
+| Adapter → per-frame MVS execution and coin/start | `retro_run` polls Right and calls fixture-only gn_advance_frame (`libretro_core.c:238-260`); `src/instance.c:2337-2345` rejects MVS there. | Broken; existing 05-14 owns frame/coin/start bridge and generated-MVS callback controls. |
+| Normalized bundle → selected pinned-app load/input result | Smoke can launch a structurally valid bundle, but selected input and overall result remain unknown (`tests/libretro/retroarch_smoke.py:1015-1020,1065-1066`). Qualifier bundle-output flags remain planned. | Broken / acceptance pending; existing 05-14/15 own the path. |
+| Malformed GNMV → actual adapter rejection → app result | Default preflight rejects malformed input (`retroarch_smoke.py:903-911`) before app launch at `:938`. | Broken; 05-15 already requires controlled one-byte-truncated local bundle to reach app, bounded adapter-rejection log and clean exit; strict default preflight retained. No duplicate prompt repair. |
+| Admission/combined review → exact-current hosted MVS evidence | `tools/verify_sdk.py:453-471,567-584` records a ten-test local lane with source/importer/output identities; dedicated exact-hosted-MVS checker/receipt route remains pending. | Existing 05-28 central admission/combined review, 05-16 receipt/checker/CI and 05-17 hosted/outgoing evidence. |
 
 ## Requirements integration map
 
 | Requirement | Status | Remaining owner / acceptance boundary |
 |---|---|---|
-| MEDIA-02 | Complete for the normalized structural contract | No new media or hardware compatibility is inferred. |
-| MEDIA-03 | Partial; end-to-end broken | 05-14 adapter bridge → 05-15 selected app path. |
-| MEDIA-04 | Partial; selected consumer path broken | Current wrapper repairs, then 05-15 actual malformed-load rejection/recovery. |
-| GAME-02 | Partial; selected checkpoint unaccepted | Required gates and one discriminating observation, then eligible 05-28/05-13 closeout under unchanged guest preconditions. |
-| API-05 / HOST-02 (Phase 04) | Complete for accepted GNFX fixture scope | That receipt does not establish selected GNMV frame/input or app behavior. |
+| MEDIA-02 | Structurally wired; Complete for normalized contract | No broader media/hardware compatibility inferred. |
+| MEDIA-03 | Partial | 05-14 adapter bridge → 05-15 actual selected app. |
+| MEDIA-04 | Partial; sanitized wrapper path wired | 05-15 actual-app malformed rejection/recovery. |
+| GAME-02 | Partial; no accepted checkpoint | Current gate repair and one bounded diagnostic observation, then eligible 05-28/13 under exact guest conditions. |
+| Phase 04 fixture/API/Z80 admission | Consumed at bounded admitted scope | Synthetic controls are not selected game or audible sound evidence. |
 
-05-16/17 retain hosted/outgoing/current-revision receipt ownership. Phase 06 active-scene and Phase 07 sound/combined qualification have no current Phase 05 consumer by design. These existing implementation owners are not duplicate immediate repair tasks. No new external/physical dependency was found; the selected app lane remains agent-runnable when its implementation prerequisites pass.
+No Phase 05 requirement is wholly orphaned from an implementation consumer. Later Phase 06 active control and Phase 07 game sound/combined qualification have no Phase 05 consumer by design. No new external/physical dependency was found; selected app automation remains agent-runnable when implementation prerequisites pass.
 
-## Evidence and limits
+## Current route and evidence
 
-Coordinated root preflight at the frozen source configured/built the existing SDK targets and passed two focused diagnostic/NMI CTests, exact ten-case inventory enumeration, SDK matrix eight tests, evidence 28 cases/62 assertions, Phase 04 documentation and full public-content/history scan (48 rights rows, zero findings). The owned inventory still fails. The previous owned Debug 65/66 remains a failed receipt; no full suite or sanitizer aggregate was rerun in this batch.
+Only actual source-qualified R17 protection handoff, R18 attract_start or R19 sustained-progress handoff satisfying unchanged 05-13 conditions can unlock the held chain. Current C46/R22 meets none. Plan 05-31 repairs do not authorize downstream work by themselves.
 
-The independent integration audit inspected source and ran no tests. Its findings agree with the independent code review's synthetic reproductions; no selected import/native call, app launch, hosted action, source fix or counter change occurred. Both original archive causes remain independently UNKNOWN. Emulator-source agreement and synthetic controls are not physical hardware or selected-game acceptance.
+Fresh security-register consistency passes with 28 blocking rows; require-closed still fails with 28 genuine open threats. This is consistency readiness, not security acceptance. The current self-test at `tools/owned_cpu/inventory.py:503-509` removes bus_cycles but expects reset_signal_events. Current tests do not invoke this self-test. Independent code review identifies one bounded atomic repair: checker, regression test, two source hashes in state-inventory, source-manifest regeneration and dated testing documentation. CPU/state behavior and historical acceptance stay unchanged.
+
+Coordinated root preflight passed three focused MVS CTests, SDK matrix eight tests, evidence 28 cases/62 assertions, pinned source/freshness, Phase 04 docs, full public-content/history (48 rights rows, zero findings), and exact owning G3 (182 segment-3 commits). Coverage classification: 25 summaries, 78 entries, 48 auto-passed, 30 present, zero errors. After security table reconciliation the affected consistency CTest passed 1/1. Full Debug/ASan/TSan matrices were not repeated; 05-31 aggregate receipts remain dated evidence.
+
+The independent trace ran no tests and changed no implementation. No selected import/native call, app launch, hosted action or counter change occurred. Both original archive causes remain independently UNKNOWN. Emulator-source agreement and synthetic controls are not physical hardware or selected-game acceptance.

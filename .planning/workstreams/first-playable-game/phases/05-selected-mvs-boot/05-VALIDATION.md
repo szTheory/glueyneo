@@ -1594,3 +1594,36 @@ The immutable entry and all 14 checksum-bound entry/history snapshots still veri
 The unchanged `05-SECURITY.md` reports 28 open threats while 27 rows satisfy `block_on`; this register mismatch accounts for the full-suite and sanitizer failures and is outside this plan's six repair paths. Both that mismatch and the inventory self-test expectation are preserved in `deferred-items.md`. The same-run independent review at source revision `b764c223533ddb5467551486f4cddb6c497ad9fc` is clean (0 critical, 0 warning, 0 info): G-05-R31-01 is clear for the CMake-only manifest delta but its required self-test remains blocked; G-05-R31-02 and G-05-R31-03 are clear with no actionable source finding. No accepted R17/R18/R19 outcome can be inferred from diagnostic tests or source checks.
 
 **Routing: halt.** C remains 46 and R remains 22; no C47 attempt was made. The next discriminator is a separately authorized correction to the security-register count and inventory self-test's expected missing field, followed by a fresh run of every required gate and review. Until then, preserve the current table and do not route to 05-28 or 05-13..17.
+
+
+## Fresh pre-planning coverage audit — 2026-10-15, after 05-31
+
+Frozen acceptance source: `770f6164d60da61d14744f9fcfd8f55c38440a3e`.
+The installed `query uat.classify-coverage --summary <file>` was run against
+all 25 current phase summaries: **78 entries, 48 auto-passed, 30 present,
+zero classifier errors**. The three Plan 05-31 entries classify as one
+auto-passed wrapper integration claim and two present claims whose required
+verification did not pass. Executed tasks and receipt self-check integrity do
+not establish plan acceptance. This audit changes no prior coverage outcome.
+
+Current focused SDK configure/build and `mvs_failure_diagnostics`,
+`mvs_board_behavior`, `mvs_import_contract` passed **3/3** (7.28 seconds).
+SDK matrix controls passed **8 tests**; evidence controls passed **28 cases,
+62 assertions**; pinned Z80 source and qualifier freshness checks passed.
+Owned inventory check passed **31 fields / 10 compiled sources**, while its
+separate self-test failed on the stale named missing-field expectation.
+Phase 04 documentation, current public-content/history (48 rights rows, zero
+findings), and unchanged exact owning G3 (182 segment-3 commits) passed.
+The full Debug/ASan/TSan matrices were not repeated in this planning batch;
+Plan 05-31's passing and failing aggregate receipts remain dated evidence.
+
+Coverage gaps still have their existing delivery owners: central CPU/admission
+and combined review in 05-28, exact selected boot/protection acceptance in
+05-13, adapter frame/coin/start integration in 05-14, selected pinned-app and
+actual adapter malformed rejection in 05-15, outgoing/hosted receipts in
+05-16/17. The immediate new executable gap is the inventory self-test and
+its atomic source/test/identity reconciliation. The fresh security audit owns
+all threat-row/table/count reconciliation. Passing synthetic controls do not
+qualify selected boot. C46/R22, MAX_RUN_CHUNKS 256 and every historical table
+row remain unchanged; C47 is unspent, and both original archive causes remain
+independently UNKNOWN. No selected media or app was invoked.

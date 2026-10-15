@@ -1,3 +1,116 @@
+# Phase 05 — Current Frozen Gap Ledger after 05-31 (2026-10-15)
+
+Frozen acceptance source: `770f6164d60da61d14744f9fcfd8f55c38440a3e`.
+The complete applicable pre-planning batch finished after 05-31 changed the
+covered evidence. Fresh verdict: **gaps_found, 2/5 verifier truths and 2/4
+roadmap criteria**. MEDIA-02 is Complete; MEDIA-03/04/GAME-02 remain Pending.
+This current section supersedes earlier current/ready routes below. Historical
+reports and all executed receipts retain their actual outcomes.
+
+## Planning closeout
+
+Plan05-32 is planned:three tasks,wave14,completed29 dependency,exactly five
+nonplanning repair paths. Independent full check found one invalid security
+checker argument; one-line revision and fresh independent recheck passed with
+zero open findings. Corrected consistency command actually passes28. Native
+frontmatter/structure valid, requirement coverage4/4, decision coverage8/8,
+post-planning analysis12/12. Only32 is initially ready; held28/13..17 await
+its accepted output and unchanged guest predicates. C46/R22 and256chunks
+unchanged; noC47. Next user-invoked command:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+
+## Completed evidence batch
+
+| Assessment | Fresh artifact / actual result | Limit |
+|---|---|---|
+| Whole-phase goal verification | 05-VERIFICATION.md: all31 plans and25 summaries; wrapper and CMake manifest findings closed | Selected boot, MVS frontend and exact-current hosted evidence remain absent; prior report byte-preserved in history. |
+| Independent deep code review | 05-CLOSEOUT-REVIEW.md: frozen1e331a2..770f616; previous wrapper blockers closed; one blocking CR-01 | Inventory self-test removes bus_cycles but expects reset_signal_events; real self-test lacks a command-level regression. |
+| Security audit | 05-SECURITY.md:133 rows,98 closed,28 high open,7 medium open | All31 models reconciled, no risk accepted; new32 model will be proposed scope until executed/audited. |
+| Integration | 05-INTEGRATION.md: no new unowned defect | Existing28/13..17 owners retain boot/admission, frame/input, app and hosted implementation. |
+| Validation/Nyquist | 05-VALIDATION.md:25 summaries/78 entries,48 auto-passed,30 present,zero classifier errors | 31 has one auto and two present/verification_not_passing claims; execution receipt does not imply acceptance. |
+
+Coordinated root preflight: SDK configure/build plus three focused MVS CTests
+passed3/3 in7.28s; SDK matrix8 tests and evidence28 cases/62 assertions passed;
+Z80 pin and qualifier freshness, Phase04 docs, full content/history48 rights
+rows/zero findings and unchanged exact owning G3 (182 segment-3 commits)
+passed. Current inventory check passes31 fields/10 sources; self-test actually
+fails on the stale expected field. The full Debug/ASan/TSan matrices were not
+repeated in planning. Previous31 aggregate failures and passing selections
+remain dated evidence, not waived or promoted to current aggregate passes.
+
+## Reconciled actionable repository ledger
+
+| ID | Classification / evidence | Immediate owner and direct acceptance |
+|---|---|---|
+| G-05-R32-01 / CR-01 / T-05-103 | One actionable blocking tooling defect: run_self_test removes last bus_cycles but expects reset_signal_events, aborting before later controls. Existing test_inventory checks field_errors directly and misses this entry point. | New05-32: actual self-test regression first, precise named mutation/error repair, prove remaining rejection controls execute and fail closed. |
+| G-05-R32-02 | Required atomic identity consequence of the same repair, not another runtime defect | New05-32: update only inventory.py/test_inventory.py source hashes in state-inventory; regenerate exactly their and state-inventory's three manifest records, retaining38 paths/order/all other metadata and current CMake identity. Dated testing evidence and same-run review included. |
+| Security table/count mismatch | Resolved by fresh audit in this planning step, no parser/threshold relaxation | Blank lines beforeT96/T97 had hidden9 rows from the120-row parser result. All133 now form one table; actual consistency check and affected CTest pass1/1. Require-closed still fails28, as required. T101 closes; T103 remains high/open;104/105/SC31 close at bounded scope. |
+| Prior G-R31-01/02/03 | Closed for implemented manifest delta and both wrapper repairs;31 acceptance itself remains halted | Read31 review and immutable execution receipt; do not replay repairs or rewrite halted receipts. |
+
+Exactly five nonplanning paths belong together: tools/owned_cpu/inventory.py,
+tests/owned_cpu/test_inventory.py, experiments/owned_cpu/state-inventory.json,
+experiments/owned_cpu/source-manifest.json and docs/testing.md. Independent
+review confirmed no new rights row is required: the test is already explicitly
+in TEST_SOURCE_PATHS and the checker is source-manifest governed. Keep the
+scanner and all48 actual rights rows unchanged. CPU/header/private-state
+fields, state behavior, timing tests, acceptance-results, dependencies, CMake,
+oracles, budgets and goldens are outside this repair.
+
+## Existing owners and execution boundary
+
+New32 depends on completed non-halted29, never halted30/31. Preserve31's actual
+three executed tasks and unaccepted current gates. Rewire only held28 and
+unexecuted13..17 to accepted32 output, retaining exact13 preconditions and
+existing scopes. Only32 is initially ready. Existing28 owns central CPU/admission
+transcription and combined review from RR_BASE5784c9b;13 owns exact selected
+boot/protection/ConditionB;14 owns frame/coin/start;15 owns selected pinned-app
+and controlled actual adapter malformed rejection;16/17 own outgoing/hosted.
+These remain actionable planned delivery owners, not duplicate immediate tasks.
+
+New AL32 must be exactly the five nonplanning paths above in new32 and held
+G3 copies. Preserve all AL24..31, disposition bytes and every root/name/digest/
+PC/binary/deletion/undeclared predicate; reversing only AL32/owner recognition
+must reproduce31's command. Negative owner/path controls and same-run focused
+independent repair review are required. Never change executed27/30/31 prompts.
+
+C stays **46/50, R22 native_execution_error, MAX_RUN_CHUNKS256**. C47 remains
+unspent. The real first-failure diagnostics and wrapper changes from30/31 have
+never observed that selected failure, so at most one diagnostic C47 follows
+all required current gates and clear32 independent review. Any attempted or
+uncertain native entry consumesC47 independently of guest progress; only
+proven pre-entry zero-call not_started keepsC46. No C48+, replay, reset/rebase,
+segment start, budget change or run beginningC50 is authorized. Original
+C1..C46/table and old27/30/31 receipts remain byte-identical. Only actual
+source-qualified R17/R18/R19 meeting unchanged13 conditions permits continuing
+output and ready28. Every other result halts with concrete diagnostic/debug
+or scope discriminator; no blind retry. No selected observation, app or hosted
+action occurred in this planning step. Both original archive causes remain
+independently **UNKNOWN**.
+
+## Decision synthesis
+
+| Option | Decision and evidence |
+|---|---|
+| One self-test repair with direct regression, complete identity cascade, current gates and same-run independent review | Recommended: addresses the one reproduced code defect and every known consequence together; reserves a single informative observation. |
+| Change only the stale expected string and retry | Rejected: leaves the actual self-test unguarded and dependent identities stale. |
+| Lower security count or weaken parser/test/guest budgets | Rejected: blanks hid real threat rows; audit fixed the table while preserving28 blocking threats and all acceptance thresholds. |
+| Duplicate frontend/CPU work or retry selected media during planning | Rejected: existing owners remain, and the selected result is unobserved by the new diagnostics. |
+
+Confidence is high in the reproduced self-test root cause and bounded scope;
+selected outcome remains unknown. Evidence that changes this recommendation
+is a new reproducible in-scope review regression, affected required gate result,
+or the single eligible diagnostic outcome. A genuine external-only blocker
+would remain open without another identical gap plan. Planning stops after
+independent plan validation; execute is a separate user-invoked step.
+
+## Planned bounded owner — 05-32
+
+Plan05-32 is now the sole initially ready executable plan, wave14 after completed05-29, with three tasks: actual self-test tracer RED/GREEN, committed two-hash/three-record identity cascade and dated docs, then full current gates/security evidence plus same-run independent full-entry-base review/fixes/re-review before at most one diagnosticC47. Exactly five nonplanning paths are declared; no implementation or fresh aggregate result is claimed. Held28 now depends on accepted32 output;13..17 retain exact guest/protection/ConditionB and delivery ownership. All held full G3 copies use only exact AL32 and owner32 additions, preserving31 by inverse substitution. No selected run/counter/native source changed. Parent owns final plan checks and STATE reconciliation. Next user-invoked step after planning validation is $gsd-execute-phase 05 --gaps-only --ws first-playable-game; Phase05 remains incomplete.
+
+## Historical frozen batches and superseded routes
+
+The following prior ledger bytes are retained dated provenance.
+
 # Phase 05 — Current Frozen Gap Ledger (2026-10-15)
 
 Frozen acceptance source: `1e331a206e86f908119bb1048513ac1d228f93e3`. The complete applicable pre-planning batch finished after the 05-30 repair changed acceptance-relevant evidence. The new verifier remains **gaps_found, 2/5 truths and 2/4 roadmap criteria**. MEDIA-02 is Complete; MEDIA-03, MEDIA-04 and GAME-02 remain Pending. This section supersedes every older routing, count and current-work claim below; older dated records remain provenance.
