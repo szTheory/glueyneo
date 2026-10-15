@@ -12,7 +12,7 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 
 ## first-playable-game — First Playable Game
 
-**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Shipping the milestone branch through a pull request comes next. Phase 05 is in progress (05-30/31 historically halted; 05-32 planned and independently checked, sole ready plan at C46/R22; GAME-02 incomplete); Phases 06–07 have not started.
+**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Shipping the milestone branch through a pull request comes next. Phase 05 is in progress: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete; 05-28 and later acceptance work await a focused source/debug investigation. Phases 06–07 have not started.
 
 ## Phases
 
@@ -201,13 +201,13 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 **Wave 13**
 - [x] 05-29-PLAN.md — One bounded ledger repair: executable/source/receipt identity, calendar no-ops, recorded output-3 control ownership, coverage/validation reconciliation, archive UNKNOWN investigation and same-run focused independent review
 
-**Wave 14** *(05-32 alone initially ready after completed nonhalted05-29; halted05-27/30/31 receipts are preserved)*
+**Wave 14** *(05-32 was the only ready plan after completed nonhalted 05-29; halted 05-27/30/31 receipts are preserved)*
 - [x] 05-27-PLAN.md — Historical 3/3 execution receipt at C46/R22; halted output preserves unresolved selected execution error
 - [x] 05-30-PLAN.md — Halted execution receipt, 2/3 tasks: diagnostics, disabled-NMI control and independent repair review; owned Debug inventory failure blocks remaining gates and C47, which was not attempted
 - [x] 05-31-PLAN.md — Halted execution receipt, three executed tasks: wrapper fixes and CMake identity implemented; required self-test and aggregate gates unaccepted; noC47
-- [ ] 05-32-PLAN.md — Real inventory self-test regression/repair, exact five-path identity/docs cascade, current gates and same-run independent review before at most one diagnosticC47
+- [x] 05-32-PLAN.md — Real inventory self-test regression/repair, exact five-path identity/docs cascade, current gates, same-run independent review, and one C47 diagnostic halted at a sound-CPU bus-access error
 
-**Wave 15** *(blocked on accepted05-32 output with unchanged exact R17/R18/R19 guest preconditions)*
+**Wave 15** *(blocked until the C47 sound-CPU bus-access failure is investigated; the unchanged exact R17/R18/R19 guest preconditions still apply)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
 
 **Wave 16**
@@ -263,7 +263,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 25/32 | Incomplete (C46/R22;05-31 halted;05-32 planned/sole ready; downstream held; GAME-02 pending) | - |
+| 5. Selected MVS Boot | 26/32 | Incomplete (C46/R22;05-31 halted;05-32 planned/sole ready; downstream held; GAME-02 pending) | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
