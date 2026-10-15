@@ -473,6 +473,103 @@ class ImporterTests(unittest.TestCase):
                 execute=execute)
         return result, calls
 
+    def test_nonzero_native_positive_is_rejected(self) -> None:
+        positive = {
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+        }
+        for returncode, accepted in ((0, True), (9, False), (-15, False)):
+            with self.subTest(returncode=returncode):
+                runner = subprocess.CompletedProcess(
+                    ["mvs_qualify"], returncode, json.dumps(positive), "")
+                result, calls = self.run_wrapper_attempt(runner_result=runner)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(result["qualification_invocation_state"], "attempted")
+                if accepted:
+                    self.assertEqual(result["status"], "attract_start")
+                    self.assertEqual(result["checkpoint"], positive["checkpoint"])
+                else:
+                    self.assertEqual(result["status"], "native_qualification_failed")
+                    self.assertNotIn("checkpoint", result)
+                    self.assertNotIn("guest_executed", result)
+
+    def test_invalid_utf8_preserves_durable_uncertain_receipt(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness:
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+
+            def __str__(self) -> str:
+                return "fresh"
+
+        original_run_selected = qualification.run_selected_qualification
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream), tempfile.TemporaryDirectory(
+                    prefix="mvs-invalid-native-output-") as directory:
+                root = Path(directory)
+                (root / "local/roms").mkdir(parents=True)
+                importer = root / "fixture-importer"
+                importer.write_text("#!/usr/bin/env python3\nraise SystemExit(0)\n",
+                                    encoding="utf-8")
+                importer.chmod(0o755)
+                launcher = root / "build/sdk-debug/mvs_qualify"
+                launcher.parent.mkdir(parents=True)
+                launcher.write_text(
+                    "#!/usr/bin/env python3\nimport sys\n"
+                    f"sys.{stream}.buffer.write(bytes([255]))\n",
+                    encoding="utf-8")
+                launcher.chmod(0o755)
+                calls: list[list[str]] = []
+
+                def execute(command: list[str], **kwargs: object):
+                    calls.append(command)
+                    return subprocess.run(command, **kwargs)
+
+                def run_selected(input_root: Path, importer_argument=None):
+                    return original_run_selected(
+                        input_root, importer_argument,
+                        freshness=Freshness, execute=execute)
+
+                previous_cwd = Path.cwd()
+                os.chdir(root)
+                try:
+                    with mock.patch.object(qualification, "ignored", return_value=True), \
+                         mock.patch.object(qualification, "find_pairs", return_value=[
+                             (root / "local/roms/game.zip", root / "local/roms/bios.zip")]), \
+                         mock.patch.object(qualification, "checked_importer_command",
+                                           return_value=str(importer)), \
+                         mock.patch.object(qualification, "run_selected_qualification",
+                                           side_effect=run_selected), \
+                         mock.patch("sys.argv", ["qualify_local_boot.py"]):
+                        try:
+                            exit_code = qualification.main()
+                        except UnicodeDecodeError:
+                            # Exercise the real subprocess text-decoding failure without
+                            # echoing its output-derived exception details into test logs.
+                            exit_code = None
+
+                    report_path = root / "local/qualification/phase05.json"
+                    self.assertEqual(exit_code, 1)
+                    self.assertEqual(
+                        sum(command[0] == "build/sdk-debug/mvs_qualify"
+                            for command in calls), 1)
+                    self.assertTrue(report_path.is_file())
+                    report_bytes = report_path.read_bytes()
+                    report = json.loads(report_bytes)
+                    self.assertEqual(report, {
+                        "qualifier_build": "fresh",
+                        "qualification_invocation_state": "uncertain",
+                        "private_identity_recorded": False,
+                        "retroarch_observation": "manual-only-unknown",
+                        "status": "native_qualification_failed",
+                    })
+                    self.assertNotIn(bytes([255]), report_bytes)
+                    self.assertNotIn(str(root), report_bytes.decode("utf-8"))
+                finally:
+                    os.chdir(previous_cwd)
+
     def test_runner_zero_instruction_attempt_is_counted(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         native = {"status": "native_execution_error", "guest_executed": False,
@@ -485,6 +582,16 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["qualification_invocation_state"], "attempted")
         self.assertEqual(result["status"], "native_execution_error")
         self.assertIs(result["guest_executed"], False)
+        self.assertEqual(result["native_failure"], native["native_failure"])
+
+        native_with_progress = {**native, "guest_executed": True}
+        runner = subprocess.CompletedProcess(["mvs_qualify"], 1,
+                                             json.dumps(native_with_progress), "")
+        result, calls = self.run_wrapper_attempt(runner_result=runner)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["qualification_invocation_state"], "attempted")
+        self.assertEqual(result["status"], "native_execution_error")
+        self.assertIs(result["guest_executed"], True)
         self.assertEqual(result["native_failure"], native["native_failure"])
 
     def test_pre_entry_refusal_is_not_counted(self) -> None:
@@ -1827,6 +1934,8 @@ def main() -> int:
             ImporterTests("test_qualifier_freshness_classifies_build_results"),
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
+            ImporterTests("test_nonzero_native_positive_is_rejected"),
+            ImporterTests("test_invalid_utf8_preserves_durable_uncertain_receipt"),
             ImporterTests("test_runner_zero_instruction_attempt_is_counted"),
             ImporterTests("test_pre_entry_refusal_is_not_counted"),
             ImporterTests("test_ambiguous_runner_attempt_consumes_slot"),
