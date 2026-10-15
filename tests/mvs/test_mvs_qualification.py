@@ -500,6 +500,20 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["status"], "native_qualification_failed")
         self.assertEqual(result["qualification_invocation_state"], "uncertain")
 
+    def test_non_object_runner_json_preserves_counted_attempt(self) -> None:
+        for payload in ("[]", "null", "7", '"unexpected"'):
+            with self.subTest(payload=payload):
+                runner = subprocess.CompletedProcess(["mvs_qualify"], 1, payload, "")
+                result, calls = self.run_wrapper_attempt(runner_result=runner)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(result["status"], "native_qualification_failed")
+                self.assertEqual(result["qualification_invocation_state"], "attempted")
+                self.assertEqual(result["retroarch_observation"], "manual-only-unknown")
+                self.assertIs(result["private_identity_recorded"], False)
+                self.assertNotIn("guest_executed", result)
+                self.assertNotIn("native_failure", result)
+                self.assertNotIn("diagnosis", result)
+
     def test_selected_qualification_rechecks_identity_immediately_before_execution(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
 
@@ -1816,6 +1830,7 @@ def main() -> int:
             ImporterTests("test_runner_zero_instruction_attempt_is_counted"),
             ImporterTests("test_pre_entry_refusal_is_not_counted"),
             ImporterTests("test_ambiguous_runner_attempt_consumes_slot"),
+            ImporterTests("test_non_object_runner_json_preserves_counted_attempt"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
             ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
             ImporterTests("test_mock_freshness_status_alone_does_not_grant_importer_identity"),
