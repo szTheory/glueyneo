@@ -1683,3 +1683,20 @@ also fetched. `tools/mvs/check_sources.py --require
 S5,S27,S27b,S28,S28b,S29,S30,S30b,S30c` passed with 140 rows. The pre-existing
 S8-S11 IDs already belong to plan 05-10 timing/banking evidence and remain
 unchanged; plan 05-14 uses the new append-only S27-S30c rows instead.
+
+### Plan 05-14 scripted-start implementation evidence (2026-10-15)
+
+The native scripted path was exercised only with generated, rights-clear
+synthetic archives: the input-aware guest reports `observed` after the ordered
+coin/start sequence. The wrapper freshness test proves `stale` and
+`build_failed` refuse before import or guest execution, while the fresh mocked
+result retains `qualifier_build` beside the whitelisted response token. The
+positive MVS qualifier suite passed 39/39, the mutation suite passed 23/23,
+and `ctest --preset sdk-debug -R '^(mvs_|qualification_runner$)'` passed 11/11.
+`tools/verify_playable.py --check-docs` passed and the HEAD-scoped public-content
+scan passed with 50 rights rows, 3,798 history objects and zero findings.
+
+native scripted start not attempted: GAME-02 Pending. No selected-media
+qualifier or RetroArch application was invoked; no accepted 05-13 owner is
+recorded. This plan leaves C1-C47 unchanged, both original archive-test causes
+UNKNOWN, and GAME-02, MEDIA-03 and MEDIA-04 pending.
