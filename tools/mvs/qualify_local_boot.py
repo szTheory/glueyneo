@@ -507,6 +507,10 @@ def safe_native_failure(value: object) -> dict[str, str] | None:
 
 
 def safe_result(report: dict[str, object]) -> dict[str, object]:
+    if not isinstance(report, dict):
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
     status = report.get("status")
     if not isinstance(status, str) or status not in SAFE_RUNNER_STATUSES:
         return {"status": "native_qualification_failed",
