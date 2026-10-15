@@ -41,3 +41,9 @@
   this plan's owned paths; Task 2 explicitly prohibits editing the generator or
   its rules. Preserve this as an unrelated current gate defect rather than
   waiving the control or altering CPU state evidence.
+- Current owned Debug, owned ASan/UBSan, and SDK ASan/UBSan suites each stop at
+  the pre-existing `planning_security_register_consistency` check: the
+  unchanged `05-SECURITY.md` declares 28 open threats while 27 rows satisfy
+  `block_on`. This register is outside Plan 05-31's owned paths. The mismatch
+  also blocks completion of the owned and sanitizer gates, so no selected
+  observation or C47 accounting was authorized.
