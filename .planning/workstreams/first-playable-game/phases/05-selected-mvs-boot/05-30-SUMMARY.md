@@ -12,6 +12,7 @@ provides:
   - "Halted 05-30 receipt at the owned CPU source-manifest gate; C47 was not attempted"
 affects: [05-28, 05-13, selected-mvs-qualification, first-playable-game]
 actuals:
+  # Diff-size calibration units (chars/4), not runtime token use; runtime use is unknown.
   tokens: 35570
   tasks: 2
   commits: 9
@@ -56,7 +57,7 @@ patterns-established:
   - "A malformed native producer result still returns the wrapper-owned attempted/uncertain accounting receipt."
   - "A passing synthetic guest control is emulator-source differential evidence, not selected-game or hardware acceptance."
 requirements-completed: []
-duration: 1h 10m
+duration: 1h 5m 27s
 completed: 2026-10-15
 status: halted
 ---

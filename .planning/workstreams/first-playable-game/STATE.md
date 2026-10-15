@@ -5,7 +5,7 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 30 of 30
-status: executing
+status: blocked
 stopped_at: Halted 05-30 Task 3 at owned Debug inventory failure; C47 not started
 last_updated: "2026-10-15T03:39:23.376Z"
 state_head: 7c95f2e6b842adb9d8a25569e4238efb31d39d1e
@@ -29,7 +29,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — EXECUTING
+Phase: 05 (Selected MVS Boot) — BLOCKED
 Current Plan: 30 of 30
 
 Plan 05-30 has a halted 2/3 execution receipt at Task 3: required owned Debug CTest reached 65/66, and `owned_cpu_inventory_check` rejected the changed `CMakeLists.txt` source-manifest record. No manifest waiver/change, later aggregate gate, or selected invocation occurred; C46/R22 remains unchanged and C47 was not started. The concrete ownership question and next user-invoked planning command are recorded in `05-30-SUMMARY.md`.
@@ -140,7 +140,7 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 **Stopped at:** Halted 05-30 Task 3 at owned Debug inventory failure; C47 not started
 **Resume file:** phases/05-selected-mvs-boot/05-30-PLAN.md
 
-The authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
+Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
