@@ -200,7 +200,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-29-PLAN.md — One bounded ledger repair: executable/source/receipt identity, calendar no-ops, recorded output-3 control ownership, coverage/validation reconciliation, archive UNKNOWN investigation and same-run focused independent review
 
 **Wave 14**
-- [ ] 05-27-PLAN.md — Recover from actual R20/C26 after 05-29; counted C27 resume confirmation inside remaining C27..50, demand-only continuation and exact C50 R23 stop
+- [x] 05-27-PLAN.md — Recover from actual R20/C26 after 05-29; counted C27 resume confirmation inside remaining C27..50, demand-only continuation and exact C50 R23 stop
 
 **Wave 15**
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -267,3 +267,5 @@ Current execution routing correction (2026-10-14): P27-R20-01 independently reje
 Current execution boundary (2026-10-14): 05-27 remains incomplete at C45. The authorized Z80 debug repair passes full applicable gates and CLEAN focused review; repair commit identity/source/control and exact source-disposition G3 pass; final documentation revision checks are manager-owned. Candidate WIP5830235 and initial failures are preserved. An alternate compatible private input is staged with originals retained; no selected import or C46 occurred. This debug step advances no named workflow. Plan28 and later runtime plans await actual resumed27 closeout. This supersedes earlier immediate-continuation or admission-document planning routes.
 
 2026-10-14 terminal debug boundary: repair `4c99656` is committed and independently reviewed. Plan 05-27 remains incomplete 1/3 at C45; Phase 05 and GAME-02 remain incomplete. Exact owning G3 uses the reviewed public-source disposition, preserving original strict findings and every other predicate. No selected import or execution occurred. Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+
+Current plan boundary (2026-10-14): 05-27 is complete, 3/3 tasks, with the fresh C46 `native_execution_error` classified as R22 replan-required. The 05-27 checklist and 23/29 summary count reflect that closeout; the earlier C45 continuation text above is historical. Phase 05 and GAME-02 remain incomplete. Next command: `$gsd-plan-phase 05 --ws first-playable-game --gaps`; do not start 05-28 before the R22 replan.

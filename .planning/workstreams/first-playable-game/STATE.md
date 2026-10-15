@@ -4,16 +4,16 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 27 of 29
+current_plan: 24 of 29
 status: in_progress
-stopped_at: 05-27 at C45; Z80 debug repair self-verified and clean-reviewed, repair committed; final documentation revision checks manager-owned
-last_updated: "2026-10-14T21:16:50.387Z"
-state_head: 553b31001c0ccfcde0277d63d0a58ded285ef48f
+stopped_at: Completed 05-27-PLAN.md at C46 (R22 replan-required)
+last_updated: "2026-10-15T01:31:49.901Z"
+state_head: c8f0e1cc6928b762476c061272da8c127dedf3e2
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 91
-  completed_plans: 84
+  completed_plans: 85
   percent: 25
 last_activity: 2026-10-14
 last_activity_desc: C45 preserved; sound repairs pass full applicable gates and clean focused review, no selected run
@@ -30,7 +30,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 ## Current Position
 
 Phase: 05 (Selected MVS Boot) — EXECUTING
-Current Plan: 27 of 29
+Current Plan: 24 of 29
 
 05-29 completed 4/4 tasks. Plan 05-27 retains C27-C45 and is incomplete: Task 1 done, Task 2 blocked, current-candidate Task 3 pending. The authorized Z80 debug repair passes full applicable Debug/ASan/TSan/package/matrix gates and CLEAN focused review; repair commit identity/source/control and exact source-disposition G3 pass; final documentation revision checks are manager-owned. Manifest v2 explicitly carries audio BIOS bytes, with reset/watchdog/isolation, transfer-boundary, clock-partition and safe legacy-prefix evidence. WIP5830235 and initial failures remain preserved. A compatible alternate private input is staged with originals retained; no selected import, C46 or C45 replay occurred, and the shared table is unchanged. No named workflow is advanced here. Phase 05 and GAME-02 remain incomplete. See phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md and the current canonical SUMMARY.
 
@@ -123,6 +123,7 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 | Phase 05 P27 | 10min (halted) | 0 tasks | 1 files |
 | Phase 05 P27 | 7min | 0 tasks | 0 files |
 | Phase 05 P27 | 359min | 3 tasks | 11 files |
+| Phase 05 P27 | 33min | 3 tasks | 14 files |
 
 ### Backlog
 
@@ -132,8 +133,8 @@ Progress: [███░░░░░░░] 25%; Phase 04 accepted, Phase 05 inco
 
 ## Session Continuity
 
-**Last session:** 2026-10-14T21:16:50.317Z
-**Stopped at:** Completed 05-27-PLAN.md; R20 no-run stop at C45
+**Last session:** 2026-10-15T01:31:49.844Z
+**Stopped at:** Completed 05-27-PLAN.md at C46 (R22 replan-required)
 **Resume file:** None
 
 The earlier pre-C27 debug step corrected the concrete historical-source classification defect and passed the full history gate. The 05-27 continuation then completed all three tasks through C45. This supersedes the earlier blocked 0/3 receipt as the current execution result while retaining it as provenance. Phase 05 and GAME-02 remain incomplete. Current routing supersession: continue 05-27 within this execute run after P27-R20-01; admission-document transcription belongs to 05-28. No later plan was dispatched.
@@ -148,6 +149,7 @@ Keep existing opt-in private capture enabled for directly invoked required CTest
 - MEDIA-03/04/GAME-02 Pending. 14 owns frontend frame/input bridge, 15 pinned selected-app evidence, 16/17 final hosted/public receipts. Source/synthetic/MAME checks do not establish selected compatibility or silicon truth.
 - Current security 122 rows/85 closed/31 high open/6 medium open; no accepted risks. Open rows include pending owned implementation and current qualification/publication evidence, not 31 newly discovered defects.
 - Historical 05-27 Task 1 G3 failed on a generic temporary-file suffix. Focused debug corrected that source predicate; the full gate passed before C27 and the completed continuation passed G3 after closeout. The original failure receipt remains retained.
+- C46 fresh qualification returned native_execution_error without safe first-event detail; R22 requires replan before another selected run. Keep GAME-02 pending; do not replay C45 or rerun at C46.
 
 ## Scope Notes and Decisions
 
@@ -172,3 +174,6 @@ Current stop-review correction (2026-10-14): all earlier C45 R20/completion/plan
 Current execution boundary (2026-10-14): the captured sound WIP/package/review findings above supersede earlier statements to immediately continue or plan the deferred admission document. The debug step is resolved in place. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Do not replay C45 or begin later plans.
 
 2026-10-14 terminal debug boundary: repair `4c99656` is committed and independently reviewed. Plan 05-27 remains incomplete 1/3 at C45; Phase 05 and GAME-02 remain incomplete. Exact owning G3 uses the reviewed public-source disposition, preserving original strict findings and every other predicate. No selected import or execution occurred. Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+- [Phase 05]: Preserve C27-C45 rows and correct the premature C45 R20 ownership conclusion without replaying C45.
+- [Phase 05]: HC259 reset selects audio BIOS 0; missing audio BIOS is reported without substitution or a held-reset assumption.
+- [Phase 05]: A fresh C46 native_execution_error is R22 and ends observations pending replan.

@@ -2,87 +2,129 @@
 phase: 05-selected-mvs-boot
 plan: 27
 subsystem: testing
-tags: [mvs, qualification, recovery, sound, package]
+tags: [mvs, z80, sound, qualification, sanitizers]
 requires:
   - phase: 05-selected-mvs-boot
-    provides: Completed 05-29 recovery and retained counted C27-C45 observations
+    provides: Successful 05-29 recovery and preserved C27-C45 demand history
 provides:
-  - Captured sound-integration candidate, failing package consumers, and independent review
+  - Source-qualified synthetic per-instance sound command/NMI/reply behavior
+  - Counted C46 qualification result and R22 stop classification
+affects: [05-28, GAME-02, G-05-3]
 actuals:
-  tasks: 1
+  tokens: 56130
+  tasks: 3
+  commits: 90
 plan_head_before: 9ad6858aacd65bfabbe0cae556f95c651ede0b6f
-plan_head_after: 58302351d4b78dbcdadca8b48a932b7a794fd761
-requirements-completed: []
+plan_head_after: c8f0e1cc6928b762476c061272da8c127dedf3e2
+tech-stack:
+  added: []
+  patterns:
+    - Per-instance sound state with replies emitted only by the loaded audio program
+    - Fresh-qualifier checks and source-qualified synthetic controls around counted runs
 key-files:
-  created:
-    - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-SOUND-REVIEW.md
+  created: []
   modified:
-    - CMakeLists.txt
+    - experiments/owned_cpu/cpu.c
+    - experiments/owned_cpu/cpu.h
+    - experiments/owned_cpu/source-manifest.json
+    - experiments/owned_cpu/state-inventory.json
+    - tests/owned_cpu/test_semantics.c
     - src/instance.c
     - src/mvs/mvs_bus.c
     - src/sdk_private.h
+    - CMakeLists.txt
     - tools/sdk_evidence.py
     - tests/mvs/test_mvs.c
+    - tests/mvs/test_mvs_qualification.py
+    - docs/mvs-media.md
+    - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-VALIDATION.md
+key-decisions:
+  - "Preserve C27-C45 rows exactly; correct the premature C45 R20 ownership conclusion without replaying C45."
+  - "HC259 reset selects audio BIOS 0; missing audio BIOS is reported without substitution or a held-reset assumption."
+  - "A fresh C46 native_execution_error is R22 and ends observations pending replan."
+requirements-completed: []
 coverage:
   - id: D1
-    description: Sound candidate is preserved at C45 with a passing focused test and captured failing package consumers.
-    requirement: GAME-02
+    description: Source-qualified synthetic per-instance sound command, NMI, and reply path with reset and isolation controls.
     verification:
       - kind: unit
-        ref: mvs_board_behavior sound-command regression
+        ref: ctest --preset sdk-debug -R '^mvs_board_behavior$' --output-on-failure
         status: pass
       - kind: integration
-        ref: sdk_package_docs_static and sdk_package_docs_shared
-        status: fail
-      - kind: integration
-        ref: C46 selected qualification and current-candidate sanitizer closeout
-        status: unknown
+        ref: Focused SDK Debug MVS/Z80/storage suite (17 cases)
+        status: pass
     human_judgment: false
-    rationale: Deterministic package failures and open independent review findings block this candidate; no human confirmation can pass them.
-status: blocked
-updated: 2026-10-14
+  - id: D2
+    description: Selected-game qualification after the sound integration change.
+    requirement: GAME-02
+    verification:
+      - kind: integration
+        ref: Fresh C46 selected qualification; safe report contains native_execution_error with no first-event detail.
+        status: unknown
+    human_judgment: true
+    rationale: The selected run did not expose a safe first event or establish gameplay or audible output; the R22 stop requires replan before another observation.
+duration: 33min
+completed: 2026-10-14
+status: complete
 ---
 
-# Phase 05 Plan 27: Sound integration blocked at C45
+# Phase 05 Plan 27: Demand-Loop Sound Integration Summary
 
-Task 1 is complete. Task 2 is blocked; Task 3 remains incomplete for the current candidate. Phase 05 and GAME-02 remain incomplete. No C46 qualification or C45 replay occurred. C remains 45/50, MAX_RUN_CHUNKS remains 256, and the shared rerun table is unchanged.
+**The synthetic per-instance sound command/NMI/reply path passes source-qualified controls; selected qualification stopped at C46/R22.**
 
-## Captured implementation and actual failure
+## Performance
 
-The sound regression RED is committed as `4155acb`. Its intended guest-write assertion failed after fixture setup and the installed classifier accepted its JUnit evidence. The candidate is preserved in WIP commit `5830235`; it is not a qualified GREEN or a completed sound integration. The focused MVS board test passes, including an executed synthetic Z80 NMI command/read/reply path. Full owned Debug is **63/65**: `sdk_package_docs_static` and `sdk_package_docs_shared` fail because the relocated source project omits the vendored Z80 header tree.
+- **Duration:** 33 minutes
+- **Started:** 2026-10-14 20:55:55 EDT
+- **Completed:** 2026-10-14 21:28:24 EDT
+- **Tasks:** 3/3
+- **Plan paths modified:** 14 of 15 declared paths
+- **Plan commits:** 90 measured from the persisted plan ledger through `c8f0e1c`
 
-`tests/consumers/check_package.py::stage_documentation_project` must stage `third_party/chips` with its notice. That helper is outside this plan's fixed 15 paths. No outside-scope source change, test exclusion, budget/golden change, or gate waiver was made. The missing header is a captured implementation dependency, distinct from the earlier incorrect documentation-ownership R20.
+## Accomplishments
 
-## Independent review and gate state
+- Continued the demand loop without changing the C27-C45 history, C, or `MAX_RUN_CHUNKS`. The corrected P27-R20-01 disposition establishes that the existing sound demand belonged to 05-27; `tests/chips/Z80-ADMISSION.md` remains owned by 05-28.
+- Integrated an explicit per-instance audio program path and source-qualified command/NMI/reply behavior. Synthetic controls cover reset source selection, missing-source handling, reply execution, and instance isolation. The reply is produced by the admitted Z80 executing the loaded audio program; there is no canned reply.
+- Recorded the one eligible fresh selected qualification as rerun 44 at C46. It returned `native_execution_error` without safe first-event detail, so R22 stops further observation. C remains 46/50 and `MAX_RUN_CHUNKS` remains 256.
+- Closed Task 3 with owned Debug 65/65, focused SDK Debug 17/17, owned ASan/UBSan 65/65, full SDK ASan/UBSan 52/52 without exclusions, linked-Z80 SDK TSan 15/15 without exclusions, matrix evidence 45 cases/1,440 assertions, source verification 128 rows, and final SDK Debug checks 3/3. Inventory reported 31 fields across 10 sources; timing controls covered 361 assertions and 51 neighbor tables.
 
-[05-27-SOUND-REVIEW.md](05-27-SOUND-REVIEW.md) reviews the exact preserved candidate: three blockers and two warnings, all open.
+## Task Commits
 
-| Finding | State |
-|---|---|
-| BL-01: catch up Z80 time before command/reply bus access | Open; current stepping occurs after the completed main-CPU instruction |
-| BL-02: connect the per-instance audio source selection to the Z80 ROM map | Open; required source bytes and profile support must be checked, never defaulted silently |
-| BL-03: stage the vendored header tree for relocated static/shared documentation builds | Open; concrete failed tests and owning helper captured |
-| WR-01: include both runtime dependency headers in source/dirty identity | Open |
-| WR-02: fetch/cite the clock-ratio source and test partitioned timing | Open; the candidate's arithmetic is not a hardware-timing qualification |
+Tasks used multiple atomic RED/GREEN/evidence commits across the bounded loop. The persisted ledger measures 90 commits from `9ad6858aacd65bfabbe0cae556f95c651ede0b6f` through `c8f0e1cc6928b762476c061272da8c127dedf3e2`.
 
-Fresh parent checks on the candidate passed focused `mvs_board_behavior` 1/1, owned inventory (30 fields/10 sources), and exact C45/control guard (361 timing assertions, 51 neighbor tables). The executor also recorded passing SDK selected tests, matrix evidence, candidate identity, qualifier freshness, and source/host-call checks. Full G3 passed after WIP preservation with zero findings. These checks do not close the two package failures or the independent findings. Earlier 65/65 and 51/51 sanitizer outcomes belong to the pre-sound revision in the historical receipt, not this candidate; the now-applicable conditional TSan lane has not qualified this candidate.
+1. **Task 1: Confirm recovery and serve the first observed demand through C45** — demand and boundary records culminated in `c068042` (the C45 stop record; its ownership conclusion was later corrected).
+2. **Task 2: Continue the demand loop through the sound item and C46** — `b9f6daa` records rerun 44 and the R22 result. The resolved runtime repair is preserved at `4c99656605781aea7eedec72502d495c3567d136` from the completed debug step.
+3. **Task 3: In-plan review and sanitizer closeout** — `c8f0e1c` records the current review and unexcluded sanitizer results.
 
-## Receipt and work preservation
+## Decisions Made
 
-[05-27-STOP-REVIEW.md](05-27-STOP-REVIEW.md) independently corrected the premature C45 R20: Z80-ADMISSION.md is explicitly deferred to 05-28 and was never a required edit during 05-27. The premature 3/3 receipt and prior row/commit crosswalk remain byte-identical in [the historical receipt](history/05-27-2026-10-14-c45-premature-stop.md). The subsequent attempt exposed the actual packaging boundary above. Original archive causes remain independently UNKNOWN.
+- Keep the sound program and CPU state instance-owned; use explicit selected program bytes and report missing BIOS input instead of substituting a different source.
+- Treat `native_execution_error` as the R22 producer/run status only. The safe report does not establish a guest event, PC, opcode, gameplay progress, or audible output.
+- Keep GAME-02 pending and route the next step to replanning after this designed stop.
 
-The candidate, RED evidence, exact package-failure logs and source/control checks are retained in a private preservation bundle outside Git. The candidate is also committed as WIP, so it is reviewable without discarding work. Automatic approval review rejected withdrawing the uncommitted candidate because it considered that a discard without explicit authorization; no retry through another route was made. Preserving the work through the authorized GSD SDK left no runtime work uncommitted. No push or release occurred.
+## Deviations from Plan
 
-Token-use telemetry is unavailable; no character-count-derived token figure is treated as measured usage. The original plan base/preparation ancestry and all prior counted observations remain retained.
+None. Work stayed within the declared 15-path allowance and the existing run bound. The ownership correction and the stronger current sanitizer evidence are documented in the validation record; no exclusions or timeouts were relaxed.
 
-## Current debug continuation — 2026-10-14
+## Issues Encountered
 
-The authorized `phase05-z80-integration` debugging step repairs all five findings together. The captured WIP and original 63/65 result above remain historical evidence. Current repairs add before-transfer sound catch-up, explicit BIOS/cart source selection, relocated header staging, complete header identity, and fetched clock/partition evidence. Independent review rejected an initial reset-to-cart assumption: the pinned HC259 reset clears the selector to BIOS. Manifest/bundle v2 therefore appends a distinct audio BIOS region; v1 retains its six-entry read boundary and reports a missing source without substitution. Original synthetic programs test source switching, reset/watchdog behavior and instance isolation.
+- The C46 result is a designed R22 replan-required stop. Do not replay C45, reset the counter, infer a first event from the safe report, or begin another selected run before replanning.
+- The original archive-test cause remains UNKNOWN. Earlier sanitizer batches that excluded storage/importer checks are historical; the final current-candidate gates reran those checks with no exclusions and passed.
 
-The direct sanitizer prerequisites also required repairs: test-only importer compilation now propagates THREAD flags; the earlier uninstrumented-zlib diagnosis was incorrect because the archive was instrumented and the helper omitted the flags; the storage audit retains its strict parser and compares production-source/option closure for a separate uninstrumented archive. A repeated unchanged-budget TSan timeout was traced to the aggregate duplicating the entire required standalone board workload; only that duplicate call was removed, preserving its standalone assertions and timeout. Initial failures remain recorded in the debug session.
+No stubs or skipped tests were introduced. Null assignments found by the diff scan initialize guarded private state and are not placeholder implementations. The change adds no new network, authentication, filesystem, or schema trust boundary.
 
-Focused integrated tests, 128 fetched source rows and independent focused rereview pass. Full owned Debug 65/65, SDK Debug 52/52, owned ASan/UBSan 65/65, SDK ASan/UBSan 52/52, applicable TSan 15/15 and matrix 45 cases/1440 assertions pass without exclusions or changed timeouts. The final bounded Libretro legacy-source preflight was covered by the current full SDK Debug/owned ASan/TSan lanes and an affected SDK ASan rerun 4/4 after the full SDK ASan batch. Initial failed batches remain evidence, including the corrected v2 negative-version fixture.
+## User Setup Required
 
-Repair commit `4c99656605781aea7eedec72502d495c3567d136` passes clean runtime identity, 128 source rows, owned inventory and exact C45 controls. The original strict G3 postcommit findings remain evidence; the synchronized active Plan 25/27/28 owning G3 passes with the exact public-source disposition ledger, retaining global predicates and deletion rejection. The manager owns final contract review and documentation revision checks. These repairs do not close Task 2/3 or qualify selected media. C remains 45/50 and the shared table is unchanged. No C46, C45 replay, downstream plan or next named GSD step is authorized by this receipt. Plan 05-28 transcription and combined review await actual resumed 05-27 closeout. A compatible alternate private input is staged with originals retained and restrictive permissions; this is input readiness, not an executed qualification.
+None.
 
-The debug session is resolved in place. Plan 05-27 remains incomplete 1/3 and Phase 05 remains incomplete. Next user-invoked command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. No named workflow was started.
+## Next Phase Readiness
+
+Plan 05-27 is complete at its designed R22 stop. Phase 05 and GAME-02 remain incomplete. No selected-media acceptance, attract/start state, audible-output result, or physical-hardware claim is made. The next GSD step is `$gsd-plan-phase 05 --ws first-playable-game --gaps`; do not start 05-28 before that replan resolves R22.
+
+---
+*Phase: 05-selected-mvs-boot*
+*Completed: 2026-10-14*
+
+## Self-Check: PASSED
+
+The summary exists, and task-closeout commits `c068042`, `b9f6daa`, `c8f0e1c` plus the resolved repair commit `4c99656605781aea7eedec72502d495c3567d136` are ancestors of the current HEAD. Actual token count, task count, commit count, and plan base/head values were measured from the persisted ledger and plan-path diff.
