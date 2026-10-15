@@ -12,7 +12,7 @@ provides:
   - "Halted 05-30 receipt at the owned CPU source-manifest gate; C47 was not attempted"
 affects: [05-28, 05-13, selected-mvs-qualification, first-playable-game]
 actuals:
-  tokens: 35518
+  tokens: 35570
   tasks: 2
   commits: 9
 plan_head_before: 3e724e76e04e9522c23865acbcb32ce8dc0daefb
@@ -98,7 +98,7 @@ The nine measured plan commits end at `7c95f2e`; the execution metadata commit i
 - Task 1 focused configured CTest selection: **4/4 passed**; matrix evidence passed **8 tests**; evidence CLI passed **28 cases / 62 assertions**.
 - Task 2 `mvs_board_behavior`: **1/1 passed**. The synthetic regression passed on its first run because the existing behavior already matched the source-mapped contract; no runtime behavior change was needed.
 - The post-review malformed-result regression passed all four JSON shapes, and configured `mvs_import_contract` passed **1/1** at the corrected source.
-- `tools/mvs/check_sources.py` accepted **128 source rows**; `verify_playable.py --check-docs` passed its Phase 04 documentation gate; the exact unchanged G3 guard passed after each plan commit, most recently at `7c95f2e` with 166 segment-3 commits, 196 media digests, 49 media names and zero guest-PC matches.
+- `tools/mvs/check_sources.py` accepted **128 source rows**; `verify_playable.py --check-docs` passed its Phase 04 documentation gate; the exact unchanged G3 guard passed after each of the nine task/evidence commits, most recently at `7c95f2e` with 166 segment-3 commits, 196 media digests, 49 media names and zero guest-PC matches; it passed again after metadata commit `5a92480` with 167 commits and the same zero-finding counts.
 - Required owned Debug CTest ran **66 cases: 65 passed, 1 failed**. `owned_cpu_inventory_check` rejected the changed `CMakeLists.txt` source-manifest record. All ten MVS-labelled cases passed in that run. The manifest is outside this plan’s ownership and this plan forbids refreshing it, so this required gate blocks further current-source checks.
 - The remaining SDK/MVS/storage aggregate, CPU inventory CLI follow-up, owned and SDK ASan/UBSan, MVS/Z80 TSan, and full Phase 05 public-content/history gate were not run after the first required gate failed.
 
