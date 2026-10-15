@@ -505,7 +505,11 @@ def run_self_test(root: Path, inventory: dict[str, Any]) -> int:
     actual_fields = parse_cpu_fields(runtime)
 
     missing = copy.deepcopy(inventory["fields"])
-    missing.pop()
+    reset_signal_events = [entry for entry in missing
+                           if entry.get("name") == "reset_signal_events"]
+    if len(reset_signal_events) != 1:
+        raise InventoryError("self-test baseline must contain exactly one reset_signal_events field")
+    missing.remove(reset_signal_events[0])
     expect_named(field_errors(missing, runtime), "missing field inventory entry: reset_signal_events")
 
     extra = copy.deepcopy(inventory["fields"])
