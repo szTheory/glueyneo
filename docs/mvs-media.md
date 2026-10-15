@@ -969,3 +969,16 @@ and is not canonical guest state or a snapshot/persistence field. The sound
 candidate's retained status and stage reset with its own machine state. These
 diagnostics explain a native failure; they do not change guest execution or
 qualify a title boot.
+
+## Disabled command-NMI control
+
+The synthetic `mvs_board_behavior` fixture leaves audio NMI disabled while the
+main-side command latch is pending. After a deterministic guest wait, the
+command remains pending, the reply stays at its initial value, and the Z80
+handler's sound-RAM sentinel is untouched. The guest then enables NMI through
+its port write without a second command; the original command reaches the
+handler, which consumes it, writes a command-derived sound-RAM marker and
+publishes the reply. Reset clears the enable, pending, reply and RAM state.
+The expectations are bound to the verified S25b-S25e source excerpts and are
+synthetic mapping evidence, not physical-hardware, selected-game or audible
+qualification.

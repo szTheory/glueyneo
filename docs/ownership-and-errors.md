@@ -179,6 +179,14 @@ assert this state. Importer rejection remains `not_started`; neither progress
 nor a missing result grants a free selected invocation. The state is written
 only to the ignored local qualification report.
 
+The source-mapped sound candidate presents a pending command to the Z80 only
+when guest I/O has enabled command NMI. The synthetic `mvs_board_behavior`
+control checks that a disabled interval leaves the pending latch, reply and
+handler RAM untouched, then enables through guest I/O and proves the retained
+command reaches the handler without a second write. Reset clears those sound
+states. This verifies the modeled mapping and software path; it is not a
+physical-device timing claim.
+
 The `allocation failed` line has no automated fault-injection test in the
 adapter suite (the allocator seam covers the native library, not the adapter);
 the importer's `memory` class is exercised through a test-only build seam.

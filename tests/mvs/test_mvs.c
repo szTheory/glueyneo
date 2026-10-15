@@ -2118,6 +2118,66 @@ static void check_sound_command_reply(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Source-qualified pending command control (S25b-S25e). The audio BIOS keeps
+ * NMI disabled through a deterministic guest loop, then enables it without a
+ * second command. The handler's RAM write and reply expose guest execution. */
+static void check_disabled_nmi_pending_then_enable(void) {
+    uint8_t cart[0x20000u] = {0};
+    uint8_t bios[0x20000u] = {0};
+    static const uint8_t boot[] = {
+        0x31u, 0xffu, 0xffu,       /* LD SP,$ffff */
+        0x3eu, 0xa5u,               /* LD A,$a5: boot RAM sentinel */
+        0x32u, 0x00u, 0xf8u,        /* LD ($f800),A */
+        0x01u, 0x00u, 0x40u,        /* LD BC,$4000 */
+        0x0bu,                       /* wait: DEC BC */
+        0x78u, 0xb1u,               /* LD A,B / OR C */
+        0x20u, 0xfbu,               /* JR NZ,wait */
+        0x3eu, 0x01u,
+        0xd3u, 0x08u,               /* OUT ($08),A: enable NMI */
+        0x76u, 0x18u, 0xfdu         /* HALT / JR back to HALT */
+    };
+    static const uint8_t handler[] = {
+        0xdbu, 0x00u,               /* IN A,($00): consume pending command */
+        0x2fu,                       /* CPL */
+        0x32u, 0x01u, 0xf8u,        /* LD ($f801),A: handler side effect */
+        0xd3u, 0x0cu,               /* OUT ($0c),A: command-derived reply */
+        0xedu, 0x45u                /* RETN */
+    };
+    memcpy(bios, boot, sizeof(boot));
+    memcpy(bios + 0x66u, handler, sizeof(handler));
+
+    gn_mvs_sound sound;
+    assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+    sound.bios_program = bios;
+    sound.bios_program_size = sizeof(bios);
+    assert(gn_mvs_sound_reset(&sound) == GN_STATUS_OK);
+    assert(gn_mvs_sound_write_command(&sound, UINT32_C(0x320000), 0x3cu) == 1);
+
+    /* 500,000 main clocks advance the BIOS but stay inside its 0x4000-step
+     * wait. The pending command must not be consumed and no handler output or
+     * handler RAM side effect may appear while NMI remains disabled. */
+    assert(gn_mvs_sound_advance(&sound, UINT64_C(500000)) == GN_STATUS_OK);
+    assert(sound.nmi_enabled == 0u);
+    assert(sound.command_pending == 1u);
+    assert(sound.reply == 0u);
+    assert(sound.ram[0] == 0xa5u);
+    assert(sound.ram[1] == 0u);
+
+    /* Guest I/O alone enables NMI. The retained command reaches the handler,
+     * which consumes it, records its guest-only RAM side effect and replies. */
+    assert(gn_mvs_sound_advance(&sound, UINT64_C(1000000)) == GN_STATUS_OK);
+    assert(sound.nmi_enabled == 1u);
+    assert(sound.command_pending == 0u);
+    assert(sound.reply == 0xc3u);
+    assert(sound.ram[0] == 0xa5u);
+    assert(sound.ram[1] == 0xc3u);
+
+    assert(gn_mvs_sound_reset(&sound) == GN_STATUS_OK);
+    assert(sound.nmi_enabled == 0u && sound.command_pending == 0u &&
+           sound.reply == 0u && sound.ram[0] == 0u && sound.ram[1] == 0u);
+    gn_mvs_sound_destroy(&sound);
+}
+
 /* Specified oracle: sequential no-wait MOVE transfers cost four clocks each.
  * Z80 LD A,n / OUT (n),A publishes the reply during the absolute-long read's
  * 16 clocks, after the main CPU's 40-clock reset event. */
@@ -2490,6 +2550,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_resume_commands(bundle, size);
     check_status_a(bundle, size);
     check_sound_command_reply(bundle, size);
+    check_disabled_nmi_pending_then_enable();
     check_sound_bus_boundary(bundle, size);
     check_sound_clock_and_sources();
     check_sound_selector_reset(bundle, size);
