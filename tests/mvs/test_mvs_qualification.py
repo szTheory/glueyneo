@@ -1205,6 +1205,40 @@ class ImporterTests(unittest.TestCase):
             "status": "guest_instruction_budget_exhausted", "guest_executed": True,
             "diagnosis": "private guest signal"}))
 
+    def test_sound_io_bus_failure_reports_coarse_native_diagnosis(self) -> None:
+        audio_bios = bytearray(AUDIO_BIOS_SIZE)
+        audio_bios[:5] = bytes((0x3e, 0x5a, 0xd3, 0x02, 0x76))
+        source = make_archive(audio_bios=bytes(audio_bios))
+        synthetic_importer, owner = test_identity_importer(self.production_importer)
+        try:
+            with tempfile.TemporaryDirectory(prefix="mvs-failure-test-") as directory:
+                input_path = os.path.join(directory, "synthetic.zip")
+                output_path = os.path.join(directory, "selected.gnmv")
+                with open(input_path, "wb") as handle:
+                    handle.write(source)
+                imported = subprocess.run(
+                    [synthetic_importer, input_path, output_path],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                if getattr(self, "failure_driver", None) is None:
+                    runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+                    command = [runner, output_path]
+                else:
+                    command = [self.failure_driver, output_path, "sound_bus_failure"]
+                execution = subprocess.run(command, capture_output=True, text=True,
+                                           check=False)
+        finally:
+            owner.cleanup()
+        self.assertEqual(execution.returncode, 1, execution.stdout)
+        native = json.loads(execution.stdout)
+        self.assertEqual(native["status"], "native_execution_error")
+        safe = safe_result(native)
+        self.assertEqual(safe.get("native_failure"), {
+            "component": "sound_cpu", "stage": "bus_access",
+            "reason": "bus_failure"})
+
+
+
     def test_selected_bios_rejects_corrupt_flat_extra_without_output(self) -> None:
         game, bios = make_split_archives(
             bios_extras=(("synthetic-corrupt-extra.bin", bytes(range(64))),))
