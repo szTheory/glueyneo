@@ -1687,14 +1687,20 @@ unchanged; plan 05-14 uses the new append-only S27-S30c rows instead.
 ### Plan 05-14 scripted-start implementation evidence (2026-10-15)
 
 The native scripted path was exercised only with generated, rights-clear
-synthetic archives: the input-aware guest reports `observed` after the ordered
-coin/start sequence. The wrapper freshness test proves `stale` and
-`build_failed` refuse before import or guest execution, while the fresh mocked
-result retains `qualifier_build` beside the whitelisted response token. The
-positive MVS qualifier suite passed 39/39, the mutation suite passed 23/23,
-and `ctest --preset sdk-debug -R '^(mvs_|qualification_runner$)'` passed 11/11.
-`tools/verify_playable.py --check-docs` passed and the HEAD-scoped public-content
-scan passed with 50 rights rows, 3,798 history objects and zero findings.
+synthetic archives. Its current `observed` token proves only that a
+PLAYER_START fetch followed the scheduled coin/start host edges; it does not
+prove that the guest acted on those edges. Source S29 also documents a
+title-timeout call to PLAYER_START, so this temporal ordering cannot establish
+an input response. The independent review found this as CR-01 BLOCKER, and the
+response is recorded as **unestablished**; stop plan 05-14 under D-07 rather
+than treating the synthetic token as acceptance. The wrapper freshness test
+proves `stale` and `build_failed` refuse before import or guest execution,
+while the fresh mocked result retains `qualifier_build` beside the whitelisted
+token. The positive MVS qualifier suite passed 39/39, the mutation suite
+passed 23/23, and `ctest --preset sdk-debug -R
+'^(mvs_|qualification_runner$)'` passed 11/11. `tools/verify_playable.py
+--check-docs` passed and the HEAD-scoped public-content scan passed with 50
+rights rows, 3,798 history objects and zero findings.
 
 native scripted start not attempted: GAME-02 Pending. No selected-media
 qualifier or RetroArch application was invoked; no accepted 05-13 owner is

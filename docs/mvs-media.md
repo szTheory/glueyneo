@@ -185,9 +185,13 @@ joypad Start as P1 Start, updates the instance input mask, and runs one nominal
 MVS frame budget of 202,752 68000 clocks from "Interrupts and timing". The
 adapter sends its owned 320x224 black frame to the video callback; these pixels
 are deliberately not presented as game video, which remains a Phase 06 task.
-The generic log line `glueyneo: MVS start response observed` is emitted once
-per load only after the native observer reports a guest PLAYER_START fetch
-following the accepted attract entry and ordered coin/start input edges.
+The current generic log line `glueyneo: MVS start response observed` is emitted
+once per load after the native observer reports a guest PLAYER_START fetch
+following the accepted attract entry and ordered coin/start input edges. This
+is only a temporal correlation: S29 also documents a PLAYER_START call on title
+timeout, so this log does not prove the guest accepted or acted on the host
+inputs. Do not treat it as evidence of an input response; the response remains
+unestablished until a source-supported predicate distinguishes those paths.
 GNFX continues using its existing 200,000-cycle fixture frame path. Synthetic
 callback tests cover this adapter behavior; they do not establish real
 RetroArch content selection, the selected title's response, or physical-board
@@ -199,9 +203,11 @@ Frames are counted from the accepted attract/start checkpoint, must be between
 1 and 64, and the coin frame must precede the start frame. Each scheduled frame
 uses the same nominal 202,752-clock budget as the adapter. The local wrapper's
 `--scripted-start` option uses the fixed schedule `coin@1,start@2`; its public
-`input_response` field is limited to `observed` or `not_observed`. A stale or
-failed qualifier build stops before selected-media import or guest execution.
-This is a synthetic/local qualification aid and makes no claim about selected
+`input_response` field currently uses `observed` or `not_observed` for that same
+temporal correlation. Because S29 permits the timeout path, neither token
+establishes an input response; the current response result is unestablished. A
+stale or failed qualifier build stops before selected-media import or guest
+execution. This is a synthetic/local aid and makes no claim about selected
 private media unless a separately authorized run is recorded.
 
 The selected MVS bus maps the low `0x000000-0x00007f` vector window, the
@@ -665,16 +671,15 @@ not by a claim of hardware equivalence.
 
 The progress observer latches an accepted BIOS request followed by the
 cartridge USER entry, any instruction start at the documented cartridge
-PLAYER_START header offset `$000128`, and the narrower response condition:
-after attract, the guest must start PLAYER_START after distinct host coin-1
-and then P1 Start press edges. S29 documents that the System ROM calls
-PLAYER_START after a credited start or title-screen timeout. Therefore
+PLAYER_START header offset `$000128`, and whether that fetch follows distinct
+host coin-1 and then P1 Start press edges after attract. S29 documents that the
+System ROM also calls PLAYER_START on title timeout. Therefore
 `player_start_entered` reports the guest transfer alone, while
-`player_start_after_input` requires the explicit coin/start edge sequence; the
-timeout path is not counted as an input response. This observer does not claim
-that the synthetic guest models the BIOS credit counter or that a physical
-board accepts these inputs identically. All source rows are fetched and
-digest-checked by `tools/mvs/check_sources.py`.
+`player_start_after_input` proves only the temporal ordering of those host
+edges and the transfer. It cannot distinguish a credited start from timeout
+and does not establish an input response. The synthetic guest does not model
+the BIOS credit counter, and physical-board input behavior is also unverified.
+All source rows are fetched and digest-checked by `tools/mvs/check_sources.py`.
 
 ### uPD4990A calendar (plan 05-21)
 
