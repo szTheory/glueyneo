@@ -730,3 +730,43 @@ those observed lane commands only.
 Public-content scanning is detector coverage, not proof
 that every private value is absent, and it cannot establish redistribution
 rights.
+
+## Phase 05 Plan 05-32 inventory self-test repair
+
+On 2026-10-15, before the first source or test repair, Plan 05-32 froze its
+immutable entry at `3e537838f556edbe93bb2400efaf6bd213677668` (tree
+`68a0f3bc48a1bf2dd685cd591f0efbb14d2869ba`). The SHA-256 of the complete
+`git ls-files --stage -z` index inventory was
+`34b04960678952d13f6a7623af92e7c6c8228b05b7719cbd4396526cd9d5d612`.
+All five declared repair paths were clean in both index and worktree. The
+ignored, mode-0700 `local/qualification/05-32-entry/` contains 46 read-only
+source and history snapshots: five repair sources, 21 unchanged source,
+contract, timing, acceptance, oracle, budget, scanner and rights files, and 20
+Phase 05 validation, ledger and 05-27/05-30/05-31 plan, summary, review and
+history files. The separately checksum-bound entry manifest records all five
+repair blob/content identities, unchanged-path identities and the snapshot
+inventory. Its SHA-256 is
+`e2dea4cbc88378833dd757e6735eb64535d375f5cb85830af45a2b58d35b3092`; the
+checksums manifest SHA-256 is
+`589d117ffe9b0d39cd7f6ae1c0df129a5a9c9ae24c451d3af1f0f3ec27dda65c`.
+Together the snapshot files and entry manifest have 47 checksummed items. All
+private payloads and the raw test report remain ignored local evidence.
+
+| Repair path at entry | Git blob | SHA-256 |
+|---|---|---|
+| `tools/owned_cpu/inventory.py` | `a5b474e83eb4ea4086c527e8f533747e8ad865bf` | `8d5be1ea3abc0dc51f1e1c7ef756798feae545d9a06fd2d8ead42d71961dff5b` |
+| `tests/owned_cpu/test_inventory.py` | `03ff58e023304996d6bcc46a2553c1da9966d6a2` | `1e7de1d4866eea31ce22d168bf714b1b4f5e7a74c4aa030335c36f950d487c74` |
+| `experiments/owned_cpu/state-inventory.json` | `9af5bc735c712d683a6aad32c7dcfed223b7acf8` | `49d5eedcc5570d29f1ff6f76b37e44a5c8805164d584e5c93a5ea8aa9cc30d01` |
+| `experiments/owned_cpu/source-manifest.json` | `ee990337695b9932a0655fd9ba38a603705c14d7` | `745bc9a23c1f3b4fbf80843cb9709de266012b6e559b981fc2c84d6cd467ca50` |
+| `docs/testing.md` | `b6d7a72c44a1b038ac70f89738afe1b7c02c0e00` | `d181dbc9ed6063d9b8a4d123143543927ec69f8fd401998c4db4947813739253` |
+
+The test-first command
+`python3 tests/owned_cpu/test_inventory.py InventoryControls.test_self_test_reaches_every_mutation_control InventoryControls.test_self_test_rejects_suppressed_named_control -v`
+ran two tests and exited 1. The target test failed because the actual
+`run_self_test` removes the final `bus_cycles` row while asking for the named
+`reset_signal_events` rejection, so it stops before the later named and
+manifest controls. `gsd_run check tdd-red-evidence` classified the unchanged
+captured unittest report as `RED_EVIDENCE_OK`; the complete report remains in
+ignored local evidence. This records the original failure before the
+implementation changed. The dated 05-31 failure above remains historical
+evidence and is not rewritten by this repair.
