@@ -63,7 +63,7 @@ coverage:
         status: unknown
     human_judgment: true
     rationale: The selected run did not expose a safe first event or establish gameplay or audible output; the R22 stop requires replan before another observation.
-duration: 33min
+duration: 39min
 completed: 2026-10-14
 status: complete
 ---
@@ -74,9 +74,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 33 minutes
+- **Duration:** 39 minutes
 - **Started:** 2026-10-14 20:55:55 EDT
-- **Completed:** 2026-10-14 21:28:24 EDT
+- **Completed:** 2026-10-14 21:35:00 EDT
 - **Tasks:** 3/3
 - **Plan paths modified:** 14 of 15 declared paths
 - **Plan commits:** 90 measured from the persisted plan ledger through `c8f0e1c`
