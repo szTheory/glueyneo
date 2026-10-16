@@ -914,6 +914,11 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S30 | MAME models coin 1 as active-low bit 0 of AUDIO_COIN | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
 | S30b | MAME routes SYSTEM start/select inputs through its edge-joy callback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
 | S30c | MAME models Start 1 as active-low bit 0 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-15 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |
+| S31 | The audio CPU uses the cited audio I/O map | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-16 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine configuration audio map connection; mapped writes in S25c-S25e/S25x | m_audiocpu->set_addrmap(AS_IO, &neogeo_base_state::audio_io_map); | reference emulator, differential (D-02) |
+| S31b | Address spaces create an unmapped-write handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_aspace.cpp | 2026-10-16 | 2b7411f12eb6305070070f16ff781b5b80a14e52160a59eefc09c018c4bda03c | address_space_specific constructor | m_unmap_w = new handler_entry_write_unmapped<Width, AddrShift>(this, 0); | reference emulator, differential (D-02) |
+| S31c | Unspecified write-dispatch entries use the unmapped handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_hedw.ipp | 2026-10-16 | 9aaaa5dc9cab4db87300ac7516a50481d57bcfbe5b51f871660dcedeb1e53f81 | handler_entry_write_dispatch constructor, default handler and slot initialization | handler = space->get_unmap_w<Width, AddrShift>(); | reference emulator, differential (D-02) |
+| S31d | The default write getter returns the unmapped-write instance | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem.h | 2026-10-16 | 4285ca50a0c14b6038c7443bab45340834f0e4b741f0549a127c4ba7cc1c3e2e | address_space::get_unmap_w | get_unmap_w() const { return static_cast<handler_entry_write_unmapped<Width, AddrShift> *>(m_unmap_w); } | reference emulator, differential (D-02) |
+| S31e | Unmapped writes optionally log and discard the data without a bus fault | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_heun.cpp | 2026-10-16 | 3a4014cdb03eb6239b340832dd02b34ee17e1eeab0ded10f8824483448239d92 | handler_entry_write_unmapped::write body; no device write or exception | void handler_entry_write_unmapped<Width, AddrShift>::write(offs_t offset, uX data, uX mem_mask)const | reference emulator, differential (D-02); physical electrical behavior unqualified |
 
 ## Attract/start predicate
 
@@ -1074,3 +1079,23 @@ publishes the reply. Reset clears the enable, pending, reply and RAM state.
 The expectations are bound to the verified S25b-S25e source excerpts and are
 synthetic mapping evidence, not physical-hardware, selected-game or audible
 qualification.
+
+## Unmapped audio I/O writes
+
+The explicit audio write handlers retain their command, NMI, reply and YM2610
+effects. Other sound-CPU I/O writes complete and discard their data, following
+the pinned default-dispatch and unmapped-write chain in S31-S31e. This is
+reference-emulator differential behavior, not a physical electrical claim.
+Unmapped reads remain unsupported; no open-bus value is invented.
+
+The original regression derives its port set from the complement of the cited
+write map, using three high-byte boundaries. It verifies 744 guest write paths,
+subsequent RAM/reply continuation and unchanged command, pending, NMI, bank and
+YM register state. The 558 unsupported read neighbors still fail before those
+guest side effects. Its bytes and expected results come from that source map
+and original instruction sequences, with no private media ancestry.
+
+The single approved C49 diagnostic identified this write-rejection mechanism.
+It is spent, and no post-repair selected observation was performed. Exact C48
+cause, selected continuation, audible output and Phase05 acceptance remain
+unqualified; all existing acceptance predicates and the no-C50 boundary remain.

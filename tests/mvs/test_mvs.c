@@ -2682,6 +2682,64 @@ static void check_sound_ym_registers(void) {
     gn_mvs_sound_destroy(&sound);
 }
 
+/* Derived oracle: the pinned audio_io_map plus MAME's default unmapped-write
+ * handler (S31-S31c) discards writes outside its explicit handlers. Enumerate
+ * the map complement rather than deriving any program from private media. */
+static void check_sound_unmapped_io_writes(void) {
+    uint8_t cart[0x20000u] = {0};
+    const uint8_t high_bytes[] = {0u, 0x7fu, 0xffu};
+    for (unsigned port = 0u; port <= 0xffu; ++port) {
+        const int mapped_write = port == 0u || (port >= 4u && port <= 7u) ||
+            port == 8u || port == 0x18u || port == 0x0cu;
+        if (mapped_write) continue;
+        for (size_t high = 0u; high < sizeof(high_bytes); ++high) {
+            uint8_t bios[0x8000u] = {0};
+            const uint8_t code[] = {
+                0x01u, (uint8_t)port, high_bytes[high], /* LD BC,port */
+                0x3eu, 0xa5u, 0xedu, 0x79u, /* LD A,$a5 / OUT (C),A */
+                0x3eu, 0x5au, 0x32u, 0x00u, 0xf8u, /* guest continuation */
+                0xd3u, 0x0cu, 0x76u /* reply / HALT */
+            };
+            memcpy(bios, code, sizeof(code));
+            gn_mvs_sound sound;
+            assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+            sound.bios_program = bios;
+            sound.bios_program_size = sizeof(bios);
+            sound.command = 0x3cu;
+            sound.command_pending = 1u;
+            assert(ym2610_candidate_write(sound.ym, 0u, 8u) == YM2610_CANDIDATE_OK);
+            assert(ym2610_candidate_write(sound.ym, 1u, 0x0bu) == YM2610_CANDIDATE_OK);
+            assert(gn_mvs_sound_advance(&sound, 600u) == GN_STATUS_OK);
+            assert(sound.ram[0] == 0x5au && sound.reply == 0x5au);
+            assert(sound.command == 0x3cu && sound.command_pending == 1u);
+            assert(sound.nmi_enabled == 0u && sound.failed == 0u);
+            assert(sound.failure_reason == GN_MVS_FAILURE_REASON_NONE);
+            assert(sound.banks[0] == 0x1eu && sound.banks[1] == 0x0eu &&
+                   sound.banks[2] == 0x06u && sound.banks[3] == 0x02u);
+            uint8_t volume = 0u;
+            assert(ym2610_candidate_write(sound.ym, 0u, 8u) == YM2610_CANDIDATE_OK);
+            assert(ym2610_candidate_read(sound.ym, 1u, &volume) == YM2610_CANDIDATE_OK);
+            assert(volume == 0x0bu);
+            gn_mvs_sound_destroy(&sound);
+
+            /* The write-only repair must not invent open-bus read values.
+             * Test every unsupported read neighbor in the same port set. */
+            const unsigned low = port & 0x0fu;
+            if (low >= 8u && low <= 11u) continue;
+            bios[5] = 0xedu;
+            bios[6] = 0x78u; /* IN A,(C), same original synthetic address */
+            assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+            sound.bios_program = bios;
+            sound.bios_program_size = sizeof(bios);
+            assert(gn_mvs_sound_advance(&sound, 600u) == GN_STATUS_CPU_FAILURE);
+            assert(sound.failure_stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS);
+            assert(sound.failure_reason == GN_MVS_FAILURE_REASON_BUS_FAILURE);
+            assert(sound.ram[0] == 0u && sound.reply == 0u);
+            gn_mvs_sound_destroy(&sound);
+        }
+    }
+}
+
 static void sound_ym_write(gn_mvs_sound *sound, uint8_t reg, uint8_t value) {
     assert(ym2610_candidate_write(sound->ym, 0u, reg) == YM2610_CANDIDATE_OK);
     assert(ym2610_candidate_write(sound->ym, 1u, value) == YM2610_CANDIDATE_OK);
@@ -2729,6 +2787,7 @@ static void check_sound_ym_sample_bounds(void) {
 }
 
 static void check_sound_ym_board(const uint8_t *bundle, size_t size) {
+    check_sound_unmapped_io_writes();
     guest_media media;
     open_guest_media(bundle, size, &media);
     const uint8_t code[] = {

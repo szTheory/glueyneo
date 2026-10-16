@@ -315,7 +315,11 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
                 YM2610_CANDIDATE_OK) return gn_mvs_sound_bus_failure(sound);
             return 1;
         }
-        return gn_mvs_sound_bus_failure(sound);
+        /* S31-S31e: the pinned audio I/O map leaves other writes on MAME's
+         * default unmapped-write handler, which discards their data. A port
+         * with no write target is not a transport failure. This is emulator-
+         * differential behavior; reads retain their explicit boundary. */
+        return 1;
     }
     if (kind == Z80_CANDIDATE_BUS_INTERRUPT_ACK) {
         *data = UINT8_C(0xff);
