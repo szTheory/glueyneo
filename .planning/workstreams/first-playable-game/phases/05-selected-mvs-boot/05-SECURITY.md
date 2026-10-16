@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 36
+threats_open: 39
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
@@ -363,3 +363,13 @@ Post-write actual checks: `python3 tests/tools/check_security_register.py first-
 ## Plan 05-37 Execution Security Disposition — 2026-10-16
 
 The independent pre-gate review found that the pinned live CTest parser can accept passing rows and a 100-percent summary even when unmatched output contains `The following tests FAILED:` and a failure listing. The required conflicting-output rejection is therefore not established. No full gate or candidate observation ran; the actual C48 check refused the missing complete-gate receipt, and audit found no reservation or native call. No mitigation row is closed by this halt. All 153 rows retain their prior statuses: 112 closed, 36 high-open, and five medium-open; T-05-121, T-05-122, T-05-123, and T-05-SC-37 remain open. The consistency check remains a register check only, not a `require-closed` pass or phase security acceptance.
+
+## Plan38 proposed register additions — unexecuted
+
+All153prior rows/statuses are preserved. Three new high-open planned rows yield156total/112closed/39highopen/5mediumopen; checker must derive current counts. No risk acceptance or mitigation closure. Historical37status is unchanged; resolved Debug parser evidence does not establish fresh38qualification or selected acceptance.
+
+| Threat ID | Plan | Category | Component | Severity | Disposition | Mitigation Plan | Status |
+|---|---|---|---|---|---|---|---|
+| T-05-124 | 05-38-PLAN.md | Tampering | Fresh qualification and unused replacement | high | mitigate | Task1 complete independent source/control/report acceptance before every capture; zero-attempt/concurrency proof and distinct exclusive replacement preserving pins; proposed | open |
+| T-05-125 | 05-38-PLAN.md | Repudiation | Receipt, slot and source-qualified route | high | mitigate | Tasks2/3 exact32gates, closure-only review, exclusive accounting, source controls, atomic consequences and final immutable review/finish; proposed | open |
+| T-05-SC-38 | 05-38-PLAN.md | Tampering | Dependency/source/rights closure | high | mitigate | No installs/pin changes; exact source/license/rights/public-content/G3 and private evidence boundary; proposed | open |

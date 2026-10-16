@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 37
-status: blocked
-stopped_at: Qualification-loop debug resolved; pause before consolidated recovery planning
-last_updated: "2026-10-16T20:31:06.134924+00:00"
-state_head: 5ae47124972306adfcb8018a57cfd0b3b80c094e
+current_plan: 38
+status: ready_to_execute
+stopped_at: Plan 05-38 checked; user authorized same-run bounded execution
+last_updated: "2026-10-16T20:53:04.515903+00:00"
+state_head: 6b4bb96f3b3350a94a27602b65a6056283e92fd4
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 99
+  total_plans: 100
   completed_plans: 94
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: Qualification parser repaired and reviewed; fresh recovery owner required; C48 unspent
+last_activity_desc: 05-38 sole ready plan; reviewed parser reused; C48 and conditional C49 authorized in this run
 ---
 
 # Project State
@@ -29,68 +29,53 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; EXECUTION HALTED
-Current Plan: 37 of 37 — execution closed before the full gates
-Status: Blocked; no native ready plans.
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; READY FOR BOUNDED RECOVERY
+Current Plan: 38 of 38 — independently checked; execution authorized
+Status: Ready to execute; sole native ready plan05-38.
 
-Current recovery update (2026-10-16): the qualification-loop debug is resolved
-at5ae4712. Complete CTest-stream validation now rejects contradictory and
-unknown output;152controls,28targets,64authenticated streams and independent
-CLEAN review support the helper repair. The unused-publication replacement
-procedure passed six disposable checks. See the [resolved debug](../../debug/resolved/phase05-qualification-loop.md)
-and METHODOLOGY's review-before-publication recovery rule. Do not diagnose or
-implement G-05-R37-01 again. Fresh prospective acceptance/publication/full gates
-remain unrun; no native ready owner exists. Plan37 remains its historical halt;
-the next planning step should consolidate only the unexecuted recovery and C48
-work, reuse this reviewed parser, and permit same-run in-scope fixes. No new
-game call, publication, budget change or requirement completion occurred.
+The user explicitly authorized one consolidated plan→execute recovery through
+C48 and the original conditionalC49 allowance, with in-scope fixes/re-review
+inside this run. Do not pause again after planning or ask for machine checksums.
+Stop after38; do not start28 or another phase in this authorization.
 
-Plan 05-37 repaired the actual sealed36 name-padding and matrix stderr
-refusals and BR-01 optimized-Python assertion removal. Its 151-control v2
-self-test retained all146/134/112 prior names and the production lifecycle/race.
-Complete committed evidence received fresh independent acceptance before the
-coordinator capture, terminal publisher return, independent pin and real
-zero-call entry-check. These are helper/process results, not game progress.
+Plan38 depends on completed14 at wave15. Three tasks reuse the reviewed
+complete-stream parser, rebind prospective38 and preserve all old33..37 bytes,
+complete source/control/full-diff/rights/argv/inventory review BEFORE acceptance,
+capture, publisher terminal return and independent pin, then run the real
+entry-check and inherited32full gates before C48. Postgate review is actual
+receipt/closure verification. Proved unused publication replacement and any
+in-scope helper fix stay in this run with fresh acceptance; old pins are never
+reused. Only one actual sourced existing CPU/board demand may justify repair
+and conditionalC49, with atomic identities/claims, gates and independent review.
 
-Fresh pre-gate review then confirmed G-05-R37-01: passing CTest rows and a
-100-percent summary can still pass with a contradictory failure trailer.
-Task1's full acceptance criteria remain unmet. No full32command gate ran. The actual C48
-check refused a missing complete gate receipt; audit confirmed no reservation
-and zero native calls. Fresh final review and finish at e115315 support only
-the point-in-time zero-call halt. Summary/administrative commits do not
-revalidate or republish that closure. Plan37 remains halted, not complete.
+Debug5ae4712 and current6b4bb96 G3 provenance closed the parser source defect:
+152controls retained151/146/134/112 ancestry,28targets,64authenticated streams,
+independent CLEAN review. Do not re-diagnose or reimplement it. Plan38's fresh
+independent plan check has0blockers/0warnings; native structure3tasks valid,
+requirements4/4, decisions8/8 and post-planning coverage12/12. MEDIA02unclassified
+and descriptorless prohibitions stay explicitly unresolved. No game result is
+inferred from these tooling checks.
 
-C47 remains the last observation; C48 and C49 are unspent. No runtime source,
-selected/import/app/hosted/push/release action occurred. C1..C47, original
-segment, total50/MAX_RUN_CHUNKS256/C50 R23 no-run remain unchanged. Exact C47
-cause, historical private provenance and both original archive causes remain
-UNKNOWN. All prior33..36 helper/entry/snapshot/pin/evidence remains immutable;
-36's failed gate and final47bd7f5 remain historical zero-call evidence.
-Completed14 is bounded synthetic BIOS P1/PLAYER_START evidence only.
+Plan37 and all prior halts stay historical. C47 remains last; C48/C49unspent.
+C1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run remain unchanged.
+Exact C47 cause, historical private provenance and both original archive causes
+remain UNKNOWN. All13preconditions are byte-identical. Native chain38→28→13→15→16→17;
+only actual sourced R17/R18/R19 plus all unchanged13criteria and clear reviews
+can unlock28. This run still ends after38. Security156rows/112closed/39highopen/
+5mediumopen includes three proposed38rows; all153priorstatuses unchanged, no
+risk accepted. MEDIA02Complete;MEDIA03/04/GAME02Pending; Phase06/07unstarted.
+Whole-phase26a2644 remains point-in-time2/5truths/2of4criteria; no administrative
+fingerprint reassessment.
 
-The continuation prompt barred helper replacement or republication after the
-pin. That was an orchestration restriction, not a new user prohibition; the
-summary records its provenance. A correction needs a reviewed replacement
-publication procedure that preserves the unused37 publication, rather than
-changing bytes under its existing pin. No such recovery was executed here.
-
-Native scheduling has no ready/runnable plans. Plans28/13/15/16/17 are blocked
-by halted37; all unchanged13 criteria and sourced R17/R18/R19 remain required.
-Security153rows/112closed/36highopen/5mediumopen is unchanged; no risk accepted.
-MEDIA-02 remains Complete; MEDIA-03/04 and GAME-02 remain Pending. Phase06/07
-remain unstarted. Whole-phase26a2644 remains point-in-time gaps_found2/5truths
-and2/4criteria; no reassessment merely for administrative fingerprints.
-
-Next user-invoked command:
-`$gsd-plan-phase 05 --gaps --ws first-playable-game`.
-Pause at this execution boundary before planning the concrete parser recovery.
+Next action in this already-authorized run:
+`$gsd-execute-phase 05 --gaps-only --wave 15 --ws first-playable-game`.
+The wave scope contains only38; pause after its actual bounded outcome.
 
 ## Progress
 
 Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
-32/37 Phase05 execution receipts include historical halts. Plan37 is halted;
-no native plans are ready. Plans28/13/15/16/17 remain held. Receipt and control
-counts do not establish selected-game progress.
+32/38 Phase05 execution receipts include historical halts;38ready and
+28/13/15/16/17 held. Receipt/control counts do not establish game progress.
 
 ## Performance Metrics
 
