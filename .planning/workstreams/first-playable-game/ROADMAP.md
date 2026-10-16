@@ -12,34 +12,31 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 
 ## first-playable-game — First Playable Game
 
-**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Milestone shipping remains a separate later step. Phase 05 is incomplete: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete. The C47 debug fixed an independently reproduced YM bus integration defect; exact C47 causality remains UNKNOWN. Fresh verification at26a2644 remains gaps_found (2/5 truths,2/4 criteria) and closes the old source-level adapter gap after14's reviewed completion. Plan33 halted0/3 at a zero-call provenance preflight. 34 halted2/4 after a real valid pin and entry-check exposed CR-POST-01 before C48. Plan35 executed its lifecycle/authentication milestones (134controls and real independently pinned entry-check) but halted beforeC48: the required review report was incomplete at pin time (CR-PRECALL-01). Current closeout does not re-pin or authorize changed publication bytes. No full gates, reservation or guest call occurred. Plan05-36 subsequently completed independent pre-capture acceptance, publication/pin and real entry-check, then halted at its live full gate on six parser refusals. No C48 reservation or native call occurred. Its final review and finish at47bd7f5 support route halt only. Plan05-37 is now planned and independently checked for the concrete parser repair and retained bounded continuation; only37 is ready and28/13/15/16/17 remain held. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Phases 06–07 have not started.
+**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Milestone shipping remains a separate later step. Phase 05 is incomplete: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete. The C47 debug fixed an independently reproduced YM bus integration defect; exact C47 causality remains UNKNOWN. Fresh verification at26a2644 remains gaps_found (2/5 truths,2/4 criteria) and closes the old source-level adapter gap after14's reviewed completion. Plan33 halted0/3 at a zero-call provenance preflight. 34 halted2/4 after a real valid pin and entry-check exposed CR-POST-01 before C48. Plan35 executed its lifecycle/authentication milestones (134controls and real independently pinned entry-check) but halted beforeC48: the required review report was incomplete at pin time (CR-PRECALL-01). Current closeout does not re-pin or authorize changed publication bytes. No full gates, reservation or guest call occurred. Plan05-36 subsequently completed independent pre-capture acceptance, publication/pin and real entry-check, then halted at its live full gate on six parser refusals. No C48 reservation or native call occurred. Its final review and finish at47bd7f5 support route halt only. Plan05-37 executed to a zero-call halt before full gates: independent review found conflicting CTest failure-trailer acceptance. No native plans are ready;28/13/15/16/17 are blocked by halted37. C48/C49 remain unspent. Next: `$gsd-plan-phase 05 --gaps --ws first-playable-game`. Phases 06–07 have not started.
 
-**Current Phase 05 planning boundary (2026-10-16):** Plan05-37 is planned,
-three tasks, wave15 after completed14. Independent review's one source-label
-warning was corrected and a fresh recheck passed with zero blockers/warnings.
-Only37 is ready. It repairs actual G-05-R36-01 with sealed-output RED/GREEN,
-strict parser/stream negatives and retained146control/lifecycle/race coverage,
-then requires fresh independent acceptance/capture/publication/pin and the
-unchanged full gates before the carried bounded C48/conditionalC49 work.
+**Current Phase 05 execution boundary (2026-10-16):** Plan05-37 halted before
+full gates. Sealed36 parser RED/GREEN and optimized-Python refusal repairs,
+151controls, fresh independent acceptance, capture, terminal publisher,
+coordinator pin and real entry-check all preceded the fresh pre-gate finding.
+G-05-R37-01 confirms contradictory CTest failure-trailer text can be accepted.
+No32command full gate, reservation or native call occurred. Actual C48
+check/audit and final review/finish support routehalt only; C48/C49unspent.
 
-Plan36 remains halted at its live full-gate parser refusals: all32commands
-returned zero,26records passed and six were refused. Its original pin/entry
-and final47bd7f5 review/finish remain point-in-time routehalt/zero-call evidence.
-No frozen36 reuse is authorized. C47last/C48C49unspent; original C1..C47,
-segment,total50/256/C50no-run and UNKNOWN causes remain unchanged. Planning
-changed no helper/runtime/private receipt and ran no selected/import/app/
-hosted/release action.
+The continuation prompt's no-republication restriction was orchestration,
+not a new user prohibition. The existing37 entry/pin remains point-in-time
+history; a corrected replacement procedure must preserve it and obtain fresh
+independent acceptance. The concrete helper defect remains actionable.
 
-The live chain37→28→13→15→16→17 keeps every downstream owner held until actual
-successful continuing37, sourced R17/R18/R19, all unchanged13 criteria and clear
-same-run reviews. Security153rows/112closed/36highopen/5mediumopen includes
-four proposed37 high-open rows; all149existing statuses are preserved and no
-risk accepted. MEDIA02Complete;MEDIA03/04/GAME02Pending. Whole-phase26a2644
-remains point-in-time gaps_found2/5truths/2of4criteria; no fingerprint-only
-reassessment. Phase05 incomplete;06/07unstarted.
+Plan36 remains its historical zero-call six-parser-refusal halt. All old33..36
+bytes, original C1..C47/segment, total50/256/C50no-run and UNKNOWN causes remain
+unchanged. No runtime source, selected/import/app/hosted/push/release action.
+No native plans ready/runnable;28/13/15/16/17 blocked by halted37 under their
+unchanged acceptance predicates. Security153rows/112closed/36highopen/5mediumopen;
+no risk accepted. MEDIA02Complete;MEDIA03/04/GAME02Pending; Phase05incomplete,
+06/07unstarted. Whole-phase26a2644 remains point-in-time2/5truths/2of4criteria.
 
-Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
-Pause at this planning boundary; execution has not started.
+Next: `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
+Pause at this execution boundary; do not begin the next named step.
 
 ## Phases
 
@@ -178,19 +175,14 @@ Pause at this planning boundary; execution has not started.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**:37 total plans;31 execution receipts include historical halts.
-Plan36 remains halted;37 is the sole ready plan after completed14. The new
-three-task plan repairs actual36result parsing, independently republishes a
-fresh closure, and carries only the still-unexecuted bounded continuation.
-All146prior controls and exact full gates remain required. At most one sourced
-existing CPU/board repair has a conditional14tracked/fiveprimary/tennonplanning
-surface,65000/100000 context projection and16000review reserve; unused branches
-omit unrelated consequences. Same-run independent review/fixes/re-review and
-atomic source/state/rights/oracle/claim closure precede any justifiedC49.
-All13preconditions are byte-identical;28 now depends on37, then13/15/16/17.
-Historical33/34/35/36 outcomes, old pins and all C1..C47 accounting remain intact.
-No current selected acceptance is implied; requirements and phase stay pending
-under their actual owners. Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+**Plans**:37 total plans;32 execution receipts include historical halts.
+Plan37 is halted before full gates; no native plans are ready. The helper
+format/stream repair and151controls did not satisfy conflicting-output
+acceptance: G-05-R37-01 remains open. C48/C49 are unspent and C47 remains last.
+Plans28/13/15/16/17 are blocked by halted37. All13preconditions, strictG3,
+conditional scope limits and historical33..36 outcomes remain unchanged.
+No selected-game acceptance or requirement completion is implied.
+Next `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
 
 Historical planning provenance (superseded for current counts/routing): 23 physical current receipts, 22/29 countable completion records plus reopened incomplete 05-27; historical designed halts remain provenance; 05-26 is a historical halt; 05-29 closed its actionable repair ledger, and the original 05-27 halt before C27 is preserved byte-identically in history/05-27-2026-10-14-halt.md; current 05-27 is reopened incomplete with 0/3 tasks; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 (14 files) and 05-22 (15 files, at the threshold, after its 2026-10-13 revision declared `tests/owned_cpu/test_timing.c` for the 05-21 R20 stop), with one shared 20-rerun counter, and documentation/rights closeout 05-23; plus round-4 gap-closure plans 05-24..05-28 planned 2026-10-13 after 05-22 stopped at the R23 total bound (`SUBQ.L #n,Dn`) and 05-23 halted on a five-object history finding: loop prerequisites 05-24 (fresh-qualifier guarantee, audited plan-text history dispositions, MOVEM.L odd-address fix), demand-loop segment 3 split by time into 05-25 and 05-27 with a fresh, in-table-recorded bound of 30 more counted reruns (cumulative C 21-50, never reset), the independent review and test-first repairs at the 3a/3b boundary in 05-26 (added on plan-check revision to reserve review room inside the bound; segment plans revised to 14 files by placing any sound-handshake map in `src/mvs/mvs_bus.c` instead of a conditional new file), and closeout 05-28 ending in the re-review checkpoint). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
@@ -412,7 +404,7 @@ point-in-time evidence. C48 unspent, zero native calls, no ready plans;
 28/13/15/16/17 held. Next `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
 Do not begin that named step before the user continues.
 
-2026-10-16 current planning boundary:05-37 planned3tasks and independently
+2026-10-16 historical planning boundary (superseded by37halt):05-37 planned3tasks and independently
 rechecked with0blockers/0warnings after correcting the28source-label warning.
 Only37ready, all downstream ownersheld; Phase05incomplete. C47last,
 C48/C49unspent. Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
