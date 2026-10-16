@@ -803,3 +803,24 @@ C49 was not attempted. Historical private C47 provenance and both original
 archive causes remain UNKNOWN. Routing is halt; no downstream plan is ready
 from this receipt. Next user-invoked command: $gsd-plan-phase 05 --gaps --ws
 first-playable-game, to plan the pinned helper's append lifecycle repair.
+
+## Plan 05-36 execution disposition — C48 pre-call gate stop — 2026-10-16
+
+| Current finding | Evidence | Disposition |
+|---|---|---|
+| G-05-R36-01 — live full-gate result parsing | The pinned full-gate attempt ran all 32 commands with an unchanged closure. Five actual CTest commands exited 0 and every reported test status was Passed, but the helper retained CTest's padding dots in parsed test names and rejected exact-name equality. The SDK matrix command ran eight unittest cases and printed pass controls, while the result parser missed the unittest summary emitted on stderr. | Open; the helper did not produce an acceptable complete gate receipt. Do not waive these failures or proceed to C48. A future authorized plan must correct the parser, re-review the helper/report, and establish a fresh accepted capture before another gate attempt. |
+
+The immediate bound `check C48` exited 1 with
+`control failed closed: complete_gate_receipt_missing`. The actual `audit C48`
+then reported no reservation and zero native calls. This is a proven pre-call,
+zero-reservation stop: no review receipt, reservation, attempt marker, C48 row,
+or native process was created. C48 remains unspent; C49 and C50 were not
+attempted. The C1..C47 ledger and segment are unchanged, as are the 13
+preconditions and the held 28/13/15/16/17 owners. Phase 05 remains incomplete;
+MEDIA-02 is Complete, while MEDIA-03, MEDIA-04, and GAME-02 remain Pending.
+
+The full gate's other 26 command records passed, including inventory and
+self-test, source-row and Z80-source checks, SDK evidence, docs, security
+consistency, public-content, TSAN compile-command identity, and canonical 28
+G3. Those partial results do not establish an all-green gate. No selected
+observation, source repair, rights update, or downstream acceptance is inferred.

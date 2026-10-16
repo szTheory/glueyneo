@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 30
+threats_open: 32
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
@@ -10,6 +10,25 @@ source_revision: 770f6164d60da61d14744f9fcfd8f55c38440a3e
 ---
 
 # Phase 05 — Security
+
+## Current Plan36 execution reconciliation — 2026-10-16
+
+Plan 05-36 reached a zero-call pre-call stop because the full gate receipt was
+not accepted: five CTest name parsers and the SDK matrix summary parser failed
+closed despite successful underlying test outputs. No source/runtime repair or
+selected call occurred. T-05-118 closes narrowly on the actual independent
+report acceptance, exact capture, terminal publication, coordinator pin, and
+fresh zero-call entry-check. T-05-SC-36 closes narrowly on the passing current
+source/license, rights/public-content and canonical G3 checks, validated
+private archive boundary, and unchanged dependency pins. T-05-119 remains open
+because a complete accepted live gate/review lifecycle was not established;
+T-05-120 remains open because no source-qualified demand, repair, observation,
+or final continuing route was established.
+
+The parsed register is **149 unique rows,112 closed,32 high open and five
+medium open**. High117=85closed+32open; medium32=27closed+5open. The open
+threats remain blocking; this narrow reconciliation does not establish
+require-closed security acceptance or phase completion.
 
 ## Current Plan35 execution reconciliation — 2026-10-16
 
@@ -252,6 +271,10 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-116 | 05-35-PLAN.md | Repudiation | Archived34 helper and prospective35 pin | high | mitigate | Preserve exact old helper/entry/sidecar/74snapshots/pin; review final helper before new35baseline/publication; explicit return then independent coordinator path/digest delivery to fresh continuation; proposed, unexecuted | closed |
 | T-05-117 | 05-35-PLAN.md | Tampering | Runtime repair, full gates and routing | high | mitigate | Inherit unexecuted34 full gates, source-qualified single repair, atomic consequences, exact independent pre-call/final reviews and conservative shared accounting; proposed, unexecuted | open |
 | T-05-SC-35 | 05-35-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No install or dependency pin/source change; source/license/rights/current G3 gates and private helper exclusion remain execution prerequisites | open |
+| T-05-118 | 05-36-PLAN.md | Tampering | Complete report and prospective36 publication | high | mitigate | Fresh independent exact report acceptance before capture/publication/pin; actual stale/missing-report controls and terminal publisher-to-coordinator handoff passed | closed |
+| T-05-119 | 05-36-PLAN.md | Repudiation | Gate/report/current closure lifecycle | high | mitigate | Actual production receipt creation/load/check/C49/final sequence, exact exclusions, frozen tracked pre-C48 report and independent literal anchor; live full-gate receipt rejected by result parsing and no candidate review completed | open |
+| T-05-120 | 05-36-PLAN.md | Tampering | Runtime repair/observation/accounting route | high | mitigate | Full inherited gates, one sourced demand/atomic consequences and exact independent reviews with unchanged13predicate; no selected call or source-qualified repair occurred | open |
+| T-05-SC-36 | 05-36-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No installs or pin changes; current source/license, rights/public-content, archive-boundary and canonical G3 checks passed with no dependency/source delta | closed |
 
 ## Current Mitigation Evidence — 2026-10-15
 
