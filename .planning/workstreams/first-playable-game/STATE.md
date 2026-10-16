@@ -6,8 +6,8 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 38
 status: blocked
-stopped_at: Plan 05-38 halted after C48; target sound-CPU bus debugging, C49 unspent
-last_updated: "2026-10-16T21:52:43.229043+00:00"
+stopped_at: C49 diagnosed; unmapped sound-write defect repaired synthetically; C50 no-run
+last_updated: "2026-10-16T22:19:17+00:00"
 state_head: 40b44bd060c6fb3e9d6f1f6cedbca5f0bdbfd5dd
 progress:
   total_phases: 4
@@ -16,7 +16,7 @@ progress:
   completed_plans: 95
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: 05-38 halted:32 gates passed, one C48 sound-bus failure; audit reader repaired; no ready plans
+last_activity_desc: One C49 spent under approved exception; source-qualified write repair reviewed; no selected retry
 ---
 
 # Project State
@@ -29,16 +29,16 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; BLOCKED ON ACTUAL C48 SOUND-BUS FAILURE
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; C49 SPENT; SYNTHETIC REPAIR VERIFIED
 Current Plan: 38 of 38 — executed to bounded halt; not complete in substance
-Status: Blocked. The authorized plan→execute recovery has ended; no native ready plans.
+Status: Blocked for phase acceptance. Plan38 remains halted; the diagnostic exception is consumed. No native phase plans are ready.
 
 All32 actual gates passed at the accepted pre-C48 closure, followed by a clear
 independent receipt review. C48 ran exactly once and reported guest execution,
 but halted with native_execution_error and the finite sound_cpu/bus_access/
 bus_failure diagnostic. No verified attract/start or source-demand repair route
-was established. Exact cause is unqualified. C48 is spent; C49 unspent and not
-eligible without a source-qualified material repair. Do not replay C48.
+was established. Exact C48 cause is unqualified. C48 and C49 are spent.
+Do not replay either observation.
 
 The producer JSON audit mismatch was reproduced and repaired within this run.
 Focused zero-call controls and independent review clear that source fix only.
@@ -48,14 +48,35 @@ the changed helper/report cannot reuse the old pin. No retroactive qualification
 or fresh zero-state publication is allowed. Full post-observation self-test
 refuses existing candidate state; that guard was retained. See05-38-SUMMARY.
 
-Native ready/runnable sets are empty. 28/13/15/16/17 are held by halted38.
-The run ends here; do not generate another generic gap plan or execute a later
-owner. Next named step is targeted debugging from the existing private C48
-sound-bus evidence, preserving the spent slot and original conditionalC49 rule:
+The sole approved C49 diagnostic used a new independently reviewed private
+native owner and151file admission after applicable gates and immediate
+unchanged-closure verification. It exited1 with the first rejected sound
+callback captured privately: an unmapped I/O write. Shared exclusive historical
+alias fences make the slot non-reusable. No retry or C50 call occurred.
 
-`$gsd-debug "C48 sound-CPU bus failure; preserve spent C48 and unspent C49" --ws first-playable-game`
+Source repair00eeed4 implements the pinned reference-emulator discard behavior
+for unmapped sound I/O writes only. Original synthetic coverage proves744write
+continuations and558unsupported-read negatives, with unchanged latch/NMI/bank/YM
+state. RED/revert/reapply, Debug8/8, ASan2/2,146pinned source rows and focused
+independent repair review pass. Rights provenance binds the committed fixture.
+This fixes the C49 mechanism; it does not identify exact C48 cause or establish
+post-repair selected continuation. All170 originals and three user files remain
+unchanged. Private native admission cannot be reused after the repair.
 
-C1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run and all13criteria
+Native ready/runnable sets remain empty. 28/13/15/16/17 are held by halted38.
+Do not generate another generic gap plan or rerun unchanged evidence. The
+one-call exception has been consumed. Total50, original segment, no retries,
+C50R23no-run and all13 acceptance predicates remain unchanged. A post-repair
+selected observation would require an explicit new decision changing that
+no-run boundary, plus its own new accepted owner; neither exists now.
+See [the active debug session](../../debug/phase05-c48-sound-bus.md).
+The current debug boundary is a concrete post-repair observation-policy
+decision, not another gap plan or machine-only verification request. Resume
+only to carry an explicit new decision or inspect the retained repair:
+
+`$gsd-debug continue phase05-c48-sound-bus --ws first-playable-game`
+
+C1..C49/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run and all13criteria
 remain unchanged. C47cause/privateprovenance and both archivecauses UNKNOWN.
 Security156rows/114closed/37highopen/5mediumopen; all153priorstatuses preserved,
 no risk accepted. MEDIA02Complete;03/04/GAME02Pending;06/07unstarted. Whole-phase
@@ -167,7 +188,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 ## Session Continuity
 
 **Last session:** 2026-10-16T21:51:47.695Z
-**Stopped at:** Plan 05-38 halted after C48; C49 unspent; target sound-CPU bus failure next
+**Stopped at:** Plan05-38 remains halted; C49 mechanism repaired; C49 spent/C50 no-run; no selected continuation claim
 **Resume file:** None
 
 ## Blockers
@@ -175,7 +196,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 - G-05-R38-01: actual C48 sound-CPU bus-access failure, exact cause and repair unqualified.
 - G-05-R38-02: raw JSON reader source fix is reviewed, but the original audit stays failed;
   changed helper/report cannot reuse its historical publication/pin. No C48 retry.
-- C49 unspent; conditional source-qualified material-repair predicate is not satisfied.
+- C49 spent under the explicit diagnostic exception; no further observation is authorized. C50R23 remains no-run.
 - GAME02 and MEDIA03/04 remain Pending; no sourced R17/R18/R19 unlocks28/13/15/16/17.
 - Security remains37high-open/5medium-open; no risk accepted or whole-phase pass.
 - C47 exact cause/private provenance and both historical archive causes remain UNKNOWN.

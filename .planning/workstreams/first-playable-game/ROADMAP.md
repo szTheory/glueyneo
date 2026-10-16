@@ -17,7 +17,7 @@ Phase04 was accepted2026-10-12 for its bounded public fixture/candidate scope.
 Phase05 remains incomplete. Plan05-38 completed the authorized bounded recovery
 through all32 gates and one actual C48 call, then halted on native_execution_error
 (sound_cpu/bus_access/bus_failure) with no qualified source-demand repair.
-C48 is spent; C49 unspent. The original JSON audit failed; its source defect was
+C48 and C49 are spent. The original JSON audit failed; its source defect was
 fixed and focused-reviewed inside the run, without repinning or retrying C48.
 Phases06/07 are unstarted; no selected-game, app or audible acceptance is claimed.
 
@@ -25,8 +25,21 @@ Phases06/07 are unstarted; no selected-game, app or audible acceptance is claime
 empty;28/13/15/16/17 blocked by38. Actual finish refused the changed closure
 against its original pin. Preserve the historical helper/entry/receipts/pin and
 spent accounting; do not generate another generic gap plan or replay C48.
-Next named step, after user continuation:
-`$gsd-debug "C48 sound-CPU bus failure; preserve spent C48 and unspent C49" --ws first-playable-game`.
+The sole approved C49 diagnostic ran under its separate reviewed private native
+owner after applicable gates and unchanged151file admission. It captured the
+unmapped sound-I/O-write rejection and spent the slot. Source repair00eeed4
+implements pinned default-handler discard behavior, verified with original
+744write/558read-negative guests, revert/reapply, Debug8/ASan2,146source rows
+and independent review. No selected retry followed; exact C48 cause and
+post-repair selected continuation remain UNKNOWN. Total50, original segment,
+all13predicates and C50R23no-run remain unchanged. Further selected observation
+requires an explicit decision changing that no-run boundary and a new accepted
+owner; neither is inferred from this repair. See
+[the active debug session](../../debug/phase05-c48-sound-bus.md).
+Do not restart generic gap planning or replay either spent call. The debug
+step ends at the post-repair observation-policy boundary. Resume the same
+session only with an explicit new decision or to inspect the retained repair:
+`$gsd-debug continue phase05-c48-sound-bus --ws first-playable-game`.
 Security156total/114closed/37high-open/5medium-open; all153prior statuses unchanged.
 Phase05requirements remain MEDIA02Complete and MEDIA03/04/GAME02Pending.
 
