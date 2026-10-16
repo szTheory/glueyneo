@@ -33,7 +33,7 @@ Phase: 05 (Selected MVS Boot) — EXECUTING
 Current Plan: 37
 Status: Executing Phase 05
 
-Plan 05-37 is the sole native ready plan, wave 15 after completed 05-14.
+Plan 05-37 was the sole native ready plan, wave 15 after completed 05-14.
 It owns the concrete G-05-R36-01 parser repair and the retained bounded
 continuation. Three tasks cover actual sealed-output RED/GREEN and strict
 negative controls, fresh independently accepted capture/publication/pin, then
@@ -42,6 +42,11 @@ and conditional C49. All 146 prior control names, production lifecycle/race
 coverage, original budgets and unchanged 05-13 acceptance remain mandatory.
 Independent plan review found one Plan28 source-label warning; the targeted
 revision and fresh recheck resolved it with zero blockers or warnings.
+
+Execution halted before the full gates: a fresh independent pre-gate review
+found the pinned CTest parser accepts contradictory failure-trailer output.
+The actual C48 check failed closed before reservation and audit confirmed zero
+native calls. C48 remains unspent; full gates and downstream owners stay held.
 
 Plan 05-36 remains a historical zero-call halt. Its 146 controls, complete
 pre-capture acceptance, terminal publication/pin handoff and real entry-check
@@ -71,8 +76,8 @@ mitigation. No risk is accepted. MEDIA-02 remains Complete; MEDIA-03/04 and
 GAME-02 remain Pending. Phase06/07 remain unstarted.
 
 Next user-invoked command:
-`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
-Pause at the planning boundary; execution has not started.
+`$gsd-plan-phase 05 --gaps --ws first-playable-game`.
+Replan the parser correction and fresh publication boundary before execution.
 
 ## Progress
 

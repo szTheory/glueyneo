@@ -261,8 +261,8 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 **Wave 15 — complete prepublication review and bounded continuation** *(executed; halted at the C48 full-gate boundary)*
 - [x] 05-36-PLAN.md — Executed to zero-call halt:146controls, independent pre-capture acceptance, pin and entry-check passed; full gate rejected five CTest name-padding parses and one SDK-matrix stderr-summary parse; C48 unspent; final review/finish route halt;35halt preserved
 
-**Wave 15 — live gate parser repair and bounded continuation** *(planned; only37ready after completed14)*
-- [x] 05-37-PLAN.md — Actual sealed-output parser RED/GREEN and strict negatives, retain146controls/lifecycle/race, fresh independently accepted capture/publication/pin, full gates and onlyC48/one sourced repair/conditionalC49; preserve36halt; independent plan recheck clear
+**Wave 15 — live gate parser repair and bounded continuation** *(executed; halted before full gates)*
+- [x] 05-37-PLAN.md — Independent pre-gate review found conflicting CTest failure-trailer acceptance; actual C48 check/audit confirmed no reservation and zero native calls; C48 unspent; preserve36halt
 
 **Wave 16** *(only actual accepted37 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -312,12 +312,12 @@ Each phase includes the automated evidence and independent review appropriate to
 
 ## Progress
 
-**Execution Order:** Phase 4's verified native API/fixture foundation → Phase 5 MVS boot engineering → Phase 6 → Phase 7. Phase 4 was accepted on 2026-10-12 for its bounded public-fixture and candidate workloads; its verification owns that acceptance. Phase 5 remains incomplete, with Plan37 ready for bounded gap execution and the downstream guest, app and hosted owners held under their unchanged predicates. Fixture acceptance does not establish selected-game boot.
+**Execution Order:** Phase 4's verified native API/fixture foundation → Phase 5 MVS boot engineering → Phase 6 → Phase 7. Phase 4 was accepted on 2026-10-12 for its bounded public-fixture and candidate workloads; its verification owns that acceptance. Phase 5 remains incomplete, with Plan37 halted before full gates and C48 unspent; replan the parser correction and fresh publication boundary before execution. The downstream guest, app and hosted owners remain held under their unchanged predicates. Fixture acceptance does not establish selected-game boot.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 32/37 | Incomplete:37 ready;28/13/15/16/17 held; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 32/37 | Incomplete:37 halted pre-gates; C48/C49 unspent;28/13/15/16/17 held; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
@@ -417,3 +417,10 @@ rechecked with0blockers/0warnings after correcting the28source-label warning.
 Only37ready, all downstream ownersheld; Phase05incomplete. C47last,
 C48/C49unspent. Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 Pause before execution.
+
+2026-10-16 current execution boundary:05-37 halted before full gates after
+independent review found that the pinned CTest parser accepts contradictory
+failure trailers. The actual C48 check/audit confirmed no reservation or native
+call. C48 remains unspent; Phase05 is incomplete and downstream owners held.
+Next `$gsd-plan-phase 05 --gaps --ws first-playable-game` to replan the parser
+correction and fresh publication boundary. Pause before planning.
