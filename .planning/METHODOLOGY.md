@@ -311,6 +311,51 @@ to its bounded finding. Do not repeat the whole-phase verifier just to hash
 administrative continuity edits; rerun it after the planned repair changes
 acceptance-relevant evidence.
 
+## Carry-forward lessons from Phase 05 recovery
+
+Recorded 2026-10-15 while Phase05 remains incomplete. These rules apply the
+existing evidence and autonomy policy; the approved34 gates, observation budget
+and named workflow pauses remain in force.
+
+- **Report emulator progress separately from process progress.** State the new
+  guest behavior or diagnostic evidence, the remaining blocker and the next
+  discriminator. Test counts, completed plans and control-script changes do
+  not establish that the game runs. The33 halt spent99 minutes with zero
+  selected calls; count that cost when judging the development approach.
+- **Check cheap prerequisites and the actual handoff first.** Before long gate
+  runs or substantial helper work, establish available inputs, a usable entry,
+  the native ready set and how every required actor receives control. A parent
+  cannot act midway through a child task while its workflow requires waiting;
+  use an explicit supported return/resume boundary. Complete machine-only
+  handoffs autonomously inside the authorized step.
+- **Capture evidence when it becomes trustworthy.** Retain an independent
+  coordinator digest at entry creation and deliver it explicitly on resume.
+  Missing historical evidence stays UNKNOWN. A prospective current-only entry
+  can support future observations without authenticating the old bytes; preserve
+  the old result and carried accounting. Do not ask for checksums never captured.
+- **Test the meaning of success.** Keep the smallest regression that would catch
+  the real false positive: ignored input plus timer-driven transfer must not
+  prove accepted input, and substituted executable bytes must not pass freshness
+  because their pathname or timestamp is unchanged. Match the claim to what its
+  source and negative control establish.
+- **Keep the repair and its evidence together.** Reuse the existing runner and
+  controls; add machinery only for a demonstrated fault or concrete requirement.
+  Declare the implementation, generated identities, rights and review work
+  together. Evaluate conditional file sets and atomic consequences before plan
+  approval, rather than discovering an administrative split during execution.
+  Repair in-scope findings and re-review within the authorized run.
+- **Give each verification run a reason.** Start with the reproducer and affected
+  checks; perform the required broad gates at their approved boundary. Reuse a
+  receipt only when its covered code, inputs, tools and relevant configuration
+  still match. Administrative continuity edits alone do not justify another
+  whole-phase assessment. A repeated blocker needs changed evidence, a concrete
+  repair or an explicit scope decision; an unchanged replan is not progress.
+
+Evidence: [33 halt](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-SUMMARY.md),
+[14 closeout review](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-CLOSEOUT-REVIEW.md),
+and [34 plan check](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-CHECK.md).
+The prospective recovery design in34 is reviewed planning, not executed evidence.
+
 ## Decision namespaces
 
 Use stable prefixes in cross-document references: `PROJECT-D-##` for current

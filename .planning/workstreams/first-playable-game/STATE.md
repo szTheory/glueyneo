@@ -73,6 +73,11 @@ Next user-invoked command after the planning commit:
 `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
 Pause before that named step.
 
+Carry-forward recovery lessons are recorded in
+[METHODOLOGY.md](../../METHODOLOGY.md#carry-forward-lessons-from-phase-05-recovery).
+Apply its early prerequisite/handoff checks and guest-progress reporting within
+the existing34 contract; no new execution or acceptance is recorded here.
+
 ## Progress
 
 Progress: [███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
