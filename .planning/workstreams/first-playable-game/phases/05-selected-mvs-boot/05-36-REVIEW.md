@@ -245,7 +245,7 @@ Before C48, the accepted report, helper, report publication bytes, HEAD/index, s
 
 ## Scope and Consequences
 
-Task1 owns only the ignored helper and this report. The phase ceiling is 14 tracked paths including standard SUMMARY: five possible primary source/test paths, five source/state/oracle/subset/rights consequences, and four current evidence paths. Zero-call/no-repair execution does not touch conditional source paths. No second repair, new module, ABI, dependency, schema, or excluded path is authorized. MEDIA-02 remains Complete; MEDIA-03, MEDIA-04, and GAME-02 remain Pending under their existing owners. No selected-game acceptance is inferred from synthetic evidence.
+Task1 owns only the ignored helper and this report. The plan declares 14 paths in `files_modified`: five possible primary source/test paths, five source/state/oracle/subset/rights consequences, and four current evidence paths, including this review. The standard 05-36-SUMMARY is separately required by the output contract and is outside that 14-path declaration. Zero-call/no-repair execution does not touch conditional source paths. No second repair, new module, ABI, dependency, schema, or additional optional path is authorized. MEDIA-02 remains Complete; MEDIA-03, MEDIA-04, and GAME-02 remain Pending under their existing owners. No selected-game acceptance is inferred from synthetic evidence.
 
 ## Independence and Limitations
 
