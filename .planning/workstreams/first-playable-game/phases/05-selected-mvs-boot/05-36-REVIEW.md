@@ -22,7 +22,7 @@ The retained RED receipt records `entry_current_identity_mismatch` from the arch
 
 ## Control Results
 
-The current helper self-test passed **146 unique named controls** at `2026-10-16T15:54:02.807351+00:00` with zero production candidate reservations and zero production native calls. The final set retains all 134 names from the latest passed 05-35 receipt and all 112 names from the latest passed 05-34 receipt. Each outcome below is taken from the final helper self-test receipt generated after this report content is frozen; the parallel observer row records the two-process production-path race in a disposable root. The private receipt is bound by the independent acceptance.
+The final helper self-test passed **146 unique named controls** with zero production candidate reservations and zero production native calls. The final set retains all 134 names from the latest passed 05-35 receipt and all 112 names from the latest passed 05-34 receipt. Each outcome below is taken from the latest final helper self-test receipt generated after this report content is frozen; the parallel observer row records the two-process production-path race in a disposable root. The private receipt is bound by the independent acceptance.
 
 | Named control | Outcome |
 | --- | --- |
