@@ -10,7 +10,7 @@
 
 ## TDD GREEN and Negative Controls
 
-The original prospective-inventory test now passes: `python3 -I local/qualification/05-36-preflight/test_inventory.py` reports one passing test and confirms that the current review report is in the exact 05-36 snapshot inventory. The final helper self-test also passes all 146 required names. Its actual production-path controls reject an incomplete report, stale acceptance, report/helper/inventory/index drift, a pathless post-review commit, malformed reviewer provenance, and an incorrect external capture digest before capture is accepted. The actual accepted-current-HEAD path reaches disposable entry creation, entry verification, and finish with zero native calls.
+The original prospective-inventory test now passes: `python3 -I local/qualification/05-36-preflight/test_inventory.py` reports one passing test and confirms that the current review report is in the exact 05-36 snapshot inventory. The final helper self-test also passes all 146 required names. Actual `validate_parent_capture` controls reject missing/incomplete/stale acceptance and a wrong external capture digest before capture is accepted. Separate live `validate_review_acceptance` identity-mutation controls reject report/helper/inventory/index drift, a pathless post-review commit, and malformed reviewer provenance. The actual accepted-current-HEAD path reaches disposable entry creation, entry verification, and finish with zero native calls.
 
 ## Historical 05-35 Chronology
 
@@ -254,7 +254,7 @@ The final helper self-test passed 146 controls, including live actual-capture va
 ## Publication Checklist
 
 - [x] All 146 named controls pass with unique outcomes; all 134 05-35 and 112 05-34 names remain.
-- [x] Actual `validate_parent_capture` Git-root controls reject missing/incomplete/stale acceptance, helper/report/inventory/index mutation, post-acceptance commits, wrong digest, and malformed reviewer identity.
+- [x] Actual `validate_parent_capture` Git-root controls reject missing/incomplete/stale acceptance and an incorrect external capture digest before capture is accepted. Separate live `validate_review_acceptance` identity-mutation controls reject helper/report/inventory/index drift, pathless post-review commits, and malformed reviewer identity.
 - [x] Actual disposable production entry and finish path succeeds with zero calls/reservations; two production observers race at the exclusive reservation boundary with exactly one reservation/launch/spent slot and an explicit loser refusal.
 - [ ] A fresh independent reviewer accepts the exact committed HEAD, raw tree, index, report, helper, inventory, control receipt, and planned argv; any change requires fresh checks, commit, and independent review.
 - [ ] Coordinator captures only after acceptance; publisher returns terminal before independent pin; fresh continuation receives literal capture/anchor path and digest.
