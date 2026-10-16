@@ -883,3 +883,15 @@ C49 was not attempted. Historical private C47 provenance and both original
 archive causes remain UNKNOWN. Routing is halt; no downstream plan is ready
 from this receipt. Next user-invoked command: $gsd-plan-phase 05 --gaps --ws
 first-playable-game, to plan the pinned helper's append lifecycle repair.
+
+## Dated Plan 05-37 execution halt — 2026-10-16
+
+This actual disposition supersedes the 05-37 planning route above. Entry publication and the fresh zero-call `entry-check` completed under the exact external anchor. A fresh independent pre-gate review then found a high-severity strictness gap in the pinned live CTest parser: it can ignore a contradictory `The following tests FAILED:` trailer and failure listing when passing rows and a 100-percent summary are also present. The verdict is BLOCK. The current authorization bars changing the helper and publishing a replacement entry/pin, so no 32-command gate was started.
+
+| Finding | Actual execution evidence | Disposition |
+|---|---|---|
+| G-05-R37-01 — contradictory CTest result trailer | Independent review confirmed the parser ignores unmatched failure-trailer lines; `check C48` refused `complete_gate_receipt_missing`; `audit C48` found no reservation and zero calls | Open; fix the existing parser with production-path conflicting-output regressions, then obtain fresh report acceptance and an authorized prospective publication before any gate retry |
+| G-05-R36-01 — complete current gate result parsing | The sealed 05-36 attempt remains failed and immutable; 05-37 did not run its full gate after the independent blocker | Open; no parser failure was waived |
+| G-05-R33-02 — bounded selected checkpoint | C48 remains unspent; no C48/C49 call, source repair, or R17/R18/R19 outcome | Open; downstream owners remain held |
+
+The actual C48 pre-call check/audit prove a zero-reservation, zero-native-call halt. C48/C49/C50 were not attempted; no row, candidate artifact, source change, or requirement completion was added. The accepted entry/pin, helper, original C1..C47 ledger and segment, budget,13 predicates, and prior private history remain unchanged. Phase05 remains incomplete; MEDIA-02 is Complete, and MEDIA-03/04/GAME-02 remain Pending. The 05-37 security mitigations stay open. Next user-authorized planning command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`.

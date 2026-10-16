@@ -1,6 +1,6 @@
 # Phase 05-37 Pre-Capture Review — Task 1 BR-01 Repair
 
-This report records the parser correction, the BR-01 optimized-Python refusal repair, and pre-capture evidence for Plan 05-37 Task 1. Its terminal state is `READY_FOR_FRESH_REVIEW`. It does not claim that the review, capture, publication, pin, long gate run, or observation has happened.
+This report records the parser correction, the BR-01 optimized-Python refusal repair, and pre-capture evidence for Plan 05-37 Task 1. The original pre-capture snapshot is retained below; the execution addendum at the end supersedes its terminal state and publication checklist.
 
 The native state is Phase 05, Plan 37, `executing`; the coordinator's current-state prerequisite is committed at `370a97f`. The only production code touched is the existing ignored qualification helper named by the plan. Its self-test now refuses optimized Python before installing process/writer guards, running controls, or writing a receipt. No application, hosted, import, release, selected-call, candidate-reservation, capture, publication, or anchor-pin action occurred in this segment. C48 and C49 remain unspent.
 
@@ -298,3 +298,21 @@ Before any capture/publication/pin, a fresh independent reviewer must inspect th
 ## Terminal Handoff State
 
 `READY_FOR_FRESH_REVIEW` — Task 1 parser and BR-01 repairs, preserved-history controls, current enumeration/source probes, and the complete pre-capture report are ready for a fresh independent review after this report is committed. No acceptance, capture, entry, pin, or anchor value exists from this segment. C48/C49 remain unspent; downstream 05-28/13/15/16/17 remain held; Phase 05 remains incomplete.
+
+## Execution Addendum — Independent Pre-Gate Block and Zero-Call Halt — 2026-10-16
+
+The foreground publisher returned terminally, the coordinator independently verified the published entry and delivered the literal external anchor to this fresh continuation, and the bound `entry-check` passed with zero calls. Before any full gate, a fresh independent review of the exact accepted helper/report/argv/inventory found one blocking parser gap: `parse_ctest_result` ignores unmatched trailer lines, so otherwise passing rows and a 100-percent summary can still be accepted when followed by `The following tests FAILED:` and a failed-test listing. That contradicts the plan's requirement to reject conflicting output. The independent verdict is **BLOCK**. No helper, report, pin, or historical artifact was changed to mask or republish this finding.
+
+Because the current authorization forbids a new helper publication or pin, the 32-command full gate was not started. The actual bound `check C48` failed closed with `complete_gate_receipt_missing`; the subsequent actual `audit C48` reported no reservation and zero native calls. No candidate artifacts or ledger row were created. C48 remains unspent; C49 and C50 remain unattempted. The pre-call stop is auditable and the only supported route is `halt`, with 28/13/15/16/17 held.
+
+| Execution check | Actual result |
+| --- | --- |
+| Publisher → parent verification/pin → fresh continuation | Completed in the required order; literal external anchor was used without repeating its private value here |
+| Bound zero-call `entry-check` | Passed; historical C47 provenance remains UNKNOWN |
+| Fresh independent pre-gate review | BLOCK: contradictory CTest failure trailer can pass despite successful rows and summary |
+| Full 32-command gate | Not run because the accepted helper failed the required review and no new publication/pin is authorized |
+| Actual `check C48` / `audit C48` | `complete_gate_receipt_missing`; then `no reservation; native calls: 0` |
+| C48/C49/C50, guest result, repair | C48 unspent; C49/C50 unattempted; no guest result or repair |
+| Final disposition | Halt; no route to 05-28 and no requirement completion |
+
+This finding requires a narrowly corrected helper, meaningful production-parser regression coverage, fresh independent report acceptance, and a newly authorized prospective publication before any future full gate. The existing accepted entry and pin remain immutable. No selected-game, original-hardware, audible-game, or app acceptance is inferred.

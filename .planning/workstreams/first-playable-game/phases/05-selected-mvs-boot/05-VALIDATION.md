@@ -2229,3 +2229,11 @@ provenance/bothoriginalarchivecauses UNKNOWN. No runtime/helper/private-receipt
 mutation, selected/import/app/hosted/release action or whole-phase rerun here.
 26a2644keeps point-in-time gaps_found2/5truths,2/4criteria;14closed sourceadapter
 gap not reopened. MEDIA02Complete;MEDIA03/04/GAME02Pending;Phase05incomplete.
+
+## Plan 05-37 execution halt — blocking parser review before full gates — 2026-10-16
+
+The publisher returned, parent-side publication verification and external pinning completed, and the fresh continuation's bound `entry-check` passed with zero calls. Before the full 32-command gate, a fresh independent review found that the live CTest parser ignores unmatched trailer text. Passing rows plus a 100-percent summary followed by `The following tests FAILED:` and a failure listing can therefore be accepted, contrary to 05-37's conflicting-output rejection requirement. The review verdict is BLOCK. No new helper publication or pin is authorized, so no long gate was started.
+
+The actual bound `check C48` exited 1 with `complete_gate_receipt_missing`. The actual `audit C48` reported no reservation and zero native calls; no C48 artifact or table row was created. C48 remains unspent; C49/C50 were not attempted. No source demand, R17/R18/R19 outcome, repair, or unchanged13 acceptance was established. Routing is halt and 28/13/15/16/17 remain held. C1..C47, the original segment and budgets, all13 predicates, and existing private/history artifacts remain unchanged. MEDIA-02 remains Complete; MEDIA-03, MEDIA-04, GAME-02, and Phase05 remain incomplete.
+
+The review finding is the unresolved owner for a future authorized plan: reject CTest failure/skipped/not-run trailers and malformed or contradictory result-like output through the production parser and receipt path, then obtain fresh independent acceptance and a new prospective publication before retrying any full gate. Next GSD step after user continuation: `$gsd-plan-phase 05 --gaps --ws first-playable-game`.

@@ -359,3 +359,7 @@ Post-write actual checks: `python3 tests/tools/check_security_register.py first-
 
 
 2026-10-15: Plan 05-32 completed its carried C47 observation and conservative halt. T-05-108 closes on the clear independent review, exact post-review gates, and honest native failure routing; the remaining 27 high and seven medium threats retain their existing owners. GAME-02, MEDIA-04 and Phase 05 remain incomplete.
+
+## Plan 05-37 Execution Security Disposition — 2026-10-16
+
+The independent pre-gate review found that the pinned live CTest parser can accept passing rows and a 100-percent summary even when unmatched output contains `The following tests FAILED:` and a failure listing. The required conflicting-output rejection is therefore not established. No full gate or candidate observation ran; the actual C48 check refused the missing complete-gate receipt, and audit found no reservation or native call. No mitigation row is closed by this halt. All 153 rows retain their prior statuses: 112 closed, 36 high-open, and five medium-open; T-05-121, T-05-122, T-05-123, and T-05-SC-37 remain open. The consistency check remains a register check only, not a `require-closed` pass or phase security acceptance.
