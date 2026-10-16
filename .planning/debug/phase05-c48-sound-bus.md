@@ -12,7 +12,7 @@ hypothesis: The C49 sound-write defect is repaired; the sole C50 reached a valid
 test: Read-only producer/source-chain review; separate prospective synthetic-only first-MAIN-or-SOUND capture with original main read/write, sound failure, no-event and combined-order controls.
 expecting: Preserve all selected evidence and demonstrate the capture-loss prevention without another selected invocation.
 bug_class: Deterministic synthetic capture omission; exact selected main-fault cause remains unknown.
-next_action: Finish focused prospective-overlay review, record preservation/publication checks and stop at this debug boundary. All50 calls are spent; no next execution or GSD workflow command is authorized by current scope.
+next_action: Focused prospective-overlay review and preservation checks are complete. Retain the final publication receipt and stop at this debug boundary. All50 calls are spent; any further selected work requires a new explicit scope/budget decision, with no next execution or GSD workflow command authorized now.
 
 reasoning_checkpoint:
   hypothesis: The sound callback converts writes with no mapped device into a fatal bus failure; pinned MAME initializes these ports to a handler that discards writes, so the rejection is incorrect for the chosen differential board model.

@@ -31,7 +31,7 @@ unmapped sound-I/O-write rejection and spent the slot. Source repair00eeed4
 implements pinned default-handler discard behavior, verified with original
 744write/558read-negative guests, revert/reapply, Debug8/ASan2,146source rows
 and independent review. No selected retry followed; exact C48 cause and
-post-repair selected continuation remain UNKNOWN. Total50, original segment,
+successful post-repair selected continuation remain UNKNOWN. Total50, original segment,
 all13runtimepredicates remain unchanged. The sole user-approved C50 ran under
 a new reviewed current-source owner and fresh135file admission. It returned0
 with producer status mvs_bus_access_fault, a valid main-bus read/write fault
