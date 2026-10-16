@@ -12,16 +12,18 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 
 ## first-playable-game — First Playable Game
 
-**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Shipping the milestone branch through a pull request comes next. Phase 05 is in progress: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete. The C47 debug fixed an independently reproduced YM bus integration defect; exact C47 causality remains UNKNOWN. Fresh verification at 61ed03d remains gaps_found (2/5 truths, 2/4 criteria); no continuation plan is ready. Next: `$gsd-plan-phase 05 --gaps --ws first-playable-game`. Phases 06–07 have not started.
+**Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Shipping the milestone branch through a pull request comes next. Phase 05 is in progress: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete. The C47 debug fixed an independently reproduced YM bus integration defect; exact C47 causality remains UNKNOWN. Fresh verification at26a2644 remains gaps_found (2/5 truths,2/4 criteria) and closes the old source-level adapter gap after14's reviewed completion. Plan33 halted0/3 at a zero-call provenance preflight. New34 plans prospective current-only entry authentication and carries only33's unexecuted bounded continuation. Next: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Phases 06–07 have not started.
 
-**Current Phase 05 execution boundary (2026-10-16):** Plan05-33 halted before
-Task1 at zero-call entry provenance preflight. Its independent review is
-BLOCKED because the private C47 evidence/input identities lack an independent
-pre-dispatch anchor. C1..C47 and the50/256/C50 no-run limits remain unchanged;
-there is no C48 row, reservation, or selected launch. MEDIA-02 remains Complete;
-MEDIA-03/04/GAME-02 remain Pending, and Phase05 is incomplete. Plan05-28 remains
-locked. Next user-invoked route: `$gsd-plan-phase 05 --gaps --ws
-first-playable-game` to plan trust-anchor recovery at exclusive entry creation.
+**Current Phase 05 planning boundary (2026-10-15):** Plan05-34 is authored,
+three implementation tasks and one machine-only coordinator checkpoint;
+independent recheck passed with zero findings. It creates a prospective independent
+coordinator pin and carries the original C48/one-demand-repair/conditionalC49
+continuation; no historical private C47 provenance is reconstructed. Plan33's
+halt0/3 and C1..C47 remain unchanged. Native ready is exactly34, then conditional
+34→28→13→15→16→17; only accepted34 and unchanged13 predicate unlock28. Total50,
+MAX_RUN_CHUNKS256 and C50 no-run remain. Phase05 is incomplete; MEDIA-02 Complete,
+MEDIA-03/04/GAME-02 Pending. Next after planning checks/commit:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Pause before execution.
 
 ## Phases
 
@@ -160,7 +162,22 @@ first-playable-game` to plan trust-anchor recovery at exclusive entry creation.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**:33 total plans;26 current execution receipts including designed halts. Current gap reconciliation after fresh61ed03d verdict and reviewed synthetic YM debug releases existing14 synthetic frame/input implementation independently, then new33 bounded C48/conditionalC49 diagnosis/one-demand repair with complete identities/rights/docs and same-run review. C47 remains consumed and halted; exact causality and both original archive causes remain UNKNOWN. Total50, MAX_RUN_CHUNKS256 and C50 R23 no-run remain.28/13 and15..17 acceptance stay held until actual eligible33 output and unchanged13 predicate;14 synthetic completion is not selected acceptance. Security remains137rows/103closed/27highopen/7mediumopen before new proposed33 threats are executed/audited. MEDIA02 Complete;MEDIA03/04/GAME02 Pending;Phase05 incomplete. Execution checkpoint after debug:14 still has two implemented tasks and no completion SUMMARY; CR-01 runtime repair fb5078a and rights800e49f pass independent review and source/affected/content gates. The response is now the fresh BIOS P1 semantic indication plus transfer, not host ordering alone. Selected response remains unattempted. All successors stay held pending actual14closeout; noC48, app or hosted work occurred. Resume existing commits and receipts, not Tasks1/2 from scratch. Next user-invoked command:`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+**Plans**:34 total plans;28 execution receipts include historical designed halts
+and do not establish acceptance. Plan14 is complete3/3 at its bounded synthetic
+BIOS P1 indication/PLAYER_START and freshness contract. Plan33 remains halted0/3
+before Task1, with no C48 reservation/call and missing historical private C47
+anchor. New34 is the sole ready plan: prospective coordinator-pinned current-only
+entry, then the original full-gated C48 discriminator, at most one bounded
+source-qualified CPU/existing-board repair and conditionalC49, complete derived
+consequences and same-run independent review/fixes/re-review. It supersedes only
+unexecuted33 work; historical receipts stay intact. Current26a2644 whole-phase
+assessment closes the old adapter gap and remains gaps_found2/5 truths,2/4
+criteria. C47/50 and both archive causes remain independently UNKNOWN;50/256/C50
+no-run and unchanged13 acceptance remain.28/13/15..17 are held until qualifying34.
+Security137rows/103closed/27highopen/7mediumopen is not yet reconciled by34.
+MEDIA02 Complete;MEDIA03/04/GAME02 Pending;Phase05 incomplete. Native route:
+34wave15→28wave16→13wave17→15wave18→16wave19→17wave20. Planning changes alone
+are not new guest or full-gate evidence.
 
 Historical planning provenance (superseded for current counts/routing): 23 physical current receipts, 22/29 countable completion records plus reopened incomplete 05-27; historical designed halts remain provenance; 05-26 is a historical halt; 05-29 closed its actionable repair ledger, and the original 05-27 halt before C27 is preserved byte-identically in history/05-27-2026-10-14-halt.md; current 05-27 is reopened incomplete with 0/3 tasks; 05-11 and 05-12 are executed but each stopped `replan-required` without closing G-05-3, so neither is complete in substance (six recorded plus eleven gap-closure plans 05-07..05-17 planned 2026-10-12 and split on plan-check revision so each plan stays under 15 files, plus three round-2 gap-closure plans 05-18..05-20 planned 2026-10-12 after 05-11 recorded replan-required; 05-18 exceeds 15 files by an explained atomic baseline change; plus round-3 gap-closure plan 05-21 planned 2026-10-12 after 05-12 stopped `replan-required` at `LEA (d16,PC),An`, owning the whole CPU/I/O/board/calendar/sound demand loop so it cannot dead-end on owner alternation, split on plan-check revision by time rather than by class into loop segments 05-21 (14 files) and 05-22 (15 files, at the threshold, after its 2026-10-13 revision declared `tests/owned_cpu/test_timing.c` for the 05-21 R20 stop), with one shared 20-rerun counter, and documentation/rights closeout 05-23; plus round-4 gap-closure plans 05-24..05-28 planned 2026-10-13 after 05-22 stopped at the R23 total bound (`SUBQ.L #n,Dn`) and 05-23 halted on a five-object history finding: loop prerequisites 05-24 (fresh-qualifier guarantee, audited plan-text history dispositions, MOVEM.L odd-address fix), demand-loop segment 3 split by time into 05-25 and 05-27 with a fresh, in-table-recorded bound of 30 more counted reruns (cumulative C 21-50, never reset), the independent review and test-first repairs at the 3a/3b boundary in 05-26 (added on plan-check revision to reserve review room inside the bound; segment plans revised to 14 files by placing any sound-handshake map in `src/mvs/mvs_bus.c` instead of a conditional new file), and closeout 05-28 ending in the re-review checkpoint). Recorded: 05-01, 05-02, and 05-04 complete; 05-03 halted without a selected guest checkpoint; 05-05 halted at local candidate gates; and 05-06 halted at Task 2 because independent selected configuration and sourced guest-predicate evidence are unavailable. Plan 05-06 cleared the diagnostic oracle/rights gates and passed exact-SHA hosted MVS qualification for PR #2, but the selected boot requirement remains open. Phase 05 remains incomplete; selected-media compatibility, attract/start, and actual RetroArch behavior remain unqualified.
 **Wave 1**
@@ -217,12 +234,15 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-32-PLAN.md — Real inventory self-test regression/repair, exact five-path identity/docs cascade, current gates, same-run independent review, and one C47 diagnostic halted at a sound-CPU bus-access error
 
 **Wave 14 — independent implementation**
-- [x] 05-14-PLAN.md — Two tasks implemented; CR-01 debug repaired and reviewed; retained closeout incomplete; no selected check
+- [x] 05-14-PLAN.md — Complete3/3 bounded synthetic bridge and reviewed CR-01/CR-02 repairs; no selected check
 
 **Wave 15 — bounded post-debug continuation**
 - [x] 05-33-PLAN.md — Halted before Task1 at zero-call entry provenance preflight; independent review blocked on missing external private-evidence anchor; no C48 reservation or selected call
 
-**Wave 16** *(only actual accepted33 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
+**Wave 15 — prospective entry recovery and inherited continuation** *(sole ready plan after completed14)*
+- [ ] 05-34-PLAN.md — Prospective coordinator pin; original C48 discriminator/one demanded repair/conditionalC49; full gates and independent review; historical33halt preserved
+
+**Wave 16** *(only actual accepted34 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
 
 **Wave 17**
@@ -275,7 +295,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 28/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 28/34 receipts | Incomplete:14 complete;33 halted;34 planned; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 

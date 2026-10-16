@@ -1846,3 +1846,55 @@ trust-anchor recovery that establishes provenance at exclusive entry creation.
 Do not treat the current pair as historically authenticated or unlock 05-28.
 Phase05 remains incomplete; MEDIA-02 stays Complete and MEDIA-03/04/GAME-02
 stay Pending.
+
+
+## Plan 05-34 planned validation strategy — 2026-10-16
+
+Planning only; no new runtime/test/helper implementation, selected import,
+reservation, call, app or hosted evidence. Historical33 remains halted0/3
+with98 synthetic controls and zero production calls. All existing C1..C47
+rows and original segment-start remain unchanged. Current source14 is
+complete for bounded synthetic BIOS P1 indication plus PLAYER_START only;
+fresh verifier26a2644 remains gaps_found2/5 truths,2/4 criteria.
+
+Plan34 carries prospective authentication and only original33 unexecuted
+continuation. Task1's real tracer checks exclusive durable zero-call entry
+publication, and synthetic controls exercise the full create/pin/check path.
+Task2 explicitly returns the executor checkpoint before trusting the entry.
+Only after that return does the parent directly capture/pin outside the child
+baseline; its fresh continuation message supplies the actual private anchor
+pathname and SHA256, completed Task1 state and resume point2. The fresh child
+initializes its parameters from that message and passes entry-check before
+Task3. Missing independent retained capture/delivery halts at zero calls.
+No inherited environment, generic approval, user UAT or auto-advance change
+can substitute for machine evidence. Retain98 controls;
+paired entry/sidecar/snapshot rewrite including rewritten anchor must refuse
+against the original independent pin. Changed current inputs and partial/
+duplicate/interrupted entry or missing resume pin refuse before reservation/
+guest process creation. Historical private C47 provenance remains UNKNOWN
+and is not a prerequisite or source of new observation authenticity.
+
+Tasks3/4 retain every original33 full-gate command, exact actual test names/
+denominators, TSan instrumentation, current canonical28G3, immutable closure,
+independent pre-call review, durable reservation and audit/finish control.
+Only C48 and material-repair-conditionalC49 remain eligible under existing
+total50/MAX_RUN_CHUNKS256/C50R23no-run. No replay/reset/new segment or
+orchestration-attempt budget is introduced. At most one source-qualified
+family and five primary source/test paths; exact derived contracts/identity/
+rights/docs and automatic independent review/fixes/rerun/re-review remain
+in the same execution. The maximum tracked surface is14 files; existing
+headers/state layout, timing test file and generic media/testing docs stay
+read-only and accurate. New cycle assertions are in semantics/MVS tests;
+behavior/source contracts and current VALIDATION/review carry exact evidence.
+All full/timing gates, atomic identities/rights, completed14 central security
+reconciliation and28-owned historical transcription remain. Existing14receipt does not qualify selected-game success.
+
+Central security reconciliation remains assigned in34Task4, including actual
+completed14 evidence and proposed34 threats112..114/SC34; closure requires
+direct evidence and independent review, never a proposed action. Existing
+28/13/15/16/17 risks and require-closed phase gate remain. Accepted34 plus
+unchanged13predicate readies28; any other outcome native halted/blocked.
+Native chain14→34→28→13→15→16→17 preserves33zero-call halt as history.
+
+Actual execution evidence, counts and reviewer outcomes must be appended
+after they exist. This strategy does not create a C48 row or acceptance claim.

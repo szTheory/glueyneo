@@ -1,109 +1,105 @@
-# Phase 05 — Current Bounded Gap Plan after C47 Debug (2026-10-15)
+# Phase 05 — Current Gap Plan 05-34 (2026-10-16)
 
-## Current execution boundary after Plan 05-33 (2026-10-16)
+## Current planning boundary
 
-Plan05-33 halted before Task1 with zero calls because the current entry/checksum
-pair does not have an independent pre-dispatch anchor for the retained private
-C47 evidence and input identities. Its self-consistency check cannot establish
-historical provenance. No reservation, C48 row, source change, or acceptance
-result was created. C1..C47 and the total50/256/C50 R23 no-run boundary remain
-unchanged. The tracked table still matches its pinned historical rows.
+Fresh whole-phase verification at26a2644 records gaps_found:2/5 truths and
+2/4 criteria. Completed14 is3/3 with independently clean CR-01/CR-02
+reviews; its bounded synthetic BIOS P1 Start indication plus PLAYER_START
+transfer is established. It does not establish game/credit acceptance,
+arbitrary-BIOS causality or selected runtime. Do not reopen the resolved
+frame/input implementation gap G-05-R33-01.
 
-G-05-R33-01/02/03 remain open; no downstream acceptance owner is unlocked.
-MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain Pending. A future
-identity-only gap plan must establish an independent trust anchor when the
-exclusive entry is created. Next route: `$gsd-plan-phase 05 --gaps --ws
-first-playable-game`.
+Historical33 remains halted beforeTask1,0/3,zero production native calls and
+no C48 reservation. Its current private entry/checksum and C47 report/process/
+input identities have no independent historical anchor. Self-consistency
+does not authenticate them; the plan does not reconstruct missing history
+or ask for uncaptured sums. The public C1..C47 table is pinned by Git.
+Exact C47 cause and both original archive causes remain independently UNKNOWN.
 
-This section supersedes older current routes below. Fresh whole-phase verdict
-at61ed03d is gaps_found:2/5 truths,2/4 criteria. The independently verified
-synthetic YM repair is a material source change; exact C47 causal access and
-both original archive causes remain independently UNKNOWN. C47 is consumed
-and unchanged. No selected call, app/hosted action or acceptance occurred in
-this planning step. Phase04 is accepted at its bounded public-fixture scope.
+New34 is one bounded executable recovery owner: prospective independently
+pinned current-only entry, original33 unexecuted C48 diagnosis, at most one
+source-qualified existing CPU/board repair and conditionalC49, complete
+identities/rights/docs, full gates and automatic same-run independent
+review/fixes/re-review. This supersedes only33's unexecuted continuation,
+not its historical receipt. A current-only entry is evidence provenance,
+not another execution segment or observation-budget reset.
 
-| Finding | Classification | Current owner and direct acceptance |
-|---|---|---|
-| G-05-R33-01 MVS frame/input path rejects MVS | Actionable implementation, independent of selected acceptance | Retained14 moves before33; original synthetic guest and callback/input/reset/isolation/export/source tests, full entry-base independent review/fixes/re-review. No selected call in14. |
-| G-05-R33-02 Current selected guest has no accepted checkpoint | Actionable bounded diagnosis/repair after material source change | New33: real C48, at most one source-demonstrated existing CPU/board repair and exact identity/rights/docs cascade including conditional ORACLE/SUBSET rows and manifest identities; both C48/C49 refuse before native invocation without fresh full-current-gate receipts with actual names/denominators and independent exact-tree review. C49 also requires material fix. No unchanged retry. |
-| Guest admission/protection/ConditionB/final acceptance | Existing actionable owner with genuine guest prerequisite |28 retains historical admission/transcription, preserves conditional33 CPU contract rows and checks them in combined RR_BASE5784c9b review;13 retains its exact last-row precondition/protection/source uncertainty/final two-run duties. Only actual eligible R17/R18/R19 from33 can unlock them. |
-| Selected pinned-app load/input/malformed rejection/recovery | Existing actionable agent-runnable work |15 after accepted13 and completed14; controlled actual adapter rejection with default strict preflight intact. No manual-only substitution. |
-| Exact-current hosted receipt/outgoing review | Existing actionable work after local prerequisites |16/17 preserve current-SHA source/artifact/event binding; no hosted action in planning or33. |
-|27high/7medium open security threats | Existing acceptance gates, no accepted risk |14/28/13/15/16/17 retain mitigations;33 adds proposed109..111/SC33, not pre-closed. Consistency is not closure. |
-| Prior inventory/wrapper/identity defects | Closed repository defects with historical halted acceptance | Do not replay30/31/32 or rewrite executed plans, summaries, reviews or history. |
-| Initial stale security preflight path | Planner command defect corrected | tools/check_security_register.py does not exist; actual tests/tools/check_security_register.py consistency passes27blocking. |
+| Finding / current status | Owner and direct acceptance |
+|---|---|
+| G-05-R33-01 frame/input implementation | Resolved by completed14 and actual clean closeout; selected-app evidence still belongs15 |
+| G-05-R34-01 prospective entry authentication |34Task1 publishes at zero calls; Task2 explicit executor checkpoint return → parent direct capture/pin outside child baseline → actual private pathname/digest in fresh continuation → entry-check before Task3; coordinated pair/anchor rewrite, changed input, partial/duplicate/interrupted entry and missing-resume digest refuse with zero guest calls |
+| G-05-R33-02 selected checkpoint remains unaccepted |34Tasks3/4 carry only original33 continuation; C48 after exact-current gates/review, at most one demanded family/five primary paths; C49 only after material source-qualified repair and complete consequences/review |
+| G-05-R34-02 current central security reconciliation |34Task4 reconciles completed14 T-05-49..52 and current proposed34 rows against real relevant-source receipts; independent security review closes only satisfied mitigations, retains all open owners/counts; consistency is not closure |
+| Guest admission/protection/ConditionB/final selected acceptance |28 retains transcription/admission and combined RR_BASE5784c9b review, including conditional34 CPU contract rows;13 retains exact last-row/protection/ConditionB/final two-run predicate |
+| Selected archive/pinned-app input/rejection/recovery |15 after accepted13/completed14, agent-runnable under pinned app; no manual-only substitution or fabricated app acceptance |
+| Exact-current hosted receipt/outgoing review |16/17 after local acceptance; exact source/artifact/event identity unchanged |
+| Remaining security risks |28/13/15/16/17 retain actual mitigation owners; new112..114/SC34 are proposed until executed/audited, not closed by this plan |
+| Prior inventory/wrapper/identity defects | Closed source defects with historical halted acceptance; no replay30/31/32 or rewritten executed receipts |
 
-Methodology decision: separating synthetic implementation from selected
-acceptance removes an artificial sequencing block.14 consumes the already
-verified MVS foundation after29; no selected guest observation is needed to
-prove a synthetic coin/start and frame bridge. Its absent13 summary means
-selected check not attempted, never an implied pass. Then33 consumes actual
-successful14/review, not halted32. This advances implementation even if the
-later selected observation stops. All shared-source/evidence plans remain
-sequential:14wave14 →33wave15 →28wave16 →13wave17 →15wave18 →16wave19 →17wave20.
-Native initial ready must be exactly14; every acceptance owner remains held.
+## Decision and native routing
 
-The alternative one-diagnostic/replan cycle leaves a known bridge defect
-unimplemented and repeatedly rediscovers metadata/review ownership. The chosen
-complete unit carries one actual demand plus all exact consequences and
-same-run review. It permits C48 and conditionally C49, never a blind repeat.
-Total50, MAX_RUN_CHUNKS256, C50 R23 no-run, original segment-start and exact13
-predicate remain. Unavailable gates, missing exact demand/source, new modules,
-undeclared paths or a wider required family halt with the concrete missing
-evidence/owner. No invented C47 root cause, golden/budget change or extra
-segment is authorized. Counted observations cannot be undone; exclusive durable
-reservations count attempted/uncertain entry even at zero main instructions.
+Choose34 current-entry plus original bounded continuation over identity-only
+administration: native OpenGSD1.16.0 excludes halted33, so a dependency on its
+unchanged SUMMARY leaves no executable route. Current-only authentication
+removes the impossible historical prerequisite while preserving real demand,
+source, privacy and acceptance gates. Reuse the existing ignored helper and
+98controls; add only controls for the prospective-anchor fault. The coordinator
+must retain the digest independently; a pathname or helper-owned sidecar is
+insufficient. Task2 forces a scheduler handoff after Task1 publication. The
+parent captures only after the child returns, then sends the actual private
+anchor pathname and SHA256 in a fresh continuation message with completed
+Task1 state and resume point2. No inherited environment assumption, generic
+approval, user UAT or auto-advance/config change supplies this evidence. Missing coordinator authentication halts at zero calls.
 
-Guard ownership decision: unexecuted13..17/28 and new33 use the canonical28
-guard with exact immutable debug commit/path declarations. Add exact existing
-owner13..17 and33 nonplanning file sets and owner recognition only.33's exact
-union includes conditional tests/owned_cpu/ORACLE.md and experiments/owned_cpu/SUBSET.md;
-board-only33 must leave them unchanged. Removing only these two paths recovers
-the pre-revision active guard byte-for-byte; inverse owner migration then
-recovers the entry canonical28 command byte-for-byte. Actual negative owner,
-extra/omitted immutable-path and undeclared controls must fail. Every privacy,
-name/digest/PC/binary/deletion/undeclared predicate remains intact. Executed
-guards and historical failed ownership receipts remain unchanged.
+Completed14 →34wave15 →28wave16 →13wave17 →15wave18 →16wave19 →17wave20.
+Native initial ready must be exactly05-34. Existing28 now depends on34,
+and unexecuted13/15/16/17 consume accepted34 instead of33. No historical33
+receipt or global scheduler is altered. Only actual source-qualified
+R17/R18/R19 meeting unchanged13 predicate and clear independent review yields
+continuing34/ready28; diagnostic-only/halted/blocked34 holds all downstream work.
 
-No SPEC exists. Exact native edge report has7items/applicable7/unclassified1:
-six classified edges have explicit plan acceptance predicates; MEDIA02
-unclassified remains an assumption, not a fabricated backstop. The detector's
-second-segment-start signal is prohibition text: existing single ledger identity
-stays primary, no-change. All four requirements and D01..D08 have retained
-owner coverage; deferred Phase06/07 behavior is excluded.
+C1..C47, original segment-start, total50/MAX_RUN_CHUNKS256 and C50R23no-run
+remain unchanged. C48 andC49 are the only remaining eligible original-scope
+calls. Attempts/uncertainty consume a slot even at zero instructions; only
+proven pre-entry not_started/zero calls consumes none. No unchangedC47 replay,
+no second source repair loop or unchangedC49, no retry allowance for orchestration.
 
-Plan33 has three tasks; retained14 has three. Native schema/structure and
-independent plan checking precede execution. Planning preflight current28G3,
-qualifier freshness, inventory, security consistency and callbacks pass; the
-additional exact board/failure/callback selection passes3/3 in15.82seconds.
-No full aggregate/sanitizer claim is made by this planning preflight.
+Canonical unexecuted28G3 and active13/15/16/17 copies gain exactlyAL34 equal
+to the10 declared34 nonplanning paths plus recognition34. Inverse migration
+must restore each entry guard byte-for-byte. Every original privacy/name/
+digest/PC/binary/deletion/undeclared-path/disposition predicate stays intact.
+New34 extracts current canonical28G3; executed33guard stays historical.
+The maximum tracked execution surface is14 paths. cpu.h, sdk_private.h,
+test_timing.c, docs/mvs-media.md and docs/testing.md remain read-only and
+must stay accurate; exact new cycle assertions live in semantics/MVS tests,
+behavior/source ancestry in ORACLE/SUBSET and current VALIDATION/review.
+All existing timing/full gates run. Task4 retains atomic identities/rights
+and central completed14 security closure;28 retains historical transcription.
+An actual excluded-path consequence halts before editing, never disappears.
 
-## Planning verification and closeout
+## Coverage and validation strategy
 
-Fresh independent plan check passed after one revision resolved two blockers
-and one warning: enforce exact-tree full-gate/review receipts before either
-counted call; include conditional CPU ORACLE/SUBSET and manifest consequences;
-make14's native-script capability synthetic/pending rather than an unowned
-selected-result truth. No open findings remain. Seven active plan structures
-are valid; requirements4/4, decisions8/8 and post-planning coverage12/12 pass.
-The broad33 declaration is a mutually exclusive CPU/board union with at most
-five primary files actually changed plus required atomic evidence consequences.
-Nine guards agree; exact inverse, accepted/wrong/unknown owner and immutable
-DA-path negative controls pass. Native initial ready is exactly05-14.
+All four requirements andD-01..D-08 retain owner coverage; MEDIA-02 Complete,
+MEDIA-03/04/GAME-02 Pending and Phase05 incomplete. No SPEC exists.
+Seven native edges are accounted: six classified edges have explicit
+concurrency/interruption, adjacency/ordering, empty/null/zero-progress and
+finite-encoding predicates in34 with inherited tests; MEDIA02/unclassified
+remains flagged for requirement-shape review, never an invented automatic pass.
+Descriptorless claim/privacy/history prohibition judgments remain unverified
+until actual independent review. Detector second-segment-start is prohibition
+text; primary single ledger identity/no-change.
 
-Native command probes inspected230 commands: no path blockers/warnings;
-14 missing failure statements belong only to immutable executed01..05.
-All active13..17/28/33 command rows have stated failure directions. Historical
-omissions are preserved as provenance, not rewritten or counted as new work.
-The52 executed PLAN/SUMMARY artifacts, original validation table and fresh
-implementation verdict remain byte-identical. No runtime change, selected call,
-app or hosted action occurred in planning. Plans and administrative continuity
-are the only changes; the pre-existing configuration/preparation edits remain
-outside this step's commit.
+This planning step runs only artifact/schema/routing checks. Runtime/helper
+implementation, full gates, source repair, selected import/qualification/
+reservation, app and hosted actions are execution work, not planning evidence.
+Historical source9c556c2/rights191c811, ownedDebug67/67, SDK46cases/
+1440assertions/10lanes and qualification_runner177/177 are prior receipts.
+New34 requires fresh actual gates/test names/denominators and independent review.
 
-Next user-invoked command:
+Next proposed user-invoked command, after plan checks:
 `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
-Pause here; no next named workflow has started.
+Pause at the named planning boundary. Plan34 is unexecuted; this plan does
+not claim its proposed mitigations or selected acceptance are complete.
 
 ## Superseded execution closeout after05-32
 

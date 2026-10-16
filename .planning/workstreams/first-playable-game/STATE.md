@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: selected-mvs-boot
-current_plan: 33 of 33
+current_plan: 34 of 34
 status: in_progress
-stopped_at: 05-33 halted before Task1 at zero-call entry provenance preflight
-last_updated: "2026-10-16T01:38:26.002Z"
-state_head: 313976dfeba381a9262cda1077f36593eb29fb9c
+stopped_at: 05-34 plan recheck passed; ready to execute; no execution
+last_updated: "2026-10-16T02:33:46Z"
+state_head: 26a2644f56de786729e231fa23b20702041d289b
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 95
+  total_plans: 96
   completed_plans: 90
   percent: 25
 last_activity: 2026-10-15
-last_activity_desc: 05-33 halted before Task1 at zero-call entry provenance preflight; no C48 reservation or selected call
+last_activity_desc: 05-34 prospective entry recovery and inherited continuation planned; no selected call
 ---
 
 # Project State
@@ -29,46 +29,57 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — INCOMPLETE
-Current Plan: 33 of 33
-Total Plans in Phase: 33
-Status: 05-33 halted before Task1, 0/3 tasks; no C48 reservation or selected call.
+Phase: 05 (selected-mvs-boot) — READY TO EXECUTE, phase INCOMPLETE
+Current Plan: 34 of 34
+Total Plans in Phase: 34
+Status: Plan05-34 authored with three implementation tasks and one machine-only
+coordinator checkpoint; independent plan recheck passed with zero findings.
 
-The entry/checksum pair and retained private C47 report, process receipt, and
-input identities lack an independent pre-dispatch trust anchor. The coordinator
-receipt binds the original tracked HEAD and unrelated paths, not those private
-identities. Internal checksum consistency proves only the currently observed
-bytes. The independent original-entry review is BLOCKED on this provenance gap.
+Plan05-14 is complete3/3 for its bounded synthetic frame/input contract, with
+independent CR-01/CR-02 repair reviews. Historical Plan05-33 remains halted0/3
+before Task1; its missing historical private C47 provenance cannot be recovered.
+The fresh whole-phase report at26a2644 is gaps_found,2/5 truths and2/4 criteria.
+The old source-level adapter finding is closed; selected/app/hosted/security
+acceptance remains open. Later planning continuity edits do not rerun that
+point-in-time implementation assessment.
 
-The read-only tracked C1..C47 table remains pinned and unchanged. C47/50 remains
-the last observation; its exact cause and both original archive causes remain
-UNKNOWN. No C48 row, reservation, or selected call exists. Total50,
-MAX_RUN_CHUNKS256, and C50 R23 no-run remain unchanged. The helper compiled and
-its synthetic self-test passed 98/98 controls with zero production calls; the
-exact current full gate suite was not run because the entry could not be
-authenticated. No source or runtime paths changed.
+Plan05-34 replaces only33's unexecuted continuation. It creates a prospective
+current-only evidence entry, independently captured and pinned by the root
+coordinator, then carries the original bounded C48 diagnosis/one demanded
+repair/conditionalC49 with unchanged full gates and independent review. The
+coordinator must read the plan's entry_and_receipt_contract before initial
+executor dispatch and independently capture HEAD/index/worktree/public history,
+original segment-start/unrelated bytes/original helper in parent-held private
+context. Task1 publishes the prospective entry and returns at Task2. Only after
+that return does the parent directly capture the anchor; deliver its actual
+private path/digest and completed Task1 state in a fresh continuation resumed
+at2. That continuation checks the pin before Task3. Do not rely on inherited
+environment, a generic approval or executor-owned sidecars. No historical checksum
+is requested from the user. Missing independent pin halts at zero calls.
 
-Phase05 remains incomplete. MEDIA-02 remains Complete; MEDIA-03/04/GAME-02
-remain Pending. No downstream plan is unlocked. Next user-invoked route:
-`$gsd-plan-phase 05 --gaps --ws first-playable-game` to plan identity-only
-recovery that binds the entry and private evidence at exclusive creation. Do not
-retroactively bless the current pair or continue to 05-28.
+Native ready set must be exactly05-34; the retained route is34→28→13→15→16→17.
+Only actual accepted34 output satisfying unchanged13 predicate and clear review
+unlocks28;33's halt and14's synthetic success cannot. No C48 reservation, row or
+selected call exists. C1..C47 and original segment-start remain unchanged;
+C47/50 is the last observation, its exact cause and both original archive causes
+UNKNOWN. Total50/MAX_RUN_CHUNKS256/C50 R23 no-run stay unchanged.
 
-Phase05 remains incomplete. MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain
-Pending. The security register is unchanged at137rows/103closed/27highopen/
-7mediumopen. The prior61ed03d whole-phase gaps_found report is historical.
+MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain Pending. Security remains
+137rows/103closed/27highopen/7mediumopen;34 proposes reconciliation of current
+receipts, not closure already performed. No runtime/helper implementation, app,
+hosted or selected-media action occurs in this planning step.
 
-This user-authorized execute step ended at the Plan05-33 zero-call halt. Do not
-resume execution or unlock28 from this receipt. Next user-invoked command:
-`$gsd-plan-phase 05 --gaps --ws first-playable-game`.
+Next user-invoked command after the planning commit:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Pause before that named step.
 
 ## Progress
 
 Progress: [███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
-28/33 Phase05 execution receipts; Plan14 remains complete for its bounded
-synthetic contract and Plan33 is halted at0/3. No selected requirement is
-complete. Five plans remain incomplete; the halted 05-33 receipt is not a
-completed acceptance plan.
+28/34 Phase05 execution receipts, including historical halts. Plan14 is complete
+for its bounded synthetic contract;33 remains halted0/3;34 is planned only.
+Six plans have no execution receipt; native acceptance depends on successful34,
+not receipt count. No selected requirement completed during planning.
 
 ## Performance Metrics
 

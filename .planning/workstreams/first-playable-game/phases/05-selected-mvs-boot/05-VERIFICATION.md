@@ -1,13 +1,17 @@
 ---
 phase: 05-selected-mvs-boot
-verified: "2026-10-15T18:30:27Z"
+verified: "2026-10-16T01:58:42Z"
 status: gaps_found
 score: "2/5 must-haves verified"
 roadmap_score: "2/4 success criteria verified"
-source_revision: 61ed03d345a4cdedc556c0954d798b36c3c7ef3e
-implementation_revision: 61ed03d345a4cdedc556c0954d798b36c3c7ef3e
+source_revision: 26a2644f56de786729e231fa23b20702041d289b
+implementation_revision: 26a2644f56de786729e231fa23b20702041d289b
 covered_files:
-  - .planning/debug/phase05-c47-sound-cpu-bus.md
+  - .planning/debug/resolved/phase05-c47-sound-cpu-bus.md
+  - .planning/debug/resolved/phase05-input-response-false.md
+  - .planning/workstreams/first-playable-game/REQUIREMENTS.md
+  - .planning/workstreams/first-playable-game/ROADMAP.md
+  - .planning/workstreams/first-playable-game/STATE.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-01-PLAN.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-01-SUMMARY.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-02-PLAN.md
@@ -33,7 +37,9 @@ covered_files:
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-12-PLAN.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-12-SUMMARY.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-13-PLAN.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-CLOSEOUT-REVIEW.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-PLAN.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-SUMMARY.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-15-PLAN.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-16-PLAN.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-17-PLAN.md
@@ -66,50 +72,44 @@ covered_files:
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-31-SUMMARY.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-32-PLAN.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-32-SUMMARY.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-PLAN.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-REVIEW.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-SUMMARY.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-CONTEXT.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-GAP-LEDGER.md
+  - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-HOSTED-QUALIFICATION.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-SECURITY.md
   - .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-VALIDATION.md
-  - CMakeLists.txt
   - docs/mvs-media.md
   - docs/rights-inventory.md
-  - docs/testing.md
-  - experiments/owned_cpu/source-manifest.json
   - include/glueyneo/glueyneo.h
-  - src/chips/ym2610_candidate.cpp
-  - src/chips/ym2610_candidate.h
   - src/instance.c
   - src/libretro/libretro_core.c
-  - src/mvs/mvs_bus.c
+  - src/mvs/mvs_protocol.c
   - src/sdk_private.h
-  - tests/chips/check_ym2610.py
-  - tests/chips/test_ym2610.c
   - tests/consumers/check_package.py
-  - tests/libretro/retroarch_smoke.py
   - tests/mvs/test_mvs.c
   - tests/mvs/test_mvs_qualification.py
   - tests/sdk/test_evidence.py
-  - tests/sdk/test_matrix_evidence.py
-  - tests/tools/check_runtime_host.py
-  - tests/tools/test_check_runtime_host.py
-  - third_party/ymfm/NOTICE.md
   - tools/mvs/mvs_import.c
   - tools/mvs/mvs_qualify.c
   - tools/mvs/qualify_local_boot.py
   - tools/sdk_evidence.py
-covered_digest: "v3:sha256:c2088250db5943d1226ea379851c8eec9c45ca3b4237df85ed3d2f2680fa543d"
-behavior_unverified: 0
+covered_digest: "v3:sha256:1823a564f62250aa84ea126f545ed5b6fa2d500eb1dce3bb312f8f4b355af13b"
+behavior_unverified: 1
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
   previous_score: "2/5"
-  previous_verified: "2026-10-15T17:41:11Z"
-  previous_source_revision: d799e6729adefbe988c25e3d35378133a4cd5c05
-  gaps_closed: []
+  previous_verified: "2026-10-15T18:30:27Z"
+  previous_source_revision: 61ed03d345a4cdedc556c0954d798b36c3c7ef3e
+  gaps_closed:
+    - "The old source-level MVS frame/input bridge defect is fixed and independently reviewed in 05-14; selected archive/app behavior remains unobserved."
   gaps_remaining:
-    - "The MVS frame/input bridge and selected pinned-app path do not yet complete a user load/run/recovery path."
+    - "Selected archive and pinned-app runtime remains unobserved under the existing agent-runnable 05-15 owner."
     - "No selected guest attract/start checkpoint or accepted C47 follow-up exists."
-    - "No exact-current-SHA hosted MVS receipt exists."
-    - "The security register still has 27 high and seven medium open threats."
+    - "No exact-current-HEAD hosted MVS receipt exists."
+    - "The security register still has open threats; 05-14's T-05-49 through T-05-52 rows remain open pending central reconciliation."
   regressions: []
 advisory: []
 decision_coverage:
@@ -127,91 +127,88 @@ must_haves:
     - path: include/glueyneo/glueyneo.h
       provides: Versioned normalized MVS manifest and immutable region contract
     - path: src/instance.c
-      provides: Validated transactional MVS load and frame execution contract
+      provides: Validated transactional MVS load and bounded frame execution
     - path: src/libretro/libretro_core.c
-      provides: MVS content load and frame/input bridge for the pinned frontend
+      provides: MVS load and input/frame bridge for the frontend adapter
     - path: tools/mvs/mvs_import.c
-      provides: Bounded selected game/BIOS archive import with actionable errors
+      provides: Bounded archive importer with actionable error classes
     - path: tools/mvs/qualify_local_boot.py
-      provides: Freshness-bound selected-media qualification and safe result shaping
+      provides: Freshness-bound local qualification and safe result shaping
     - path: tools/mvs/mvs_qualify.c
-      provides: Bounded owned-CPU/MVS guest execution and attract/start check
+      provides: Bounded guest execution and attract/start classifier
     - path: tools/sdk_evidence.py
-      provides: Source, dependency, and tested-artifact identity for the MVS receipt
+      provides: Source, dependency, and tested-artifact identity
   key_links:
     - from: tools/mvs/mvs_import.c
       to: normalized GNMV bundle
-      via: bounded parsing, source checks, region transform, atomic publication
+      via: bounded archive parsing, region transformation, atomic publication
     - from: src/libretro/libretro_core.c
       to: MVS execution and input APIs
-      via: retro_run MVS frame/input bridge and supported frontend input
+      via: MVS retro_run branch calls the owned per-instance APIs
     - from: tools/mvs/qualify_local_boot.py
-      to: selected importer executable
-      via: exact configured importer freshness check before execution
+      to: configured importer and native qualifier
+      via: exact executable freshness checks before import and launch
     - from: tools/sdk_evidence.py
-      to: vendored zlib and mvs_importer artifact
-      via: receipt identity binds dependency source and executed importer bytes
+      to: pinned zlib and importer artifact
+      via: complete importer source-closure and executable identity
     - from: hosted MVS workflow
       to: current shared HEAD
-      via: exact-SHA receipt binds tested source and artifact identities
+      via: exact-SHA receipt binds source and tested artifact identity
   prohibitions: []
 gaps:
-  - truth: "A user can load the selected unmodified local game and BIOS archives through a documented RetroArch/import path whose bounded archive handling stays outside the native core."
+  - truth: "In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS behavior without fabricated transitions."
     status: failed
-    reason: "The importer and GNMV load edge exist, but retro_run calls gn_advance_frame; gn_advance_frame explicitly returns GN_STATUS_UNSUPPORTED_PROFILE for non-fixture profiles. The selected pinned-app load/input/rejection/unload path is therefore incomplete."
-    artifacts:
-      - path: src/libretro/libretro_core.c
-        issue: "The ordinary frontend frame path still invokes the fixture-only frame API."
-      - path: src/instance.c
-        issue: "gn_advance_frame rejects MVS profiles."
-      - path: tests/libretro/retroarch_smoke.py
-        issue: "The selected app route and adapter-level malformed-media rejection remain unqualified."
-    missing:
-      - "Complete the existing MVS frame/input bridge owner path."
-      - "Complete the selected pinned-app load, input, malformed-rejection, unload, and exit path."
-      - "Keep bounded archive parsing outside the native core and preserve strict structural preflight."
-  - truth: "In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS behavior, with source-qualified evidence and no fabricated transition."
-    status: failed
-    reason: "The preserved C47 selected observation halted as native_execution_error at sound_cpu / bus_access / bus_failure. A later synthetic YM integration defect has been repaired and tested, but the retained C47 result does not identify that exact cause and no selected retry or accepted R17/R18/R19 or Condition B outcome followed."
+    reason: "The only retained selected observation is C47, halted at native_execution_error / sound_cpu / bus_access / bus_failure. The later YM repair proves synthetic behavior only; no selected retry or accepted guest checkpoint exists, and the exact C47 cause remains UNKNOWN."
     artifacts:
       - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-VALIDATION.md
-        issue: "C47 remains the last counted observation and has no accepted guest checkpoint."
-      - path: src/mvs/mvs_bus.c
-        issue: "The new synthetic YM bus integration is present, but selected attract/start acceptance remains unobserved."
-      - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-SECURITY.md
-        issue: "Guest and product-acceptance threats retain their existing owners."
+        issue: "C47 is still the last shared observation; there is no accepted selected guest checkpoint."
+      - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-REVIEW.md
+        issue: "C47 private report/process/input identities lack an independent historical anchor."
     missing:
-      - "Preserve the C47 halt and use existing source/debug ownership before any separately authorized future observation."
-      - "Keep the exact existing guest preconditions; do not infer R17/R18/R19 or Condition B."
-      - "Keep both original archive causes independently UNKNOWN."
-  - truth: "The current shared checkout has an exact-SHA hosted MVS receipt whose source and tested artifacts are bound to its public-safe revision."
+      - "Preserve C47 as UNKNOWN and create a separate, independently anchored current-only entry before any new selected observation."
+      - "Reach and record the unchanged 05-13 accepted predicate before downstream app and hosted acceptance."
+  - truth: "A new selected-observation entry and its evidence identities have an independent trust anchor at exclusive creation."
     status: failed
-    reason: "No hosted receipt binds current HEAD 61ed03d345a4cdedc556c0954d798b36c3c7ef3e and tested artifact identities. No hosted action occurred in this closeout."
+    reason: "The 05-33 reviewer found the private C47 report, process receipt, and input identities are not bound by an independent pre-dispatch coordinator receipt. The self-consistent entry/checksum pair cannot reconstruct that history."
+    artifacts:
+      - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-REVIEW.md
+        issue: "Independent original-entry review is BLOCKED on missing private-evidence provenance."
+      - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-SUMMARY.md
+        issue: "Execution stopped before Task 1 with zero calls and no C48 reservation."
+    missing:
+      - "Specify and implement a coordinator receipt for a prospective current-only entry, binding its entry/checksum and newly produced process/input identities at exclusive creation."
+      - "Record historical C47 report/process/input identities as UNKNOWN; never bless the currently observed private bytes as historical."
+  - truth: "The current shared checkout has a hosted MVS receipt bound to its exact SHA and tested artifacts."
+    status: failed
+    reason: "The available hosted record is for PR #2 head e80672845fc60d94d8a44eab416377534c9a99f1, not current HEAD 26a2644f56de786729e231fa23b20702041d289b. No current-head hosted run was used or recorded."
     artifacts:
       - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-HOSTED-QUALIFICATION.md
-        issue: "No current-HEAD hosted MVS receipt exists."
-      - path: tools/sdk_evidence.py
-        issue: "Local identity tooling exists; no current-SHA hosted run has created the receipt."
+        issue: "The existing receipt binds an earlier exact-SHA candidate, not the current shared HEAD."
     missing:
-      - "After local acceptance prerequisites pass, satisfy existing hosted-evidence ownership in 05-16/05-17."
+      - "After local selected acceptance and existing 05-16/05-17 gates, bind hosted source and tested artifacts to the final public-safe revision."
   - truth: "Phase 05 security threats are reconciled and closed or have an accepted disposition before phase acceptance."
     status: failed
-    reason: "The current register has 137 rows: 103 closed, 27 high open, and seven medium open. Consistency passes; require-closed correctly fails on the 27 blocking high threats, with no accepted risk."
+    reason: "The last central audit recorded 137 rows, 103 closed, 27 high open, and seven medium open. The register still marks 05-14 T-05-49 through T-05-52 open after the synthetic bridge and freshness repairs, and no post-05-14 independent security reconciliation is recorded."
     artifacts:
       - path: .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-SECURITY.md
-        issue: "Twenty-seven high and seven medium threats remain open under their existing owners."
+        issue: "The last central audit is at the 05-32 evidence boundary; remaining owners and completed 05-14 rows have not been reconciled."
     missing:
-      - "Resolve the current blocking threats or record an authorized disposition through existing 05-28 and 05-13..05-17 ownership."
+      - "Run the existing central security reconciliation against current receipts; close only rows whose recorded mitigation evidence satisfies the threat, and retain all remaining owners/open findings."
+behavior_unverified_items:
+  - truth: "A user loads the selected unmodified game and BIOS archives through the documented importer and pinned RetroArch path."
+    test: "Use the existing 05-15 selected-media/app owner to run the pinned frontend path, input/rejection checks, and unload/recovery checks on the selected pair."
+    expected: "The bounded importer publishes the selected normalized bundle, the pinned app loads and responds through its supported input path, and rejected media remains recoverable."
+    why_human: "Static code and synthetic fixtures cannot establish behavior on the selected private archives and actual app. This check is agent-runnable under the existing 05-15 owner; no human-only dependency was identified."
 ---
 
 # Phase 05: Selected MVS Boot Verification Report
 
 **Phase Goal:** A user can load the selected private MVS media and see the guest-executed game reach its attract/start path with a documented, bounded configuration.
 
-**Verified:** 2026-10-15T18:30:27Z
-**Frozen source and implementation revision:** `61ed03d345a4cdedc556c0954d798b36c3c7ef3e`
+**Verified:** 2026-10-16T01:58:42Z
+**Frozen source and implementation revision:** 26a2644f56de786729e231fa23b20702041d289b
 **Status:** gaps_found
-**Re-verification:** Yes — after the prior report at `d799e6729adefbe988c25e3d35378133a4cd5c05`.
+**Re-verification:** Yes — following the previous report at 61ed03d345a4cdedc556c0954d798b36c3c7ef3e.
 
 ## Goal Achievement
 
@@ -219,118 +216,117 @@ gaps:
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | A C integrator supplies immutable normalized cartridge and BIOS regions under explicit lifetime, layout, byte-order, and resource bounds. | ✓ VERIFIED | The public contract and `gn_load_mvs` validate roles, sizes, layout, byte order and limits, then copy into per-instance storage. Current SDK and media-contract evidence covers this bounded API contract. |
-| 2 | A user loads the selected unmodified archives through a documented RetroArch/import path with bounded archive handling outside the native core. | ✗ FAILED (BLOCKER) | The importer and GNMV load edge exist. `retro_run` invokes `gn_advance_frame`, which returns `GN_STATUS_UNSUPPORTED_PROFILE` for MVS; selected app loading, supported input, malformed rejection and unload remain incomplete. |
-| 3 | A user gets distinct actionable media errors and can recover or destroy safely after rejection. | ✓ VERIFIED at synthetic contract scope | Synthetic importer/adapter tests cover error classes and rejection/recovery. This does not establish selected app-level malformed-media rejection. |
-| 4 | The selected guest reaches attract/start through the owned 68000 and required MVS behavior without a fabricated transition. | ✗ FAILED (BLOCKER) | C47 remains halted at `native_execution_error` / `sound_cpu` / `bus_access` / `bus_failure`. The later YM repair is synthetic; no selected acceptance checkpoint followed, and the exact C47 cause remains UNKNOWN. |
-| 5 | Current shared HEAD has a hosted MVS receipt bound to its exact SHA and tested artifacts. | ✗ FAILED (BLOCKER) | No hosted receipt exists for current HEAD `61ed03d`. |
+| 1 | A C integrator supplies immutable normalized cartridge and BIOS regions under explicit lifetime, layout, byte-order, and resource bounds. | VERIFIED | The public contract documents the MVS manifest and bounds. In src/instance.c, gn_load_mvs validates profile, region count/roles/sizes/layout and limits, copies into a candidate image, and swaps only after validation succeeds. Existing MVS contract tests and the reviewed 05-14 gates support this bounded contract. |
+| 2 | A user loads the selected unmodified archives through the documented RetroArch/import path with bounded archive handling outside the native core. | PRESENT_BEHAVIOR_UNVERIFIED | The importer, GNMV adapter path, and retro_run input/frame bridge are present and wired. The 05-14 review confirms the synthetic bridge and both-executable freshness repair. No selected archive or pinned-app run occurred in this assessment. Existing 05-15 owns this agent-runnable check. |
+| 3 | A user receives distinct actionable media errors and can recover or destroy safely after rejection. | VERIFIED at synthetic contract scope | The importer maps malformed, unsupported, profile, limit, and output failures to separate fixed messages. Synthetic qualification tests exercise distinct failure classes, cleanup, and a subsequent valid import/load. Selected-app rejection remains part of the unobserved 05-15 path. |
+| 4 | The selected guest reaches attract/start through the owned 68000 and required MVS behavior without fabricated transitions. | FAILED | C47 remains the last selected observation and halted with native_execution_error / sound_cpu / bus_access / bus_failure. No accepted source-qualified guest checkpoint or 05-13 handoff followed. The exact historical C47 cause remains UNKNOWN. |
+| 5 | Current shared HEAD has a hosted MVS receipt bound to its exact SHA and tested artifacts. | FAILED | The existing hosted receipt is for PR #2 SHA e80672845fc60d94d8a44eab416377534c9a99f1, not current HEAD 26a2644f56de786729e231fa23b20702041d289b. |
 
-**Score:** 2/5 must-haves verified; 0 present-but-behavior-unverified. Roadmap score: 2/4 success criteria verified.
+**Score:** 2/5 must-haves verified; one truth is present with selected behavior unverified.
+**Roadmap score:** 2/4 success criteria verified.
 
-### Re-verification
+### Roadmap Success Criteria
 
-The prior `d799e67` report and its four phase-level gaps are preserved verbatim in `history/05-VERIFICATION-2026-10-15-d799e67.md`. No whole-phase gap closed in this re-verification. The confirmed synthetic YM integration defect is fixed, but it neither identifies the exact C47 access nor proves the selected guest acceptance truth. The pre-repair C47 row and all C1-C46 rows remain immutable.
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| 1 | C integrator supplies immutable normalized selected-profile cartridge/BIOS regions under explicit contract and bounds. | VERIFIED | Public contract, transactional loader, and existing contract-test evidence. |
+| 2 | Selected unmodified local archives load through documented RetroArch/import path outside the native core. | PRESENT_BEHAVIOR_UNVERIFIED | Implementation is present and wired; selected pair and pinned app were not exercised. |
+| 3 | Distinct actionable import/load errors and safe rejection recovery. | VERIFIED | Synthetic archive, error-class, and recovery tests recorded in existing phase evidence. |
+| 4 | Selected guest reaches sourced attract/start through owned CPU and required MVS behavior. | FAILED | C47 halted; no accepted guest checkpoint exists. |
 
-### Current Execution Routing and Coverage
+## Re-verification
 
-The native phase index reports 32 plans, 26 summaries, no ready/runnable plan, and six incomplete plans: 05-13 through 05-17 and 05-28. The current summary classifier reports 81 entries across 26 summaries: 51 `auto_passed`, 30 `present`, and zero schema errors. Decision coverage is 8/8 honored. The unexecuted 05-28 G3 copies pass with zero findings, but this does not satisfy its functional readiness predicates or make it ready. Historical executed 05-32 G3 retains its 20 ownership-only findings for the new debug commits.
+The previous report at 61ed03d recorded the source-level adapter gap and selected path as failed. Plan 05-14 has closed the implementation defect: the MVS adapter now calls the owned MVS input and frame APIs, and its BIOS P1 indication requires guest evidence after the Start edge followed by PLAYER_START transfer. The independent closeout review found zero current findings. The same review closed the native qualifier freshness issue by binding both importer and qualifier executable bytes before import and launch. These repairs close their specific source-level findings; they do not establish selected archive, frontend, or guest acceptance.
 
-## Current Repair and Gate Evidence
+The prior earlier report remains preserved at history/05-VERIFICATION-2026-10-15-d799e67.md. The immediately superseded 61ed03d report remains recoverable from Git at the same report path and was not rewritten as a historical copy here. Current decision coverage is 8/8 honored.
 
-| Check | Result | Scope and limit |
+## Current Evidence and Limits
+
+| Evidence | Result | Scope |
 |---|---|---|
-| YM sound-port read/write integration | PASS | The current per-instance chip mapping and guest SSG register round-trip regression pass. The debug review independently reproduced the missing integration and accepted the synthetic repair; this does not determine the exact C47 access. |
-| Focused runtime tests | PASS | Final affected Debug 13/13, ASan/UBSan 13/13 and TSan 20/20. The earlier full Debug and ASan/UBSan 54/54 receipts predate final review corrections. Initial TSan timeout remains recorded; the final complete affected run passed within the unchanged 180-second limit. |
-| Mutation and repair confirmation | PASS | Four mutants killed; isolated revert makes the new regression fail and reapplying the repair makes it pass. Independent rereview reported no findings. |
-| Source, rights and build identity | PASS | Source inventory has 132 rows; the genuine manifest delta is only the CMake hash; current rights inventory has 50 rows. |
-| Current unexecuted 05-28 G3 | PASS | Exact immutable scope declarations and existing scan predicates pass with zero findings. This is a plan-text check only. |
-| Documentation | PASS | Current docs check passes. |
-| Security closure | BLOCKED | 137 rows, 103 closed, 27 high open and seven medium open. Register consistency passes; require-closed correctly fails on 27 high threats. No risk was accepted. |
-| Selected media / qualifier after repair | NOT RUN | No selected-media execution, qualifier retry, app launch, reset/rebase, or extra segment occurred. C47 remains the last counted observation. |
+| Plan 05-14 | 3/3 synthetic bridge/freshness tasks complete; CR-01 and CR-02 independently reviewed clean | No selected media, app, or hosted action |
+| Recorded current implementation gates | Owned Debug 67/67; SDK matrix 46 cases / 1,440 assertions / 10 lanes; qualification_runner 177/177 | Existing 05-14 receipts only; not rerun in this assessment |
+| Plan 05-33 | Halted 0/3 before Task 1; no reservation, C48 row, or selected call | Independent historical anchor for private C47 report/process/input identities is missing |
+| Public observation ledger | C1–C47 retained; total 50, MAX_RUN_CHUNKS 256, and C50 R23 no-run boundary unchanged | No accepted C47 result; do not infer a reset, retry, or C48 |
+| Current security register | Last central audit recorded 137 rows, 103 closed, 27 high open, seven medium open | 05-14 T-05-49 through T-05-52 remain marked open; no post-05-14 central reconciliation |
+
+The 05-33 entry/checksum pair is internally consistent but not an independent historical identity anchor. The available evidence cannot establish that the private C47 report, process receipt, and inputs match bytes retained at the original time. Those identities and the exact C47 cause remain UNKNOWN. A future plan can establish a trust anchor for a prospective current-only entry at exclusive creation; it must preserve the historical C47 distinction and must not authenticate current private bytes retroactively.
 
 ## Required Artifacts
 
-| Artifact | Status | Evidence |
-|---|---|---|
-| `include/glueyneo/glueyneo.h` | ✓ VERIFIED | Versioned MVS manifest, immutable region contract, byte order and limits are explicit. |
-| `src/instance.c` | ⚠️ PARTIAL | MVS load validates and commits instance-owned data; `gn_advance_frame` still rejects MVS profiles. |
-| `src/mvs/mvs_bus.c` | ✓ VERIFIED for synthetic YM integration | YM ports now route through the admitted per-instance chip; guest register round-trip and affected tests cover the repair. It does not prove selected-game acceptance. |
-| `src/libretro/libretro_core.c` | ⚠️ PARTIAL | `retro_load_game` connects GNMV to `gn_load_mvs`; `retro_run` still calls the fixture-only frame API. |
-| `tools/mvs/mvs_import.c` | ✓ VERIFIED at synthetic contract scope | Bounded parsing, normalization and actionable error classes are covered by synthetic tests. Selected private archives were not imported in this closeout. |
-| `tools/mvs/qualify_local_boot.py` | ✓ VERIFIED for wrapper trust | Freshness and result handling exist; there was no post-repair selected invocation. |
-| `tools/mvs/mvs_qualify.c` | ⚠️ PARTIAL | Bounded execution and attract/start predicate exist; no accepted selected checkpoint exists. |
-| `tools/sdk_evidence.py` | ⚠️ PARTIAL | Local source/artifact identity is available; no exact-current-HEAD hosted receipt exists. |
+| Artifact | Expected | Status | Details |
+|---|---|---|---|
+| include/glueyneo/glueyneo.h | Versioned normalized MVS manifest and immutable region contract | VERIFIED | Contract and explicit limits are substantive. |
+| src/instance.c | Validated transactional MVS load and bounded execution | VERIFIED | Candidate image is validated and copied before replacing instance state; APIs are used by the adapter and qualifier. |
+| src/libretro/libretro_core.c | MVS content load and input/frame bridge | VERIFIED as implementation | GNMV parsing reaches gn_load_mvs; retro_run calls MVS input and frame APIs. Selected app behavior is not established. |
+| tools/mvs/mvs_import.c | Bounded archive parsing and distinct actionable errors | VERIFIED as implementation | Parsing, limits, fixed error classes, and atomic publication are present. |
+| tools/mvs/qualify_local_boot.py | Freshness-bound local qualification and safe result shaping | VERIFIED as implementation | Existing 05-14 review checked both importer and qualifier identities before selected import/launch. |
+| tools/mvs/mvs_qualify.c | Bounded guest execution and attract/start classification | VERIFIED as implementation | The classifier consumes guest observation state; current C47 result is not acceptance. |
+| tools/sdk_evidence.py | Source, dependency, and tested-artifact identity | VERIFIED as implementation | Importer source closure and executable identity are included; no current-HEAD hosted receipt exists. |
 
 ## Key Link Verification
 
-| From | To | Status | Evidence |
-|---|---|---|---|
-| `tools/mvs/mvs_import.c` | normalized GNMV bundle | ✓ WIRED | Synthetic importer produces normalized bundles with bounded parsing and checks. |
-| `src/libretro/libretro_core.c` | MVS frame/input APIs | ✗ NOT WIRED | `retro_run` calls `gn_advance_frame`; the target returns unsupported profile for MVS. |
-| `tools/mvs/qualify_local_boot.py` | selected importer executable | ✓ WIRED | Freshness checks bind the configured importer before use. |
-| `tools/sdk_evidence.py` | vendored zlib and importer artifact | ✓ WIRED locally | Local identity tooling binds sources and artifacts; no hosted current-SHA result exists. |
-| hosted MVS workflow | current shared HEAD | ✗ MISSING | No exact-SHA hosted receipt exists. |
+| From | To | Via | Status | Details |
+|---|---|---|---|---|
+| tools/mvs/mvs_import.c | normalized GNMV bundle | bounded parsing, transformation, atomic publication | WIRED | Importer publishes normalized bundle outside the core. |
+| src/libretro/libretro_core.c | MVS execution/input APIs | MVS retro_run branch | WIRED | Synthetic adapter test exercises frame/input path; real selected app run remains unobserved. |
+| tools/mvs/qualify_local_boot.py | configured importer and native qualifier | exact executable freshness checks | WIRED | 05-14 clean review covered both byte identities and launch boundaries. |
+| tools/sdk_evidence.py | pinned zlib and importer artifact | source-closure and artifact identity | WIRED | Local evidence generation binds the importer identity. |
+| hosted MVS workflow | current shared HEAD | exact-SHA hosted receipt | NOT VERIFIED | Existing receipt is for PR #2 SHA e80672845fc60d94d8a44eab416377534c9a99f1, not this HEAD. |
 
 ## Data-Flow Trace
 
-| Data | Flow | Status |
-|---|---|---|
-| Archive bytes | Bounded importer normalizes synthetic input to GNMV outside the native core. | ✓ FLOWING for synthetic inputs; selected private archives not tested. |
-| Normalized MVS regions | `retro_load_game` parses GNMV and `gn_load_mvs` copies into instance storage. | ✓ FLOWING at API contract scope. |
-| Guest frame and input | `retro_run` sends Right to `gn_advance_frame`; the API rejects MVS. | ✗ DISCONNECTED for MVS. |
-| Selected acceptance result | Qualifier path safely reports native failure. | ✓ FLOWING as failure evidence; no accepted checkpoint. |
-| Hosted tested artifacts | Current shared HEAD to exact-SHA hosted workflow receipt. | ✗ MISSING. |
+| Artifact | Data | Source | Produces real data | Status |
+|---|---|---|---|---|
+| tools/mvs/mvs_import.c | normalized GNMV regions | local ZIP bytes read by host importer | Yes, via bounded parse/decompression and checked region transform | FLOWING in implementation; selected archives unobserved |
+| src/libretro/libretro_core.c | MVS manifest and frame/input state | loaded GNMV buffer and frontend input callbacks | Yes, parsed/copied into per-instance native state | FLOWING in implementation; selected app unobserved |
+| tools/mvs/mvs_qualify.c | guest observation and failure result | owned CPU and MVS execution | Yes, runtime result from guest execution | FLOWING; retained C47 result is a real failure, not an acceptance |
 
 ## Behavioral Spot-Checks
 
-| Behavior | Evidence | Result |
-|---|---|---|
-| Synthetic YM register access | Current `mvs_test --sound-sources` and affected test receipts | PASS; focused repair evidence only. |
-| Final affected runtime checks | Debug 13/13; ASan/UBSan 13/13; TSan 20/20 | PASS; no full-suite rerun claimed at final revision. |
-| Selected guest attract/start | Preserved C47 observation | FAILED to meet goal: safe native bus failure, no accepted R17/R18/R19 or Condition B. |
-| Selected app frame/input/rejection/unload | Source trace and existing app tests | FAILED: deterministic MVS frame API rejection remains. No app was launched. |
+| Behavior | Command/evidence | Result | Status |
+|---|---|---|---|
+| MVS contract and transactional load | Existing 05-VALIDATION test receipt; not rerun | Previously recorded contract coverage | Prior PASS; not rerun |
+| Synthetic import error classes and recovery | Existing qualification_runner receipt and named synthetic test; not rerun | Previously recorded 177/177 with error/recovery cases | Prior PASS; not rerun |
+| 05-14 bridge and freshness controls | Existing 05-14 summary and independent closeout review | 67/67 Debug, 46/1,440/10 SDK matrix, 177/177 runner | Prior PASS; not rerun |
+| Selected archive and pinned-app path | Existing 05-15 owner; no invocation in this assessment | No selected result | SKIP here; agent-runnable under 05-15 |
+| Selected guest attract/start | Retained C47 observation | native_execution_error / sound_cpu / bus_access / bus_failure | FAILED |
+
+No tests or broad matrix were run during this assessment. No selected importer/qualifier, app, hosted workflow, or network action was invoked.
 
 ## Probe Execution
 
-No executable phase probe is declared by the plans or summaries; no probe was run.
+No phase-declared or conventional probe script was found in the current Phase 05 plans/summaries or scripts tree; probe execution was not applicable.
 
 ## Requirements Coverage
 
-| Requirement | Status | Evidence |
-|---|---|---|
-| MEDIA-02 | ✓ SATISFIED | Bounded immutable region contract, per-instance ownership and current SDK/media-contract evidence. |
-| MEDIA-03 | ✗ BLOCKED | Importer exists, but MVS frame/input and selected pinned-app path are incomplete. |
-| MEDIA-04 | ⚠️ PARTIAL | Synthetic error/recovery paths pass; selected app malformed rejection and recovery remain unqualified. |
-| GAME-02 | ✗ BLOCKED | C47 remains a safe native failure; no accepted guest attract/start checkpoint exists. |
-
-## Gap Classification and Ownership
-
-| Remaining issue | Classification | Existing owner / route |
-|---|---|---|
-| MVS frame/input bridge and selected app path | Actionable repository integration gap | 05-14 and 05-15. |
-| Selected guest acceptance after the synthetic sound repair | Actionable repository investigation/implementation; exact C47 causal access remains unknown | 05-13 and 05-28. Preserve the guest preconditions and counted ledger. |
-| Exact-current-SHA hosted receipt | External hosted evidence after local acceptance prerequisites | 05-16 and 05-17. No hosted action occurred. |
-| 27 high and seven medium open security threats | Blocking in-scope threat resolutions; no accepted risk | Existing 05-28 and 05-13 through 05-17 threat owners. |
-| 05-32 source/tooling gates and current docs | Closed repository/tooling evidence | Current repair evidence passes; prior failures remain historical and unwaived. |
-| Both original archive causes | Unknown, separately preserved provenance | No new causal claim; neither is inferred from the synthetic YM repair. |
-
-No later phase addresses these Phase 05 success criteria, so no gap is deferred. No human-only verification item is needed to explain the deterministic failures.
+| Requirement | Source | Description | Status | Evidence |
+|---|---|---|---|---|
+| MEDIA-02 | Phase 05 roadmap and validation record | Normalized immutable regions under explicit MVS contract | SATISFIED | Existing bounded API contract and tests; accepted with Phase 04 fixture scope. |
+| MEDIA-03 | Phase 05; existing owner 05-15 | Selected local game/BIOS archives through tested RetroArch/import path | PENDING | Synthetic path is implemented; selected archive/app path remains unobserved and agent-runnable. |
+| MEDIA-04 | Phase 05; existing owners 05-09/05-15 | Distinct actionable errors and safe recovery | PENDING | Synthetic error and recovery behavior is covered; selected-app rejection path remains pending. |
+| GAME-02 | Phase 05; existing owners 05-28/05-13 | Selected guest reaches sourced attract/start | BLOCKED | C47 halted; no accepted guest checkpoint or unchanged 05-13 handoff. |
 
 ## Anti-Patterns Found
 
-The scan of changed runtime and test paths found no unreferenced TODO, FIXME, XXX, placeholder, empty implementation, or console-only stub pattern. No new blocking anti-pattern was found.
+| File | Line | Pattern | Severity | Impact |
+|---|---:|---|---|---|
+| docs/mvs-media.md | 707 | TODO in a note quoting behavior marked TODO in the pinned source | Info | Documentation of an explicitly unsupported RTC mode; not a placeholder or incomplete implementation. |
+| src/instance.c | 549 | Comment refers to behavior marked TODO in the pinned source | Info | Same bounded unsupported-mode note; no empty implementation or stub was found. |
+
+The focused scan of the 05-14 changed implementation/test paths found no unreferenced TBD, FIXME, or XXX markers, placeholder implementations, empty handlers, or hardcoded empty data flowing to user-visible output.
 
 ## Human Verification Required
 
-None. The remaining failures have source, gate, or missing-receipt evidence; the workflow should address the existing machine-verifiable owners.
+None identified. The selected-media/app check is an existing agent-runnable 05-15 task, not a human-only acceptance item. No new manual-only requirement or user acceptance request is created here.
 
 ## Gaps Summary
 
-Phase 05 remains incomplete. The normalized-media contract and synthetic error/recovery behavior pass. The YM sound-bus defect was fixed and tested synthetically, but that repair does not prove it caused the pre-repair C47 failure. The MVS frame/input path still rejects MVS, no selected attract/start checkpoint exists, no current-HEAD hosted receipt exists, and the security closure gate remains open. C1-C47, all executed-plan receipts, both independently UNKNOWN archive causes, the 47/50 count and the 256-chunk limit remain unchanged. No selected-media retry, gate or budget relaxation, golden update, reset/rebase, extra segment, app/hosted action, push, or release occurred.
+The immediate actionable repository gap is a planning and provenance contract for an independently anchored prospective current-only observation entry. Plan 05-33 stopped before Task 1, and its review establishes that the historical C47 private report/process/input identities cannot be reconstructed from the mutable pair or parent receipt. Keep those C47 identities and cause UNKNOWN. A future entry must receive its independent coordinator anchor at exclusive creation and must not recast current private bytes as historical evidence.
 
-The concrete next command is `$gsd-plan-phase 05 --gaps --ws first-playable-game` to reconcile the fresh actionable gaps against the held 05-14/15, 05-13/28 and 05-16/17 owners. This is a recommendation only; this verifier did not start that workflow. Plan 05-28 remains held until its existing acceptance preconditions are met.
+After that prerequisite, retain the existing downstream owners: 05-28/05-13 for source-qualified guest acceptance and its unchanged predicate, 05-15 for the agent-runnable selected archive/pinned-app path, and 05-16/05-17 for current public-safe outgoing and exact-SHA hosted evidence. Reconcile the central security register with the completed 05-14 evidence without reimplementing its reviewed repairs; 27 high and seven medium threats remain open in the last recorded central audit. No later roadmap phase explicitly closes these Phase 05 acceptance gaps, so none are deferred.
 
 ---
 
-Verified: 2026-10-15T18:30:27Z
-Verifier: the agent (gsd-verifier)
+_Verified: 2026-10-16T01:58:42Z_
+_Verifier: gsd-verifier_
