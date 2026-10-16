@@ -8,12 +8,12 @@ workstream: first-playable-game
 
 ## Current Focus
 
-hypothesis: C48 encountered an unsupported access or a source/wrapper failure; no branch is confirmed by the retained three-token diagnostic.
-test: Build private native overlays preserving original non-scripted qualifier semantics; validate original synthetic faults, one-shot shared controls and frozen entry closure before one approved C49.
-expecting: The prospective first-fault diagnostic distinguishes callback branches without exposing PC/opcode/ROM bytes or changing execution behavior.
+hypothesis: C49 confirmed unmapped sound-I/O-write rejection; its source-qualified discard repair is committed and synthetically verified. The exact C48 access remains unknown.
+test: Completed first-fault C49 capture, original RED/revert/GREEN regression, affected Debug/ASan and independent repair/provenance review; no selected retry.
+expecting: Preserve the confirmed repair and spent accounting. Selected post-repair continuation remains unknown until a separately authorized observation.
 bug_class: Bohrbug candidate for deterministic synthetic accesses; C48 cause remains unclassified without a causal access record.
 known_pattern_candidate: Prior phase05-z80-integration and C47 YM integration repairs are context only; their repaired paths are present.
-next_action: Complete exact rights/G3 documentary closure and final preservation/privacy checks, then stop at the post-repair observation-policy decision. C49 is spent; C50 remains no-run and no selected retry is authorized.
+next_action: Await an explicit post-repair observation-policy decision or inspect the committed repair. All preparation, rights/G3 closure and preservation checks are complete. C49 is spent; C50 remains no-run. Do not repeat preparation, gates or generic gap planning on unchanged evidence.
 
 reasoning_checkpoint:
   hypothesis: The sound callback converts writes with no mapped device into a fatal bus failure; pinned MAME initializes these ports to a handler that discards writes, so the rejection is incorrect for the chosen differential board model.
