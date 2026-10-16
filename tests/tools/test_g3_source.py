@@ -2,6 +2,8 @@
 """Specified-oracle regressions for the immutable historical G3 disposition."""
 
 from pathlib import Path
+import hashlib
+import json
 import re
 import shlex
 import subprocess
@@ -15,7 +17,7 @@ import g3_source as G
 import private_paths as Q
 import public_content as P
 
-PLAN = ROOT / ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-27-PLAN.md"
+PLAN = ROOT / ".planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-27-PLAN.md"
 COMMIT = "63c1d2c217887c35de68f847ed0db59de6c6250e"
 PATH = "tools/verify_playable.py"
 SUFFIX_NAME = "." + "tm" + "p"
@@ -89,6 +91,9 @@ class EmbeddedGateTest(unittest.TestCase):
         cls.gates = [block for block in blocks if "segment-3 commits" in block]
         cls.code = shlex.split(cls.gates[0])[-1]
         cls.hx = eval(re.search(r"hx=(.*?);PL=", cls.code).group(1), {"re": re})
+        disposition = json.loads(PLAN.with_name("05-27-SOUND-G3-DISPOSITION.json").read_text())
+        cls.dq = eval(re.search(r"(?m)^DQ=(.*)$", cls.code).group(1),
+                      {"SD": disposition, "hashlib": hashlib})
         cls.rule_expression = re.search(r"rl=(.*?);pa=", cls.code).group(1)
 
     def test_three_copies_are_identical_and_use_full_commit_and_path(self):
@@ -98,7 +103,8 @@ class EmbeddedGateTest(unittest.TestCase):
         self.assertIn("import public_content as P,private_paths as Q,g3_source as G;", self.code)
 
     def rules(self, text, **overrides):
-        environment = dict(P=P, Q=Q, G=G, D=set(), N=set(), PS=set(), hx=type(self).hx)
+        environment = dict(P=P, Q=Q, G=G, D=set(), N=set(), PS=set(),
+                           hx=type(self).hx, DQ=type(self).dq)
         environment.update(overrides)
         return eval(self.rule_expression, environment)(COMMIT, PATH, text)
 

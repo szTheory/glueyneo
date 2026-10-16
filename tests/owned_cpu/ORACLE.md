@@ -50,7 +50,7 @@ total; the only board-test changes are the 15 reset-only budget runs (40 instead
 History: the test commits carrying only these expectations failed on the
 previous implementation before the CPU constants changed (RED), then the
 constant commits made the same expectations pass (GREEN); see the plan 05-18
-rows in `05-VALIDATION.md`.
+rows in [retired Phase05 validation](../../.planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md).
 
 ### Changed expectations
 

@@ -454,7 +454,7 @@ Behavior in force:
   check independent of the charge.
 
 Demand record (D-07): the selected-run rerun after this change is identical to
-the 05-08 diagnosis (see `05-VALIDATION.md`, "Plan 05-10 reruns"). VBlank was an
+the historical05-08 diagnosis (see [retired Phase05 validation](../.planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md), "Plan 05-10 reruns"). VBlank was an
 inferred demand and was not confirmed; it is kept because the plan named it,
 sources pin it and regressions cover it, not because the selected run needed it.
 
@@ -531,37 +531,18 @@ neighbor table). `BRA.W` and `BSR.B` stay unsupported; displacement byte `0xff`
 is treated as -1 like the existing Bcc byte form, because the 32-bit
 displacement belongs to later family members.
 
-Rerun record (private run, 256 chunks, status per rerun): rerun 1 after the
-decode repair stopped at row 2, rerun 2 at row 3, and so on through row 12;
-rerun 12 stopped at `BRA` with an 8-bit displacement, which the owned CPU does
-not decode (its branch guard admits conditions 2-15 only). The 12-rerun bound
-is spent, so the loop ends here with `unsupported_guest_event` still the first
-blocking signal and `attract_start` not reached. No non-CPU demand appeared in
-these reruns. GAME-02 stays Pending.
+Historical implementation sequence: the early selected-media checks exposed
+branch forms, BIOS memory-test/input behavior, calendar access and status-byte
+reads while the owned CPU subset expanded. The instruction tables and cited
+regressions retain their own supported scope; those intermediate stops do not
+describe the current first blocker. See
+[retired Phase05 validation](../.planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md)
+for the dated observations and moved-neighbor controls.
 
-Plan 05-20 rerun record: rerun 0 confirmed the same `BRA` stop; seven counted
-reruns then added rows 13-19. Rerun 7 no longer stopped at an unsupported
-encoding: the status is `guest_instruction_budget_exhausted` (256 of 256 chunks,
-`attract_rejection` `TRACE_OVERFLOW`, no interrupt taken, mask 7 throughout)
-because the BIOS repeats its work-RAM and backup-RAM hardware memory-test
-routine. The `$300001` DIP/input byte is still served from cartridge program
-bytes (see "Cartridge program windows"); an uncommitted scratch run that answered
-that one byte with all ones left the repeat and stopped at a later owned-CPU
-encoding. The first blocking signal is therefore an input/status/DIP read owned
-by plan 05-12 (handoff), not a CPU encoding and not attract/start. The attract
-and start claim stays "Not established"; GAME-02 stays Pending.
-
-Plans 05-21 and 05-22 rows 20-36 continue the same discipline (recorded in
-`tests/owned_cpu/ORACLE.md` and `experiments/owned_cpu/SUBSET.md` by plan
-05-23, transcribed from each regression's citation comment). The demand loop
-spent its shared bound of 20 counted reruns; the first blocking signal after
-rerun 19 is `SUBQ.L #n,Dn` (an owned-68000 encoding, not implemented), so the
-loop ended with `unsupported_guest_event` and `attract_start` not reached. The
-two interleaved non-CPU demands were the calendar control byte (rerun 8,
-"uPD4990A calendar (plan 05-21)") and the REG_STATUS_A byte (rerun 13, "Input,
-status and calendar"). Controls moved because their encodings became admitted
-are listed in `05-VALIDATION.md` under "Plan 05-21 reruns". The classification
-of the stop is the "Stop classification" there. GAME-02 stays Pending.
+The observation-count limits, plan ownership handoffs and stop/replan rules in
+that record are retired. Current development follows
+[DEVELOPMENT.md](../.planning/workstreams/first-playable-game/DEVELOPMENT.md).
+GAME-02 remains Pending; historical checks never established attract/start.
 
 ### Exception-entry timing table selection
 
@@ -1095,7 +1076,9 @@ YM register state. The 558 unsupported read neighbors still fail before those
 guest side effects. Its bytes and expected results come from that source map
 and original instruction sequences, with no private media ancestry.
 
-The single approved C49 diagnostic identified this write-rejection mechanism.
-It is spent, and no post-repair selected observation was performed. Exact C48
-cause, selected continuation, audible output and Phase05 acceptance remain
-unqualified; all existing acceptance predicates and the no-C50 boundary remain.
+A retained private diagnostic identified this write-rejection mechanism.
+A later post-repair observation reported a main-bus access fault without its
+exact access details. Successful selected continuation, audible output and
+Phase05 acceptance remain unqualified. The former observation-permission
+protocol is retired; current development follows
+[DEVELOPMENT.md](../.planning/workstreams/first-playable-game/DEVELOPMENT.md).

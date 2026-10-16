@@ -1,55 +1,83 @@
 # GSD Debug Knowledge Base
 
-Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypotheses at the start of new investigations.
+These are factual engineering lessons from retained investigations. Historical
+results are evidence, not current permissions, routing, prerequisites or run
+limits. The active workstream's [development contract](../workstreams/first-playable-game/DEVELOPMENT.md)
+owns development practice. Original Phase 05 sessions are retained in the
+[retired evidence directory](../workstreams/first-playable-game/retired/2026-10-16-development-workflow/debug/).
 
----
+## Retain the first main or sound bus fault
 
-## snapshot-inventory-mismatch — test children mutate the clean qualification snapshot during full-sdk-ctest
-- **Date:** 2026-10-10
-- **Error patterns:** snapshot-inventory-mismatch, materialized source inventory differs from archived member bytes, materialized source inventory changed after archive creation, generated-output-path-conflict, verify_snapshot, full-sdk-ctest, ym2610-installed-linkages, __pycache__, .pyc, python -I, PYTHONDONTWRITEBYTECODE, not a committed ancestor of the checked head, not committed at the checked head
-- **Root cause(s):** run_script_entry ran `python -I -c`, and -I ignores PYTHONDONTWRITEBYTECODE, so the child wrote tools/__pycache__ into the snapshot; eight ReviewProvenanceTest cases read ROOT's Git history, which a snapshot does not have (no .git); run_script_entry ran the real snapshot verify_playable.py main(), whose OUTPUT.mkdir created empty build/playable-qualification dirs that the file-only inventory_tree missed, so the later overlay raised generated-output-path-conflict
-- **Fix:** add -B to the entry child; add a skipUnless((ROOT / ".git").exists()) guard to the eight provenance tests; run_script_entry copies verify_playable.py and private_paths.py into a test-owned temporary root and runs that copy; refresh the rights inventory
-- **Files changed:** tests/tools/test_verify_playable.py, docs/rights-inventory.md
-- **Why not caught:** no gate existed for this class. Tool tests ran only inside the Git checkout, and verify_snapshot compares files only, not directories.
-- **Recurrence guard:** tests/tools/test_verify_playable.py:test_entry_child_writes_nothing_into_the_source_tree; open follow-up to add a directory-set check to verify_snapshot. Pattern: the raise site of a shared reason token (create_snapshot vs verify_snapshot) can be misattributed, so check which lane the receipt last recorded.
----
+An earlier sound failure report retained only its component, stage and reason;
+its exact access remains unknown. A later private capture identified an unmapped
+sound-port write that the runtime incorrectly rejected. The source-grounded
+repair discards those writes; original synthetic write-continuation cases and
+unsupported-read negatives distinguish the intended behavior.
 
-## archive-recovery-deadlock — Capture prerequisite and halted receipt exclude recovery
-- **Date:** 2026-10-14
-- **Error patterns:** waiting for unavailable capture; no ready plans; halted recovery SUMMARY
-- **Root causes:** capture required before its producing run; current halted completion record excluded the unfinished plan from discovery.
-- **Fix:** preserve byte-identical halt history, record native blocked incomplete work (0/3), and supply fresh Pattern C context at strict required gates before C27.
-- **Files changed:** active STATE/ROADMAP; 05-27 receipt/history/RESUME; readiness review and dated ledger/closeout dispositions; debug session/current focus.
-- **Why not caught:** no gate connected the intended recovery command to native ready-plan output.
-- **Recurrence guard:** 05-27-RESUME.md, independent readiness review and exact native ready_plans [05-27] proof. Unknown archive causes remain in the separate investigating session; a passing gate is not causal resolution.
----
+The latest selected workload reported a main-bus access fault. Its exact access
+was not retained: the host formatter suppressed variadic access details, while
+the diagnostic overlay covered sound failures only. A prospective synthetic
+overlay now observes the first main or sound fault at its recorder, retaining
+operation, address, width and source site privately. Its synthetic controls
+cannot reconstruct the missing selected access or prove game continuation.
 
-## g3-private-root-recovery — Generic source suffix misclassified by diagnostic root heuristic
-- **Date:** 2026-10-14
-- **Error patterns:** G3 private-root; historical added Python source; generic temporary suffix
-- **Root cause:** unstructured diagnostic punctuation canonicalization treats a reviewed generic source suffix as a path root.
-- **Fix:** exact immutable commit/path/entire added-text binding dispositions only the proven suffix for the root predicate; original text remains every other rule input. Global redactor unchanged.
-- **Files changed:** tools/g3_source.py; tests/tools/test_g3_source.py; docs/testing.md; rights inventory; all three 05-27 G3 copies and current recovery docs.
-- **Why not caught:** no source-disposition oracle covered diagnostic heuristics applied to historical source.
-- **Recurrence guard:** tests/tools/test_g3_source.py and actual private-input full G3; immutable ownership qualifications remain mandatory. Historical failed 05-27 receipt and unknown archive causes remain unchanged; no C27 or phase acceptance.
----
+## Judge semantic results separately from process exit
 
-## phase05-z80-integration — Sound transfer ordering, media source and dependency closure
-- **Date:** 2026-10-14
-- **Error patterns:** Z80 post-instruction latch timing; disconnected BIOS selector; relocated source package compile failure; omitted header identity; sanitizer importer link
-- **Root cause(s):** instruction-only sound catch-up; disconnected source selector plus absent normalized BIOS bytes; incomplete staging/header identity lists; missing fetched clock oracle; omitted test-helper THREAD flags.
-- **Fix:** advance old sound state before bus callbacks; versioned explicit BIOS region and consistent source reset with safe legacy reads; complete source packaging/identity; immutable clock/reset evidence; strict compile-closure audit and configured helper sanitizer flags.
-- **Files changed:** src/mvs/mvs_bus.c; src/instance.c; src/libretro/libretro_core.c; include/glueyneo/glueyneo.h; experiments/owned_cpu; tools/mvs; tools/sdk_evidence.py; tests/consumers/check_package.py; tests/mvs; tests/tools; active G3 plans and exact disposition ledger.
-- **Why not caught:** long-delay handshake masked transfer order; latch-only tests did not inspect fetched source; manually maintained dependency lists omitted newly linked inputs; conditional sanitizer prerequisites were not qualified.
-- **Recurrence guard:** check_sound_bus_boundary omission mutants; check_sound_clock_and_sources 5,151 partitions; reset/watchdog/isolation and exact legacy-prefix ASan checks; relocated static/shared consumers; header identity regression; strict storage compile-closure tests; final full Debug/ASan and applicable TSan gates. Resolved session retained in place; Plan 27 acceptance remains incomplete.
----
+A diagnostic producer exited successfully while reporting a valid main-bus
+fault. Exit status alone does not establish successful guest execution or game
+acceptance. Output parsers also once ignored contradictory unmatched CTest
+trailers; complete-stream validation repaired that separate harness defect.
+Preserve failed output and distinguish parser behavior, runtime behavior and
+acceptance predicates.
 
-## phase05-input-response-false — Timeout entry falsely attributed to host input
-- **Date:** 2026-10-15
-- **Error patterns:** input_response observed, PLAYER_START timeout, host-edge ordering, false-positive response, CR-01
-- **Root cause(s):** Host-edge-only observer ignored the source-documented title-timeout alternate entry; the native positive fixture also entered PLAYER_START without depending on input.
-- **Fix:** Require a fresh BIOS-origin P1 BIOS_START_FLAG indication after ordered host coin/Start before the entry; invalidate clear/cart/stale-epoch candidates. Public field/log explicitly name the indication; selected input acceptance and game/credit acceptance are not inferred. Source fb5078a, rights800e49f.
-- **Files changed:** include/glueyneo/glueyneo.h; src/instance.c; src/sdk_private.h; src/mvs/mvs_protocol.c; src/libretro/libretro_core.c; tools/mvs/mvs_qualify.c; tests/mvs/test_mvs.c; tests/mvs/test_mvs_qualification.py; docs/mvs-media.md; docs/rights-inventory.md; active05-14/15 interfaces and continuity/evidence.
-- **Why not caught:** Board/import tests mirrored the observer assumption and lacked a timer-only negative; source fetch gates verify citation identity, not semantic sufficiency. Independent review identified the mismatch.
-- **Recurrence guard:** tests/mvs/test_mvs.c:check_start_input timer-negative, check_start_flag_controls and callback timer-negative; tests/mvs/test_mvs_qualification.py:test_synthetic_handoff_reaches_attract_start_through_real_qualifier uses real positive and timeout paths. Removing the semantic flag conjunct fails the timer assertion; exact reapply passes. Final Debug34/34, ASan4/4, fixture cleanup2/2, source141 and exact committed G3/public/docs pass. Plan05-14/Phase05 remain incomplete, C47/50 retained and no selected run.
----
+## Test integrated sound behavior at the transfer boundary
+
+Synthetic investigations reproduced instruction-only sound catch-up, an
+unconnected BIOS source selector, missing normalized BIOS bytes and absent
+MVS-to-YM2610 integration. Repairs connected instance-owned chip state, register
+access, clocks, IRQs and sample callbacks, and advanced old sound state before
+the relevant bus transfer. Existing regressions observe fetched bytes, actual
+register round trips, transfer ordering, clock partition invariance, reset and
+instance isolation. These subsystem results do not establish selected-game
+sound or identify an earlier underdetermined fault.
+
+## Define input response from a guest-semantic signal
+
+A host-edge-only observer mistook a title timeout for an input response. A
+source-defined, fresh BIOS-origin P1 start indication after ordered coin/Start
+events distinguishes the intended path. Timer-only, stale-epoch, clear and
+wrong-origin negatives exercise that distinction. A diagnostic flag is not
+automatically evidence of game or credit acceptance.
+
+## Keep tool tests from mutating the source tree
+
+An isolated Python child used `-I`, which ignores `PYTHONDONTWRITEBYTECODE`, and
+wrote bytecode into a source snapshot. `-B` prevents that write. Another child
+ran a real entry point whose directory creation escaped its test fixture;
+running a test-owned copy contained the side effect. File-only inventories do
+not detect added empty directories. Provenance tests that need Git history
+cannot assume an exported snapshot contains `.git`.
+
+Two historical Git-archive mismatches still have unknown causes. Diagnostic
+counts and bounded private path/type deltas were added; later passing tests
+did not causally resolve the earlier failures. Investigate a recurrence from
+its actual mismatch instead of inferring a cause from a shared error token.
+
+## Audit packaging and reference boundaries explicitly
+
+Sound integration exposed omitted vendor sources, headers and sanitizer helper
+flags in manually maintained build/package identities. Relocated consumers and
+compile-closure checks exercise those boundaries. A separate historical G3
+private-root heuristic misclassified a generic temporary suffix; its exact
+source-bound regression remains in `tests/tools/test_g3_source.py`. That test
+now reads the retained historical fixture; its old plan is not executable
+development policy.
+
+## Frontend probes depend on real host behavior
+
+The resolved RetroArch startup investigation found a launch-context registration
+failure, input taps too short for per-frame polling, viewport screenshots with
+OSD overlays, and requests sent before the window was ready. Held input,
+raw-frame screenshots and bounded readiness polling repaired the demonstrated
+harness failures. Those observations are specific to their recorded host and
+fixture; they do not qualify other hosts or private games.

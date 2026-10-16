@@ -1,7 +1,8 @@
 # Discussion and decision method
 
-Current user preferences, clarified 2026-10-01. Apply these to each GSD discussion
-and substantive decision. Adapt the analysis to the phase and evidence available.
+Current user preferences, clarified 2026-10-01 and updated by the 2026-10-16
+development reset. Apply these to each GSD discussion and substantive decision.
+Adapt the analysis to the phase and evidence available.
 
 ## Workflow and model control
 
@@ -67,10 +68,16 @@ source identity, applicable tests and an update strategy.
 - Reach the first useful executable emulator result early. Governance scripts,
   audit dashboards and evidence plumbing must stay proportional to the failure
   they prevent; they do not replace a guest that actually runs.
-- Use resource caps for work actually performed, not executor correction counts
-  or orchestration retries. Record active effort and code churn from failed and
-  reverted work. Do not add a substantive-attempt counter that a tooling halt
-  can consume.
+- Bound each development session by time, tokens and host resources, and each
+  invocation by emulated execution and output limits. Record effort spent on
+  failed and reverted work. Do not use lifetime observation counts, finite test
+  slots or a substantive-attempt counter that a tooling halt can consume.
+- Ordinary development iteration is authorized inside the selected step:
+  reproduce a fault, fix in-scope runtime/test/harness code, add a regression,
+  rerun affected checks and review the repair. Preserve failures; a rerun may
+  diagnose them or verify changed code, but cannot erase them or relax the
+  acceptance contract. Follow installed GSD deviation/debug rules for genuine
+  scope, architecture or security decisions and repeated failed fixes.
 - Reserve room inside the approved budget for independent review, targeted
   fixes, regression tests and re-review. A reproducible finding triggers repair
   when it fits the agreed scope and budget. If a resource threshold prevents a
@@ -216,79 +223,46 @@ support against the installed GSD runtime when workflow prose and the CLI
 disagree; record the supported validation path instead of repeating a rejected
 flag.
 
-## Phase-verification freshness and bounded gap closure
+## Phase verification and gap closure
 
-### Phase closeout batch and default execution pace
+Dependency waves are scheduling details inside an approved execute step.
+Develop the useful vertical slice and its targeted evidence first. Whole-phase
+verification, independent review, security, validation/Nyquist and integration
+checks still apply where the phase and installed workflow require them; run
+them at the appropriate acceptance boundary. They are not a blanket preflight
+for every reproducer, test rerun or in-scope bug fix.
 
-Treat a phase as one delivery unit. Dependency waves are scheduling details
-inside one `$gsd-execute-phase` run; do not invoke the executor once per wave
-unless the user requests a checkpoint. Before creating a gap plan, freeze the
-current revision and finish the applicable phase evidence batch: whole-phase
-verification, independent code review, security audit, validation/Nyquist
-coverage, and integration checks that the phase requires. Reconcile those
-outputs into one gap ledger before planning. An audit already required by the
-phase must not be deferred until after its repair plan, where it can create a
-serial chain of newly discovered gaps.
+Before proposing a gap plan, reconcile current findings and covered identities
+with the existing report. Group actionable work that can be repaired and
+reviewed coherently; do not create another plan solely because an old report
+says `gaps_found`. Repair incidental in-scope defects and rerun affected checks
+inside the authorized execute/debug step under the installed deviation rules.
+If repeated fixes fail, change the debugging hypothesis or use the installed
+debug escalation rather than generating another unchanged gap plan.
 
-Create one bounded gap plan containing every actionable repository finding in
-that ledger, with the implementation, regression, evidence-map, documentation,
-and review work that can be completed together. Run preflight commands before
-planning so stale fixtures, test wrappers, command paths, and denominators are
-known inputs rather than surprises during closeout. Reserve a task in the same
-plan for reviewing the changed code and rerunning only checks affected by that
-review. Execute all planned waves in one `$gsd-execute-phase --gaps-only` run.
-Do not split one source-of-truth reconciliation across successive plans or
-rerun planning against an unchanged report.
+`$gsd-verify-work` closes UAT; whole-phase goal verification remains a distinct
+acceptance check. After implementation changes acceptance-relevant evidence,
+obtain the required current phase verdict and close only findings supported by
+that evidence. Reconcile exact-text consumers when their contract changes and
+rerun affected validators. Administrative STATE or handoff edits alone do not
+require another whole-phase assessment just to refresh their fingerprints.
 
-After execution, run one current-revision closeout batch and compare it with
-the frozen gap ledger. If a new in-scope defect was introduced by the repair,
-fix it within the active plan/run when feasible and rerun the affected checks.
-If a fresh audit instead leaves only external, physical, or user-directed
-blockers, keep them open, keep the phase blocked, and stop gap planning; do not
-manufacture another plan to restate the same blocker. Continue unrelated work
-only when the roadmap and verified technical dependencies allow it. This
-changes execution pacing, not evidence thresholds, risk disposition, or phase
-acceptance.
+External, physical and user-directed blockers remain open. Do not generate a
+plan merely to restate them or turn an unknown into a pass. Keep the current
+state, concrete next action and covered evidence aligned so a context reset
+does not replay completed work.
 
-`$gsd-verify-work` closes UAT; it does not perform the whole-phase goal
-verification. A `gaps_found` phase report is a verdict about the inputs it
-covered, not a standing instruction to create another `--gaps` plan. After a
-repair plan changes covered evidence, obtain one fresh whole-phase verifier
-report before planning further repair. Reconcile each old finding against the
-new report and current evidence first.
+### Historical Phase 01 routing workaround
 
-The Phase 01 incident was rechecked on installed OpenGSD 1.15.0 and the routing defect persists:
-`query verification.status` returns `gaps_found` before checking whether its
-fingerprint is stale, and the no-runnable-plans branch of `$gsd-execute-phase`
-can treat any existing non-`missing` report plus an incomplete roadmap as a
-record that the verification gates already ran and resume at roadmap update,
-skipping a fresh phase-goal assessment. In this state, neither command is a
-reliable way to refresh a failed report. Use the `gsd-verifier` phase-goal
-contract directly once, with all current phase plans/summaries and current implementation
-evidence, then read the newly written report and status. Do not edit status or
-fingerprints to force a route. The dated reproduction and exact observed
-outputs are in [preparation evidence](preparation/2026-10-04-gsd-verification-loop.md).
-
-Only a fresh report may authorize more gap planning. For each remaining gap,
-classify it as (1) an actionable in-scope repository change, (2) external or
-physical evidence unavailable in this environment, (3) an explicit deferral or
-scope mismatch, or (4) a verifier/tooling defect. Make at most one bounded
-repair plan for actionable gaps, with direct acceptance evidence and a clear
-stop condition. If the same gap and evidence recur without a material change,
-do not create another plan or repeat the same search: preserve the blocker and
-state the single concrete evidence or decision needed. Keep independent
-automation moving, and hand off only that irreducible item. Recheck this
-workaround after a GSD runtime upgrade and remove it only when the installed
-router demonstrably refreshes stale `gaps_found` reports and never skips a
-required verifier pass.
-
-After a bounded repair, compare the new verifier report with the old one and
-close only findings supported by changed current evidence. Audit exact-text
-consumers when canonical docs change: update the affected validator contract,
-its regression test, and user-facing command route together, then rerun only
-those affected checks. Keep administrative state and handoff notes aligned with
-the verifier's actual next action so a context reset cannot replay a completed
-step.
+OpenGSD 1.15.0 was observed to route a stale `gaps_found` report without a fresh
+whole-phase assessment. The exact reproduction is in [preparation
+evidence](preparation/2026-10-04-gsd-verification-loop.md). That incident does
+not establish the behavior of every installed version or require a verifier
+before ordinary development. If the same routing defect is demonstrated in
+the current runtime, invoke the `gsd-verifier` phase-goal contract once with
+current implementation evidence and plans/summaries, then follow its actual
+findings. Do not edit status or fingerprints to force a route, or repeat the
+workaround without evidence that it applies.
 
 ### Forward progress while a phase is blocked
 
@@ -311,81 +285,30 @@ to its bounded finding. Do not repeat the whole-phase verifier just to hash
 administrative continuity edits; rerun it after the planned repair changes
 acceptance-relevant evidence.
 
-## Carry-forward lessons from Phase 05 recovery
+## Development iteration after the Phase 05 reset
 
-Recorded 2026-10-15 while Phase05 remains incomplete. These rules apply the
-existing evidence and autonomy policy; the approved34 gates, observation budget
-and named workflow pauses remain in force.
+The user retired the finite observation/qualification protocol on 2026-10-16.
+Its old plans, controllers and receipts preserve history; they confer no
+current development permissions and must not be resumed or copied into future
+plans. Use the active workstream's ordinary [development
+contract](workstreams/first-playable-game/DEVELOPMENT.md) and the installed GSD
+workflow. A development invocation does not need a single-use owner, admission,
+publication, coordinator capture or pin.
 
-- **Report emulator progress separately from process progress.** State the new
-  guest behavior or diagnostic evidence, the remaining blocker and the next
-  discriminator. Test counts, completed plans and control-script changes do
-  not establish that the game runs. The33 halt spent99 minutes with zero
-  selected calls; count that cost when judging the development approach.
-- **Check cheap prerequisites and the actual handoff first.** Before long gate
-  runs or substantial helper work, establish available inputs, a usable entry,
-  the native ready set and how every required actor receives control. A parent
-  cannot act midway through a child task while its workflow requires waiting;
-  use an explicit supported return/resume boundary. Complete machine-only
-  handoffs autonomously inside the authorized step.
-- **Capture evidence when it becomes trustworthy.** Retain an independent
-  coordinator digest at entry creation and deliver it explicitly on resume.
-  Missing historical evidence stays UNKNOWN. A prospective current-only entry
-  can support future observations without authenticating the old bytes; preserve
-  the old result and carried accounting. Do not ask for checksums never captured.
-- **Test the meaning of success.** Keep the smallest regression that would catch
-  the real false positive: ignored input plus timer-driven transfer must not
-  prove accepted input, and substituted executable bytes must not pass freshness
-  because their pathname or timestamp is unchanged. Match the claim to what its
-  source and negative control establish.
-- **Keep the repair and its evidence together.** Reuse the existing runner and
-  controls; add machinery only for a demonstrated fault or concrete requirement.
-  Declare the implementation, generated identities, rights and review work
-  together. Evaluate conditional file sets and atomic consequences before plan
-  approval, rather than discovering an administrative split during execution.
-  Repair in-scope findings and re-review within the authorized run.
-- **Give each verification run a reason.** Start with the reproducer and affected
-  checks; perform the required broad gates at their approved boundary. Reuse a
-  receipt only when its covered code, inputs, tools and relevant configuration
-  still match. Administrative continuity edits alone do not justify another
-  whole-phase assessment. A repeated blocker needs changed evidence, a concrete
-  repair or an explicit scope decision; an unchanged replan is not progress.
+Start with the cheapest useful reproducer and capture the first fault with
+enough context to distinguish hypotheses. Verify a proposed fix with a focused
+regression, then rerun the affected integration path within the session's
+resource bounds. Reuse a runner where practical; add machinery only for a
+demonstrated fault. Preserve failed results and missing historical facts as
+unknown. Never infer game progress from helper tests or document counts.
 
-Evidence: [33 halt](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-SUMMARY.md),
-[14 closeout review](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-14-CLOSEOUT-REVIEW.md),
-and [34 plan check](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-CHECK.md).
-The prospective recovery design in34 is reviewed planning, not executed evidence.
-
-### Qualification publication and same-run recovery
-
-Recorded 2026-10-16 after the33..37 qualification loop. Complete applicable
-source, control and full-diff review, including same-run fixes and affected
-tests, before finalizing the complete report, independent acceptance/capture,
-publication and pin. Review after publication checks the actual receipts and
-closure; it must not defer an already-required source review until that point.
-
-A pre-observation helper defect within the approved scope follows
-fix → affected tests → focused independent review → fresh acceptance inside
-the authorized run. Pin immutability preserves the old publication's identity;
-it does not prohibit a fresh replacement or require another generic plan or
-human permission for an already-authorized repair. A changed covered byte
-invalidates reuse of the old acceptance and pin. Preserve the failed helper,
-report, entry, sidecars, capture, pin and receipts unchanged.
-
-Before replacing an unused failed publication, check the existing production
-lifecycle records for zero reservations, attempts and native calls, including
-concurrent observers. Archive its exact bytes and identities, retire its entry
-for calls, then create a distinct publication only after current tests/review
-and fresh independent acceptance. Bind its capture and pin to those new bytes;
-never overwrite or reuse the old pin. If any attempt occurred or the history is
-uncertain, carry the spent slot and stop automatic replay. Preserve every
-shared budget, failure predicate and acceptance gate.
-
-This recovery rule does not make halted plans ready, spend a selected call,
-or authorize crossing a named workflow pause. When native routing has no ready
-owner, report that concrete routing dependency separately from helper repair;
-do not label tooling tests as game progress or restart whole-phase audits for
-administrative fingerprints.
+Record the exact code, input, tool and configuration identities needed to
+interpret results. Those identities establish evidence coverage, not permission
+for every subsequent local run. Keep private captures private. Preserve source
+and oracle limits, negative controls, independent review and actual CI/security
+requirements. Acceptance and release claims still bind to the tested revision;
+the process reset does not establish any new emulator capability or pass a
+blocked phase.
 
 ## Decision namespaces
 

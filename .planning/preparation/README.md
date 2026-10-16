@@ -1,10 +1,18 @@
 # Glueyneo preparation index
 
+**Current entry policy — 2026-10-16:** This directory preserves dated research.
+Current scope and routing live in [PROJECT.md](../PROJECT.md) and each active
+[workstream](../workstreams/). The former Phase05 development-run permission
+process is retired; use its [current development policy](../workstreams/first-playable-game/DEVELOPMENT.md).
+Historical initialization and workflow commands below are provenance, not resume
+instructions. Apply a historical routing workaround only after reproducing the
+same defect in the current runtime.
+
 **Supersession note — 2026-10-01:** OpenGSD initialization promotes active scope into [PROJECT.md](../PROJECT.md), [REQUIREMENTS.md](../REQUIREMENTS.md), [ROADMAP.md](../ROADMAP.md) and [STATE.md](../STATE.md). This directory remains the dated preparation record; the original initialization instructions and proposed sequence below are historical provenance. Initialization does not establish an implemented emulator or measured baseline.
 
 **Supersession note — 2026-10-02:** The owner has clarified that no emulator-core repository will own a GUI or windowed host. Each core repository targets a library, headless diagnostic runner, and thin libretro adapter; RetroArch is the interactive frontend until Playstead or a separate shared host is ready. This supersedes all conditional SDL3-host suggestions in the dated preparation material, including the brief, decision register, quality/CI report, hardware/ecosystem report and roadmap seed. See the current contracts in [PROJECT.md](../PROJECT.md), [REQUIREMENTS.md](../REQUIREMENTS.md), and [ROADMAP.md](../ROADMAP.md); the dated source documents remain unchanged as provenance.
 
-**Supersession note — 2026-10-04:** Phase 01 exposed a stale-negative verification loop. It was initially attributed to installed OpenGSD 1.14.0 based on old preparation notes; the environment had since updated to 1.15.0. The same behavior was reproduced on 1.15.0. Current shift-left and bounded-gap-closure policy lives in [METHODOLOGY.md](../METHODOLOGY.md) under “Phase-verification freshness and bounded gap closure,” with the correction and reproduction in [the dated diagnosis](2026-10-04-gsd-verification-loop.md). Do not use the old failed report's `--gaps` route after a repair without first refreshing the whole-phase verifier.
+**Supersession note — 2026-10-04:** Phase 01 exposed a stale-negative verification loop. It was initially attributed to installed OpenGSD 1.14.0 based on old preparation notes; the environment had since updated to 1.15.0. The same behavior was reproduced on 1.15.0. The correction and reproduction remain in [the dated diagnosis](2026-10-04-gsd-verification-loop.md). Current [METHODOLOGY.md](../METHODOLOGY.md) limits that workaround to a demonstrated current-runtime routing defect; ordinary in-scope debugging does not require a whole-phase verifier before each iteration.
 
 Research date: **2026-10-01**. Status: preparation ready for initialization; review and dispositions are recorded in [ADVERSARIAL-REVIEW.md](ADVERSARIAL-REVIEW.md). Implementation and OpenGSD initialization remain ahead. Intended reader: a fresh agent or contributor planning the first useful Glueyneo release.
 
