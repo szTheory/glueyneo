@@ -1898,3 +1898,35 @@ Native chain14→34→28→13→15→16→17 preserves33zero-call halt as histor
 
 Actual execution evidence, counts and reviewer outcomes must be appended
 after they exist. This strategy does not create a C48 row or acceptance claim.
+
+## Plan 05-34 execution disposition — 2026-10-16
+
+Task 1 completed in commit e8f57a2: the prospective entry, checksum sidecar,
+and 74 current snapshots were exclusively published; the required self-test
+reported 112 unique controls and zero production calls. Task 2 completed after
+the coordinator independently captured and delivered the pin. The real
+entry-check exited 0 before any gate or observation, retaining C47 as the last
+row and historical private C47 provenance as UNKNOWN.
+
+A focused, zero-call lifecycle check found a deterministic append bug. With
+the pinned entry accepted against its original C1–C47 history, a synthetic
+current table containing one C48 row is rejected by the immutable entry
+identity check with entry_current_identity_mismatch. The verifier derives
+public-history identity from all current rows and compares it to the original
+anchored history before its later append-only prefix check. Independent
+read-only review confirmed that C48 audit, finish, and the C49 check/gate path
+all reach this failing verification before completing their work. This was a
+synthetic verifier call and source-path review, not an audit/finish CLI run.
+
+Execution halted before Task 3. No full gates, selected observation, C48
+reservation, C48 row, C49 attempt, or guest call was made. C1–C47, the
+original segment start, the total-50/MAX_RUN_CHUNKS-256/C50-no-run boundary,
+and both original archive-cause UNKNOWN outcomes remain unchanged. The helper
+and independently delivered pin were not edited or replaced. Repairing this
+immutable lifecycle contract requires a separately planned helper change and
+fresh coordinator pin before resuming the continuation.
+
+The focused security reconciliation closes T-05-112 for prospective entry
+authentication. T-05-113, T-05-114, and SC34 remain open; completed14 central
+security closure and the full Task 4 security/gate obligations remain
+unfinished. MEDIA-03, MEDIA-04, GAME-02, and Phase 05 remain incomplete.

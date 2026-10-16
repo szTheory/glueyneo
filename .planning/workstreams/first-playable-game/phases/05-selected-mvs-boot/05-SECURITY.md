@@ -2,10 +2,10 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 27
+threats_open: 30
 asvs_level: 1
 created: "2026-10-09"
-audited: "2026-10-15"
+audited: "2026-10-16"
 source_revision: 770f6164d60da61d14744f9fcfd8f55c38440a3e
 ---
 
@@ -16,6 +16,15 @@ Fresh independent pre-planning audit at the frozen revision above reconciles all
 All 129 existing plan-scoped rows are retained. T-05-101 closes on the implemented exit-aware acceptance and durable uncertain decoding-failure handling. Plan 05-31 adds four rows: T-05-103 remains high/open because its required inventory mutation self-test fails; T-05-104, T-05-105 and its plan-scoped SC close at their bounded implemented scope. Other existing statuses remain unchanged.
 
 The previous count mismatch was structural: blank separators before the Plan 05-29 and Plan 05-30 rows terminated the GFM table. The checker counted 120 of the 129 written rows, excluding nine rows including open T-05-101, hence 27 parsed blocking rows against declared 28. The current register keeps all rows in a single table. Closing T-05-101 and registering open T-05-103 leaves 28 genuinely blocking rows. No parser or threshold changed.
+
+Current bounded execution reconciliation on 2026-10-16 adds the four
+Plan 05-34 threats: T-05-112 closes after the independent coordinator pin and
+real zero-call entry-check, while T-05-113, T-05-114, and SC34 remain open.
+The latter rows require actual C48/C49 source and process evidence, complete
+gate/review/accounting/routing, and current source/license/rights/G3 evidence,
+which this halted continuation did not produce. The register now has 141
+rows, 104 closed, 30 high open, and seven medium open. T-05-49..52 and other
+existing owners remain unchanged pending their assigned central reconciliation.
 
 The CMake source-manifest reconciliation retains 38 paths, order and metadata, with only the CMakeLists.txt record changed. All other manifest fields and records match the prior audit source. Current inventory check passes 31 fields and 10 compiled sources. Its mandatory self-test removes bus_cycles but expects obsolete reset_signal_events, so it fails before later mutation controls. This is the remaining actionable implementation prerequisite; no waiver or CPU/state qualification follows from metadata refresh.
 
@@ -172,6 +181,10 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-107 | 05-32-PLAN.md | Tampering | Two-hash/three-record identity cascade | high | mitigate | Immutable entry, exact parsed delta, committed source ordering, and unchanged CPU/header/private-state/acceptance/timing and CMake record | closed |
 | T-05-108 | 05-32-PLAN.md | Repudiation | AL32/full-range review and observation routing | high | mitigate | Exact five-path allowance/owner controls/inverse equality, independent original-base review, current gates, and conservative native halt after the unaccepted C47 result | closed |
 | T-05-SC-32 | 05-32-PLAN.md | Tampering | Existing pinned dependency closure | high | mitigate | No installs/pin/source changes; current MVS/Z80 and rights checks | closed |
+| T-05-112 | 05-34-PLAN.md | Tampering | Prospective entry/checksum/anchor | high | mitigate | Exclusive publication and required synthetic refusal controls; parent-delivered independent pin and real entry-check passed before any observation | closed |
+| T-05-113 | 05-34-PLAN.md | Repudiation | C48/C49 source and process evidence | high | mitigate | Historical C47 remains UNKNOWN; direct prospective process/input binding, one source-demonstrated family, original controls, and repair consequences remain unexecuted | open |
+| T-05-114 | 05-34-PLAN.md | Tampering | Gate/review/accounting and routing | high | mitigate | Append lifecycle verifier rejects a synthetic C48 row before audit/finish/C49 closure; full gates, review, accounting, and final route remain unverified | open |
+| T-05-SC-34 | 05-34-PLAN.md | Tampering | Existing pinned dependency closure | high | mitigate | No install or dependency pin change; current source/license/rights/G3 closure was not run, and ignored helper remains private | open |
 
 ## Current Mitigation Evidence — 2026-10-15
 

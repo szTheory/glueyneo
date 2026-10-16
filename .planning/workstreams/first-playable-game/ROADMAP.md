@@ -239,8 +239,8 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 **Wave 15 — bounded post-debug continuation**
 - [x] 05-33-PLAN.md — Halted before Task1 at zero-call entry provenance preflight; independent review blocked on missing external private-evidence anchor; no C48 reservation or selected call
 
-**Wave 15 — prospective entry recovery and inherited continuation** *(sole ready plan after completed14)*
-- [ ] 05-34-PLAN.md — Prospective coordinator pin; original C48 discriminator/one demanded repair/conditionalC49; full gates and independent review; historical33halt preserved
+**Wave 15 — prospective entry recovery and inherited continuation** *(executed; halted2/4)*
+- [x] 05-34-PLAN.md — Halted2/4 after prospective coordinator pin and real entry-check; synthetic append rejects audit/finish/C49; no full gates, C48 reservation or guest call; historical33halt preserved
 
 **Wave 16** *(only actual accepted34 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -295,7 +295,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 28/34 receipts | Incomplete:14 complete;33 halted;34 planned; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 29/34 receipts | Incomplete:14 complete;33 halted0/3;34 halted2/4; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 

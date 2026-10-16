@@ -6,17 +6,17 @@ current_phase: 05
 current_phase_name: selected-mvs-boot
 current_plan: 34 of 34
 status: in_progress
-stopped_at: 05-34 plan recheck passed; ready to execute; no execution
-last_updated: "2026-10-16T02:33:46Z"
-state_head: 26a2644f56de786729e231fa23b20702041d289b
+stopped_at: Halted 05-34 before C48; append lifecycle repair planning is next
+last_updated: "2026-10-16T04:05:05.665Z"
+state_head: e8f57a24c8290d8880f2211a5f38bd3bd6244434
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 96
-  completed_plans: 90
+  completed_plans: 91
   percent: 25
-last_activity: 2026-10-15
-last_activity_desc: 05-34 prospective entry recovery and inherited continuation planned; no selected call
+last_activity: 2026-10-16
+last_activity_desc: 05-34 halted2/4 after valid prospective pin; append audit blocks C48; no selected call
 ---
 
 # Project State
@@ -29,62 +29,55 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (selected-mvs-boot) — READY TO EXECUTE, phase INCOMPLETE
+Phase: 05 (selected-mvs-boot) — HALTED, phase INCOMPLETE
 Current Plan: 34 of 34
 Total Plans in Phase: 34
-Status: Plan05-34 authored with three implementation tasks and one machine-only
-coordinator checkpoint; independent plan recheck passed with zero findings.
+Status: Plan05-34 halted2/4. Tasks1/2 completed prospective publication and
+independent coordinator authentication. Task3 never started; Task4 remains
+incomplete. Historical33halt0/3 and completed14 synthetic evidence are retained.
 
-Plan05-14 is complete3/3 for its bounded synthetic frame/input contract, with
-independent CR-01/CR-02 repair reviews. Historical Plan05-33 remains halted0/3
-before Task1; its missing historical private C47 provenance cannot be recovered.
-The fresh whole-phase report at26a2644 is gaps_found,2/5 truths and2/4 criteria.
-The old source-level adapter finding is closed; selected/app/hosted/security
-acceptance remains open. Later planning continuity edits do not rerun that
-point-in-time implementation assessment.
+The real entry-check passed using the parent's independently delivered pin.
+Task1 retained112 synthetic controls and clean protocol review. Before any long
+build or game call, a synthetic C48 append and independent source review exposed
+CR-POST-01: verify_entry hashes all current table rows against the immutable
+original C1..C47 history before checking the allowed appended prefix. This
+blocks C48 audit, finish and C49 readiness. The pinned helper/entry/anchor remain
+unchanged; Plan34 forbids changing or re-pinning them in this continuation.
 
-Plan05-34 replaces only33's unexecuted continuation. It creates a prospective
-current-only evidence entry, independently captured and pinned by the root
-coordinator, then carries the original bounded C48 diagnosis/one demanded
-repair/conditionalC49 with unchanged full gates and independent review. The
-coordinator must read the plan's entry_and_receipt_contract before initial
-executor dispatch and independently capture HEAD/index/worktree/public history,
-original segment-start/unrelated bytes/original helper in parent-held private
-context. Task1 publishes the prospective entry and returns at Task2. Only after
-that return does the parent directly capture the anchor; deliver its actual
-private path/digest and completed Task1 state in a fresh continuation resumed
-at2. That continuation checks the pin before Task3. Do not rely on inherited
-environment, a generic approval or executor-owned sidecars. No historical checksum
-is requested from the user. Missing independent pin halts at zero calls.
+No full gates, C48 reservation, C48 row or guest call occurred. C49 was not
+attempted. C47/50 remains the last observation; its exact cause, historical
+private provenance and both original archive causes remain UNKNOWN. Public
+C1..C47 and original segment-start are unchanged. Total50/MAX_RUN_CHUNKS256/
+C50 R23 no-run remain unchanged. The repair must preserve this single budget.
 
-Native ready set must be exactly05-34; the retained route is34→28→13→15→16→17.
-Only actual accepted34 output satisfying unchanged13 predicate and clear review
-unlocks28;33's halt and14's synthetic success cannot. No C48 reservation, row or
-selected call exists. C1..C47 and original segment-start remain unchanged;
-C47/50 is the last observation, its exact cause and both original archive causes
-UNKNOWN. Total50/MAX_RUN_CHUNKS256/C50 R23 no-run stay unchanged.
+Plan34's halt blocks28 and transitively13/15/16/17. No next plan is ready.
+The actionable next gap is a narrowly planned append-lifecycle repair with
+end-to-end synthetic post-append audit/finish/C49 evidence before prospective
+publication. Preserve this entry and pin as execution evidence; do not rewrite
+or re-authenticate them to excuse changed bytes. No new plan is authored here.
 
-MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain Pending. Security remains
-137rows/103closed/27highopen/7mediumopen;34 proposes reconciliation of current
-receipts, not closure already performed. No runtime/helper implementation, app,
-hosted or selected-media action occurs in this planning step.
+MEDIA-02 remains Complete; MEDIA-03/04/GAME-02 remain Pending. Security now has
+141rows/104closed/30highopen/7mediumopen. Only T-05-112 closes for the actual
+prospective authentication boundary; completed14 central reconciliation and
+other Task4 obligations remain open. The point-in-time whole-phase verdict
+at26a2644 remains gaps_found2/5 truths,2/4 criteria; no new phase acceptance.
 
-Next user-invoked command after the planning commit:
-`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Next user-invoked command:
+`$gsd-plan-phase 05 --gaps --ws first-playable-game`.
 Pause before that named step.
 
 Carry-forward recovery lessons are recorded in
 [METHODOLOGY.md](../../METHODOLOGY.md#carry-forward-lessons-from-phase-05-recovery).
-Apply its early prerequisite/handoff checks and guest-progress reporting within
-the existing34 contract; no new execution or acceptance is recorded here.
+The early lifecycle check caught this blocker before consuming C48. A passing
+entry preflight alone does not prove the later append/audit/finish lifecycle.
 
 ## Progress
 
 Progress: [███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
-28/34 Phase05 execution receipts, including historical halts. Plan14 is complete
-for its bounded synthetic contract;33 remains halted0/3;34 is planned only.
-Six plans have no execution receipt; native acceptance depends on successful34,
-not receipt count. No selected requirement completed during planning.
+29/34 Phase05 execution receipts, including historical halts. Plan14 is complete
+for its bounded synthetic contract;33 halted0/3 and34 halted2/4. Five plans have
+no execution receipt and are blocked by34. Receipt counts do not establish game
+acceptance. No selected requirement completed in this execute step.
 
 ## Performance Metrics
 
@@ -172,6 +165,7 @@ not receipt count. No selected requirement completed during planning.
 | Phase 05 P31 | 66m | 3 tasks | 13 files |
 | Phase 05 P32 | 55min | 3 tasks | 12 files |
 | Phase 05 P33 | 94min | 0 tasks | 6 files |
+| Phase 05 P34 | ~64min including entry work and coordinator closeout | 2/4 tasks | 8 planning files |
 
 ### Backlog
 
@@ -181,16 +175,17 @@ not receipt count. No selected requirement completed during planning.
 
 ## Session Continuity
 
-**Last session:** 2026-10-16T01:38:25.939Z
-**Stopped at:** 05-33 halted before Task1 at zero-call entry provenance preflight
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-33-SUMMARY.md
+**Last session:** 2026-10-16T04:05:05.463Z
+**Stopped at:** Halted 05-34 before C48; append lifecycle repair planning is next
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-SUMMARY.md
 
 Historical planning boundary, before this execution: the authorized gap-planning step refreshed the whole-phase evidence batch, reconciled the current ledger and produced one three-task plan. All four requirements and eight decisions have plan coverage; the independent checker passed after exact ten-test inventory ownership and zero-instruction attempt accounting were added. The strict content-gate migration adds only the exact 05-30 allowance and explicit owner recognition; historical predicates and immutable source dispositions remain intact. No runtime source, selected count or historical 05-27 receipt changed. Keep the existing opt-in private archive capture for directly invoked required CTest in execution. No later named workflow began.
 
 ## Blockers
 
-- Plan05-33 halted before Task1 because the entry/checksum pair and private C47
-  identities lack an independent pre-dispatch trust anchor. No C48 is authorized.
+- Historical33 private provenance remains UNKNOWN;34 recovered prospective
+  authentication only. CR-POST-01 now blocks the append/audit/finish lifecycle.
+  No C48 is authorized until the narrowly planned repair and required gates.
 - C47 halted at sound_cpu/bus_access/bus_failure; exact causality remains UNKNOWN.
 - GAME-02 and MEDIA-03/04 remain Pending; retained28/13/15..17 keep their exact
   guest, app, hosted and security prerequisites.
@@ -198,6 +193,7 @@ Historical planning boundary, before this execution: the authorized gap-planning
   Both original archive causes remain independently UNKNOWN.
 - Historical CR-01 and CR-02 findings are repaired for their stated bounded
   contracts; no selected BIOS P1 response or game acceptance is inferred.
+- Plan 05-34 halted before C48: the pinned entry-check passes, but an append-only C48 row fails immutable entry verification before audit, finish, and C49 readiness. No C48 reservation or guest call occurred; plan a narrow helper lifecycle repair and fresh coordinator authentication.
 
 ## Scope Notes and Decisions
 
@@ -206,11 +202,11 @@ Historical planning boundary, before this execution: the authorized gap-planning
 - Commercial game/BIOS bytes, identities, guest PCs, fetched words and raw reports remain ignored/local; public CI uses the rights-audited original fixture. Prior execution G3 receipts remain provenance. No package install, budget/golden change or qualification rerun occurred in 05-29; its measured checks/limitations are in 05-29-SUMMARY.md.
 - Phase 04 was accepted 2026-10-12; its verification and source receipts own that acceptance. Historical decisions, metrics and superseded blocker chains remain in phase artifacts and STATE history at efa8d37. This current position supersedes older routing notes; no prior unsupported outcome is retroactively passed.
 - Milestone-start triage (2026-10-07) found no open issues and one draft PR for the separate diagnostic delivery. It supplies no playable-game acceptance. A later shipping step must recheck current hosted receipts, PR status and history allowlist.
-- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains held pending eligible actual 05-33 output and the unchanged 05-13 predicate. 05-26 and WR-02 reviews remain historical provenance.
+- 05-29 focused repair review is complete with all findings closed; 05-28 combined continuation review remains held pending eligible actual recovered continuation output and the unchanged 05-13 predicate. 05-26 and WR-02 reviews remain historical provenance.
 
 ## Decisions
 
-Historical decisions and routing notes below retain their dates and outcomes. The Current Position and reviewed Plan 05-33 supersede earlier continuation/replanning commands; do not replay them.
+Historical decisions and routing notes below retain their dates and outcomes. The Current Position and halted Plan05-34 receipt supersede earlier continuation/replanning commands; do not replay them.
 
 - [Phase 05, superseded before C27]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
 - [Phase 05, superseded before C27]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.

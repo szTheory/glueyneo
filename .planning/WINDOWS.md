@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 3
 waived_count: 1
 fixed_count: 8
-total_count: 11
-last_updated: 2026-10-08T11:51:10.577Z
+total_count: 12
+last_updated: 2026-10-16T04:05:34.081Z
 ---
 
 # Broken Windows Ledger
@@ -26,6 +26,7 @@ last_updated: 2026-10-08T11:51:10.577Z
 | 9 | 04 | deviation | CMakeLists.txt |  | Installed Libretro core was missing for clean frontend qualification; install rule added under lib/libretro and static/shared installs verified. | fixed |  | 2026-10-07T22:07:35.122Z | 2026-10-07T22:07:43.989Z |
 | 10 | 04 | deviation | README.md |  | Clean package checks exposed README links to removed flat-mode planning paths; updated links to active workstream documents. | fixed |  | 2026-10-07T22:07:35.229Z | 2026-10-07T22:07:44.128Z |
 | 11 | 04 | deviation | .planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-12-SUMMARY.md |  | Requirement completion retains HOST-02 and QUAL-03 pending under the explicit frontend claim boundary. | open |  | 2026-10-08T11:51:10.577Z |  |
+| 12 | 05 | unrun-verify | .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-PLAN.md | 202 | The C48 audit and full Task3/Task4 gate-and-finish verification remained unrun because synthetic append verification deterministically blocks audit, finish, and C49 readiness; no C48 or C49 reservation or call occurred. | open |  | 2026-10-16T04:05:34.081Z |  |
 
 ````json
 [
@@ -169,6 +170,19 @@ last_updated: 2026-10-08T11:51:10.577Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-10-08T11:51:10.577Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 12,
+    "kind": "unrun-verify",
+    "phase": "05",
+    "file": ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-PLAN.md",
+    "line": 202,
+    "description": "The C48 audit and full Task3/Task4 gate-and-finish verification remained unrun because synthetic append verification deterministically blocks audit, finish, and C49 readiness; no C48 or C49 reservation or call occurred.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-16T04:05:34.081Z",
     "resolved_at": null,
     "milestone": null
   }

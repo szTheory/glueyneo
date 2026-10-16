@@ -624,3 +624,17 @@ current-head hosted receipt and open security threats. Preserve the existing
 05-14/05-15 frame and app owners, 05-13/05-28 guest owners, and 05-16/05-17
 hosted-evidence owners. A bounded gap-plan reconciliation may adjust these
 owners after the fresh verifier report; it does not authorize a selected run.
+
+## Plan 05-34 execution disposition — 2026-10-16
+
+| Finding | Current evidence | Disposition |
+|---|---|---|
+| G-05-R34-01 — prospective entry authentication | Task 1 published the current-only entry with 112 self-test controls; the coordinator delivered an independent pin and the real Task 2 entry-check exited 0. The entry still binds the original C1–C47 public-history identity. | Closed for the prospective authentication boundary only. This does not establish a usable append lifecycle or complete Plan 05-34. |
+| G-05-R33-02 — selected checkpoint remains unaccepted | A synthetic one-row C48 append fails immutable entry verification with entry_current_identity_mismatch. Independent source review confirms audit, finish, and C49 pre-observation routes encounter the same failure. | Open; halt before full gates and any selected observation until a separately planned helper lifecycle repair and fresh pin. |
+| G-05-R34-02 — current central security reconciliation | T-05-112 closes on the independently delivered pin and real entry-check. T-05-113, T-05-114, and SC34 remain open; completed14 T-05-49..52 were not changed in this zero-call reconciliation. | Partial only; the full Task 4 central security reconciliation, gates, and final review remain incomplete. |
+
+The shared ledger remains at C47/50. C48 has no reservation, row, or call;
+C49 was not attempted. Historical private C47 provenance and both original
+archive causes remain UNKNOWN. Routing is halt; no downstream plan is ready
+from this receipt. Next user-invoked command: $gsd-plan-phase 05 --gaps --ws
+first-playable-game, to plan the pinned helper's append lifecycle repair.
