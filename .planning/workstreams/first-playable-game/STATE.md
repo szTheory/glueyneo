@@ -6,7 +6,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 38
 status: blocked
-stopped_at: C49 diagnosed; unmapped sound-write defect repaired synthetically; C50 no-run
+stopped_at: C50 spent on main-bus access-fault outcome; total50 exhausted; no retry or C51
 last_updated: "2026-10-16T22:48:18+00:00"
 state_head: 6b6cb783c2933b88b3d440c78e582fd6e84ab790
 progress:
@@ -16,7 +16,7 @@ progress:
   completed_plans: 95
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: One C49 spent under approved exception; source-qualified write repair reviewed; no selected retry
+last_activity_desc: Sole C50 reported mvs_bus_access_fault; exact access not retained; no acceptance; stop at debug boundary
 ---
 
 # Project State
@@ -29,16 +29,16 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; C49 SPENT; SYNTHETIC REPAIR VERIFIED
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; C50 SPENT; OBSERVATION BUDGET EXHAUSTED
 Current Plan: 38 of 38 — executed to bounded halt; not complete in substance
-Status: Blocked for phase acceptance. Plan38 remains halted; the diagnostic exception is consumed. No native phase plans are ready.
+Status: Blocked for phase acceptance. Plan38 remains halted; the separate C50 owner is spent and cannot run again. No native phase plans are ready.
 
 All32 actual gates passed at the accepted pre-C48 closure, followed by a clear
 independent receipt review. C48 ran exactly once and reported guest execution,
 but halted with native_execution_error and the finite sound_cpu/bus_access/
 bus_failure diagnostic. No verified attract/start or source-demand repair route
-was established. Exact C48 cause is unqualified. C48 and C49 are spent.
-Do not replay either observation.
+was established. Exact C48 cause is unqualified. C48, C49 and C50 are spent.
+Do not replay any spent observation.
 
 The producer JSON audit mismatch was reproduced and repaired within this run.
 Focused zero-call controls and independent review clear that source fix only.
@@ -63,21 +63,30 @@ This fixes the C49 mechanism; it does not identify exact C48 cause or establish
 post-repair selected continuation. All170 originals and three user files remain
 unchanged. Private native admission cannot be reused after the repair.
 
+The approved sole C50 ran after fresh current-source checks, independent review
+and immediate135file admission verification. It returned0 with producer status
+mvs_bus_access_fault. That branch requires a valid main-bus read/write fault;
+exit0 is a diagnostic-producer result, not game acceptance. No sound callback
+failure was captured. Main access/operation/width were suppressed by the private
+formatter and not retained, so exact C50 cause remains UNKNOWN. No further
+selected execution, debugger reconstruction or speculative runtime repair followed.
+
 Native ready/runnable sets remain empty. 28/13/15/16/17 are held by halted38.
-Do not generate another generic gap plan or rerun unchanged evidence. The
-one-call exception has been consumed. Total50, original segment, no retries,
-C50R23no-run and all13 acceptance predicates remain unchanged. A post-repair
-selected observation would require an explicit new decision changing that
-no-run boundary, plus its own new accepted owner; neither exists now.
+The shared total50 is exhausted. Original segment,256chunks and all13 runtime
+acceptance predicates remain unchanged. No retry, reset or C51 is authorized.
+All170 originals,63frozen C49 objects, historical helpers and three user files
+remain unchanged. C50 payload/results/fences are retained separately.
 See [the active debug session](../../debug/phase05-c48-sound-bus.md).
-The current debug boundary is a concrete post-repair observation-policy
-decision, not another gap plan or machine-only verification request. Resume
-only to carry an explicit new decision or inspect the retained repair:
+The authorized debug run ends here. No further executable GSD command is
+authorized by current evidence and budget. A future step needs a new explicit
+scope/budget decision; do not cycle the same debug or generic gap planning.
+A separate ignored synthetic-only recipe now captures the first main OR sound
+fault at its recording site before redaction. Five original controls and a
+first-only check pass focused review. No new observation owner is created.
 
-`$gsd-debug continue phase05-c48-sound-bus --ws first-playable-game`
-
-C1..C49/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run and all13criteria
-remain unchanged. C47cause/privateprovenance and both archivecauses UNKNOWN.
+C1..C50/originalsegment/total50/MAX_RUN_CHUNKS256 and all13 runtime criteria
+remain unchanged. Historical C50R23no-run is preserved as superseded provenance
+by the one explicit C50 exception. C47cause/privateprovenance and both archivecauses UNKNOWN.
 Security156rows/114closed/37highopen/5mediumopen; all153priorstatuses preserved,
 no risk accepted. MEDIA02Complete;03/04/GAME02Pending;06/07unstarted. Whole-phase
 26a2644 remains point-in-time2/5truths/2of4criteria. Administrative tracking
@@ -188,7 +197,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 ## Session Continuity
 
 **Last session:** 2026-10-16T21:51:47.695Z
-**Stopped at:** Plan05-38 remains halted; C49 mechanism repaired; C49 spent/C50 no-run; no selected continuation claim
+**Stopped at:** Plan05-38 remains halted; C50 main-bus fault class only; total50 exhausted; no retry/C51 or acceptance
 **Resume file:** None
 
 ## Blockers
@@ -196,7 +205,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 - G-05-R38-01: actual C48 sound-CPU bus-access failure, exact cause and repair unqualified.
 - G-05-R38-02: raw JSON reader source fix is reviewed, but the original audit stays failed;
   changed helper/report cannot reuse its historical publication/pin. No C48 retry.
-- C49 spent under the explicit diagnostic exception; no further observation is authorized. C50R23 remains no-run.
+- C49 and C50 spent under their explicit exceptions; total50 exhausted. No retry/reset/C51 or further observation is authorized.
 - GAME02 and MEDIA03/04 remain Pending; no sourced R17/R18/R19 unlocks28/13/15/16/17.
 - Security remains37high-open/5medium-open; no risk accepted or whole-phase pass.
 - C47 exact cause/private provenance and both historical archive causes remain UNKNOWN.

@@ -8,12 +8,11 @@ workstream: first-playable-game
 
 ## Current Focus
 
-hypothesis: C49 confirmed unmapped sound-I/O-write rejection; its source-qualified discard repair is committed and synthetically verified. The exact C48 access remains unknown.
-test: Completed first-fault C49 capture, original RED/revert/GREEN regression, affected Debug/ASan and independent repair/provenance review; no selected retry.
-expecting: Preserve the confirmed repair and spent accounting. Selected post-repair continuation remains unknown until a separately authorized observation.
-bug_class: Bohrbug candidate for deterministic synthetic accesses; C48 cause remains unclassified without a causal access record.
-known_pattern_candidate: Prior phase05-z80-integration and C47 YM integration repairs are context only; their repaired paths are present.
-next_action: Await an explicit post-repair observation-policy decision or inspect the committed repair. All preparation, rights/G3 closure and preservation checks are complete. C49 is spent; C50 remains no-run. Do not repeat preparation, gates or generic gap planning on unchanged evidence.
+hypothesis: The C49 sound-write defect is repaired; the sole C50 reached a valid main-bus fault class whose exact access was suppressed by the private host formatter. No retained causal discriminator establishes its exact cause.
+test: Read-only producer/source-chain review; separate prospective synthetic-only first-MAIN-or-SOUND capture with original main read/write, sound failure, no-event and combined-order controls.
+expecting: Preserve all selected evidence and demonstrate the capture-loss prevention without another selected invocation.
+bug_class: Deterministic synthetic capture omission; exact selected main-fault cause remains unknown.
+next_action: Finish focused prospective-overlay review, record preservation/publication checks and stop at this debug boundary. All50 calls are spent; no next execution or GSD workflow command is authorized by current scope.
 
 reasoning_checkpoint:
   hypothesis: The sound callback converts writes with no mapped device into a fatal bus failure; pinned MAME initializes these ports to a handler that discards writes, so the rejection is incorrect for the chosen differential board model.
@@ -42,7 +41,7 @@ context_source: User invoked the exact next command from05-38-SUMMARY and curren
 ## Scope and Authorization
 
 - Find and fix confirmed repository defects within this named debug step, with proportionate automated evidence, primary-source grounding and focused independent review. Pause after debug; do not start plan, execute, whole-phase verify, shipping or another phase.
-- C48 is spent exactly once. The earlier no-C49 checkpoint is superseded only by the explicit approval below: at most one counted diagnostic C49 after native integration, required gates and independent review, even without a material repair. No retry/reset/replay, C50 call, automatic app launch, budget/golden/acceptance relaxation, push or release.
+- C48 and the sole diagnostic C49 are spent. The explicit C50 approval below permits at most one separately admitted post-repair observation, superseding only its historical no-run eligibility. Total50, original13 and256chunks remain; no retry/reset/replay, C51, automatic app launch, acceptance relaxation, push or release.
 - Preserve C1..C48 rows, all old executed plans/receipts, original helper/entry/snapshots/capture/pin and observation bytes. Existing observation-preservation.json records170 immutable original artifacts. Historical publication proofs bind the pre-closeout STATE and are not current-state tests; never change their baselines or bypass guards.
 - Exact C47 cause/private provenance and both historical archive causes remain independently UNKNOWN. Do not label an independently reproduced synthetic defect the exact C48 cause without retained causal evidence.
 - Preserve all three unrelated config/preparation changes byte-for-byte. Entry branch docs/first-playable-game-milestone at7d11e30; do not stage unrelated files.
@@ -218,3 +217,71 @@ Plan05-38 remains halted,28/13/15/16/17 remain held, and the point-in-time whole
 phase verdict remains2/5 truths and2/4 criteria. The exact continuation command,
 only to carry a new decision or inspect this retained repair, is:
 `$gsd-debug continue phase05-c48-sound-bus --ws first-playable-game`.
+
+## Approved C50 Observation Exception
+
+The user explicitly answered "- Approve one C50" to the question approving
+replacement of C50R23no-run with exactly one post-repair game observation,
+after a new independently reviewed current-source owner and fresh admission.
+This is the answered policy checkpoint; routine preparation, applicable gates,
+the one observation and confirmed in-scope repairs need no repeated approval.
+
+Only the historical C50 no-run eligibility/accounting restriction is superseded
+for this separately admitted debug observation. Historical owners, pins, plans,
+receipts and predicates remain immutable; the runtime's original13 acceptance
+criteria, MAX_RUN_CHUNKS256 and total50 remain unchanged. Preserve C1..C49,
+original170 artifacts, frozen C49 payload/review/admission/results and fences,
+all historical helpers and the three excluded user files. Do not reuse or
+mutate the spent C49 entry or frozen c48-diagnostic payload.
+
+Any attempted or uncertain C50 launch spends the final slot. No retry, reset,
+post-fix selected call or C51 is authorized. Perform fresh affected checks and
+independent admission, freeze and immediately verify the accepted closure,
+then execute at most one C50. Continue source-grounded analysis and synthetic
+repairs within this debug step, then pause; no named plan, execute, whole-phase
+verification, shipping or another phase starts automatically.
+
+## C50 Outcome and Final Debug Boundary
+
+Exactly one newly admitted C50 invocation occurred after immutable closure verification.
+The diagnostic producer exited0, while its allowlisted producer_status was
+mvs_bus_access_fault and first_fault_captured was false. Source-chain review
+establishes a valid main read/write fault observation in that branch. It does
+not establish the address, width, operation or exact rejected device: the host
+formatter suppressed those variadic values, and the sound-only capture hook
+had no matching event. Producer success is not game acceptance. No selected
+retry, reset, reconstruction run or C51 occurred or is authorized.
+
+The frozen C50 owner, admission, review, accepted-before-launch receipt and
+results remain immutable. All50 calls are spent. C48 exact cause remains
+unknown; C49's separately confirmed write-discard repair remains verified by
+its original source-derived synthetic regression. No speculative production
+repair follows the underdetermined C50 result.
+
+A separate ignored prospective tool repairs the demonstrated capture omission:
+`python3 -B local/qualification/first-fault-prospective/recipe.py` builds only
+original synthetic fixtures. It reuses the frozen generator read-only, adding
+a host-only instance overlay at the actual main fault recorder and a shared
+first-event latch with sound rejection hooks. Typed operation/address/width
+and source site are retained privately; YM status applies only to relevant
+sound failures. It exports no PC, opcode or full trace. There is no selected
+entry, owner, admission or budget change. Four requested original controls
+(main read, main write, sound failure, no event), one combined ordering control
+and a direct first-only check pass with baseline return/status preservation.
+The instance-site hook avoids a delayed-report ordering ambiguity raised by
+independent review; that ambiguity was a prospective risk, not an established
+selected runtime defect.
+
+Phase05 remains incomplete, Plan05-38 halted, downstream acceptance held and
+native ready owners empty. The retained whole-phase verdict is still2/5 truths
+and2/4 criteria. No executable next GSD command follows under the exhausted
+current contract. Any further selected investigation requires a separate,
+explicit new scope/budget decision with fresh ownership and admission; this
+session does not propose or authorize another counted call.
+
+- Final independent prospective review: no blockers; all5 original cases and
+  first-only check pass, all12 identities verify. Recipe SHA256
+  964d5395cfc70a4f3e399d4af6b4ab2382db0475f02b6a19465f057a0b3ef5d9;
+  private verification SHA256
+  b4dc4d9dbeeb1d59b98297f0e11a1821553a11895b4b699a9eb49283536d11ac.
+  This is prospective synthetic capture prevention, not retroactive recovery.

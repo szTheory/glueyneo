@@ -17,7 +17,7 @@ Phase04 was accepted2026-10-12 for its bounded public fixture/candidate scope.
 Phase05 remains incomplete. Plan05-38 completed the authorized bounded recovery
 through all32 gates and one actual C48 call, then halted on native_execution_error
 (sound_cpu/bus_access/bus_failure) with no qualified source-demand repair.
-C48 and C49 are spent. The original JSON audit failed; its source defect was
+C48, C49 and C50 are spent. The original JSON audit failed; its source defect was
 fixed and focused-reviewed inside the run, without repinning or retrying C48.
 Phases06/07 are unstarted; no selected-game, app or audible acceptance is claimed.
 
@@ -32,14 +32,19 @@ implements pinned default-handler discard behavior, verified with original
 744write/558read-negative guests, revert/reapply, Debug8/ASan2,146source rows
 and independent review. No selected retry followed; exact C48 cause and
 post-repair selected continuation remain UNKNOWN. Total50, original segment,
-all13predicates and C50R23no-run remain unchanged. Further selected observation
-requires an explicit decision changing that no-run boundary and a new accepted
-owner; neither is inferred from this repair. See
+all13runtimepredicates remain unchanged. The sole user-approved C50 ran under
+a new reviewed current-source owner and fresh135file admission. It returned0
+with producer status mvs_bus_access_fault, a valid main-bus read/write fault
+class; exit0 is not acceptance. The private sound-only capture retained no
+main access discriminator, so exact C50 cause remains UNKNOWN. No sound callback failure was captured; no
+retry/reset/C51 or new speculative runtime repair followed. See
 [the active debug session](../../debug/phase05-c48-sound-bus.md).
-Do not restart generic gap planning or replay either spent call. The debug
-step ends at the post-repair observation-policy boundary. Resume the same
-session only with an explicit new decision or to inspect the retained repair:
-`$gsd-debug continue phase05-c48-sound-bus --ws first-playable-game`.
+Do not restart generic gap planning or replay any spent call. Total50 is
+exhausted and this debug step ends. No executable next GSD command exists
+within current authority; further work needs an explicit scope/budget decision.
+A separate ignored synthetic-only first-MAIN-or-SOUND capture now passes five
+original controls, first-only checking and focused review. No new ready owner
+or observation entry is created by this closeout.
 Security156total/114closed/37high-open/5medium-open; all153prior statuses unchanged.
 Phase05requirements remain MEDIA02Complete and MEDIA03/04/GAME02Pending.
 
