@@ -6,14 +6,14 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 37
 status: executing
-stopped_at: Plan 05-37 planned and independently checked; pause before gap execution
-last_updated: "2026-10-16T18:33:01.460Z"
-state_head: 627fab4a2614fd770403d3b2217821fc608f6905
+stopped_at: Halted Plan 05-37 after independent parser review; C48 remains unspent
+last_updated: "2026-10-16T19:57:25.534Z"
+state_head: e115315db039a7d27b7bd450b5e4372fb7c4ec5e
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 99
-  completed_plans: 93
+  completed_plans: 94
   percent: 25
 last_activity: 2026-10-16
 last_activity_desc: 05-37 planned; independent check clear; sole ready plan; C48 unspent
@@ -168,6 +168,7 @@ establish selected-game progress.
 | Phase 05 P32 | 55min | 3 tasks | 12 files |
 | Phase 05 P33 | 94min | 0 tasks | 6 files |
 | Phase 05 P34 | ~64min including entry work and coordinator closeout | 2/4 tasks | 8 planning files |
+| Phase 05 P37 | 53m+ | 3 tasks | 5 files |
 
 ### Backlog
 
@@ -177,9 +178,9 @@ establish selected-game progress.
 
 ## Session Continuity
 
-**Last session:** 2026-10-16T17:50:50.547258+00:00
-**Stopped at:** Plan05-37 independently checked; planning boundary
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-37-PLAN.md
+**Last session:** 2026-10-16T19:57:25.345Z
+**Stopped at:** Halted Plan 05-37 after independent parser review; C48 remains unspent
+**Resume file:** None
 
 ## Blockers
 
@@ -192,6 +193,7 @@ establish selected-game progress.
 - Security acceptance retains36high and5medium open threats, including four proposed37 rows; no risk accepted.
 - Synthetic controls do not establish selected-game boot/input, actual-app or
   audible-game acceptance.
+- Plan 05-37 is halted before full gates: independent review found the pinned CTest parser ignores failure-trailer lines; correcting it requires a new authorized helper publication and pin. The actual C48 check failed closed before reservation, and audit confirms zero native calls. Next user step: $gsd-plan-phase 05 --gaps --ws first-playable-game; keep C48 and downstream plans held.
 
 ## Scope Notes and Decisions
 
@@ -249,3 +251,4 @@ independent recheck clear, zero blockers/warnings. Only37ready after14;
 28/13/15/16/17held, all old36 evidence preserved, C47last and C48/C49unspent.
 Phase05 incomplete. Next:
 `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Pause here.
+- [Phase 05]: Halt Plan 05-37 before full gates or C48 reservation because independent review found the pinned CTest parser accepts conflicting failure-trailer output; replan the parser correction and fresh publication boundary.

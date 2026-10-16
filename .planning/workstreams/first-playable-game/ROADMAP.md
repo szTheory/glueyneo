@@ -262,7 +262,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-36-PLAN.md — Executed to zero-call halt:146controls, independent pre-capture acceptance, pin and entry-check passed; full gate rejected five CTest name-padding parses and one SDK-matrix stderr-summary parse; C48 unspent; final review/finish route halt;35halt preserved
 
 **Wave 15 — live gate parser repair and bounded continuation** *(planned; only37ready after completed14)*
-- [ ] 05-37-PLAN.md — Actual sealed-output parser RED/GREEN and strict negatives, retain146controls/lifecycle/race, fresh independently accepted capture/publication/pin, full gates and onlyC48/one sourced repair/conditionalC49; preserve36halt; independent plan recheck clear
+- [x] 05-37-PLAN.md — Actual sealed-output parser RED/GREEN and strict negatives, retain146controls/lifecycle/race, fresh independently accepted capture/publication/pin, full gates and onlyC48/one sourced repair/conditionalC49; preserve36halt; independent plan recheck clear
 
 **Wave 16** *(only actual accepted37 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -317,7 +317,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 31/37 receipts | Incomplete:37 ready;28/13/15/16/17 held; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 32/37 | Incomplete:37 ready;28/13/15/16/17 held; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
@@ -390,7 +390,6 @@ plan. Independent check passed with override; the user accepted its bounded
 covered. Exact documentation ownership preflight passes without changing
 scanner predicates. Phase05 remains incomplete; C47 last, no selected call.
 Next `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`; pause here.
-
 
 2026-10-16 current execution boundary:35 is halted beforeC48. Lifecycle134
 controls and real independent35entry-check passed, but fresh pre-call review
