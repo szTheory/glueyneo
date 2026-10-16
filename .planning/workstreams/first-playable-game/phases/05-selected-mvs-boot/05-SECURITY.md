@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 34
+threats_open: 30
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
@@ -10,6 +10,56 @@ source_revision: 770f6164d60da61d14744f9fcfd8f55c38440a3e
 ---
 
 # Phase 05 — Security
+
+## Current Plan35 execution reconciliation — 2026-10-16
+
+Independent focused Task3 audit closes exactly T-05-49/50/51/52/115/116.
+Current parsed register: **145 unique rows,110 closed,30 high open and five
+medium open**. High113=83closed+30open; medium32=27closed+5open.
+Verdict: OPEN_THREATS; no risk acceptance or phase/selected-game acceptance.
+Mitigation cells preserve the originating proposed declarations; the current
+status and this evidence reconciliation own executed closure.
+All other statuses and owners remain unchanged, including open117/SC35,
+113/114/SC34 and the retained28/13/15/16/17 acceptance owners.
+
+Completed14 reconciliation uses current source evidence: nine directly
+relevant source/test/docs paths match reviewed191c811 and the35entry.
+Fresh affected CTests pass5/5: libretro_callback,
+mvs_media_contract, mvs_callback_contract, mvs_attract_predicate and
+mvs_board_behavior. Five focused Python qualification/source checks pass;
+actual source digest/excerpt refetch passes141rows with required
+S8,S9,S10,S11,S28,S28b,S29,S29b. An initial source-check invocation named
+nonexistent S28c/S28d and failed for those IDs; the corrected invocation uses
+the actual source IDs. This is a command correction, not a waived source
+failure or altered baseline. No selected-media execution occurred.
+
+T-05-49 closes for ordered guest-only fresh BIOS indication plus PLAYER_START
+and retained no-input/ignored-input/time-driven negatives, not arbitrary-BIOS
+causality. T-05-50 closes for rejection before mutation, bounded versioned
+observation, reset/isolation and exports. T-05-51 closes for the fixed adapter
+message and finite token whitelist. T-05-52 closes for exact source
+identity/excerpt validation. These are the bounded completed14 claims only.
+
+T-05-115 closes narrowly for the implemented immutable-baseline/authenticated-
+suffix lifecycle with134unique controls, retained112names and independent
+lifecycle review. T-05-116 closes for actual prospective provenance: exact
+old34archive, new79snapshot publication, independent coordinator verification
+and retained external pin, literal fresh-child handoff and successful real
+zero-call entry-check, independently corroborated by the coordinator before
+closeout edits. Private values remain ignored. These narrow closures do not
+establish full Plan35 acceptance or permit a selected call.
+
+Fresh pre-call review blocked because the tracked lifecycle report was
+incomplete at pin time (CR-PRECALL-01). The coordinator pinned too early.
+Current closeout fills available details but retires the unused35entry for
+calls against the changed report; oldpin/entry/helper remain immutable.
+No full gates, pre-call receipt, reservation, C48/C49, runtime repair, app or
+hosted action occurred. T-05-117 and SC35 remain open: actual full gate,
+pre-call/final review, source/license/rights/G3 closure is not established by
+focused tests or prospective pinning. Consistency is not require-closed.
+
+## Dated earlier reconciliation and planning provenance
+
 
 Fresh independent pre-planning audit at the frozen revision above reconciles all 31 PLAN threat models: **133 unique plan-scoped rows, 98 closed, 28 high open and seven medium open**. High: 101 = 73 closed + 28 open; medium: 32 = 25 closed + 7 open. Only high-open rows count toward `threats_open`. Verdict: **OPEN_THREATS**; no risk acceptance or phase acceptance.
 
@@ -34,7 +84,7 @@ The independent audit freshly ran six focused wrapper-accounting tests, all pass
 
 Plan 05-31's separate execution receipts report owned Debug 65/66, owned ASan/UBSan 65/66 and SDK ASan/UBSan 52/53, each failing only security-register consistency. These are historical receipts, not freshly rerun aggregate suites in this audit. The positive importer suite is registered at 38 cases, failure diagnostics at eight and mutation controls at 23. No selected import/native qualification, app or hosted action occurred. C46/R22 and MAX_RUN_CHUNKS 256 remain unchanged; C47 is unspent. Both original archive causes remain independently UNKNOWN.
 
-## Plan 05-35 planned reconciliation — 2026-10-16
+## Plan 05-35 planning snapshot — superseded by execution reconciliation
 
 Four new35 models are proposed/open, not executed mitigations. Current parsed
 register:145rows,104closed,34highopen,7mediumopen. Only T-05-112 remains closed
@@ -114,10 +164,10 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-39 | 05-13-PLAN.md | Tampering | Run bound and acceptance | high | mitigate | MAX_RUN_CHUNKS unchanged unless the user chooses a documented justification in Task 2; two fresh-report determinism check; claim row tied to observed status; blocked outcome recorded as phase-incomplete | open |
 | T-05-40 | 05-13-PLAN.md | Information disclosure | Final selected record | high | mitigate | Status, chunk, enum values and evidence classes only; public-content history scan before commit | open |
 | T-05-SC-13 | 05-13-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; no new dependencies | closed |
-| T-05-49 | 05-14-PLAN.md | Tampering | Start-response signal | high | mitigate | Response counted only for a guest PLAYER_START entry after attract and after the input edge; synthetic no-input, no-credit and pre-input-entry controls; no adapter-side inference | open |
-| T-05-50 | 05-14-PLAN.md | Tampering | Public input/progress API | medium | mitigate | Unsupported bits and wrong profiles rejected before mutation; versioned size-prefix observation; per-instance reset; package-consumer export check | open |
-| T-05-51 | 05-14-PLAN.md | Information disclosure | Adapter log line and input_response token | medium | mitigate | One fixed log string and a two-token whitelist; no screenshots, words or digests; public-content scan before commit | open |
-| T-05-52 | 05-14-PLAN.md | Tampering | Input source record | high | mitigate | S8-S11 digest/excerpt re-fetch through check_sources.py with the 05-07 halt rule | open |
+| T-05-49 | 05-14-PLAN.md | Tampering | Start-response signal | high | mitigate | Response counted only for a guest PLAYER_START entry after attract and after the input edge; synthetic no-input, no-credit and pre-input-entry controls; no adapter-side inference | closed |
+| T-05-50 | 05-14-PLAN.md | Tampering | Public input/progress API | medium | mitigate | Unsupported bits and wrong profiles rejected before mutation; versioned size-prefix observation; per-instance reset; package-consumer export check | closed |
+| T-05-51 | 05-14-PLAN.md | Information disclosure | Adapter log line and input_response token | medium | mitigate | One fixed log string and a two-token whitelist; no screenshots, words or digests; public-content scan before commit | closed |
+| T-05-52 | 05-14-PLAN.md | Tampering | Input source record | high | mitigate | S8-S11 digest/excerpt re-fetch through check_sources.py with the 05-07 halt rule | closed |
 | T-05-SC-14 | 05-14-PLAN.md | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; no new dependencies | closed |
 | T-05-41 | 05-15-PLAN.md | Information disclosure | Frontend screenshots/logs of commercial content | high | mitigate | Smoke writes only to ignored local/qualification; tracked rows carry status tokens; derived bundles deleted; runner identity omits bundle digests | open |
 | T-05-53 | 05-15-PLAN.md | Tampering | input_response classification | high | mitigate | Observed only when the core's line appears after the Start injection and not during the no-input interval; GUI-free pre-input-line control; the line itself is emitted only from the guest PLAYER_START observation (T-05-49) | open |
@@ -198,8 +248,8 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-113 | 05-34-PLAN.md | Repudiation | C48/C49 source and process evidence | high | mitigate | Historical C47 remains UNKNOWN; direct prospective process/input binding, one source-demonstrated family, original controls, and repair consequences remain unexecuted | open |
 | T-05-114 | 05-34-PLAN.md | Tampering | Gate/review/accounting and routing | high | mitigate | Append lifecycle verifier rejects a synthetic C48 row before audit/finish/C49 closure; full gates, review, accounting, and final route remain unverified | open |
 | T-05-SC-34 | 05-34-PLAN.md | Tampering | Existing pinned dependency closure | high | mitigate | No install or dependency pin change; current source/license/rights/G3 closure was not run, and ignored helper remains private | open |
-| T-05-115 | 05-35-PLAN.md | Tampering | Immutable baseline and authenticated suffix | high | mitigate | Production create/pin/check/append/audit/finish RED/GREEN and material C49 branch with adversarial mutation controls before real publication; proposed, unexecuted | open |
-| T-05-116 | 05-35-PLAN.md | Repudiation | Archived34 helper and prospective35 pin | high | mitigate | Preserve exact old helper/entry/sidecar/74snapshots/pin; review final helper before new35baseline/publication; explicit return then independent coordinator path/digest delivery to fresh continuation; proposed, unexecuted | open |
+| T-05-115 | 05-35-PLAN.md | Tampering | Immutable baseline and authenticated suffix | high | mitigate | Production create/pin/check/append/audit/finish RED/GREEN and material C49 branch with adversarial mutation controls before real publication; proposed, unexecuted | closed |
+| T-05-116 | 05-35-PLAN.md | Repudiation | Archived34 helper and prospective35 pin | high | mitigate | Preserve exact old helper/entry/sidecar/74snapshots/pin; review final helper before new35baseline/publication; explicit return then independent coordinator path/digest delivery to fresh continuation; proposed, unexecuted | closed |
 | T-05-117 | 05-35-PLAN.md | Tampering | Runtime repair, full gates and routing | high | mitigate | Inherit unexecuted34 full gates, source-qualified single repair, atomic consequences, exact independent pre-call/final reviews and conservative shared accounting; proposed, unexecuted | open |
 | T-05-SC-35 | 05-35-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No install or dependency pin/source change; source/license/rights/current G3 gates and private helper exclusion remain execution prerequisites | open |
 

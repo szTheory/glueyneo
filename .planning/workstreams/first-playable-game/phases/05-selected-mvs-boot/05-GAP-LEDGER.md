@@ -1,3 +1,40 @@
+# Phase 05 — Current execution halt after Plan 05-35 (2026-10-16)
+
+This section supersedes the planning routes below. Plan35 stops before C48:
+134 named synthetic helper controls and a real fresh coordinator-pinned
+entry-check passed, but independent pre-call review rejected the incomplete
+tracked lifecycle review report (CR-PRECALL-01). The coordinator pinned before
+checking that report's required content. No full gates, reservation, selected
+call, C48row, C49attempt or runtime repair occurred.
+
+| Finding | Actual result and remaining owner |
+|---|---|
+| CR-POST-01 append authentication | Narrow helper repair has production-path synthetic controls; original112 names retained within134; no selected result inferred |
+| Prospective authentication | Exact old34helper archived; old33/34evidence retained; new79snapshot entry independently pinned after publisher terminal return; fresh continuation realentry-check passed at zero calls |
+| CR-PRECALL-01 / G-05-R35-02 | Required report detail and planned gate argument review were absent at publication; current closeout records available details, but its changed report cannot use the frozen unused35entry for C48; preserve entry/pin, prepare a complete reviewed report before any future prospective publication |
+| G-05-R33-02 selected checkpoint | Still unobserved after C47; only C48 then one material source-qualified repair and conditionalC49 within existing50/256/C50no-run bounds; no extra slot or segment |
+| G-05-R34-02 security reconciliation | Current focused independent reconciliation is recorded in05-SECURITY; remaining runtime/gate/guest/app/hosted owners stay open |
+| Guest/admission/app/hosted acceptance |28/13/15/16/17 remain held by nativehalted35; their acceptance predicates and PLANbytes are unchanged |
+
+The report-completeness check belongs before capture/publication/pin. Its
+absence was an execution/handoff error, not a new guest failure or missing
+user-provided checksum. No human verification can substitute for that record.
+Keep the current helper/pin immutable and the late closeout edits explicit.
+No private values are published, and no original history is reconstructed.
+
+Phase05 remains incomplete. MEDIA-02 stays Complete; MEDIA-03/04/GAME-02 stay
+Pending. C47 is still the last observation; exact cause, historical private
+provenance and both original archive causes remain UNKNOWN. Whole-phase
+26a2644 remains its point-in-time gaps_found verdict; no fingerprint-only
+reassessment or acceptance claim follows from this zero-call halt.
+
+Next user-invoked command: `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
+Plan only the concrete pre-publication review/entry sequencing recovery and
+retained unexecuted continuation, with no replay, new budget or evidence waiver.
+This execute step stops at its named boundary; planning has not started.
+
+## Dated Plan35 planning snapshot — superseded by the execution halt above
+
 # Phase 05 — Current Gap Plan 05-35 (2026-10-16)
 
 This section supersedes earlier current routing below without rewriting executed

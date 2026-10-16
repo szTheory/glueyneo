@@ -2008,3 +2008,51 @@ require-closed. Existing112helper controls pass at zero production calls;
 no production lifecycle repair or broad runtime gates ran in planning. Old
 33/34 receipts, pinned34helper/entry/sidecar/74snapshots and public rerun
 rows remain unchanged.35 is sole ready;28 waits on actual successful35.
+
+
+## Plan 05-35 execution — zero-call pre-call review halt (2026-10-16)
+
+The lifecycle helper was repaired and independently reviewed; current self-test
+passes134unique named controls, retaining all112 prior required names without
+duplicates or empty outcomes. Disposable-root production create_entry,
+verify_entry, synthetic appended-C48 audit, material-C49 readiness/audit and
+finish controls pass. The retained RED reproduction is the archived pinned34
+payload verifier rejecting a synthetic C48 suffix with
+entry_current_identity_mismatch; it is not a new old34guest execution.
+Named baseline/suffix/old34pin/report/freshness/interruption/gate/review controls
+and their limits are recorded in05-35-REVIEW.md. No synthetic fixture pass is
+promoted to a full runtime gate or selected-game result.
+
+The coordinator archived the exact old pinned34helper before editing; all
+old33/34evidence and all74old34snapshots remain unchanged. After final lifecycle
+review, a fresh independently captured baseline bound the helper,79prospective
+snapshot keys and727current file identities. A fresh publisher exclusively
+published the entry and returned terminal. The coordinator directly verified
+its bytes and retained an external canonical anchor/digest; a fresh executor
+received literal pin values and passed the actual entry-check before long
+gates. A coordinator corroboration also passed before closeout edits. Both
+entry-checks reported zero production native calls.
+
+Fresh independent pre-call review then found CR-PRECALL-01: the tracked report
+lacked the required RED/GREEN detail, named negative outcomes, production-path
+reachability and gate-argument review. The coordinator accepted that incomplete
+report before publication. No gate receipt, independent pre-call receipt,
+reservation or selected invocation was created. The current report repairs its
+documentary omissions for closeout; the original pin/snapshots remain immutable
+and cannot authorize calls against the changed report. No silent re-pin or
+postpin helper repair occurs.
+
+C1..C47 rows and the original segment-start remain unchanged. No observation
+row is appended for this zero-call halt. C48/C49 remain unspent; total50,
+MAX_RUN_CHUNKS256 and C50R23no-run remain. C47cause, historical private C47
+provenance and both originalarchivecauses remain UNKNOWN. Runtime source,
+contracts, source manifests and rights records are unchanged; no guest behavior
+advanced. Full Debug/ASan/UBSan/TSan gates, actual selected C48/C49, actual app,
+hosted and whole-phase acceptance verification are unrun at this boundary.
+
+The parent completed the assigned focused security and zero-call closeout
+checks; their exact current counts/results are recorded in35SUMMARY and
+SECURITY. Helper audit/finish and final independent closure review retain their
+actual result; no missing authorization is relabeled clear. Native outcome is
+halted, Routing:halt, holding28/13/15/16/17. Phase05 remains incomplete and no
+requirement is newly completed. Next `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
