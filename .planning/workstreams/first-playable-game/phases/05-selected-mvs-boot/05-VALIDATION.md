@@ -2056,3 +2056,93 @@ SECURITY. Helper audit/finish and final independent closure review retain their
 actual result; no missing authorization is relabeled clear. Native outcome is
 halted, Routing:halt, holding28/13/15/16/17. Phase05 remains incomplete and no
 requirement is newly completed. Next `$gsd-plan-phase 05 --gaps --ws first-playable-game`.
+
+## Plan 05-36 planned validation and cheap preflight — 2026-10-16
+
+Planning only;36unexecuted. The35halt and entire existing validation prefix,
+C1..C47 and original segment stay unchanged. New36owns CR-PRECALL-01 complete
+prepublication report acceptance and inherited bounded continuation. Reuse
+the existing helper/134controls; do not infer guest progress from tooling.
+All broad runtime/sanitizer gates, independent exact-closure reviews, atomic
+source/state/rights/oracle/claim consequences and retained28/13/15/16/17
+acceptance remain mandatory under the exact36contract.
+
+Production audit found hardcoded35capture/namespace/inventory, one-review-commit
+capture rule, tracked report/HEAD/index freeze beforeC48, report digest in
+load_pre_call and exact private candidate/final receipt exclusions. Plan36
+requires complete independent source/control/argv/report acceptance BEFORE
+EVERY prospective capture/publication/pin. The execution-time helper correction
+replaces its incompatible postcapture-report-commit rule with exact accepted
+current HEAD/tree/index/report/helper/inventory equality and zero intervening
+commit/path allowance; capture digest arrives externally without helper/report
+rewrite or digest recursion. Actual disposable Git roots must exercise the real
+validate_parent_capture plus named missing/incomplete/stale-review, changed
+helper/report/inventory/index, extra-commit, wrong-reviewer and wrong-capture
+controls before real capture. Publisher terminal return precedes coordinator
+pin, real fresh-child entry-check precedes long gates, with read-only
+post-gate reviews without tracked report edits, and self-test before final
+closure seal. Actual disposable gate/receipt generation and materialC49/check/
+audit/finish must prove reachability; constructor-only agreement is insufficient.
+Revision2 adds planned production_parallel_observers_reserve_and_launch_once
+to Task1's existing self-test: two synchronized production check/observe
+processes contend for one disposable exclusive reservation, with exactly one
+synthetic launch/shared spent slot and an explicit losing refusal. Zero/dual
+launch, missing loser outcome, duplicate accounting, timeout, baseline/pin
+mutation or any real reservation/call fails. Only external gate/process seams
+are injected; production reservation/validation/accounting stay exercised.
+All original134unique controls and112prior names remain required. This new
+control is execution work and has not run; no prospective total is asserted.
+Revision2 planning checks pass: gap-plan schema, three-task structure with
+zero errors/warnings, all eight36failure-direction rows and git diff --check.
+The phase probe retains14legacy blockers; all eight automated argv remain
+byte-identical. No runtime/helper/private evidence or guest call was run.
+
+Current36 scope disposition retains the actual optional-branch maximum14tracked
+paths, fiveprimary/tennonplanning, three tasks65000/100000 including16000review
+reserve. It does not inherit35approval. Runtime and source/state/rights/oracle/
+security consequences are one reviewed closure before conditionalC49; branches
+omit unnecessary changes and excluded paths/families or budget overruns halt.
+
+Revision1 planning checks: gap-plan frontmatter and three-task structure pass;
+all eight36failure-direction rows pass. Phase-wide failure-direction probe
+retains14legacy blockers in executed plans; no new36blocker. Command-path
+probe reports not_applicable with zero findings, not semantic verification.
+Exact automated command sets for36and all five consumer files match the saved
+pre-revision probe after entity normalization, preserving every current G3
+guard and its prior inverse-check evidence. No guard changes, broad runtime
+rerun, helper/private mutation or prospective capture occurred in this revision.
+
+Cheap actual preflight: production helper self-test through imported unchanged
+bytes passes134unique named controls, zero real nativecalls/reservations;
+all134current required names have nonempty outcomes. Only its final production
+self-test receipt was captured in memory; synthetic fixture writes remained
+real in disposable roots, so no persistent private receipt/helper/entry/pin
+change occurred. Initial overly broad interception suppressed a synthetic
+receipt and failed with self_test_receipt_missing; restricting interception to
+actualROOT corrected the harness without changing helper/tests/assertions.
+This initial harness failure is retained, not a claimed production defect.
+
+Current inventory check passes31fields/10compiledsources/no mutableglobals or
+callback-owner mutation; its actual mutation self-test passes. Retained04docs
+gate passes. Phase05security consistency passes30highopen, not require-closed.
+Required source check passes141rows withS25/S25b/c/d/e/x/y/z/S26. Canonical28G3
+passes228segment3commits with196media-digest candidates,49media-name candidates,
+zero guest-PC candidates and zero findings; these are scanner denominators,
+not published private input identities. No new immutableDA declaration needed.
+All six AL36/owner extensions invert byte-for-byte to originalHEADguard,
+each AL36 has exactly10nonplanningpaths; all13preconditions unchanged.
+Native gap schema and structure pass with3tasks/errors0/warnings0. Native
+ready set exactly[05-36],28 immediate dependency36; consumerplan conditions
+still require actualR17/R18/R19/unchanged13/clear reviews.
+
+New118/119/120/SC36models are proposed, not mitigation closure; central
+145rows/110closed/30highopen/5mediumopen retains its measured scope. The six
+classified spec-less edges become explicit36must_haves/controls; unclassified
+MEDIA02 remains flagged unresolved and descriptorless prohibitions remain
+flagged-unverified. No7/7executed edge claim.
+
+C48/C49 remain unspent. Total50/MAX_RUN_CHUNKS256/C50R23no-run and conservative
+attempt accounting unchanged; no reset/segment/replay. Historical provenance,
+exactC47cause and both originalarchivecauses remain UNKNOWN. Phase05 incomplete,
+MEDIA02Complete;MEDIA03/04/GAME02Pending. Next named step only after user
+continuation: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.

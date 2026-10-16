@@ -1,3 +1,53 @@
+# Phase 05 — Current gap plan 05-36 (2026-10-16)
+
+Planning only. New36 replaces only halted35's unexecuted work and depends on
+completed14, never on35. The35halt0/3,134unique synthetic controls,112retained
+names, real prospective entry-check and late incomplete-report chronology stay
+unchanged. Whole-phase26a2644 remains point-in-time gaps_found2/5truths,
+2/4criteria; no fingerprint-only rerun.
+
+| Current finding | Owner and direct acceptance |
+|---|---|
+| CR-PRECALL-01 / G-05-R35-02 |36Task1 complete independent source/control/argv/report acceptance BEFORE EVERY prospective capture/publication/pin; exact accepted HEAD/index/report/helper/inventory frozen, no extra commit/path exception; terminal publisher return before coordinator pin and literal fresh-child entry-check |
+| Production reachability and mutability |36Task1 actual disposable Git-root validate_parent_capture/create/gates/load/check/synthetic append/audit/material-C49/finish; exact-current accepted capture rule replaces incompatible postcapture-report-commit rule, external capture binding avoids helper/report digest recursion; frozen pre-C48 tracked report, exact excluded private post-gate/final receipts; self-test before closure seal, not after final review. Planned production_parallel_observers_reserve_and_launch_once exercises two synchronized production check/observe contenders, exclusive reservation, one synthetic launch/shared spent slot and explicit losing refusal; zero real reservations/calls, original134controls/112names and baseline/pins retained. New race control has not run. |
+| G-05-R33-02 selected checkpoint |36Tasks2/3 full inherited gates/review then onlyC48; at most one material source-qualified existingCPU/board repair and conditionalC49, original fiveprimary/tennonplanning/14tracked ceilings |
+| Source/state/rights/oracle/claim and security evidence |36Task3 complete atomic consequences and same-run independent review/fix/re-review; retain145rows/110closed/30highopen/5mediumopen until actual mitigation evidence changes statuses |
+| Guest/app/hosted acceptance |28 combinedRR_BASE5784c9b/admission;13 unchanged predicate/protection/ConditionB/two final runs;15 actual pinned app/rejection/recovery;16/17 exact outgoing/hosted owners |
+
+All old33/34/35helper/entry/sidecar/snapshot/pin evidence remains immutable.
+Planning changes no private helper/state, runtime, selected observation or
+acceptance. Execution may narrowly rebind the existing ignored helper to new36
+only after archiving current35bytes; no new framework. No manual checksum or
+human verification obligation is created. The spec-less MEDIA02unclassified
+edge remains flagged unresolved; six classified edges have explicit36truths/
+controls; three descriptorless prohibitions remain flagged-unverified.
+
+Native ready set is exactly[05-36]; live chain36→28→13→15→16→17. Six currentG3
+copies add exact AL36=thetennonplanningpaths and owner36, preserve AL35 and all
+historical declarations/predicates; removing just those additions restores HEAD
+guards byte-for-byte. All13preconditions remain byte-identical. No new
+documentary DA declaration is needed by current fullG3 preflight.
+
+C47last;C1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run unchanged.
+Attempted/uncertain entry spends a slot; only provennot_started/zero-call does
+not. ExactC47cause, historical private provenance and both archivecauses remain
+UNKNOWN. Only actual sourcedR17/R18/R19 plus all unchanged13criteria and clear
+reviews permit successful continuing36; otherwise nativehalt/blocked holds
+every downstream acceptance owner. MEDIA02Complete;MEDIA03/04/GAME02Pending.
+Next after this planning step: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Execution has not started.
+
+Current36 scope warning disposition: actual conditional maximum14tracked paths,
+five primary and ten nonplanning, three tasks65000/100000 including16000review
+reserve. Prior35approval is not36approval. Source/state/rights/oracle identities
+and security consequences require one atomic reviewed closure before conditional
+C49; a split would repeat source-of-truth reconciliation. No-repair/board-only
+branches omit unnecessary CPU consequences. No extra source family/path or
+second repair; halt on excluded consequence or context overrun. This is a
+current planning disposition, not executed coverage or accepted requirements.
+
+## Dated Plan35 execution halt — superseded routing, preserved evidence
+
 # Phase 05 — Current execution halt after Plan 05-35 (2026-10-16)
 
 This section supersedes the planning routes below. Plan35 stops before C48:

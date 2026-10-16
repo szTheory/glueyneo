@@ -4,19 +4,19 @@ milestone: first-playable-game
 milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 35
-status: ready_to_plan
-stopped_at: Plan 05-35 halted before C48 at CR-PRECALL-01; pre-publication review recovery requires planning
-last_updated: "2026-10-16T14:17:44.521743+00:00"
-state_head: 485ba40979d36001b0852d7eb947508418b159bd
+current_plan: 36
+status: ready_to_execute
+stopped_at: Plan 05-36 planned and independently checked; pause before execution
+last_updated: "2026-10-16T15:05:17.492668+00:00"
+state_head: 06520e40b6007877932896d98ff528998f3c2a7b
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 97
+  total_plans: 98
   completed_plans: 92
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: 05-35 zero-call halt;134controls and realentry-check passed;pre-call report incomplete at pin;security reconciled
+last_activity_desc: 05-36 planned3tasks; final independent check0blockers/0warnings; C47 unchanged; execution not started
 ---
 
 # Project State
@@ -29,57 +29,57 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase:05 (Selected MVS Boot) — INCOMPLETE
-Current Plan:35 of35 — HALTED before C48
-Status:Ready for bounded gap planning; no executable ready plan remains.
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; PLANNING COMPLETE
+Current Plan: 36 of 36 — READY TO EXECUTE, not started
+Status: Plan 05-36 is the sole native ready plan after completed 05-14.
 
-Plan35 repaired the ignored helper lifecycle and passed134unique controls,
-retaining all112 prior required names at zero production calls/reservations.
-Exact old34helper was archived before editing; old33/34evidence and all74old34
-snapshots/pin remain unchanged. New35entry has79snapshots and a directly
-independently verified coordinator pin. A fresh executor received the literal
-pin and passed realentry-check before long gates; coordinator corroboration
-also passed before closeout edits. These are tooling/provenance achievements.
+Plan 05-36 has three tasks in wave 15. It repairs CR-PRECALL-01 by
+requiring complete independent source/control/gate-argument/report acceptance
+before EVERY prospective capture, publication and pin. It plans exact current
+capture validation, a terminal publisher → coordinator pin → fresh continuation
+handoff, reachable private gate/review/final receipt ordering and a production
+observer race control. The existing 134 controls and 112 prior names remain
+required; new controls and lifecycle repairs are planned, not executed.
 
-Fresh independent pre-call review then blocked CR-PRECALL-01: the committed
-report omitted required RED/GREEN, named negative controls, production-path
-reachability and planned gate-argument review. The coordinator pinned too
-early. Current closeout records available details, but its changed report
-cannot use the immutable unused35entry for C48. Keep helper/entry/pin unchanged;
-do not re-pin or reconstruct history. The fully accepted task count is0/3:
-Task1 implementation/authentication milestones passed, but its complete
-pre-publication review criterion was not met. Tasks2/3 remain unaccepted;
-focused parent security/closeout work is recorded rather than omitted.
+The final independent plan recheck reports zero blockers and zero warnings.
+Two revision rounds resolved capture ordering, recorded the current conditional
+14-path atomic scope, and added competing-observer reservation evidence.
+See 05-36-CHECK.md. All four phase requirements and eight decisions retain
+owners. MEDIA-02 stays Complete; MEDIA-03/04/GAME-02 remain Pending.
 
-Native35SUMMARY is halted with Routing:halt. All28/13/15/16/17 remain held;
-no runtime source, contract, manifest or rights change, selected import/call,
-C48row/reservation, C49attempt, app or hosted action occurred. C47 remains the
-last observation. PublicC1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/
-C50R23no-run are unchanged. ExactC47cause, historical private provenance and
-both originalarchivecauses remain UNKNOWN. Whole-phase26a2644 remains its
-point-in-time gaps_found2/5truths,2/4criteria; no administrative fingerprint rerun.
+Plan 05-35 stays halted at 0/3 fully accepted tasks. Its useful 134-control and
+real independently pinned entry-check evidence remains historical. The late
+report fix cannot authorize its frozen unused entry. Preserve old helper,
+entries, snapshots and external pins; a genuinely new prospective36 entry is
+created only during execution after complete independent acceptance. Completed14
+remains synthetic BIOS P1/PLAYER_START evidence, without selected-game inference.
 
-Independent focused security reconciliation closes exactly49/50/51/52/115/116:
-145rows/110closed/30highopen/5mediumopen, no accepted risk.117/SC35 and all
-other acceptance owners stay open. Focused current public tests/source checks
-and security consistency do not replace full runtime/sanitizer gates, which
-did not run. Realfinish fails closed for missing final current-closure review;
-no clear receipt is manufactured. MEDIA-02 remainsComplete;MEDIA-03/04/GAME-02
-remainPending. Phase06/07 remain unstarted.
+C47 remains the last observation. No C48/C49 reservation, selected call,
+runtime/private-helper repair, publication/pin, app or hosted action occurred
+in planning. Original C1..C47, segment, total50/MAX_RUN_CHUNKS256/C50R23no-run
+remain unchanged. Only original C48, one material source-qualified existing
+CPU/board repair and conditional C49 remain under their exact gates. ExactC47
+cause, historical private provenance and both original archive causes stay
+UNKNOWN. Whole-phase26a2644 retains its point-in-time gaps_found verdict,
+2/5 truths and2/4 criteria; no administrative fingerprint rerun.
+
+Only36 is ready. Native28/13/15/16/17 are blocked by36 and retain their owners;
+actual accepted R17/R18/R19 plus the unchanged13 predicate and clear reviews
+are required to unlock them. Current security remains145rows/110closed/
+30highopen/5mediumopen with no accepted risk; proposed36 threats are not closed.
+Phase06/07 remain unstarted.
 
 Next user-invoked command:
-`$gsd-plan-phase 05 --gaps --ws first-playable-game`.
-Plan only complete pre-publication report/review/entry sequencing recovery
-and the retained bounded continuation. Preserve this halted receipt and all
-observation limits. Planning has not started; pause at the execute boundary.
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Pause before execution; this planning step does not start it.
 
 ## Progress
 
 Progress:25%; Phase04 accepted, Phase05 incomplete.
-30/35 Phase05 execution receipts, including historical halts.35 is halted0/3
-fully accepted tasks despite successful lifecycle/authentication milestones;
-14complete3/3,33halted0/3 and34halted2/4 retain their results. Five unsummarized
-acceptance plans remain held by35. Receipt counts do not establish guest progress.
+30/36 Phase05 execution receipts include historical halts. New36 is unexecuted
+and solely ready; five acceptance plans remain held.35halted0/3,34halted2/4,
+33halted0/3 and14complete3/3 retain their results. Receipt and planning counts
+do not establish guest progress.
 
 ## Performance Metrics
 
@@ -177,15 +177,15 @@ acceptance plans remain held by35. Receipt counts do not establish guest progres
 
 ## Session Continuity
 
-**Last session:** 2026-10-16T14:17:44.521743+00:00
-**Stopped at:** Plan05-35 zero-call halt; CR-PRECALL-01 needs a complete report before any future prospective pin
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-35-SUMMARY.md
+**Last session:** 2026-10-16T15:05:17.492668+00:00
+**Stopped at:** Plan05-36 planned and independently checked; execution boundary
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-36-PLAN.md
 
 ## Blockers
 
 - CR-PRECALL-01: tracked report was incomplete at pin time. Current closeout
   repairs documentary detail but cannot retroactively change the unused35entry.
-- No full gate or exact pre-call review receipt exists; no C48/C49 is authorized.
+- No current prospective36 full-gate/pre-call receipt exists yet;36 must establish it before C48/C49.
 - C47 retained sound_cpu/bus_access/bus_failure; exact cause remains UNKNOWN.
 - GAME-02 and MEDIA-03/04 remain Pending; retained28/13/15..17 keep their owners.
 - Security acceptance retains30high and5medium open threats; no accepted risk.
@@ -231,3 +231,8 @@ Historical planning boundary before Plan 05-32 execution (2026-10-15): 05-32 was
 - [Phase 05]: Count the single attempted C47 native error (sound_cpu/bus_access/bus_failure) and route halt; do not retry or claim selected-game acceptance.
 
 Current execution boundary after Plan 05-32 (2026-10-15 UTC): all three tasks, required gates, and same-run independent review completed; the sole carried observation halted at C47 with `native_execution_error` (`sound_cpu / bus_access / bus_failure`). Phase 05, GAME-02, and MEDIA-04 remain incomplete; do not retry or start later acceptance plans. Next user-invoked command: `$gsd-debug "Phase 05 C47 sound CPU bus failure" --ws first-playable-game` to diagnose the preserved failure before another bounded plan.
+
+Current planning boundary (2026-10-16):05-36 planned3tasks and final independent
+check0blockers/0warnings. Only36ready after14;35halt/old pins remain. Phase05
+incomplete, C47last, no execution. Next:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
