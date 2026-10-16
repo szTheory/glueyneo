@@ -5,18 +5,18 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 38
-status: executing
-stopped_at: Executing authorized Plan 05-38 bounded recovery
-last_updated: "2026-10-16T20:55:53.169Z"
-state_head: 69b98b7d9cfe793f57030d1fc108e24122c96df5
+status: blocked
+stopped_at: Plan 05-38 halted after C48; target sound-CPU bus debugging, C49 unspent
+last_updated: "2026-10-16T21:52:43.229043+00:00"
+state_head: 40b44bd060c6fb3e9d6f1f6cedbca5f0bdbfd5dd
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 100
-  completed_plans: 94
+  completed_plans: 95
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: 05-38 sole ready plan; reviewed parser reused; C48 and conditional C49 authorized in this run
+last_activity_desc: 05-38 halted:32 gates passed, one C48 sound-bus failure; audit reader repaired; no ready plans
 ---
 
 # Project State
@@ -29,52 +29,43 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; EXECUTING BOUNDED RECOVERY
-Current Plan: 38 of 38 — independently checked; execution authorized
-Status: Executing sole ready plan05-38 under the authorized recovery run.
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; BLOCKED ON ACTUAL C48 SOUND-BUS FAILURE
+Current Plan: 38 of 38 — executed to bounded halt; not complete in substance
+Status: Blocked. The authorized plan→execute recovery has ended; no native ready plans.
 
-The user explicitly authorized one consolidated plan→execute recovery through
-C48 and the original conditionalC49 allowance, with in-scope fixes/re-review
-inside this run. Do not pause again after planning or ask for machine checksums.
-Stop after38; do not start28 or another phase in this authorization.
+All32 actual gates passed at the accepted pre-C48 closure, followed by a clear
+independent receipt review. C48 ran exactly once and reported guest execution,
+but halted with native_execution_error and the finite sound_cpu/bus_access/
+bus_failure diagnostic. No verified attract/start or source-demand repair route
+was established. Exact cause is unqualified. C48 is spent; C49 unspent and not
+eligible without a source-qualified material repair. Do not replay C48.
 
-Plan38 depends on completed14 at wave15. Three tasks reuse the reviewed
-complete-stream parser, rebind prospective38 and preserve all old33..37 bytes,
-complete source/control/full-diff/rights/argv/inventory review BEFORE acceptance,
-capture, publisher terminal return and independent pin, then run the real
-entry-check and inherited32full gates before C48. Postgate review is actual
-receipt/closure verification. Proved unused publication replacement and any
-in-scope helper fix stay in this run with fresh acceptance; old pins are never
-reused. Only one actual sourced existing CPU/board demand may justify repair
-and conditionalC49, with atomic identities/claims, gates and independent review.
+The producer JSON audit mismatch was reproduced and repaired within this run.
+Focused zero-call controls and independent review clear that source fix only.
+The original failed audit, publication/helper/snapshots/pin and all observation
+bytes remain immutable. Actual final finish refuses entry_current_identity_mismatch;
+the changed helper/report cannot reuse the old pin. No retroactive qualification
+or fresh zero-state publication is allowed. Full post-observation self-test
+refuses existing candidate state; that guard was retained. See05-38-SUMMARY.
 
-Debug5ae4712 and current6b4bb96 G3 provenance closed the parser source defect:
-152controls retained151/146/134/112 ancestry,28targets,64authenticated streams,
-independent CLEAN review. Do not re-diagnose or reimplement it. Plan38's fresh
-independent plan check has0blockers/0warnings; native structure3tasks valid,
-requirements4/4, decisions8/8 and post-planning coverage12/12. MEDIA02unclassified
-and descriptorless prohibitions stay explicitly unresolved. No game result is
-inferred from these tooling checks.
+Native ready/runnable sets are empty. 28/13/15/16/17 are held by halted38.
+The run ends here; do not generate another generic gap plan or execute a later
+owner. Next named step is targeted debugging from the existing private C48
+sound-bus evidence, preserving the spent slot and original conditionalC49 rule:
 
-Plan37 and all prior halts stay historical. C47 remains last; C48/C49unspent.
-C1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run remain unchanged.
-Exact C47 cause, historical private provenance and both original archive causes
-remain UNKNOWN. All13preconditions are byte-identical. Native chain38→28→13→15→16→17;
-only actual sourced R17/R18/R19 plus all unchanged13criteria and clear reviews
-can unlock28. This run still ends after38. Security156rows/112closed/39highopen/
-5mediumopen includes three proposed38rows; all153priorstatuses unchanged, no
-risk accepted. MEDIA02Complete;MEDIA03/04/GAME02Pending; Phase06/07unstarted.
-Whole-phase26a2644 remains point-in-time2/5truths/2of4criteria; no administrative
-fingerprint reassessment.
+`$gsd-debug "C48 sound-CPU bus failure; preserve spent C48 and unspent C49" --ws first-playable-game`
 
-Next action in this already-authorized run:
-`$gsd-execute-phase 05 --gaps-only --wave 15 --ws first-playable-game`.
-The wave scope contains only38; pause after its actual bounded outcome.
+C1..C47/originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run and all13criteria
+remain unchanged. C47cause/privateprovenance and both archivecauses UNKNOWN.
+Security156rows/114closed/37highopen/5mediumopen; all153priorstatuses preserved,
+no risk accepted. MEDIA02Complete;03/04/GAME02Pending;06/07unstarted. Whole-phase
+26a2644 remains point-in-time2/5truths/2of4criteria. Administrative tracking
+updates after final review/finish do not requalify the historical pinned entry.
 
 ## Progress
 
 Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
-32/38 Phase05 execution receipts include historical halts;38ready and
+33/38 Phase05 execution receipts include historical halts;38halted and
 28/13/15/16/17 held. Receipt/control counts do not establish game progress.
 
 ## Performance Metrics
@@ -165,6 +156,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 | Phase 05 P33 | 94min | 0 tasks | 6 files |
 | Phase 05 P34 | ~64min including entry work and coordinator closeout | 2/4 tasks | 8 planning files |
 | Phase 05 P37 | at least82m48s through halt; coordinator closeout additional | 3 execution/halt branches; Task1 blocked | 7 planning files |
+| Phase 05 P38 | 55m20s | 3 tasks | 4 files |
 
 ### Backlog
 
@@ -174,22 +166,19 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 
 ## Session Continuity
 
-**Last session:** 2026-10-16T19:57:25.345Z
-**Stopped at:** Halted Plan 05-37 after independent parser review; C48 remains unspent
+**Last session:** 2026-10-16T21:51:47.695Z
+**Stopped at:** Plan 05-38 halted after C48; C49 unspent; target sound-CPU bus failure next
 **Resume file:** None
 
 ## Blockers
 
-- G-05-R37-01: source defect repaired and independently reviewed in the resolved
-  qualification-loop debug; fresh accepted publication and full gates remain required.
-- G-05-R36-01 stays open: actual format/stream refusals are repaired in helper
-  controls, but no complete current full gate proves admission.
-- Published37 and all old33..36 evidence/pins remain point-in-time records;
-  replacement must preserve those records and obtain fresh independent acceptance.
-- C47's exact cause remains UNKNOWN. C48/C49 are unspent; no native plans ready.
-- GAME-02 and MEDIA-03/04 remain Pending;28/13/15/16/17 blocked by halted37.
-- Security acceptance retains36high/5medium open; no risk accepted.
-- Synthetic controls do not establish selected-game, actual-app or audible acceptance.
+- G-05-R38-01: actual C48 sound-CPU bus-access failure, exact cause and repair unqualified.
+- G-05-R38-02: raw JSON reader source fix is reviewed, but the original audit stays failed;
+  changed helper/report cannot reuse its historical publication/pin. No C48 retry.
+- C49 unspent; conditional source-qualified material-repair predicate is not satisfied.
+- GAME02 and MEDIA03/04 remain Pending; no sourced R17/R18/R19 unlocks28/13/15/16/17.
+- Security remains37high-open/5medium-open; no risk accepted or whole-phase pass.
+- C47 exact cause/private provenance and both historical archive causes remain UNKNOWN.
 
 ## Scope Notes and Decisions
 
@@ -202,7 +191,7 @@ Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incompl
 
 ## Decisions
 
-Historical decisions and routing notes below retain their dates and outcomes. The Current Position and halted Plan05-37 supersede earlier routing commands; executed halt receipts remain historical and must not be replayed.
+Historical decisions and routing notes below retain their dates and outcomes. The Current Position and halted Plan05-38 supersede earlier routing commands; executed halt receipts remain historical and must not be replayed.
 
 - [Phase 05, superseded before C27]: Keep C at 26 and the shared rerun table unchanged when the required full G3 gate fails before C27.
 - [Phase 05, superseded before C27]: Leave the existing private-root G3 finding for its owning scope; do not edit outside the declared plan paths or rerun the gate.
