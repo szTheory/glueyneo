@@ -316,3 +316,18 @@ Because the current authorization forbids a new helper publication or pin, the 3
 | Final disposition | Halt; no route to 05-28 and no requirement completion |
 
 This finding requires a narrowly corrected helper, meaningful production-parser regression coverage, fresh independent report acceptance, and a newly authorized prospective publication before any future full gate. The existing accepted entry and pin remain immutable. No selected-game, original-hardware, audible-game, or app acceptance is inferred.
+
+### Post-halt closeout checks
+
+After the halt records were committed, the final closeout checks passed before this independent final review:
+
+| Command | Result |
+| --- | --- |
+| `python3 local/qualification/05-33-control.py self-test` | Passed 151 controls; zero production native calls; the standard ignored self-test receipt was written |
+| `python3 tools/owned_cpu/inventory.py check --build-dir build/owned-debug` | Passed: 31 owned fields, 10 compiled source files, zero runtime mutable globals, zero callback owner mutations |
+| `python3 tools/owned_cpu/inventory.py self-test --build-dir build/owned-debug` | Passed missing/extra fields, stale hashes, hidden globals, and callback-owner mutation refusals |
+| `python3 tools/verify_playable.py --check-docs` | Passed the Phase 04 documentation gate |
+| `python3 tests/tools/check_security_register.py first-playable-game --phase 05` | Passed register consistency; 36 blocking open threats remain; no require-closed acceptance claimed |
+| `python3 -I tools/public_content.py --root . --history-revision HEAD` | Passed with no findings |
+
+These checks validate the recorded halt and current source/documentation state only. They do not replace the unrun 32-command full gate, independent pre-call acceptance, or any selected observation.
