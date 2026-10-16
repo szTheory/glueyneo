@@ -1,8 +1,8 @@
-# Phase 05-37 Pre-Capture Review — Task 1 Machine Handoff
+# Phase 05-37 Pre-Capture Review — Task 1 BR-01 Repair
 
-This report records the parser correction, pre-capture evidence, and terminal handoff for Plan 05-37 Task 1. Its terminal state is `HANDOFF_READY_FOR_INDEPENDENT_ACCEPTANCE`. The report is complete for a fresh independent reviewer; it does not claim that the review, capture, publication, pin, long gate run, or observation has happened.
+This report records the parser correction, the BR-01 optimized-Python refusal repair, and pre-capture evidence for Plan 05-37 Task 1. Its terminal state is `READY_FOR_FRESH_REVIEW`. It does not claim that the review, capture, publication, pin, long gate run, or observation has happened.
 
-The native state is Phase 05, Plan 37, `executing`; the coordinator's current-state prerequisite is committed at `370a97f`. The only production code touched is the existing ignored qualification helper named by the plan. No application, hosted, import, release, selected-call, candidate-reservation, capture, publication, or anchor-pin action occurred in this segment. C48 and C49 remain unspent.
+The native state is Phase 05, Plan 37, `executing`; the coordinator's current-state prerequisite is committed at `370a97f`. The only production code touched is the existing ignored qualification helper named by the plan. Its self-test now refuses optimized Python before installing process/writer guards, running controls, or writing a receipt. No application, hosted, import, release, selected-call, candidate-reservation, capture, publication, or anchor-pin action occurred in this segment. C48 and C49 remain unspent.
 
 ## Historical 05-36 Boundaries
 
@@ -22,9 +22,17 @@ The current CTest parser self-controls passed a positive punctuation/padding cas
 
 The production `run_gates` path was exercised in a disposable root using external command seams and current enumerations. It generated a complete ordered 32-record receipt; the actual production receipt validator, `load_pre_call`, and `check_candidate` accepted it with a disposable independent review and zero real calls. This is synthetic seam evidence, not a current full build/test run. The immutable 05-36 attempt was not rewritten or promoted.
 
+## Optimized Python Self-Test Guard
+
+The production `self_test()` entry now refuses when `__debug__` is false or `sys.flags.optimize` is nonzero, before it installs process or private-writer guards and before `_self_test_body` can run. New private receipt schema v2 records `assertion_checks_enabled: true` and `python_optimize_level: 0`; `validate_review_acceptance` and `finish` require both values and the v2 schema. The parser controls that determine positive and negative outcomes use explicit condition checks that raise on failure, so their expected results remain enforced even if a future caller removes the entry guard.
+
+The named control `optimized_self_test_refuses_without_receipt` runs the actual helper command under both `python -O` and `PYTHONOPTIMIZE=1`. Each child must exit nonzero with `self_test_requires_assertions_enabled`, omit the passed message, and leave self-test receipts and C48/C49 reservation/result artifacts unchanged. Parent-side production call and reservation counters remain zero. The named control `optimized_control_receipt_rejected` gives the production acceptance validator an otherwise complete v2 control receipt marked as optimization level 1; acceptance must refuse it. These controls run before the outer production self-test receipt is written.
+
+The actual normal production self-test passed 151 controls and wrote a v2 receipt with assertion checks enabled, optimization level 0, and zero production calls and reservations. The current helper is 394,483 bytes with SHA-256 `bbdd308181d01395d39160d6d8f0caf85866eaa1a82cdad8569d9f1367aec58a`. The current self-test receipt SHA-256 is `3db323aa7b1b1e137d98c7114918e57c3872ab3c5b93f39800fb4c80f2118315`; the private optimized-execution regression record SHA-256 is `37796097cc4ad0415eab118ea0b5366c6a286bdd8d93fc80b049442d4aa15375`. That record binds both child exit codes, the unchanged old receipt identity, the 149 preserved names, and the unchanged observation artifact set.
+
 ## Retained Controls and Production Lifecycle
 
-The current self-test passed 149 unique named controls with zero production native calls and zero production reservations. It retains all 146 prior names (all 134 names from the preceding passed set and all 112 inherited names) and adds exactly three parser controls. The table records the current receipt's exact name/outcome pairs.
+The current self-test passed 151 unique named controls with zero production native calls and zero production reservations. It retains all 149 names from the preceding passed set, including all 146 prior names, all 134 names from the preceding set, and all 112 inherited names; it adds the two BR-01 controls above. The table records the current receipt's exact name/outcome pairs.
 
 | Named control | Outcome |
 | --- | --- |
@@ -107,6 +115,8 @@ The current self-test passed 149 unique named controls with zero production nati
 | `missing_invocation_state_rejected` | audit_requires_a_recognized_invocation_state |
 | `newest_complete_gate_attempt_selected` | newer_incomplete_attempt_cannot_hide_latest_complete_pair |
 | `not_started_attract_refused` | zero_call_cannot_be_eligible |
+| `optimized_control_receipt_rejected` | independent acceptance refuses a v2 receipt with optimization level 1 |
+| `optimized_self_test_refuses_without_receipt` | `python -O` and `PYTHONOPTIMIZE=1` refuse before receipt, reservation, or production call |
 | `old33_34_candidate_artifacts_block_new35_entry` | an inherited33 or34 reservation/attempt marker prevents a fresh35 baseline from hiding consumed state |
 | `old34_snapshot_inventory_preserved` | the prospective 86-key inventory retains every original pinned34 snapshot path byte-for-byte |
 | `out_of_range_source_demand` | no_protection_handoff_outside_range |
@@ -247,7 +257,7 @@ The current SDK-TSAN compiler database has 58 entries and passed the production 
 
 The `sdk-tsan` and `sdk-asan-ubsan` presets set `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; `CMakeLists.txt` also enables it when the SDK sanitizer mode is not `NONE`. The `sdk-debug` preset does not set that variable. Its current local cache records `CMAKE_EXPORT_COMPILE_COMMANDS:UNINITIALIZED=ON` and the 49-entry database exists. This segment made no tracked build-configuration change and does not claim that a fresh SDK-debug build directory exports a compiler database. The exact current compiler database identities are private machine evidence.
 
-Current cheap source/claim preflight checks passed: qualifier freshness; owned inventory check and self-test; SDK matrix evidence; SDK all-evidence producer; source-row validation (141 rows); Z80 source admission; documentation checks; security-register consistency; public-content scan; and canonical G3. The Z80 input remains pinned to revision `9e88298ce56319953ac7a43213a1120359f7a3a6`, source SHA-256 `6ca70ffd91b1bdbaf00f7a41e7092b326145fd1c95dcdd7bb01183370de734f3`, with its declared source closure and notice/state inventory present. The G3 aggregate was 240 segment-3 commits, 196 media digests, 49 media names, and zero guest PCs, with no findings. No private media values or guest diagnostics are reproduced here.
+Current cheap source/claim preflight checks passed on pre-report base HEAD `bb3d2c0b89f1ed2c3739e58b46a90cfeac6c808a`: qualifier freshness; owned inventory check and self-test; SDK matrix evidence; SDK all-evidence producer; source-row validation (141 rows); Z80 source admission; documentation checks; security-register consistency; public-content scan; and canonical G3. The Z80 input remains pinned to revision `9e88298ce56319953ac7a43213a1120359f7a3a6`, source SHA-256 `6ca70ffd91b1bdbaf00f7a41e7092b326145fd1c95dcdd7bb01183370de734f3`, with its declared source closure and notice/state inventory present. The refreshed G3 aggregate was 241 segment-3 commits, 196 media digests, 49 media names, and zero guest PCs, with no findings. Per-command stdout/stderr identities remain in current private evidence. No private media values or guest diagnostics are reproduced here.
 
 The security checker passed without changing security rows or statuses. The 149 inherited rows retain 112 closed, 32 high-open, and five medium-open statuses; four proposed 05-37 high threats remain open, for 153 total rows, 112 closed, 36 high-open, and five medium-open. Prose in this report does not close a threat. All 13 existing 05-13 acceptance predicates and their route-specific signal controls remain unchanged.
 
@@ -265,7 +275,7 @@ The plan retains its 14 tracked-path ceiling. The five conditional primary repai
 
 ## Preservation and Limitations
 
-All previous 33–36 entries, helpers, snapshots, receipts, pins, and failed attempts remain preserved. The helper correction is limited to the demonstrated CTest parsing seam, matrix stdout/stderr plumbing, 37 namespace binding, and controls that exercise those paths. No dependency, public API, ABI, schema, source behavior, timing behavior, requirement status, or selected-game claim changed. The active helper and machine evidence remain ignored and local; no private path, media identity, ROM/BIOS content, or raw diagnostic enters this report.
+All previous 33–36 entries, helpers, snapshots, receipts, pins, and failed attempts remain preserved. The helper correction is limited to the demonstrated CTest parsing seam, matrix stdout/stderr plumbing, the 37 namespace binding, and the optimized self-test refusal and receipt contract. No dependency, public API, ABI, source behavior, timing behavior, requirement status, or selected-game claim changed. The private self-test receipt advanced to schema v2. The active helper and machine evidence remain ignored and local; no private path, media identity, ROM/BIOS content, or raw diagnostic enters this report.
 
 Evidence limits are explicit: the RED replay uses actual sealed 05-36 output bytes; GREEN uses the corrected parser against those bytes and the production collector with synthetic command seams; production lifecycle/race controls use disposable roots and fake process execution; current source/claim probes are read-only; and no actual long 32-command gate run has happened. Capture, publication, pin, full gates, native calls, C48/C49 reservation, and observed guest progress are all still pending their later gates.
 
@@ -276,7 +286,7 @@ Evidence limits are explicit: the RED replay uses actual sealed 05-36 output byt
 | Actual sealed 05-36 parser RED, with assertion-level nonzero evidence | Reproduced: six target failures (five CTest, one matrix), exit 1 |
 | Corrected parser accepts actual sealed CTest and matrix streams | Passed for all five CTest lanes and the matrix; all 64 source stream hashes verified |
 | Strict parser mutations | Passed: 23 CTest and 14 matrix negative controls |
-| Retained control set | Passed: 146/146 prior names, 134/134 preceding and 112/112 inherited; three added; 149 total |
+| Retained control set | Passed: 149/149 names from the preceding receipt preserved, including 146/134/112 ancestry; two BR-01 controls added; 151 total |
 | Production 32-record collector/receipt/load/check lifecycle and race controls | Passed through disposable production paths; zero real calls/reservations |
 | Exact argv, enumerations, denominators, compiler instrumentation, source/claim probes | Captured in current private machine evidence; results and nonprivate counts recorded above |
 | Prior artifacts and unrelated workspace identities | Passed read-only preservation verification; unrelated set matches 3/3 |
@@ -287,4 +297,4 @@ Before any capture/publication/pin, a fresh independent reviewer must inspect th
 
 ## Terminal Handoff State
 
-`HANDOFF_READY_FOR_INDEPENDENT_ACCEPTANCE` — Task 1 parser repair, preserved-history controls, current enumeration/source probes, and complete pre-capture report are ready for the parent's fresh independent review. The report still must be committed before it can be accepted. No acceptance, capture, entry, pin, or anchor value exists from this segment. C48/C49 remain unspent; downstream 05-28/13/15/16/17 remain held; Phase 05 remains incomplete.
+`READY_FOR_FRESH_REVIEW` — Task 1 parser and BR-01 repairs, preserved-history controls, current enumeration/source probes, and the complete pre-capture report are ready for a fresh independent review after this report is committed. No acceptance, capture, entry, pin, or anchor value exists from this segment. C48/C49 remain unspent; downstream 05-28/13/15/16/17 remain held; Phase 05 remains incomplete.
