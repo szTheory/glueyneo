@@ -14,6 +14,15 @@ The `first-playable-game` planning milestone advances the bounded diagnostic SDK
 
 **Status:** Approved by the user on 2026-10-07. Phases 4–7; release version unassigned. Plans 04-01 through 04-65 are executed (04-51, 04-56 and 04-57 superseded). Round 8 (04-63..04-65) repaired the six squash-only test failures, re-qualified pinned RetroArch once at 6a15c34aa79b, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Round-6 gap closure 04-58 repaired G-04-35: the round-4 review findings G4WR-01..04 and G4IN-01..03 test-first, a recurring rights `source_revision` check, an independent in-run review of the repair diff (all judged fixed) and the R3/R4 verdict transcription (no open disposition rows). HOST-02 and frontend QUAL-03 are evidenced from the tracked 04-FRONTEND-RECEIPT.json at the 04-64 clean committed-snapshot receipt for 6a15c34aa79b (pinned RetroArch 1.22.2, all lanes pass, single instance, bound by the post-commit --check-docs). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0 (the Phase 05 draft register is outside Phase 04 closure). Phase 04 was accepted on 2026-10-12 after the round-9..11 diff-scoped reviews and `/gsd-verify-work 04` (04-VERIFICATION.md passed: 5/5 truths, 8/8 requirements; CTest 63/63). Shipping the milestone branch through a pull request comes next. Phase 05 is in progress: Plan 05-32 completed its repair, gates, and clear independent review, then halted at counted C47 on `native_execution_error` (`sound_cpu / bus_access / bus_failure`). GAME-02 and MEDIA-04 remain incomplete. The C47 debug fixed an independently reproduced YM bus integration defect; exact C47 causality remains UNKNOWN. Fresh verification at 61ed03d remains gaps_found (2/5 truths, 2/4 criteria); no continuation plan is ready. Next: `$gsd-plan-phase 05 --gaps --ws first-playable-game`. Phases 06–07 have not started.
 
+**Current Phase 05 execution boundary (2026-10-16):** Plan05-33 halted before
+Task1 at zero-call entry provenance preflight. Its independent review is
+BLOCKED because the private C47 evidence/input identities lack an independent
+pre-dispatch anchor. C1..C47 and the50/256/C50 no-run limits remain unchanged;
+there is no C48 row, reservation, or selected launch. MEDIA-02 remains Complete;
+MEDIA-03/04/GAME-02 remain Pending, and Phase05 is incomplete. Plan05-28 remains
+locked. Next user-invoked route: `$gsd-plan-phase 05 --gaps --ws
+first-playable-game` to plan trust-anchor recovery at exclusive entry creation.
+
 ## Phases
 
 - [x] **Phase 4: Public Playable Tracer** - A first-party guest produces software video and input response through native C and actual RetroArch consumers; early sound admission establishes feasibility. (completed 2026-10-12)
@@ -211,7 +220,7 @@ Next command: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`. Focu
 - [x] 05-14-PLAN.md — Two tasks implemented; CR-01 debug repaired and reviewed; retained closeout incomplete; no selected check
 
 **Wave 15 — bounded post-debug continuation**
-- [ ] 05-33-PLAN.md — Real C48 diagnosis, one demonstrated CPU/board repair with exact evidence consequences and independent review; C49 only after material fix; preserve total50/256/C50 no-run
+- [x] 05-33-PLAN.md — Halted before Task1 at zero-call entry provenance preflight; independent review blocked on missing external private-evidence anchor; no C48 reservation or selected call
 
 **Wave 16** *(only actual accepted33 R17/R18/R19 and unchanged13 predicate unlock acceptance; synthetic14 alone does not)*
 - [ ] 05-28-PLAN.md — Actual recovered-loop closeout and automatic independent combined recovery/continuation review from RR_BASE 5784c9b before any eligible 05-13 branch
@@ -266,7 +275,7 @@ Each phase includes the automated evidence and independent review appropriate to
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 4. Public Playable Tracer | 62/62 | Complete    | 2026-10-12 |
-| 5. Selected MVS Boot | 27/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
+| 5. Selected MVS Boot | 28/33 | Incomplete:05-14 closeout; CR-01 repaired; C47 retained; GAME-02 pending | - |
 | 6. Active Title Control | 0/TBD | Not started | - |
 | 7. Sound and Scenario Qualification | 0/TBD | Not started | - |
 
@@ -322,7 +331,6 @@ retained14closeout via `$gsd-execute-phase 05 --gaps-only --ws first-playable-ga
 Do not redo Tasks1/2 or advance before user continuation. C1..C47,
 total50/MAX_RUN_CHUNKS256/C50 R23 no-run and all selected acceptance predicates
 remain unchanged; exactC47 and both original archive causes remain UNKNOWN.
-
 
 Current execution continuation after05-14 closeout: Plan14 is complete3/3 with
 committed SUMMARY, zero current independent findings, owned Debug67/67 and
