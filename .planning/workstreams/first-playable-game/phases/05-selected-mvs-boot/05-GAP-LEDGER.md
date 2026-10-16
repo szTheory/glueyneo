@@ -1,4 +1,82 @@
-# Phase 05 — Current Gap Plan 05-34 (2026-10-16)
+# Phase 05 — Current Gap Plan 05-35 (2026-10-16)
+
+This section supersedes earlier current routing below without rewriting executed
+receipts. Plan34 remains halted2/4: its real independent pin and entry-check
+passed, then CR-POST-01 blocked append/audit/finish/C49 before full gates or any
+reservation/call. Plan33 remains halted0/3. Completed14 remains3/3 for its
+bounded synthetic BIOS P1 indication/PLAYER_START contract only. Whole-phase
+26a2644 remains gaps_found2/5 truths,2/4 criteria; administrative planning
+does not justify rerunning its fingerprint.
+
+| Finding | Owner and direct acceptance |
+|---|---|
+| G-05-R35-01 / CR-POST-01 |35Task1 meaningful RED/GREEN through existing production create/pin/check, authenticated syntheticC48 append/audit/finish and material-repairC49 flow in disposable roots; retain112 controls and zero real reservations/calls; independent review/fixes/re-review before fresh real publication |
+| Prospective authentication |35Task1 archives exact pinned34 helper first, preserves34entry/sidecar/74snapshots/pin, fixes/reviews final helper, fresh35baseline/publication, explicit executor return, coordinator independent literal path/digest delivery, fresh continuation entry-check before long gates |
+| G-05-R33-02 selected checkpoint |35Tasks2/3 carry only unexecuted34Tasks3/4: full current gates/review thenC48, at most one source-qualified existingCPU/board repair/five primary paths, complete consequences and justifiedC49; no replay/reset/new segment/extra budget |
+| G-05-R34-02 central security |35Task3 retains atomic source/state/inventory/rights/oracle/claim docs and independently reconciles completed14 T-05-49..52 plus inherited113/114/SC34 and proposed115..117/SC35; close only actual mitigation evidence |
+| Guest admission/protection/final acceptance |28 unchanged transcription/admission and combinedRR_BASE5784c9b review;13 unchanged last-row/protection/ConditionB/two-run predicate |
+| Selected archive/app and hosted/outgoing |15 retains actual pinned-app input/rejection/recovery;16/17 retain exact-current hosted/source/artifact/authority/outgoing evidence |
+| Prior synthetic frame/input gap |Resolved by14; no reimplementation or selected acceptance inference |
+
+Choose authenticated immutable baseline plus authenticated suffix over re-pin
+on append; re-pin would excuse tampering. Existing112 self-consistent controls
+are insufficient evidence of the complete production lifecycle. All suffix
+rows require actual receipts/process/input binding, stable order and conservative
+accounting. No second helper/framework or source-classification exception.
+New35 alone is ready after completed14; halted34 is not its dependency.
+Native chain14→35wave15→28wave16→13wave17→15wave18→16wave19→17wave20.
+Only actualR17/R18/R19 plus unchanged13predicate and clear review permits
+successful continuing35/ready28. Any other outcome nativehalted/blocked,
+Routing:halt, downstreamheld.
+
+Tracked execution surface retains14 paths: unchanged ten nonplanning
+paths/five primary repair ceiling plus four current evidence paths. Five active
+G3 PLAN guard/scheduling updates were completed in this planning step;
+execution reads/verifies them without edits. Exact AL34→AL35 owner/path migration
+touches only unexecuted28/13/15/16/17; inverse equality, wrong-owner/unknown-path,
+immutable-disposition and strict-predicate controls stay mandatory. Executed
+33/34 plans/reviews/summaries and all historical rows remain unchanged.
+Ignored private qualification artifacts are the user-mandated grounding
+exception; no runtime/helper implementation edit occurs in planning.
+
+C1..C47/original segment/total50/MAX_RUN_CHUNKS256/C50R23no-run are unchanged.
+C48 has no reservation,row or call;C49 unattempted. Attempted/uncertain entry
+consumes its slot even at zero instructions; only provennot_started/zero calls
+consumes none. ExactC47cause, historicalprivateprovenance and both original
+archive causes remain UNKNOWN. All inherited Debug/SDK/inventory/source/
+ASanUBSan/affectedTSan instrumentation/docs/security/current28G3/public gates,
+pre-call/final independent review and atomic consequence duties are embedded
+in35. Synthetic passes do not satisfy them.
+
+MEDIA02 remainsComplete;MEDIA03/04/GAME02 remainPending;Phase05 incomplete.
+Six classified native edges have explicit35truths and tests; MEDIA02unclassified
+remains flagged unresolved. Three descriptorless prohibition judgments remain
+flagged-unverified, never automatically dismissed. Proposed threats are open
+until execution/audit; no acceptance leap or new risk disposition.
+
+Next named step after planning checks:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+Pause before execution. Plan35 is unexecuted; no selected/app/hosted action.
+
+## Planning-time G3 ownership repair — 2026-10-16
+
+Fresh full canonical28G3 initially found exactly two undeclared public-doc paths:
+7f1255ffd2acd4d4cd805a9edeea62d8ff547612 at .planning/METHODOLOGY.md and
+3e120640b9ff6506f38fdf68839148256d6121e3 at .planning/WINDOWS.md.
+Actual public-safe diffs are carry-forward methodology/state and34zero-call
+halt/evidence closeout. Six active G3 copies now declare the exact full
+two-path and eight-path commit sets enumerated in35planning_g3_reconciliation.
+Existing DA exactset/nonmerge/noDelete, scanner/privacy/source predicates,
+historicalAL33 and exact10pathAL35 remain. No historical executed guard changes.
+Full canonical28G3 passes225segment3commits; wrongcommit/wrongpath/extra-path/
+omitted-path reject through the actual DE expression. Removing exactly these
+two entries plus inverseAL35/owner migration reproduces all six original HEAD
+guards byte-for-byte. Wrongowner/unknownpath controls remain.
+These guard edits finish in planning;35futureexecution reads/verifies unchanged
+consumer PLANs only, preserving14tracked ceiling. This is no full-gate or
+selected acceptance claim.
+
+## Prior 05-34 planning snapshot — superseded by actual halted2/4 receipt
 
 ## Current planning boundary
 

@@ -1930,3 +1930,81 @@ The focused security reconciliation closes T-05-112 for prospective entry
 authentication. T-05-113, T-05-114, and SC34 remain open; completed14 central
 security closure and the full Task 4 security/gate obligations remain
 unfinished. MEDIA-03, MEDIA-04, GAME-02, and Phase 05 remain incomplete.
+
+## Plan 05-35 planned validation strategy — 2026-10-16
+
+Planning only;35 is unexecuted. Preserve34halt2/4 and33halt0/3 exactly.
+CR-POST-01 is the fresh actionable lifecycle finding; whole-phase26a2644
+remains a point-in-time gaps_found2/5truths,2/4criteria. Completed14 remains
+bounded synthetic evidence; no selected/app/hosted acceptance is inferred.
+
+35Task1 must first fail at the production append-lifecycle assertion, then
+pass real create/pin/check/authenticated-synthetic-append/audit/finish and
+material-repairC49 continuation in disposable synthetic roots. Keep all112
+unique meaningful controls and instrument zero real reservations/calls.
+Wrong prefix/segment/suffix order/duplicate/extra/missing/forged/stale receipt,
+changed process/input/report/helper/pin/unrelated bytes must fail closed.
+Archive exact old pinned34helper before editing; keep oldentry/sidecar/
+74snapshots/pin immutable. After lifecycle fixes and independent review,
+fresh35baseline/publication → explicit executor return → coordinator direct
+independent capture/pin → literal private pathname/SHA256 in fresh continuation
+→ real entry-check before long gates. Pin final helper once; postpin edits halt.
+
+35Tasks2/3 preserve every unexecuted34Task3/4 gate and consequence. Full owned
+Debug/inventory and SDKDebug/matrix/evidence, requiredS25/S25b/c/d/e/x/y/z/S26,
+Z80/source/freshness, fullASanUBSan, affectedSDKTSan/effectiveinstrumentation,
+docs/security/currentcanonical28G3/publichistory, exactclosure pre-call/final
+independent original-base review all remain mandatory.112synthetic controls
+are not these gates. At most one actual source-qualified existingCPU/board
+repair, five primary/ten nonplanning paths; atomic source/state/inventory/
+rights/oracle/claim docs and completed14 T-05-49..52 central reconciliation
+remain.14tracked execution paths retain ten nonplanning plus four evidence
+records. Five exactG3 consumer PLAN guard/scheduling updates are complete
+in planning and read/verify-only in execution; no source-classification
+or scanner exception or further consumer PLAN edit is authorized.
+
+Six classified native edges resolve to explicit35truths and test expectations:
+MEDIA03concurrency/interruption;MEDIA04adjacency,ordering,empty;
+GAME02empty,encoding. MEDIA02unclassified stays flagged/unresolved; no7/7pass.
+Three descriptorless prohibition judgments remain flagged-unverified.
+All four requirements/eight decisions retain owners; requirement statuses stay.
+
+The shared ledger remainsC47. NoC48reservation,row,call orC49attempt exists.
+OnlyC48 and material-repair-conditionalC49 under total50/MAX_RUN_CHUNKS256/
+C50R23no-run; attempted/uncertain entry consumes a slot even at zero instructions.
+Only provennot_started/zero calls consumes none. Historicalprivateprovenance,
+exactC47cause and both originalarchivecauses remain UNKNOWN. Only actual
+R17/R18/R19 plus unchanged13predicate and clear review permits continuing35
+and28; otherwise nativehalt/blocked and all downstreamheld.
+
+### Plan35 planning-time canonical G3 preflight
+
+Initial fullG3 found ownership-only paths .planning/METHODOLOGY.md at exact
+7f1255ffd2acd4d4cd805a9edeea62d8ff547612 and .planning/WINDOWS.md at exact
+3e120640b9ff6506f38fdf68839148256d6121e3. Both actual diffs are public
+documentation; no private-evidence or source-classification exemption.
+The six current guard copies add exactly their complete2path/8path immutable
+DA declarations (full sets in35plan), retaining existing exactset/nonmerge/
+noDelete checks and all scanner/privacy predicates.
+Fresh canonical28G3 passes225segment3commits with zero findings. ProductionDE
+expression controls reject wrongcommit,wrongpath,extra-path and omitted-path;
+wrongowner/unknownpath remain rejected. Removing just the two newDA entries
+and reversing AL35→AL34 plus3[0-5]→3[0-4] gives byte-identical originalHEAD
+guards in all six copies. AL35 stays exactly10nonplanning paths.
+Planning completes these guard updates now;35execution reads/verifies only
+and retains14tracked paths. No full runtime/sanitizer/selected/app/hosted
+gate or phase acceptance is claimed from this focused content preflight.
+
+### Plan35 final planning checks and disposition
+
+Independent plan check passed with override after exact guard declarations
+were rechecked; the user accepted the bounded14-file scope warning for
+planning only. Native structure:3tasks/errors0/warnings0; all4requirements
+and8decisions covered;40 active command path/failure-direction probes have
+0blockers/0warnings. Current exactG3 preflight:exit0,225commits,0findings;
+its wrongcommit/wrongpath/extra/omittedpath controls reject. Security register
+consistency passes with145rows/104closed/34highopen/7mediumopen; this is not
+require-closed. Existing112helper controls pass at zero production calls;
+no production lifecycle repair or broad runtime gates ran in planning. Old
+33/34 receipts, pinned34helper/entry/sidecar/74snapshots and public rerun
+rows remain unchanged.35 is sole ready;28 waits on actual successful35.

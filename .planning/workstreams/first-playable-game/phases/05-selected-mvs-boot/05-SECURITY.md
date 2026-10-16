@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 30
+threats_open: 34
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
@@ -33,6 +33,19 @@ Existing open guest/protection, runtime-admission, frontend, combined-review, ho
 The independent audit freshly ran six focused wrapper-accounting tests, all passing; current inventory check, passing; inventory self-test, failing as described; pinned Z80 source/state/license check, passing; and a source-level exact G3 expression audit, passing. The latter verifies identical Plan 31 gate copies, precisely six AL31 nonplanning paths, unchanged prior predicates/dispositions, one accepted owner/path and three rejected owner/path controls.
 
 Plan 05-31's separate execution receipts report owned Debug 65/66, owned ASan/UBSan 65/66 and SDK ASan/UBSan 52/53, each failing only security-register consistency. These are historical receipts, not freshly rerun aggregate suites in this audit. The positive importer suite is registered at 38 cases, failure diagnostics at eight and mutation controls at 23. No selected import/native qualification, app or hosted action occurred. C46/R22 and MAX_RUN_CHUNKS 256 remain unchanged; C47 is unspent. Both original archive causes remain independently UNKNOWN.
+
+## Plan 05-35 planned reconciliation — 2026-10-16
+
+Four new35 models are proposed/open, not executed mitigations. Current parsed
+register:145rows,104closed,34highopen,7mediumopen. Only T-05-112 remains closed
+for actual34authentication. T-05-113/114/SC34 and completed14 T-05-49..52 await
+the retained35Task3 independent central reconciliation. Preserve all other
+owners28/13/15/16/17 and require-closed at phase acceptance. No risk acceptance.
+Historical counts above remain dated evidence, not the current proposed total.
+The execution ceiling remains14tracked paths: ten nonplanning plus four current
+records. Five active consumer PLAN guard/scheduling changes were completed
+in planning;35 reads/verifies their exact AL35 and unchanged bytes only.
+No additional consumer PLAN edit or source-classification exception is authorized.
 
 ## Trust Boundaries
 
@@ -185,6 +198,10 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-113 | 05-34-PLAN.md | Repudiation | C48/C49 source and process evidence | high | mitigate | Historical C47 remains UNKNOWN; direct prospective process/input binding, one source-demonstrated family, original controls, and repair consequences remain unexecuted | open |
 | T-05-114 | 05-34-PLAN.md | Tampering | Gate/review/accounting and routing | high | mitigate | Append lifecycle verifier rejects a synthetic C48 row before audit/finish/C49 closure; full gates, review, accounting, and final route remain unverified | open |
 | T-05-SC-34 | 05-34-PLAN.md | Tampering | Existing pinned dependency closure | high | mitigate | No install or dependency pin change; current source/license/rights/G3 closure was not run, and ignored helper remains private | open |
+| T-05-115 | 05-35-PLAN.md | Tampering | Immutable baseline and authenticated suffix | high | mitigate | Production create/pin/check/append/audit/finish RED/GREEN and material C49 branch with adversarial mutation controls before real publication; proposed, unexecuted | open |
+| T-05-116 | 05-35-PLAN.md | Repudiation | Archived34 helper and prospective35 pin | high | mitigate | Preserve exact old helper/entry/sidecar/74snapshots/pin; review final helper before new35baseline/publication; explicit return then independent coordinator path/digest delivery to fresh continuation; proposed, unexecuted | open |
+| T-05-117 | 05-35-PLAN.md | Tampering | Runtime repair, full gates and routing | high | mitigate | Inherit unexecuted34 full gates, source-qualified single repair, atomic consequences, exact independent pre-call/final reviews and conservative shared accounting; proposed, unexecuted | open |
+| T-05-SC-35 | 05-35-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No install or dependency pin/source change; source/license/rights/current G3 gates and private helper exclusion remain execution prerequisites | open |
 
 ## Current Mitigation Evidence — 2026-10-15
 
