@@ -5,10 +5,10 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 38
-status: ready_to_execute
-stopped_at: Plan 05-38 checked; user authorized same-run bounded execution
-last_updated: "2026-10-16T20:53:04.515903+00:00"
-state_head: 6b4bb96f3b3350a94a27602b65a6056283e92fd4
+status: executing
+stopped_at: Executing authorized Plan 05-38 bounded recovery
+last_updated: "2026-10-16T20:55:53.169Z"
+state_head: 69b98b7d9cfe793f57030d1fc108e24122c96df5
 progress:
   total_phases: 4
   completed_phases: 1
@@ -29,9 +29,9 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; READY FOR BOUNDED RECOVERY
+Phase: 05 (Selected MVS Boot) — INCOMPLETE; EXECUTING BOUNDED RECOVERY
 Current Plan: 38 of 38 — independently checked; execution authorized
-Status: Ready to execute; sole native ready plan05-38.
+Status: Executing sole ready plan05-38 under the authorized recovery run.
 
 The user explicitly authorized one consolidated plan→execute recovery through
 C48 and the original conditionalC49 allowance, with in-scope fixes/re-review
