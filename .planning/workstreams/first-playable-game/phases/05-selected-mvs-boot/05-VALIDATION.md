@@ -2135,14 +2135,49 @@ Native gap schema and structure pass with3tasks/errors0/warnings0. Native
 ready set exactly[05-36],28 immediate dependency36; consumerplan conditions
 still require actualR17/R18/R19/unchanged13/clear reviews.
 
-New118/119/120/SC36models are proposed, not mitigation closure; central
-145rows/110closed/30highopen/5mediumopen retains its measured scope. The six
-classified spec-less edges become explicit36must_haves/controls; unclassified
-MEDIA02 remains flagged unresolved and descriptorless prohibitions remain
-flagged-unverified. No7/7executed edge claim.
+At the planning-time snapshot, new118/119/120/SC36 models were proposed and
+not mitigation closure. Execution later closes only118 andSC36 on their
+specific evidence;119/120 remain open. The six classified spec-less edges
+become explicit36must_haves/controls; unclassifiedMEDIA02 remains flagged
+unresolved and descriptorless prohibitions remain flagged-unverified. No7/7
+executed edge claim.
 
 C48/C49 remain unspent. Total50/MAX_RUN_CHUNKS256/C50R23no-run and conservative
 attempt accounting unchanged; no reset/segment/replay. Historical provenance,
 exactC47cause and both originalarchivecauses remain UNKNOWN. Phase05 incomplete,
 MEDIA02Complete;MEDIA03/04/GAME02Pending. Next named step only after user
 continuation: `$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+
+## Plan 05-36 execution — C48 pre-call gate stop — 2026-10-16
+
+The fresh continuation passed the bound `entry-check` at zero calls before
+starting long gates. The first gate invocation failed closed because the
+`sdk-debug` compile-command database was absent. Enabling
+`CMAKE_EXPORT_COMPILE_COMMANDS` in the ignored local SDK Debug cache supplied
+that build identity without editing a tracked preset or source file; the
+second gate attempt then ran the complete ordered 32-command contract and
+sealed its closure/archive identities without changing the closure.
+
+That attempt recorded 26 passing and six rejected gate results. All five CTest
+commands exited 0 and enumerated the expected counts (owned Debug 67, SDK
+Debug 54, owned ASan/UBSan 67, SDK ASan/UBSan 54, SDK TSan 19). Their captured
+CTest output marked every test `Passed`, but the helper parsed each padded row
+name with trailing dots and compared those strings to the unpadded JSON names;
+all five aggregate records therefore failed exact-name equality. The SDK
+matrix command ran eight unittest cases and printed its passing controls, but
+the unittest summary was emitted on stderr while the helper's summary parser
+reported `producer_summary: null`; that aggregate was also rejected. No
+failing test case, sanitizer finding, source-row error, or content/security
+finding was reported. The helper nevertheless returned a failed full gate, so
+the result was not waived.
+
+The immediate bound `check C48` returned
+`control failed closed: complete_gate_receipt_missing`; the actual bound
+`audit C48` reported `no reservation; native calls: 0`. No candidate review,
+reservation, attempt marker, validation row, or native qualifier process was
+created. C48 remains unspent; C49/C50 remain unattempted. The C1..C47 prefix,
+segment, unchanged13 predicate, entry, pin and current inputs remain intact.
+No source-demand candidate, selected boot, C48/C49 repair, or continuing
+R17/R18/R19 outcome was established. Routing is halt; 28/13/15/16/17 remain
+held. MEDIA-02 is Complete; MEDIA-03, MEDIA-04, GAME-02 and Phase05 remain
+incomplete.

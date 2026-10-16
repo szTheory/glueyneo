@@ -249,13 +249,42 @@ Task1 owns only the ignored helper and this report. The plan declares 14 paths i
 
 ## Independence and Limitations
 
-The final helper self-test passed 146 controls, including live actual-capture validation in a disposable Git root and the synchronized two-observer exclusive-reservation race. The named race produced one synthetic reservation, launch, result, audit and spent-slot append, plus an independently observed loser refusal; no production reservation or native call occurred. The report and helper are prepared for fresh independent acceptance, but that acceptance has not yet been created. No prospective capture, publication, pin, full gate, C48/C49 observation, or runtime repair has occurred. The coordinator must independently verify exact current identities and report completeness before capture.
+The final helper self-test passed 146 controls, including live actual-capture validation in a disposable Git root and the synchronized two-observer exclusive-reservation race. The named race produced one synthetic reservation, launch, result, audit and spent-slot append, plus an independently observed loser refusal; no production reservation or native call occurred. A fresh independent reviewer accepted the complete report and helper identities before the coordinator captured them. The publisher returned terminal, the coordinator independently verified and pinned the publication, and the fresh continuation passed the actual zero-call entry-check. The live C48 full-gate attempt later failed closed; no C48 pre-call review receipt, reservation, or native call was created. See the dated execution disposition below.
 
 ## Publication Checklist
 
 - [x] All 146 named controls pass with unique outcomes; all 134 05-35 and 112 05-34 names remain.
 - [x] Actual `validate_parent_capture` Git-root controls reject missing/incomplete/stale acceptance and an incorrect external capture digest before capture is accepted. Separate live `validate_review_acceptance` identity-mutation controls reject helper/report/inventory/index drift, pathless post-review commits, and malformed reviewer identity.
 - [x] Actual disposable production entry and finish path succeeds with zero calls/reservations; two production observers race at the exclusive reservation boundary with exactly one reservation/launch/spent slot and an explicit loser refusal.
-- [ ] A fresh independent reviewer accepts the exact committed HEAD, raw tree, index, report, helper, inventory, control receipt, and planned argv; any change requires fresh checks, commit, and independent review.
-- [ ] Coordinator captures only after acceptance; publisher returns terminal before independent pin; fresh continuation receives literal capture/anchor path and digest.
+- [x] A fresh independent reviewer accepted the exact committed HEAD, raw tree, index, report, helper, inventory, control receipt, and planned argv before capture.
+- [x] Coordinator captured only after acceptance; publisher returned terminal before independent pin; fresh continuation received the literal capture/anchor values and passed entry-check.
 - [x] Historical C1..C47, segment, prior entries/pins, C48/C49 budget, C50 R23 no-run, and unrelated user/parent edits remain unchanged in the preservation checks.
+
+## Plan 05-36 execution disposition — C48 pre-call gate stop — 2026-10-16
+
+The real C48 full-gate attempt ran all 32 required commands against the pinned
+closure and left that closure unchanged. Twenty-six gate records passed. Six
+records were rejected by the helper's result parsers despite successful
+underlying test processes: the five Debug/ASan/UBSan/TSan CTest runs exited 0
+and marked every enumerated test Passed, but the helper retained CTest's
+right-padding dots in parsed names and then rejected the exact-name set. The
+SDK matrix evidence script ran eight unittest cases and printed its passing
+controls; its unittest summary was on stderr while the helper's producer-summary
+parser left the summary null. These are concrete gate-tooling failures. They do
+not establish a fully passing gate receipt and were not waived or rerun away.
+
+The immediate helper `check C48` refused before reservation with
+`complete_gate_receipt_missing`. The subsequent actual helper audit reported
+`C48 audit: no reservation; native calls: 0`. No pre-call review was written,
+no candidate reservation or attempt marker exists, and no native qualifier
+process started. C1..C47, the segment start, input identities, entry, pin,
+budget, and unrelated parent edits remain unchanged. C48 is unspent; C49 and
+C50 were not attempted. No source or runtime repair is supported by this
+pre-call result.
+
+The gate records still include passing inventory, source-row and Z80-source
+checks, SDK evidence, docs, security consistency, public-content, compile-command
+identity, and canonical 28 G3 checks. Their success does not substitute for the
+six failed aggregate records. The captured preflight report remains historical
+publication evidence; this final section records the later gate refusal and is
+covered by the final closeout review.
