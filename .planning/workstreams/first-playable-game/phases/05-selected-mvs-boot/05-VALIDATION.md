@@ -2181,3 +2181,51 @@ No source-demand candidate, selected boot, C48/C49 repair, or continuing
 R17/R18/R19 outcome was established. Routing is halt; 28/13/15/16/17 remain
 held. MEDIA-02 is Complete; MEDIA-03, MEDIA-04, GAME-02 and Phase05 remain
 incomplete.
+
+## Plan 05-37 planning allocation — 2026-10-16
+
+Planning only at ea39990c5c6b3b8593ceb7cf19cd731489677b3d. G-05-R36-01
+comes from actual36sealed output: all32commands returncode0;26passing records/
+six parser refusals, five CTest lanes67/54/67/54/19allPassed and8matrix cases
+with unittestsummary on stderr. Read-only source inspection confirms CTEST_ROW/
+parse_ctest_result captures separator dots and run_gates.command discards
+run_logged stderr before metric_python. The actual36receipt remains failed;
+checkC48refused complete_gate_receipt_missing and audit proved no reservation/
+nativecalls0. Final review/finish47bd7f5 remains point-in-time routehalt/noC50.
+
+| Planned check | Owner | Acceptance and failing direction | Threat Ref |
+|---|---|---|---|
+| Actual sealed36parser RED, strict production GREEN/negative self-tests |37Task1 | Correct CTest structural separator versus exact literal names and matrix bothstream summary collection; failures/skips/duplicate/unexpected/missing names, malformed/conflicting output, nonzero exit or wrong denominator refuse; all146prior names/134previous/112inherited and production lifecycle/race remain; absent outcomes or real sinks fail | T-05-121,T-05-122 |
+| Complete report and independent fresh publication |37Task1 | Persist controls and commit complete report before every capture/publication/pin; exact independently accepted helper/report/control/argv/inventory, terminal publisher return→parent validation/pin→fresh child real entry-check; drift/order violation fails | T-05-122 |
+| Unchanged full32-command current gate and independent pre-call review |37Tasks2/3 | Debug/SDK/source/inventory/ASanUBSan/affectedTSan compile instrumentation/docs/security/public/currentcanonical28G3, exact logs/names/positive denominators/closure; any refused/missing gate holds candidate | T-05-121,T-05-123,T-05-SC-37 |
+| Actual C48 audit, at most one eligible source-qualified repair, conditionalC49 |37Tasks2/3 | Original accounting and exact13predicate; meaningful RED/GREEN/wrong-result/neighbor controls, atomic source/state/manifest/oracle/subset/rights/claim consequences and same-run independent review/fixes/re-review; unsupported/ambiguous/secondrepair/C50halts | T-05-123 |
+| Actual final checks, independent excluded receipt and finish |37Task3 | Self-test/current checks persisted before seal; exact excluded private final-review receipt then finish without covered writes; stale closure or continue without actual sourcedR17/R18/R19/all13criteria/clear reviews fails | T-05-122,T-05-123 |
+
+37wave15dependscompleted14;28depends37/wave16 then13/15/16/17waves17..20.
+All13preconditions remain byte-identical. Six currentG3 plan copies add exact
+AL37tennonplanningpaths/owner37 only, preserving AL36and every historical
+declaration/predicate by inverse comparison. No newDA or scanner waiver.
+
+Current37scope assessment: actual conditional14tracked paths/fiveprimary/
+tennonplanning, three tasks65000/100000 including16000reviewreserve;
+calibrationfactor1/sample_count0/confidencelow. Prior35/36dispositions are not
+37approval. Runtime and exact source/state/rights/oracle/security consequences
+need one reviewed closure; no-repair/board-only omits unrelated branches.
+Excluded path/family/secondrepair/contextoverrun halts with concrete evidence.
+
+Security adds only four proposed high-open37rows: all149existing statuses
+remain112closed/32highopen/5mediumopen; new153total/112closed/36highopen/
+5mediumopen. No mitigation executes from planning. Deterministic spec-less
+fallback7items retain six explicit native truths/controls or unchanged owners;
+MEDIA02unclassified stays flaggedunresolved. Canonical projectProhibitions
+emits three descriptorless unresolved items without verification/check_*fields;
+each remains flagged-unverified. No7/7executed claim or invented descriptor.
+
+Actual36failed gate and every executedPLAN/entry/helper/archive/snapshot/
+capture/pin remain immutable. OriginalC1..C47/segment/total50/
+MAX_RUN_CHUNKS256/C50R23no-run unchanged; attempted/uncertain consumes a slot,
+only provennot_started/zero-call consumesnone. ExactC47cause/historicalprivate
+provenance/bothoriginalarchivecauses UNKNOWN. No runtime/helper/private-receipt
+mutation, selected/import/app/hosted/release action or whole-phase rerun here.
+26a2644keeps point-in-time gaps_found2/5truths,2/4criteria;14closed sourceadapter
+gap not reopened. MEDIA02Complete;MEDIA03/04/GAME02Pending;Phase05incomplete.

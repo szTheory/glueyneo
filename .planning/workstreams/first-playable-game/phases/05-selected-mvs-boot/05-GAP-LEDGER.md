@@ -1,4 +1,54 @@
-# Phase 05 — Current execution halt after Plan 05-36 (2026-10-16)
+# Phase 05 — Plan 05-37 bounded recovery allocation (2026-10-16)
+
+Planning only. G-05-R36-01 is actionable from actual36execution, not an unchanged
+historical verifier fingerprint. New37dependscompleted14, never halted36;
+native expected ready set is exactly[05-37]. Later28→13→15→16→17 retain their
+acceptance duties and remain held until actual37successful continuing status,
+Routing:continue, actual sourcedR17/R18/R19 satisfying all unchanged13criteria,
+and clear same-run independent reviews. Phase05 remains incomplete.
+
+| Finding | Plan37 owner and planned acceptance |
+|---|---|
+| G-05-R36-01 live full-gate result parsing | Task1 actual sealed36stdout/stderr RED reproduction, strict production CTest/name/separator and matrix stderr-summary correction, meaningful valid/failed/skipped/duplicate/unexpected/missing/malformed/conflicting/count controls; actual disposable32-record receipt/load/check acceptance, retaining all146names/134previous/112inherited plus full lifecycle/race coverage |
+| Fresh publication after changed helper/report | Task1 complete committed self-test/report and independent exact helper/report/control/argv/inventory acceptance before EVERY capture/publication/pin; publisher terminal return→parent independent publication validation/pin→fresh continuation with literal external anchors; real entry-check before long gates |
+| G-05-R33-02 still-unaccepted selected checkpoint | Tasks2/3 carry only36unexecuted continuation: all unchanged full gates and independent review, onlyC48, at most one actual source-qualified existingCPU/board repair, atomic source/state/rights/oracle/claim consequences, conditionalC49; no second repair orC50launch |
+| Existing guest/app/hosted acceptance and security |28 combinedRR_BASE5784c9b/admission;13 exact predicate/protection/ConditionB/two final runs;15 actual pinned app/rejection/recovery;16/17 outgoing/exact hosted.149existing security rows retain every status; four37proposed high-open rows add no closure |
+
+Actual36remains halted after all three execution/halt branches, with146controls,
+accepted pre-capture report, coordinator publication/pin and real entry-check.
+Its sealed full gate remains26pass/six parser refusals despite all32returncodes0.
+Final actual finish at47bd7f5 is routehalt/nativecalls0/noC50; later administrative
+ea39990 does not revalidate it. All33..36entries/helpers/sidecars/snapshots/
+captures/anchors/private receipts and executedPLANs stay immutable.
+
+Current37scope disposition: actual optional maximum14tracked execution paths,
+fiveprimary/tennonplanning, three tasks65000/100000 including16000review reserve.
+This is a current assessment, not carried35/36approval. Runtime and its exact
+source/state/rights/oracle/security consequences require one reviewed closure
+before conditionalC49; no-repair/board-only branches omit unrelated consequences.
+Only the existing ignored helper/evidence has the explicit path-grounding
+exception. Consumer scheduling/AL37changes finish during planning. Excluded
+path/family, second repair or context overrun halts with concrete evidence.
+
+C47last/C48C49unspent; originalsegment/total50/MAX_RUN_CHUNKS256/C50R23no-run
+and attempted-or-uncertain slot consumption remain unchanged. Only proven
+not_started/zero-call consumesnone. ExactC47cause/historicalprivateprovenance/
+bothoriginalarchivecauses UNKNOWN. Whole-phase26a2644 keeps its point-in-time
+gaps_found2/5truths,2/4criteria;14closed sourceadaptergap is not reopened.
+MEDIA02Complete;MEDIA03/04/GAME02Pending;06/07unstarted.
+
+Spec-less fallback retains7items: six classified native edges have explicit37
+truths/controls or unchanged acceptance owners; MEDIA02unclassified stays flagged
+unresolved. Three canonical-projectProhibitions descriptorless items remain
+flagged-unverified. No7/7executed claim. Planning runs no selected/import/app/
+hosted/release action and modifies no helper/private receipt/runtime.
+
+Next after this named planning step and user continuation:
+`$gsd-execute-phase 05 --gaps-only --ws first-playable-game`.
+
+---
+
+# Dated execution halt after Plan 05-36 (2026-10-16)
 
 This execution disposition supersedes the dated planning and historical routes
 below. The native ready set is empty;28/13/15/16/17 are blocked by halted36.

@@ -2,7 +2,7 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 32
+threats_open: 36
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
@@ -10,6 +10,25 @@ source_revision: 770f6164d60da61d14744f9fcfd8f55c38440a3e
 ---
 
 # Phase 05 — Security
+
+## Plan37 proposed mitigation allocation — 2026-10-16
+
+Planning adds four unique high-open threats121/122/123/SC37, with no existing
+status change, risk acceptance or mitigation closure. The149-row execution
+baseline remains112closed/32highopen/5mediumopen; adding these four proposed
+rows gives153unique rows/112closed/36highopen/5mediumopen. High121=85closed+
+36open; medium32=27closed+5open. ASVS1/blockhigh unchanged. Consistency is not
+require-closed acceptance. Actual36closure118/SC36 remains narrow;119/120,
+117/SC35/113/114/SC34 and all downstream owners remain open as recorded.
+
+37Task1 must reproduce sealed36parser refusals RED, retain146prior controls,
+exercise strict actual stdout/stderr parsing and complete production receipt/
+check/lifecycle/race negatives, then obtain same-run independent helper/report/
+control/argv acceptance before fresh capture/publication/pin. Terminal publisher
+return precedes independent coordinator publication validation/pin and fresh
+child resume. Tasks2/3 retain all unchanged gates, immutable shared accounting,
+one source-qualified repair/atomic consequences and exact13acceptance. All are
+planned obligations; no helper/runtime/private receipt was changed here.
 
 ## Current Plan36 execution reconciliation — 2026-10-16
 
@@ -275,6 +294,15 @@ Categories, components, severities, declared dispositions and mitigations are tr
 | T-05-119 | 05-36-PLAN.md | Repudiation | Gate/report/current closure lifecycle | high | mitigate | Actual production receipt creation/load/check/C49/final sequence, exact exclusions, frozen tracked pre-C48 report and independent literal anchor; live full-gate receipt rejected by result parsing and no candidate review completed | open |
 | T-05-120 | 05-36-PLAN.md | Tampering | Runtime repair/observation/accounting route | high | mitigate | Full inherited gates, one sourced demand/atomic consequences and exact independent reviews with unchanged13predicate; no selected call or source-qualified repair occurred | open |
 | T-05-SC-36 | 05-36-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No installs or pin changes; current source/license, rights/public-content, archive-boundary and canonical G3 checks passed with no dependency/source delta | closed |
+
+## Plan37 Proposed Register Additions — Unexecuted
+
+| Threat ID | Plan | Category | Component | Severity | Disposition | Mitigation Plan | Status |
+|---|---|---|---|---|---|---|---|
+| T-05-121 | 05-37-PLAN.md | Tampering | Live CTest and SDK matrix result collection | high | mitigate | Task1 actual sealed-output RED/GREEN, strict structural name and stdout/stderr reconciliation, exact positive denominators and failure/skip/duplicate/malformed/conflicting negatives through production receipt validators; proposed, unexecuted | open |
+| T-05-122 | 05-37-PLAN.md | Repudiation | Fresh37 provenance and receipt lifecycle | high | mitigate | Task1 retain146names and production lifecycle/race, complete independent acceptance before every capture/publication/pin, terminal publisher return and fresh literal-anchor resume, exact private exclusions; proposed, unexecuted | open |
+| T-05-123 | 05-37-PLAN.md | Tampering | Runtime repair and observation route | high | mitigate | Tasks2/3 unchanged full gates, onlyC48/one material sourced repair/conditionalC49, atomic source-state-rights-oracle consequences and same-run independent reviews with exact13predicate; proposed, unexecuted | open |
+| T-05-SC-37 | 05-37-PLAN.md | Tampering | Existing dependency/source closure | high | mitigate | No install/pin change; retain current source/license/rights/public-content/canonicalG3 and private-helper exclusion; proposed, unexecuted | open |
 
 ## Current Mitigation Evidence — 2026-10-15
 
