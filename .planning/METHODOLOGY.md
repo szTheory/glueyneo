@@ -356,6 +356,37 @@ Evidence: [33 halt](workstreams/first-playable-game/phases/05-selected-mvs-boot/
 and [34 plan check](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-CHECK.md).
 The prospective recovery design in34 is reviewed planning, not executed evidence.
 
+### Qualification publication and same-run recovery
+
+Recorded 2026-10-16 after the33..37 qualification loop. Complete applicable
+source, control and full-diff review, including same-run fixes and affected
+tests, before finalizing the complete report, independent acceptance/capture,
+publication and pin. Review after publication checks the actual receipts and
+closure; it must not defer an already-required source review until that point.
+
+A pre-observation helper defect within the approved scope follows
+fix → affected tests → focused independent review → fresh acceptance inside
+the authorized run. Pin immutability preserves the old publication's identity;
+it does not prohibit a fresh replacement or require another generic plan or
+human permission for an already-authorized repair. A changed covered byte
+invalidates reuse of the old acceptance and pin. Preserve the failed helper,
+report, entry, sidecars, capture, pin and receipts unchanged.
+
+Before replacing an unused failed publication, check the existing production
+lifecycle records for zero reservations, attempts and native calls, including
+concurrent observers. Archive its exact bytes and identities, retire its entry
+for calls, then create a distinct publication only after current tests/review
+and fresh independent acceptance. Bind its capture and pin to those new bytes;
+never overwrite or reuse the old pin. If any attempt occurred or the history is
+uncertain, carry the spent slot and stop automatic replay. Preserve every
+shared budget, failure predicate and acceptance gate.
+
+This recovery rule does not make halted plans ready, spend a selected call,
+or authorize crossing a named workflow pause. When native routing has no ready
+owner, report that concrete routing dependency separately from helper repair;
+do not label tooling tests as game progress or restart whole-phase audits for
+administrative fingerprints.
+
 ## Decision namespaces
 
 Use stable prefixes in cross-document references: `PROJECT-D-##` for current
