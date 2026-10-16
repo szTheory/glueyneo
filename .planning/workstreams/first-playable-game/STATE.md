@@ -6,9 +6,9 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 37
 status: blocked
-stopped_at: Halted Plan 05-37 after independent parser review; C48 remains unspent
-last_updated: "2026-10-16T20:02:22.743663+00:00"
-state_head: e115315db039a7d27b7bd450b5e4372fb7c4ec5e
+stopped_at: Qualification-loop debug resolved; pause before consolidated recovery planning
+last_updated: "2026-10-16T20:31:06.134924+00:00"
+state_head: 5ae47124972306adfcb8018a57cfd0b3b80c094e
 progress:
   total_phases: 4
   completed_phases: 1
@@ -16,7 +16,7 @@ progress:
   completed_plans: 94
   percent: 25
 last_activity: 2026-10-16
-last_activity_desc: 05-37 executed to zero-call halt; conflicting CTest trailer accepted; no ready plans
+last_activity_desc: Qualification parser repaired and reviewed; fresh recovery owner required; C48 unspent
 ---
 
 # Project State
@@ -32,6 +32,18 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 Phase: 05 (Selected MVS Boot) — INCOMPLETE; EXECUTION HALTED
 Current Plan: 37 of 37 — execution closed before the full gates
 Status: Blocked; no native ready plans.
+
+Current recovery update (2026-10-16): the qualification-loop debug is resolved
+at5ae4712. Complete CTest-stream validation now rejects contradictory and
+unknown output;152controls,28targets,64authenticated streams and independent
+CLEAN review support the helper repair. The unused-publication replacement
+procedure passed six disposable checks. See the [resolved debug](../../debug/resolved/phase05-qualification-loop.md)
+and METHODOLOGY's review-before-publication recovery rule. Do not diagnose or
+implement G-05-R37-01 again. Fresh prospective acceptance/publication/full gates
+remain unrun; no native ready owner exists. Plan37 remains its historical halt;
+the next planning step should consolidate only the unexecuted recovery and C48
+work, reuse this reviewed parser, and permit same-run in-scope fixes. No new
+game call, publication, budget change or requirement completion occurred.
 
 Plan 05-37 repaired the actual sealed36 name-padding and matrix stderr
 refusals and BR-01 optimized-Python assertion removal. Its 151-control v2
@@ -183,8 +195,8 @@ counts do not establish selected-game progress.
 
 ## Blockers
 
-- G-05-R37-01: pinned CTest parser accepts contradictory failure-trailer text;
-  meaningful production-parser regression and corrected accepted publication required.
+- G-05-R37-01: source defect repaired and independently reviewed in the resolved
+  qualification-loop debug; fresh accepted publication and full gates remain required.
 - G-05-R36-01 stays open: actual format/stream refusals are repaired in helper
   controls, but no complete current full gate proves admission.
 - Published37 and all old33..36 evidence/pins remain point-in-time records;

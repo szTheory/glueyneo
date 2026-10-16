@@ -1,5 +1,14 @@
 # Phase 05 — Plan 05-37 bounded recovery allocation (2026-10-16)
 
+Current debug supersession (2026-10-16,5ae4712): G-05-R37-01's parser source
+repair is verified by152controls/28targets/64authenticated streams and CLEAN
+independent review. See [resolved debug](../../../../debug/resolved/phase05-qualification-loop.md).
+Fresh independent acceptance/publication/full gates remain pending, so the
+end-to-end gate gaps remain open. Reuse the reviewed repair and consolidate
+only unexecuted recovery/C48 work; do not diagnose or implement this parser
+fault again. Earlier37planning and halt sections below remain provenance.
+
+
 Planning only. G-05-R36-01 is actionable from actual36execution, not an unchanged
 historical verifier fingerprint. New37dependscompleted14, never halted36;
 native expected ready set is exactly[05-37]. Later28→13→15→16→17 retain their
