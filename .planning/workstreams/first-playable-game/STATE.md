@@ -5,10 +5,10 @@ milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 37
-status: ready_to_execute
+status: executing
 stopped_at: Plan 05-37 planned and independently checked; pause before gap execution
-last_updated: "2026-10-16T17:50:50.547258+00:00"
-state_head: ea39990c5c6b3b8593ceb7cf19cd731489677b3d
+last_updated: "2026-10-16T18:33:01.460Z"
+state_head: 627fab4a2614fd770403d3b2217821fc608f6905
 progress:
   total_phases: 4
   completed_phases: 1
@@ -29,9 +29,9 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [ROAD
 
 ## Current Position
 
-Phase: 05 (Selected MVS Boot) — INCOMPLETE; READY FOR GAP EXECUTION
-Current Plan: 37 of 37 — planned, not executed
-Status: Ready to execute
+Phase: 05 (Selected MVS Boot) — EXECUTING
+Current Plan: 37
+Status: Executing Phase 05
 
 Plan 05-37 is the sole native ready plan, wave 15 after completed 05-14.
 It owns the concrete G-05-R36-01 parser repair and the retained bounded
@@ -76,7 +76,7 @@ Pause at the planning boundary; execution has not started.
 
 ## Progress
 
-Progress:25%; Phase04 accepted, Phase05 incomplete.
+Progress:[███░░░░░░░] 25%; Phase04 accepted, Phase05 incomplete.
 31/37 Phase05 execution receipts include historical halts. Plan37 is ready;
 28/13/15/16/17 remain held. Receipt, control and planning counts do not
 establish selected-game progress.
