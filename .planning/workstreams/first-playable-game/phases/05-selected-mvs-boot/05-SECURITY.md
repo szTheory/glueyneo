@@ -2,14 +2,17 @@
 phase: "05"
 slug: "selected-mvs-boot"
 status: draft
-threats_open: 39
+threats_open: 37
 asvs_level: 1
 created: "2026-10-09"
 audited: "2026-10-16"
-source_revision: 770f6164d60da61d14744f9fcfd8f55c38440a3e
+source_revision: 5091cba9361986161cca8b9ad80b9de2cf97c163
 ---
 
 # Phase 05 — Security
+
+Current Plan38 reconciliation below owns the live count:114closed,
+37high-open and5medium-open across156rows. Phase05 security remains pending.
 
 ## Plan37 proposed mitigation allocation — 2026-10-16
 
@@ -370,6 +373,16 @@ All153prior rows/statuses are preserved. Three new high-open planned rows yield1
 
 | Threat ID | Plan | Category | Component | Severity | Disposition | Mitigation Plan | Status |
 |---|---|---|---|---|---|---|---|
-| T-05-124 | 05-38-PLAN.md | Tampering | Fresh qualification and unused replacement | high | mitigate | Task1 complete independent source/control/report acceptance before every capture; zero-attempt/concurrency proof and distinct exclusive replacement preserving pins; proposed | open |
+| T-05-124 | 05-38-PLAN.md | Tampering | Fresh qualification and unused replacement | high | mitigate | Task1 complete independent source/control/report acceptance before every capture; zero-attempt/concurrency proof and distinct exclusive replacement preserving pins; completed at original38 entry and gate closure; see05-38-REVIEW | closed |
 | T-05-125 | 05-38-PLAN.md | Repudiation | Receipt, slot and source-qualified route | high | mitigate | Tasks2/3 exact32gates, closure-only review, exclusive accounting, source controls, atomic consequences and final immutable review/finish; proposed | open |
-| T-05-SC-38 | 05-38-PLAN.md | Tampering | Dependency/source/rights closure | high | mitigate | No installs/pin changes; exact source/license/rights/public-content/G3 and private evidence boundary; proposed | open |
+| T-05-SC-38 | 05-38-PLAN.md | Tampering | Dependency/source/rights closure | high | mitigate | No installs/pin changes; exact source/license/rights/public-content/G3 and private evidence boundary; completed at original38 entry and gate closure; see05-38-REVIEW | closed |
+
+## Plan38 actual register reconciliation — 2026-10-16
+
+T-05-124 closes only for the original accepted/published/pinned38 entry and
+T-05-SC-38 for its source/license/content/dependency gates. All153prior statuses
+are unchanged. T-05-125 stays high-open: C48 is spent with a source-unqualified
+sound-bus failure and its original audit failed. The focused JSON-reader source
+repair does not qualify the changed helper under the old pin or close this risk.
+Counts:156total/114closed/37high-open/5medium-open. No risk acceptance, no
+require-closed or whole-phase security acceptance. C49 remains unspent.
