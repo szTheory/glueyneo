@@ -1,20 +1,19 @@
 ---
 gsd_state_version: "1.0"
-milestone: first-playable-game
-milestone_name: First Playable Game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: Not planned
-status: ready
-stopped_at: Development workflow retired; awaiting Phase05 approach discussion
-last_updated: "2026-10-16T23:52:26+00:00"
-state_head: 1ddcf8aaaf3f2519af5437c061a42e13784b2f2a
+status: Ready for planning
+stopped_at: Phase 05 context gathered; ready for planning; phase incomplete
+last_updated: "2026-10-17T00:29:41.454Z"
+state_head: cd3f5927dd350bbc599ff4dc41cd40dcabbe8fd2
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 62
   completed_plans: 62
-  percent: 25
+milestone_name: First Playable Game
+milestone: first-playable-game
 last_activity: 2026-10-16
 last_activity_desc: User retired custom run-permission workflow; no emulator execution
 ---
@@ -26,22 +25,27 @@ last_activity_desc: User retired custom run-permission workflow; no emulator exe
 See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase05 — Selected MVS Boot; approach discussion required.
+**Current focus:** Phase05 — Selected MVS Boot; discussion captured, ready for planning.
 
 ## Current Position
 
-Phase05 is incomplete and has no current execution plan. The user requested a
-development-policy reset on 2026-10-16. Old execution plans and associated sessions
-have been retired outside active discovery; their completion receipts and failures
-are historical evidence. They are not ready work, dependencies or current instructions.
+**Phase:** 05 (Selected MVS Boot)
+**Current Plan:** Not planned
+**Status:** Ready for planning
+
+Phase05 is incomplete. The user selected all discussion areas and delegated
+research-backed recommendations. The current decisions are in
+[05-CONTEXT.md](phases/05-selected-mvs-boot/05-CONTEXT.md). There is no
+execution plan, new implementation, game observation or phase acceptance.
 
 Next command:
 
-`$gsd-discuss-phase 05 --ws first-playable-game`
+`$gsd-plan-phase 05 --ws first-playable-game`
 
-Discuss from the current code, known blocker and unchanged requirements. The
-maintenance step does not start discussion, planning, execution or another game run.
-Use normal in-scope fix/test/review iteration in future authorized steps.
+Plan reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
+behavior, and headless development with actual frontend integration checks.
+Old execution plans and sessions remain historical evidence outside active
+discovery; they are not ready work or current instructions.
 
 ## Established Results and Open Work
 
@@ -75,7 +79,13 @@ execution summaries are retained as history; they did not establish boot accepta
 publication/admission and recovery routing policy. Required evidence and named GSD
 workflow pauses remain. There is no lifetime development-run quota to extend.
 
-The user's three unrelated config/preparation edits remain outside this task.
+The user's three unrelated config/preparation edits remain outside this discussion.
 No runtime, private-media, frontend, hosted, push or release action occurred.
 
 [Retired evidence index](retired/2026-10-16-development-workflow/README.md).
+
+## Session
+
+**Last session:** 2026-10-17T00:29:41.269Z
+**Stopped at:** Phase 05 context gathered; ready for planning; phase incomplete
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-CONTEXT.md

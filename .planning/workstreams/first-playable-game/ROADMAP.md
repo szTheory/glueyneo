@@ -21,24 +21,27 @@ they do not supply current executable instructions.
 ## Phases
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
-- [ ] **Phase 5: Selected MVS Boot** — incomplete; new approach discussion required.
+- [ ] **Phase 5: Selected MVS Boot** — incomplete; new approach discussed, ready for planning.
 - [ ] **Phase 6: Active Title Control** — unstarted.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
 
-Phase05 has no current execution plan. MEDIA-02 remains Complete; MEDIA-03,
+Phase05 has current [discussion context](phases/05-selected-mvs-boot/05-CONTEXT.md)
+and no execution plan. MEDIA-02 remains Complete; MEDIA-03,
 MEDIA-04 and GAME-02 remain Pending. The last private game result was a main-bus
 access fault whose exact access was not retained. The unmapped sound-write
 discard repair is committed with synthetic evidence; selected-game boot remains
 unverified. Existing security findings and historical verification results remain
-unchanged. No new phase acceptance or game execution occurred during retirement.
+unchanged. No new phase acceptance or game execution occurred during discussion.
 
-Next: `$gsd-discuss-phase 05 --ws first-playable-game`.
+Next: `$gsd-plan-phase 05 --ws first-playable-game`.
 
-Revisit subsystem coverage, useful diagnostics and small implementation slices
-before planning. Preserve the criteria below and named workflow pauses. Do not
-recreate the retired lifetime-counter or per-run admission workflow.
+Plan reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
+behavior and headless development with actual frontend integration checks.
+Preserve the criteria below and named workflow pauses. No new implementation,
+game observation or acceptance occurred during discussion. Do not recreate the
+retired lifetime-counter or per-run admission workflow.
 
 ## Phase Details
 
@@ -67,7 +70,7 @@ recreate the retired lifetime-counter or per-run admission workflow.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: Not planned under the revised approach. Prior Phase05 plans are historical evidence outside active discovery.
+**Plans**: Not planned; the revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans are historical evidence outside active discovery.
 
 ### Phase 6: Active Title Control
 
@@ -112,7 +115,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
-|5. Selected MVS Boot|0/0 current|Needs discussion|—|
+|5. Selected MVS Boot|0/0 current|Ready for planning|—|
 |6. Active Title Control|0/0|Not started|—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
