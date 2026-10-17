@@ -66,12 +66,14 @@ observations or all historical gates. Never weaken expected results to get green
 ## Next GSD step
 
 The approach discussion is captured in
-[05-CONTEXT.md](phases/05-selected-mvs-boot/05-CONTEXT.md). Run
-`$gsd-plan-phase 05 --ws first-playable-game` to plan small behavioral slices from
-the current code and requirements: reliable first-main-or-sound diagnosis,
-evidence-led coherent CPU/board behavior, and headless development with actual
-frontend integration checks. No implementation or game execution occurred during
-discussion. Do not use `--gaps` to regenerate retired qualification-recovery plans.
+[05-CONTEXT.md](phases/05-selected-mvs-boot/05-CONTEXT.md). Four independently
+checked plans are ready, starting with
+[05-01-PLAN.md](phases/05-selected-mvs-boot/05-01-PLAN.md). Run
+`$gsd-execute-phase 05 --ws first-playable-game` for reliable first-main-or-sound
+diagnosis, evidence-led coherent CPU/board behavior, shared native attract/title
+video and actual current-format import/frontend proof. No implementation or game
+execution occurred during planning; Phase05 remains incomplete. Do not use
+`--gaps-only` to select retired qualification-recovery work.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific
