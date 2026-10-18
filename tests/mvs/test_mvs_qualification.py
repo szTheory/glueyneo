@@ -1741,15 +1741,48 @@ class ImporterTests(unittest.TestCase):
                           sound_failure.get("width")), ("write", 0x5A02, 1))
 
     def test_failure_driver_first_error_precedence(self) -> None:
-        self.assert_native_failure("first_error_precedence", {
-            "component": "sound_cpu", "stage": "bus_access",
-            "reason": "bus_failure"}, False)
+        expected_records = (
+            ("first_error_precedence", {
+                "component": "sound_cpu", "stage": "bus_access",
+                "reason": "bus_failure", "site": "sound_io_write",
+                "device_cause": "sound_bus_callback",
+                "underlying_status": "z80_bus_failure", "emulated_cycle": 0,
+                "completed_main_instructions": 0, "instruction_boundary_valid": True,
+                "operation": "write", "address": 0x5A02, "width": 1,
+                "bus_access_valid": True,
+            }, False),
+            ("main_first_precedence", {
+                "component": "main_cpu", "stage": "execute",
+                "reason": "internal_failure", "site": "main_execution",
+                "device_cause": "owned_cpu", "underlying_status": "unknown",
+                "emulated_cycle": 48, "completed_main_instructions": 1,
+                "instruction_boundary_valid": True, "pc": 0x100,
+                "opcode": 0, "opcode_valid": False, "bus_access_valid": False,
+            }, True),
+        )
+        for case, expected, guest_executed in expected_records:
+            with self.subTest(case=case):
+                execution, native = self.run_failure_diagnostic_case(case)
+                self.assertEqual(execution.returncode, 1, execution.stdout)
+                safe = safe_result(native)
+                self.assertEqual(safe["status"], "native_execution_error")
+                self.assertIs(safe["guest_executed"], guest_executed)
+                failure = safe["native_failure"]
+                self.assertEqual(set(failure), NATIVE_FAILURE_KEYS)
+                for name, value in expected.items():
+                    self.assertEqual(failure[name], value)
 
     def test_failure_driver_diagnostic_reset_isolation(self) -> None:
         execution, report = self.run_failure_diagnostic_case(
             "diagnostic_reset_isolation")
         self.assertEqual(execution.returncode, 0, execution.stdout)
-        self.assertEqual(report, {"status": "diagnostic_reset_isolation_pass"})
+        self.assertEqual(report, {
+            "status": "diagnostic_reset_isolation_pass",
+            "coverage": {"unloaded_observation": True,
+                         "reset_then_distinct_failure": True,
+                         "unload_reload_clears_detail": True,
+                         "interleaved_instances": True},
+        })
 
     def test_native_failure_schema_rejects_empty_extra_and_invalid_tokens(self) -> None:
         expected = {
@@ -1783,6 +1816,9 @@ class ImporterTests(unittest.TestCase):
             {**expected, "opcode": 0x10000},
             {**expected, "bus_access_valid": False},
             {**expected, "site": "main_bus_read", "site_valid": False},
+            {**expected, "site": "/private/media/secret.rom"},
+            {**expected, "device_cause": "game hash 0123456789abcdef"},
+            {**expected, "completed_main_instructions": 0x10000000000000000},
         )
         for record in malformed:
             with self.subTest(record=record):
