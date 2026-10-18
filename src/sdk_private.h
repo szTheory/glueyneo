@@ -75,12 +75,90 @@ typedef enum {
     GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH
 } gn_mvs_failure_reason;
 
+typedef enum {
+    GN_MVS_FAILURE_SITE_UNKNOWN = 0,
+    GN_MVS_FAILURE_SITE_MAIN_OBSERVE,
+    GN_MVS_FAILURE_SITE_MAIN_IRQ_UPDATE,
+    GN_MVS_FAILURE_SITE_MAIN_EXECUTION,
+    GN_MVS_FAILURE_SITE_MAIN_BUS_READ,
+    GN_MVS_FAILURE_SITE_MAIN_BUS_WRITE,
+    GN_MVS_FAILURE_SITE_SOUND_MEMORY_READ,
+    GN_MVS_FAILURE_SITE_SOUND_MEMORY_WRITE,
+    GN_MVS_FAILURE_SITE_SOUND_IO_READ,
+    GN_MVS_FAILURE_SITE_SOUND_IO_WRITE,
+    GN_MVS_FAILURE_SITE_SOUND_INTERRUPT_ACK,
+    GN_MVS_FAILURE_SITE_SOUND_TICK,
+    GN_MVS_FAILURE_SITE_SOUND_RESET,
+    GN_MVS_FAILURE_SITE_YM2610_SAMPLE_READ,
+    GN_MVS_FAILURE_SITE_BOARD_WATCHDOG_RESET,
+    GN_MVS_FAILURE_SITE_INTERNAL_TIMING
+} gn_mvs_failure_site;
+
+typedef enum {
+    GN_MVS_FAILURE_CAUSE_UNKNOWN = 0,
+    GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK,
+    GN_MVS_FAILURE_CAUSE_SOUND_BUS_CALLBACK,
+    GN_MVS_FAILURE_CAUSE_Z80_TICK,
+    GN_MVS_FAILURE_CAUSE_Z80_RESET,
+    GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK,
+    GN_MVS_FAILURE_CAUSE_OWNED_CPU,
+    GN_MVS_FAILURE_CAUSE_BOARD_RESET,
+    GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING
+} gn_mvs_failure_cause;
+
+typedef enum {
+    GN_MVS_FAILURE_STATUS_UNKNOWN = 0,
+    GN_MVS_FAILURE_STATUS_Z80_INVALID_ARGUMENT,
+    GN_MVS_FAILURE_STATUS_Z80_OUT_OF_MEMORY,
+    GN_MVS_FAILURE_STATUS_Z80_BUS_FAILURE,
+    GN_MVS_FAILURE_STATUS_Z80_CYCLE_LIMIT,
+    GN_MVS_FAILURE_STATUS_Z80_INVALID_SNAPSHOT,
+    GN_MVS_FAILURE_STATUS_YM2610_INVALID_ARGUMENT,
+    GN_MVS_FAILURE_STATUS_YM2610_NO_MEMORY,
+    GN_MVS_FAILURE_STATUS_YM2610_CALLBACK_FAILURE,
+    GN_MVS_FAILURE_STATUS_YM2610_EXCEPTION,
+    GN_MVS_FAILURE_STATUS_YM2610_CAPACITY,
+    GN_MVS_FAILURE_STATUS_YM2610_LIMIT,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_INVALID_ARGUMENT,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_ALLOCATION_FAILURE,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_ADDRESS_ERROR,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_HOST_FAULT,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_BUDGET,
+    GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW
+} gn_mvs_failure_status;
+
+typedef enum {
+    GN_MVS_FAILURE_BUS_UNKNOWN = 0,
+    GN_MVS_FAILURE_BUS_READ,
+    GN_MVS_FAILURE_BUS_WRITE,
+    GN_MVS_FAILURE_BUS_INTERRUPT_ACK
+} gn_mvs_failure_bus_operation;
+
 typedef struct {
     gn_mvs_failure_component component;
     gn_mvs_failure_stage stage;
     gn_mvs_failure_reason reason;
+    gn_mvs_failure_site site;
+    gn_mvs_failure_cause device_cause;
+    gn_mvs_failure_status underlying_status;
+    gn_mvs_failure_bus_operation operation;
     uint8_t valid;
     uint8_t guest_executed;
+    uint8_t site_valid;
+    uint8_t device_cause_valid;
+    uint8_t underlying_status_valid;
+    uint8_t emulated_cycle_valid;
+    uint8_t instruction_boundary_valid;
+    uint8_t pc_valid;
+    uint8_t opcode_valid;
+    uint8_t bus_access_valid;
+    uint8_t capture_pending;
+    uint8_t bus_width;
+    uint16_t opcode;
+    uint32_t bus_address;
+    uint32_t pc;
+    uint64_t emulated_cycle;
     uint64_t completed_main_instructions;
 } gn_mvs_failure;
 
@@ -200,7 +278,13 @@ typedef struct {
     uint8_t failed;
     uint8_t failure_stage;
     uint8_t failure_reason;
-    uint8_t failure_status;
+    gn_mvs_failure_status failure_status;
+    uint8_t failure_site;
+    uint8_t failure_cause;
+    uint8_t failure_bus_valid;
+    uint8_t failure_operation;
+    uint8_t failure_width;
+    uint32_t failure_address;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     uint8_t test_fail_bus;
     uint8_t test_fail_tick_limit;

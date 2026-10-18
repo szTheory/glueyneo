@@ -177,6 +177,110 @@ void gn_mvs_failure_record(gn_mvs_failure *failure,
     failure->valid = 1u;
 }
 
+static gn_mvs_failure_site gn_mvs_failure_site_for(
+    gn_mvs_failure_component component, gn_mvs_failure_stage stage) {
+    if (component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU) {
+        if (stage == GN_MVS_FAILURE_STAGE_OBSERVE)
+            return GN_MVS_FAILURE_SITE_MAIN_OBSERVE;
+        if (stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE)
+            return GN_MVS_FAILURE_SITE_MAIN_IRQ_UPDATE;
+        if (stage == GN_MVS_FAILURE_STAGE_EXECUTE)
+            return GN_MVS_FAILURE_SITE_MAIN_EXECUTION;
+    }
+    if (component == GN_MVS_FAILURE_COMPONENT_SOUND_CPU) {
+        if (stage == GN_MVS_FAILURE_STAGE_SOUND_CATCHUP)
+            return GN_MVS_FAILURE_SITE_SOUND_TICK;
+    }
+    if (component == GN_MVS_FAILURE_COMPONENT_BOARD &&
+        stage == GN_MVS_FAILURE_STAGE_WATCHDOG_RESET)
+        return GN_MVS_FAILURE_SITE_BOARD_WATCHDOG_RESET;
+    if (component == GN_MVS_FAILURE_COMPONENT_INTERNAL &&
+        stage == GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING)
+        return GN_MVS_FAILURE_SITE_INTERNAL_TIMING;
+    return GN_MVS_FAILURE_SITE_UNKNOWN;
+}
+
+static gn_mvs_failure_cause gn_mvs_failure_cause_for(
+    gn_mvs_failure_component component, gn_mvs_failure_stage stage) {
+    if (component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU)
+        return stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS
+            ? GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK
+            : GN_MVS_FAILURE_CAUSE_OWNED_CPU;
+    if (component == GN_MVS_FAILURE_COMPONENT_SOUND_CPU)
+        return stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS
+            ? GN_MVS_FAILURE_CAUSE_SOUND_BUS_CALLBACK
+            : GN_MVS_FAILURE_CAUSE_Z80_TICK;
+    if (component == GN_MVS_FAILURE_COMPONENT_BOARD)
+        return GN_MVS_FAILURE_CAUSE_BOARD_RESET;
+    if (component == GN_MVS_FAILURE_COMPONENT_INTERNAL)
+        return GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING;
+    return GN_MVS_FAILURE_CAUSE_UNKNOWN;
+}
+
+static void gn_mvs_failure_record_image(gn_image *image,
+                                        gn_mvs_failure_component component,
+                                        gn_mvs_failure_stage stage,
+                                        gn_mvs_failure_reason reason) {
+    if (image == NULL || image->mvs_failure.valid != 0u) return;
+    gn_mvs_failure_record(&image->mvs_failure, component, stage, reason);
+    gn_mvs_failure *failure = &image->mvs_failure;
+    if (failure->valid == 0u) return;
+    failure->site = gn_mvs_failure_site_for(component, stage);
+    failure->site_valid = (uint8_t)(failure->site != GN_MVS_FAILURE_SITE_UNKNOWN);
+    failure->device_cause = gn_mvs_failure_cause_for(component, stage);
+    failure->device_cause_valid = (uint8_t)(
+        failure->device_cause != GN_MVS_FAILURE_CAUSE_UNKNOWN);
+    failure->completed_main_instructions =
+        image->mvs_completed_main_instructions;
+    failure->instruction_boundary_valid = 1u;
+    failure->capture_pending = image->mvs_protocol.guest_active;
+    failure->guest_executed = (uint8_t)(
+        image->mvs_completed_main_instructions != 0u);
+    if (image->mvs_protocol.guest_active != 0u && image->cpu != NULL) {
+        failure->pc = owned_cpu_current_instruction_pc(image->cpu);
+        failure->pc_valid = 1u;
+        return;
+    }
+    if (image->cpu != NULL) {
+        owned_cpu_observation observation;
+        if (owned_cpu_observe(image->cpu, &observation) == OWNED_CPU_OK) {
+            failure->emulated_cycle = observation.total_cycles;
+            failure->emulated_cycle_valid = 1u;
+            failure->pc = observation.pc;
+            failure->pc_valid = 1u;
+        }
+    }
+}
+
+static void gn_mvs_failure_capture_step(gn_image *image,
+                                        const gn_run_result *step) {
+    if (image == NULL || step == NULL || image->mvs_failure.valid == 0u ||
+        image->mvs_failure.capture_pending == 0u) return;
+    gn_mvs_failure *failure = &image->mvs_failure;
+    failure->capture_pending = 0u;
+    failure->completed_main_instructions = image->mvs_completed_main_instructions;
+    failure->instruction_boundary_valid = 1u;
+    failure->guest_executed = (uint8_t)(
+        image->mvs_completed_main_instructions != 0u);
+    owned_cpu_observation observation;
+    if (image->cpu != NULL &&
+        owned_cpu_observe(image->cpu, &observation) == OWNED_CPU_OK) {
+        failure->emulated_cycle = observation.total_cycles;
+        failure->emulated_cycle_valid = 1u;
+    }
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
+        failure->stage == GN_MVS_FAILURE_STAGE_EXECUTE &&
+        step->instructions != 0u) {
+        failure->pc = step->boundary_pc;
+        failure->pc_valid = 1u;
+    }
+    if (failure->opcode_valid == 0u &&
+        (step->instructions != 0u || step->instruction_register != 0u)) {
+        failure->opcode = step->instruction_register;
+        failure->opcode_valid = 1u;
+    }
+}
+
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count) {
@@ -242,8 +346,12 @@ gn_status gn_private_mvs_failure(const gn_instance *instance,
         return GN_STATUS_INVALID_STATE;
     const gn_image *image = instance->image;
     *out = image->mvs_failure;
-    out->completed_main_instructions = image->mvs_completed_main_instructions;
-    out->guest_executed = (uint8_t)(image->mvs_completed_main_instructions != 0u);
+    if (out->valid == 0u) {
+        out->completed_main_instructions = image->mvs_completed_main_instructions;
+        out->instruction_boundary_valid = 1u;
+        out->guest_executed = (uint8_t)(
+            image->mvs_completed_main_instructions != 0u);
+    }
     return GN_STATUS_OK;
 }
 
@@ -254,21 +362,67 @@ static void gn_mvs_failure_record_sound(gn_image *image,
         ? (gn_mvs_failure_stage)image->mvs_sound.failure_stage : fallback_stage;
     const gn_mvs_failure_reason reason = image->mvs_sound.failure_reason != 0u
         ? (gn_mvs_failure_reason)image->mvs_sound.failure_reason : fallback_reason;
-    gn_mvs_failure_record(&image->mvs_failure,
-                          GN_MVS_FAILURE_COMPONENT_SOUND_CPU, stage, reason);
+    const int is_first = image->mvs_failure.valid == 0u;
+    gn_mvs_failure_record_image(image,
+                                GN_MVS_FAILURE_COMPONENT_SOUND_CPU,
+                                stage, reason);
+    if (!is_first || image->mvs_failure.valid == 0u) return;
+    gn_mvs_failure *failure = &image->mvs_failure;
+    const uint8_t site = image->mvs_sound.failure_site;
+    const uint8_t cause = image->mvs_sound.failure_cause;
+    if (site > GN_MVS_FAILURE_SITE_UNKNOWN &&
+        site <= GN_MVS_FAILURE_SITE_INTERNAL_TIMING) {
+        failure->site = (gn_mvs_failure_site)site;
+        failure->site_valid = 1u;
+    }
+    if (cause > GN_MVS_FAILURE_CAUSE_UNKNOWN &&
+        cause <= GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING) {
+        failure->device_cause = (gn_mvs_failure_cause)cause;
+        failure->device_cause_valid = 1u;
+    }
+    failure->underlying_status = image->mvs_sound.failure_status;
+    failure->underlying_status_valid = (uint8_t)(
+        failure->underlying_status > GN_MVS_FAILURE_STATUS_UNKNOWN &&
+        failure->underlying_status <=
+            GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW);
+    if (image->mvs_sound.failure_bus_valid != 0u &&
+        image->mvs_sound.failure_operation <= GN_MVS_FAILURE_BUS_INTERRUPT_ACK &&
+        image->mvs_sound.failure_width != 0u) {
+        failure->operation = (gn_mvs_failure_bus_operation)
+            image->mvs_sound.failure_operation;
+        failure->bus_address = image->mvs_sound.failure_address;
+        failure->bus_width = image->mvs_sound.failure_width;
+        failure->bus_access_valid = 1u;
+    }
 }
 
 static void gn_mvs_failure_record_main(gn_image *image,
                                        gn_mvs_failure_stage stage) {
     if (image->mvs_bus_fault_valid != 0u) {
-        gn_mvs_failure_record(&image->mvs_failure,
-                              GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
-                              GN_MVS_FAILURE_STAGE_BUS_ACCESS,
-                              GN_MVS_FAILURE_REASON_BUS_FAILURE);
+        const int is_first = image->mvs_failure.valid == 0u;
+        gn_mvs_failure_record_image(image,
+                                    GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
+                                    GN_MVS_FAILURE_STAGE_BUS_ACCESS,
+                                    GN_MVS_FAILURE_REASON_BUS_FAILURE);
+        if (is_first && image->mvs_failure.valid != 0u) {
+            gn_mvs_failure *failure = &image->mvs_failure;
+            failure->site = image->mvs_bus_fault_access == GN_MVS_BUS_ACCESS_READ
+                ? GN_MVS_FAILURE_SITE_MAIN_BUS_READ
+                : GN_MVS_FAILURE_SITE_MAIN_BUS_WRITE;
+            failure->site_valid = 1u;
+            failure->device_cause = GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK;
+            failure->device_cause_valid = 1u;
+            failure->operation = image->mvs_bus_fault_access ==
+                GN_MVS_BUS_ACCESS_READ ? GN_MVS_FAILURE_BUS_READ
+                                       : GN_MVS_FAILURE_BUS_WRITE;
+            failure->bus_address = image->mvs_bus_fault_address;
+            failure->bus_width = image->mvs_bus_fault_width;
+            failure->bus_access_valid = 1u;
+        }
     } else {
-        gn_mvs_failure_record(&image->mvs_failure,
-                              GN_MVS_FAILURE_COMPONENT_MAIN_CPU, stage,
-                              GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
+        gn_mvs_failure_record_image(image,
+                                    GN_MVS_FAILURE_COMPONENT_MAIN_CPU, stage,
+                                    GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
     }
 }
 
@@ -324,6 +478,25 @@ static void gn_record_mvs_bus_fault(gn_image *image, uint32_t address,
         image->mvs_bus_fault_access = access;
         image->mvs_bus_fault_width = width;
         image->mvs_bus_fault_valid = 1u;
+        const int is_first = image->mvs_failure.valid == 0u;
+        gn_mvs_failure_record_image(image,
+                                    GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
+                                    GN_MVS_FAILURE_STAGE_BUS_ACCESS,
+                                    GN_MVS_FAILURE_REASON_BUS_FAILURE);
+        if (is_first && image->mvs_failure.valid != 0u) {
+            gn_mvs_failure *failure = &image->mvs_failure;
+            failure->site = access == GN_MVS_BUS_ACCESS_READ
+                ? GN_MVS_FAILURE_SITE_MAIN_BUS_READ
+                : GN_MVS_FAILURE_SITE_MAIN_BUS_WRITE;
+            failure->site_valid = 1u;
+            failure->device_cause = GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK;
+            failure->device_cause_valid = 1u;
+            failure->operation = access == GN_MVS_BUS_ACCESS_READ
+                ? GN_MVS_FAILURE_BUS_READ : GN_MVS_FAILURE_BUS_WRITE;
+            failure->bus_address = address;
+            failure->bus_width = width;
+            failure->bus_access_valid = 1u;
+        }
     }
 }
 
@@ -628,7 +801,7 @@ static int gn_mvs_sound_catch_up(gn_image *image) {
     if (image->mvs_protocol.guest_active == 0u) return 1;
     const uint64_t position = owned_cpu_current_bus_cycles(image->cpu);
     if (position < image->mvs_sound_step_cycles) {
-        gn_mvs_failure_record(&image->mvs_failure,
+        gn_mvs_failure_record_image(image,
                               GN_MVS_FAILURE_COMPONENT_INTERNAL,
                               GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING,
                               GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH);
@@ -1323,7 +1496,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         gn_mvs_protocol_reset(&image->mvs_protocol);
         const owned_cpu_status mvs_status = owned_cpu_reset(image->cpu);
         if (mvs_status != OWNED_CPU_OK) {
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_BOARD,
                                   GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -1926,7 +2099,7 @@ static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
 static gn_status gn_mvs_watchdog_soft_reset(gn_image *image) {
     const owned_cpu_status cpu_status = owned_cpu_reset(image->cpu);
     if (cpu_status != OWNED_CPU_OK) {
-        gn_mvs_failure_record(&image->mvs_failure,
+        gn_mvs_failure_record_image(image,
                               GN_MVS_FAILURE_COMPONENT_BOARD,
                               GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                               GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2020,7 +2193,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         if (image->mvs_watchdog_remaining_cycles == 0u) {
             const gn_status reset_status = gn_mvs_watchdog_soft_reset(image);
             if (reset_status != GN_STATUS_OK) {
-                gn_mvs_failure_record(&image->mvs_failure,
+                gn_mvs_failure_record_image(image,
                                       GN_MVS_FAILURE_COMPONENT_BOARD,
                                       GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2032,7 +2205,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         owned_cpu_observation cpu_observation;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
         if (gn_test_mvs_consume_failure(image, GN_TEST_MVS_FAILURE_MAIN_OBSERVE)) {
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_OBSERVE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2041,7 +2214,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         }
 #endif
         if (owned_cpu_observe(image->cpu, &cpu_observation) != OWNED_CPU_OK) {
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_OBSERVE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2058,7 +2231,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
             if (gn_test_mvs_consume_failure(
                     image, GN_TEST_MVS_FAILURE_MAIN_IRQ_UPDATE)) {
-                gn_mvs_failure_record(&image->mvs_failure,
+                gn_mvs_failure_record_image(image,
                                       GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                       GN_MVS_FAILURE_STAGE_IRQ_UPDATE,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2068,7 +2241,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
 #endif
             if (owned_cpu_set_irq(image->cpu, wanted_level) != OWNED_CPU_OK ||
                 owned_cpu_observe(image->cpu, &cpu_observation) != OWNED_CPU_OK) {
-                gn_mvs_failure_record(&image->mvs_failure,
+                gn_mvs_failure_record_image(image,
                                       GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                       GN_MVS_FAILURE_STAGE_IRQ_UPDATE,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2092,7 +2265,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                     image, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
                     GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
                 if (first_error_precedence != 0) {
-                    gn_mvs_failure_record(&image->mvs_failure,
+                    gn_mvs_failure_record_image(image,
                                           GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                           GN_MVS_FAILURE_STAGE_EXECUTE,
                                           GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2141,7 +2314,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         if (gn_test_mvs_consume_failure(image, GN_TEST_MVS_FAILURE_MAIN_EXECUTE)) {
             memset(&step, 0, sizeof(step));
             step.reason = GN_RUN_ERROR;
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_EXECUTE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
@@ -2156,10 +2329,11 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         if (run_status == GN_STATUS_OK && step.instructions != 0u &&
             gn_test_mvs_consume_failure(
                 image, GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION)) {
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_EXECUTE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
+            image->mvs_failure.capture_pending = 1u;
             run_status = GN_STATUS_CPU_FAILURE;
             step.reason = GN_RUN_ERROR;
         }
@@ -2192,7 +2366,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         instructions += step.instructions;
         if (step.instructions > UINT64_MAX - image->mvs_completed_main_instructions) {
             image->mvs_completed_main_instructions = UINT64_MAX;
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_INTERNAL,
                                   GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING,
                                   GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH);
@@ -2203,7 +2377,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         gn_mvs_calendar_advance(&image->mvs_calendar, step.elapsed_cycles);
         gn_status sound_status;
         if (step.elapsed_cycles < image->mvs_sound_step_cycles) {
-            gn_mvs_failure_record(&image->mvs_failure,
+            gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_INTERNAL,
                                   GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING,
                                   GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH);
@@ -2222,6 +2396,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;
+        gn_mvs_failure_capture_step(image, &step);
         if (run_status != GN_STATUS_OK) {
             if (image->mvs_failure.valid == 0u)
                 gn_mvs_failure_record_main(image, GN_MVS_FAILURE_STAGE_EXECUTE);
@@ -2254,7 +2429,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
             image->mvs_watchdog_remaining_cycles = 0u;
             const gn_status reset_status = gn_mvs_watchdog_soft_reset(image);
             if (reset_status != GN_STATUS_OK) {
-                gn_mvs_failure_record(&image->mvs_failure,
+                gn_mvs_failure_record_image(image,
                                       GN_MVS_FAILURE_COMPONENT_BOARD,
                                       GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);

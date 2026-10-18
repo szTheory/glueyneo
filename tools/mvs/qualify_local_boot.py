@@ -449,6 +449,29 @@ NATIVE_FAILURE_REASONS = frozenset({
     "internal_failure", "bus_failure", "cycle_limit", "invalid_state",
     "clock_overflow", "accounting_mismatch",
 })
+NATIVE_FAILURE_SITES = frozenset({
+    "unknown", "main_observe", "main_irq_update", "main_execution",
+    "main_bus_read", "main_bus_write", "sound_memory_read",
+    "sound_memory_write", "sound_io_read", "sound_io_write",
+    "sound_interrupt_ack", "sound_tick", "sound_reset",
+    "ym2610_sample_read", "board_watchdog_reset", "internal_timing",
+})
+NATIVE_FAILURE_CAUSES = frozenset({
+    "unknown", "main_bus_callback", "sound_bus_callback", "z80_tick",
+    "z80_reset", "ym2610_callback", "owned_cpu", "board_reset",
+    "timing_accounting",
+})
+NATIVE_FAILURE_STATUSES = frozenset({
+    "unknown", "z80_invalid_argument", "z80_out_of_memory",
+    "z80_bus_failure", "z80_cycle_limit", "z80_invalid_snapshot",
+    "ym2610_invalid_argument", "ym2610_no_memory",
+    "ym2610_callback_failure", "ym2610_exception", "ym2610_capacity",
+    "ym2610_limit", "owned_cpu_invalid_argument",
+    "owned_cpu_allocation_failure", "owned_cpu_address_error",
+    "owned_cpu_host_fault", "owned_cpu_unsupported_opcode",
+    "owned_cpu_budget", "owned_cpu_counter_overflow",
+})
+NATIVE_FAILURE_OPERATIONS = frozenset({"unknown", "read", "write", "interrupt_ack"})
 MAX_POLLED_ROWS = 8
 UINT64_MAX = 0xFFFFFFFFFFFFFFFF
 
@@ -505,14 +528,64 @@ def safe_diagnosis(diagnosis: object) -> dict[str, object] | None:
     return clean
 
 
-def safe_native_failure(value: object) -> dict[str, str] | None:
-    """Accept only the exact finite, privacy-safe native failure record."""
-    if not isinstance(value, dict) or set(value) != {"component", "stage", "reason"}:
+NATIVE_FAILURE_KEYS = frozenset({
+    "component", "stage", "reason", "site", "site_valid", "device_cause",
+    "device_cause_valid", "underlying_status", "underlying_status_valid",
+    "emulated_cycle", "emulated_cycle_valid", "completed_main_instructions",
+    "instruction_boundary_valid", "pc", "pc_valid", "opcode", "opcode_valid",
+    "operation", "address", "width", "bus_access_valid",
+})
+
+
+def _native_u64(record: dict[object, object], name: str) -> bool:
+    return type(record.get(name)) is int and 0 <= record[name] <= UINT64_MAX
+
+
+def safe_native_failure(value: object) -> dict[str, object] | None:
+    """Accept the exact bounded local failure schema; keep private detail local."""
+    if not isinstance(value, dict) or set(value) != NATIVE_FAILURE_KEYS:
         return None
     component, stage, reason = value["component"], value["stage"], value["reason"]
     if (not isinstance(component, str) or component not in NATIVE_FAILURE_COMPONENTS or
             not isinstance(stage, str) or stage not in NATIVE_FAILURE_STAGES or
             not isinstance(reason, str) or reason not in NATIVE_FAILURE_REASONS):
+        return None
+    site, cause, underlying = value["site"], value["device_cause"], value["underlying_status"]
+    operation = value["operation"]
+    if (type(site) is not str or site not in NATIVE_FAILURE_SITES or
+            type(cause) is not str or cause not in NATIVE_FAILURE_CAUSES or
+            type(underlying) is not str or underlying not in NATIVE_FAILURE_STATUSES or
+            type(operation) is not str or operation not in NATIVE_FAILURE_OPERATIONS):
+        return None
+    bool_fields = (
+        "site_valid", "device_cause_valid", "underlying_status_valid",
+        "emulated_cycle_valid", "instruction_boundary_valid", "pc_valid",
+        "opcode_valid", "bus_access_valid",
+    )
+    if any(type(value[name]) is not bool for name in bool_fields):
+        return None
+    if not all(_native_u64(value, name) for name in
+               ("emulated_cycle", "completed_main_instructions")):
+        return None
+    numeric_ranges = (("pc", 0xFFFFFFFF), ("address", 0xFFFFFFFF),
+                      ("opcode", 0xFFFF), ("width", 0xFF))
+    if any(type(value[name]) is not int or not 0 <= value[name] <= maximum
+           for name, maximum in numeric_ranges):
+        return None
+    if (value["site_valid"] != (site != "unknown") or
+            value["device_cause_valid"] != (cause != "unknown") or
+            value["underlying_status_valid"] != (underlying != "unknown")):
+        return None
+    if ((not value["emulated_cycle_valid"] and value["emulated_cycle"] != 0) or
+            (not value["instruction_boundary_valid"] and
+             value["completed_main_instructions"] != 0) or
+            (not value["pc_valid"] and value["pc"] != 0) or
+            (not value["opcode_valid"] and value["opcode"] != 0)):
+        return None
+    if value["bus_access_valid"]:
+        if operation == "unknown" or value["width"] == 0:
+            return None
+    elif operation != "unknown" or value["address"] != 0 or value["width"] != 0:
         return None
     valid = (
         (component == "main_cpu" and stage in {"observe", "irq_update", "execute"} and
@@ -528,7 +601,43 @@ def safe_native_failure(value: object) -> dict[str, str] | None:
     )
     if not valid:
         return None
-    return {"component": component, "stage": stage, "reason": reason}
+    site_matches_component = (
+        (site == "unknown") or
+        (component == "main_cpu" and site in {
+            "main_observe", "main_irq_update", "main_execution", "main_bus_read",
+            "main_bus_write"}) or
+        (component == "sound_cpu" and site in {
+            "sound_memory_read", "sound_memory_write", "sound_io_read",
+            "sound_io_write", "sound_interrupt_ack", "sound_tick", "sound_reset",
+            "ym2610_sample_read"}) or
+        (component == "board" and site == "board_watchdog_reset") or
+        (component == "internal" and site == "internal_timing")
+    )
+    cause_matches_component = (
+        (cause == "unknown") or
+        (component == "main_cpu" and cause in {"main_bus_callback", "owned_cpu"}) or
+        (component == "sound_cpu" and cause in {
+            "sound_bus_callback", "z80_tick", "z80_reset", "ym2610_callback"}) or
+        (component == "board" and cause == "board_reset") or
+        (component == "internal" and cause == "timing_accounting")
+    )
+    if not site_matches_component or not cause_matches_component:
+        return None
+    return {name: value[name] for name in sorted(NATIVE_FAILURE_KEYS)}
+
+
+def public_result(report: dict[str, object]) -> dict[str, object]:
+    """Project a local native report to finite outcome tokens without private fields."""
+    local = safe_result(report)
+    public: dict[str, object] = {"status": local["status"]}
+    if type(local.get("guest_executed")) is bool:
+        public["guest_executed"] = local["guest_executed"]
+    failure = local.get("native_failure")
+    if isinstance(failure, dict):
+        public["native_failure"] = {
+            name: failure[name] for name in ("component", "stage", "reason", "site")
+        }
+    return public
 
 
 def safe_result(report: dict[str, object]) -> dict[str, object]:
@@ -554,7 +663,11 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
     }
     if "native_failure" in report:
         native_failure = safe_native_failure(report["native_failure"])
-        if status != "native_execution_error" or native_failure is None:
+        if (status != "native_execution_error" or native_failure is None or
+                ("guest_executed" in report and
+                 type(report["guest_executed"]) is bool and
+                 report["guest_executed"] !=
+                 (native_failure["completed_main_instructions"] != 0))):
             return {"status": "native_qualification_failed",
                     "retroarch_observation": "manual-only-unknown",
                     "private_identity_recorded": False}

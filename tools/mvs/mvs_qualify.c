@@ -165,30 +165,6 @@ static int scripted_frame_failure(const gn_instance *instance,
                                   gn_status status, const gn_run_result *result,
                                   int *out_exit_code) {
     if (status != GN_STATUS_OK || result->reason == GN_RUN_ERROR) {
-        gn_mvs_bus_fault_observation observation;
-        if (status == GN_STATUS_CPU_FAILURE && result->reason == GN_RUN_ERROR &&
-            gn_observe_mvs_bus_fault(instance, &observation,
-                                     sizeof(observation)) == GN_STATUS_OK &&
-            observation.version == GN_MVS_BUS_FAULT_OBSERVATION_VERSION &&
-            observation.valid == 1u &&
-            (observation.access == GN_MVS_BUS_ACCESS_READ ||
-             observation.access == GN_MVS_BUS_ACCESS_WRITE)) {
-            gn_mvs_failure progress;
-            const int has_progress =
-                gn_private_mvs_failure(instance, &progress) == GN_STATUS_OK;
-            printf("{\"status\":\"mvs_bus_access_fault\",\"guest_executed\":%s,"
-                   "\"first_unsupported_event\":{\"kind\":\"mvs_bus_access\","
-                   "\"address\":%u,\"operation\":\"%s\",\"width\":%u,"
-                   "\"mame_unmapped_write_count\":%u}}\n",
-                   has_progress != 0 && progress.guest_executed != 0u
-                       ? "true" : "false",
-                   observation.address,
-                   observation.access == GN_MVS_BUS_ACCESS_READ ? "read" : "write",
-                   (unsigned)observation.width,
-                   observation.mame_unmapped_write_count);
-            *out_exit_code = 0;
-            return 1;
-        }
         *out_exit_code = print_native_execution_error(instance);
         return 1;
     }
@@ -319,6 +295,78 @@ static const char *failure_reason_name(gn_mvs_failure_reason value) {
     }
 }
 
+static const char *failure_site_name(gn_mvs_failure_site value) {
+    switch (value) {
+        case GN_MVS_FAILURE_SITE_UNKNOWN: return "unknown";
+        case GN_MVS_FAILURE_SITE_MAIN_OBSERVE: return "main_observe";
+        case GN_MVS_FAILURE_SITE_MAIN_IRQ_UPDATE: return "main_irq_update";
+        case GN_MVS_FAILURE_SITE_MAIN_EXECUTION: return "main_execution";
+        case GN_MVS_FAILURE_SITE_MAIN_BUS_READ: return "main_bus_read";
+        case GN_MVS_FAILURE_SITE_MAIN_BUS_WRITE: return "main_bus_write";
+        case GN_MVS_FAILURE_SITE_SOUND_MEMORY_READ: return "sound_memory_read";
+        case GN_MVS_FAILURE_SITE_SOUND_MEMORY_WRITE: return "sound_memory_write";
+        case GN_MVS_FAILURE_SITE_SOUND_IO_READ: return "sound_io_read";
+        case GN_MVS_FAILURE_SITE_SOUND_IO_WRITE: return "sound_io_write";
+        case GN_MVS_FAILURE_SITE_SOUND_INTERRUPT_ACK: return "sound_interrupt_ack";
+        case GN_MVS_FAILURE_SITE_SOUND_TICK: return "sound_tick";
+        case GN_MVS_FAILURE_SITE_SOUND_RESET: return "sound_reset";
+        case GN_MVS_FAILURE_SITE_YM2610_SAMPLE_READ: return "ym2610_sample_read";
+        case GN_MVS_FAILURE_SITE_BOARD_WATCHDOG_RESET: return "board_watchdog_reset";
+        case GN_MVS_FAILURE_SITE_INTERNAL_TIMING: return "internal_timing";
+        default: return NULL;
+    }
+}
+
+static const char *failure_cause_name(gn_mvs_failure_cause value) {
+    switch (value) {
+        case GN_MVS_FAILURE_CAUSE_UNKNOWN: return "unknown";
+        case GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK: return "main_bus_callback";
+        case GN_MVS_FAILURE_CAUSE_SOUND_BUS_CALLBACK: return "sound_bus_callback";
+        case GN_MVS_FAILURE_CAUSE_Z80_TICK: return "z80_tick";
+        case GN_MVS_FAILURE_CAUSE_Z80_RESET: return "z80_reset";
+        case GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK: return "ym2610_callback";
+        case GN_MVS_FAILURE_CAUSE_OWNED_CPU: return "owned_cpu";
+        case GN_MVS_FAILURE_CAUSE_BOARD_RESET: return "board_reset";
+        case GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING: return "timing_accounting";
+        default: return NULL;
+    }
+}
+
+static const char *failure_status_name(gn_mvs_failure_status value) {
+    switch (value) {
+        case GN_MVS_FAILURE_STATUS_UNKNOWN: return "unknown";
+        case GN_MVS_FAILURE_STATUS_Z80_INVALID_ARGUMENT: return "z80_invalid_argument";
+        case GN_MVS_FAILURE_STATUS_Z80_OUT_OF_MEMORY: return "z80_out_of_memory";
+        case GN_MVS_FAILURE_STATUS_Z80_BUS_FAILURE: return "z80_bus_failure";
+        case GN_MVS_FAILURE_STATUS_Z80_CYCLE_LIMIT: return "z80_cycle_limit";
+        case GN_MVS_FAILURE_STATUS_Z80_INVALID_SNAPSHOT: return "z80_invalid_snapshot";
+        case GN_MVS_FAILURE_STATUS_YM2610_INVALID_ARGUMENT: return "ym2610_invalid_argument";
+        case GN_MVS_FAILURE_STATUS_YM2610_NO_MEMORY: return "ym2610_no_memory";
+        case GN_MVS_FAILURE_STATUS_YM2610_CALLBACK_FAILURE: return "ym2610_callback_failure";
+        case GN_MVS_FAILURE_STATUS_YM2610_EXCEPTION: return "ym2610_exception";
+        case GN_MVS_FAILURE_STATUS_YM2610_CAPACITY: return "ym2610_capacity";
+        case GN_MVS_FAILURE_STATUS_YM2610_LIMIT: return "ym2610_limit";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_INVALID_ARGUMENT: return "owned_cpu_invalid_argument";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_ALLOCATION_FAILURE: return "owned_cpu_allocation_failure";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_ADDRESS_ERROR: return "owned_cpu_address_error";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_HOST_FAULT: return "owned_cpu_host_fault";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE: return "owned_cpu_unsupported_opcode";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_BUDGET: return "owned_cpu_budget";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW: return "owned_cpu_counter_overflow";
+        default: return NULL;
+    }
+}
+
+static const char *failure_operation_name(gn_mvs_failure_bus_operation value) {
+    switch (value) {
+        case GN_MVS_FAILURE_BUS_UNKNOWN: return "unknown";
+        case GN_MVS_FAILURE_BUS_READ: return "read";
+        case GN_MVS_FAILURE_BUS_WRITE: return "write";
+        case GN_MVS_FAILURE_BUS_INTERRUPT_ACK: return "interrupt_ack";
+        default: return NULL;
+    }
+}
+
 static int failure_tokens_are_valid(const gn_mvs_failure *failure) {
     if (failure->component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU) {
         return ((failure->stage == GN_MVS_FAILURE_STAGE_OBSERVE ||
@@ -346,6 +394,43 @@ static int failure_tokens_are_valid(const gn_mvs_failure *failure) {
     return 0;
 }
 
+static int failure_details_are_valid(const gn_mvs_failure *failure) {
+    if (failure == NULL || failure->valid != 1u ||
+        failure->guest_executed > 1u || failure->site_valid > 1u ||
+        failure->device_cause_valid > 1u ||
+        failure->underlying_status_valid > 1u ||
+        failure->emulated_cycle_valid > 1u ||
+        failure->instruction_boundary_valid > 1u || failure->pc_valid > 1u ||
+        failure->opcode_valid > 1u || failure->bus_access_valid > 1u ||
+        failure->capture_pending != 0u ||
+        failure->site < GN_MVS_FAILURE_SITE_UNKNOWN ||
+        failure->site > GN_MVS_FAILURE_SITE_INTERNAL_TIMING ||
+        failure->device_cause < GN_MVS_FAILURE_CAUSE_UNKNOWN ||
+        failure->device_cause > GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING ||
+        failure->underlying_status < GN_MVS_FAILURE_STATUS_UNKNOWN ||
+        failure->underlying_status > GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW ||
+        failure->operation < GN_MVS_FAILURE_BUS_UNKNOWN ||
+        failure->operation > GN_MVS_FAILURE_BUS_INTERRUPT_ACK) return 0;
+    if ((failure->site_valid != 0u) !=
+            (failure->site != GN_MVS_FAILURE_SITE_UNKNOWN) ||
+        (failure->device_cause_valid != 0u) !=
+            (failure->device_cause != GN_MVS_FAILURE_CAUSE_UNKNOWN) ||
+        (failure->underlying_status_valid != 0u) !=
+            (failure->underlying_status != GN_MVS_FAILURE_STATUS_UNKNOWN)) return 0;
+    if ((failure->emulated_cycle_valid == 0u && failure->emulated_cycle != 0u) ||
+        (failure->instruction_boundary_valid == 0u &&
+         failure->completed_main_instructions != 0u) ||
+        failure->guest_executed !=
+            (failure->completed_main_instructions != 0u ? 1u : 0u) ||
+        (failure->pc_valid == 0u && failure->pc != 0u) ||
+        (failure->opcode_valid == 0u && failure->opcode != 0u)) return 0;
+    if (failure->bus_access_valid == 0u)
+        return failure->operation == GN_MVS_FAILURE_BUS_UNKNOWN &&
+               failure->bus_address == 0u && failure->bus_width == 0u;
+    return failure->operation != GN_MVS_FAILURE_BUS_UNKNOWN &&
+           failure->bus_width != 0u;
+}
+
 static int print_native_execution_error(const gn_instance *instance) {
     gn_mvs_failure failure;
     if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
@@ -357,10 +442,38 @@ static int print_native_execution_error(const gn_instance *instance) {
     const char *component = failure_component_name(failure.component);
     const char *stage = failure_stage_name(failure.stage);
     const char *reason = failure_reason_name(failure.reason);
+    const char *site = failure_site_name(failure.site);
+    const char *cause = failure_cause_name(failure.device_cause);
+    const char *underlying_status = failure_status_name(failure.underlying_status);
+    const char *operation = failure_operation_name(failure.operation);
     if (failure.valid != 0u && failure_tokens_are_valid(&failure) &&
-        component != NULL && stage != NULL && reason != NULL) {
+        failure_details_are_valid(&failure) && component != NULL && stage != NULL &&
+        reason != NULL && site != NULL && cause != NULL &&
+        underlying_status != NULL && operation != NULL) {
         printf(",\"native_failure\":{\"component\":\"%s\",\"stage\":\"%s\","
-               "\"reason\":\"%s\"}", component, stage, reason);
+               "\"reason\":\"%s\",\"site\":\"%s\",\"site_valid\":%s,"
+               "\"device_cause\":\"%s\",\"device_cause_valid\":%s,"
+               "\"underlying_status\":\"%s\",\"underlying_status_valid\":%s,"
+               "\"emulated_cycle\":%llu,\"emulated_cycle_valid\":%s,"
+               "\"completed_main_instructions\":%llu,"
+               "\"instruction_boundary_valid\":%s,\"pc\":%u,\"pc_valid\":%s,"
+               "\"opcode\":%u,\"opcode_valid\":%s,"
+               "\"operation\":\"%s\",\"address\":%u,\"width\":%u,"
+               "\"bus_access_valid\":%s}",
+               component, stage, reason, site,
+               failure.site_valid != 0u ? "true" : "false", cause,
+               failure.device_cause_valid != 0u ? "true" : "false",
+               underlying_status,
+               failure.underlying_status_valid != 0u ? "true" : "false",
+               (unsigned long long)failure.emulated_cycle,
+               failure.emulated_cycle_valid != 0u ? "true" : "false",
+               (unsigned long long)failure.completed_main_instructions,
+               failure.instruction_boundary_valid != 0u ? "true" : "false",
+               failure.pc, failure.pc_valid != 0u ? "true" : "false",
+               (unsigned)failure.opcode,
+               failure.opcode_valid != 0u ? "true" : "false", operation,
+               failure.bus_address, (unsigned)failure.bus_width,
+               failure.bus_access_valid != 0u ? "true" : "false");
     }
     puts("}");
     return 1;
@@ -422,29 +535,6 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
-            gn_mvs_bus_fault_observation observation;
-            if (status == GN_STATUS_CPU_FAILURE && result.reason == GN_RUN_ERROR &&
-                gn_observe_mvs_bus_fault(instance, &observation,
-                                         sizeof(observation)) == GN_STATUS_OK &&
-                observation.version == GN_MVS_BUS_FAULT_OBSERVATION_VERSION &&
-                observation.valid == 1u &&
-                (observation.access == GN_MVS_BUS_ACCESS_READ ||
-                 observation.access == GN_MVS_BUS_ACCESS_WRITE)) {
-                gn_mvs_failure progress;
-                const int has_progress =
-                    gn_private_mvs_failure(instance, &progress) == GN_STATUS_OK;
-                printf("{\"status\":\"mvs_bus_access_fault\",\"guest_executed\":%s,"
-                       "\"first_unsupported_event\":{\"kind\":\"mvs_bus_access\","
-                       "\"address\":%u,\"operation\":\"%s\",\"width\":%u,"
-                       "\"mame_unmapped_write_count\":%u}}\n",
-                       has_progress != 0 && progress.guest_executed != 0u
-                           ? "true" : "false",
-                       observation.address,
-                       observation.access == GN_MVS_BUS_ACCESS_READ ? "read" : "write",
-                       (unsigned)observation.width,
-                       observation.mame_unmapped_write_count);
-                return 0;
-            }
             return print_native_execution_error(instance);
         }
         last_pc = result.boundary_pc;

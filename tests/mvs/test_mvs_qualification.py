@@ -19,9 +19,9 @@ import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.mvs.qualify_local_boot import (
-    IMPORT_ERROR_CLASSES, NEGATIVE_EXPECTED, _archive_structure_valid,
+    IMPORT_ERROR_CLASSES, NEGATIVE_EXPECTED, NATIVE_FAILURE_KEYS, _archive_structure_valid,
     _central_directory_matches, import_error_class, pair_fits_import_limits,
-    run_negative_controls, safe_result,
+    public_result, run_negative_controls, safe_result,
 )
 
 NAMES = (
@@ -1629,9 +1629,14 @@ class ImporterTests(unittest.TestCase):
         native = json.loads(execution.stdout)
         self.assertEqual(native["status"], "native_execution_error")
         safe = safe_result(native)
-        self.assertEqual(safe.get("native_failure"), {
-            "component": "sound_cpu", "stage": "bus_access",
-            "reason": "bus_failure"})
+        failure = safe.get("native_failure", {})
+        self.assertEqual((failure.get("component"), failure.get("stage"),
+                          failure.get("reason"), failure.get("site")),
+                         ("sound_cpu", "bus_access", "bus_failure",
+                          "sound_io_write"))
+        self.assertEqual((failure.get("underlying_status"), failure.get("operation"),
+                          failure.get("address"), failure.get("width")),
+                         ("z80_bus_failure", "write", 0x5A02, 1))
 
     def run_failure_diagnostic_case(self, case: str) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
         if getattr(self, "failure_driver", None) is None:
@@ -1663,7 +1668,10 @@ class ImporterTests(unittest.TestCase):
         safe = safe_result(native)
         self.assertEqual(safe["status"], "native_execution_error")
         self.assertIs(safe["guest_executed"], guest_executed)
-        self.assertEqual(safe["native_failure"], expected)
+        self.assertTrue(set(expected).issubset(safe["native_failure"]))
+        self.assertEqual(set(safe["native_failure"]), NATIVE_FAILURE_KEYS)
+        for name, value in expected.items():
+            self.assertEqual(safe["native_failure"][name], value)
         self.assertEqual(set(safe), {"status", "retroarch_observation",
                                      "private_identity_recorded", "guest_executed",
                                      "native_failure"})
@@ -1730,7 +1738,7 @@ class ImporterTests(unittest.TestCase):
         self.assertIs(sound_failure.get("device_cause_valid"), True)
         self.assertEqual((sound_failure.get("operation"),
                           sound_failure.get("address"),
-                          sound_failure.get("width")), ("write", 2, 1))
+                          sound_failure.get("width")), ("write", 0x5A02, 1))
 
     def test_failure_driver_first_error_precedence(self) -> None:
         self.assert_native_failure("first_error_precedence", {
@@ -1744,8 +1752,17 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(report, {"status": "diagnostic_reset_isolation_pass"})
 
     def test_native_failure_schema_rejects_empty_extra_and_invalid_tokens(self) -> None:
-        expected = {"component": "sound_cpu", "stage": "bus_access",
-                    "reason": "bus_failure"}
+        expected = {
+            "component": "sound_cpu", "stage": "bus_access",
+            "reason": "bus_failure", "site": "sound_io_write",
+            "site_valid": True, "device_cause": "sound_bus_callback",
+            "device_cause_valid": True, "underlying_status": "z80_bus_failure",
+            "underlying_status_valid": True, "emulated_cycle": 128,
+            "emulated_cycle_valid": True, "completed_main_instructions": 0,
+            "instruction_boundary_valid": True, "pc": 0, "pc_valid": False,
+            "opcode": 0, "opcode_valid": False, "operation": "write",
+            "address": 2, "width": 1, "bus_access_valid": True,
+        }
         safe = safe_result({"status": "native_execution_error",
                             "guest_executed": False,
                             "native_failure": expected})
@@ -1755,14 +1772,17 @@ class ImporterTests(unittest.TestCase):
             {}, {**expected, "pc": 0x1234},
             {"component": "sound_cpu", "stage": "bus_access",
              "reason": "bus_failure", "private_identity": "secret"},
-            {"component": "sound_cpu", "stage": "bus_access",
-             "reason": "bus_failure "},
-            {"component": "sound_cpu", "stage": "bus_access",
-             "reason": "bυs_failure"},
-            {"component": "sound_cpu", "stage": "bus_access",
-             "reason": b"bus_failure"},
-            {"component": "main_cpu", "stage": "bus_access",
-             "reason": "internal_failure"},
+            {**expected, "site": "sound_io_write "},
+            {**expected, "device_cause": "bυs_callback"},
+            {**expected, "underlying_status": b"z80_bus_failure"},
+            {**expected, "component": "main_cpu"},
+            {**expected, "site_valid": 1},
+            {**expected, "address": True},
+            {**expected, "width": 256},
+            {**expected, "emulated_cycle": -1},
+            {**expected, "opcode": 0x10000},
+            {**expected, "bus_access_valid": False},
+            {**expected, "site": "main_bus_read", "site_valid": False},
         )
         for record in malformed:
             with self.subTest(record=record):
@@ -1779,6 +1799,31 @@ class ImporterTests(unittest.TestCase):
         legacy = safe_result({"status": "native_execution_error"})
         self.assertEqual(legacy["status"], "native_execution_error")
         self.assertNotIn("guest_executed", legacy)
+
+    def test_public_failure_projection_removes_private_execution_detail(self) -> None:
+        local = {
+            "status": "native_execution_error", "guest_executed": True,
+            "native_failure": {
+                "component": "main_cpu", "stage": "execute",
+                "reason": "internal_failure", "site": "main_execution",
+                "site_valid": True, "device_cause": "owned_cpu",
+                "device_cause_valid": True, "underlying_status": "unknown",
+                "underlying_status_valid": False, "emulated_cycle": 1234,
+                "emulated_cycle_valid": True, "completed_main_instructions": 1,
+                "instruction_boundary_valid": True, "pc": 0xC00000,
+                "pc_valid": True, "opcode": 0x4E71, "opcode_valid": True,
+                "operation": "unknown", "address": 0, "width": 0,
+                "bus_access_valid": False,
+            },
+            "debug_path": "/private/media/secret.rom",
+        }
+        public = public_result(local)
+        self.assertEqual(public, {
+            "status": "native_execution_error", "guest_executed": True,
+            "native_failure": {"component": "main_cpu", "stage": "execute",
+                               "reason": "internal_failure", "site": "main_execution"},
+        })
+        self.assertNotIn("private/media", json.dumps(public))
 
     def test_selected_bios_rejects_corrupt_flat_extra_without_output(self) -> None:
         game, bios = make_split_archives(
@@ -2221,6 +2266,7 @@ def main() -> int:
             ImporterTests("test_failure_driver_first_error_precedence"),
             ImporterTests("test_failure_driver_diagnostic_reset_isolation"),
             ImporterTests("test_native_failure_schema_rejects_empty_extra_and_invalid_tokens"),
+            ImporterTests("test_public_failure_projection_removes_private_execution_detail"),
         ])
     elif args.mode == "mutation":
         suite = unittest.TestSuite([
