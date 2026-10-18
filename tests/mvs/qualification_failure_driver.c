@@ -120,7 +120,10 @@ static int select_failure(gn_instance *instance, const char *name) {
     if (strcmp(name, "first_error_precedence") == 0)
         return gn_test_mvs_set_failure(instance,
             GN_TEST_MVS_FAILURE_FIRST_ERROR_PRECEDENCE) == GN_STATUS_OK;
-    return strcmp(name, "sound_bus_failure") == 0;
+    if (strcmp(name, "sound_bus_failure") == 0)
+        return gn_test_mvs_set_failure(instance, GN_TEST_MVS_FAILURE_SOUND_BUS) ==
+               GN_STATUS_OK;
+    return 0;
 }
 
 int main(int argc, char **argv) {

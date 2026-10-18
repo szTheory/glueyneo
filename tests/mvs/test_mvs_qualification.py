@@ -1688,6 +1688,50 @@ class ImporterTests(unittest.TestCase):
             "component": "sound_cpu", "stage": "bus_access",
             "reason": "bus_failure"}, False)
 
+    def test_failure_driver_reports_typed_main_and_sound_detail(self) -> None:
+        detail_keys = {
+            "component", "stage", "reason", "site", "site_valid",
+            "device_cause", "device_cause_valid", "underlying_status",
+            "underlying_status_valid", "emulated_cycle",
+            "emulated_cycle_valid", "completed_main_instructions",
+            "instruction_boundary_valid", "pc", "pc_valid", "opcode",
+            "opcode_valid", "operation", "address", "width",
+            "bus_access_valid",
+        }
+        cases = (
+            ("main_failure_after_instruction", "main_cpu", "main_execution"),
+            ("sound_bus_failure", "sound_cpu", "sound_io_write"),
+        )
+        for case, component, site in cases:
+            with self.subTest(case=case):
+                execution, native = self.run_failure_diagnostic_case(case)
+                self.assertEqual(execution.returncode, 1, execution.stdout)
+                safe = safe_result(native)
+                self.assertEqual(safe["status"], "native_execution_error")
+                failure = safe.get("native_failure", {})
+                self.assertEqual(set(failure), detail_keys)
+                self.assertEqual(failure.get("component"), component)
+                self.assertEqual(failure.get("site"), site)
+                self.assertIs(failure.get("site_valid"), True)
+                self.assertEqual(failure.get("underlying_status"),
+                                 "z80_bus_failure" if component == "sound_cpu"
+                                 else "unknown")
+                self.assertEqual(failure.get("underlying_status_valid"),
+                                 component == "sound_cpu")
+                self.assertIs(type(failure.get("emulated_cycle")), int)
+                self.assertIs(type(failure.get("completed_main_instructions")), int)
+                self.assertIs(type(failure.get("pc_valid")), bool)
+                self.assertIs(type(failure.get("opcode_valid")), bool)
+                self.assertIs(type(failure.get("bus_access_valid")), bool)
+        sound_failure = safe_result(
+            self.run_failure_diagnostic_case("sound_bus_failure")[1]
+        ).get("native_failure", {})
+        self.assertEqual(sound_failure.get("device_cause"), "sound_bus_callback")
+        self.assertIs(sound_failure.get("device_cause_valid"), True)
+        self.assertEqual((sound_failure.get("operation"),
+                          sound_failure.get("address"),
+                          sound_failure.get("width")), ("write", 2, 1))
+
     def test_failure_driver_first_error_precedence(self) -> None:
         self.assert_native_failure("first_error_precedence", {
             "component": "sound_cpu", "stage": "bus_access",
@@ -2173,6 +2217,7 @@ def main() -> int:
             ImporterTests("test_failure_driver_main_failure_after_instruction"),
             ImporterTests("test_failure_driver_sound_tick_limit"),
             ImporterTests("test_failure_driver_sound_before_main_progress"),
+            ImporterTests("test_failure_driver_reports_typed_main_and_sound_detail"),
             ImporterTests("test_failure_driver_first_error_precedence"),
             ImporterTests("test_failure_driver_diagnostic_reset_isolation"),
             ImporterTests("test_native_failure_schema_rejects_empty_extra_and_invalid_tokens"),
