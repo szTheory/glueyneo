@@ -7894,6 +7894,115 @@ static void add_long_data_register_to_indexed_memory_full_extension_and_neighbor
     }
 }
 
+/* SUB.B (An),Dn subtracts the byte source and preserves Dn[31:8]. The MC68000
+ * UM Rev. 9.1 Table 8-4 p. 8-4 gives 4(1/0)+; Table 8-1 p. 8-2 adds 4(1/0)
+ * for (An), totaling 8 clocks and one byte operand read. */
+static void sub_byte_address_indirect_to_data_register_covers_registers_and_odd_addresses(void) {
+    static const uint8_t values[8] = {
+        UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0x7f), UINT8_C(0x80),
+        UINT8_C(0xff), UINT8_C(0xfe), UINT8_C(0x55), UINT8_C(0xaa)};
+    size_t case_index = 0u;
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            setUp();
+            create_cpu();
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length, (uint16_t)(
+                UINT16_C(0x9010) | (uint16_t)(destination_register << 9) |
+                source_register));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0xa5c30000) | reg;
+                before.address_registers[reg] =
+                    UINT32_C(0x0300) + (uint32_t)reg * UINT32_C(0x20);
+            }
+            const uint32_t target = UINT32_C(0x0181) +
+                (uint32_t)(case_index % 64u);
+            before.address_registers[source_register] = target;
+            if (source_register == 7u) before.ssp = target;
+            const uint8_t destination = values[(case_index + 3u) % 8u];
+            const uint8_t source = values[case_index % 8u];
+            before.data_registers[destination_register] =
+                UINT32_C(0xface0000) | ((uint32_t)destination << 8) | destination;
+            const uint16_t initial_flags = (uint16_t)(
+                UINT16_C(0x2700) | (uint16_t)(case_index & 0x1fu));
+            before.sr = initial_flags;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[target] = source;
+            const uint16_t full_difference =
+                (uint16_t)destination - (uint16_t)source;
+            const uint8_t result = (uint8_t)full_difference;
+            uint16_t expected_sr = (uint16_t)(
+                initial_flags & UINT16_C(0xffe0));
+            if (result == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            if ((result & UINT8_C(0x80)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            if (((destination ^ source) & (destination ^ result) &
+                 UINT8_C(0x80)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+            if (source > destination)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
+
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_UINT(byte_reads_before + 1u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                                    memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint32_t expected_data = reg == destination_register
+                    ? ((before.data_registers[reg] & UINT32_C(0xffffff00)) |
+                       result)
+                    : before.data_registers[reg];
+                TEST_ASSERT_EQUAL_HEX32(expected_data, after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            tearDown();
+            ++case_index;
+        }
+    }
+}
+
+static void sub_byte_address_indirect_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x90, 0x40}, /* SUB.W (An),Dn */
+        {0x90, 0x80}, /* SUB.L (An),Dn */
+        {0x90, 0x18}, /* SUB.B (An)+,Dn */
+        {0x90, 0x20}, /* SUB.B -(An),Dn */
+        {0x90, 0x28}, /* SUB.B (d16,An),Dn */
+        {0x90, 0x30}, /* SUB.B (d8,An,Xn),Dn */
+        {0x91, 0x10}, /* SUB.B Dn,(An) */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+        tearDown();
+    }
+}
+
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
 /* Guest-observed encoding: MOVEA.L (xxx).W,An. The absolute-short extension
  * is sign-extended; long reads are high word then low word; flags are intact.
@@ -18063,6 +18172,8 @@ int main(void) {
     RUN_TEST(add_long_data_register_to_indexed_memory_covers_all_registers_and_index_forms);
     RUN_TEST(add_long_data_register_to_indexed_memory_odd_address_takes_vector_three_before_operand_read);
     RUN_TEST(add_long_data_register_to_indexed_memory_full_extension_and_neighbors_stay_unsupported);
+    RUN_TEST(sub_byte_address_indirect_to_data_register_covers_registers_and_odd_addresses);
+    RUN_TEST(sub_byte_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
     RUN_TEST(move_byte_pc_indexed_neighbors_stay_unsupported);
     RUN_TEST(move_byte_address_index_to_data_register_loads_in_14_cycles);
