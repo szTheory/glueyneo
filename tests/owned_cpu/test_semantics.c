@@ -6517,6 +6517,66 @@ static void jmp_pc_displacement_uses_extension_word_base_and_10_cycles(void) {
     }
 }
 
+static void swap_data_registers_exchanges_words_and_sets_long_flags(void) {
+    static const struct {
+        uint32_t value;
+        uint32_t expected;
+        uint16_t result_flags;
+    } cases[] = {
+        {UINT32_C(0x00000000), UINT32_C(0x00000000), UINT16_C(0x0004)},
+        {UINT32_C(0x00008000), UINT32_C(0x80000000), UINT16_C(0x0008)},
+        {UINT32_C(0x80000001), UINT32_C(0x00018000), UINT16_C(0x0000)},
+        {UINT32_C(0x12345678), UINT32_C(0x56781234), UINT16_C(0x0000)},
+    };
+    static const uint16_t initial_flags[] = {
+        UINT16_C(0x2700), UINT16_C(0x271f), UINT16_C(0x2715)};
+    create_cpu();
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (size_t item = 0u; item < sizeof(cases) / sizeof(cases[0]); ++item) {
+            for (size_t flag = 0u;
+                 flag < sizeof(initial_flags) / sizeof(initial_flags[0]); ++flag) {
+                const uint8_t program[] = {0x48u, (uint8_t)(0x40u + destination)};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, sizeof(program)));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] = UINT32_C(0x13570000) + reg;
+                before.data_registers[destination] = cases[item].value;
+                before.sr = initial_flags[flag];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                TEST_ASSERT_EQUAL_HEX16(
+                    (uint16_t)((initial_flags[flag] & UINT16_C(0x0010)) |
+                               UINT16_C(0x2700) | cases[item].result_flags), after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected = reg == destination
+                        ? cases[item].expected : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                            after.address_registers[reg]);
+                }
+            }
+        }
+    }
+
+    const uint8_t unsupported_pea_address_indirect[] = {0x48u, 0x50u};
+    assert_unobserved_encoding_has_no_side_effect(unsupported_pea_address_indirect,
+                                                  sizeof(unsupported_pea_address_indirect));
+}
+
 static void addq_byte_to_data_register_preserves_upper_bits_and_sets_flags(void) {
     create_cpu();
     const uint8_t program[] = {0x52u, 0x04u}; /* ADDQ.B #1,D4 */
@@ -10507,6 +10567,7 @@ int main(void) {
     RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
     RUN_TEST(jmp_pc_displacement_uses_extension_word_base_and_10_cycles);
+    RUN_TEST(swap_data_registers_exchanges_words_and_sets_long_flags);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
     RUN_TEST(move_byte_absolute_long_to_data_register_uses_byte_read);
