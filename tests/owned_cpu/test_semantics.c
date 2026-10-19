@@ -1643,7 +1643,6 @@ static void move_word_address_index_odd_address_takes_vector_three_before_operan
 
 static void move_word_address_index_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
-        {{0x10, 0x30, 0x00, 0x00}, "MOVE.B (d8,An,Xn),Dn"},
         {{0x20, 0x30, 0x00, 0x00}, "MOVE.L (d8,An,Xn),Dn"},
         {{0x30, 0x3b, 0x00, 0x00}, "MOVE.W (d8,PC,Xn),Dn"},
         {{0x30, 0xb0, 0x00, 0x00}, "MOVE.W (d8,An,Xn),(A0)"},
@@ -8650,7 +8649,6 @@ static void move_byte_displacement_to_data_register_neighbors_stay_unsupported(v
         {{0x34, 0x2c, 0x00, 0x00}, "MOVE.W (d16,A4),D2"},
         {{0x14, 0x6c, 0x00, 0x00}, "MOVE.B (d16,A4),A2"},
         {{0x14, 0x14, 0x00, 0x00}, "MOVE.B (A4),D2"},
-        {{0x14, 0x34, 0x00, 0x00}, "MOVE.B (d8,A4,Xn),D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
