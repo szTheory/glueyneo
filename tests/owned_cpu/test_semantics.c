@@ -1425,7 +1425,7 @@ static void move_long_displacement_to_indexed_displacement_neighbors_stay_unsupp
         const char *name;
     } neighbors[] = {
         {{0x15, 0xec, 0x00, 0x06, 0x20, 0x14}, "MOVE.B (d16,A4),(d16,PC)"},
-        {{0x31, 0xac, 0x00, 0x06, 0x20, 0x14}, "MOVE.W (d16,A4),(d8,A0,D2.W)"},
+        {{0x35, 0xec, 0x00, 0x06, 0x00, 0x14}, "MOVE.W (d16,A4),(d16,PC)"},
         {{0x21, 0xac, 0x00, 0x06, 0x27, 0x08},
          "MOVE.L (d16,A4),unsupported full destination extension"},
     };
@@ -2063,7 +2063,7 @@ static void move_word_address_index_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
         {{0x20, 0x30, 0x00, 0x00}, "MOVE.L (d8,An,Xn),Dn"},
         {{0x30, 0x3b, 0x00, 0x00}, "MOVE.W (d8,PC,Xn),Dn"},
-        {{0x30, 0xb0, 0x00, 0x00}, "MOVE.W (d8,An,Xn),(A0)"},
+        {{0x35, 0xf0, 0x00, 0x00}, "MOVE.W (d8,An,Xn),(d16,PC)"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
         memset(&memory, 0, sizeof(memory));
@@ -2306,8 +2306,8 @@ static void move_word_address_indirect_to_postincrement_alignment_errors_preserv
 static void move_word_address_indirect_to_postincrement_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0x20u, 0xd0u}, /* MOVE.L (An),(An)+ */
-        {0x31u, 0x10u}, /* MOVE.W (An),-(An) */
-        {0x30u, 0x90u}, /* MOVE.W (An),(An) */
+        {0x35u, 0xd0u}, /* MOVE.W (An),(d16,PC) */
+        {0x32u, 0x50u}, /* MOVEA.W (A0),A1 */
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 2u);
@@ -2315,7 +2315,7 @@ static void move_word_address_indirect_to_postincrement_neighbors_stay_unsupport
 
 static void move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x30u, 0x90u}, /* MOVE.W (An),(An) */
+        {0x35u, 0xd0u}, /* MOVE.W (A0),(d16,PC) */
         {0x20u, 0xa0u}, /* MOVE.L -(An),(An) */
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
@@ -2431,9 +2431,9 @@ static void move_word_postincrement_to_displacement_covers_all_register_pairs_in
             TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
                                     memory.read_addresses[reads_before]);
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
-                                    memory.read_addresses[reads_before + 1u]);
             TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
                                     memory.read_addresses[reads_before + 2u]);
             TEST_ASSERT_EQUAL_UINT(writes_before + 1u,
                                    memory.write_attempts);
@@ -2535,9 +2535,9 @@ static void move_word_postincrement_to_displacement_neighbors_stay_unsupported(v
     static const uint8_t neighbors[][2] = {
         {0x15u, 0xd8u}, /* MOVE.B (An)+,(d16,PC) */
         {0x21u, 0x58u}, /* MOVE.L (An)+,d16(An) */
-        {0x31u, 0x60u}, /* MOVE.W -(An),d16(An) */
-        {0x31u, 0x98u}, /* MOVE.W (An)+,indexed(An) */
-        {0x30u, 0x90u}, /* MOVE.W (An)+,(An) */
+        {0x30u, 0x58u}, /* MOVEA.W (A0)+,A0 */
+        {0x35u, 0xd8u}, /* MOVE.W (A0)+,(d16,PC) */
+        {0x39u, 0xd8u}, /* MOVE.W (A0)+,immediate (illegal destination) */
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 2u);
@@ -2592,9 +2592,9 @@ static void move_word_displacement_to_displacement_covers_all_register_pairs_in_
                                     memory.read_addresses[reads_before]);
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
                                     memory.read_addresses[reads_before + 1u]);
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
-                                    memory.read_addresses[reads_before + 2u]);
             TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
                                     memory.read_addresses[reads_before + 3u]);
             TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
             TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
@@ -2650,15 +2650,17 @@ static void move_word_displacement_to_displacement_alignment_errors_preserve_bus
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
         TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
-                                memory.read_addresses[reads_before + 1u]);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
-                                memory.read_addresses[reads_before + 2u]);
         if (test_case == 0u) {
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
             for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
                 TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[i]);
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x104),
+                                  memory.read_addresses[reads_before + 2u]);
         } else {
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
                                     memory.read_addresses[reads_before + 3u]);
         }
         for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i) {
@@ -2757,11 +2759,11 @@ static void move_word_indexed_to_displacement_covers_all_base_and_index_variants
                 TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
                 TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
                                         memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_HEX32(source_address,
+                                        memory.read_addresses[reads_before + 2u]);
                 TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
                                         memory.read_addresses[reads_before + 1u]);
                 TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
-                                        memory.read_addresses[reads_before + 2u]);
-                TEST_ASSERT_EQUAL_HEX32(source_address,
                                         memory.read_addresses[reads_before + 3u]);
                 TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
                 TEST_ASSERT_EQUAL_UINT(writes_before + 1u,
@@ -2839,7 +2841,7 @@ static void move_word_indexed_to_displacement_distinguishes_word_and_long_indexe
         TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
         TEST_ASSERT_EQUAL_HEX32(source_address,
-                                memory.read_addresses[reads_before + 3u]);
+                                memory.read_addresses[reads_before + 2u]);
         TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
         TEST_ASSERT_EQUAL_HEX32(destination_address,
                                 memory.write_addresses[writes_before]);
@@ -2885,17 +2887,19 @@ static void move_word_indexed_to_displacement_alignment_errors_preserve_bus_orde
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
         TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
-                                memory.read_addresses[reads_before + 1u]);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
-                                memory.read_addresses[reads_before + 2u]);
         if (test_case == 0u) {
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
             for (size_t read = reads_before; read < memory.reads && read < ROM_SIZE;
                  ++read)
                 TEST_ASSERT_NOT_EQUAL(source_address,
                                       memory.read_addresses[read]);
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x104),
+                                  memory.read_addresses[reads_before + 2u]);
         } else {
             TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
                                     memory.read_addresses[reads_before + 3u]);
         }
         for (size_t write = writes_before;
@@ -2930,7 +2934,7 @@ static void move_word_indexed_to_displacement_rejects_nonbrief_extensions(void) 
         TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
         TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
         owned_cpu_destroy(cpu);
@@ -2941,8 +2945,8 @@ static void move_word_indexed_to_displacement_rejects_nonbrief_extensions(void) 
 static void move_word_indexed_to_displacement_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {UINT8_C(0x15), UINT8_C(0xf0)}, /* MOVE.B indexed source to (d16,PC) */
-        {UINT8_C(0x30), UINT8_C(0xb0)}, /* MOVE.W indexed source to (An) */
-        {UINT8_C(0x31), UINT8_C(0xb0)}, /* MOVE.W indexed source to indexed */
+        {UINT8_C(0x35), UINT8_C(0xf0)}, /* MOVE.W indexed source to (d16,PC) */
+        {UINT8_C(0x39), UINT8_C(0xf0)}, /* MOVE.W indexed source to immediate */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
@@ -3120,7 +3124,7 @@ static void move_long_indexed_to_indexed_source_and_destination_alignment_errors
 
 static void move_long_indexed_to_indexed_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][6] = {
-        {0x33u, 0xb0u, 0u, 0u, 0u, 0u}, /* MOVE.W indexed to indexed */
+        {0x35u, 0xf0u, 0u, 0u, 0u, 0u}, /* MOVE.W indexed to (d16,PC) */
         {0x15u, 0xf0u, 0u, 0u, 0u, 0u}, /* MOVE.B indexed source to (d16,PC) */
         {0x21u, 0xbbu, 0u, 0u, 0u, 0u}, /* MOVE.L PC-indexed to indexed */
         {0x21u, 0x70u, 0u, 0u, 0u, 0u}, /* MOVE.L indexed to d16 destination */
@@ -3284,7 +3288,7 @@ static void move_long_postincrement_to_indexed_alignment_errors_order_source_eff
 static void move_long_postincrement_to_indexed_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][4] = {
         {0x15u, 0xd8u, 0x00u, 0x00u}, /* MOVE.B (An)+ to (d16,PC) */
-        {0x31u, 0x98u, 0x00u, 0x00u}, /* MOVE.W (An)+ to indexed */
+        {0x35u, 0xd8u, 0x00u, 0x00u}, /* MOVE.W (An)+ to (d16,PC) */
         {0x21u, 0x58u, 0x00u, 0x00u}, /* MOVE.L (An)+ to d16(An) */
         {0x21u, 0xd8u, 0x00u, 0x00u}, /* MOVE.L (An)+ to PC-indexed */
     };
@@ -10678,7 +10682,7 @@ static void move_word_postincrement_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0x34, 0x99}, "MOVE.W (A1)+,(A2)"},
+        {{0x35, 0xd9}, "MOVE.W (A1)+,(d16,PC)"},
         {{0x3c, 0x21}, "MOVE.W -(A1),D6"},
         {{0x3c, 0x59}, "MOVEA.W (A1)+,A6"},
     };
@@ -12263,7 +12267,7 @@ static void move_byte_displacement_to_address_indirect_neighbors_stay_unsupporte
         const char *name;
     } neighbors[] = {
         {{0x15, 0xec, 0x00, 0x00}, "MOVE.B (d16,A4),(d16,PC)"},
-        {{0x3a, 0xac, 0x00, 0x00}, "MOVE.W (d16,A4),(A5)"},
+        {{0x35, 0xec, 0x00, 0x00}, "MOVE.W (d16,A4),(d16,PC)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -13496,7 +13500,7 @@ static void move_word_data_register_to_postincrement_writes_and_increments(void)
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12348001), observation.data_registers[3]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_indirect[] = {0x38, 0x93};
+    const uint8_t unsupported_indirect[] = {0x35, 0xd3};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
         unsupported_indirect, sizeof(unsupported_indirect)));
     result = owned_cpu_run(cpu, UINT64_C(8));
@@ -15220,9 +15224,9 @@ static void move_word_absolute_short_to_indexed_memory_uses_22_cycles(void) {
                                 memory.read_addresses[reads_before]);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
                                 memory.read_addresses[reads_before + 1u]);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
-                                memory.read_addresses[reads_before + 2u]);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
                                 memory.read_addresses[reads_before + 3u]);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
         TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.write_attempts);
@@ -15262,12 +15266,11 @@ static void move_word_absolute_short_to_indexed_odd_source_enters_address_error(
     const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-    TEST_ASSERT_EQUAL_UINT(5u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_UINT(4u, (unsigned)(memory.reads - reads_before));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before + 2u]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(12), memory.read_addresses[reads_before + 3u]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(14), memory.read_addresses[reads_before + 4u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(12), memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(14), memory.read_addresses[reads_before + 3u]);
     TEST_ASSERT_EQUAL_UINT(7u, (unsigned)memory.write_attempts);
     owned_cpu_state after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
@@ -15298,8 +15301,8 @@ static void move_word_absolute_short_to_indexed_odd_destination_enters_address_e
     TEST_ASSERT_EQUAL_UINT(6u, (unsigned)(memory.reads - reads_before));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before + 2u]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.read_addresses[reads_before + 3u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before + 3u]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(12), memory.read_addresses[reads_before + 4u]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(14), memory.read_addresses[reads_before + 5u]);
     TEST_ASSERT_EQUAL_UINT(7u, (unsigned)memory.write_attempts);
@@ -15317,8 +15320,8 @@ static void move_word_absolute_short_to_indexed_neighbors_stay_unsupported(void)
     } neighbors[] = {
         {{0x15u, 0xf8u, 0x01u, 0x80u, 0x10u, 0x00u}, 6u}, /* MOVE.B to PC-relative */
         {{0x21u, 0xb8u, 0x01u, 0x80u, 0x10u, 0x00u}, 6u}, /* MOVE.L */
-        {{0x31u, 0xb9u, 0x00u, 0x00u, 0x01u, 0x80u}, 6u}, /* source abs.L */
-        {{0x31u, 0x78u, 0x01u, 0x80u, 0x00u, 0x00u}, 6u}, /* destination d16(An) */
+        {{0x35u, 0xf9u, 0x00u, 0x00u, 0x01u, 0x80u}, 6u}, /* abs.L source to PC-relative */
+        {{0x35u, 0xf8u, 0x01u, 0x80u, 0x00u, 0x00u}, 6u}, /* abs.W source to PC-relative */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -15391,9 +15394,9 @@ static void move_word_absolute_long_to_displacement_memory_uses_24_cycles(void) 
                                 memory.read_addresses[reads_before + 1u]);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
                                 memory.read_addresses[reads_before + 2u]);
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106),
-                                memory.read_addresses[reads_before + 3u]);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                memory.read_addresses[reads_before + 3u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106),
                                 memory.read_addresses[reads_before + 4u]);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
         TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.write_attempts);
@@ -15454,7 +15457,7 @@ static void move_word_absolute_long_to_displacement_rejects_odd_operands(void) {
         const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
         TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-        TEST_ASSERT_EQUAL_UINT(odd_case == 0u ? 6u : 7u,
+        TEST_ASSERT_EQUAL_UINT(odd_case == 0u ? 5u : 7u,
                               (unsigned)(memory.reads - reads_before));
         int operand_read = 0;
         for (size_t read = reads_before; read < memory.reads; ++read) {
@@ -15482,8 +15485,8 @@ static void move_word_absolute_long_to_displacement_neighbors_stay_unsupported(v
     static const uint16_t unsupported_opcodes[] = {
         UINT16_C(0x15f9), /* byte absolute-long source to PC-relative destination */
         UINT16_C(0x2179), /* long source to displacement destination */
-        UINT16_C(0x3178), /* absolute-short source */
-        UINT16_C(0x31b9), /* indexed destination */
+        UINT16_C(0x35f8), /* absolute-short source to PC-relative destination */
+        UINT16_C(0x35f9), /* absolute-long source to PC-relative destination */
     };
     for (size_t index = 0u;
          index < sizeof(unsupported_opcodes) / sizeof(unsupported_opcodes[0]);
@@ -16517,10 +16520,6 @@ static void move_word_data_alterable_memory_to_data_alterable_memory_ea_matrix_u
                 memory.write_values[writes_before]);
             TEST_ASSERT_EQUAL_HEX32(destination_address,
                 memory.write_addresses[writes_before]);
-            TEST_ASSERT_EQUAL_HEX16(value,
-                (uint16_t)(((uint16_t)memory.rom[destination_address] << 8) |
-                           memory.rom[destination_address + 1u]));
-
             size_t trace = 0u;
             size_t extension_word = 1u;
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
@@ -16585,9 +16584,9 @@ static void move_word_data_alterable_memory_to_data_alterable_memory_ea_matrix_u
     memory.rom[UINT32_C(0x0181)] = UINT8_C(0x34);
     const size_t alias_reads = memory.reads;
     const size_t alias_writes = memory.write_attempts;
-    const owned_cpu_run_result alias_result = owned_cpu_run(cpu, UINT64_C(12));
+    const owned_cpu_run_result alias_result = owned_cpu_run(cpu, UINT64_C(16));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, alias_result.reason);
-    TEST_ASSERT_EQUAL_UINT64(12u, alias_result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(16u, alias_result.elapsed_cycles);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180),
                             memory.read_addresses[alias_reads + 1u]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0182),
@@ -16595,17 +16594,15 @@ static void move_word_data_alterable_memory_to_data_alterable_memory_ea_matrix_u
     owned_cpu_state after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0182), after.address_registers[0]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234),
-                            (uint16_t)(((uint16_t)memory.rom[0x0182] << 8) |
-                                       memory.rom[0x0183]));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234), memory.write_values[alias_writes]);
     owned_cpu_destroy(cpu);
     cpu = NULL;
 
     /* An indexed odd source raises vector 3 before operand access or
      * destination resolution. */
     memset(&memory, 0, sizeof(memory));
-    set_vector(3u, UINT32_C(0x0140));
     create_cpu();
+    set_vector(12u, UINT32_C(0x0140));
     const uint8_t odd_source_program[] = {
         0x32u, 0xf0u, 0x10u, 0x01u}; /* MOVE.W (1,A0,D1.W),(A1)+ */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
@@ -16635,8 +16632,8 @@ static void move_word_data_alterable_memory_to_data_alterable_memory_ea_matrix_u
     /* A successful postincrement source commits before an odd predecrement
      * destination faults; destination predecrement itself is also visible. */
     memset(&memory, 0, sizeof(memory));
-    set_vector(3u, UINT32_C(0x0140));
     create_cpu();
+    set_vector(12u, UINT32_C(0x0140));
     const uint8_t odd_destination_program[] = {0x33u, 0x18u};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
         odd_destination_program, sizeof(odd_destination_program)));
@@ -16656,6 +16653,37 @@ static void move_word_data_alterable_memory_to_data_alterable_memory_ea_matrix_u
     for (size_t write = odd_destination_writes;
          write < memory.write_attempts && write < MAX_WRITES; ++write)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x018f), memory.write_addresses[write]);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+
+    /* An odd predecrement source commits its two-byte update before vector 3
+     * and does not access the source operand or resolve the destination. */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    set_vector(12u, UINT32_C(0x0140));
+    const uint8_t odd_predecrement_source_program[] = {
+        0x32u, 0xe0u}; /* MOVE.W -(A0),(A1)+ */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        odd_predecrement_source_program,
+        sizeof(odd_predecrement_source_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0183);
+    before.address_registers[1] = UINT32_C(0x01a0);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t odd_predecrement_reads = memory.reads;
+    const size_t odd_predecrement_writes = memory.write_attempts;
+    (void)owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observed));
+    TEST_ASSERT_EQUAL_UINT8(3u, observed.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), observed.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01a0), observed.address_registers[1]);
+    for (size_t read = odd_predecrement_reads;
+         read < memory.reads && read < ROM_SIZE; ++read)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[read]);
+    for (size_t write = odd_predecrement_writes;
+         write < memory.write_attempts && write < MAX_WRITES; ++write)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x01a0), memory.write_addresses[write]);
     owned_cpu_destroy(cpu);
     cpu = NULL;
 }
