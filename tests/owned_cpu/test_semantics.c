@@ -382,6 +382,72 @@ static void addq_byte_displacement_address_updates_one_byte_in_16_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+static void addq_word_displacement_updates_all_bases_and_flags_in_16_cycles(void) {
+    static const uint16_t before_values[] = {
+        UINT16_C(0x7fff), UINT16_C(0xfffe), UINT16_C(0xfffd), UINT16_C(0x0000),
+        UINT16_C(0x8000), UINT16_C(0x0001), UINT16_C(0x7ff9), UINT16_C(0xfff8),
+    };
+    static const uint16_t after_values[] = {
+        UINT16_C(0x8000), UINT16_C(0x0000), UINT16_C(0x0000), UINT16_C(0x0004),
+        UINT16_C(0x8005), UINT16_C(0x0007), UINT16_C(0x8000), UINT16_C(0x0000),
+    };
+    static const uint16_t expected_flags[] = {
+        UINT16_C(0x271a), UINT16_C(0x2715), UINT16_C(0x2715), UINT16_C(0x2710),
+        UINT16_C(0x2718), UINT16_C(0x2710), UINT16_C(0x271a), UINT16_C(0x2715),
+    };
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        setUp();
+        create_cpu();
+        const uint32_t target = UINT32_C(0x0180) + reg * 4u;
+        const int16_t displacement = (reg & 1u) == 0u ? INT16_C(4) : INT16_C(-4);
+        const uint32_t base = displacement > 0
+            ? target - (uint32_t)displacement : target + (uint32_t)(-displacement);
+        const unsigned quick = reg + 1u;
+        const uint16_t opcode = (uint16_t)(UINT16_C(0x5268) |
+            (uint16_t)((quick & 7u) << 9) | (uint16_t)reg);
+        const uint8_t program[] = {
+            (uint8_t)(opcode >> 8), (uint8_t)opcode,
+            (uint8_t)((uint16_t)displacement >> 8), (uint8_t)displacement,
+        };
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[reg] = base;
+        if (reg == 7u) {
+            before.ssp = base;
+            before.usp = base;
+        }
+        before.sr = UINT16_C(0x2710);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        memory.rom[target] = (uint8_t)(before_values[reg] >> 8);
+        memory.rom[target + 1u] = (uint8_t)before_values[reg];
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(target, memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(target, memory.write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX16(after_values[reg], memory.write_values[writes_before]);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(expected_flags[reg], after.sr);
+        for (unsigned address_reg = 0u; address_reg < 8u; ++address_reg)
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[address_reg],
+                                    after.address_registers[address_reg]);
+        if (reg == 7u) TEST_ASSERT_EQUAL_HEX32(base, after.ssp);
+        TEST_ASSERT_EQUAL_HEX16(after_values[reg],
+            (uint16_t)(((uint16_t)memory.rom[target] << 8) | memory.rom[target + 1u]));
+        tearDown();
+    }
+}
+
 static void addq_long_displacement_updates_all_bases_and_flags_in_20_cycles(void) {
     static const uint32_t values[] = {
         UINT32_C(0x7fffffff), UINT32_C(0xfffffffe), UINT32_C(0x7ffffff8),
@@ -19631,6 +19697,7 @@ int main(void) {
     RUN_TEST(jsr_pc_displacement_pushes_return_pc_in_18_cycles);
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
     RUN_TEST(addq_byte_displacement_address_updates_one_byte_in_16_cycles);
+    RUN_TEST(addq_word_displacement_updates_all_bases_and_flags_in_16_cycles);
     RUN_TEST(addq_long_displacement_updates_all_bases_and_flags_in_20_cycles);
     RUN_TEST(addq_long_displacement_odd_address_takes_vector_three_before_operand_access);
     RUN_TEST(addq_long_displacement_neighbors_stay_unsupported);
