@@ -1139,6 +1139,12 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
             (address & UINT32_C(1)) != 0u) {
             const uint32_t io_word_offset = (address & UINT32_C(0xff)) >> 1;
             switch (io_word_offset & UINT32_C(0x78)) {
+            case UINT32_C(0x00):
+                /* Pinned MAME neogeo_base_state::io_control_w forwards this
+                 * output to optional controller devices. The selected native
+                 * profile has no host input device, so accept the mapped
+                 * output without inventing controller state. */
+                return 1;
             case UINT32_C(0x10):
                 /* MAME mvs_state::io_control_w selects an existing slot.
                  * The admitted profile owns only slot zero, so empty slots
