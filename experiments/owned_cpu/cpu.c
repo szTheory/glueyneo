@@ -315,6 +315,12 @@ static int is_static_bit_modify_data_alterable_memory(uint16_t opcode) {
     return is_data_alterable_memory_ea(opcode);
 }
 
+static unsigned static_bit_modify_data_register_operation(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0880)) return 2u;
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x08c0)) return 3u;
+    return 0u;
+}
+
 static unsigned cmp_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xb000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -4680,7 +4686,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * modified. PRM §4 BTST, pp. 4-60 to 4-63; MC68000 User's Manual
          * Rev. 9.1 Table 8-8 (printed p. 8-7): dynamic long BTST to Dn is
          * 6(1/0). Dynamic memory destinations, BCHG, and unlisted bit forms
-         * stay unsupported; static BCLR/BSET memory forms are listed below. */
+         * stay unsupported; static BCLR/BSET register and memory forms are
+         * listed below. */
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const unsigned bit_number =
@@ -4719,6 +4726,35 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(10);
+    } else if (static_bit_modify_data_register_operation(*opcode) != 0u) {
+        /* Static BCLR/BSET to Dn use a long register operand; bit numbers wrap
+         * modulo 32, Z reflects the old bit, and X/N/V/C are preserved (PRM
+         * §4 BCLR pp. 4-30 to 4-33 and BSET pp. 4-55 to 4-56). UM Rev. 9.1
+         * Table 8-8 p. 8-7 gives 14(2/0) for BCLR and 12(2/0) for BSET. */
+        uint16_t bit_extension = 0u;
+        status = fetch_word(cpu, &cursor, &bit_extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned operation =
+            static_bit_modify_data_register_operation(*opcode);
+        const uint64_t instruction_cycles = operation == 3u
+            ? UINT64_C(12) : UINT64_C(14);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const unsigned bit_number = (unsigned)(bit_extension & UINT16_C(0x001f));
+        const uint32_t mask = UINT32_C(1) << bit_number;
+        const uint32_t before = cpu->data_registers[destination_register];
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((before & mask) == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->data_registers[destination_register] = operation == 3u
+            ? before | mask : before & ~mask;
+        cpu->sr = flags;
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0828)) {
         /* BTST #<data>,(d16,An) is the observed static byte-memory form.
          * Motorola PRM §4 BTST, pp. 4-61–4-63: memory bit numbers wrap
@@ -7419,102 +7455,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb028)) {
-        /* CMP.B (d16,An),Dn (guest demanded, plan 05-02). The source byte is
-         * compared with Dn's low byte; X is preserved and neither operand is
-         * changed (PRM section 4 CMP, pp. 4-75 to 4-76). UM Rev. 9.1
-         * Table 8-4 p. 8-4 gives CMP byte op<ea>,Dn 4(1/0)+; Table 8-1
-         * p. 8-2 gives byte (d16,An) 8(2/0), totaling 12(3/0). Byte accesses
-         * are legal at odd effective addresses. */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t address = cpu->address_registers[base_register] +
-                                 sign_extend_word(extension);
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t source = 0u;
-        status = read_byte(cpu, address, &source);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t destination =
-            (uint8_t)cpu->data_registers[destination_register];
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb030)) {
-        /* CMP.B (d8,An,Xn),Dn (guest demanded, plan 05-02). Admit only the
-         * MC68000 brief extension; its index is a signed word or full long,
-         * and byte operands have no odd-address exception. CMP byte op<ea>,Dn
-         * is 4(1/0)+ and indexed byte source EA is 10(2/0), totaling 14(3/0)
-         * (UM Rev. 9.1 Tables 8-4 and 8-1). PRM §2.2.7 defines the brief EA;
-         * CMP sets N/Z/V/C from low-byte Dn minus source, preserves X, and
-         * leaves both operands unchanged (PRM §4 CMP, pp. 4-75 to 4-76). */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        if ((extension & UINT16_C(0x0700)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return OWNED_CPU_UNSUPPORTED_OPCODE;
-        }
-        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
-            ? cpu->address_registers[index_register]
-            : cpu->data_registers[index_register];
-        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
-            ? index_full
-            : sign_extend_word(index_full);
-        const uint32_t address = cpu->address_registers[base_register] +
-                                 sign_extend_byte(extension) +
-                                 index;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t source = 0u;
-        status = read_byte(cpu, address, &source);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t destination =
-            (uint8_t)cpu->data_registers[destination_register];
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb040)) {
         /* CMP.W Dn,Dn: Motorola/NXP M68000 User's Manual Rev. 9.1,
          * Table 8-4 (printed p. 8-4), CMP word op<ea>,Dn with Dn direct: 4(1/0).

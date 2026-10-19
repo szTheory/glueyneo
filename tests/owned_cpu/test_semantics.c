@@ -20473,6 +20473,95 @@ static void btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles(v
     }
 }
 
+/* Static BSET/BCLR to Dn uses the long register operand. The MC68000 PRM
+ * defines modulo-32 bit numbers and Z from the old bit; UM Rev. 9.1 Table 8-8
+ * lists 12(2/0) for BSET and 14(2/0) for BCLR. */
+static void static_bit_modify_immediate_data_registers_use_table_timings(void) {
+    static const struct {
+        uint16_t opcode_base;
+        unsigned cycles;
+        int set_bit;
+    } operations[] = {
+        {UINT16_C(0x08c0), 12u, 1}, /* BSET */
+        {UINT16_C(0x0880), 14u, 0}, /* BCLR */
+    };
+    static const uint8_t bit_numbers[] = {0u, 1u, 7u, 8u, 15u, 16u, 23u,
+                                          31u, 32u, 63u, 255u};
+
+    for (size_t operation_index = 0u;
+         operation_index < sizeof(operations) / sizeof(operations[0]);
+         ++operation_index) {
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            for (size_t bit_index = 0u;
+                 bit_index < sizeof(bit_numbers) / sizeof(bit_numbers[0]);
+                 ++bit_index) {
+                for (unsigned old_bit = 0u; old_bit < 2u; ++old_bit) {
+                    memset(&memory, 0, sizeof(memory));
+                    create_cpu();
+                    const uint8_t program[] = {
+                        (uint8_t)((operations[operation_index].opcode_base | reg) >> 8),
+                        (uint8_t)(operations[operation_index].opcode_base | reg),
+                        0u, bit_numbers[bit_index],
+                    };
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                        reset_with_program(program, sizeof(program)));
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned other = 0u; other < 8u; ++other)
+                        before.data_registers[other] =
+                            UINT32_C(0xa55a0000) ^ (other * UINT32_C(0x10204081));
+                    const unsigned selected_bit = bit_numbers[bit_index] & 31u;
+                    const uint32_t mask = UINT32_C(1) << selected_bit;
+                    if (old_bit != 0u)
+                        before.data_registers[reg] |= mask;
+                    else
+                        before.data_registers[reg] &= ~mask;
+                    before.sr = (bit_index & 1u) != 0u
+                        ? UINT16_C(0x271b) : UINT16_C(0x271f);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const size_t reads_before = memory.reads;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result = owned_cpu_run(
+                        cpu, operations[operation_index].cycles);
+                    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                        "static BSET/BCLR immediate data-register form must execute");
+                    TEST_ASSERT_EQUAL_UINT64(operations[operation_index].cycles,
+                                             result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+                    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                    owned_cpu_observation after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_observe(cpu, &after));
+                    const uint32_t expected = operations[operation_index].set_bit != 0
+                        ? before.data_registers[reg] | mask
+                        : before.data_registers[reg] & ~mask;
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+                    for (unsigned other = 0u; other < 8u; ++other) {
+                        if (other != reg)
+                            TEST_ASSERT_EQUAL_HEX32(before.data_registers[other],
+                                                    after.data_registers[other]);
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[other],
+                                                after.address_registers[other]);
+                    }
+                    const uint16_t expected_sr = old_bit == 0u
+                        ? (uint16_t)(before.sr | UINT16_C(0x0004))
+                        : (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x0004));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+                    owned_cpu_destroy(cpu);
+                    cpu = NULL;
+                }
+            }
+        }
+    }
+}
+
 /* Dynamic BTST Dn,Dn uses a modulo-32 bit number and only modifies Z. The
  * M68000 Family PRM BTST, pp. 4-60 to 4-63, defines the operation and flags;
  * MC68000 User's Manual Rev. 9.1 Table 8-8 (printed p. 8-7) gives 6(1/0). */
@@ -21136,9 +21225,8 @@ static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
         {{0x03u, 0x10u, 0x00u, 0x00u}, 2u, "BTST D1,(A0)"},
-        {{0x08u, 0xc0u, 0x00u, 0x00u}, 4u, "BSET #0,D0"},
         {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
-        {{0x08u, 0x80u, 0x00u, 0x00u}, 4u, "BCLR #0,D0"},
+        {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
     };
 
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -21602,6 +21690,7 @@ int main(void) {
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
     RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
+    RUN_TEST(static_bit_modify_immediate_data_registers_use_table_timings);
     RUN_TEST(btst_dynamic_data_register_sets_only_zero_in_6_cycles);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
