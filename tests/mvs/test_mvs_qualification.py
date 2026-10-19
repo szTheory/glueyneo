@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 import hashlib
 import io
@@ -13,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest import mock
 import warnings
@@ -252,7 +254,7 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
             "NONE": [],
             "ADDRESS_UNDEFINED": ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"],
             "THREAD": ["-fsanitize=thread", "-fno-omit-frame-pointer"],
-        }[cache_values.get("GLUEYNEO_SDK_SANITIZER", "NONE")]
+        }[cache_values.get("GLUEYNEO_OWNED_CPU_SANITIZER", "NONE")]
         command = [compiler, "-std=c17", *sanitizer_flags,
                    "-DMVS_IMPORT_TEST_IDENTITIES",
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"), str(library),
@@ -300,7 +302,7 @@ class ImporterTests(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 build = Path(directory)
                 (build / "CMakeCache.txt").write_text(
-                    "CMAKE_C_COMPILER:FILEPATH=cc\nGLUEYNEO_SDK_SANITIZER:STRING=" + mode + "\n")
+                    "CMAKE_C_COMPILER:FILEPATH=cc\nGLUEYNEO_OWNED_CPU_SANITIZER:STRING=" + mode + "\n")
                 with mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
                     _binary, owner = test_identity_importer(str(build / "mvs_importer"))
                 try:
@@ -309,7 +311,7 @@ class ImporterTests(unittest.TestCase):
                     self.assertEqual(sanitizer, [flag, flag] if flag else [])
                 finally:
                     owner.cleanup()
-    importer = os.environ.get("MVS_IMPORTER", "build/sdk-debug/mvs_importer")
+    importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
 
@@ -319,14 +321,15 @@ class ImporterTests(unittest.TestCase):
         self.assertIsNotNone(ensure_fresh, "ensure_fresh_qualifier must classify build freshness")
 
         with tempfile.TemporaryDirectory(prefix="mvs-qualifier-build-identity-") as directory:
-            configured = Path(directory) / "build" / "sdk-debug" / "mvs_importer"
+            configured = Path(directory) / "build" / "owned-debug" / "mvs_importer"
             qualifier = configured.with_name("mvs_qualify")
             configured.parent.mkdir(parents=True)
-            configured.write_bytes(b"rebuilt importer")
+            configured.write_bytes(b"existing importer")
             configured.chmod(0o755)
-            qualifier.write_bytes(b"obsolete runner")
+            qualifier.write_bytes(b"existing runner")
             qualifier.chmod(0o755)
             calls: list[list[str]] = []
+            artifacts_present_at_build: list[tuple[bool, bool]] = []
 
             class Result:
                 def __init__(self, returncode: int, stdout: str = "") -> None:
@@ -336,12 +339,8 @@ class ImporterTests(unittest.TestCase):
             def runner(command: list[str], **_kwargs: object) -> Result:
                 calls.append(command)
                 if len(calls) == 1:
-                    self.assertFalse(configured.exists())
-                    self.assertFalse(qualifier.exists())
-                    configured.write_bytes(b"rebuilt importer")
-                    configured.chmod(0o755)
-                    qualifier.write_bytes(b"rebuilt runner")
-                    qualifier.chmod(0o755)
+                    artifacts_present_at_build.append(
+                        (configured.exists(), qualifier.exists()))
                     return Result(0)
                 return Result(0, "ninja: no work to do.\n")
 
@@ -357,9 +356,10 @@ class ImporterTests(unittest.TestCase):
                     "scope": "production", "path": str(qualifier.resolve()),
                     "sha256": hashlib.sha256(qualifier.read_bytes()).hexdigest(),
                 })
-            self.assertEqual(calls[0][2:7], ["--preset", "sdk-debug", "--target",
+            self.assertEqual(artifacts_present_at_build, [(True, True)])
+            self.assertEqual(calls[0][2:7], ["--preset", "owned-debug", "--target",
                                               "mvs_importer", "mvs_qualify"])
-            self.assertEqual(calls[1][2:7], ["--preset", "sdk-debug", "--target",
+            self.assertEqual(calls[1][2:7], ["--preset", "owned-debug", "--target",
                                               "mvs_importer", "mvs_qualify"])
             self.assertEqual(calls[1][-2:], ["--", "-n"])
 
@@ -543,7 +543,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-contract-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -675,7 +675,7 @@ class ImporterTests(unittest.TestCase):
                 importer.write_text("#!/usr/bin/env python3\nraise SystemExit(0)\n",
                                     encoding="utf-8")
                 importer.chmod(0o755)
-                launcher = root / "build/sdk-debug/mvs_qualify"
+                launcher = root / "build/owned-debug/mvs_qualify"
                 launcher.parent.mkdir(parents=True)
                 launcher.write_text(
                     "#!/usr/bin/env python3\nimport sys\n"
@@ -770,6 +770,143 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["status"], "native_qualification_failed")
         self.assertEqual(result["qualification_invocation_state"], "uncertain")
 
+    def test_native_runner_interruption_is_retained_as_uncertain(self) -> None:
+        try:
+            result, calls = self.run_wrapper_attempt(
+                runner_exception=KeyboardInterrupt())
+        except KeyboardInterrupt:
+            self.fail("native runner interruption escaped without a failure result")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["status"], "native_qualification_interrupted")
+        self.assertEqual(result["qualification_invocation_state"], "uncertain")
+
+    def test_native_runner_uses_host_timeouts_and_rejects_oversized_report(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness:
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+
+            def __str__(self) -> str:
+                return "fresh"
+
+        checkpoint = {
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+        }
+        too_large = json.dumps(checkpoint) + " " * (2 * 1024 * 1024)
+        calls: list[tuple[list[str], dict[str, object]]] = []
+
+        def execute(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            calls.append((command, kwargs))
+            if command[0] == "fixture-importer":
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(command, 0, too_large, "")
+
+        with tempfile.TemporaryDirectory(prefix="mvs-runner-bounds-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "checked_qualifier_command",
+                               return_value="fixture-runner"), \
+             mock.patch.object(qualification, "find_pairs",
+                               return_value=[(Path("game.zip"), Path("bios.zip"))]):
+            result = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute)
+
+        self.assertEqual(calls[0][1].get("timeout"), 30)
+        self.assertEqual(calls[1][1].get("timeout"), 120)
+        self.assertEqual(result["status"], "native_qualification_failed")
+        self.assertEqual(result["qualification_invocation_state"], "attempted")
+
+    def test_main_keeps_unique_atomic_failure_reports(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        first = {"status": "qualifier_build_failed", "qualifier_build": "build_failed"}
+        second = {"status": "native_qualification_interrupted",
+                  "qualifier_build": "fresh",
+                  "qualification_invocation_state": "uncertain"}
+        with tempfile.TemporaryDirectory(prefix="mvs-report-retention-") as directory:
+            root = Path(directory)
+            (root / "local/roms").mkdir(parents=True)
+            previous_cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                with mock.patch.object(qualification, "ignored", return_value=True), \
+                     mock.patch.object(qualification, "run_selected_qualification",
+                                       side_effect=[first, second]), \
+                     mock.patch("sys.argv", ["qualify_local_boot.py"]):
+                    self.assertEqual(qualification.main(), 1)
+                    self.assertEqual(qualification.main(), 1)
+                report_paths = sorted((root / "local/qualification").glob("phase05-*.json"))
+                self.assertEqual(len(report_paths), 2)
+                report_bytes = [path.read_bytes() for path in report_paths]
+                self.assertEqual({json.loads(raw)["status"] for raw in report_bytes},
+                                 {"qualifier_build_failed",
+                                  "native_qualification_interrupted"})
+                self.assertFalse(qualification.write_report(
+                    report_paths[0], {"status": "overwritten"}))
+                self.assertEqual(report_paths[0].read_bytes(), report_bytes[0])
+            finally:
+                os.chdir(previous_cwd)
+
+    def test_simultaneous_selected_invocations_use_distinct_bundles(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness:
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __str__(self) -> str:
+                return "fresh"
+
+        positive = json.dumps({
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+        })
+        rendezvous = threading.Barrier(2)
+        bundle_paths: list[str] = []
+
+        with tempfile.TemporaryDirectory(prefix="mvs-parallel-runner-") as directory:
+            root = Path(directory)
+            input_root = root / "local/roms"
+            input_root.mkdir(parents=True)
+            game = input_root / "synthetic-game.zip"
+            bios = input_root / "synthetic-bios.zip"
+            game.write_bytes(b"original synthetic game archive")
+            bios.write_bytes(b"original synthetic BIOS archive")
+            originals = (game.read_bytes(), bios.read_bytes())
+
+            def execute(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if command[0] == "fixture-importer":
+                    bundle = Path(command[-1])
+                    bundle.write_bytes(b"normalized synthetic bundle")
+                    bundle_paths.append(str(bundle))
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                rendezvous.wait(timeout=10)
+                return subprocess.CompletedProcess(command, 0, positive, "")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs",
+                                   return_value=[(game, bios)]):
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    futures = [executor.submit(
+                        qualification.run_selected_qualification, input_root,
+                        "fixture-importer", Freshness, execute) for _ in range(2)]
+                    results = [future.result(timeout=15) for future in futures]
+
+            self.assertEqual([result["status"] for result in results],
+                             ["attract_start", "attract_start"])
+            self.assertEqual(len(set(bundle_paths)), 2)
+            self.assertEqual((game.read_bytes(), bios.read_bytes()), originals)
+
     def test_non_object_runner_json_preserves_counted_attempt(self) -> None:
         for payload in ("[]", "null", "7", '"unexpected"'):
             with self.subTest(payload=payload):
@@ -789,7 +926,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-recheck-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -824,7 +961,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-selected-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -875,7 +1012,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-mock-freshness-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -892,7 +1029,7 @@ class ImporterTests(unittest.TestCase):
         from tools.mvs import qualify_local_boot as qualification
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-fresh-") as directory:
-            configured = Path(directory) / "build" / "sdk-debug" / "mvs_importer"
+            configured = Path(directory) / "build" / "owned-debug" / "mvs_importer"
             qualifier = configured.with_name("mvs_qualify")
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
@@ -931,7 +1068,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-bytes-negative-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -1006,7 +1143,7 @@ class ImporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="mvs-identity-entrypoints-") as directory:
             root = Path(directory)
-            configured = root / "build" / "sdk-debug" / "mvs_importer"
+            configured = root / "build" / "owned-debug" / "mvs_importer"
             configured.parent.mkdir(parents=True)
             configured.write_bytes(b"configured importer")
             configured.chmod(0o755)
@@ -2287,6 +2424,10 @@ def main() -> int:
             ImporterTests("test_runner_zero_instruction_attempt_is_counted"),
             ImporterTests("test_pre_entry_refusal_is_not_counted"),
             ImporterTests("test_ambiguous_runner_attempt_consumes_slot"),
+            ImporterTests("test_native_runner_interruption_is_retained_as_uncertain"),
+            ImporterTests("test_native_runner_uses_host_timeouts_and_rejects_oversized_report"),
+            ImporterTests("test_main_keeps_unique_atomic_failure_reports"),
+            ImporterTests("test_simultaneous_selected_invocations_use_distinct_bundles"),
             ImporterTests("test_non_object_runner_json_preserves_counted_attempt"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
             ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
