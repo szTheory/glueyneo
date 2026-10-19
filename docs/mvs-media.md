@@ -183,20 +183,31 @@ They do not establish real RetroArch content selection or title boot.
 For a loaded GNMV profile, each `retro_run` samples joypad Select as coin 1 and
 joypad Start as P1 Start, updates the instance input mask, and runs one nominal
 MVS frame budget of 202,752 68000 clocks from "Interrupts and timing". The
-adapter sends its owned 320x224 black frame to the video callback; these pixels
-are deliberately not presented as game video, which remains a Phase 06 task.
+adapter then sends the same guest-derived 320x224 XRGB8888 frame produced by
+the private native renderer. If guest execution or rendering fails, the
+adapter submits a freshly initialized blank frame so an earlier image cannot
+remain visible. Synthetic callback tests compare native and adapter pixels at
+matching input/timing boundaries; this does not establish selected-media title
+output or RetroArch presentation.
 The generic log line `glueyneo: MVS P1 start indication observed` is emitted
 once per load after the native observer reports a guest PLAYER_START fetch
 following the accepted attract entry and ordered coin/start input edges, with
 a fresh BIOS-written P1 `BIOS_START_FLAG` indication (S29b). An unindicated
 title-timeout transfer does not emit this line. This is the documented BIOS P1
 Start protocol indication, not proof that the game accepted the start or that
-credits were deducted after return. Selected-media response remains unestablished
-until its separately authorized run; synthetic evidence does not qualify it.
-GNFX continues using its existing 200,000-cycle fixture frame path. Synthetic
-callback tests cover this adapter behavior; they do not establish real
-RetroArch content selection, the selected title's response, or physical-board
-input behavior.
+credits were deducted after return. A local headless qualification may render
+the frame at this BIOS-to-cartridge boundary, or use the bounded
+`--video-advance-frames 1..60` option to inspect a later idle state. Its unique
+PPM remains under ignored `local/qualification` and is not copied to reports or
+tests. The local report marks `frame_output_written` only after the requested
+PPM is fully saved; an earlier guest fault or stop before the attract/start
+checkpoint remains a diagnostic without an expected frame. The accepted
+attract/start predicate remains a protocol observation:
+the sampled selected-media boundary and its one-frame continuation were black,
+and the continuation stopped on an unsupported guest event. Neither result
+establishes a rendered title. GNFX continues using its existing 200,000-cycle
+fixture frame path. Selected RetroArch content selection and presentation,
+title response, and physical-board input behavior remain unqualified.
 
 The local `mvs_qualify` command can accept the bounded diagnostic option
 `--input-script coin@<frame>,start@<frame>` after the normalized bundle path.
@@ -206,7 +217,9 @@ uses the same nominal 202,752-clock budget as the adapter. The local wrapper's
 `--scripted-start` option uses the fixed schedule `coin@1,start@2`; its public
 `input_response` field uses `observed` or `not_observed` for that same bounded
 BIOS P1 Start protocol indication. `observed` requires the semantic flag and
-transfer; ordered host edges or input-register reads alone do not qualify. A
+transfer; ordered host edges or input-register reads alone do not qualify. The
+requested local frame is written at either scripted outcome, including
+`not_observed`; output failure is reported instead of silently dropping it. A
 stale or failed qualifier build stops before selected-media import or guest
 execution. This is a synthetic/local aid and makes no claim about selected
 private media unless a separately authorized run is recorded.
@@ -317,7 +330,14 @@ An form uses its address-register base and the PC form uses the extension-word
 address. Odd byte addresses are valid. Each form replaces only Dn's low byte,
 sets N/Z, clears V/C and preserves X (Programmer's Reference Manual §2.2.7,
 §2.2.12 and MOVE pp. 4-116 to 4-118). Other unlisted byte effective-address
-forms remain unsupported.
+forms remain unsupported. The byte store `MOVE.B Dn,(d8,An,Xn)` uses the same
+MC68000 brief indexed form at 14 clocks (2 reads, 1 write; User's Manual
+Rev. 9.1 Table 8-2, p. 8-2). It writes Dn's low byte to An plus the signed
+8-bit displacement and signed word- or full-long D/A index, allows odd byte
+addresses, sets N/Z, clears V/C, and preserves X. Reserved extension bits and
+unlisted destination modes remain unsupported; the regression
+`move_byte_data_register_to_indexed_displacement_writes_one_byte_in_14_cycles`
+checks the bus count, effective address, flags, and byte-lane boundaries.
 `MOVE.W Dn,(An)+` performs a word store and advances An by two at 8 clocks
 (1 read, 1 write; User's Manual Table 8-2, p. 8-2); it updates N/Z/V/C while
 preserving X. An odd destination follows the 68000 address-error path before
@@ -567,6 +587,27 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 36 | `ADD.B` | `(An)+` source, Dn destination (A7 steps by 2) (05-22 rerun 19) | 8 | PRM ADD pp. 4-3 to 4-5, section 2.2.4 p. 2-6; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
 | 37 | `CMPI.W #imm,(An)+` | word compare through A0–A7, no write; postincrement after a successful read (05-02 continuation) | 12 | PRM §2.2.4 p. 2-6 and CMPI pp. 4-79 to 4-80; UM Tables 8-1 and 8-5 pp. 8-2, 8-5 |
 | 38 | `JMP (d16,An)` | signed word displacement to address-register base; target fetch occurs on the next instruction step (05-02 continuation) | 10 | PRM §2.2.6 and §4 JMP pp. 2-9, 4-108; UM Table 8-10 p. 8-8 |
+| 39 | `SNE.B` | `(xxx).L` destination; read then write `$ff` when NE is true or `$00` otherwise; flags unchanged (05-03 post-entry continuation) | 20 | PRM §4 Scc pp. 4-172 to 4-173; UM Rev. 9.1 Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 |
+| 40 | `LEA` | `(An)` source, An destination | 4 | PRM §4 LEA p. 4-110; UM Rev. 9.1 Table 8-10 p. 8-8; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 41 | `BTST Dm,Dn` | dynamic Dn bit number and Dn destination, modulo-32 | 6 | PRM §4 BTST pp. 4-60 to 4-63; UM Rev. 9.1 Table 8-8 p. 8-7; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 42 | `SNE.B Dn` | SNE stores `$ff`/`$00` in the selected low byte for Z=0/Z=1; upper bits and flags stay unchanged | 4 false / 6 true | PRM §4 Scc pp. 4-172 to 4-173; UM Rev. 9.1 Table 8-6 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 43 | `MOVE.W (d16,An),Dn` | signed displacement word to an A0–A7 base, then one word to D0–D7; N/Z set, V/C clear, X preserved | 12 | PRM §4 MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 and §6.3.10 p. 6-19; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 44 | `ADDX.W -(Ay),-(Ax)` | word memory-to-memory add with X carry-in, sticky Z and source-first predecrement; byte, long and register-direct forms remain unsupported | 18 | PRM §4 ADDX pp. 4-13 to 4-15; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 45 | `ADD.W Dn,(xxx).L` | exact word data-register-to-absolute-long memory read-modify-write; flags from word addition, source Dn preserved; other sizes and EAs remain unsupported | 20 | PRM §4 ADD pp. 4-4 to 4-6; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 46 | `ROL.L #n,Dn` (1–8) | full-long rotate left without X; N/Z from result, V clear, C from last rotated bit, X preserved | 8+2n | PRM §4 ROL/ROR pp. 4-161 to 4-162; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 47 | `EOR.W Dm,Dn` | low-word XOR, destination upper word preserved; N/Z from result, V/C clear, X preserved; other EOR modes remain unsupported except the separately listed absolute-short word form | 4 | PRM §4 EOR pp. 4-99 to 4-100; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 48 | `ADD.B Dn,(d8,An,Xn)` | brief indexed byte memory add; signed d8 plus Dn/An word or long index with no scaling; byte RMW, updates X/N/Z/V/C, allows odd addresses | 18 | PRM §2.2.7, §2.4 and §4 ADD pp. 2-9, 2-21, 4-3 to 4-5; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 49 | `ADD.L Dn,(d8,An,Xn)` | brief indexed long memory add; signed d8 plus Dn/An word or long index with no scaling; aligned read-modify-write, updates X/N/Z/V/C, odd address enters vector 3 before operand access | 26 | PRM §2.2.7, §2.4 and §4 ADD pp. 2-9, 2-21, 4-3 to 4-5; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 50 | `SUB.B (An),Dn` | byte subtract from Dn[7:0] with A0–A7 sources and D0–D7 destinations; preserves Dn[31:8], updates X/N/Z/V/C, allows odd byte addresses | 8 | PRM §4 SUB p. 4-174; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 51 | `SUB.B Dm,Dn` | subtracts Dm[7:0] from Dn[7:0] for all Dm/Dn pairs, preserves Dn[31:8], updates X/N/Z/V/C including borrow, no operand bus access | 4 | PRM §4 SUB p. 4-174; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+
+`SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
+no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).
+Only Dn's low byte changes; N/Z/V/C follow the byte result and X follows borrow
+(M68000 Family PRM §4 SUB, p. 4-174). The regression
+`sub_byte_data_register_to_data_register_covers_registers_and_flags` covers all
+64 Dm/Dn pairs, flags and upper-byte preservation; the word/long controls stay
+unsupported.
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as
@@ -795,9 +836,34 @@ even-byte write, read the first and last words of the P2 window, verify an
 out-of-range select falls back to bank zero, and check reset and per-instance
 isolation. The earlier private trace did not identify the P2 window as its
 captured blocker; the mapper is covered by a separate original synthetic guest.
-The latest bounded private continuation reaches the documented BIOS-request /
-USER-entry predicate, but that does not establish rendered-title compatibility
-or complete GAME-02 acceptance.
+The latest bounded selected-media invocation executes guest code but stops on
+an unsupported word write in the selected MSLUGX protection window before the
+attract checkpoint; it writes no fresh frame. This is a board-implementation
+blocker, not title-render evidence.
+
+## Selected MSLUGX protection port
+
+At the pinned MAME revision, the `NEOGEO_MSLUGX` slot installs 16-bit read and
+write protection handlers over `$2fffe0-$2fffef` ([`neogeo.cpp`, lines
+1438-1440](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L1438-L1440)).
+The device stores a command and serial counter. A write at byte offset `$0`
+clears the command; writes at `$2` and `$4` OR their word into it; `$6` is a
+no-op; and `$a` clears both command and counter. The device initializes both
+fields to zero and its MAME `device_reset()` is empty.
+
+For command `0x0001`, reads return one bit from P1 program data at
+`0x0dedd2 + ((counter >> 3) & 0xfff)`, selected by `(~counter) & 7`, then
+increment the counter. For command `0x0fff`, MAME reads a word from work RAM at
+`0x10f00a`, subtracts one, and uses the resulting bit index against the same
+P1 table. The MAME source explicitly marks the index calculation uncertain;
+matching this path is differential emulator behavior, not physical-board
+truth. Other commands return zero in that implementation
+([`prot_mslugx.cpp`, lines 35-87](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp#L35-L87)).
+
+The native profile models this selected-title subset with per-instance command
+and counter state. Original synthetic guests seed public synthetic P1 bytes and
+exercise command `0x0001` and `0x0fff`; private game bytes and captures are not
+used as fixtures. This comparison qualifies only the pinned MAME algorithm.
 
 ## Predicate sources (fetched)
 
@@ -805,6 +871,7 @@ These rows record an actual fetch of each cited immutable revision on the stated
 
 05-02 continuation appended S16g-S16h for pinned MAME's big-endian byte-write packing and simple word-write delegate, fetched 2026-10-19 at the same commit and read in full.
 Plan 05-02 task 2 appended S17b-S17h for the video read/write maps, byte-lane behavior, live counter and animation cadence, fetched 2026-10-19 at the same pinned commit and read in full.
+Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/counter behavior, serial bit source and the explicitly uncertain indexed-read calculation; fetched 2026-10-19 at the same pinned revision.
 
 | id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
 |---|---|---|---|---|---|---|---|
@@ -995,6 +1062,15 @@ Plan 05-02 task 2 appended S17b-S17h for the video read/write maps, byte-lane be
 | S37a | Sprite attribute bits select horizontal/vertical flip, four code-animation bits, and a palette group | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, code, flips and line palette | `attr >> 8 << m_bppshift` | reference emulator, differential (D-02) |
 | S38 | MAME sources the vertical zoom lookup as a distinct `000-lo.lo` 0x20000-byte region | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `ROM_Y_ZOOM` | `ROM_REGION(0x20000, "spritegen:zoomy", 0); ROM_LOAD("000-lo.lo", ...)` | reference emulator, differential (D-02) |
 | S38a | MAME indexes vertical zoom with the zoom byte and source scanline, then uses the result for tile/row selection | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, vertical zoom lookup | `m_region_zoomy[(zoom_y << 8) | zoom_line]` | reference emulator, differential (D-02) |
+| S40 | Selected MSLUGX slot case installs its protection device | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `install_banks` MSLUGX case | case NEOGEO_MSLUGX: | reference emulator, differential (D-02) |
+| S40a | MSLUGX slot installs its 16-bit protection read handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | MSLUGX protection read map | space.install_read_handler(0x2fffe0, 0x2fffef, read16m_delegate(*m_slots[m_curr_slot], FUNC(neogeo_cart_slot_device::protection_r))); | reference emulator, differential (D-02) |
+| S40b | MSLUGX slot installs its 16-bit protection write handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | MSLUGX protection write map | space.install_write_handler(0x2fffe0, 0x2fffef, write16s_delegate(*m_slots[m_curr_slot], FUNC(neogeo_cart_slot_device::protection_w))); | reference emulator, differential (D-02) |
+| S40c | A new MSLUGX command sequence clears the previous command | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | `protection_w` command reset | m_command = 0; | reference emulator, differential (D-02) |
+| S40d | Command 1 reads a serial bit from the P1 protection table | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | `protection_r` command 1 | res = (space.read_byte(0xdedd2 + ((m_counter >> 3) & 0xfff)) >> (~m_counter & 0x07)) & 1; | reference emulator, differential (D-02) |
+| S40e | Command 0x0fff uses an explicitly uncertain work-RAM-selected index | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | `protection_r` command 0x0fff selector | int32_t select = space.read_word(0x10f00a) - 1; // How should this be calculated? | reference emulator, differential (D-02) |
+| S40f | MSLUGX protection counter initializes to zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | constructor counter initialization | m_counter(0), | reference emulator, differential (D-02) |
+| S40g | MSLUGX protection command initializes to zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | constructor command initialization | m_command(0) | reference emulator, differential (D-02) |
+| S40h | MAME's MSLUGX device reset leaves command and counter unchanged | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | `device_reset` | void mslugx_prot_device::device_reset() | reference emulator, differential (D-02) |
 
 ## Video rendering references (fetched)
 
@@ -1014,6 +1090,14 @@ are cross-checked against pinned MAME revision
 `31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S38a). These are
 reference-emulator differential evidence, not measured physical-board behavior.
 
+The SNK specification calls `$ff` the maximum 8-bit vertical-reduction value
+(Hardware p.4) and describes vertical reduction as 256 levels from 100% to 0%
+(Software Development p.5). The renderer treats that full-scale setting as
+one source row per output row. This is an inference from the primary manual's
+full-scale definition; the scan does not print the contents of the separate
+L0 lookup ROM, so other reduction values remain unsupported and no ROM bytes
+or private selected frames are used as test oracles.
+
 The native renderer expands each five-bit palette component with
 `(value * 255 + 15) / 31`. The palette dark bit and system-latch shadow select
 the corresponding dimmed lookup modes. Their fixed-point scaling ratios are
@@ -1030,11 +1114,12 @@ selections are represented by the documented fixed-point host scaling. The
 renderer supports only the `0xff` Y-zoom
 setting; an active sprite requesting another value returns
 `GN_STATUS_UNSUPPORTED_PROFILE`, because the normalized media contract does not
-carry the separate board `000-lo.lo` region. This is an explicit implementation
-limit, not a claim about the selected title. Selected-screen behavior must be
-checked at the real guest boundary before claiming attract/title coverage.
-Fixed-layer banking and other vertical-zoom values remain unqualified until
-required by that screen or a later phase.
+carry the separate board `000-lo.lo` region. The current media loader admits
+only the documented 128-KiB fixed-layer region; the renderer also rejects
+other sizes because title-specific fixed-layer banking is not implemented.
+These are explicit implementation limits, not a claim about the selected
+title. Selected-screen behavior must be checked at the real guest boundary
+before claiming attract/title coverage.
 
 ## Attract/start predicate
 
