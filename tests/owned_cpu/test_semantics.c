@@ -15446,6 +15446,31 @@ static void move_byte_indirect_to_non_data_alterable_memory_stays_unsupported(vo
     }
 }
 
+static void move_byte_indirect_rejects_full_format_index_with_fault_context(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {
+        0x70u, 0x01u,             /* MOVEQ #1,D0 */
+        0x11u, 0x90u, 0x01u, 0x00u /* MOVE.B (A0),(d8,A0,Xn), full extension */
+    };
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(30));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1190), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    tearDown();
+}
+
 /* Guest-observed (05-02 task 2): MOVE.W (Ay)+,(Ax)+. MOVE copies the source
  * word, sets N/Z, clears V/C and preserves X. Both address registers advance
  * by two; when Ax == Ay, source postincrement precedes destination EA
@@ -20974,6 +20999,7 @@ int main(void) {
     RUN_TEST(move_byte_postincrement_to_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_indirect_to_data_alterable_memory_eas_use_mc68000_contract);
     RUN_TEST(move_byte_indirect_to_non_data_alterable_memory_stays_unsupported);
+    RUN_TEST(move_byte_indirect_rejects_full_format_index_with_fault_context);
     RUN_TEST(move_word_postincrement_to_postincrement_covers_registers);
     RUN_TEST(move_word_postincrement_to_postincrement_alignment_errors_are_ordered);
     RUN_TEST(move_word_postincrement_to_postincrement_neighbors_stay_unsupported);
