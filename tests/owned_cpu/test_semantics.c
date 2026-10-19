@@ -4869,7 +4869,7 @@ static void lsr_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 static void ror_word_immediate_count_rotates_in_6_plus_2n_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
-        0xe0, 0x58,  /* ROR.W #1,D0 */
+        0xe2, 0x58,  /* ROR.W #1,D0 */
         0xe0, 0x59,  /* ROR.W #8,D1: count field 0 means 8 */
         0xe6, 0x5a}; /* ROR.W #3,D2 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
