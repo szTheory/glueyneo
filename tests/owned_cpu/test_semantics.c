@@ -3725,10 +3725,9 @@ static void cmpi_byte_address_indirect_compares_all_bases_in_12_cycles(void) {
         TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
         TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
-        TEST_ASSERT_EQUAL_HEX32(address, memory.read_addresses[reads_before + 2u]);
         TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
         TEST_ASSERT_EQUAL_HEX32(address, memory.byte_read_addresses[byte_reads_before]);
         TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
@@ -3745,6 +3744,23 @@ static void cmpi_byte_address_indirect_compares_all_bases_in_12_cycles(void) {
         TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
         tearDown();
     }
+}
+
+/* A failed immediate fetch must not reach the later operand-read callback. */
+static void cmpi_byte_address_indirect_extension_fault_precedes_operand_read(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x0c, 0x10, 0xa5, 0x5a};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 2u; /* the immediate extension */
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    tearDown();
 }
 
 static void cmpi_byte_displacement_memory_neighbors_stay_unsupported(void) {
@@ -4977,7 +4993,7 @@ static void cmpi_long_absolute_long_compares_without_writing_in_28_cycles(void) 
 
 /* Unobserved neighbors of CMPI.L #imm,(xxx).L stay unsupported with no side
  * effect: CMPI.L #imm,(xxx).W; CMPI.L #imm,(An); CMPI.W #imm,(xxx).L;
- * CMPI.B #imm,(A0); CMPI.L #imm,Dn. */
+ * CMPI.L #imm,Dn. */
 static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[10];
@@ -4986,7 +5002,6 @@ static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
         {{0x0c, 0xb8, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0, 0x00, 0x00}, "CMPI.L #1,(xxx).W"},
         {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,(A0)"},
         {{0x0c, 0x79, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.W #1,(xxx).L"},
-        {{0x0c, 0x10, 0x00, 0x01, 0x00, 0x00, 0x01, 0xe0, 0x00, 0x00}, "CMPI.B #1,(A0)"},
         {{0x0c, 0x80, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12614,7 +12629,6 @@ static void cmpi_byte_absolute_long_neighbors_stay_unsupported(void) {
         {{0x0cu, 0x79u, 0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0xe0u}, 8u,
          "CMPI.W #imm,(xxx).L"},
         {{0x0cu, 0x50u, 0x00u, 0x01u}, 4u, "CMPI.W #imm,(A0)"},
-        {{0x0cu, 0x10u, 0x00u, 0x01u}, 4u, "CMPI.B #imm,(A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
@@ -13109,6 +13123,7 @@ int main(void) {
     RUN_TEST(cmpi_byte_immediate_to_indexed_memory_compares_register_and_index_variants);
     RUN_TEST(cmpi_byte_displacement_memory_compares_all_bases);
     RUN_TEST(cmpi_byte_address_indirect_compares_all_bases_in_12_cycles);
+    RUN_TEST(cmpi_byte_address_indirect_extension_fault_precedes_operand_read);
     RUN_TEST(cmpi_byte_displacement_memory_neighbors_stay_unsupported);
     RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_unobserved_neighbors);
     RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_full_extensions_without_operand_read);
