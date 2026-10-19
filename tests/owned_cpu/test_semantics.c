@@ -160,6 +160,87 @@ static void bsr_word_pushes_return_pc_and_branches_in_18_cycles(void) {
     TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(observation.sr & UINT16_C(0x000f)));
 }
 
+static void bsr_byte_pushes_return_pc_and_branches_for_signed_offsets(void) {
+    static const struct {
+        uint8_t displacement;
+        uint32_t target;
+    } cases[] = {
+        {UINT8_C(0x80), UINT32_C(0x082)},
+        {UINT8_C(0xfe), UINT32_C(0x100)},
+        {UINT8_C(0xff), UINT32_C(0x101)},
+        {UINT8_C(0x01), UINT32_C(0x103)},
+        {UINT8_C(0x7f), UINT32_C(0x181)},
+    };
+
+    create_cpu();
+    for (unsigned user_mode = 0u; user_mode < 2u; ++user_mode) {
+        for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]);
+             ++index) {
+            const uint8_t program[] = {UINT8_C(0x61), cases[index].displacement};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0x12340000) + reg;
+                if (reg < 7u)
+                    before.address_registers[reg] =
+                        UINT32_C(0x40) + reg * UINT32_C(4);
+            }
+            before.ssp = UINT32_C(0x180);
+            before.usp = UINT32_C(0x1a0);
+            const uint32_t active_stack = user_mode != 0u
+                ? before.usp : before.ssp;
+            before.address_registers[7] = active_stack;
+            before.sr = user_mode != 0u
+                ? UINT16_C(0x001f) : UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(18));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_UINT(writes_before + 2u,
+                                   memory.write_attempts);
+            const uint32_t pushed_at = active_stack - UINT32_C(4);
+            TEST_ASSERT_EQUAL_HEX32(pushed_at,
+                memory.write_addresses[writes_before]);
+            TEST_ASSERT_EQUAL_HEX16(0u,
+                memory.write_values[writes_before]);
+            TEST_ASSERT_EQUAL_HEX32(pushed_at + UINT32_C(2),
+                memory.write_addresses[writes_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0102),
+                memory.write_values[writes_before + 1u]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(cases[index].target, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(pushed_at, after.address_registers[7]);
+            TEST_ASSERT_EQUAL_HEX32(user_mode != 0u ? UINT32_C(0x180) : pushed_at,
+                                    after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(user_mode != 0u ? pushed_at : UINT32_C(0x1a0),
+                                    after.usp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                if (reg < 7u)
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                            after.address_registers[reg]);
+            }
+        }
+    }
+}
+
 static void rts_restores_return_pc_and_stack_in_16_cycles(void) {
     create_cpu();
     memory.rom[0] = 0x00u;
@@ -7682,28 +7763,6 @@ static void bra_word_uses_signed_extension_and_10_cycles(void) {
     }
 }
 
-static void bra_unobserved_neighbors_stay_unsupported_without_side_effects(void) {
-    create_cpu();
-    /* The MC68000 short BSR encoding remains outside the admitted branch forms. */
-    static const uint8_t neighbors[][4] = {
-        {0x61u, 0x02u, 0x00u, 0x00u}, /* BSR.B forward */
-        {0x61u, 0xfeu, 0x00u, 0x00u}, /* BSR.B backward */
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); index++) {
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index], 4u));
-        owned_cpu_state before;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
-        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-        owned_cpu_observation observation;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
-        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), observation.pc);
-        TEST_ASSERT_EQUAL_HEX32(before.address_registers[7], observation.address_registers[7]);
-        TEST_ASSERT_EQUAL_HEX16(before.sr, observation.sr);
-    }
-}
-
 static void addq_long_to_address_register_preserves_flags(void) {
     create_cpu();
     const uint8_t program[] = {0x56u, 0x89u}; /* ADDQ.L #3,A1 */
@@ -12866,6 +12925,7 @@ int main(void) {
     RUN_TEST(absolute_long_second_word_wraps_in_defined_unsigned_space);
     RUN_TEST(jmp_absolute_long_sets_next_pc_without_fetching_target);
     RUN_TEST(bsr_word_pushes_return_pc_and_branches_in_18_cycles);
+    RUN_TEST(bsr_byte_pushes_return_pc_and_branches_for_signed_offsets);
     RUN_TEST(rts_restores_return_pc_and_stack_in_16_cycles);
     RUN_TEST(jsr_pc_displacement_pushes_return_pc_in_18_cycles);
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
@@ -13029,7 +13089,6 @@ int main(void) {
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);
     RUN_TEST(bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags);
     RUN_TEST(bra_word_uses_signed_extension_and_10_cycles);
-    RUN_TEST(bra_unobserved_neighbors_stay_unsupported_without_side_effects);
     RUN_TEST(move_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_data_register_to_data_register_uses_4_cycles);
