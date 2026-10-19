@@ -2741,6 +2741,42 @@ static void cmpi_word_immediate_to_indexed_memory_odd_address_takes_vector_three
     cpu = NULL;
 }
 
+static void cmpi_word_indexed_rejects_scaled_or_full_extension_without_operand_read(void) {
+    static const uint16_t invalid_extensions[] = {
+        UINT16_C(0x0100), UINT16_C(0x0400)};
+    for (size_t index = 0u;
+         index < sizeof(invalid_extensions) / sizeof(invalid_extensions[0]);
+         ++index) {
+        uint8_t program[] = {
+            0x0cu, 0x70u, 0x12u, 0x34u,
+            (uint8_t)(invalid_extensions[index] >> 8),
+            (uint8_t)invalid_extensions[index]};
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[0] = UINT32_C(0x180);
+        before.ssp = before.address_registers[7];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), after.address_registers[0]);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-11): LSL.W #<count>,Dn. */
 static void lsl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     create_cpu();
@@ -9581,6 +9617,7 @@ int main(void) {
     RUN_TEST(cmpi_word_immediate_to_data_register_compares_all_registers);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_compares_register_and_index_variants);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_odd_address_takes_vector_three_before_operand_read);
+    RUN_TEST(cmpi_word_indexed_rejects_scaled_or_full_extension_without_operand_read);
     RUN_TEST(cmpi_neighbors_stay_unsupported);
     RUN_TEST(lsl_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsl_neighbors_stay_unsupported);
