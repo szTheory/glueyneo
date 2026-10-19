@@ -7962,6 +7962,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->address_registers[destination_reg] +
             sign_extend_word(immediate));
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x90fc)) {
+        /* SUBA.W #<data>,An for the word-immediate source only. The source
+         * word is sign-extended before subtraction from all 32 bits of An;
+         * SUBA leaves SR unchanged. PRM §4 SUBA pp. 4-177 to 4-178 specifies
+         * the operation and immediate EA. UM Rev. 9.1 Table 8-4 p. 8-4 gives
+         * the SUB byte/word op<ea>,An base as 8(1/0)+; Table 8-1 p. 8-2 adds
+         * 4(1/0) for the immediate word, totaling 12(2/0). No ** adjustment
+         * is marked on this byte/word row. */
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] -
+            sign_extend_word(immediate));
+        *cycles = UINT64_C(12);
     } else if (*opcode == UINT16_C(0x4afc)) {
         /* P01-C-14: candidate capability boundary, not silicon behavior.
          * Successful fetch rejects before exception preflight or bus effects. */

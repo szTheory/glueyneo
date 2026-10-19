@@ -610,6 +610,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 59 | `SUB.W Dm,Dn` | all D0–D7 source/destination pairs; low-word subtraction preserves Dn[31:16], updates X/N/Z/V/C including borrow; one opcode fetch and no data operand access | 4 | PRM §4 SUB pp. 4-174 to 4-175; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2 |
 | 60 | `SUBI.W #imm,Dn` | all D0–D7 destinations; subtracts the full immediate word from Dn's low word, preserves Dn[31:16], updates X/N/Z/V/C including borrow; opcode and immediate word reads, no data write | 8 | PRM §4 SUBI pp. 4-179 to 4-180; MC68000 UM Rev. 9.1 Table 8-5 p. 8-5 |
 | 61 | `ADDA.W #imm,An` | all A0–A7 destinations; sign-extends the word immediate, adds to the full address register, leaves SR unchanged; opcode and immediate word reads, no data write | 12 | PRM §4 ADDA pp. 4-7 to 4-8; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2 |
+| 62 | `SUBA.W #imm,An` | all A0–A7 destinations; sign-extends the word immediate, subtracts from the full address register, leaves SR unchanged; opcode and immediate word reads, no data write | 12 | PRM §4 SUBA pp. 4-177 to 4-178; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2 |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).
