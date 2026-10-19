@@ -160,22 +160,6 @@ static uint8_t addsubq_byte(uint16_t sr, uint8_t before, unsigned quick,
     return after;
 }
 
-/* SUBQ.W for the one observed memory form. The caller commits `*sr_out` only
- * after the read-modify-write succeeds. */
-static uint16_t subtract_quick_word(uint16_t sr, uint16_t before,
-                                    unsigned quick, uint16_t *sr_out) {
-    const uint32_t full_result = (uint32_t)before - (uint32_t)quick;
-    const uint16_t after = (uint16_t)full_result;
-    uint16_t flags = (uint16_t)(sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-    if (after == 0u) flags = (uint16_t)(flags | SR_Z);
-    if ((after & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-    if ((((before ^ (uint16_t)quick) & (before ^ after)) &
-         UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_V);
-    if (before < (uint16_t)quick) flags = (uint16_t)(flags | SR_C | SR_X);
-    *sr_out = flags;
-    return after;
-}
-
 static owned_cpu_status fetch_word(owned_cpu *cpu, uint32_t *cursor, uint16_t *word) {
     const uint32_t prefetch_pc = *cursor;
     owned_cpu_status status = read_word(cpu, *cursor, word);
@@ -3224,49 +3208,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (quick == 0u) quick = 8u;
         add_quick_word(cpu, (unsigned)(*opcode & 7u), quick);
         *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5150)) {
-        /* SUBQ.W #<1..8>,(An) (guest demanded, plan 05-02). The quick value
-         * zero encodes eight. PRM SUBQ pp. 4-181 to 4-182 updates X/N/Z/V/C.
-         * UM Rev. 9.1 Table 8-5 p. 8-5 gives word memory 8(1/1)+; Table 8-1
-         * p. 8-2 adds (An) word 4(1/0), totaling 12 clocks. */
-        const unsigned address_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[address_register];
-        if ((address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             address, 0, 0);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint16_t before = 0u;
-        status = read_word(cpu, address, &before);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        unsigned quick = (unsigned)((*opcode >> 9) & 7u);
-        if (quick == 0u) quick = 8u;
-        uint16_t flags = 0u;
-        const uint16_t after = subtract_quick_word(cpu->sr, before, quick,
-                                                   &flags);
-        status = write_word(cpu, address, after);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        cpu->sr = flags;
-        *cycles = UINT64_C(12);
     } else if (((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5028)) ||
                ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5128))) {
         const int subtract = (*opcode & UINT16_C(0x0100)) != 0u;
