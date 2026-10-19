@@ -10296,6 +10296,36 @@ static void move_byte_absolute_long_to_data_register_uses_byte_read(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 }
 
+static void move_byte_absolute_long_to_absolute_long_uses_byte_read_and_write(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x13u, 0xf9u, /* MOVE.B (xxx).L,(xxx).L */
+        0x00u, 0x00u, 0x01u, 0x80u,
+        0x00u, 0x00u, 0x01u, 0x81u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x180u] = UINT8_C(0x80);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x2710);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(28));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(28u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.byte_read_addresses[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.rom[0x181u]);
+
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10a), observation.pc);
+}
+
 static void move_word_immediate_to_data_register_uses_8_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -16380,6 +16410,7 @@ int main(void) {
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
     RUN_TEST(move_byte_absolute_long_to_data_register_uses_byte_read);
+    RUN_TEST(move_byte_absolute_long_to_absolute_long_uses_byte_read_and_write);
     RUN_TEST(move_word_immediate_to_data_register_uses_8_cycles);
     RUN_TEST(move_word_immediate_to_displacement_memory_uses_16_cycles);
     RUN_TEST(move_long_immediate_to_displacement_memory_uses_24_cycles);
