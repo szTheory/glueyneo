@@ -4136,8 +4136,7 @@ static void not_non_data_alterable_neighbors_stay_unsupported(void) {
     static const uint16_t opcodes[] = {
         UINT16_C(0x4648), /* NOT.W A0: address-register direct is not data alterable */
         UINT16_C(0x467a), /* NOT.W (d16,PC) */
-        UINT16_C(0x4684), /* NOT.L #imm */
-        UINT16_C(0x46c0), /* reserved size code */
+        UINT16_C(0x46bc), /* NOT.L #imm: immediate is mode 111, register 100 */
     };
     for (size_t i = 0u; i < sizeof(opcodes) / sizeof(opcodes[0]); ++i) {
         setUp();
@@ -4149,7 +4148,10 @@ static void not_non_data_alterable_neighbors_stay_unsupported(void) {
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
         const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
-        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  i == 0u ? "NOT.W An" :
+                                  i == 1u ? "NOT.W (d16,PC)" :
+                                            "NOT.L immediate");
         TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
@@ -4269,12 +4271,12 @@ static void not_memory_data_alterable_widths_use_table_timing_and_rmw(void) {
                 emit_word(program, &program_length, UINT16_C(2));
             else if (mode == 7u && reg == 0u)
                 emit_word(program, &program_length,
-                          (uint16_t)(UINT16_C(0x0900) |
+                          (uint16_t)(UINT16_C(0x01a0) |
                                      (width == 1u ? UINT16_C(1) : UINT16_C(0))));
             else if (mode == 7u && reg == 1u) {
                 emit_word(program, &program_length, UINT16_C(0));
                 emit_word(program, &program_length,
-                          (uint16_t)(UINT16_C(0x0a00) |
+                          (uint16_t)(UINT16_C(0x01c0) |
                                      (width == 1u ? UINT16_C(1) : UINT16_C(0))));
             }
 
@@ -4286,8 +4288,8 @@ static void not_memory_data_alterable_widths_use_table_timing_and_rmw(void) {
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_capture_state(cpu, &before));
             for (unsigned index = 0u; index < 8u; ++index)
-                before.address_registers[index] = UINT32_C(0x0400) +
-                    (uint32_t)(index * UINT32_C(0x20)) +
+                before.address_registers[index] = UINT32_C(0x0120) +
+                    (uint32_t)(index * UINT32_C(0x10)) +
                     (width == 1u ? UINT32_C(1) : UINT32_C(0));
             before.data_registers[0] = UINT32_C(4); /* D0.W brief index */
             before.ssp = before.address_registers[7];
@@ -4307,10 +4309,10 @@ static void not_memory_data_alterable_widths_use_table_timing_and_rmw(void) {
             else if (mode == 6u)
                 address = base + UINT32_C(6);
             else if (mode == 7u && reg == 0u)
-                address = UINT32_C(0x0900) +
+                address = UINT32_C(0x01a0) +
                     (width == 1u ? UINT32_C(1) : UINT32_C(0));
             else
-                address = UINT32_C(0x0a00) +
+                address = UINT32_C(0x01c0) +
                     (width == 1u ? UINT32_C(1) : UINT32_C(0));
 
             const uint32_t operand = ea_index == 0u ? mask :
@@ -4345,12 +4347,12 @@ static void not_memory_data_alterable_widths_use_table_timing_and_rmw(void) {
             TEST_ASSERT_EQUAL_UINT(width == 4u ? 2u : 1u,
                                    memory.write_attempts - writes_before);
             TEST_ASSERT_EQUAL_HEX32(address,
-                memory.ordered_read_addresses[ordered_reads_before +
+                memory.ordered_read_addresses[ordered_reads_before + 1u +
                                                extension_words]);
             if (width == 4u)
                 TEST_ASSERT_EQUAL_HEX32(address + UINT32_C(2),
                     memory.ordered_read_addresses[ordered_reads_before +
-                                                   extension_words + 1u]);
+                                                   extension_words + 2u]);
             if (width == 1u) {
                 TEST_ASSERT_EQUAL_HEX32(address,
                                         memory.byte_write_addresses[writes_before]);
@@ -4387,6 +4389,59 @@ static void not_memory_data_alterable_widths_use_table_timing_and_rmw(void) {
             }
             tearDown();
         }
+    }
+}
+
+static void not_memory_odd_word_and_long_faults_commit_auto_updates_before_vector_three(void) {
+    static const struct {
+        uint16_t opcode;
+        unsigned address_register;
+        uint32_t initial_address;
+        uint32_t expected_address_register;
+        uint32_t fault_address;
+    } cases[] = {
+        {UINT16_C(0x4660), 0u, UINT32_C(0x0183), UINT32_C(0x0181),
+         UINT32_C(0x0181)}, /* NOT.W -(A0) */
+        {UINT16_C(0x469a), 2u, UINT32_C(0x01e1), UINT32_C(0x01e5),
+         UINT32_C(0x01e1)}, /* NOT.L (A2)+ */
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, cases[index].opcode);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        set_vector(12u, UINT32_C(0x140));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[cases[index].address_register] =
+            cases[index].initial_address;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].expected_address_register,
+                                after.address_registers[
+                                    cases[index].address_register]);
+        for (size_t read = reads_before;
+             read < memory.reads && read < ROM_SIZE; ++read)
+            TEST_ASSERT_NOT_EQUAL(cases[index].fault_address,
+                                  memory.read_addresses[read]);
+        for (size_t write = writes_before;
+             write < memory.write_attempts && write < MAX_WRITES; ++write)
+            TEST_ASSERT_NOT_EQUAL(cases[index].fault_address,
+                                  memory.write_addresses[write]);
+        tearDown();
     }
 }
 
@@ -22974,6 +23029,7 @@ int main(void) {
     RUN_TEST(not_non_data_alterable_neighbors_stay_unsupported);
     RUN_TEST(not_data_register_widths_use_manual_timing_and_preserve_upper_bits);
     RUN_TEST(not_memory_data_alterable_widths_use_table_timing_and_rmw);
+    RUN_TEST(not_memory_odd_word_and_long_faults_commit_auto_updates_before_vector_three);
     RUN_TEST(tst_byte_displacement_reads_all_address_registers_and_allows_odd_addresses);
     RUN_TEST(tst_word_displacement_addressing_covers_all_address_registers);
     RUN_TEST(tst_word_displacement_odd_address_takes_vector_three_without_operand_read);
