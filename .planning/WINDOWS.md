@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 3
 waived_count: 2
 fixed_count: 8
-total_count: 12
-last_updated: 2026-10-16T23:54:59.254Z
+total_count: 13
+last_updated: 2026-10-19T00:46:38.933Z
 ---
 
 # Broken Windows Ledger
@@ -27,6 +27,7 @@ last_updated: 2026-10-16T23:54:59.254Z
 | 10 | 04 | deviation | README.md |  | Clean package checks exposed README links to removed flat-mode planning paths; updated links to active workstream documents. | fixed |  | 2026-10-07T22:07:35.229Z | 2026-10-07T22:07:44.128Z |
 | 11 | 04 | deviation | .planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-12-SUMMARY.md |  | Requirement completion retains HOST-02 and QUAL-03 pending under the explicit frontend claim boundary. | open |  | 2026-10-08T11:51:10.577Z |  |
 | 12 | 05 | unrun-verify | .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-PLAN.md | 202 | The C48 audit and full Task3/Task4 gate-and-finish verification remained unrun because synthetic append verification deterministically blocks audit, finish, and C49 readiness; no C48 or C49 reservation or call occurred. | waived | User-directed retirement of the former Phase05 development-run permission workflow on 2026-10-16. Its unrun audit remains historical evidence; this obsolete protocol task is no longer active. Current development follows .planning/workstreams/first-playable-game/DEVELOPMENT.md. No emulator fix, acceptance or security risk waiver is claimed. | 2026-10-16T04:05:34.081Z | 2026-10-16T23:54:59.254Z |
+| 13 | 05 | unrun-verify | tests/owned_cpu/test_semantics.c | 2446 | Plan 05-02 task 2 full verification remains open; the synthetic MOVEA address-error control targets the wrong vector-table offset. | open |  | 2026-10-19T00:46:38.933Z |  |
 
 ````json
 [
@@ -184,6 +185,19 @@ last_updated: 2026-10-16T23:54:59.254Z
     "reason": "User-directed retirement of the former Phase05 development-run permission workflow on 2026-10-16. Its unrun audit remains historical evidence; this obsolete protocol task is no longer active. Current development follows .planning/workstreams/first-playable-game/DEVELOPMENT.md. No emulator fix, acceptance or security risk waiver is claimed.",
     "recorded_at": "2026-10-16T04:05:34.081Z",
     "resolved_at": "2026-10-16T23:54:59.254Z",
+    "milestone": null
+  },
+  {
+    "id": 13,
+    "kind": "unrun-verify",
+    "phase": "05",
+    "file": "tests/owned_cpu/test_semantics.c",
+    "line": 2446,
+    "description": "Plan 05-02 task 2 full verification remains open; the synthetic MOVEA address-error control targets the wrong vector-table offset.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-19T00:46:38.933Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]

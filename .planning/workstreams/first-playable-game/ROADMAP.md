@@ -70,7 +70,7 @@ retired lifetime-counter or per-run admission workflow.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 1/4 plans executed; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
+**Plans**: 2/4 plans executed; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
 
 Plans:
 
@@ -80,7 +80,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 05-02-PLAN.md — Evidence-led coherent CPU/board repair and guest continuation.
+- [x] 05-02-PLAN.md — Evidence-led coherent CPU/board repair and guest continuation.
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -133,7 +133,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
-|5. Selected MVS Boot| 1/4 |Ready to execute|—|
+|5. Selected MVS Boot| 2/4 |Ready to execute|—|
 |6. Active Title Control|0/0|Not started|—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 

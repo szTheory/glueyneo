@@ -5,14 +5,14 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 2 of 4
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-10-19T00:22:47.048Z"
-state_head: 321a50ef9f9dd6ede97bc2deae6f3583548fdb2e
+stopped_at: Halted 05-02 after task 1; task 2 remains open at the synthetic vector assertion
+last_updated: "2026-10-19T00:46:39.588Z"
+state_head: 04fcc34cf219904318d9d9e86adb3d65c065c50a
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 66
-  completed_plans: 63
+  completed_plans: 64
 milestone_name: First Playable Game
 last_activity: 2026-10-16
 last_activity_desc: Phase 05 research and four plans checked; no emulator execution
@@ -88,18 +88,24 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 
 ## Session
 
-**Last session:** 2026-10-19T00:22:46.410Z
-**Stopped at:** Completed 05-01-PLAN.md
-**Resume file:** None
+**Last session:** 2026-10-19T00:46:39.533Z
+**Stopped at:** Halted 05-02 after task 1; task 2 remains open at the synthetic vector assertion
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-02-PLAN.md
 
 ## Performance Metrics
 
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 05 P01 | 46m | 3 tasks | 8 files |
+| Phase 05 P02 | 19m | 1 tasks | 4 files |
 
 ## Decisions
 
 - [Phase 05]: Keep the historical selected-game main-fault access and cause unknown until a new observation establishes them. — The prior observation omitted the exact access and current synthetic diagnosis does not establish a cause.
 - [Phase 05]: Keep detailed native fields in ignored local reports; expose only finite generic diagnosis tokens through public_result. — Detailed execution values may disclose private game or device information, while public projection requires bounded generic evidence.
 - [Phase 05]: Use the owned-debug incremental build and explicit build, import, guest, output, and report bounds for ordinary local diagnosis. — This makes repeated local diagnosis usable while constraining host time and report size.
+- [Phase 05]: Map MVS slot-select writes according to the pinned board handler; in the one-loaded-slot profile, selecting an empty slot preserves the current mapping.
+
+### Blockers
+
+- 05-02 task 2 is incomplete: current owned_cpu_semantics run fails at the synthetic vector assertion; fix helper byte offset, verify the CPU regression, review integrated changes, then resume bounded guest continuation.
