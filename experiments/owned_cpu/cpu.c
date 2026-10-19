@@ -3319,6 +3319,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc140) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc148) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc188)) {
+        /* EXG exchanges full-width register values for Dn,Dm; An,Am; and
+         * Dn,Am. It leaves every condition code unchanged. Address-register
+         * writes pass through write_address_register so an active A7 exchange
+         * stays synchronized with SSP or USP. PRM §4 EXG pp. 4-104 to 4-105;
+         * UM Rev. 9.1 Table 8-4 p. 8-4 gives 6(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned first = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned second = (unsigned)(*opcode & 7u);
+        const uint16_t form = (uint16_t)(*opcode & UINT16_C(0xf1f8));
+        if (form == UINT16_C(0xc140)) {
+            const uint32_t first_value = cpu->data_registers[first];
+            const uint32_t second_value = cpu->data_registers[second];
+            cpu->data_registers[first] = second_value;
+            cpu->data_registers[second] = first_value;
+        } else if (form == UINT16_C(0xc148)) {
+            const uint32_t first_value = cpu->address_registers[first];
+            const uint32_t second_value = cpu->address_registers[second];
+            write_address_register(cpu, first, second_value);
+            write_address_register(cpu, second, first_value);
+        } else {
+            const uint32_t data_value = cpu->data_registers[first];
+            const uint32_t address_value = cpu->address_registers[second];
+            cpu->data_registers[first] = address_value;
+            write_address_register(cpu, second, data_value);
+        }
+        *cycles = UINT64_C(6);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000)) {
         /* AND.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes,
          * memory sources and the Dn-to-memory direction stay unsupported. PRM
