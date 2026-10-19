@@ -4532,6 +4532,47 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb028)) {
+        /* CMP.B (d16,An),Dn (guest demanded, plan 05-02). The source byte is
+         * compared with Dn's low byte; X is preserved and neither operand is
+         * changed (PRM section 4 CMP, pp. 4-75 to 4-76). UM Rev. 9.1
+         * Table 8-4 p. 8-4 gives CMP byte op<ea>,Dn 4(1/0)+; Table 8-1
+         * p. 8-2 gives byte (d16,An) 8(2/0), totaling 12(3/0). Byte accesses
+         * are legal at odd effective addresses. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t address = cpu->address_registers[base_register] +
+                                 (uint32_t)(int32_t)(int16_t)extension;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t source = 0u;
+        status = read_byte(cpu, address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t destination =
+            (uint8_t)cpu->data_registers[destination_register];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb070)) {
         /* CMP.W (d8,An,Xn),Dn (guest demanded, plan 05-02). Admit only the
          * MC68000 brief extension form; bits 10-8 are reserved in this
