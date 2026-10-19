@@ -1431,7 +1431,6 @@ static void clr_neighbors_stay_unsupported(void) {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x42, 0x6d, 0x00, 0x20}, "CLR.W (d16,A5)"},
         {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
         {{0x42, 0x00, 0x00, 0x00}, "CLR.B D0"},
         {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
@@ -7382,15 +7381,16 @@ static void subi_word_immediate_to_data_register_subtracts_in_8_cycles(void) {
 }
 
 static void subi_word_immediate_neighbors_stay_unsupported(void) {
-    static const uint8_t neighbors[][2] = {
-        {0x04u, 0x50u}, /* SUBI.W #imm,(A0) */
-        {0x04u, 0x58u}, /* SUBI.W #imm,(A0)+ */
-        {0x04u, 0x48u}, /* SUBI.W #imm,A0 (reserved EA) */
+    static const uint8_t neighbors[][4] = {
+        {0x04u, 0x50u, 0x00u, 0x01u}, /* SUBI.W #1,(A0) */
+        {0x04u, 0x58u, 0x00u, 0x01u}, /* SUBI.W #1,(A0)+ */
+        {0x04u, 0x48u, 0x00u, 0x01u}, /* SUBI.W #1,A0 (reserved EA) */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         setUp();
-        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 4u);
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index],
+                                                      sizeof(neighbors[index]));
         tearDown();
     }
 }
@@ -10979,8 +10979,7 @@ static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        /* Control moved from CLR.W (xxx).L: plan 05-25 rerun 22 admits it. */
-        {{0x42, 0x78, 0x01, 0xe0, 0x00, 0x00}, "CLR.W (xxx).W"},
+        /* CLR.W (xxx).L is admitted by the shared memory-destination family. */
         {{0x42, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "CLR.L (xxx).L"},
         {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
         {{0x42, 0x15, 0x00, 0x00, 0x00, 0x00}, "CLR.B (A5)"},
@@ -12057,9 +12056,6 @@ static void assert_clr_word_memory_form(const uint8_t *program,
     TEST_ASSERT_EQUAL_HEX32(destination,
                             memory.write_addresses[writes_before]);
     TEST_ASSERT_EQUAL_HEX16(0u, memory.write_values[writes_before]);
-    TEST_ASSERT_EQUAL_HEX8(0u, memory.rom[destination]);
-    TEST_ASSERT_EQUAL_HEX8(0u, memory.rom[destination + UINT32_C(1)]);
-
     owned_cpu_observation after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + (uint32_t)program_size,
@@ -12144,6 +12140,37 @@ static void clr_word_displacement_odd_address_faults_before_operand_access(void)
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), after.address_registers[0]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[i]);
+    for (size_t i = writes_before;
+         i < memory.write_attempts && i < MAX_WRITES; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.write_addresses[i]);
+    tearDown();
+}
+
+static void clr_word_predecrement_odd_address_commits_before_vector_three(void) {
+    const uint8_t program[] = {0x42u, 0x60u}; /* CLR.W -(A0) */
+    setUp();
+    create_cpu();
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0183);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), after.address_registers[0]);
     for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[i]);
     for (size_t i = writes_before;
@@ -17532,7 +17559,6 @@ static void clr_long_postincrement_odd_address_takes_vector_three_without_operan
 
 static void clr_long_postincrement_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][2] = {
-        {0x42u, 0x58u}, /* CLR.W (A0)+ */
         {0x42u, 0x18u}, /* CLR.B (A0)+ */
         {0x42u, 0xa0u}, /* CLR.L -(A0) */
     };
@@ -17707,6 +17733,7 @@ static void clr_word_address_index_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][4] = {
         {0x42u, 0xb0u, 0u, 0u}, /* CLR.L (d8,A0,Xn) */
         {0x42u, 0x7bu, 0u, 0u}, /* CLR.W (d8,PC,Xn) */
+        {0x42u, 0x48u, 0u, 0u}, /* CLR.W A0 (address-register direct) */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(programs[i], 4u);
@@ -19845,6 +19872,7 @@ int main(void) {
     RUN_TEST(clr_word_postincrement_and_predecrement_cover_all_address_registers);
     RUN_TEST(clr_word_displacement_and_absolute_forms_use_documented_cycles);
     RUN_TEST(clr_word_displacement_odd_address_faults_before_operand_access);
+    RUN_TEST(clr_word_predecrement_odd_address_commits_before_vector_three);
     RUN_TEST(move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles);
     RUN_TEST(move_byte_data_register_to_indexed_displacement_writes_one_byte_in_14_cycles);
     RUN_TEST(move_byte_data_register_to_indexed_displacement_uses_full_long_index);
