@@ -20298,7 +20298,47 @@ static void clr_long_address_indirect_odd_address_enters_vector_three(void) {
     }
 }
 
-static void clr_long_postincrement_odd_address_takes_vector_three_without_operand_access(void) {
+static void assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+    uint16_t opcode, unsigned width) {
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t program[] = {(uint8_t)(opcode >> 8), (uint8_t)opcode};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x1e1);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1) + width,
+                            after.address_registers[2]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e3), memory.read_addresses[i]);
+    }
+    for (size_t i = writes_before;
+         i < memory.write_attempts && i < MAX_WRITES; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e3), memory.write_addresses[i]);
+    }
+}
+
+static void clr_word_postincrement_odd_address_commits_before_vector_three(void) {
+    assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+        UINT16_C(0x425a), 2u); /* CLR.W (A2)+ */
+}
+
+static void clr_long_postincrement_odd_address_commits_before_vector_three(void) {
     const uint8_t program[] = {0x42u, 0x9au}; /* CLR.L (A2)+ */
     create_cpu();
     set_vector(12u, UINT32_C(0x140));
@@ -20318,11 +20358,31 @@ static void clr_long_postincrement_odd_address_takes_vector_three_without_operan
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1), after.address_registers[2]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e5), after.address_registers[2]);
     for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[i]);
     for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+}
+
+static void addq_word_postincrement_odd_address_commits_before_vector_three(void) {
+    assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+        UINT16_C(0x525a), 2u); /* ADDQ.W #1,(A2)+ */
+}
+
+static void addq_long_postincrement_odd_address_commits_before_vector_three(void) {
+    assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+        UINT16_C(0x529a), 4u); /* ADDQ.L #1,(A2)+ */
+}
+
+static void subq_word_postincrement_odd_address_commits_before_vector_three(void) {
+    assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+        UINT16_C(0x535a), 2u); /* SUBQ.W #1,(A2)+ */
+}
+
+static void subq_long_postincrement_odd_address_commits_before_vector_three(void) {
+    assert_word_or_long_postincrement_odd_rmw_commits_before_vector_three(
+        UINT16_C(0x539a), 4u); /* SUBQ.L #1,(A2)+ */
 }
 
 static void clr_long_predecrement_odd_address_commits_before_vector_three(void) {
@@ -22879,7 +22939,8 @@ int main(void) {
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
     RUN_TEST(subq_long_selects_every_register_and_every_quick_value);
     RUN_TEST(clr_long_postincrement_reads_both_words_then_clears_for_all_address_registers);
-    RUN_TEST(clr_long_postincrement_odd_address_takes_vector_three_without_operand_access);
+    RUN_TEST(clr_word_postincrement_odd_address_commits_before_vector_three);
+    RUN_TEST(clr_long_postincrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_predecrement_odd_address_commits_before_vector_three);
     RUN_TEST(clr_long_absolute_long_odd_address_takes_vector_three_before_operand_access);
     RUN_TEST(clr_long_postincrement_neighbors_stay_unsupported);
@@ -22959,6 +23020,10 @@ int main(void) {
     RUN_TEST(addsubq_memory_all_data_alterable_modes_and_sizes);
     RUN_TEST(addq_byte_a7_auto_modes_step_by_two);
     RUN_TEST(addq_word_predecrement_odd_address_commits_before_vector_three);
+    RUN_TEST(addq_word_postincrement_odd_address_commits_before_vector_three);
+    RUN_TEST(addq_long_postincrement_odd_address_commits_before_vector_three);
+    RUN_TEST(subq_word_postincrement_odd_address_commits_before_vector_three);
+    RUN_TEST(subq_long_postincrement_odd_address_commits_before_vector_three);
     RUN_TEST(addq_long_displacement_updates_all_bases_and_flags_in_24_cycles);
     RUN_TEST(addq_long_displacement_odd_address_takes_vector_three_before_operand_access);
     RUN_TEST(addq_long_displacement_neighbors_stay_unsupported);
