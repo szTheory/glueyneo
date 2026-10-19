@@ -3309,6 +3309,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             destination + (address_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2100)) {
+        /* MOVE.L Dn,-(An), guest demanded after extending only the long
+         * postincrement form. Store high word then low word; update An before
+         * the writes, keep X and set N/Z while clearing V/C. An odd effective
+         * address takes vector 3 before either word write. PRM §4 MOVE,
+         * pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-3 (printed p. 8-3) gives
+         * Dn to -(An) long 12(1/2). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination =
+            cpu->address_registers[address_register] - UINT32_C(4);
+        const uint32_t value = cpu->data_registers[source_register];
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, destination);
+        status = write_word(cpu, destination, (uint16_t)(value >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2),
+                                (uint16_t)value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x20c0)) {
         /* MOVE.L Dn,(An)+ (plan 05-21, guest-observed). Other sources and
          * destination modes stay unsupported. M68000 Family PRM MOVE, pp.

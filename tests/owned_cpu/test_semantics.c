@@ -7035,7 +7035,7 @@ static void move_long_data_register_to_data_register_neighbors_stay_unsupported(
         const char *name;
     } neighbors[] = {
         {{0x24, 0x81}, "MOVE.L D1,(A2)"},
-        {{0x25, 0x01}, "MOVE.L D1,-(A2)"},
+        {{0x25, 0x09}, "MOVE.L A1,-(A2)"},
         /* Control moved from MOVE.L D1,(A2)+ (admitted by plan 05-21). */
         {{0x21, 0xc1}, "MOVE.L D1,(xxx).W"},
     };
@@ -10498,32 +10498,40 @@ static void move_long_data_register_to_predecrement_covers_all_register_pairs(vo
         UINT32_C(0x80000000), UINT32_C(0x00000000), UINT32_C(0x00000001),
         UINT32_C(0xffffffff), UINT32_C(0x12345678), UINT32_C(0x7fffffff),
         UINT32_C(0xf0f0f0f0), UINT32_C(0x5555aaaa)};
-    uint8_t program[128];
-    size_t length = 0u;
-    for (unsigned destination = 0u; destination < 8u; ++destination) {
-        for (unsigned source = 0u; source < 8u; ++source) {
-            const uint16_t opcode = (uint16_t)(UINT16_C(0x2100) |
-                (uint16_t)(destination << 9) | (uint16_t)source);
-            emit_word(program, &length, opcode);
+    for (unsigned destination_base = 0u; destination_base < 8u;
+         destination_base += 2u) {
+        memset(&memory, 0, sizeof(memory));
+        uint8_t program[32];
+        size_t length = 0u;
+        for (unsigned destination = destination_base;
+             destination < destination_base + 2u; ++destination) {
+            for (unsigned source = 0u; source < 8u; ++source) {
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x2100) |
+                    (uint16_t)(destination << 9) | (uint16_t)source);
+                emit_word(program, &length, opcode);
+            }
         }
-    }
-    create_cpu();
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
-    owned_cpu_state before;
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
-    uint32_t expected_addresses[8];
-    for (unsigned reg = 0u; reg < 8u; ++reg) {
-        expected_addresses[reg] = UINT32_C(0x700) + (uint32_t)(reg * 0x100u);
-        before.address_registers[reg] = expected_addresses[reg];
-        before.data_registers[reg] = data_values[reg];
-    }
-    before.sr = UINT16_C(0x271f);
-    before.ssp = before.address_registers[7];
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        uint32_t expected_addresses[8];
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            expected_addresses[reg] = UINT32_C(0x700) +
+                                      (uint32_t)(reg * 0x100u);
+            before.address_registers[reg] = expected_addresses[reg];
+            before.data_registers[reg] = data_values[reg];
+        }
+        before.sr = UINT16_C(0x271f);
+        before.ssp = before.address_registers[7];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
 
-    size_t instruction = 0u;
-    for (unsigned destination = 0u; destination < 8u; ++destination) {
-        for (unsigned source = 0u; source < 8u; ++source, ++instruction) {
+        size_t instruction = 0u;
+        for (unsigned destination = destination_base;
+             destination < destination_base + 2u; ++destination) {
+            for (unsigned source = 0u; source < 8u; ++source, ++instruction) {
             const uint32_t value = data_values[source];
             expected_addresses[destination] -= UINT32_C(4);
             const size_t reads_before = memory.reads;
@@ -10561,12 +10569,13 @@ static void move_long_data_register_to_predecrement_covers_all_register_pairs(vo
                                         after.address_registers[reg]);
             }
             TEST_ASSERT_EQUAL_HEX32(expected_addresses[7], after.ssp);
+            }
         }
+        TEST_ASSERT_EQUAL_UINT(16u, instruction);
+        TEST_ASSERT_EQUAL_UINT(32u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
     }
-    TEST_ASSERT_EQUAL_UINT(64u, instruction);
-    TEST_ASSERT_EQUAL_UINT(128u, memory.write_attempts);
-    owned_cpu_destroy(cpu);
-    cpu = NULL;
 }
 
 static void move_long_data_register_to_predecrement_odd_address_enters_address_error(void) {
