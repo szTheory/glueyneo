@@ -2305,7 +2305,6 @@ static void move_word_address_indirect_to_postincrement_alignment_errors_preserv
 
 static void move_word_address_indirect_to_postincrement_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x10u, 0xd0u}, /* MOVE.B (An),(An)+ */
         {0x20u, 0xd0u}, /* MOVE.L (An),(An)+ */
         {0x31u, 0x10u}, /* MOVE.W (An),-(An) */
         {0x30u, 0x90u}, /* MOVE.W (An),(An) */
@@ -2316,7 +2315,6 @@ static void move_word_address_indirect_to_postincrement_neighbors_stay_unsupport
 
 static void move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x10u, 0x90u}, /* MOVE.B (An),(An) */
         {0x30u, 0x90u}, /* MOVE.W (An),(An) */
         {0x20u, 0xa0u}, /* MOVE.L -(An),(An) */
     };
@@ -11621,7 +11619,6 @@ static void move_byte_displacement_to_address_indirect_neighbors_stay_unsupporte
     } neighbors[] = {
         {{0x1b, 0xac, 0x00, 0x00}, "MOVE.B (d16,A4),(d8,A5,Xn)"},
         {{0x3a, 0xac, 0x00, 0x00}, "MOVE.W (d16,A4),(A5)"},
-        {{0x1a, 0x94, 0x00, 0x00}, "MOVE.B (A4),(A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -15437,7 +15434,7 @@ static void move_byte_indirect_to_data_alterable_memory_eas_use_mc68000_contract
 }
 
 static void move_byte_indirect_to_non_data_alterable_memory_stays_unsupported(void) {
-    static const uint16_t opcodes[] = {UINT16_C(0x15d0), UINT16_C(0x1910)};
+    static const uint16_t opcodes[] = {UINT16_C(0x15d0), UINT16_C(0x19d0)};
     static const uint16_t extensions[] = {UINT16_C(0x0002), 0u};
     for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         uint8_t program[4];
@@ -16189,7 +16186,6 @@ static void move_byte_data_register_to_postincrement_neighbors_stay_unsupported(
         const char *name;
     } neighbors[] = {
         {{0x1b, 0x03}, "MOVE.B D3,-(A5)"},
-        {{0x1a, 0xd3}, "MOVE.B (A3),(A5)+"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         setUp();
