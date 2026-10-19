@@ -3857,6 +3857,77 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                                destination_address + UINT32_C(2));
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3158)) {
+        /* MOVE.W (Ay)+,(d16,Ax) is guest-observed in the selected title.
+         * Fetch the destination displacement, then read the source and commit
+         * its postincrement before resolving Ax+d16. This ordering is pinned
+         * MAME differential evidence, including the Ay == Ax alias case; the
+         * manual supplies the instruction timing but not bus chronology.
+         * Source alignment faults before the read/increment. An odd
+         * destination retains the completed source read and increment. MOVE
+         * sets N/Z from the word, clears V/C and preserves X (PRM §4 MOVE,
+         * pp. 4-116–4-118); postincrement is two bytes (PRM §2.2.4). UM Rev.
+         * 9.1 Table 8-2, printed p. 8-2, gives 16(3/1). */
+        uint16_t destination_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &destination_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address = cpu->address_registers[source_register];
+        if ((source_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, source_address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register,
+                               source_address + UINT32_C(2));
+        const uint32_t destination_address =
+            cpu->address_registers[destination_register] +
+            sign_extend_word(destination_displacement);
+        if ((destination_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination_address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = write_word(cpu, destination_address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10d8)) {
         /* MOVE.B (Ay)+,(Ax)+ (plan 05-21, guest-observed). Word and long sizes
          * and every other destination mode stay unsupported. M68000 Family PRM
