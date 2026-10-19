@@ -8,6 +8,15 @@
 typedef struct z80_candidate z80_candidate;
 typedef struct ym2610_candidate ym2610_candidate;
 
+/* Render the current private MVS video state into caller-owned XRGB8888
+ * storage. This is a pure observation of the loaded instance: it does not run
+ * the guest or advance emulated time. */
+gn_status gn_private_mvs_render_frame(const gn_instance *instance,
+                                      uint32_t width, uint32_t height,
+                                      size_t pitch_bytes, uint8_t *pixels,
+                                      size_t pixel_capacity_bytes,
+                                      size_t *out_pixels_produced);
+
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count);

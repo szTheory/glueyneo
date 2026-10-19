@@ -314,6 +314,8 @@ typedef struct {
     uint8_t *program;
     uint8_t *audio;
     uint8_t *audio_bios;
+    uint8_t *fixed;
+    uint8_t *sprites;
 } guest_media;
 
 static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *media) {
@@ -325,6 +327,8 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
     media->program = NULL;
     media->audio = NULL;
     media->audio_bios = NULL;
+    media->fixed = NULL;
+    media->sprites = NULL;
     for (size_t index = 0u; index < media->manifest.region_count; ++index) {
         if (media->manifest.regions[index].role == GN_MVS_REGION_BIOS)
             media->bios = (uint8_t *)media->manifest.regions[index].source;
@@ -334,8 +338,13 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
             media->audio = (uint8_t *)media->manifest.regions[index].source;
         if (media->manifest.regions[index].role == GN_MVS_REGION_AUDIO_BIOS)
             media->audio_bios = (uint8_t *)media->manifest.regions[index].source;
+        if (media->manifest.regions[index].role == GN_MVS_REGION_FIXED)
+            media->fixed = (uint8_t *)media->manifest.regions[index].source;
+        if (media->manifest.regions[index].role == GN_MVS_REGION_SPRITES)
+            media->sprites = (uint8_t *)media->manifest.regions[index].source;
     }
-    assert(media->bios != NULL && media->program != NULL && media->audio != NULL);
+    assert(media->bios != NULL && media->program != NULL && media->audio != NULL &&
+           media->fixed != NULL && media->sprites != NULL);
     assert(media->audio_bios != NULL);
     memset(media->bios, 0, 0x400u);
     memset(media->program, 0, 0x400u);
@@ -3631,6 +3640,156 @@ static void check_controller_select_without_host_input(const uint8_t *bundle,
     free(guest.copy);
 }
 
+static void render_fixed_guest(const uint8_t *bundle, size_t bundle_size,
+                               uint16_t vram_offset, uint16_t tile_and_palette,
+                               int swap_pixel_nibbles, uint8_t *pixels,
+                               size_t pixel_capacity) {
+    const uint32_t width = UINT32_C(320);
+    const uint32_t height = UINT32_C(224);
+    const size_t pitch = (size_t)width * sizeof(uint32_t);
+    guest_media media;
+    open_guest_media(bundle, bundle_size, &media);
+    memset(media.fixed, 0, (size_t)0x20000u);
+    media.fixed[0x20u + 0x10u] = UINT8_C(0x20);
+    media.fixed[0x20u + 0x18u] = UINT8_C(0x03);
+    media.fixed[0x20u + 0x00u] = UINT8_C(0x05);
+    media.fixed[0x20u + 0x08u] = UINT8_C(0x07);
+    if (swap_pixel_nibbles != 0) {
+        const size_t groups[] = {0x20u + 0x10u, 0x20u + 0x18u,
+                                 0x20u + 0x00u, 0x20u + 0x08u};
+        for (size_t index = 0u; index < sizeof(groups) / sizeof(groups[0]);
+             ++index) {
+            const uint8_t value = media.fixed[groups[index]];
+            media.fixed[groups[index]] =
+                (uint8_t)((uint8_t)(value << 4) | (value >> 4));
+        }
+    }
+
+    uint8_t *code = emit_move_w_imm(media.bios + 0x100u, vram_offset,
+                                    UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, tile_and_palette, UINT32_C(0x3c0002));
+    if (((tile_and_palette >> 12) & 0x0fu) == 1u) {
+        for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+            const uint32_t palette_address = UINT32_C(0x400000) +
+                (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
+            code = emit_move_w_imm(code, UINT16_C(0x7fff), palette_address);
+        }
+    }
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+
+    uint16_t raster_before = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x3c0006), &raster_before) ==
+           GN_STATUS_OK);
+    size_t produced = 0u;
+    assert(gn_private_mvs_render_frame(instance, width, height, pitch, pixels,
+                                       pixel_capacity, &produced) == GN_STATUS_OK);
+    assert(produced == (size_t)width * (size_t)height);
+    uint16_t raster_after = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x3c0006), &raster_after) ==
+           GN_STATUS_OK);
+    assert(raster_after == raster_before);
+
+    if (vram_offset == UINT16_C(0x7002) &&
+        (tile_and_palette & UINT16_C(0xf000)) == UINT16_C(0x1000) &&
+        swap_pixel_nibbles == 0) {
+        const uint32_t expected[] = {
+            UINT32_C(0x00000000), UINT32_C(0x00ffffff),
+            UINT32_C(0x00ffffff), UINT32_C(0x00000000),
+            UINT32_C(0x00ffffff), UINT32_C(0x00000000),
+            UINT32_C(0x00ffffff), UINT32_C(0x00000000)};
+        const uint32_t *frame = (const uint32_t *)pixels;
+        for (size_t x = 0u; x < sizeof(expected) / sizeof(expected[0]); ++x)
+            assert(frame[x] == expected[x]);
+        for (size_t x = 8u; x < width; ++x) assert(frame[x] == 0u);
+    }
+
+    gn_destroy(instance);
+    free(media.copy);
+}
+
+static void check_mvs_fixed_renderer(const uint8_t *bundle, size_t size) {
+    const size_t frame_bytes = (size_t)320u * 224u * sizeof(uint32_t);
+    uint8_t *pixels = (uint8_t *)malloc(frame_bytes);
+    assert(pixels != NULL);
+    memset(pixels, 0xa5, frame_bytes);
+
+    /* The output seam rejects bad geometry and capacity before writing and
+     * clears its produced count for every failure. */
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = emit_move_w_imm(media.bios + 0x100u, UINT16_C(0x7002),
+                                    UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0x1001), UINT32_C(0x3c0002));
+    for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+        const uint32_t address = UINT32_C(0x400000) +
+            (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
+        code = emit_move_w_imm(code, UINT16_C(0x7fff), address);
+    }
+    emit_stop(code);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+
+    size_t produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, 320u * 4u,
+                                       NULL, frame_bytes, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u);
+    produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 319u, 224u, 320u * 4u,
+                                       pixels, frame_bytes, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u);
+    produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, 320u * 4u,
+                                       pixels, frame_bytes - 1u, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u && pixels[0] == 0xa5u &&
+           pixels[frame_bytes - 1u] == 0xa5u);
+    produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, SIZE_MAX,
+                                       pixels, SIZE_MAX, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u && pixels[0] == 0xa5u);
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, 320u * 4u,
+                                       pixels, frame_bytes, NULL) ==
+           GN_STATUS_INVALID_ARGUMENT);
+
+    render_fixed_guest(bundle, size, UINT16_C(0x7002), UINT16_C(0x1001), 0,
+                       pixels, frame_bytes);
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, 320u * 4u,
+                                       pixels, frame_bytes, &produced) ==
+           GN_STATUS_OK);
+    assert(produced == (size_t)320u * 224u);
+    assert(((const uint32_t *)pixels)[1] == UINT32_C(0x00ffffff));
+
+    /* Controls: wrong map address, palette selection, and low/high nibble
+     * ordering each change the independently specified expected pixels. */
+    render_fixed_guest(bundle, size, UINT16_C(0x7003), UINT16_C(0x1001), 0,
+                       pixels, frame_bytes);
+    assert(((const uint32_t *)pixels)[1] == 0u);
+    render_fixed_guest(bundle, size, UINT16_C(0x7002), UINT16_C(0x2001), 0,
+                       pixels, frame_bytes);
+    assert(((const uint32_t *)pixels)[1] == 0u);
+    render_fixed_guest(bundle, size, UINT16_C(0x7002), UINT16_C(0x1001), 1,
+                       pixels, frame_bytes);
+    assert(((const uint32_t *)pixels)[1] == 0u);
+
+    gn_destroy(instance);
+    free(media.copy);
+    free(pixels);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
@@ -3654,6 +3813,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_single_cartridge_slot_selection(bundle, size);
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
     check_p2_banking_guest_byte_lanes(bundle, size);
+    check_mvs_fixed_renderer(bundle, size);
 }
 
 int main(int argc, char **argv) {

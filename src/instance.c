@@ -2789,6 +2789,38 @@ GN_API gn_status gn_observe(const gn_instance *instance,
     return GN_STATUS_OK;
 }
 
+gn_status gn_private_mvs_render_frame(const gn_instance *instance,
+                                      uint32_t width, uint32_t height,
+                                      size_t pitch_bytes, uint8_t *pixels,
+                                      size_t pixel_capacity_bytes,
+                                      size_t *out_pixels_produced) {
+    if (out_pixels_produced == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    *out_pixels_produced = 0u;
+    if (instance == NULL || pixels == NULL || width != UINT32_C(320) ||
+        height != UINT32_C(224)) {
+        return GN_STATUS_INVALID_ARGUMENT;
+    }
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    if (instance->image->mvs_region_count == 0u)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+
+    const size_t row_bytes = (size_t)width * sizeof(uint32_t);
+    if (pitch_bytes < row_bytes ||
+        pitch_bytes > (SIZE_MAX - row_bytes) / (size_t)(height - 1u)) {
+        return GN_STATUS_INVALID_ARGUMENT;
+    }
+    const size_t required = pitch_bytes * (size_t)(height - 1u) + row_bytes;
+    if (pixel_capacity_bytes < required) return GN_STATUS_INVALID_ARGUMENT;
+
+    /* Pre-render baseline retained only until the guest-derived tracer is
+     * implemented: the former MVS path submitted an initialized black frame. */
+    for (uint32_t y = 0u; y < height; ++y) {
+        memset(pixels + (size_t)y * pitch_bytes, 0, row_bytes);
+    }
+    *out_pixels_produced = (size_t)width * (size_t)height;
+    return GN_STATUS_OK;
+}
+
 GN_API gn_status gn_advance_frame(gn_instance *instance,
                                   const gn_frame_request *request,
                                   gn_frame_result *out_result) {
