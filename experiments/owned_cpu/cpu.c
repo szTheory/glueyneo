@@ -380,6 +380,15 @@ static owned_cpu_status resolve_data_alterable_memory_ea(
     }
 }
 
+static int is_move_byte_indirect_to_data_alterable_memory(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf038)) != UINT16_C(0x1010)) return 0;
+    const unsigned destination_mode = (unsigned)((opcode >> 6) & 7u);
+    const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+    const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
+                                                destination_register);
+    return is_data_alterable_memory_ea(destination_ea);
+}
+
 static uint32_t addsubq_value(uint16_t sr, uint32_t before, unsigned quick,
                               unsigned width, int subtract, uint16_t *sr_out) {
     const uint64_t mask = width == 1u ? UINT64_C(0xff) :
@@ -4060,6 +4069,73 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(16);
+    } else if (is_move_byte_indirect_to_data_alterable_memory(*opcode) != 0) {
+        /* MOVE.B (An),<data-alterable memory>. The shared destination resolver
+         * owns extension fetches, address updates and A7's two-byte byte step.
+         * UM Rev. 9.1 Table 8-2 p. 8-2 gives 12 clocks for (An)/(An)+/-(An),
+         * 16 for d16(An)/absolute short, 18 for brief index and 20 for absolute
+         * long. The manual establishes EA semantics and timing; the pinned MAME
+         * differential establishes that the source byte is read before a
+         * destination extension is fetched. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_mode = (unsigned)((*opcode >> 6) & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        uint64_t instruction_cycles = 0u;
+        switch (destination_mode) {
+            case 2u:
+            case 3u:
+            case 4u:
+                instruction_cycles = UINT64_C(12);
+                break;
+            case 5u:
+                instruction_cycles = UINT64_C(16);
+                break;
+            case 6u:
+                instruction_cycles = UINT64_C(18);
+                break;
+            case 7u:
+                instruction_cycles = destination_register == 0u
+                    ? UINT64_C(16) : UINT64_C(20);
+                break;
+            default:
+                return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        const uint32_t source_address = cpu->address_registers[source_register];
+        uint8_t value = 0u;
+        status = read_byte(cpu, source_address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
+                                                    destination_register);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, destination_ea, &cursor,
+                                                   1u, &ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        status = write_byte(cpu, ea.address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        set_move_byte_flags(cpu, value);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10d8)) {
         /* MOVE.B (Ay)+,(Ax)+ (plan 05-21, guest-observed). Word and long sizes
          * and every other destination mode stay unsupported. M68000 Family PRM
