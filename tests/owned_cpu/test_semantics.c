@@ -18276,7 +18276,8 @@ static void cmp_byte_address_indirect_neighbors_stay_unsupported(void) {
     }
 }
 
-static void assert_unobserved_encoding_has_no_side_effect(const uint8_t *program, size_t length) {
+static void assert_unobserved_encoding_has_no_side_effect_after_fetches(
+    const uint8_t *program, size_t length, size_t expected_fetches) {
     memset(&memory, 0, sizeof(memory));
     create_cpu();
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
@@ -18287,7 +18288,7 @@ static void assert_unobserved_encoding_has_no_side_effect(const uint8_t *program
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
     TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads);
+    TEST_ASSERT_EQUAL_UINT(expected_fetches, memory.reads - reads);
     TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
@@ -18298,6 +18299,12 @@ static void assert_unobserved_encoding_has_no_side_effect(const uint8_t *program
         TEST_ASSERT_EQUAL_HEX32(before.address_registers[r], after.address_registers[r]);
     }
     owned_cpu_destroy(cpu); cpu = NULL;
+}
+
+static void assert_unobserved_encoding_has_no_side_effect(
+    const uint8_t *program, size_t length) {
+    assert_unobserved_encoding_has_no_side_effect_after_fetches(program,
+                                                                  length, 1u);
 }
 
 /* MOVE.B #imm,(d16,An) (05-25 rerun 24). PRM MOVE pp. 4-116 to 4-118;
@@ -20621,21 +20628,20 @@ static void bclr_static_immediate_displacement_clears_byte_for_all_address_regis
     }
 }
 
-static void bclr_static_immediate_displacement_neighbors_stay_unsupported(void) {
+static void static_bit_modify_unimplemented_eas_stay_unsupported(void) {
     static const struct {
         uint8_t program[8];
         size_t length;
     } neighbors[] = {
-        {{0x08u, 0x90u, 0x00u, 0x00u, 0x00u, 0x00u}, 4u}, /* BCLR #0,(A0) */
-        {{0x08u, 0xb0u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BCLR #0,indexed */
+        {{0x08u, 0xb0u, 0x00u, 0x00u, 0x01u, 0x00u}, 6u}, /* BCLR full-format index */
         {{0x08u, 0x68u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BCHG #0,(d16,A0) */
-        {{0x08u, 0xe8u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BSET #0,(d16,A0) */
-        {{0x08u, 0xb8u, 0x00u, 0x00u}, 4u}, /* BCLR #0,(xxx).W */
         {{0x08u, 0x38u, 0x00u, 0x00u, 0x01u, 0xe0u}, 6u}, /* BTST #0,(xxx).W */
         {{0x08u, 0x79u, 0x00u, 0x00u, 0x00u, 0x00u}, 8u}, /* BCHG #0,(xxx).L */
-        {{0x08u, 0xf9u, 0x00u, 0x00u, 0x00u, 0x00u}, 8u}, /* BSET #0,(xxx).L */
+        {{0x08u, 0xbau, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BCLR #0,(d16,PC) */
     };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+    assert_unobserved_encoding_has_no_side_effect_after_fetches(
+        neighbors[0].program, neighbors[0].length, 3u);
+    for (size_t index = 1u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
                                                        neighbors[index].length);
 }
@@ -21367,7 +21373,7 @@ int main(void) {
     RUN_TEST(line_a_unimplemented_opcodes_enter_vector_ten);
     RUN_TEST(unimplemented_line_f_neighbor_stays_unsupported);
     RUN_TEST(bclr_static_immediate_displacement_clears_byte_for_all_address_registers);
-    RUN_TEST(bclr_static_immediate_displacement_neighbors_stay_unsupported);
+    RUN_TEST(static_bit_modify_unimplemented_eas_stay_unsupported);
     RUN_TEST(bclr_static_immediate_absolute_long_clears_byte_and_uses_24_cycles);
     RUN_TEST(static_bit_modify_immediate_data_alterable_memory_eas_use_documented_timing);
     RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);

@@ -308,6 +308,13 @@ static int is_move_byte_immediate_to_data_alterable_memory(uint16_t opcode) {
     return is_data_alterable_memory_ea(destination_ea);
 }
 
+static int is_static_bit_modify_data_alterable_memory(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x0800)) return 0;
+    const unsigned operation = (unsigned)((opcode >> 6) & 3u);
+    if (operation != 2u && operation != 3u) return 0; /* BCLR/BSET only */
+    return is_data_alterable_memory_ea(opcode);
+}
+
 static uint64_t move_immediate_data_alterable_memory_cycles(
     uint16_t destination_ea) {
     const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
@@ -4650,8 +4657,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * number is modulo 32 and only Z changes; the destination is not
          * modified. PRM §4 BTST, pp. 4-60 to 4-63; MC68000 User's Manual
          * Rev. 9.1 Table 8-8 (printed p. 8-7): dynamic long BTST to Dn is
-         * 6(1/0). Dynamic memory destinations and other bit operations stay
-         * unsupported. */
+         * 6(1/0). Dynamic memory destinations, BCHG, and unlisted bit forms
+         * stay unsupported; static BCLR/BSET memory forms are listed below. */
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const unsigned bit_number =
@@ -4761,37 +4768,54 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(20);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x08a8)) {
-        /* BCLR #<data>,(d16,An) is the guest-observed static byte-memory
-         * form. Motorola PRM §4 BCLR, pp. 4-30–4-33: the memory bit number is
-         * modulo eight; Z reflects the old bit, and X/N/V/C are unchanged.
-         * UM Rev. 9.1 Table 8-8, p. 8-7 gives static BCLR memory 12(2/1)+;
-         * Table 8-1, p. 8-2 adds 8(2/0) for d16(An), totaling 20 clocks. */
+    } else if (is_static_bit_modify_data_alterable_memory(*opcode) != 0) {
+        /* Static BCLR/BSET to a data-alterable memory byte. The NXP/Motorola
+         * PRM §4 BCLR/BSET entries define modulo-eight bit selection, Z from
+         * the old bit, and preserve X/N/V/C; bit number and EA extensions are
+         * fetched in that order. UM Rev. 9.1 Table 8-8 p. 8-7 gives a static
+         * memory base of 12(2/1)+; Table 8-1 p. 8-2 supplies byte EA timing.
+         * Thus the admitted forms cost 16/16/18/20/22/20/24 clocks. The
+         * shared resolver commits predecrement before the operand read and
+         * postincrement after a successful read, matching other core RMW EAs;
+         * fault chronology is an owned-core policy, not a hardware claim. */
         uint16_t bit_extension = 0u;
-        uint16_t displacement = 0u;
+        const uint16_t destination_ea =
+            (uint16_t)(*opcode & UINT16_C(0x003f));
         status = fetch_word(cpu, &cursor, &bit_extension);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &displacement);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[base_register] +
-                                 sign_extend_word(displacement);
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, destination_ea,
+                                                   &cursor, 1u, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t total_cycles = UINT64_C(12) + ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
         uint8_t before = 0u;
-        status = read_byte(cpu, address, &before);
+        status = read_byte(cpu, ea.address, &before);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
         const uint8_t bit_mask =
             (uint8_t)(UINT8_C(1) << (unsigned)(bit_extension & UINT16_C(7)));
-        const uint8_t after = (uint8_t)(before & (uint8_t)~bit_mask);
-        status = write_byte(cpu, address, after);
+        const unsigned operation = (unsigned)((*opcode >> 6) & 3u);
+        const uint8_t after = operation == 2u
+            ? (uint8_t)(before & (uint8_t)~bit_mask)
+            : (uint8_t)(before | bit_mask);
+        status = write_byte(cpu, ea.address, after);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -4800,48 +4824,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
         if ((before & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
-        *cycles = UINT64_C(20);
-    } else if (*opcode == UINT16_C(0x08b9)) {
-        /* BCLR #<data>,(xxx).L is the guest-observed static byte-memory form.
-         * PRM §4 BCLR pp. 4-30–4-33 specifies modulo-eight bit numbering,
-         * clearing the bit after testing it, and preserving X/N/V/C. UM Rev.
-         * 9.1 Table 8-8 p. 8-7 gives static memory BCLR 12(2/1)+; Table 8-1
-         * p. 8-2 adds 12(3/0) for absolute-long byte EA, totaling 24 clocks. */
-        uint16_t bit_extension = 0u;
-        uint16_t address_high = 0u;
-        uint16_t address_low = 0u;
-        status = fetch_word(cpu, &cursor, &bit_extension);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t address = ((uint32_t)address_high << 16) |
-                                 (uint32_t)address_low;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(24), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t before = 0u;
-        status = read_byte(cpu, address, &before);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t bit_mask =
-            (uint8_t)(UINT8_C(1) << (unsigned)(bit_extension & UINT16_C(7)));
-        const uint8_t after = (uint8_t)(before & (uint8_t)~bit_mask);
-        status = write_byte(cpu, address, after);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
-        if ((before & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
-        cpu->sr = flags;
-        *cycles = UINT64_C(24);
+        *cycles = total_cycles;
     } else if (*opcode == UINT16_C(0x0279)) {
         /* ANDI.W #<data>,(xxx).L is the selected guest's word read-modify-
          * write form. Only this absolute-long mode is admitted here; other
