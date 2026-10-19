@@ -33,6 +33,11 @@
 #define GN_MVS_FRAME_LINES UINT64_C(264)
 #define GN_MVS_FRAME_CYCLES (GN_MVS_LINE_CYCLES * GN_MVS_FRAME_LINES)
 #define GN_MVS_VBLANK_LINE UINT64_C(240)
+/* Pinned MAME neogeo_spr.h defines VSSTART as 0x100; the sprite generator's
+ * auto-animation timer runs once at that scanline each frame. */
+#define GN_MVS_VIDEO_AUTO_ANIMATION_LINE UINT64_C(0x100)
+#define GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE \
+    (GN_MVS_VIDEO_AUTO_ANIMATION_LINE * GN_MVS_LINE_CYCLES)
 /* neogeo.h lines 38-40: /VBLANK falls 56 mclk after HSYNC on the VBSTART line
  * and the IRQ1 flip-flop sets 2 mclk later (58 mclk = 29 CPU clocks);
  * neogeo.cpp lines 851-860 and 871-875 schedule it at that point each frame. */
@@ -78,10 +83,12 @@ typedef struct {
 int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
                      uint8_t *work_ram, size_t work_ram_size,
                      uint8_t *save_ram, size_t save_ram_size,
+                     uint8_t program_bank,
                      uint32_t address, uint8_t *value);
 int gn_mvs_bus_read16(const gn_mvs_owned_region *regions, size_t count,
                       uint8_t *work_ram, size_t work_ram_size,
                       uint8_t *save_ram, size_t save_ram_size,
+                      uint8_t program_bank,
                       uint32_t address, uint16_t *value);
 int gn_mvs_bus_write16(uint8_t *work_ram, size_t work_ram_size,
                        uint32_t address, uint16_t value);
@@ -112,6 +119,7 @@ typedef struct {
     gn_mvs_bus_access mvs_bus_fault_access;
     uint8_t mvs_bus_fault_width;
     uint8_t mvs_bus_fault_valid;
+    uint8_t mvs_program_bank;
     uint32_t mvs_mame_unmapped_write_count;
     uint32_t mvs_watchdog_pet_count;
     uint32_t mvs_watchdog_reset_count;
@@ -120,6 +128,8 @@ typedef struct {
     uint16_t mvs_video_ram_read_buffer;
     uint8_t mvs_video_auto_animation_speed;
     uint8_t mvs_video_auto_animation_disabled;
+    uint8_t mvs_video_auto_animation_counter;
+    uint8_t mvs_video_auto_animation_frame_counter;
     uint8_t mvs_display_position_interrupt_control;
     uint8_t mvs_irq_pending_mask;
     /* Emulated position inside the current frame in CPU clocks, and the number
@@ -891,13 +901,25 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
             return 0;
         }
         if ((address & UINT32_C(0x00fe0000)) == UINT32_C(0x003c0000)) {
-            const uint32_t index = (address & UINT32_C(0x0000000e)) >> 1;
+            /* The read-side map is only four words wide and is mirrored
+             * across 0x20000 bytes. Writes have a separate, wider decode. */
+            const uint32_t index = (address & UINT32_C(0x00000006)) >> 1;
             if (index <= 1u) {
                 *value = image->mvs_video_ram_read_buffer;
                 return 1;
             }
             if (index == 2u) {
                 *value = image->mvs_video_ram_modulo;
+                return 1;
+            }
+            if (index == 3u) {
+                uint32_t v_counter =
+                    (uint32_t)(image->mvs_frame_cycle / GN_MVS_LINE_CYCLES) +
+                    UINT32_C(0x100);
+                if (v_counter >= UINT32_C(0x200))
+                    v_counter -= (uint32_t)GN_MVS_FRAME_LINES;
+                *value = (uint16_t)((v_counter << 7) |
+                    (uint32_t)(image->mvs_video_auto_animation_counter & 7u));
                 return 1;
             }
             gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
@@ -914,7 +936,8 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
         const int success = gn_mvs_bus_read16(
             image->mvs_regions, image->mvs_region_count,
             image->mvs_work_ram, image->mvs_work_ram_size,
-            image->mvs_save_ram, image->mvs_save_ram_size, address, value);
+            image->mvs_save_ram, image->mvs_save_ram_size,
+            image->mvs_program_bank, address, value);
         if (!success) gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
         return success;
     }
@@ -971,6 +994,26 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
             *value = GN_MVS_REG_P2_CONTROL_IDLE;
             return 1;
         }
+        if ((address & UINT32_C(0x00fe0000)) == UINT32_C(0x003c0000) &&
+            (address & UINT32_C(1)) == 0u) {
+            const uint32_t index = (address & UINT32_C(0x00000006)) >> 1;
+            uint16_t register_value;
+            if (index <= 1u) {
+                register_value = image->mvs_video_ram_read_buffer;
+            } else if (index == 2u) {
+                register_value = image->mvs_video_ram_modulo;
+            } else {
+                uint32_t v_counter =
+                    (uint32_t)(image->mvs_frame_cycle / GN_MVS_LINE_CYCLES) +
+                    UINT32_C(0x100);
+                if (v_counter >= UINT32_C(0x200))
+                    v_counter -= (uint32_t)GN_MVS_FRAME_LINES;
+                register_value = (uint16_t)((v_counter << 7) |
+                    (uint32_t)(image->mvs_video_auto_animation_counter & 7u));
+            }
+            *value = (uint8_t)(register_value >> 8);
+            return 1;
+        }
         if (address <= UINT32_C(0x7f)) {
             const gn_mvs_region_role role = image->mvs_use_cart_vectors != 0u
                 ? GN_MVS_REGION_PROGRAM : GN_MVS_REGION_BIOS;
@@ -1024,7 +1067,8 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
         const int success = gn_mvs_bus_read8(
             image->mvs_regions, image->mvs_region_count,
             image->mvs_work_ram, image->mvs_work_ram_size,
-            image->mvs_save_ram, image->mvs_save_ram_size, address, value);
+            image->mvs_save_ram, image->mvs_save_ram_size,
+            image->mvs_program_bank, address, value);
         if (!success) gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 1u);
         return success;
     }
@@ -1039,71 +1083,103 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     return 0;
 }
 
+static int gn_mvs_write_program_bank(gn_image *image, uint32_t address,
+                                     uint16_t value) {
+    if (image == NULL || address < UINT32_C(0x2ffff0) ||
+        address > UINT32_C(0x2ffffe) || (address & UINT32_C(1)) != 0u) {
+        return 0;
+    }
+    /* Pinned MAME 31e52312 neogeo.cpp write_banksel installs eight
+     * word registers across $2ffff0-$2fffff. The data's low three
+     * bits select a 1 MiB page at (bank + 1) MiB; a page whose base
+     * is beyond the loaded program falls back to bank zero. This is
+     * emulator-differential behavior, not physical-board evidence. */
+    size_t program_size = 0u;
+    for (size_t index = 0u; index < image->mvs_region_count; ++index) {
+        if (image->mvs_regions[index].role == GN_MVS_REGION_PROGRAM) {
+            program_size = image->mvs_regions[index].size;
+            break;
+        }
+    }
+    uint8_t selected_bank = (uint8_t)(value & UINT16_C(7));
+    const size_t bank_base = ((size_t)selected_bank + 1u) * 0x100000u;
+    if (bank_base >= program_size) selected_bank = 0u;
+    image->mvs_program_bank = selected_bank;
+    return 1;
+}
+
+/* Pinned MAME neogeo_v.cpp video_register_w and neogeo_spr.cpp VRAM
+ * callbacks, revision 31e52312, supply the modeled register effects. */
+static int gn_mvs_write_video_register(gn_image *image, uint32_t address,
+                                       uint16_t value, uint8_t access_width) {
+    const uint32_t index = (address & UINT32_C(0x0000000e)) >> 1;
+    if (index == 0u) {
+        image->mvs_video_ram_offset =
+            (value & UINT16_C(0x8000)) != 0u
+                ? (uint16_t)(value & UINT16_C(0x87ff)) : value;
+        image->mvs_video_ram_read_buffer =
+            image->mvs_video_ram[image->mvs_video_ram_offset];
+        return 1;
+    }
+    if (index == 1u) {
+        image->mvs_video_ram[image->mvs_video_ram_offset] = value;
+        const uint16_t next_offset = (uint16_t)(
+            (image->mvs_video_ram_offset & UINT16_C(0x8000)) |
+            ((image->mvs_video_ram_offset + image->mvs_video_ram_modulo) &
+             UINT16_C(0x7fff)));
+        image->mvs_video_ram_offset =
+            (next_offset & UINT16_C(0x8000)) != 0u
+                ? (uint16_t)(next_offset & UINT16_C(0x87ff)) : next_offset;
+        image->mvs_video_ram_read_buffer =
+            image->mvs_video_ram[image->mvs_video_ram_offset];
+        return 1;
+    }
+    if (index == 2u) {
+        image->mvs_video_ram_modulo = value;
+        return 1;
+    }
+    if (index == 3u) {
+        /* MAME set_video_control: high byte controls animation speed, bit 3
+         * disables auto animation, bits 4-7 set IRQ2 control. */
+        image->mvs_video_auto_animation_speed = (uint8_t)(value >> 8);
+        image->mvs_video_auto_animation_disabled =
+            (uint8_t)((value >> 3) & 1u);
+        image->mvs_display_position_interrupt_control =
+            (uint8_t)(value & UINT16_C(0x00f0));
+        return 1;
+    }
+    if (index == 6u) {
+        gn_mvs_protocol_note_irq_ack(&image->mvs_protocol);
+        /* Pinned MAME 31e52312 neogeo.cpp lines 805-815
+         * (acknowledge_interrupt): bit 0 clears IRQ3, bit 1 the display
+         * position interrupt and bit 2 VBlank, then update_interrupts
+         * (lines 797-803) recomputes the lines. The owned CPU's line setter is
+         * rejected while an instruction executes, so gn_run_mvs applies the
+         * recomputed highest pending level at the next instruction boundary,
+         * where a 68000 samples its interrupt lines. */
+        image->mvs_irq_pending_mask =
+            (uint8_t)(image->mvs_irq_pending_mask & (uint8_t)~(value & 7u));
+        return 1;
+    }
+    gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE,
+                            access_width);
+    return 0;
+}
+
 static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || (address & UINT32_C(1)) != 0u) {
         return 0;
     }
     if (image->mvs_region_count != 0u) {
-        /* Pinned MAME's video_register_w dispatches index 0 to VRAM offset,
-         * index 1 to data write plus modulo increment, and index 2 to modulo.
-         * The sprite generator storage/read-buffer state is local to this image;
-         * rendering and physical-board equivalence are outside this model.
-         * Source: neogeo_v.cpp, pinned revision 31e52312, lines 228-269;
-         * neogeo_spr.cpp lines 78-108. */
+        if (address >= UINT32_C(0x2ffff0) &&
+            address <= UINT32_C(0x2ffffe)) {
+            return gn_mvs_write_program_bank(image, address, value);
+        }
         if ((address & UINT32_C(0x00fe0000)) == UINT32_C(0x003c0000)) {
-            const uint32_t index = (address & UINT32_C(0x0000000e)) >> 1;
-            if (index == 0u) {
-                image->mvs_video_ram_offset =
-                    (value & UINT16_C(0x8000)) != 0u
-                        ? (uint16_t)(value & UINT16_C(0x87ff)) : value;
-                image->mvs_video_ram_read_buffer =
-                    image->mvs_video_ram[image->mvs_video_ram_offset];
-                return 1;
-            }
-            if (index == 1u) {
-                image->mvs_video_ram[image->mvs_video_ram_offset] = value;
-                const uint16_t next_offset = (uint16_t)(
-                    (image->mvs_video_ram_offset & UINT16_C(0x8000)) |
-                    ((image->mvs_video_ram_offset + image->mvs_video_ram_modulo) &
-                     UINT16_C(0x7fff)));
-                image->mvs_video_ram_offset =
-                    (next_offset & UINT16_C(0x8000)) != 0u
-                        ? (uint16_t)(next_offset & UINT16_C(0x87ff)) : next_offset;
-                image->mvs_video_ram_read_buffer =
-                    image->mvs_video_ram[image->mvs_video_ram_offset];
-                return 1;
-            }
-            if (index == 2u) {
-                image->mvs_video_ram_modulo = value;
-                return 1;
-            }
-            if (index == 3u) {
-                /* MAME set_video_control: high byte controls animation speed,
-                 * bit 3 disables auto animation, bits 4-7 set IRQ2 control. */
-                image->mvs_video_auto_animation_speed = (uint8_t)(value >> 8);
-                image->mvs_video_auto_animation_disabled =
-                    (uint8_t)((value >> 3) & 1u);
-                image->mvs_display_position_interrupt_control =
-                    (uint8_t)(value & UINT16_C(0x00f0));
-                return 1;
-            }
-            if (index == 6u) {
-                gn_mvs_protocol_note_irq_ack(&image->mvs_protocol);
-                /* Pinned MAME 31e52312 neogeo.cpp lines 805-815
-                 * (acknowledge_interrupt): bit 0 clears IRQ3, bit 1 the
-                 * display position interrupt and bit 2 VBlank, then
-                 * update_interrupts (lines 797-803) recomputes the lines.
-                 * The owned CPU's line setter is rejected while an instruction
-                 * executes, so gn_run_mvs applies the recomputed highest
-                 * pending level at the next instruction boundary, which is
-                 * where a 68000 samples its interrupt lines. */
-                image->mvs_irq_pending_mask =
-                    (uint8_t)(image->mvs_irq_pending_mask & (uint8_t)~(value & 7u));
-                return 1;
-            }
-            gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_WRITE, 2u);
-            return 0;
+            /* Pinned MAME's video_register_w handles the shared register
+             * semantics; only the supported subset is modeled here. */
+            return gn_mvs_write_video_register(image, address, value, 2u);
         }
         if (address >= UINT32_C(0x400000) && address <= UINT32_C(0x7ffffe)) {
             const size_t bank_offset = image->mvs_palette_bank_selected != 0u
@@ -1149,6 +1225,24 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL) return 0;
     if (image->mvs_region_count != 0u) {
+        if (address >= UINT32_C(0x2ffff0) &&
+            address <= UINT32_C(0x2fffff)) {
+            /* MAME's big-endian memory layer packs byte writes into the
+             * selected word lane before calling write16smo_delegate. */
+            const uint32_t word_address = address & ~UINT32_C(1);
+            const uint16_t word_value = (address & UINT32_C(1)) != 0u
+                ? (uint16_t)value : (uint16_t)((uint16_t)value << 8);
+            return gn_mvs_write_program_bank(image, word_address, word_value);
+        }
+        if ((address & UINT32_C(0x00fe0000)) == UINT32_C(0x003c0000) &&
+            (address & UINT32_C(1)) == 0u) {
+            /* MAME's big-endian byte adapter places an even-address byte in
+             * the high lane. video_register_w duplicates that byte into both
+             * lanes before applying its register semantics. Low-byte-only
+             * writes stay unmapped. */
+            const uint16_t packed = (uint16_t)(((uint16_t)value << 8) | value);
+            return gn_mvs_write_video_register(image, address, packed, 1u);
+        }
         if ((address & ~UINT32_C(0x01fffe)) == UINT32_C(0x320000)) {
             if (!gn_mvs_sound_catch_up(image)) return 0;
             return gn_mvs_sound_write_command(&image->mvs_sound, address, value);
@@ -1533,11 +1627,14 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_bus_fault_access = (gn_mvs_bus_access)0;
         image->mvs_bus_fault_width = 0u;
         image->mvs_bus_fault_valid = 0u;
+        image->mvs_program_bank = 0u;
         image->mvs_mame_unmapped_write_count = 0u;
         image->mvs_watchdog_pet_count = 0u;
         image->mvs_watchdog_reset_count = 0u;
         image->mvs_video_auto_animation_speed = 0u;
         image->mvs_video_auto_animation_disabled = 0u;
+        image->mvs_video_auto_animation_counter = 0u;
+        image->mvs_video_auto_animation_frame_counter = 0u;
         image->mvs_display_position_interrupt_control = 0u;
         image->mvs_irq_pending_mask = 0u;
         image->mvs_inputs = 0u;
@@ -2212,24 +2309,52 @@ static uint64_t gn_mvs_cycles_to_vblank_irq(const gn_image *image) {
         : GN_MVS_FRAME_CYCLES - position + GN_MVS_VBLANK_IRQ_CYCLE;
 }
 
-/* Advance the per-instance raster by executed CPU clocks and set the VBlank
- * pending bit at each documented boundary crossed. Host time never enters. */
+/* Clocks until MAME's sprite auto-animation timer reaches VSSTART. */
+static uint64_t gn_mvs_cycles_to_video_animation_tick(const gn_image *image) {
+    const uint64_t position = image->mvs_frame_cycle;
+    return position < GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE
+        ? GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE - position
+        : GN_MVS_FRAME_CYCLES - position + GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE;
+}
+
+static void gn_mvs_video_animation_tick(gn_image *image) {
+    if (image->mvs_video_auto_animation_frame_counter == 0u) {
+        image->mvs_video_auto_animation_frame_counter =
+            image->mvs_video_auto_animation_speed;
+        ++image->mvs_video_auto_animation_counter;
+    } else {
+        --image->mvs_video_auto_animation_frame_counter;
+    }
+}
+
+/* Advance the per-instance raster by executed CPU clocks and process each
+ * VBlank and auto-animation boundary crossed. Host time never enters. */
 static void gn_mvs_advance_raster(gn_image *image, uint64_t cycles) {
     uint64_t remaining = cycles;
     uint64_t position = image->mvs_frame_cycle;
     while (remaining != 0u) {
-        const uint64_t to_event = position < GN_MVS_VBLANK_IRQ_CYCLE
+        const uint64_t to_vblank = position < GN_MVS_VBLANK_IRQ_CYCLE
             ? GN_MVS_VBLANK_IRQ_CYCLE - position
             : GN_MVS_FRAME_CYCLES - position + GN_MVS_VBLANK_IRQ_CYCLE;
+        const uint64_t to_animation =
+            position < GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE
+                ? GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE - position
+                : GN_MVS_FRAME_CYCLES - position +
+                      GN_MVS_VIDEO_AUTO_ANIMATION_CYCLE;
+        const uint64_t to_event = to_vblank < to_animation
+            ? to_vblank : to_animation;
         if (remaining < to_event) {
             position = (position + remaining) % GN_MVS_FRAME_CYCLES;
             break;
         }
         remaining -= to_event;
-        position = GN_MVS_VBLANK_IRQ_CYCLE;
-        image->mvs_irq_pending_mask =
-            (uint8_t)(image->mvs_irq_pending_mask | GN_MVS_IRQ_BIT_VBLANK);
-        if (image->mvs_frame_count != UINT32_MAX) ++image->mvs_frame_count;
+        position = (position + to_event) % GN_MVS_FRAME_CYCLES;
+        if (to_event == to_vblank) {
+            image->mvs_irq_pending_mask =
+                (uint8_t)(image->mvs_irq_pending_mask | GN_MVS_IRQ_BIT_VBLANK);
+            if (image->mvs_frame_count != UINT32_MAX) ++image->mvs_frame_count;
+        }
+        if (to_event == to_animation) gn_mvs_video_animation_tick(image);
     }
     image->mvs_frame_cycle = (uint32_t)position;
 }
@@ -2352,6 +2477,9 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                 ? image->mvs_watchdog_remaining_cycles : budget_left;
             const uint64_t to_vblank = gn_mvs_cycles_to_vblank_irq(image);
             if (to_vblank < step_budget) step_budget = to_vblank;
+            const uint64_t to_animation =
+                gn_mvs_cycles_to_video_animation_tick(image);
+            if (to_animation < step_budget) step_budget = to_animation;
         }
 
         /* An instruction is about to start at the documented USER entry. IRQ

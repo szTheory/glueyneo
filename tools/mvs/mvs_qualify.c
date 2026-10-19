@@ -111,6 +111,9 @@ static int get_attract_start(const gn_instance *instance,
 }
 
 static int print_native_execution_error(const gn_instance *instance);
+static void print_unsupported_guest_event(const gn_instance *instance,
+                                         const gn_run_result *result,
+                                         int fallback_guest_executed);
 
 static int report_attract_start(const gn_instance *instance, unsigned chunk) {
     gn_mvs_attract_verdict verdict;
@@ -169,19 +172,7 @@ static int scripted_frame_failure(const gn_instance *instance,
         return 1;
     }
     if (result->reason == GN_RUN_FAULT) {
-        gn_mvs_bus_fault_observation observation;
-        memset(&observation, 0, sizeof(observation));
-        (void)gn_observe_mvs_bus_fault(instance, &observation,
-                                        sizeof(observation));
-        printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":true,"
-               "\"first_unsupported_event\":{\"pc\":%u,\"opcode\":%u,"
-               "\"mame_unmapped_write_count\":%u,"
-               "\"mame_watchdog_pet_count\":%u,"
-               "\"mame_watchdog_reset_count\":%u}}\n",
-               result->fault_pc, (unsigned)result->instruction_register,
-               observation.mame_unmapped_write_count,
-               observation.mame_watchdog_pet_count,
-               observation.mame_watchdog_reset_count);
+        print_unsupported_guest_event(instance, result, 1);
         *out_exit_code = 0;
         return 1;
     }
@@ -574,23 +565,17 @@ static int failure_details_are_valid(const gn_mvs_failure *failure) {
     return bus_details_valid && failure_tuple_is_valid(failure);
 }
 
-static int print_native_execution_error(const gn_instance *instance) {
-    gn_mvs_failure failure;
-    if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
-        puts("{\"status\":\"native_execution_error\"}");
-        return 1;
-    }
-    printf("{\"status\":\"native_execution_error\",\"guest_executed\":%s",
-           failure.guest_executed != 0u ? "true" : "false");
-    const char *component = failure_component_name(failure.component);
-    const char *stage = failure_stage_name(failure.stage);
-    const char *reason = failure_reason_name(failure.reason);
-    const char *site = failure_site_name(failure.site);
-    const char *cause = failure_cause_name(failure.device_cause);
-    const char *underlying_status = failure_status_name(failure.underlying_status);
-    const char *operation = failure_operation_name(failure.operation);
-    if (failure.valid != 0u && failure_tokens_are_valid(&failure) &&
-        failure_details_are_valid(&failure) && component != NULL && stage != NULL &&
+static int print_native_failure_object(const gn_mvs_failure *failure) {
+    if (failure == NULL) return 0;
+    const char *component = failure_component_name(failure->component);
+    const char *stage = failure_stage_name(failure->stage);
+    const char *reason = failure_reason_name(failure->reason);
+    const char *site = failure_site_name(failure->site);
+    const char *cause = failure_cause_name(failure->device_cause);
+    const char *underlying_status = failure_status_name(failure->underlying_status);
+    const char *operation = failure_operation_name(failure->operation);
+    if (failure->valid == 1u && failure_tokens_are_valid(failure) &&
+        failure_details_are_valid(failure) && component != NULL && stage != NULL &&
         reason != NULL && site != NULL && cause != NULL &&
         underlying_status != NULL && operation != NULL) {
         printf(",\"native_failure\":{\"component\":\"%s\",\"stage\":\"%s\","
@@ -604,22 +589,71 @@ static int print_native_execution_error(const gn_instance *instance) {
                "\"operation\":\"%s\",\"address\":%u,\"width\":%u,"
                "\"bus_access_valid\":%s}",
                component, stage, reason, site,
-               failure.site_valid != 0u ? "true" : "false", cause,
-               failure.device_cause_valid != 0u ? "true" : "false",
+               failure->site_valid != 0u ? "true" : "false", cause,
+               failure->device_cause_valid != 0u ? "true" : "false",
                underlying_status,
-               failure.underlying_status_valid != 0u ? "true" : "false",
-               (unsigned long long)failure.emulated_cycle,
-               failure.emulated_cycle_valid != 0u ? "true" : "false",
-               (unsigned long long)failure.completed_main_instructions,
-               failure.instruction_boundary_valid != 0u ? "true" : "false",
-               failure.pc, failure.pc_valid != 0u ? "true" : "false",
-               (unsigned)failure.opcode,
-               failure.opcode_valid != 0u ? "true" : "false", operation,
-               failure.bus_address, (unsigned)failure.bus_width,
-               failure.bus_access_valid != 0u ? "true" : "false");
+               failure->underlying_status_valid != 0u ? "true" : "false",
+               (unsigned long long)failure->emulated_cycle,
+               failure->emulated_cycle_valid != 0u ? "true" : "false",
+               (unsigned long long)failure->completed_main_instructions,
+               failure->instruction_boundary_valid != 0u ? "true" : "false",
+               failure->pc, failure->pc_valid != 0u ? "true" : "false",
+               (unsigned)failure->opcode,
+               failure->opcode_valid != 0u ? "true" : "false", operation,
+               failure->bus_address, (unsigned)failure->bus_width,
+               failure->bus_access_valid != 0u ? "true" : "false");
+        return 1;
     }
+    return 0;
+}
+
+static int print_native_execution_error(const gn_instance *instance) {
+    gn_mvs_failure failure;
+    if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
+        puts("{\"status\":\"native_execution_error\"}");
+        return 1;
+    }
+    const int guest_bus_fault = failure.valid == 1u &&
+        failure.component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
+        failure.stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS &&
+        failure.reason == GN_MVS_FAILURE_REASON_BUS_FAILURE;
+    const char *status = guest_bus_fault != 0
+        ? "unsupported_guest_event" : "native_execution_error";
+    printf("{\"status\":\"%s\",\"guest_executed\":%s", status,
+           failure.guest_executed != 0u ? "true" : "false");
+    (void)print_native_failure_object(&failure);
     puts("}");
     return 1;
+}
+
+static void print_unsupported_guest_event(const gn_instance *instance,
+                                         const gn_run_result *result,
+                                         int fallback_guest_executed) {
+    gn_mvs_failure failure;
+    memset(&failure, 0, sizeof(failure));
+    const int have_failure =
+        gn_private_mvs_failure(instance, &failure) == GN_STATUS_OK &&
+        failure.valid == 1u;
+    const int guest_executed = have_failure != 0
+        ? failure.guest_executed != 0u : fallback_guest_executed != 0;
+    printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":%s",
+           guest_executed != 0 ? "true" : "false");
+    if (result != NULL) {
+        gn_mvs_bus_fault_observation observation;
+        memset(&observation, 0, sizeof(observation));
+        (void)gn_observe_mvs_bus_fault(instance, &observation,
+                                        sizeof(observation));
+        printf(",\"first_unsupported_event\":{\"pc\":%u,\"opcode\":%u,"
+               "\"mame_unmapped_write_count\":%u,"
+               "\"mame_watchdog_pet_count\":%u,"
+               "\"mame_watchdog_reset_count\":%u}",
+               result->fault_pc, (unsigned)result->instruction_register,
+               observation.mame_unmapped_write_count,
+               observation.mame_watchdog_pet_count,
+               observation.mame_watchdog_reset_count);
+    }
+    if (have_failure != 0) (void)print_native_failure_object(&failure);
+    puts("}");
 }
 
 static uint32_t read32be(const uint8_t *p) {
@@ -703,19 +737,8 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
             return 0;
         }
         if (result.reason == GN_RUN_FAULT) {
-            gn_mvs_bus_fault_observation observation;
-            memset(&observation, 0, sizeof(observation));
-            (void)gn_observe_mvs_bus_fault(instance, &observation,
-                                            sizeof(observation));
-            printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":true,"
-                   "\"first_unsupported_event\":{\"pc\":%u,\"opcode\":%u,"
-                   "\"mame_unmapped_write_count\":%u,"
-                   "\"mame_watchdog_pet_count\":%u,"
-                   "\"mame_watchdog_reset_count\":%u}}\n",
-                   result.fault_pc, (unsigned)result.instruction_register,
-                   observation.mame_unmapped_write_count,
-                   observation.mame_watchdog_pet_count,
-                   observation.mame_watchdog_reset_count);
+            print_unsupported_guest_event(instance, &result,
+                                          total_instructions != 0u);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) {

@@ -233,8 +233,8 @@ signature at `0x100` and the USER entry jump at `0x122` (S6, S4; pinned MAME
 are dropped and counted like the other pinned-MAME dropped writes. The selected
 profile requires a program region larger than the window, so no in-window read
 falls beyond loaded bytes; a read past a loaded region would be an unmapped
-bus fault. The `0x200000` window is unchanged and documented under "Cartridge
-program windows": no recorded run demanded the banked P2 window.
+bus fault. The banked P2 window is now exercised by original synthetic guest
+bank-select tests; selected-title compatibility remains unqualified.
 
 | Claim | Evidence class | Current result |
 |---|---|---|
@@ -244,13 +244,16 @@ program windows": no recorded run demanded the banked P2 window.
 | ZIP32 stored/DEFLATE validation and error taxonomy | Public synthetic archive tests | Passed at the current revision; hostile-input review remains required |
 | Selected private BIOS/media identity | Local-only evidence | Unqualified; identity is not checked and no private identifier is published |
 | VBlank interrupt from emulated time, level-sensitive acknowledge | Pinned MAME source plus wiki cross-check, synthetic regressions with wrong-behavior controls | Passed at the current revision; the selected run did not need it and is unchanged by it |
-| REG_DIPSW read at `$300001` (mask `0x01ff7e`) returns the all-switches-off default `0xff`; other `$300000-$3fffff` reads fault unless listed in the rows below | Pinned MAME source (S19-S20c) plus wiki cross-check (S18), synthetic regression with fault controls | Passed at the current revision; emulator differential, the selected run no longer repeats its memory test on it; P1/P2 inputs and system-status low-byte/word reads are not implemented |
+| P1 controls and REG_DIPSW at `$300000` (mask `0x01ff7e`) return released-input `0xff` and the default DSW `0xff`; P2 controls at `$340000` (mask `0x01fffe`) return released-input `0xff` on both byte lanes | Pinned MAME source (S19-S20c, S24-S24g) plus synthetic byte, word, mirror and guest-read regressions | Passed at the current revision with no host input asserted; emulator differential, not physical input-device response; unsupported TEST and system-status neighbors remain faults |
+| Video-control word read at `$3c0006` and its `0x01fff8` mirrors, including `$3c000e` and the upper mirror boundary | Pinned MAME map and video-register implementation (S17-S17e), plus synthetic guest raster-boundary, animation-speed, lane and mirror checks | Passed at the current revision using the emulated 68000 raster phase; reference-emulator differential only, not physical timing or rendering acceptance; low-byte-only reads remain unmapped |
+| Even/high-byte writes to the implemented video-register subset, including video control at `$3c0006` | Pinned MAME write map and `video_register_w` (S17f-S17g), plus guest-driven high-byte control write and unsupported low-byte write checks | Passed at the current revision; high-byte values are duplicated into both callback lanes; emulator differential only, not physical-board behavior |
 | I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin 1 is an active-low host input and the uPD4990A time pulse/data out remain live calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), fetched input sources (S27/S27b/S30), synthetic regression with mirror, input polarity, isolation, reset and fault controls | Passed at the current revision; emulator differential, not hardware truth; bit 5 (4-slot sense) physical value is not established; the prior sound reply fault is now handled by the unqualified candidate described below |
 | I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; MAME's start/select callback distinction and physical-board behavior remain unqualified; low-byte and word reads remain unsupported |
-| Board registers: system-status low-byte/word reads, system latches, P1/P2 inputs (`$300000`, `$340000`), LSPC registers | Pinned MAME source (S24-S24g) and synthetic latch regressions | System-latch outputs 2 and 3 are retained per image as the memory-card lock1/unlock2 lines; odd-byte address selection, reset, reload and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; the other listed registers still fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
+| Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24g) and synthetic latch regressions | System-latch outputs 2 and 3 are retained per image as the memory-card lock1/unlock2 lines; odd-byte address selection, reset, reload and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering, source-selection and partition regressions | Repair candidate under automated review: sound catches up before latch transfers using sequential four-clock MOVE bus slots, then consumes remaining instruction clocks once. The 3:1 main/audio ratio derives from S9/S9b/S25q. This bounded model does not qualify prefetch, internal-idle placement, wait states or physical bus timing. S25n-S25t connect the fixed-window selector and qualify reset output zero (BIOS); init_audio entry 1 is slot initialization, not reset evidence. Version 2 carries the separate immutable audio BIOS explicitly. Legacy v1 has no such bytes and stops when the reset-selected source is fetched; no BIOS bytes are fabricated and no cartridge fallback is applied. Public tests use original synthetic audio BIOS programs. The retained C47 halt remains unaccepted and its exact access is unknown. The 2026-10-15 synthetic repair connects real per-instance YM2610 register/timer/IRQ state (S25x-S25z/S26); chip samples remain internal and discarded, with no selected rerun or audible-output acceptance |
-| Banked P2 window, LSPC line counter, timer interrupt, power-on IRQ3 | Pinned MAME source only | Not implemented; no recorded selected run demanded them |
+| Banked P2 window | Pinned MAME source (S16-S16h) plus original synthetic guest byte/word writes, bank boundaries, reset and isolation tests | Passed at the current revision as emulator-differential behavior; physical-board behavior and selected-title compatibility remain unqualified |
+| Display-position timer interrupt and `$3c0008/$3c000a` counter, power-on IRQ3, PAL timer pause | Pinned MAME source only | Not implemented; the video-control line/counter word at `$3c0006` is implemented as a separate read path; no selected-title or physical-board claim follows |
 | Guest reaches Metal Slug X attract/start | Guest execution | Not established; GAME-02 remains Pending |
 | Actual pinned RetroArch GUI behavior | Direct app observation | Manual-only/unknown; callback tests do not close it |
 | Physical MVS/AES behavior | Hardware observation | Not established |
@@ -306,7 +309,15 @@ word, and preserves X and the upper destination word. Byte and other EA forms
 remain unsupported. `MOVE.B Dn,(An)` is supported as an explicit byte bus write
 at 8 clocks (1 read, 1 write; User's Manual Table 8-2, p. 8-2). It updates
 N/Z/V/C from the source's low byte, preserves X, and leaves adjacent memory
-bytes untouched. Other byte addressing modes remain unsupported.
+bytes untouched. The source-indexed loads `MOVE.B (d8,An,Xn),Dn` and
+`MOVE.B (d8,PC,Xn),Dn` are also admitted at 14 clocks (3 reads, no writes;
+User's Manual Table 8-2, p. 8-2). They accept the MC68000 brief extension
+only, with a signed byte displacement and word- or long-sized D/A index; the
+An form uses its address-register base and the PC form uses the extension-word
+address. Odd byte addresses are valid. Each form replaces only Dn's low byte,
+sets N/Z, clears V/C and preserves X (Programmer's Reference Manual §2.2.7,
+§2.2.12 and MOVE pp. 4-116 to 4-118). Other unlisted byte effective-address
+forms remain unsupported.
 `MOVE.W Dn,(An)+` performs a word store and advances An by two at 8 clocks
 (1 read, 1 write; User's Manual Table 8-2, p. 8-2); it updates N/Z/V/C while
 preserving X. An odd destination follows the 68000 address-error path before
@@ -326,12 +337,29 @@ The taken path costs 10 clocks/2 reads; the expired path costs 14 clocks/3 reads
 (2 reads, 0 writes; User's Manual Table 8-2, p. 8-2). It preserves the
 destination's upper word, updates N/Z/V/C, preserves X, and takes the address
 error path on an odd source. Other load addressing modes remain unsupported.
+`MOVE.W (An),(Am)+` is supported as a bounded word memory transfer at 12
+clocks (2 reads and 1 write; User's Manual Rev. 9.1 Table 8-2, p. 8-2). It
+reads the source before writing the original destination address, then advances
+Am by two; A7 updates SSP. N/Z follow the transferred word, V/C clear, and X is
+preserved. An odd source faults before operand access; an odd destination faults
+after the source read and before the destination write or postincrement. Other
+word memory-to-memory pairs remain unsupported.
+`CMPI.W #imm,(An)+` is also admitted as a bounded compare: it reads the
+immediate then the aligned operand word, updates N/Z/V/C while preserving X,
+leaves memory unchanged, and increments An by two after a successful read
+(12 clocks; User's Manual Rev. 9.1 Tables 8-5 and 8-1, pp. 8-5 and 8-2).
+An odd operand takes vector 3 before the operand read or postincrement; A7
+updates SSP. Other postincrement sizes and unlisted word memory modes remain
+unsupported.
 `MOVE.W #<data>,(d16,An)` costs 16 clocks (3 reads, 1 write), and
 `MOVE.W Dn,(d16,An)` costs 12 clocks (2 reads, 1 write), as listed in Table 8-2,
 printed p. 8-2. Both update N/Z/V/C while preserving X; odd word destinations
 take the 68000 address-error path. Other destination forms remain unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
-are source-backed; the selected guest still has not reached attract/start.
+are source-backed. The maintained no-input local run reaches its BIOS attract/start
+checkpoint. Scripted input continues beyond the word memory transfer and now
+reaches `CMPI.W #imm,(An)+`; the bounded run stops on that newly observed CPU
+form, so selected-title and rendered-title acceptance remain unqualified.
 
 The selected profile also routes the observed reserved `EORI.B` and `EORI.L`
 destination encodings to MC68000 illegal-instruction vector 4. The handler
@@ -351,20 +379,38 @@ The MVS profile also models the pinned MAME watchdog reset window at
 CPU soft reset while preserving work RAM. Accounting occurs at instruction
 boundaries, so the reset observation has that deterministic granularity. The
 source is MAME differential evidence, not physical-board proof. The profile also
-records the cartridge-audio source-select latch bit and connects it to the fixed audio window (S25n-S25p); fixed-layer rendering remains outside this slice. Video register
-video-register indexes 0-2 implement the pinned MAME VRAM offset, data, and
-modulo registers. The selected profile allocates zeroed per-instance VRAM and
-tracks the data read buffer; index 1 writes one word, advances the offset by the
-configured modulo while preserving the extended-bank bit, and refreshes the
-read buffer. Offset normalization is applied again after increment, including the
-0x87ff extended-bank limit. These VRAM latches persist across CPU reset as in
-MAME `device_reset`; newly loaded images start from zeroed state. The synthetic
-guest test checks write/readback, modulo advance, and the upper bound.
-This is MAME-differential storage only; rendering, timing of sprite consumption,
-and physical-board equivalence are not claimed. Source: pinned MAME
-`neogeo_v.cpp` `video_register_w`/`video_register_r` and `neogeo_spr.cpp`
-`set_videoram_offset`, `set_videoram_data`, and `set_videoram_modulo` (revision
-`31e52312c59e4d60d70235118bcbccd220f5232e`). Interrupt acknowledgement is a zero-
+records the cartridge-audio source-select latch bit and connects it to the fixed audio window (S25n-S25p); fixed-layer rendering remains outside this slice.
+Video-register writes use the pinned MAME 16-byte write map mirrored across a
+`0x20000`-byte window. For the subset implemented here, word writes and
+even/high-byte writes share the same register effects; the high byte is
+duplicated into both callback lanes. Low-byte-only writes have no register
+effect in MAME and remain fail-closed in this bounded core. Read-side registers
+0-3 use the separate four-word map with mirror mask `0x01fff8`, also spanning
+`0x20000` bytes. Reads of indexes 0/1 return the VRAM data buffer, index 2
+returns modulo, and index 3 returns the video-control word. Low-byte-only reads
+are unmapped; high-byte reads and aligned word reads use the same register
+value. The read mirror maps `$3c000e` to index 3, while `$3c000c` reads index 2
+(modulo); its separate write decode acknowledges interrupts.
+
+The selected profile allocates zeroed per-instance VRAM and tracks the data
+read buffer; index 1 writes one word, advances the offset by the configured
+modulo while preserving the extended-bank bit, and refreshes the read buffer.
+Offset normalization is applied again after increment, including the `0x87ff`
+extended-bank limit. These VRAM latches persist across CPU reset as in MAME
+`device_reset`; newly loaded images start from zeroed state. The synthetic guest
+test checks write/readback, modulo advance, and the upper bound.
+
+The video-control read derives `vpos` from the per-instance 68000 raster count
+at 768 CPU clocks per line and applies MAME's `vpos + 0x100` chain, subtracting
+the 264-line total at `0x200`. Its low three bits expose the sprite
+auto-animation counter, which updates at scanline `0x100`; the high-byte speed
+write controls the callback's frame countdown. `STOP` idle fast-forward stops at
+that callback boundary. These are MAME-differential values at instruction-time
+granularity, not measured hardware timing. Sprite rendering, video output and
+physical-board equivalence remain unclaimed. Sources: pinned MAME
+`neogeo_v.cpp` `get_video_control`/`video_register_r`, `neogeo.cpp` video map,
+and `neogeo_spr.cpp` animation callback (revision
+`31e52312c59e4d60d70235118bcbccd220f5232e`; S17-S17e). Interrupt acknowledgement is a zero-
 pending MAME differential for IRQ3 and raster; the VBlank producer is described
 under "Interrupts and timing". The observed
 two-channel coin-lockout state is tracked per instance from MAME's I/O callback;
@@ -440,13 +486,14 @@ Behavior in force:
   names and nothing else; a handler that does not acknowledge, or acknowledges
   another bit, is entered again as soon as its mask allows.
 - A stopped CPU that cannot take a pending level idles in one step up to the
-  smaller of the watchdog period, the remaining budget and the next VBlank
-  clock, so a `STOP` loop costs no extra host iterations.
-- Not modeled (no recorded run demanded them): the display-position (timer)
-  interrupt and its `$3C0008`/`$3C000A` counter, the power-on IRQ3 (MAME
-  `m_irq3_pending = 1` at machine start), the PAL timer pause and the LSPC
-  mode/line-counter read (S17). The pending bits for IRQ3 and raster exist in
-  the mask but no producer sets them.
+  smaller of the watchdog period, the remaining budget and the next VBlank or
+  sprite auto-animation callback. This keeps both raster-visible state and
+  pending interrupt state synchronized without adding host-time pacing.
+- Not modeled: the display-position timer interrupt and its `$3C0008`/`$3C000A`
+  counter, power-on IRQ3 (MAME `m_irq3_pending = 1` at machine start), and the
+  PAL timer pause. The live scanline/animation counter returned by video
+  control read (S17-S17e) is modeled separately. Pending IRQ3 and raster bits
+  exist in the mask but have no producer.
 - `interrupts_taken` in the stall diagnosis counts exception-only steps that
   leave an autovector 25-31. The owned CPU charges the Table 8-14 value of 44
   clocks for the entry (corrected by plan 05-18 from the 8-bit-bus Table 7-15
@@ -516,6 +563,8 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 34 | `CMPI.L #imm` | `(xxx).L`, operand not written (05-22 rerun 17) | 28 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
 | 35 | `LEA` | `(xxx).W` source, An destination (05-22 rerun 18) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
 | 36 | `ADD.B` | `(An)+` source, Dn destination (A7 steps by 2) (05-22 rerun 19) | 8 | PRM ADD pp. 4-3 to 4-5, section 2.2.4 p. 2-6; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
+| 37 | `CMPI.W #imm,(An)+` | word compare through A0–A7, no write; postincrement after a successful read (05-02 continuation) | 12 | PRM §2.2.4 p. 2-6 and CMPI pp. 4-79 to 4-80; UM Tables 8-1 and 8-5 pp. 8-2, 8-5 |
+| 38 | `JMP (d16,An)` | signed word displacement to address-register base; target fetch occurs on the next instruction step (05-02 continuation) | 10 | PRM §2.2.6 and §4 JMP pp. 2-9, 4-108; UM Table 8-10 p. 8-8 |
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as
@@ -630,14 +679,19 @@ S23-S23i were fetched on 2026-10-13; the system port, its callbacks and the
 arcade joystick input definitions were inspected. This is reference-emulator
 differential evidence, not a physical-board measurement.
 
-No other `$300000-$3fffff` read is served. `$300000` (P1 inputs), `$300080`
-(the unserved high-byte lane of the separate TEST decode, S20c), `$320000`
-(sound reply), `$340000` and `$380001` (system-status low byte) are faults
-with a recorded address, access and width until a recorded rerun demands them.
-The `--board-behavior` `io-status` group asserts DIPSW and TEST defaults through
-mirrors, per-instance repeat/reset behavior and faults for four unsupported
-neighbors. The sound-CPU handshake (`$320000` command and reply) is not
-implemented; YM2610 audible output remains Phase 07.
+With no host input asserted, P1 control reads at `$300000` and their
+`0x01ff7e` mirrors return `0xff`; `$300001` exposes the default DSW byte, and
+word reads combine the released P1 controls with that DSW. P2 control reads at
+`$340000` and their `0x01fffe` mirrors return `0xff` on either byte lane and
+`0xffff` as a word. This records only the no-host-input idle values, not a
+general input-device response. Unsupported neighbors including `$300080`
+(the unserved high-byte lane of the separate TEST decode, S20c) and `$380001`
+(system-status low byte) still fault with a recorded address, access and
+width; word reads of system status also remain unsupported. The
+`--board-behavior` `io-status` group asserts DIPSW and TEST defaults through
+mirrors, per-instance repeat/reset behavior and faults for unsupported
+neighbors. The sound-CPU handshake (`$320000` command and reply) remains an
+unqualified candidate; YM2610 audible output remains Phase 07.
 
 ### Host input and PLAYER_START observation (plan 05-14)
 
@@ -716,38 +770,39 @@ register hold toggles the pulses at the half periods recomputed from the cited
 ratio.
 
 ## Cartridge program windows
-## Cartridge program windows
 
 Mapping in force:
 
 - `$000000-$00007f`: vector window, BIOS by default or cartridge when the
   observed latch output selects it.
 - `$000080-$0fffff`: read-only cartridge P1 bytes at the same offset (S7).
-- `$200000-$2fffff`: program bytes starting at program offset 0, linear,
-  unbanked, and writes to the bank-select range are dropped like other unmapped
-  writes. Plan 05-12 ended this window at `$2fffff` (S16b): `$300000` and above is
-  the I/O map, so a read there is served by a cited register or is a bus fault
-  and no longer returns program bytes (see "Input, status and calendar").
+- `$200000-$2fffff`: the selected program bank, with bank zero beginning at
+  program offset `0x100000` after reset (S16). Eight word registers in
+  `$2ffff0-$2fffff` select the bank using `data & 7`; guest byte writes are
+  packed into the even/high or odd/low lane before the selector sees the word
+  (S16c-S16e and MAME's big-endian memory dispatch). A selected bank begins at
+  `(bank + 1) * 0x100000`; if that base is outside the loaded program region,
+  pinned MAME falls back to bank zero (S16f). Reads remain bounded by the
+  loaded image, and `$300000` and above stays in the I/O map.
+  These are pinned-MAME differential semantics; physical-board behavior is
+  not established.
 
-Known divergence from pinned MAME, not implemented: MAME installs a banked read
-window at `$200000-$2fffff` (S16b) whose base is the second megabyte of the
-program region when the program is larger than one megabyte (S16, so
-`$200000` reads P2 byte 0 after reset) and moves to `(bank + 1) * 0x100000` on
-a write in `$2ffff0-$2fffff` (S16c, S16d). This profile instead returns P1
-bytes at `$200000`.
-
-Why it is kept: banking is demand-gated (D-07) and no recorded run demanded it.
-A scratch count over the same 256-chunk selected run (counts only, not
-committed) found zero reads in `$200000-$2fffff`, and the run never reads the
-P1 window either. The run restarts the BIOS before reaching cartridge code, so
-the absence is a statement about this run, not about the title. The first
-cartridge read of the window must trigger the banked mapping with a source
-cite, a regression and a wrong-bank control. Until then claims about P2 or
-bank-select behavior are Not established.
+The `mvs_board_behavior` regression runs original synthetic 68000 guests that
+select bank one with a word or odd-byte write, preserve bank zero with an
+even-byte write, read the first and last words of the P2 window, verify an
+out-of-range select falls back to bank zero, and check reset and per-instance
+isolation. The earlier private trace did not identify the P2 window as its
+captured blocker; the mapper is covered by a separate original synthetic guest.
+The latest bounded private continuation reaches the documented BIOS-request /
+USER-entry predicate, but that does not establish rendered-title compatibility
+or complete GAME-02 acceptance.
 
 ## Predicate sources (fetched)
 
 These rows record an actual fetch of each cited immutable revision on the stated date. `tools/mvs/check_sources.py` re-fetches every row at verify time and requires the raw SHA-256 and the verbatim excerpt to reproduce; the wiki revisions are retrieved through the MediaWiki API (`api.php?action=query&prop=revisions&revids=<oldid>&rvprop=ids|content&rvslots=main`) and hashed as UTF-8 revision wikitext, because the `index.php` raw and HTML routes return HTTP 403 from agent shells. Wikitext table cells are pipe-separated, so an address cell and its description cell are recorded as separate rows of one element (the `b`/`c` suffixes). Revision text was read in full before the excerpts were chosen; no element was contradicted. Plan 05-10 appended rows S8-S17 (interrupt, timing and banking constants for "Interrupts and timing" and "Cartridge program windows"), fetched the same day; the MAME files and the three wiki revisions were read in full. Plan 05-21 appended S21-S21u (uPD4990A calendar, MAME `upd1990a.cpp`, `upd1990a.h`, `dirtc.cpp`, `dirtc.h` and `neogeo.cpp` at the same pinned commit), fetched 2026-10-12 and read in full; excerpts with a pipe character are cut to a pipe-free substring because the table cell separator is the pipe. Required IDs are complete row IDs, including suffixes; `S1b` cannot satisfy `S1`, and duplicate exact IDs fail. The source inventory is append-only; existing IDs are preserved. Raw copies stay under ignored `local/sources/`.
+
+05-02 continuation appended S16g-S16h for pinned MAME's big-endian byte-write packing and simple word-write delegate, fetched 2026-10-19 at the same commit and read in full.
+Plan 05-02 task 2 appended S17b-S17h for the video read/write maps, byte-lane behavior, live counter and animation cadence, fetched 2026-10-19 at the same pinned commit and read in full.
 
 | id | element | url | fetched | raw_sha256 | excerpt_id | excerpt | class |
 |---|---|---|---|---|---|---|---|
@@ -796,7 +851,18 @@ These rows record an actual fetch of each cited immutable revision on the stated
 | S16b | Banked read window | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cartridge install | space.install_read_bank(0x200000, 0x2fffff, m_bank_cartridge); | reference emulator, differential (D-02) |
 | S16c | Bank-select write range | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | cartridge install | space.install_write_handler(0x2ffff0, 0x2fffff, write16smo_delegate(*this, FUNC(neogeo_base_state::write_banksel))); | reference emulator, differential (D-02) |
 | S16d | Bank base after a select | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | write_banksel | m_bank_base = (bank + 1) * 0x100000; | reference emulator, differential (D-02) |
+| S16e | Bank select masks to low three data bits | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | write_banksel | int bank = data & 0x07; | reference emulator, differential (D-02) |
+| S16f | Empty bank select falls back to bank zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | write_banksel | if ((bank + 1) * 0x100000 >= len) | reference emulator, differential (D-02) |
+| S16g | Big-endian byte data is shifted into its native word lane | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem.h | 2026-10-19 | 4285ca50a0c14b6038c7443bab45340834f0e4b741f0549a127c4ba7cc1c3e2e | big-endian masked write | return wop(address & ~NATIVE_MASK, (NativeType)data << offsbits, (NativeType)mask << offsbits); | reference emulator, differential (D-02) |
+| S16h | Simple word-write delegate passes packed data without the mask | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_hedp.cpp | 2026-10-19 | 27b25423ab39477d1b719b8922dc7dab16f712cac43a24d4974890ad7af1aeee | write16smo_delegate write_impl | m_delegate(data); | reference emulator, differential (D-02) |
 | S17 | LSPC mode read layout | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-12 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | get_video_control | uint16_t v_counter = m_screen->vpos() + 0x100; | reference emulator, differential (D-02) |
+| S17b | Video-register reads use a four-word map mirrored across 0x20000 bytes | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x3c0000, 0x3c0007).mirror(0x01fff8).r(FUNC(neogeo_base_state::video_register_r)); | reference emulator, differential (D-02) |
+| S17c | Low-byte-only video-register reads are unmapped | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | video_register_r | if (mem_mask == 0x00ff) | reference emulator, differential (D-02) |
+| S17d | Auto-animation advances when the per-frame countdown reaches zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | auto_animation_timer_callback | if (m_auto_animation_frame_counter == 0) | reference emulator, differential (D-02) |
+| S17e | Sprite auto-animation timer uses scanline 0x100 and frame height 0x108 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-19 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | raster constants | #define NEOGEO_VSSTART (0x100) | reference emulator, differential (D-02) |
+| S17f | Video-register writes map eight word ports across a mirrored 0x20000-byte window | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_main_map | map(0x3c0000, 0x3c000f).mirror(0x01fff0).w(FUNC(neogeo_base_state::video_register_w)); | reference emulator, differential (D-02) |
+| S17g | High-byte-only video writes duplicate the byte into both lanes | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | video_register_w | data = (data & 0xff00) | (data >> 8); | reference emulator, differential (D-02) |
+| S17h | Low-byte-only video writes skip the register effects | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | video_register_w | if (mem_mask != 0x00ff) | reference emulator, differential (D-02) |
 | S18 | REG_DIPSW is the byte at $300001 | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-12 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_DIPSW | *Address: $300001 *Decode mask: $FE0081 (not sure for write) | community documentation (NeoGeo Development Wiki) |
 | S18b | REG_DIPSW read is the hardware DIPs, active low | https://wiki.neogeodev.org/index.php?title=Memory_mapped_registers&oldid=9288 | 2026-10-12 | a2db2681b2f4b559ad9b27ed282e9ba5ca152a065010c6b688ad9a7d5a3fd466 | REG_DIPSW | [[Hardware DIPs]] (active low) | community documentation (NeoGeo Development Wiki) |
 | S19 | DSW default: setting mode off (bit 0) | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-12 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo DSW | PORT_DIPNAME( 0x01, 0x01, "Setting Mode" ) PORT_DIPLOCATION("SW:1") | reference emulator, differential (D-02) |
@@ -996,11 +1062,11 @@ the MVS bus fault. The report also carries the last `BIOS_SYSTEM_MODE`,
 `BIOS_USER_REQUEST` and `BIOS_USER_MODE` bytes (`bios_variables`) and the
 current predicate rejection name (`attract_rejection`, `NONE` while pending).
 `qualify_local_boot.py` drops any key, type or row outside this shape, including
-polled rows outside the two public windows. Word and byte reads in `$200000-$3FFFFF`
-other than the video register block at `$3C0000` are served from the program
-region by this profile's existing bank-window model, so a polled address in
-`$300000-$3FFFFF` names a register the model does not implement even though the
-read did not fault.
+polled rows outside the two public windows. Word and byte reads in the P1 and
+banked P2 program windows are served from the program region subject to loaded
+bytes. `$300000-$3fffff` belongs to the I/O map: documented DIPSW, control,
+status, calendar and latch decodes are handled separately, and unsupported
+addresses fault rather than falling through to cartridge bytes.
 
 Run `python3 tools/mvs/qualify_local_boot.py` for one local bounded diagnostic, or
 `python3 tools/mvs/qualify_local_boot.py --check-fresh` to check the selected
@@ -1054,8 +1120,10 @@ Current sound candidate disposition: see `05-27-SOUND-REVIEW.md` in the Phase 05
 
 ## Native failure diagnosis and guest progress
 
-The private qualifier reports a native execution error as `native_execution_error`.
-When the native core captured a first failure, the local `native_failure`
+The private qualifier reports a core or bus fault as `unsupported_guest_event`
+and an earlier native orchestration failure as `native_execution_error`.
+When the native core captured a first failure, either local outcome can carry
+the `native_failure` object:
 object has a fixed typed schema: component, stage, reason, finite site/cause/
 status tokens and validity flags, emulated cycle/instruction-boundary data,
 and optional PC/opcode/bus-operation/address/width values. Unknown details use
@@ -1082,10 +1150,13 @@ not count. Older generic `native_execution_error` reports without this field
 remain unclassified; progress is never inferred from the status token.
 
 The host wrapper accepts `attract_start` only when the native qualifier exits
-with status 0 and the exact checkpoint schema above. Exit status 1 may carry the
-existing bounded `native_execution_error` schema, including its validated
-completed-instruction progress; other nonzero or signal-termination results
-become generic `native_qualification_failed` receipts without producer fields.
+with status 0 and the exact checkpoint schema above. Exit status 1 may carry a
+bounded `unsupported_guest_event` or `native_execution_error` schema. A captured
+guest fault includes validated completed-instruction progress, including zero
+when the first instruction faults; bus callback faults are guest events, while
+other core and orchestration failures retain `native_execution_error`. Other
+nonzero or signal-termination results become generic
+`native_qualification_failed` receipts without producer fields.
 After native launcher entry, a stdout or stderr text-decoding error is also a
 generic failure with `qualification_invocation_state: uncertain`. The main
 command writes that safe receipt atomically and never includes raw output,

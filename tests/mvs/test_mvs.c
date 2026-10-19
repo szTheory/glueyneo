@@ -95,6 +95,9 @@ static void build_zip(uint8_t *zip, size_t capacity, size_t *out_size,
     }
     regions[1][0] = 0x12u;
     regions[1][1] = 0x34u;
+    /* The default P2 bank zero starts at program offset 1 MiB (S16d). */
+    regions[1][UINT32_C(0x100000)] = 0x12u;
+    regions[1][UINT32_C(0x100001)] = 0x34u;
     /* Reset vectors, then MOVEQ #$5a,D1; MOVE.W D1,$100000; STOP. */
     regions[0][0] = 0x00u; regions[0][1] = 0x10u;
     regions[0][2] = 0xffu; regions[0][3] = 0xfeu;
@@ -885,16 +888,15 @@ static void check_stall_diagnosis(const uint8_t *bundle, size_t size) {
     assert(diagnosis.pc_region_histogram[GN_MVS_PC_CART_FIXED] == run.instructions - 1u);
     free(media.copy);
 
-    /* An unmapped public-window read stops the run, is counted, and names the
-     * register (the first demanded board behavior in a real stall). $3C0006 is
-     * REG_LSPCMODE, which this profile does not model for reads. */
+    /* Low-byte-only access to the video-control register remains unmapped.
+     * The read map is word-wide, and the MAME callback leaves this lane open. */
     open_guest_media(bundle, size, &media);
-    code = emit_move_w_from(media.bios + 0x100u, UINT32_C(0x3c0006));
+    code = emit_move_b_from(media.bios + 0x100u, UINT32_C(0x3c0007));
     emit_stop(code);
     assert(run_for_diagnosis(&media, 5000u, &run, &diagnosis) != GN_STATUS_OK);
     assert(diagnosis.unmapped_read_count == 1u);
     assert(diagnosis.polled_count == 1u);
-    assert(diagnosis.polled[0].address == UINT32_C(0x3c0006));
+    assert(diagnosis.polled[0].address == UINT32_C(0x3c0007));
     assert(diagnosis.polled[0].reads == 1u);
     free(media.copy);
 
@@ -1499,6 +1501,146 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(observation.display_position_interrupt_control == UINT8_C(0xb0));
     gn_destroy(watchdog);
 
+    /* The read-side video register map mirrors across 0x20000 bytes and the
+     * video-control word exposes the live raster line plus animation counter.
+     * STOP keeps the main CPU idle while the per-instance raster advances. */
+    const uint8_t video_control_read_stop[] = {0x4eu, 0x72u, 0x27u, 0x00u};
+    memcpy(watchdog_bios + 0x100u, video_control_read_stop,
+           sizeof(video_control_read_stop));
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK &&
+           run.elapsed_cycles == 40u);
+    assert(gn_run_mvs(watchdog, 4u, &run) == GN_STATUS_OK &&
+           run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 4u);
+    uint16_t video_control = 0u;
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0x8000));
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c000e),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0x8000));
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3dfffe),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0x8000));
+    uint8_t video_control_high = 0u;
+    assert(gn_test_mvs_read_bus8(watchdog, UINT32_C(0x3c0006),
+                                 &video_control_high) == GN_STATUS_OK);
+    assert(video_control_high == UINT8_C(0x80));
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c000c),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0x0000));
+    assert(gn_run_mvs(watchdog, UINT64_C(255) * UINT64_C(768) - 44u,
+                      &run) == GN_STATUS_OK);
+    assert(run.elapsed_cycles == UINT64_C(255) * UINT64_C(768) - 44u);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0xff80));
+    assert(gn_run_mvs(watchdog, UINT64_C(768), &run) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert(video_control == UINT16_C(0x7c01));
+    assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    gn_destroy(watchdog);
+
+    /* The mapped video read mirror ends at $3dffff; the following I/O window
+     * is an explicit unsupported read rather than another alias. */
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3e0000),
+                                &video_control) == GN_STATUS_INVALID_MEDIA);
+    assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u &&
+           observation.access == GN_MVS_BUS_ACCESS_READ &&
+           observation.width == 2u &&
+           observation.address == UINT32_C(0x3e0000));
+    gn_destroy(watchdog);
+
+    /* Speed one advances the three-bit counter on alternate scanline-0x100
+     * callbacks, with each callback occurring from emulated raster time. */
+    const uint8_t video_animation_speed_one[] = {
+        0x33u, 0xfcu, 0x01u, 0x00u, 0x00u, 0x3cu, 0x00u, 0x06u,
+        0x4eu, 0x72u, 0x27u, 0x00u};
+    memcpy(watchdog_bios + 0x100u, video_animation_speed_one,
+           sizeof(video_animation_speed_one));
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK &&
+           run.elapsed_cycles == 40u);
+    assert(gn_run_mvs(watchdog, 24u, &run) == GN_STATUS_OK &&
+           run.reason == GN_RUN_STOPPED && run.elapsed_cycles == 24u);
+    assert(gn_run_mvs(watchdog, UINT64_C(256) * UINT64_C(768) - 64u,
+                      &run) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert((video_control & UINT16_C(7)) == UINT16_C(1));
+    assert(gn_run_mvs(watchdog, UINT64_C(264) * UINT64_C(768),
+                      &run) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert((video_control & UINT16_C(7)) == UINT16_C(1));
+    assert(gn_run_mvs(watchdog, UINT64_C(264) * UINT64_C(768),
+                      &run) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c0006),
+                                &video_control) == GN_STATUS_OK);
+    assert((video_control & UINT16_C(7)) == UINT16_C(2));
+    gn_destroy(watchdog);
+
+    /* MAME maps the high byte of the control word but leaves the low-byte-only
+     * lane unmapped; retain that distinction in the owned bus contract. */
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    uint8_t video_control_low = 0u;
+    assert(gn_test_mvs_read_bus8(watchdog, UINT32_C(0x3c0007),
+                                 &video_control_low) == GN_STATUS_INVALID_MEDIA);
+    assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u && observation.access == GN_MVS_BUS_ACCESS_READ &&
+           observation.width == 1u);
+    gn_destroy(watchdog);
+
+    /* MAME's even/high-byte path duplicates the byte into both lanes before
+     * calling video_register_w. Keep the callback data effects, including the
+     * low-byte control bits, visible through the guest bus. */
+    const uint8_t video_control_high_byte_write[] = {
+        0x13u, 0xfcu, 0x00u, 0xa8u, 0x00u, 0x3cu, 0x00u, 0x06u};
+    memcpy(watchdog_bios + 0x100u, video_control_high_byte_write,
+           sizeof(video_control_high_byte_write));
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK &&
+           run.elapsed_cycles == 40u);
+    assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_OK &&
+           run.reason == GN_RUN_BUDGET && run.elapsed_cycles == 20u);
+    assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    assert(observation.video_auto_animation_speed == UINT8_C(0xa8));
+    assert(observation.video_auto_animation_disabled == 1u);
+    assert(observation.display_position_interrupt_control == UINT8_C(0xa0));
+    gn_destroy(watchdog);
+
+    /* The odd/low-byte lane remains unmapped for video-register writes. */
+    const uint8_t video_control_low_byte_write[] = {
+        0x13u, 0xfcu, 0x00u, 0xa8u, 0x00u, 0x3cu, 0x00u, 0x07u};
+    memcpy(watchdog_bios + 0x100u, video_control_low_byte_write,
+           sizeof(video_control_low_byte_write));
+    assert(gn_create(&watchdog) == GN_STATUS_OK);
+    assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
+    assert(gn_run_mvs(watchdog, 1u, &run) == GN_STATUS_OK &&
+           run.elapsed_cycles == 40u);
+    assert(gn_run_mvs(watchdog, 20u, &run) == GN_STATUS_CPU_FAILURE);
+    assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u &&
+           observation.access == GN_MVS_BUS_ACCESS_WRITE &&
+           observation.width == 1u &&
+           observation.address == UINT32_C(0x3c0007));
+    gn_destroy(watchdog);
+
     const uint8_t interrupt_ack_program[] = {
         0x33u, 0xfcu, 0x00u, 0x07u, 0x00u, 0x3cu, 0x00u, 0x0cu};
     memcpy(watchdog_bios + 0x100u, interrupt_ack_program,
@@ -1554,16 +1696,16 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            observation.width == 1u);
     gn_destroy(watchdog);
 
-    /* The video-control read includes live raster state, which this profile
-     * does not model; do not fall through to the overlapping cart ROM range. */
+    /* The read-side modulo register wins over the overlapping cart ROM range;
+     * this address is an index-2 read mirror while its write decode is IRQ ack. */
     assert(gn_create(&watchdog) == GN_STATUS_OK);
     assert(gn_load_mvs(watchdog, &watchdog_manifest) == GN_STATUS_OK);
     uint16_t cart_read_control = 0u;
     assert(gn_test_mvs_read_bus(watchdog, UINT32_C(0x3c000c),
-                                &cart_read_control) == GN_STATUS_INVALID_MEDIA);
+                                &cart_read_control) == GN_STATUS_OK);
+    assert(cart_read_control == UINT16_C(0x0000));
     assert(gn_observe_mvs_bus_fault(watchdog, &observation, sizeof(observation)) == GN_STATUS_OK);
-    assert(observation.valid == 1u && observation.access == GN_MVS_BUS_ACCESS_READ &&
-           observation.width == 2u);
+    assert(observation.valid == 0u);
     gn_destroy(watchdog);
 
     const uint8_t no_pet_then_stop[] = {
@@ -2058,8 +2200,9 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
                observation.access == GN_MVS_BUS_ACCESS_READ && observation.width == 1u);
         gn_destroy(fresh);
     }
-    /* The cartridge P2 window below $300000 is unchanged. */
-    media.program[UINT32_C(0x0fffff)] = 0x6bu;
+    /* The P2 default is bank zero, whose cartridge base is the second
+     * megabyte (MAME differential source S16d). */
+    media.program[UINT32_C(0x1fffff)] = 0x6bu;
     gn_instance *window = bb_start(&media);
     assert(io_status_byte(window, UINT32_C(0x2fffff)) == 0x6bu);
     gn_destroy(window);
@@ -3421,6 +3564,43 @@ static void check_p2_banking_guest_write_and_instance_reset(const uint8_t *bundl
     free(guest.copy);
 }
 
+static void check_p2_banking_guest_byte_lanes(const uint8_t *bundle, size_t size) {
+    const uint32_t select_addresses[] = {
+        UINT32_C(0x002ffffe), UINT32_C(0x002fffff)
+    };
+    const uint16_t expected_words[] = {UINT16_C(0x1122), UINT16_C(0x3344)};
+
+    for (size_t index = 0u; index < sizeof(select_addresses) / sizeof(select_addresses[0]);
+         ++index) {
+        guest_media guest;
+        open_guest_media(bundle, size, &guest);
+        guest.program[UINT32_C(0x100000)] = 0x11u;
+        guest.program[UINT32_C(0x100001)] = 0x22u;
+        guest.program[UINT32_C(0x200000)] = 0x33u;
+        guest.program[UINT32_C(0x200001)] = 0x44u;
+        uint8_t *code = emit_move_b_imm(guest.bios + 0x100u, 1u,
+                                        select_addresses[index]);
+        emit_stop(code);
+
+        gn_instance *instance = NULL;
+        assert(gn_create(&instance) == GN_STATUS_OK);
+        assert(gn_load_mvs(instance, &guest.manifest) == GN_STATUS_OK);
+        gn_run_result run;
+        assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+        assert(run.reason == GN_RUN_STOPPED);
+        uint16_t word = 0u;
+        assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00200000), &word) ==
+               GN_STATUS_OK);
+        assert(word == expected_words[index]);
+        gn_mvs_bus_fault_observation observation;
+        assert(gn_observe_mvs_bus_fault(instance, &observation,
+                                        sizeof(observation)) == GN_STATUS_OK);
+        assert(observation.valid == 0u);
+        gn_destroy(instance);
+        free(guest.copy);
+    }
+}
+
 /* Pinned MAME 31e52312 neogeo_base_state::io_control_w offset 0 selects the
  * controller protocol on optional input devices. This native profile has no
  * host input device, so the guest write is accepted without a device effect. */
@@ -3473,6 +3653,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_output2_latch(bundle, size);
     check_single_cartridge_slot_selection(bundle, size);
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
+    check_p2_banking_guest_byte_lanes(bundle, size);
 }
 
 int main(int argc, char **argv) {

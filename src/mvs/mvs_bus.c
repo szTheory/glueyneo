@@ -43,10 +43,12 @@ static const gn_mvs_owned_region *find_region(
  * (plan 05-12, D-07: an I/O address is served by a cited register or faults). */
 #define GN_MVS_P2_WINDOW_START UINT32_C(0x200000)
 #define GN_MVS_P2_WINDOW_END UINT32_C(0x2fffff)
+#define GN_MVS_PROGRAM_BANK_BYTES UINT64_C(0x100000)
 
 int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
                      uint8_t *work_ram, size_t work_ram_size,
                      uint8_t *save_ram, size_t save_ram_size,
+                     uint8_t program_bank,
                      uint32_t address, uint8_t *value) {
     if (regions == NULL || value == NULL) return 0;
     if (save_ram != NULL && save_ram_size >= UINT32_C(0x10000) &&
@@ -75,10 +77,14 @@ int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
         return 1;
     }
     if (program != NULL && address >= GN_MVS_P2_WINDOW_START &&
-        address <= GN_MVS_P2_WINDOW_END &&
-        (uint64_t)address - UINT32_C(0x200000) < program->size) {
-        *value = program->bytes[(size_t)(address - UINT32_C(0x200000))];
-        return 1;
+        address <= GN_MVS_P2_WINDOW_END) {
+        const uint64_t offset =
+            ((uint64_t)program_bank + UINT64_C(1)) * GN_MVS_PROGRAM_BANK_BYTES +
+            ((uint64_t)address - GN_MVS_P2_WINDOW_START);
+        if (offset < program->size) {
+            *value = program->bytes[(size_t)offset];
+            return 1;
+        }
     }
     return 0;
 }
@@ -86,6 +92,7 @@ int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
 int gn_mvs_bus_read16(const gn_mvs_owned_region *regions, size_t count,
                       uint8_t *work_ram, size_t work_ram_size,
                       uint8_t *save_ram, size_t save_ram_size,
+                      uint8_t program_bank,
                       uint32_t address, uint16_t *value) {
     if (regions == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
         return 0;
@@ -134,12 +141,16 @@ int gn_mvs_bus_read16(const gn_mvs_owned_region *regions, size_t count,
         return 1;
     }
     if (program != NULL && program->size >= 2u &&
-        address >= GN_MVS_P2_WINDOW_START && address < GN_MVS_P2_WINDOW_END &&
-        (uint64_t)address - UINT32_C(0x200000) <= program->size - 2u) {
-        const size_t offset = (size_t)(address - UINT32_C(0x200000));
-        *value = (uint16_t)(((uint16_t)program->bytes[offset] << 8) |
-                            program->bytes[offset + 1u]);
-        return 1;
+        address >= GN_MVS_P2_WINDOW_START && address < GN_MVS_P2_WINDOW_END) {
+        const uint64_t offset =
+            ((uint64_t)program_bank + UINT64_C(1)) * GN_MVS_PROGRAM_BANK_BYTES +
+            ((uint64_t)address - GN_MVS_P2_WINDOW_START);
+        if (offset <= (uint64_t)program->size - 2u) {
+            const size_t byte_offset = (size_t)offset;
+            *value = (uint16_t)(((uint16_t)program->bytes[byte_offset] << 8) |
+                                program->bytes[byte_offset + 1u]);
+            return 1;
+        }
     }
     return 0;
 }

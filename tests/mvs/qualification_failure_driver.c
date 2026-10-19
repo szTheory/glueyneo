@@ -164,6 +164,10 @@ static int select_failure(gn_instance *instance, const char *name) {
     if (strcmp(name, "sound_bus_failure") == 0)
         return gn_test_mvs_set_failure(instance, GN_TEST_MVS_FAILURE_SOUND_BUS) ==
                GN_STATUS_OK;
+    if (strcmp(name, "unsupported_first_instruction") == 0 ||
+        strcmp(name, "main_bus_read_first_instruction") == 0 ||
+        strcmp(name, "main_bus_write_after_instruction") == 0)
+        return 1;
     return 0;
 }
 

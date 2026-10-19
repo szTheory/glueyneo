@@ -751,7 +751,8 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
     }
     if "native_failure" in report:
         native_failure = safe_native_failure(report["native_failure"])
-        if (status != "native_execution_error" or native_failure is None or
+        if (status not in {"native_execution_error", "unsupported_guest_event"} or
+                native_failure is None or
                 ("guest_executed" in report and
                  type(report["guest_executed"]) is bool and
                  report["guest_executed"] !=
@@ -1022,12 +1023,14 @@ def run_selected_qualification(input_root: Path,
                 decoded = json.loads(output)
                 # A positive checkpoint is trustworthy only when the producer
                 # itself exited successfully. Exit 1 is reserved for the
-                # bounded native execution-error diagnostic path; other
-                # nonzero and signal exits cannot carry affirmative fields.
+                # bounded native failure paths: execution diagnostics and
+                # captured main-CPU bus faults classified as guest events.
                 if execution.returncode != 0 and not (
                         execution.returncode == 1 and
                         isinstance(decoded, dict) and
-                        decoded.get("status") == "native_execution_error"):
+                        (decoded.get("status") == "native_execution_error" or
+                         (decoded.get("status") == "unsupported_guest_event" and
+                          isinstance(decoded.get("native_failure"), dict)))):
                     return {**base, "status": "native_qualification_failed"}
                 return {**safe_result(decoded), **base}
             except UnicodeError:
