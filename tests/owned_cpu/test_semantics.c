@@ -4321,7 +4321,7 @@ static void eor_word_absolute_short_neighbors_stay_unsupported(void) {
         {UINT16_C(0xb138), UINT16_C(0x0180)}, /* EOR.B D0,(xxx).W */
         {UINT16_C(0xb1b8), UINT16_C(0x0180)}, /* EOR.L D0,(xxx).W */
         {UINT16_C(0xb179), UINT16_C(0x0000)}, /* EOR.W D0,(xxx).L */
-        {UINT16_C(0xb141), UINT16_C(0x0000)}, /* EOR.W D0,D1 */
+        {UINT16_C(0xb181), UINT16_C(0x0000)}, /* EOR.L D0,D1 */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -10195,6 +10195,154 @@ static void add_word_data_register_to_absolute_long_neighbors_stay_unsupported(v
     }
 }
 
+/* Guest-observed ANDI.W #<data>,(xxx).L. The PRM ANDI entry (pp. 4-18 to
+ * 4-19) specifies word AND, N/Z from the result, V/C clear, and X unchanged.
+ * MC68000 UM Rev. 9.1 Table 8-5 p. 8-5 gives 12(2/1)+ for ANDI byte/word to
+ * memory; Table 8-1 p. 8-2 adds 12(3/0) for an absolute-long word EA, totaling
+ * 24(5/1), including the opcode, immediate, two address words, operand read,
+ * and one operand write. These are the MC68000 tables, not MC68010 timing. */
+static void andi_word_immediate_to_absolute_long_ands_in_24_cycles(void) {
+    static const struct {
+        uint16_t destination;
+        uint16_t immediate;
+        uint16_t initial_flags;
+        uint16_t expected_result;
+        uint16_t expected_flags;
+    } cases[] = {
+        {UINT16_C(0xffff), UINT16_C(0x0f0f), UINT16_C(0x001f),
+         UINT16_C(0x0f0f), UINT16_C(0x0010)},
+        {UINT16_C(0x8001), UINT16_C(0xf001), UINT16_C(0x0017),
+         UINT16_C(0x8001), UINT16_C(0x0018)},
+        {UINT16_C(0x00f0), UINT16_C(0x0f0f), UINT16_C(0x0007),
+         UINT16_C(0x0000), UINT16_C(0x0014)},
+    };
+    for (size_t case_index = 0u;
+         case_index < sizeof(cases) / sizeof(cases[0]); ++case_index) {
+        setUp();
+        create_cpu();
+        const uint32_t bus_destination_address =
+            UINT32_C(0x01c0) + (uint32_t)case_index * UINT32_C(4);
+        const uint32_t destination_address = case_index == 2u
+            ? UINT32_C(0x010001c8) : bus_destination_address;
+        uint8_t program[8];
+        size_t length = 0u;
+        emit_word(program, &length, UINT16_C(0x0279)); /* ANDI.W #imm,(xxx).L */
+        emit_word(program, &length, cases[case_index].immediate);
+        emit_word(program, &length, (uint16_t)(destination_address >> 16));
+        emit_word(program, &length, (uint16_t)destination_address);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        memory.rom[bus_destination_address] =
+            (uint8_t)(cases[case_index].destination >> 8);
+        memory.rom[bus_destination_address + 1u] =
+            (uint8_t)cases[case_index].destination;
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.sr = (uint16_t)(UINT16_C(0x2700) |
+                               cases[case_index].initial_flags);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(24));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(24u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 5u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106),
+                                memory.read_addresses[reads_before + 3u]);
+        TEST_ASSERT_EQUAL_HEX32(bus_destination_address,
+                                memory.read_addresses[reads_before + 4u]);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+        TEST_ASSERT_EQUAL_HEX32(bus_destination_address,
+                                memory.write_addresses[0]);
+        TEST_ASSERT_EQUAL_HEX16(cases[case_index].expected_result,
+                                memory.write_values[0]);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(
+            (uint16_t)(UINT16_C(0x2700) |
+                       cases[case_index].expected_flags), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x108), after.pc);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        tearDown();
+    }
+}
+
+static void andi_word_immediate_to_absolute_long_odd_target_takes_vector_three(void) {
+    setUp();
+    create_cpu();
+    uint8_t program[] = {
+        0x02u, 0x79u, /* ANDI.W #imm,(xxx).L */
+        0x00u, 0x01u, 0x00u, 0x00u, 0x01u, 0x81u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106),
+                            memory.read_addresses[reads_before + 3u]);
+    for (size_t read_index = reads_before;
+         read_index < memory.reads && read_index < ROM_SIZE; ++read_index)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181),
+                              memory.read_addresses[read_index]);
+    for (size_t write_index = writes_before;
+         write_index < memory.write_attempts && write_index < MAX_WRITES;
+         ++write_index)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181),
+                              memory.write_addresses[write_index]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), after.sr);
+    tearDown();
+}
+
+static void andi_word_immediate_to_absolute_long_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x02u, 0x39u}, /* ANDI.B #imm,(xxx).L */
+        {0x02u, 0xb9u}, /* ANDI.L #imm,(xxx).L */
+        {0x02u, 0x78u}, /* ANDI.W #imm,(xxx).W */
+        {0x02u, 0x50u}, /* ANDI.W #imm,(A0) */
+        {0x02u, 0x7cu}, /* ANDI.W #imm,SR */
+        {0x00u, 0x79u}, /* ORI.W #imm,(xxx).L */
+        {0x0au, 0x79u}, /* EORI.W #imm,(xxx).L */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+        tearDown();
+    }
+}
+
 static void move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles(void) {
     setUp();
     create_cpu();
@@ -14089,7 +14237,7 @@ static void cmp_byte_data_register_to_data_register_compares_all_pairs_in_4_cycl
 static void cmp_byte_data_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0xb0u, 0x80u}, "CMP.L D0,D0"},
-        {{0xb1u, 0x40u}, "EOR.W D0,D0"},
+        {{0xb1u, 0x80u}, "EOR.L D0,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -17208,6 +17356,9 @@ int main(void) {
     RUN_TEST(add_word_data_register_to_absolute_long_updates_memory_in_20_cycles);
     RUN_TEST(add_word_data_register_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(add_word_data_register_to_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
+    RUN_TEST(andi_word_immediate_to_absolute_long_odd_target_takes_vector_three);
+    RUN_TEST(andi_word_immediate_to_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles);
     RUN_TEST(move_byte_data_register_to_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_postincrement_writes_and_increments);
