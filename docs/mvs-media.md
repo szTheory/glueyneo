@@ -364,13 +364,17 @@ Am by two; A7 updates SSP. N/Z follow the transferred word, V/C clear, and X is
 preserved. An odd source faults before operand access; an odd destination faults
 after the source read and before the destination write or postincrement. Other
 word memory-to-memory pairs remain unsupported.
-`CMPI.W #imm,(An)+` is also admitted as a bounded compare: it reads the
-immediate then the aligned operand word, updates N/Z/V/C while preserving X,
-leaves memory unchanged, and increments An by two after a successful read
-(12 clocks; User's Manual Rev. 9.1 Tables 8-5 and 8-1, pp. 8-5 and 8-2).
-An odd operand takes vector 3 before the operand read or postincrement; A7
-updates SSP. Other postincrement sizes and unlisted word memory modes remain
-unsupported.
+`CMPI.W #imm,<data-alterable memory>` now shares one bounded handler across
+`(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and
+absolute long. It fetches the immediate before EA extensions, reads one
+aligned word, leaves memory unchanged, updates N/Z/V/C while preserving X,
+and costs 12/12/14/16/18/16/20 clocks respectively (CMPI.W memory 8 clocks
+plus the word EA timing in User's Manual Rev. 9.1 Tables 8-5 and 8-1,
+pp. 8-5 and 8-2). Postincrement follows a successful read; predecrement is
+applied before vector-3 handling. These fault-order details describe the
+owned core's tested event policy; the manuals do not specify cycle-by-cycle
+bus-fault chronology. A7 updates its active stack bank, and PC-relative,
+scaled/full-index and other size/mode combinations remain unsupported.
 `MOVE.W #<data>,(d16,An)` costs 16 clocks (3 reads, 1 write), and
 `MOVE.W Dn,(d16,An)` costs 12 clocks (2 reads, 1 write), as listed in Table 8-2,
 printed p. 8-2. Both update N/Z/V/C while preserving X; odd word destinations
@@ -378,7 +382,7 @@ take the 68000 address-error path. Other destination forms remain unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
 are source-backed. The maintained no-input local run reaches its BIOS attract/start
 checkpoint. Scripted input continues beyond the word memory transfer and now
-reaches `CMPI.W #imm,(An)+`; the bounded run stops on that newly observed CPU
+reaches `CMPI.W #imm,d16(An)`; the bounded run stops on that newly observed CPU
 form, so selected-title and rendered-title acceptance remain unqualified.
 
 The selected profile also routes the observed reserved `EORI.B` and `EORI.L`
@@ -585,7 +589,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 34 | `CMPI.L #imm` | `(xxx).L`, operand not written (05-22 rerun 17) | 28 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
 | 35 | `LEA` | `(xxx).W` source, An destination (05-22 rerun 18) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
 | 36 | `ADD.B` | `(An)+` source, Dn destination (A7 steps by 2) (05-22 rerun 19) | 8 | PRM ADD pp. 4-3 to 4-5, section 2.2.4 p. 2-6; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
-| 37 | `CMPI.W #imm,(An)+` | word compare through A0–A7, no write; postincrement after a successful read (05-02 continuation) | 12 | PRM §2.2.4 p. 2-6 and CMPI pp. 4-79 to 4-80; UM Tables 8-1 and 8-5 pp. 8-2, 8-5 |
+| 37 | `CMPI.W #imm,<data-alterable memory>` | `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief indexed, absolute short/long; no write; postincrement after read; word EA timing added to CMPI base (05-03 continuation) | 12/12/14/16/18/16/20 | PRM §2.2.4 p. 2-6, §2.2.7 p. 2-9 and CMPI pp. 4-79 to 4-80; UM Tables 8-1 and 8-5 pp. 8-2, 8-5 |
 | 38 | `JMP (d16,An)` | signed word displacement to address-register base; target fetch occurs on the next instruction step (05-02 continuation) | 10 | PRM §2.2.6 and §4 JMP pp. 2-9, 4-108; UM Table 8-10 p. 8-8 |
 | 39 | `SNE.B` | `(xxx).L` destination; read then write `$ff` when NE is true or `$00` otherwise; flags unchanged (05-03 post-entry continuation) | 20 | PRM §4 Scc pp. 4-172 to 4-173; UM Rev. 9.1 Table 8-6 p. 8-6 plus Table 8-1 p. 8-2 |
 | 40 | `LEA` | `(An)` source, An destination | 4 | PRM §4 LEA p. 4-110; UM Rev. 9.1 Table 8-10 p. 8-8; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
