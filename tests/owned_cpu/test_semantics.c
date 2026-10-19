@@ -6422,15 +6422,16 @@ static void eor_byte_data_register_to_data_register_xors_in_4_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of EOR.B Dm,Dn stay unsupported with no side effect:
- * EOR.W Dm,Dn; EOR.L Dm,Dn; EOR.B Dm,(An); EOR.B Dm,(An)+. */
+/* Other sizes/destinations stay closed around the admitted EOR.W Dm,Dn:
+ * EOR.L Dm,Dn; EOR.W Dm,(An)/(xxx).L; EOR.B Dm,(An)/(An)+. */
 static void eor_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xb3, 0x42}, "EOR.W D1,D2"},
         {{0xb3, 0x82}, "EOR.L D1,D2"},
+        {{0xb3, 0x52}, "EOR.W D1,(A2)"},
+        {{0xb3, 0x79}, "EOR.W D1,(xxx).L"},
         {{0xb3, 0x12}, "EOR.B D1,(A2)"},
         {{0xb3, 0x1a}, "EOR.B D1,(A2)+"},
     };
@@ -6444,6 +6445,93 @@ static void eor_byte_data_register_to_data_register_neighbors_stay_unsupported(v
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_destroy(cpu);
         cpu = NULL;
+    }
+}
+
+/* EOR.W Dm,Dn: the low word is XORed, Dn's upper word and all of Dm are
+ * preserved; N/Z follow the word, V/C clear and X remains unchanged. */
+static void eor_word_data_register_to_data_register_xors_in_4_cycles(void) {
+    static const struct {
+        uint16_t source;
+        uint16_t destination;
+        uint16_t initial_sr;
+    } cases[] = {
+        {UINT16_C(0x0000), UINT16_C(0x0000), UINT16_C(0x271f)},
+        {UINT16_C(0x8001), UINT16_C(0x7fff), UINT16_C(0x2710)},
+        {UINT16_C(0xffff), UINT16_C(0xffff), UINT16_C(0x270f)},
+        {UINT16_C(0x1234), UINT16_C(0x0010), UINT16_C(0x2700)},
+    };
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            for (size_t case_index = 0u;
+                 case_index < sizeof(cases) / sizeof(cases[0]); ++case_index) {
+                setUp();
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xb140) |
+                    (uint16_t)(source_register << 9) |
+                    (uint16_t)destination_register);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] =
+                        UINT32_C(0xa5a50000) | (uint32_t)reg;
+                const uint16_t source = cases[case_index].source;
+                const uint16_t destination = source_register == destination_register
+                    ? source : cases[case_index].destination;
+                before.data_registers[source_register] =
+                    UINT32_C(0xface0000) | source;
+                before.data_registers[destination_register] =
+                    (before.data_registers[destination_register] &
+                     UINT32_C(0xffff0000)) | destination;
+                before.sr = cases[case_index].initial_sr;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(UINT64_C(4), result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                        memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+                const uint16_t value = (uint16_t)(source ^ destination);
+                uint16_t expected_sr = (uint16_t)(before.sr &
+                    (uint16_t)~UINT16_C(0x000f));
+                if (value == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                if ((value & UINT16_C(0x8000)) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected_data = before.data_registers[reg];
+                    if (reg == destination_register)
+                        expected_data = (expected_data & UINT32_C(0xffff0000)) |
+                                        (uint32_t)value;
+                    TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                            after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                            after.address_registers[reg]);
+                }
+                tearDown();
+            }
+        }
     }
 }
 
@@ -17058,6 +17146,7 @@ int main(void) {
     RUN_TEST(move_byte_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(eor_byte_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(eor_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(subi_byte_immediate_to_data_register_subtracts_in_8_cycles);
