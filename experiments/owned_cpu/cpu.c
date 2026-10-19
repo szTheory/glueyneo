@@ -4066,6 +4066,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
         cpu->sr = flags;
         *cycles = shift_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe058)) {
+        /* ROR.W #<1..8>,Dn (guest demanded). The low word rotates right
+         * without including X; N/Z reflect the result, V clears, C receives
+         * the last bit rotated out, and X is unchanged. The upper word is
+         * preserved. PRM ROL/ROR, pp. 4-160 to 4-161 defines the operation,
+         * count-field zero as eight, and condition codes. User's Manual Rev.
+         * 9.1 Table 8-7 (printed p. 8-6) gives register byte/word timing
+         * 6+2n(1/0). Byte/long, other rotations/shifts, register counts and
+         * memory forms remain unsupported. */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t rotate_cycles = UINT64_C(6) + (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint16_t operand = (uint16_t)cpu->data_registers[reg];
+        const uint16_t result = (uint16_t)(
+            ((uint32_t)operand >> count) |
+            ((uint32_t)operand << (16u - count)));
+        const unsigned last_out =
+            (unsigned)((operand >> (count - 1u)) & UINT16_C(1));
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if (last_out != 0u) flags = (uint16_t)(flags | SR_C);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
+        cpu->sr = flags;
+        *cycles = rotate_cycles;
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x103b)) {
         /* MOVE.B (d8,PC,Xn),Dn (05-27 rerun 39). PRM §2.2.12 p. 2-14:
          * PC is the extension-word address; the brief displacement and word
@@ -6044,6 +6074,19 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
         add_word_register(cpu, source_reg, destination_reg);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd1c0)) {
+        /* ADDA.L Dm,An (guest demanded): opmode 111, data-register direct
+         * source only. The full 32-bit sum replaces An without changing SR.
+         * PRM section 4 ADDA, pp. 4-7 to 4-8; UM Rev. 9.1 Table 8-4
+         * (printed p. 8-4), footnote **, gives register-direct 8(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] +
+            cpu->data_registers[source_reg]);
+        *cycles = UINT64_C(8);
     } else if (*opcode == UINT16_C(0x4afc)) {
         /* P01-C-14: candidate capability boundary, not silicon behavior.
          * Successful fetch rejects before exception preflight or bus effects. */
