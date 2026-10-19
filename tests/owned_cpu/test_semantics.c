@@ -12862,6 +12862,169 @@ static void addx_word_neighbors_stay_unsupported(void) {
     }
 }
 
+static int64_t subx_test_signed_value(uint32_t value, unsigned width_bits) {
+    const int64_t modulus = INT64_C(1) << width_bits;
+    const int64_t sign = modulus >> 1;
+    return ((int64_t)value & sign) != 0
+        ? (int64_t)value - modulus : (int64_t)value;
+}
+
+/* SUBX.W Dm,Dn is the observed register-register form; the same operation
+ * and manual timing row defines the byte and long register sizes. The PRM
+ * specifies X input, C/X borrow output, N/V from the width result, and sticky
+ * Z across multi-precision subtraction. */
+static void subx_register_data_register_widths_use_sticky_zero_and_manual_cycles(void) {
+    static const struct {
+        uint32_t source;
+        uint32_t destination;
+        unsigned extend;
+        unsigned initial_zero;
+    } cases[3][7] = {
+        {
+            {0u, 0u, 0u, 1u}, {0u, 0u, 1u, 1u}, {1u, 0u, 0u, 0u},
+            {UINT32_C(0xffff), 0u, 1u, 1u},
+            {UINT32_C(0xffff), 0u, 1u, 0u},
+            {UINT32_C(0x7fff), UINT32_C(0x8000), 0u, 0u},
+            {UINT32_C(0xffff), UINT32_C(0x7fff), 0u, 1u},
+        },
+        {
+            {0u, 0u, 0u, 1u}, {0u, 0u, 1u, 1u}, {1u, 0u, 0u, 0u},
+            {UINT32_C(0xff), 0u, 1u, 1u},
+            {UINT32_C(0xff), 0u, 1u, 0u},
+            {UINT32_C(0x7f), UINT32_C(0x80), 0u, 0u},
+            {UINT32_C(0xff), UINT32_C(0x7f), 0u, 1u},
+        },
+        {
+            {0u, 0u, 0u, 1u}, {0u, 0u, 1u, 1u}, {1u, 0u, 0u, 0u},
+            {UINT32_C(0xffffffff), 0u, 1u, 1u},
+            {UINT32_C(0xffffffff), 0u, 1u, 0u},
+            {UINT32_C(0x7fffffff), UINT32_C(0x80000000), 0u, 0u},
+            {UINT32_C(0xffffffff), UINT32_C(0x7fffffff), 0u, 1u},
+        },
+    };
+    static const unsigned size_codes[] = {1u, 0u, 2u};
+    static const unsigned widths[] = {2u, 1u, 4u};
+    /* UM Table 8-11 gives register-direct SUBX 4 cycles for byte/word and 8 for long. */
+    static const uint64_t cycles[] = {UINT64_C(4), UINT64_C(4), UINT64_C(8)};
+
+    /* Word is first because that is the newly observed guest form. */
+    for (unsigned size_index = 0u; size_index < 3u; ++size_index) {
+        const unsigned width = widths[size_index];
+        const unsigned width_bits = width * 8u;
+        const uint64_t modulus = UINT64_C(1) << width_bits;
+        const uint64_t mask = modulus - UINT64_C(1);
+        const uint64_t sign = modulus >> 1;
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            for (unsigned source_register = 0u; source_register < 8u;
+                 ++source_register) {
+                for (size_t case_index = 0u; case_index < 7u; ++case_index) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0x9100) |
+                        (uint16_t)(destination_register << 9) |
+                        (uint16_t)(size_codes[size_index] << 6) |
+                        (uint16_t)source_register);
+                    const uint8_t program[] = {
+                        (uint8_t)(opcode >> 8), (uint8_t)opcode};
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                        reset_with_program(program, sizeof(program)));
+
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned reg = 0u; reg < 8u; ++reg)
+                        before.data_registers[reg] =
+                            UINT32_C(0x5a5aa5a5) ^
+                            ((uint32_t)reg * UINT32_C(0x01010101));
+                    const uint32_t source =
+                        (uint32_t)((uint64_t)cases[size_index][case_index].source & mask);
+                    const uint32_t destination =
+                        (uint32_t)((uint64_t)cases[size_index][case_index].destination & mask);
+                    before.data_registers[source_register] =
+                        (before.data_registers[source_register] & ~(uint32_t)mask) |
+                        source;
+                    if (destination_register != source_register)
+                        before.data_registers[destination_register] =
+                            (before.data_registers[destination_register] &
+                             ~(uint32_t)mask) | destination;
+                    const uint32_t actual_source =
+                        before.data_registers[source_register] & (uint32_t)mask;
+                    const uint32_t actual_destination =
+                        before.data_registers[destination_register] & (uint32_t)mask;
+                    const unsigned extend = cases[size_index][case_index].extend;
+                    const uint32_t result = (uint32_t)(
+                        ((uint64_t)actual_destination - (uint64_t)actual_source -
+                         (uint64_t)extend) & mask);
+                    before.sr = (uint16_t)(UINT16_C(0x2700) |
+                        UINT16_C(0x000b) |
+                        (extend != 0u ? UINT16_C(0x0010) : 0u) |
+                        (cases[size_index][case_index].initial_zero != 0u
+                             ? UINT16_C(0x0004) : 0u));
+                    const int64_t signed_result =
+                        subx_test_signed_value(actual_destination, width_bits) -
+                        subx_test_signed_value(actual_source, width_bits) -
+                        (int64_t)extend;
+                    const int overflow = signed_result < -(int64_t)sign ||
+                        signed_result > (int64_t)(sign - UINT64_C(1));
+                    const int borrow = (uint64_t)actual_destination <
+                        (uint64_t)actual_source + (uint64_t)extend;
+                    uint16_t expected_flags = (uint16_t)(before.sr &
+                        (uint16_t)~UINT16_C(0x001f));
+                    if (((uint64_t)result & sign) != 0u)
+                        expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0008));
+                    if ((before.sr & UINT16_C(0x0004)) != 0u && result == 0u)
+                        expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0004));
+                    if (overflow != 0)
+                        expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0002));
+                    if (borrow != 0)
+                        expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0011));
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const size_t reads_before = memory.reads;
+                    const owned_cpu_run_result run = owned_cpu_run(cpu, cycles[size_index]);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                    TEST_ASSERT_EQUAL_UINT64(cycles[size_index], run.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+                    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+                    owned_cpu_observation after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_observe(cpu, &after));
+                    TEST_ASSERT_EQUAL_HEX16(expected_flags, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    for (unsigned reg = 0u; reg < 8u; ++reg) {
+                        uint32_t expected = before.data_registers[reg];
+                        if (reg == destination_register)
+                            expected = (expected & ~(uint32_t)mask) | result;
+                        TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                                after.address_registers[reg]);
+                    }
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
+static void subx_predecrement_memory_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x93u, 0x08u}, /* SUBX.B -(A0),-(A1) */
+        {0x93u, 0x48u}, /* SUBX.W -(A0),-(A1) */
+        {0x93u, 0x88u}, /* SUBX.L -(A0),-(A1) */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+        tearDown();
+    }
+}
+
 /* MC68000 UM Rev. 9.1 Table 8-4 gives Dn-to-memory word ADD 8(1/1)+;
  * Table 8-1 adds 12(3/0) for an absolute-long word effective address. */
 static void add_word_data_register_to_absolute_long_updates_memory_in_20_cycles(void) {
@@ -22747,6 +22910,8 @@ int main(void) {
     RUN_TEST(addx_word_predecrement_memory_to_memory_uses_18_cycles);
     RUN_TEST(addx_word_predecrement_odd_addresses_enter_vector_three);
     RUN_TEST(addx_word_neighbors_stay_unsupported);
+    RUN_TEST(subx_register_data_register_widths_use_sticky_zero_and_manual_cycles);
+    RUN_TEST(subx_predecrement_memory_neighbors_stay_unsupported);
     RUN_TEST(add_word_data_register_to_absolute_long_updates_memory_in_20_cycles);
     RUN_TEST(add_word_data_register_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(add_word_data_register_to_absolute_long_neighbors_stay_unsupported);
