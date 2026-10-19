@@ -3692,6 +3692,126 @@ static void move_byte_immediate_to_data_register_neighbors_stay_unsupported(void
     }
 }
 
+/* Guest-demanded MOVE.B #imm,(An). The immediate byte occupies the low byte
+ * of its extension word; byte destinations may be odd. */
+static void move_byte_immediate_to_address_indirect_writes_for_all_registers(void) {
+    static const uint8_t values[8] = {
+        0u, 1u, 0x80u, 0x7fu, 0xffu, 0x34u, 0x81u, 0u,
+    };
+    for (unsigned address_register = 0u; address_register < 8u;
+         ++address_register) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        uint8_t program[4];
+        size_t program_size = 0u;
+        emit_word(program, &program_size,
+                  (uint16_t)(UINT16_C(0x10bc) |
+                             (uint16_t)(address_register << 9)));
+        emit_word(program, &program_size,
+                  (uint16_t)(UINT16_C(0xa500) | values[address_register]));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, program_size));
+
+        const uint32_t destination = UINT32_C(0x0181) +
+                                     (uint32_t)(address_register * 3u);
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.address_registers[address_register] = destination;
+        if (address_register == 7u) before.ssp = destination;
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u,
+                              (unsigned)(memory.reads - reads_before));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.write_attempts);
+        TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.successful_writes);
+        TEST_ASSERT_EQUAL_HEX32(destination, memory.byte_write_addresses[0]);
+        TEST_ASSERT_EQUAL_UINT8(values[address_register],
+                                memory.byte_write_values[0]);
+        TEST_ASSERT_EQUAL_UINT8(values[address_register],
+                                memory.rom[destination]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &after));
+        uint16_t expected_sr = UINT16_C(0x2710);
+        if (values[address_register] == 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+        if ((values[address_register] & UINT8_C(0x80)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+        }
+        tearDown();
+    }
+}
+
+static void move_byte_immediate_to_address_indirect_allows_odd_destination(void) {
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t program[] = {0x10u, 0xbcu, 0x00u, 0x80u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0181);
+    before.sr = UINT16_C(0x2710);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, memory.byte_write_values[0]);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(0u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
+    tearDown();
+}
+
+static void move_byte_immediate_to_address_indirect_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][4] = {
+        {0x10u, 0xfcu, 0x00u, 0x01u}, /* MOVE.B #imm,(An)+ */
+        {0x11u, 0x3cu, 0x00u, 0x01u}, /* MOVE.B #imm,-(An) */
+        {0x30u, 0xbcu, 0x00u, 0x01u}, /* MOVE.W #imm,(An) */
+        {0x11u, 0xfcu, 0x00u, 0x01u}, /* MOVE.B #imm,(xxx).W */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index], 4u));
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        tearDown();
+    }
+}
+
 /* EOR.B Dm,Dn (guest demanded, plan 05-22 rerun 14). Semantics: M68000 Family
  * Programmer's Reference Manual EOR, pp. 4-99 to 4-100 (the low byte of the
  * destination Dn, effective-address field mode 000, is exclusive-ORed with
@@ -5633,7 +5753,6 @@ static void move_long_immediate_to_address_indirect_neighbors_stay_unsupported(v
         const char *name;
     } neighbors[] = {
         {{0x30, 0xbc, 0x00, 0x01, 0x00, 0x00}, "MOVE.W #imm,(A0)"},
-        {{0x10, 0xbc, 0x00, 0x01, 0x00, 0x00}, "MOVE.B #imm,(A0)"},
         {{0x21, 0x3c, 0x00, 0x01, 0x00, 0x00}, "MOVE.L #imm,-(A0)"},
         {{0x20, 0xb8, 0x00, 0x01, 0x00, 0x00}, "MOVE.L (xxx).W,(A0)"},
         {{0x20, 0x9c, 0x00, 0x01, 0x00, 0x00}, "MOVE.L (A4)+,(A0)"},
@@ -10684,6 +10803,9 @@ int main(void) {
     RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_to_data_register_loads_in_8_cycles);
     RUN_TEST(move_byte_immediate_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_immediate_to_address_indirect_writes_for_all_registers);
+    RUN_TEST(move_byte_immediate_to_address_indirect_allows_odd_destination);
+    RUN_TEST(move_byte_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(eor_byte_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(eor_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
