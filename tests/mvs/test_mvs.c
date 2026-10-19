@@ -2041,10 +2041,10 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
 
     /* No blanket default: reads of other I/O addresses still fault and are
      * recorded, even where cartridge program bytes exist at the old window
-     * offsets. $300080 is the unobserved high-byte lane of TEST, $300000 is
-     * the P1 byte, and $380001 is not implemented here. */
+     * offsets. $300080 is the unobserved high-byte lane of TEST and $380001
+     * is not implemented here. */
     const uint32_t not_implemented[] = {
-        UINT32_C(0x300080), UINT32_C(0x300000), UINT32_C(0x380001)};
+        UINT32_C(0x300080), UINT32_C(0x380001)};
     for (size_t index = 0u; index < sizeof(not_implemented) / sizeof(not_implemented[0]);
          ++index) {
         gn_instance *fresh = bb_start(&media);
@@ -2080,7 +2080,7 @@ static void check_mvs_controls_guest(const uint8_t *bundle, size_t size) {
     uint8_t *code = media.bios + 0x100u;
     uint8_t *branches[9];
     const uint32_t byte_addresses[] = {
-        UINT32_C(0x00300000), UINT32_C(0x0031fffe),
+        UINT32_C(0x00300000), UINT32_C(0x0031ff7e),
         UINT32_C(0x00340000), UINT32_C(0x00340001),
         UINT32_C(0x0035fffe), UINT32_C(0x0035ffff)};
     for (size_t index = 0u;
@@ -2091,7 +2091,7 @@ static void check_mvs_controls_guest(const uint8_t *bundle, size_t size) {
         code = emit16(code, UINT16_C(0x6600)); /* BNE.s failure path, patched below. */
     }
     const uint32_t word_addresses[] = {
-        UINT32_C(0x00300000), UINT32_C(0x0031fffe), UINT32_C(0x00340000)};
+        UINT32_C(0x00300000), UINT32_C(0x0031ff7e), UINT32_C(0x00340000)};
     for (size_t index = 0u;
          index < sizeof(word_addresses) / sizeof(word_addresses[0]); ++index) {
         code = emit32(emit16(code, UINT16_C(0x3039)), word_addresses[index]);

@@ -528,6 +528,12 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_TEST_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_TEST_IDLE UINT8_C(0x80)
 
+/* MVS P1 controls occupy the high byte of the 0x300000 word; the low byte
+ * remains REG_DIPSW. The upper word-address bits mirror A1-A16. */
+#define GN_MVS_REG_P1_CONTROL_ADDRESS UINT32_C(0x300000)
+#define GN_MVS_REG_P1_CONTROL_DECODE_MASK UINT32_C(0x01ff7e)
+#define GN_MVS_REG_P1_CONTROL_IDLE UINT8_C(0xff)
+
 /* MVS P2 controller read (MAME 31e52312 neogeo.cpp machine_start and
  * in1_edge_joy_r, plus joystick.cpp): the byte port is mirrored by A1-A16.
  * The empty host-input state returns 0xff on both byte lanes. */
@@ -830,6 +836,12 @@ static int gn_mvs_p2_control_decode(uint32_t address) {
             ~UINT32_C(1)) == GN_MVS_REG_P2_CONTROL_ADDRESS;
 }
 
+static int gn_mvs_p1_control_decode(uint32_t address) {
+    /* A0 selects P1's high byte versus the DIP low byte. */
+    return (address & ~GN_MVS_REG_P1_CONTROL_DECODE_MASK) ==
+           GN_MVS_REG_P1_CONTROL_ADDRESS;
+}
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -837,6 +849,15 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     }
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_p1_control_decode(address)) {
+            /* MAME ngarcade_base_state::in0_edge_joy_r combines the P1
+             * controls in the high byte with REG_DIPSW in the low byte.
+             * Both are all ones with controls released and the switches at
+             * their selected default positions. */
+            *value = (uint16_t)(((uint16_t)GN_MVS_REG_P1_CONTROL_IDLE << 8) |
+                                GN_MVS_REG_DIPSW_DEFAULT);
+            return 1;
+        }
         if (gn_mvs_p2_control_decode(address)) {
             /* MAME ngarcade_base_state::in1_edge_joy_r returns the P2
              * joystick in the high byte and 0xff in the low byte. The
@@ -942,6 +963,10 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     if (image == NULL || value == NULL) return 0;
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_p1_control_decode(address)) {
+            *value = GN_MVS_REG_P1_CONTROL_IDLE;
+            return 1;
+        }
         if (gn_mvs_p2_control_decode(address)) {
             *value = GN_MVS_REG_P2_CONTROL_IDLE;
             return 1;
