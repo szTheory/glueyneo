@@ -145,6 +145,7 @@ typedef struct {
     uint8_t mvs_coin_lockout_mask;
     uint8_t mvs_save_ram_unlocked;
     uint8_t mvs_palette_bank_selected;
+    uint8_t mvs_screen_shadow;
     uint32_t mvs_watchdog_pet_generation;
     uint64_t mvs_watchdog_remaining_cycles;
     gn_mvs_calendar mvs_calendar;
@@ -1335,6 +1336,11 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
         if ((address & UINT32_C(1)) != 0u &&
             (latch_address & ~UINT32_C(0x1f)) == UINT32_C(0x3a0000)) {
             const uint32_t word_offset = (latch_address - UINT32_C(0x3a0000)) >> 1;
+            if ((word_offset & UINT32_C(7)) == 0u) {
+                /* The system-latch Q0 output selects MAME's shadow pen bank. */
+                image->mvs_screen_shadow = (uint8_t)((word_offset >> 3) & 1u);
+                return 1;
+            }
             if ((word_offset & UINT32_C(7)) == 2u) {
                 /* S24f maps HC259 output 2 to the memory card's lock1 input. */
                 image->mvs_memcard_lock1 = (uint8_t)((word_offset >> 3) & 1u);
@@ -1353,7 +1359,7 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
             }
             if ((word_offset & UINT32_C(7)) == 7u) {
                 /* Pinned MAME neogeo_base_state::set_palette_bank selects
-                 * the palette bank and refreshes pens; rendering is not modeled. */
+                 * the palette bank and refreshes pens. */
                 image->mvs_palette_bank_selected = (uint8_t)((word_offset >> 3) & 1u);
                 return 1;
             }
@@ -1649,6 +1655,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_coin_lockout_mask = 0u;
         image->mvs_save_ram_unlocked = 0u;
         image->mvs_palette_bank_selected = 0u;
+        image->mvs_screen_shadow = 0u;
         image->mvs_watchdog_pet_generation = 0u;
         image->mvs_watchdog_remaining_cycles = GN_MVS_WATCHDOG_MAIN_CYCLES;
         gn_mvs_calendar_reset(&image->mvs_calendar);
@@ -2789,9 +2796,12 @@ GN_API gn_status gn_observe(const gn_instance *instance,
     return GN_STATUS_OK;
 }
 
-static uint8_t gn_mvs_expand_palette_component(uint8_t value) {
-    return (uint8_t)(((uint32_t)value * UINT32_C(255) + UINT32_C(15)) /
-                     UINT32_C(31));
+static uint8_t gn_mvs_expand_palette_component(uint8_t value,
+                                               uint32_t resistor_scale) {
+    const uint32_t expanded =
+        ((uint32_t)value * UINT32_C(255) + UINT32_C(15)) / UINT32_C(31);
+    return (uint8_t)((expanded * resistor_scale + UINT32_C(32767)) /
+                     UINT32_C(65535));
 }
 
 static uint32_t gn_mvs_palette_xrgb(const gn_image *image,
@@ -2802,16 +2812,224 @@ static uint32_t gn_mvs_palette_xrgb(const gn_image *image,
     const uint16_t word = (uint16_t)(((uint16_t)image->mvs_palette_ram[offset]
                                       << 8) |
                                      image->mvs_palette_ram[offset + 1u]);
+    /* MAME computes four palette lookup sets from the cited 3900/2200/1000/
+     * 470/220-ohm network with 8200-ohm dark and 150-ohm shadow pull-downs.
+     * Keep the linear XRGB host representation and apply the corresponding
+     * normalized resistor ratios; this is not an analog-output claim. */
+    static const uint32_t resistor_scale[4] = {
+        UINT32_C(65535), UINT32_C(64595), UINT32_C(36507), UINT32_C(36213)};
+    const size_t lookup = (size_t)((word >> 15) & UINT16_C(1)) |
+        ((size_t)image->mvs_screen_shadow << 1);
     const uint8_t red5 = (uint8_t)(((word >> 14) & 1u) |
                                    ((word >> 7) & 0x1eu));
     const uint8_t green5 = (uint8_t)(((word >> 13) & 1u) |
                                      ((word >> 3) & 0x1eu));
     const uint8_t blue5 = (uint8_t)(((word >> 12) & 1u) |
                                     ((word << 1) & 0x1eu));
-    const uint32_t red = gn_mvs_expand_palette_component(red5);
-    const uint32_t green = gn_mvs_expand_palette_component(green5);
-    const uint32_t blue = gn_mvs_expand_palette_component(blue5);
+    const uint32_t red = gn_mvs_expand_palette_component(
+        red5, resistor_scale[lookup]);
+    const uint32_t green = gn_mvs_expand_palette_component(
+        green5, resistor_scale[lookup]);
+    const uint32_t blue = gn_mvs_expand_palette_component(
+        blue5, resistor_scale[lookup]);
     return (red << 16) | (green << 8) | blue;
+}
+
+static const uint16_t gn_mvs_sprite_zoom_x[16] = {
+    UINT16_C(0x0080), UINT16_C(0x0880), UINT16_C(0x0888), UINT16_C(0x2888),
+    UINT16_C(0x288a), UINT16_C(0x2a8a), UINT16_C(0x2aaa), UINT16_C(0xaaaa),
+    UINT16_C(0xaaea), UINT16_C(0xbaea), UINT16_C(0xbaeb), UINT16_C(0xbbeb),
+    UINT16_C(0xbbef), UINT16_C(0xfbef), UINT16_C(0xfbff), UINT16_C(0xffff)};
+
+static size_t gn_mvs_collect_sprite_line(const gn_image *image,
+                                         uint32_t scanline,
+                                         uint16_t active[96]) {
+    uint32_t y = 0u;
+    uint32_t rows = 0u;
+    size_t count = 0u;
+    for (uint32_t sprite = 0u; sprite < 381u; ++sprite) {
+        const uint16_t y_control =
+            image->mvs_video_ram[0x8200u | (size_t)sprite];
+        if ((y_control & UINT16_C(0x0040)) == 0u) {
+            y = UINT32_C(0x200) - ((uint32_t)y_control >> 7);
+            rows = y_control & UINT16_C(0x003f);
+        }
+        if (rows == 0u) continue;
+        const uint32_t sprite_line = (scanline - y) & UINT32_C(0x1ff);
+        if (rows < UINT32_C(0x20) && sprite_line >= rows * UINT32_C(16))
+            continue;
+        active[count++] = (uint16_t)sprite;
+        if (count == 96u) break;
+    }
+    return count;
+}
+
+static int gn_mvs_sprite_zoom_supported(const gn_image *image) {
+    uint16_t active[96];
+    for (uint32_t y = 0u; y < UINT32_C(224); ++y) {
+        const uint32_t scanline = UINT32_C(0x10) + y;
+        const size_t count =
+            gn_mvs_collect_sprite_line(image, scanline, active);
+        uint32_t x = 0u;
+        uint32_t zoom_x = 0u;
+        uint32_t zoom_y = 0u;
+        for (size_t index = 0u; index < count; ++index) {
+            const uint32_t sprite = active[index];
+            const uint16_t y_control =
+                image->mvs_video_ram[0x8200u | (size_t)sprite];
+            const uint16_t zoom_control =
+                image->mvs_video_ram[0x8000u | (size_t)sprite];
+            if ((y_control & UINT16_C(0x0040)) != 0u) {
+                x = (x + zoom_x + 1u) & UINT32_C(0x1ff);
+                zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+            } else {
+                x = image->mvs_video_ram[0x8400u | (size_t)sprite] >> 7;
+                zoom_y = zoom_control & UINT16_C(0x00ff);
+                zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+            }
+            if (x >= UINT32_C(0x140) && x <= UINT32_C(0x1f0)) continue;
+            /* The board's 000-lo Y-zoom ROM is separate from the selected
+             * cartridge bundle. Its full-scale entry is identity; other rows
+             * remain unsupported until an independently sourced algorithm is
+             * available, rather than silently drawing the wrong shape. */
+            if (zoom_y != UINT32_C(0xff)) return 0;
+        }
+    }
+    return 1;
+}
+
+static uint8_t gn_mvs_sprite_pen(const gn_mvs_owned_region *sprites,
+                                 size_t decoded_size,
+                                 size_t decoded_offset) {
+    if (decoded_offset >= decoded_size) return 0u;
+    const size_t tile = decoded_offset / (size_t)0x100u;
+    const size_t in_tile = decoded_offset & (size_t)0xffu;
+    const size_t row = in_tile / (size_t)16u;
+    const size_t x = in_tile & (size_t)15u;
+    const size_t half_base = x < (size_t)8u ? (size_t)0x40u : 0u;
+    const size_t bit = x & (size_t)7u;
+    const size_t raw_base = tile * (size_t)0x80u;
+    if (raw_base > sprites->size || sprites->size - raw_base < (size_t)0x80u)
+        return 0u;
+    const size_t line_base = raw_base + half_base + row * (size_t)4u;
+    const size_t plane_offsets[4] = {
+        (size_t)0u, (size_t)2u, (size_t)1u, (size_t)3u};
+    uint8_t pen = 0u;
+    for (size_t plane = 0u; plane < 4u; ++plane) {
+        const uint8_t source = sprites->bytes[line_base + plane_offsets[plane]];
+        pen = (uint8_t)(pen | (uint8_t)(((source >> bit) & 1u) << plane));
+    }
+    return pen;
+}
+
+static void gn_mvs_draw_sprite_line(const gn_image *image,
+                                    const gn_mvs_owned_region *sprites,
+                                    size_t decoded_size, size_t address_mask,
+                                    uint32_t scanline, uint8_t *row) {
+    uint16_t active[96];
+    const size_t count =
+        gn_mvs_collect_sprite_line(image, scanline, active);
+    uint32_t x = 0u;
+    uint32_t y = 0u;
+    uint32_t rows = 0u;
+    uint32_t zoom_x = 0u;
+    uint32_t zoom_y = 0u;
+    for (size_t index = 0u; index < count; ++index) {
+        const uint32_t sprite = active[index];
+        const uint16_t y_control =
+            image->mvs_video_ram[0x8200u | (size_t)sprite];
+        const uint16_t zoom_control =
+            image->mvs_video_ram[0x8000u | (size_t)sprite];
+        if ((y_control & UINT16_C(0x0040)) != 0u) {
+            x = (x + zoom_x + 1u) & UINT32_C(0x1ff);
+            zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+        } else {
+            y = UINT32_C(0x200) - ((uint32_t)y_control >> 7);
+            rows = y_control & UINT16_C(0x003f);
+            x = image->mvs_video_ram[0x8400u | (size_t)sprite] >> 7;
+            zoom_y = zoom_control & UINT16_C(0x00ff);
+            zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+        }
+        if (x >= UINT32_C(0x140) && x <= UINT32_C(0x1f0)) continue;
+
+        const uint32_t sprite_line = (scanline - y) & UINT32_C(0x1ff);
+        uint32_t zoom_line = sprite_line & UINT32_C(0xff);
+        int invert = (sprite_line & UINT32_C(0x100)) != 0u;
+        if (invert != 0) zoom_line ^= UINT32_C(0xff);
+        if (rows > UINT32_C(0x20)) {
+            const uint32_t period = (zoom_y + 1u) << 1;
+            zoom_line %= period;
+            if (zoom_line > zoom_y) {
+                zoom_line = period - 1u - zoom_line;
+                invert = !invert;
+            }
+        }
+        uint32_t source_y = zoom_line;
+        if (invert != 0) source_y = UINT32_C(0x1ff) - source_y;
+
+        const uint32_t sprite_x = x;
+        const uint32_t tile = source_y >> 4;
+        uint32_t sprite_y = source_y & UINT32_C(0x0f);
+        const size_t attr_offset =
+            ((size_t)sprite << 6) | ((size_t)tile << 1);
+        const uint16_t attr = image->mvs_video_ram[attr_offset + 1u];
+        if ((attr & UINT16_C(0x0002)) != 0u)
+            sprite_y ^= UINT32_C(0x0f);
+        uint32_t code =
+            (((uint32_t)attr << 12) & UINT32_C(0x000f0000)) |
+            image->mvs_video_ram[attr_offset];
+        if (image->mvs_video_auto_animation_disabled == 0u) {
+            if ((attr & UINT16_C(0x0008)) != 0u) {
+                code = (code & ~UINT32_C(7)) |
+                       (image->mvs_video_auto_animation_counter & 7u);
+            } else if ((attr & UINT16_C(0x0004)) != 0u) {
+                code = (code & ~UINT32_C(3)) |
+                       (image->mvs_video_auto_animation_counter & 3u);
+            }
+        }
+        const int flipped = (attr & UINT16_C(0x0001)) != 0u;
+        size_t gfx_base = (((size_t)code << 8) |
+                           ((size_t)sprite_y << 4)) & address_mask;
+        if (flipped != 0) gfx_base = (gfx_base + (size_t)15u) & address_mask;
+        uint32_t output_pixels = 0u;
+        uint32_t wrapped_x = 0u;
+        uint32_t wrapped_cursor = sprite_x;
+        uint16_t zoom_pattern = gn_mvs_sprite_zoom_x[zoom_x];
+        for (uint32_t pixel = 0u; pixel < UINT32_C(16); ++pixel) {
+            if ((zoom_pattern & UINT16_C(0x8000)) != 0u) {
+                const uint8_t pen =
+                    gn_mvs_sprite_pen(sprites, decoded_size, gfx_base);
+                if (pen != 0u) {
+                    const size_t palette_base =
+                        (size_t)(attr >> 8) * (size_t)16u;
+                    const uint32_t color = gn_mvs_palette_xrgb(
+                        image, palette_base + pen);
+                    if (sprite_x <= UINT32_C(0x1f0)) {
+                        if (sprite_x + output_pixels < UINT32_C(320)) {
+                            memcpy(row + ((size_t)sprite_x + output_pixels) * sizeof(color),
+                                   &color, sizeof(color));
+                        }
+                    } else if (wrapped_cursor >= UINT32_C(0x200)) {
+                        if (wrapped_x < UINT32_C(320)) {
+                            memcpy(row + (size_t)wrapped_x * sizeof(color), &color,
+                                   sizeof(color));
+                        }
+                    }
+                }
+                if (sprite_x > UINT32_C(0x1f0)) {
+                    if (wrapped_cursor >= UINT32_C(0x200)) ++wrapped_x;
+                    ++wrapped_cursor;
+                } else {
+                    ++output_pixels;
+                }
+            }
+            zoom_pattern = (uint16_t)(zoom_pattern << 1);
+            if (zoom_pattern == 0u) break;
+            gfx_base = flipped != 0
+                ? (gfx_base - 1u) & address_mask
+                : (gfx_base + 1u) & address_mask;
+        }
+    }
 }
 
 gn_status gn_private_mvs_render_frame(const gn_instance *instance,
@@ -2839,16 +3057,21 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
     if (pixel_capacity_bytes < required) return GN_STATUS_INVALID_ARGUMENT;
 
     const gn_mvs_owned_region *fixed = NULL;
+    const gn_mvs_owned_region *sprites = NULL;
     for (size_t index = 0u;
          index < image->mvs_region_count && index < GN_MVS_MAX_REGIONS;
          ++index) {
         if (image->mvs_regions[index].role == GN_MVS_REGION_FIXED) {
             fixed = &image->mvs_regions[index];
-            break;
+        } else if (image->mvs_regions[index].role == GN_MVS_REGION_SPRITES) {
+            sprites = &image->mvs_regions[index];
         }
     }
     if (fixed == NULL || fixed->bytes == NULL || fixed->size < 0x20000u ||
         (fixed->size & (fixed->size - 1u)) != 0u ||
+        sprites == NULL || sprites->bytes == NULL || sprites->size < 0x80u ||
+        sprites->size > SIZE_MAX / (size_t)2u ||
+        sprites->size % (size_t)0x80u != 0u ||
         image->mvs_palette_ram == NULL ||
         image->mvs_palette_ram_size < (size_t)0x4000u ||
         image->mvs_video_ram == NULL ||
@@ -2866,6 +3089,16 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
     if (last_fixed_word >= image->mvs_video_ram_words) {
         return GN_STATUS_UNSUPPORTED_PROFILE;
     }
+    const size_t decoded_size = sprites->size * (size_t)2u;
+    size_t decoded_capacity = (size_t)1u;
+    while (decoded_capacity < decoded_size) {
+        if (decoded_capacity > SIZE_MAX / (size_t)2u)
+            return GN_STATUS_UNSUPPORTED_PROFILE;
+        decoded_capacity *= (size_t)2u;
+    }
+    const size_t sprite_address_mask = decoded_capacity - 1u;
+    if (decoded_capacity == 0u || !gn_mvs_sprite_zoom_supported(image))
+        return GN_STATUS_UNSUPPORTED_PROFILE;
 
     static const uint8_t fixed_pixel_offsets[4] = {
         UINT8_C(0x10), UINT8_C(0x18), UINT8_C(0x00), UINT8_C(0x08)};
@@ -2878,6 +3111,9 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
             memcpy(row + (size_t)x * sizeof(backdrop), &backdrop,
                    sizeof(backdrop));
         }
+
+        gn_mvs_draw_sprite_line(image, sprites, decoded_size,
+                                sprite_address_mask, scanline, row);
 
         const size_t map_row = (size_t)(UINT32_C(0x7000) |
                                         (scanline >> 3));

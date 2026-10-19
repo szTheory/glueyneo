@@ -249,7 +249,7 @@ bank-select tests; selected-title compatibility remains unqualified.
 | Even/high-byte writes to the implemented video-register subset, including video control at `$3c0006` | Pinned MAME write map and `video_register_w` (S17f-S17g), plus guest-driven high-byte control write and unsupported low-byte write checks | Passed at the current revision; high-byte values are duplicated into both callback lanes; emulator differential only, not physical-board behavior |
 | I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin 1 is an active-low host input and the uPD4990A time pulse/data out remain live calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), fetched input sources (S27/S27b/S30), synthetic regression with mirror, input polarity, isolation, reset and fault controls | Passed at the current revision; emulator differential, not hardware truth; bit 5 (4-slot sense) physical value is not established; the prior sound reply fault is now handled by the unqualified candidate described below |
 | I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; MAME's start/select callback distinction and physical-board behavior remain unqualified; low-byte and word reads remain unsupported |
-| Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24g) and synthetic latch regressions | System-latch outputs 2 and 3 are retained per image as the memory-card lock1/unlock2 lines; odd-byte address selection, reset, reload and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
+| Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24g, S34f) and synthetic latch regressions | System-latch outputs 0, 2, 3, 6 and 7 are retained per image for screen-shadow selection, memory-card lock1/unlock2, save-RAM write enable, and palette-bank selection; reset and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering, source-selection and partition regressions | Repair candidate under automated review: sound catches up before latch transfers using sequential four-clock MOVE bus slots, then consumes remaining instruction clocks once. The 3:1 main/audio ratio derives from S9/S9b/S25q. This bounded model does not qualify prefetch, internal-idle placement, wait states or physical bus timing. S25n-S25t connect the fixed-window selector and qualify reset output zero (BIOS); init_audio entry 1 is slot initialization, not reset evidence. Version 2 carries the separate immutable audio BIOS explicitly. Legacy v1 has no such bytes and stops when the reset-selected source is fetched; no BIOS bytes are fabricated and no cartridge fallback is applied. Public tests use original synthetic audio BIOS programs. The retained C47 halt remains unaccepted and its exact access is unknown. The 2026-10-15 synthetic repair connects real per-instance YM2610 register/timer/IRQ state (S25x-S25z/S26); chip samples remain internal and discarded, with no selected rerun or audible-output acceptance |
 | Banked P2 window | Pinned MAME source (S16-S16h) plus original synthetic guest byte/word writes, bank boundaries, reset and isolation tests | Passed at the current revision as emulator-differential behavior; physical-board behavior and selected-title compatibility remain unqualified |
@@ -406,8 +406,9 @@ the 264-line total at `0x200`. Its low three bits expose the sprite
 auto-animation counter, which updates at scanline `0x100`; the high-byte speed
 write controls the callback's frame countdown. `STOP` idle fast-forward stops at
 that callback boundary. These are MAME-differential values at instruction-time
-granularity, not measured hardware timing. Sprite rendering, video output and
-physical-board equivalence remain unclaimed. Sources: pinned MAME
+granularity, not measured hardware timing. Native rendering now covers the
+documented fixed/sprite subset below, while selected-screen and physical-board
+equivalence remain unclaimed. Sources: pinned MAME
 `neogeo_v.cpp` `get_video_control`/`video_register_r`, `neogeo.cpp` video map,
 and `neogeo_spr.cpp` animation callback (revision
 `31e52312c59e4d60d70235118bcbccd220f5232e`; S17-S17e). Interrupt acknowledgement is a zero-
@@ -429,8 +430,9 @@ The profile models the two 4K-word palette RAM banks and mirrored byte/word
 accesses from `paletteram_r`/`paletteram_w` and the pinned main map
 ([neogeo_v.cpp lines 89-110](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp#L89-L110);
 [neogeo.cpp lines 1722-1736](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L1722-L1736)).
-This is MAME-differential storage only: color conversion, pens, sprite-generator
-consumption and rendering are not modeled. Video-register index 2 is backed by
+This is MAME-differential storage only: the bounded renderer uses palette pens
+and sprite-generator state for the source-qualified subset below, not a complete
+sprite-device model. Video-register index 2 is backed by
 `video_register_w`/`video_register_r` in the same pinned source
 ([neogeo_v.cpp lines 228-269](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp#L228-L269)).
 The per-instance bus observation contract is version 14. A later unsupported
@@ -981,6 +983,18 @@ Plan 05-02 task 2 appended S17b-S17h for the video read/write maps, byte-lane be
 | S34d | MAME fixed-layer palette selector chooses a 16-pen group | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-layer character pens | const pen_t *char_pens = &m_pens[code_and_palette >> 12 << m_bppshift]; | reference emulator, differential (D-02) |
 | S34e | The selected palette bank offsets the fixed pen base by 0x1000 entries | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | set_palette_bank and set_pens | m_palette_bank = state ? 0x1000 : 0; | reference emulator, differential (D-02) |
 | S34a | MAME selects palette word 0xfff as the screen backdrop | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | background palette pen | m_bg_pen = pen_base + 0xfff; | reference emulator, differential (D-02) |
+| S34f | System-latch Q0 selects MAME's second, shadow palette pen bank | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | `set_screen_shadow` and `set_pens` | `m_palette->pens() + m_palette_bank + (m_screen_shadow ? 0x2000 : 0)` | reference emulator, differential (D-02) |
+| S34g | Palette bit 15 selects the dark lookup; normal and shadow pen banks are computed from four resistor modes | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | `paletteram_w`, lookup variants | `uint8_t const dark = data >> 15;` | reference emulator, differential (D-02) |
+| S34h | MAME derives its normal/dark/shadow lookup weights from five color resistors plus 8200-ohm and 150-ohm pull-downs | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | `create_rgb_lookups` | `{3900, 2200, 1000, 470, 220}`; dark `8200`; shadow `150` | reference emulator, differential (D-02) |
+| S35 | MAME parses a maximum 381 sprite numbers into at most 96 entries per scanline, preserving their order | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `parse_sprites`, limits and active-list insertion | `MAX_SPRITES_PER_SCREEN = 381`; `MAX_SPRITES_PER_LINE = 96`; `*sprite_list = sprite_number` | reference emulator, differential (D-02) |
+| S35a | A chained sprite inherits the preceding block's Y/row extent and advances X by previous zoom-X plus one | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, chained and new-block controls | `x = (x + zoom_x + 1) & 0x01ff;` | reference emulator, differential (D-02) |
+| S35b | MAME's fixed/sprite composition draws sprites before the fixed layer | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | `screen_update` composition order | `m_sprgen->draw_sprites(...); m_sprgen->draw_fixed_layer(...);` | reference emulator, differential (D-02) |
+| S36 | The regular sprite decoder maps four raw bytes to one 8-pixel half-row and emits source bits least-significant first | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_pixel` regular device plane mapping | `(BIT(src[0x3], x) << 3) | (BIT(src[0x1], x) << 2) | (BIT(src[0x2], x) << 1) | BIT(src[0x0], x)` | reference emulator, differential (D-02) |
+| S36a | Optimized sprite decoding places the raw `0x40` half-row before the raw `0x00` half-row in each tile | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `optimize_helper`, tile/row expansion | `src[0x43 | (y << 2)]` followed by `src[0x03 | (y << 2)]` | reference emulator, differential (D-02) |
+| S37 | MAME uses a 16-entry source-pinned horizontal zoom bit pattern; emitted pixels are transparent when pen zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `zoom_x_tables` and sprite `draw_pixel` | `0x0080, 0x0880, 0x0888, 0x2888, 0x288a, 0x2a8a, 0x2aaa, 0xaaaa, 0xaaea, 0xbaea, 0xbaeb, 0xbbeb, 0xbbef, 0xfbef, 0xfbff, 0xffff` | reference emulator, differential (D-02) |
+| S37a | Sprite attribute bits select horizontal/vertical flip, four code-animation bits, and a palette group | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, code, flips and line palette | `attr >> 8 << m_bppshift` | reference emulator, differential (D-02) |
+| S38 | MAME sources the vertical zoom lookup as a distinct `000-lo.lo` 0x20000-byte region | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `ROM_Y_ZOOM` | `ROM_REGION(0x20000, "spritegen:zoomy", 0); ROM_LOAD("000-lo.lo", ...)` | reference emulator, differential (D-02) |
+| S38a | MAME indexes vertical zoom with the zoom byte and source scanline, then uses the result for tile/row selection | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, vertical zoom lookup | `m_region_zoomy[(zoom_y << 8) | zoom_line]` | reference emulator, differential (D-02) |
 
 ## Video rendering references (fetched)
 
@@ -994,19 +1008,33 @@ priority. The scan has no explicit revision identifier; its cover lists dates
 through 1991. Claims in it are treated as primary documentation, with scan/OCR
 uncertainty retained. No page image or ROM data is copied into this repository.
 
-The fixed-tile byte order, palette bit extraction and raw visible origin are
-cross-checked against pinned MAME revision
-`31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S34a). This remains
+The fixed-tile byte order, palette bit extraction, sprite-strip decode,
+scanline list bounds, horizontal zoom, composition order, and raw visible origin
+are cross-checked against pinned MAME revision
+`31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S38a). These are
 reference-emulator differential evidence, not measured physical-board behavior.
 
-The native task-1 tracer emits XRGB8888 values by expanding each five-bit
-palette component with `(value * 255 + 15) / 31`. This defines the host pixel
-representation, not a measurement of the board's analog RGB transfer curve.
-The original synthetic guest selects one fixed map entry and writes its palette
-words through the emulated bus; its expected first scanline is calculated from
-the documented low-nibble-first pixels and the pinned MAME offsets. Fixed-layer
-banking and palette dark/shadow modes are outside this first tracer and remain
-subject to task-2 selected-screen evidence.
+The native renderer expands each five-bit palette component with
+`(value * 255 + 15) / 31`. The palette dark bit and system-latch shadow select
+the corresponding dimmed lookup modes. Their fixed-point scaling ratios are
+derived from MAME's pinned resistor network and pull-down values; they scale the
+linear host representation and are not a reconstruction of MAME's resistor
+solver, measurement of the board's analog RGB transfer curve, or physical
+hardware claim.
+The original synthetic guests select fixed map entries and sprite controls and
+write their palette words through the emulated bus. Expected pixels are
+calculated from the documented fixed-nibble and sprite-bitplane layouts, the
+pinned horizontal zoom table, and independent palette values. Sprite rows are
+drawn before the fixed layer, and MAME's dark palette and system-latch shadow
+selections are represented by the documented fixed-point host scaling. The
+renderer supports only the `0xff` Y-zoom
+setting; an active sprite requesting another value returns
+`GN_STATUS_UNSUPPORTED_PROFILE`, because the normalized media contract does not
+carry the separate board `000-lo.lo` region. This is an explicit implementation
+limit, not a claim about the selected title. Selected-screen behavior must be
+checked at the real guest boundary before claiming attract/title coverage.
+Fixed-layer banking and other vertical-zoom values remain unqualified until
+required by that screen or a later phase.
 
 ## Attract/start predicate
 
