@@ -546,9 +546,9 @@ def safe_native_failure(value: object) -> dict[str, object] | None:
     if not isinstance(value, dict) or set(value) != NATIVE_FAILURE_KEYS:
         return None
     component, stage, reason = value["component"], value["stage"], value["reason"]
-    if (not isinstance(component, str) or component not in NATIVE_FAILURE_COMPONENTS or
-            not isinstance(stage, str) or stage not in NATIVE_FAILURE_STAGES or
-            not isinstance(reason, str) or reason not in NATIVE_FAILURE_REASONS):
+    if (type(component) is not str or component not in NATIVE_FAILURE_COMPONENTS or
+            type(stage) is not str or stage not in NATIVE_FAILURE_STAGES or
+            type(reason) is not str or reason not in NATIVE_FAILURE_REASONS):
         return None
     site, cause, underlying = value["site"], value["device_cause"], value["underlying_status"]
     operation = value["operation"]

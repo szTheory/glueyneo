@@ -1785,6 +1785,9 @@ class ImporterTests(unittest.TestCase):
         })
 
     def test_native_failure_schema_rejects_empty_extra_and_invalid_tokens(self) -> None:
+        class StringSubclass(str):
+            pass
+
         expected = {
             "component": "sound_cpu", "stage": "bus_access",
             "reason": "bus_failure", "site": "sound_io_write",
@@ -1818,6 +1821,7 @@ class ImporterTests(unittest.TestCase):
             {**expected, "site": "main_bus_read", "site_valid": False},
             {**expected, "site": "/private/media/secret.rom"},
             {**expected, "device_cause": "game hash 0123456789abcdef"},
+            {**expected, "site": StringSubclass("sound_io_write")},
             {**expected, "completed_main_instructions": 0x10000000000000000},
         )
         for record in malformed:
@@ -1832,6 +1836,10 @@ class ImporterTests(unittest.TestCase):
                 rejected = safe_result({"status": "native_execution_error",
                                         "guest_executed": progress})
                 self.assertEqual(rejected["status"], "native_qualification_failed")
+        mismatch = safe_result({"status": "native_execution_error",
+                                "guest_executed": True,
+                                "native_failure": expected})
+        self.assertEqual(mismatch["status"], "native_qualification_failed")
         legacy = safe_result({"status": "native_execution_error"})
         self.assertEqual(legacy["status"], "native_execution_error")
         self.assertNotIn("guest_executed", legacy)

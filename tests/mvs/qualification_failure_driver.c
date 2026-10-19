@@ -43,12 +43,11 @@ static int make_instance(const gn_mvs_manifest *manifest, gn_instance **out_inst
 }
 
 static int failure_is_clear(const gn_mvs_failure *failure) {
-    return failure->valid == 0u &&
-           failure->component == GN_MVS_FAILURE_COMPONENT_NONE &&
-           failure->stage == GN_MVS_FAILURE_STAGE_NONE &&
-           failure->reason == GN_MVS_FAILURE_REASON_NONE &&
-           failure->guest_executed == 0u &&
-           failure->completed_main_instructions == 0u;
+    gn_mvs_failure empty;
+    memset(&empty, 0, sizeof(empty));
+    if (failure->instruction_boundary_valid > 1u) return 0;
+    empty.instruction_boundary_valid = failure->instruction_boundary_valid;
+    return memcmp(failure, &empty, sizeof(empty)) == 0;
 }
 
 static int run_reset_isolation(const gn_mvs_manifest *manifest) {
@@ -73,26 +72,64 @@ static int run_reset_isolation(const gn_mvs_manifest *manifest) {
         return 0;
     }
     if (gn_test_mvs_set_failure(first, GN_TEST_MVS_FAILURE_MAIN_OBSERVE) !=
-        GN_STATUS_OK) goto failed;
+            GN_STATUS_OK ||
+        gn_test_mvs_set_failure(second, GN_TEST_MVS_FAILURE_SOUND_BUS) !=
+            GN_STATUS_OK) goto failed;
     gn_run_result run;
-    if (gn_run_mvs(first, 1u, &run) != GN_STATUS_CPU_FAILURE) goto failed;
+    if (gn_run_mvs(first, GN_MAX_CYCLE_BUDGET, &run) != GN_STATUS_CPU_FAILURE)
+        goto failed;
     gn_mvs_failure first_failure;
     gn_mvs_failure second_failure;
     if (gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
         first_failure.valid == 0u ||
         gn_private_mvs_failure(second, &second_failure) != GN_STATUS_OK ||
         second_failure.valid != 0u) goto failed;
-    if (gn_reset(first) != GN_STATUS_OK ||
+    const gn_mvs_failure first_observer_failure = first_failure;
+    if (gn_run_mvs(second, GN_MAX_CYCLE_BUDGET, &run) != GN_STATUS_CPU_FAILURE ||
+        gn_private_mvs_failure(second, &second_failure) != GN_STATUS_OK ||
+        second_failure.component != GN_MVS_FAILURE_COMPONENT_SOUND_CPU ||
+        second_failure.site != GN_MVS_FAILURE_SITE_SOUND_IO_WRITE ||
+        second_failure.underlying_status != GN_MVS_FAILURE_STATUS_Z80_BUS_FAILURE ||
+        second_failure.bus_address != UINT32_C(0x5a02)) goto failed;
+    const gn_mvs_failure second_sound_failure = second_failure;
+    if (gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
+        memcmp(&first_observer_failure, &first_failure,
+               sizeof(first_failure)) != 0) goto failed;
+    if (gn_reset(first) != GN_STATUS_OK) goto failed;
+    if (gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
+        !failure_is_clear(&first_failure)) goto failed;
+    if (gn_private_mvs_failure(second, &second_failure) != GN_STATUS_OK ||
+        memcmp(&second_sound_failure, &second_failure,
+               sizeof(second_failure)) != 0) goto failed;
+    if (gn_test_mvs_set_failure(first,
+            GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION) != GN_STATUS_OK ||
+        gn_run_mvs(first, GN_MAX_CYCLE_BUDGET, &run) != GN_STATUS_CPU_FAILURE ||
+        gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
+        first_failure.component != GN_MVS_FAILURE_COMPONENT_MAIN_CPU ||
+        first_failure.site != GN_MVS_FAILURE_SITE_MAIN_EXECUTION ||
+        first_failure.completed_main_instructions != 1u) goto failed;
+    if (gn_unload(first) != GN_STATUS_OK) goto failed;
+    memset(&first_failure, 0xa5, sizeof(first_failure));
+    if (gn_private_mvs_failure(first, &first_failure) != GN_STATUS_INVALID_STATE ||
+        !failure_is_clear(&first_failure) ||
+        gn_load_mvs(first, manifest) != GN_STATUS_OK ||
         gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
         !failure_is_clear(&first_failure)) goto failed;
-    if (gn_test_mvs_set_failure(second, GN_TEST_MVS_FAILURE_MAIN_EXECUTE) !=
-        GN_STATUS_OK || gn_run_mvs(second, 1u, &run) != GN_STATUS_CPU_FAILURE ||
+    if (gn_test_mvs_set_failure(first,
+            GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT) != GN_STATUS_OK ||
+        gn_run_mvs(first, GN_MAX_CYCLE_BUDGET, &run) != GN_STATUS_CPU_FAILURE ||
         gn_private_mvs_failure(first, &first_failure) != GN_STATUS_OK ||
-        first_failure.valid != 0u ||
+        first_failure.component != GN_MVS_FAILURE_COMPONENT_SOUND_CPU ||
+        first_failure.site != GN_MVS_FAILURE_SITE_SOUND_TICK ||
+        first_failure.underlying_status != GN_MVS_FAILURE_STATUS_Z80_CYCLE_LIMIT ||
         gn_private_mvs_failure(second, &second_failure) != GN_STATUS_OK ||
-        second_failure.valid == 0u ||
-        second_failure.component != GN_MVS_FAILURE_COMPONENT_MAIN_CPU) goto failed;
-    puts("{\"status\":\"diagnostic_reset_isolation_pass\"}");
+        memcmp(&second_sound_failure, &second_failure,
+               sizeof(second_failure)) != 0) goto failed;
+    puts("{\"status\":\"diagnostic_reset_isolation_pass\","
+         "\"coverage\":{\"unloaded_observation\":true,"
+         "\"reset_then_distinct_failure\":true,"
+         "\"unload_reload_clears_detail\":true,"
+         "\"interleaved_instances\":true}}");
     gn_destroy(second);
     gn_destroy(first);
     return 1;
@@ -120,10 +157,41 @@ static int select_failure(gn_instance *instance, const char *name) {
     if (strcmp(name, "first_error_precedence") == 0)
         return gn_test_mvs_set_failure(instance,
             GN_TEST_MVS_FAILURE_FIRST_ERROR_PRECEDENCE) == GN_STATUS_OK;
+    if (strcmp(name, "main_first_precedence") == 0)
+        return gn_test_mvs_set_failure(instance,
+            GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION_THEN_SOUND_TICK_LIMIT) ==
+               GN_STATUS_OK;
     if (strcmp(name, "sound_bus_failure") == 0)
         return gn_test_mvs_set_failure(instance, GN_TEST_MVS_FAILURE_SOUND_BUS) ==
                GN_STATUS_OK;
     return 0;
+}
+
+static int run_competing_failure(gn_instance *instance) {
+    gn_run_result run;
+    if (gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &run) !=
+            GN_STATUS_CPU_FAILURE || run.reason != GN_RUN_ERROR) {
+        puts("{\"status\":\"diagnostic_precedence_failed\"}");
+        return 1;
+    }
+    gn_mvs_failure first;
+    gn_mvs_failure after_retry;
+    if (gn_private_mvs_failure(instance, &first) != GN_STATUS_OK ||
+        first.valid == 0u ||
+        gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &run) != GN_STATUS_CPU_FAILURE ||
+        gn_private_mvs_failure(instance, &after_retry) != GN_STATUS_OK ||
+        memcmp(&first, &after_retry, sizeof(first)) != 0) {
+        puts("{\"status\":\"diagnostic_precedence_changed\"}");
+        return 1;
+    }
+    const int result = gn_mvs_qualify_execute(instance);
+    if (result != 1 ||
+        gn_private_mvs_failure(instance, &after_retry) != GN_STATUS_OK ||
+        memcmp(&first, &after_retry, sizeof(first)) != 0) {
+        puts("{\"status\":\"diagnostic_precedence_changed_after_format\"}");
+        return 1;
+    }
+    return result;
 }
 
 int main(int argc, char **argv) {
@@ -158,7 +226,10 @@ int main(int argc, char **argv) {
         puts("{\"status\":\"diagnostic_driver_case_rejected\"}");
         return 2;
     }
-    const int result = gn_mvs_qualify_execute(instance);
+    const int result = strcmp(argv[2], "first_error_precedence") == 0 ||
+                       strcmp(argv[2], "main_first_precedence") == 0
+        ? run_competing_failure(instance)
+        : gn_mvs_qualify_execute(instance);
     gn_destroy(instance);
     return result;
 }

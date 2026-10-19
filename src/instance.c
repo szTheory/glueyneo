@@ -253,7 +253,8 @@ static void gn_mvs_failure_record_image(gn_image *image,
 }
 
 static void gn_mvs_failure_capture_step(gn_image *image,
-                                        const gn_run_result *step) {
+                                        const gn_run_result *step,
+                                        uint32_t instruction_pc) {
     if (image == NULL || step == NULL || image->mvs_failure.valid == 0u ||
         image->mvs_failure.capture_pending == 0u) return;
     gn_mvs_failure *failure = &image->mvs_failure;
@@ -271,11 +272,10 @@ static void gn_mvs_failure_capture_step(gn_image *image,
     if (failure->component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
         failure->stage == GN_MVS_FAILURE_STAGE_EXECUTE &&
         step->instructions != 0u) {
-        failure->pc = step->boundary_pc;
+        failure->pc = instruction_pc;
         failure->pc_valid = 1u;
     }
-    if (failure->opcode_valid == 0u &&
-        (step->instructions != 0u || step->instruction_register != 0u)) {
+    if (failure->opcode_valid == 0u && step->instruction_register != 0u) {
         failure->opcode = step->instruction_register;
         failure->opcode_valid = 1u;
     }
@@ -2326,14 +2326,22 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         }
         image->mvs_protocol.guest_active = 0u;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
-        if (run_status == GN_STATUS_OK && step.instructions != 0u &&
+        const int fail_after_instruction = run_status == GN_STATUS_OK &&
+            step.instructions != 0u &&
             gn_test_mvs_consume_failure(
-                image, GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION)) {
+                image, GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION);
+        const int fail_main_then_sound = run_status == GN_STATUS_OK &&
+            step.instructions != 0u && !fail_after_instruction &&
+            gn_test_mvs_consume_failure(image,
+                GN_TEST_MVS_FAILURE_MAIN_AFTER_INSTRUCTION_THEN_SOUND_TICK_LIMIT);
+        if (fail_after_instruction || fail_main_then_sound) {
             gn_mvs_failure_record_image(image,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_EXECUTE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
             image->mvs_failure.capture_pending = 1u;
+            if (fail_main_then_sound)
+                image->mvs_sound.test_fail_tick_limit = 1u;
             run_status = GN_STATUS_CPU_FAILURE;
             step.reason = GN_RUN_ERROR;
         }
@@ -2396,7 +2404,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;
-        gn_mvs_failure_capture_step(image, &step);
+        gn_mvs_failure_capture_step(image, &step, cpu_observation.pc);
         if (run_status != GN_STATUS_OK) {
             if (image->mvs_failure.valid == 0u)
                 gn_mvs_failure_record_main(image, GN_MVS_FAILURE_STAGE_EXECUTE);
