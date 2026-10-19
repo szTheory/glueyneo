@@ -3225,6 +3225,36 @@ static void check_single_cartridge_slot_selection(const uint8_t *bundle,
     free(guest.copy);
 }
 
+/* Pinned MAME 31e52312 neogeo_base_state::io_control_w offset 0 selects the
+ * controller protocol on optional input devices. This native profile has no
+ * host input device, so the guest write is accepted without a device effect. */
+static void check_controller_select_without_host_input(const uint8_t *bundle,
+                                                       size_t size) {
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    uint8_t *code = emit_move_b_imm(guest.bios + 0x100u, 0x1fu,
+                                    UINT32_C(0x00380001));
+    code = emit_move_w_imm(code, UINT16_C(0x5aa5), UINT32_C(0x00100100));
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &guest.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    uint16_t marker = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100100), &marker) ==
+           GN_STATUS_OK);
+    assert(marker == UINT16_C(0x5aa5));
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    gn_destroy(instance);
+    free(guest.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
@@ -3234,6 +3264,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_calendar_interrupt_noops(bundle, size);
     check_calendar_resume_commands(bundle, size);
     check_status_a(bundle, size);
+    check_controller_select_without_host_input(bundle, size);
     check_sound_command_reply(bundle, size);
     check_disabled_nmi_pending_then_enable();
     check_sound_bus_boundary(bundle, size);
