@@ -1555,6 +1555,77 @@ static void move_long_postincrement_to_indexed_neighbors_stay_unsupported(void) 
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 4u);
 }
 
+static void move_long_postincrement_to_indexed_uses_updated_alias_registers(void) {
+    static const uint8_t program[] = {0x25u, 0x9au, 0xa8u, 0x04u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x00c0);
+    before.ssp = before.address_registers[7];
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[0x00c0u] = 0x12u;
+    memory.rom[0x00c1u] = 0x34u;
+    memory.rom[0x00c2u] = 0x56u;
+    memory.rom[0x00c3u] = 0x78u;
+    const size_t writes_before = memory.write_attempts;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(26));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(26u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x18c),
+                            memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234),
+                            memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x18e),
+                            memory.write_addresses[writes_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x5678),
+                            memory.write_values[writes_before + 1u]);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00c4), after.address_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        if (reg != 2u)
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void move_long_postincrement_to_indexed_rejects_full_extension_without_access(void) {
+    static const uint8_t program[] = {0x21u, 0x98u, 0x07u, 0x00u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(40));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 static uint16_t expected_compare_word_flags(uint16_t sr, uint16_t destination,
                                             uint16_t source) {
     const uint16_t difference = (uint16_t)(destination - source);
@@ -9351,6 +9422,8 @@ int main(void) {
     RUN_TEST(move_long_postincrement_to_indexed_covers_registers_and_index_sizes);
     RUN_TEST(move_long_postincrement_to_indexed_alignment_errors_order_source_effects);
     RUN_TEST(move_long_postincrement_to_indexed_neighbors_stay_unsupported);
+    RUN_TEST(move_long_postincrement_to_indexed_uses_updated_alias_registers);
+    RUN_TEST(move_long_postincrement_to_indexed_rejects_full_extension_without_access);
     RUN_TEST(cmp_word_address_index_to_data_register_covers_registers_and_index_sizes);
     RUN_TEST(cmp_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(cmp_word_address_index_odd_address_takes_vector_three_before_operand_read);
