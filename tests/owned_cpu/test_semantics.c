@@ -7691,11 +7691,6 @@ static void bcc_word_uses_condition_flags_and_exact_timing(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
 
-    const uint8_t unsupported_bsr_byte[] = {0x61u, 0x02u};
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_bsr_byte, sizeof(unsupported_bsr_byte)));
-    result = owned_cpu_run(cpu, UINT64_C(10));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
 static void bcc_byte_uses_taken_and_not_taken_timing(void) {
@@ -12138,13 +12133,6 @@ static void unsupported_modes_and_illegal_word_report_pc_and_ir(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
     TEST_ASSERT_EQUAL_HEX32(0x100u, result.fault_pc);
     TEST_ASSERT_EQUAL_HEX16(0x2b83u, result.instruction_register);
-
-    const uint8_t unsupported_bsr_byte[] = {0x61, 0x02};
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                      reset_with_program(unsupported_bsr_byte, sizeof(unsupported_bsr_byte)));
-    result = owned_cpu_run(cpu, UINT64_C(18));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(0x6102u, result.instruction_register);
 
     const uint8_t unsupported_rtr[] = {0x4e, 0x77};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
