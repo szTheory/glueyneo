@@ -2003,6 +2003,17 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a00)) {
+        /* TST.B Dn (guest-demanded, plan 05-02 task 2). The register is read
+         * without modification; PRM §4 TST, pp. 4-192 to 4-193, sets N/Z
+         * from the byte, clears V/C, and preserves X. UM Rev. 9.1 Table 8-6
+         * p. 8-6 gives register timing 4(1/0). Other sizes and EAs remain
+         * unsupported. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        set_move_byte_flags(cpu, (uint8_t)cpu->data_registers[reg]);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a50)) {
         /* TST.W (An) (selected guest continuation, plan 05-02 task 2). This
          * admits only the word address-indirect form. PRM section 4 TST,
