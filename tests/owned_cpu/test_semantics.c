@@ -9539,7 +9539,7 @@ static void move_byte_displacement_to_data_register_neighbors_stay_unsupported(v
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x34, 0x2c, 0x00, 0x00}, "MOVE.W (d16,A4),D2"},
+        {{0x34, 0x6c, 0x00, 0x00}, "MOVEA.W (d16,A4),A2"},
         {{0x14, 0x6c, 0x00, 0x00}, "MOVE.B (d16,A4),A2"},
         {{0x14, 0x14, 0x00, 0x00}, "MOVE.B (A4),D2"},
     };
@@ -9576,6 +9576,92 @@ static void move_byte_displacement_to_data_register_neighbors_stay_unsupported(v
  * pp. 4-116 to 4-118: move the low byte, set N/Z, clear V/C, preserve X.
  * User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2): Dn to (d16,An) is
  * 12(2/1), including the extension-word read and byte store. */
+/* Bounded selected continuation: MOVE.W (d16,An),Dn. */
+static void move_word_displacement_to_data_register_uses_12_cycles(void) {
+    static const uint16_t values[] = {
+        UINT16_C(0x8001), UINT16_C(0x0000), UINT16_C(0x7fff)};
+    static const uint16_t initial_sr[] = {
+        UINT16_C(0x271f), UINT16_C(0x2700), UINT16_C(0x271f)};
+    static const uint16_t expected_sr[] = {
+        UINT16_C(0x2718), UINT16_C(0x2704), UINT16_C(0x2710)};
+    for (unsigned base = 0u; base < 8u; ++base) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (unsigned value_index = 0u; value_index < 3u; ++value_index) {
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+                uint8_t program[4];
+                size_t length = 0u;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x3028) |
+                    (uint16_t)(destination << 9) | (uint16_t)base);
+                emit_word(program, &length, opcode);
+                emit_word(program, &length, UINT16_C(0xfffe));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                const uint32_t base_address =
+                    UINT32_C(0x190) + (uint32_t)base * UINT32_C(8);
+                const uint32_t source_address = base_address - UINT32_C(2);
+                memory.rom[source_address] =
+                    (uint8_t)(values[value_index] >> 8);
+                memory.rom[source_address + UINT32_C(1)] =
+                    (uint8_t)values[value_index];
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] = UINT32_C(0xa5a50000) | reg;
+                before.data_registers[destination] =
+                    (before.data_registers[destination] & UINT32_C(0xffff0000)) |
+                    UINT32_C(0x1234);
+                before.address_registers[base] = base_address;
+                if (base == 7u) before.ssp = base_address;
+                before.sr = initial_sr[value_index];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(12));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(UINT64_C(12), result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                    memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                    memory.read_addresses[reads_before + 1u]);
+                TEST_ASSERT_EQUAL_HEX32(source_address,
+                    memory.read_addresses[reads_before + 2u]);
+                TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr[value_index], after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected = reg == destination
+                        ? (before.data_registers[reg] & UINT32_C(0xffff0000)) |
+                          values[value_index]
+                        : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+                }
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected = reg == base ? base_address
+                        : before.address_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+                }
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
 static void move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles(void) {
     setUp();
     create_cpu();
@@ -10509,9 +10595,10 @@ static void lea_displacement_address_to_register_uses_8_cycles(void) {
 }
 
 /* LEA (An),An does not read the operand, alter condition codes, or change the
- * source register unless it is also the destination. The MC68000 User's Manual
- * Rev. 9.1 Table 8-10 (printed p. 8-8) specifies 4(1/0): one instruction-word
- * read and no writes. */
+ * source register unless it is also the destination. The M68000 Family PRM
+ * section 4 LEA (p. 4-110) defines the address transfer; the MC68000 User's
+ * Manual Rev. 9.1 Table 8-10 (printed p. 8-8) specifies 4(1/0): one
+ * instruction-word read and no writes. */
 static void lea_address_register_indirect_to_register_uses_4_cycles(void) {
     static const uint16_t sr_values[] = {UINT16_C(0x2700), UINT16_C(0x271f)};
     for (unsigned base = 0u; base < 8u; ++base) {
@@ -16577,6 +16664,7 @@ int main(void) {
     RUN_TEST(move_byte_displacement_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(move_byte_displacement_to_data_register_uses_12_cycles);
     RUN_TEST(move_byte_displacement_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(move_word_displacement_to_data_register_uses_12_cycles);
     RUN_TEST(move_byte_data_register_to_displacement_writes_one_byte_in_12_cycles);
     RUN_TEST(move_byte_data_register_to_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_postincrement_writes_and_increments);
