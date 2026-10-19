@@ -7410,6 +7410,119 @@ static void subq_byte_data_register_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (05-02): SUBQ.W #1..8,(An). */
+static void subq_word_address_indirect_updates_all_registers_and_flags(void) {
+    static const uint16_t values[8] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x0008), UINT16_C(0x7fff),
+        UINT16_C(0x8000), UINT16_C(0x8001), UINT16_C(0xffff), UINT16_C(0x1234)};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (unsigned quick = 1u; quick <= 8u; ++quick) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            uint8_t program[2];
+            size_t length = 0u;
+            const unsigned encoded_quick = quick & 7u;
+            emit_word(program, &length, (uint16_t)(
+                UINT16_C(0x5140) | (encoded_quick << 9) |
+                UINT16_C(0x0010) | reg));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            const uint32_t address = UINT32_C(0x1e0);
+            const uint16_t destination = values[(reg + quick - 1u) % 8u];
+            state.address_registers[reg] = address;
+            if (reg == 7u) state.ssp = address;
+            state.sr = UINT16_C(0x271f);
+            memory.rom[address] = (uint8_t)(destination >> 8);
+            memory.rom[address + 1u] = (uint8_t)destination;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(address, memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(address,
+                                    memory.write_addresses[writes_before]);
+
+            const uint16_t operand = (uint16_t)quick;
+            const uint16_t value = (uint16_t)(destination - operand);
+            uint16_t expected_flags = UINT16_C(0x2710);
+            if (value == 0u) expected_flags |= UINT16_C(0x0004);
+            if ((value & UINT16_C(0x8000)) != 0u) expected_flags |= UINT16_C(0x0008);
+            if (((destination ^ operand) & (destination ^ value) &
+                 UINT16_C(0x8000)) != 0u) expected_flags |= UINT16_C(0x0002);
+            if (destination < operand) expected_flags |= UINT16_C(0x0011);
+            TEST_ASSERT_EQUAL_HEX16(value, memory.write_values[writes_before]);
+
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX16(expected_flags, observation.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+            for (unsigned i = 0u; i < 8u; ++i)
+                TEST_ASSERT_EQUAL_HEX32(state.address_registers[i],
+                                        observation.address_registers[i]);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void subq_word_address_indirect_odd_address_takes_vector_three_before_operand_access(void) {
+    const uint8_t program[] = {0x53, 0x50}; /* SUBQ.W #1,(A0) */
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x1e1);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[i]);
+    for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+}
+
+static void subq_word_address_indirect_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[4]; size_t length; const char *name; } neighbors[] = {
+        {{0x51, 0x50, 0x00, 0x00}, 2u, "SUBQ.B #8,(A0)"},
+        {{0x53, 0x90, 0x00, 0x00}, 2u, "SUBQ.L #1,(A0)"},
+        {{0x53, 0x68, 0x00, 0x00}, 4u, "SUBQ.W #1,(d16,A0)"},
+        {{0x53, 0x58, 0x00, 0x00}, 2u, "SUBQ.W #1,(A0)+"},
+    };
+    for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[i].program, neighbors[i].length));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.elapsed_cycles,
+                                         neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.instructions,
+                                         neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts,
+                                       neighbors[i].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void addq_long_selects_each_data_register(void) {
     create_cpu();
     uint8_t program[8u * 4u];
@@ -8116,6 +8229,9 @@ int main(void) {
     RUN_TEST(subq_long_data_register_updates_result_flags_and_quick_count);
     RUN_TEST(subq_byte_data_register_updates_result_and_flags_in_4_cycles);
     RUN_TEST(subq_byte_data_register_neighbors_stay_unsupported);
+    RUN_TEST(subq_word_address_indirect_updates_all_registers_and_flags);
+    RUN_TEST(subq_word_address_indirect_odd_address_takes_vector_three_before_operand_access);
+    RUN_TEST(subq_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(addq_long_selects_each_data_register);
     RUN_TEST(sampled_words_add_into_marker_and_store_with_word_semantics);
     RUN_TEST(addq_long_reports_signed_positive_overflow);
