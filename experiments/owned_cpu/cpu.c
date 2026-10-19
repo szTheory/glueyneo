@@ -434,13 +434,37 @@ static owned_cpu_status resolve_data_alterable_memory_ea(
     }
 }
 
-static int is_move_byte_indirect_to_data_alterable_memory(uint16_t opcode) {
-    if ((opcode & UINT16_C(0xf038)) != UINT16_C(0x1010)) return 0;
-    const unsigned destination_mode = (unsigned)((opcode >> 6) & 7u);
-    const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
-    const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
-                                                destination_register);
-    return is_data_alterable_memory_ea(destination_ea);
+static unsigned data_alterable_memory_ea_slot(uint16_t opcode) {
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    if (mode >= 2u && mode <= 6u) return mode - 2u;
+    if (mode == 7u && reg <= 1u) return reg == 0u ? 5u : 6u;
+    return 7u;
+}
+
+static uint64_t move_byte_memory_to_data_alterable_memory_cycles(
+    uint16_t opcode) {
+    static const uint8_t cycles[7][7] = {
+        {12u, 12u, 12u, 16u, 18u, 16u, 20u},
+        {12u, 12u, 12u, 16u, 18u, 16u, 20u},
+        {14u, 14u, 14u, 18u, 20u, 18u, 22u},
+        {16u, 16u, 16u, 20u, 22u, 20u, 24u},
+        {18u, 18u, 18u, 22u, 24u, 22u, 26u},
+        {16u, 16u, 16u, 20u, 22u, 20u, 24u},
+        {20u, 20u, 20u, 24u, 26u, 24u, 28u},
+    };
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x1000)) return 0u;
+    const uint16_t source_ea = (uint16_t)(opcode & UINT16_C(0x003f));
+    const uint16_t destination_ea = (uint16_t)(
+        (((opcode >> 6) & 7u) << 3) | ((opcode >> 9) & 7u));
+    if (is_data_alterable_memory_ea(source_ea) == 0 ||
+        is_data_alterable_memory_ea(destination_ea) == 0)
+        return 0u;
+    const unsigned source_slot = data_alterable_memory_ea_slot(source_ea);
+    const unsigned destination_slot =
+        data_alterable_memory_ea_slot(destination_ea);
+    if (source_slot >= 7u || destination_slot >= 7u) return 0u;
+    return cycles[source_slot][destination_slot];
 }
 
 static uint32_t addsubq_value(uint16_t sr, uint32_t before, unsigned quick,
@@ -3202,7 +3226,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         /* CMP.B (xxx).L,Dn (05-25). PRM CMP pp. 4-75 to 4-76:
          * byte subtraction for N/Z/V/C; X and both operands unchanged.
          * UM Rev. 9.1 Table 8-4 p. 8-4 4(1/0)+ plus Table 8-1 p. 8-2
-         * absolute-long byte 12(3/0) = 16(4/0). Other sizes/EAs stay unsupported. */
+         * absolute-long byte 12(3/0) = 16(4/0). This retained exact absolute-
+         * long byte case precedes the shared CMP.B/W/L data-alterable memory
+         * source resolver below, which handles the other admitted EAs. */
         uint16_t address_high = 0u;
         uint16_t address_low = 0u;
         status = fetch_word(cpu, &cursor, &address_high);
@@ -4138,187 +4164,63 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(16);
-    } else if (is_move_byte_indirect_to_data_alterable_memory(*opcode) != 0) {
-        /* MOVE.B (An),<data-alterable memory>. The shared destination resolver
-         * owns extension fetches, address updates and A7's two-byte byte step.
-         * UM Rev. 9.1 Table 8-2 p. 8-2 gives 12 clocks for (An)/(An)+/-(An),
-         * 16 for d16(An)/absolute short, 18 for brief index and 20 for absolute
-         * long. The manual establishes EA semantics and timing; the pinned MAME
-         * differential establishes that the source byte is read before a
-         * destination extension is fetched. */
-        const unsigned source_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_mode = (unsigned)((*opcode >> 6) & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        uint64_t instruction_cycles = 0u;
-        switch (destination_mode) {
-            case 2u:
-            case 3u:
-            case 4u:
-                instruction_cycles = UINT64_C(12);
-                break;
-            case 5u:
-                instruction_cycles = UINT64_C(16);
-                break;
-            case 6u:
-                instruction_cycles = UINT64_C(18);
-                break;
-            case 7u:
-                instruction_cycles = destination_register == 0u
-                    ? UINT64_C(16) : UINT64_C(20);
-                break;
-            default:
-                return OWNED_CPU_UNSUPPORTED_OPCODE;
-        }
+    } else if (move_byte_memory_to_data_alterable_memory_cycles(*opcode) != 0u) {
+        /* MOVE.B <data-alterable memory>,<data-alterable memory>. UM Rev. 9.1
+         * Table 8-2 p. 8-2 gives the full seven-by-seven timing matrix below.
+         * The pinned MAME handler resolves and reads the source (including its
+         * extension words) before resolving the destination EA. Base updates
+         * commit at the corresponding byte access; this preserves alias order
+         * and A7's two-byte auto-update. */
+        const uint16_t source_ea = (uint16_t)(*opcode & UINT16_C(0x003f));
+        const uint16_t destination_ea = (uint16_t)(
+            (((*opcode >> 6) & 7u) << 3) | ((*opcode >> 9) & 7u));
+        const uint64_t instruction_cycles =
+            move_byte_memory_to_data_alterable_memory_cycles(*opcode);
+        data_alterable_memory_ea source;
+        data_alterable_memory_ea destination;
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-
-        const uint32_t source_address = cpu->address_registers[source_register];
+        status = resolve_data_alterable_memory_ea(cpu, source_ea, &cursor,
+                                                   1u, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (source.has_base_update != 0u && source.update_after_access == 0u)
+            write_address_register(cpu, source.base_register, source.updated_base);
         uint8_t value = 0u;
-        status = read_byte(cpu, source_address, &value);
+        status = read_byte(cpu, source.address, &value);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-
-        const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
-                                                    destination_register);
-        data_alterable_memory_ea ea;
+        if (source.has_base_update != 0u && source.update_after_access != 0u)
+            write_address_register(cpu, source.base_register, source.updated_base);
         status = resolve_data_alterable_memory_ea(cpu, destination_ea, &cursor,
-                                                   1u, &ea);
+                                                   1u, &destination);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
-            write_address_register(cpu, ea.base_register, ea.updated_base);
-        status = write_byte(cpu, ea.address, value);
+        if (destination.has_base_update != 0u &&
+            destination.update_after_access == 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
+        status = write_byte(cpu, destination.address, value);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
-            write_address_register(cpu, ea.base_register, ea.updated_base);
+        if (destination.has_base_update != 0u &&
+            destination.update_after_access != 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
         set_move_byte_flags(cpu, value);
         *cycles = instruction_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10d8)) {
-        /* MOVE.B (Ay)+,(Ax)+ (plan 05-21, guest-observed). Word and long sizes
-         * and every other destination mode stay unsupported. M68000 Family PRM
-         * MOVE, pp. 4-116 to 4-118: the byte is copied, N/Z from the byte, V/C
-         * clear, X unaffected. The source is read and Ay postincremented before
-         * the destination address is formed (Ax == Ay writes the next byte);
-         * byte postincrement is two for A7 (PRM section 2). User's Manual Rev.
-         * 9.1 Table 8-2 (printed p. 8-2): (An)+ to (An)+ byte 12(2/1). */
-        const unsigned source_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const uint32_t source_address = cpu->address_registers[source_register];
-        uint8_t value = 0u;
-        status = read_byte(cpu, source_address, &value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        write_address_register(cpu, source_register,
-                               source_address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1)));
-        const uint32_t destination_address = cpu->address_registers[destination_register];
-        status = write_byte(cpu, destination_address, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        write_address_register(
-            cpu, destination_register,
-            destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1168)) {
-        /* MOVE.B (d16,An),(d16,Am) is reached by the bounded no-input
-         * continuation after the BIOS request/entry predicate. Fetch the
-         * source extension before the destination
-         * extension, then read the source byte and write the destination byte;
-         * odd byte addresses are valid. PRM §4 MOVE, pp. 4-116 to 4-118,
-         * sets N/Z from the byte, clears V/C and preserves X. MC68000 UM
-         * Rev. 9.1 Table 8-2 (printed p. 8-2) gives 20(4/1): opcode,
-         * two displacement words, and the byte operand are read before one
-         * byte write. */
-        uint16_t source_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &source_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        uint16_t destination_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &destination_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned source_base_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_base_register =
-            (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t source_address =
-            cpu->address_registers[source_base_register] +
-            sign_extend_word(source_displacement);
-        const uint32_t destination_address =
-            cpu->address_registers[destination_base_register] +
-            sign_extend_word(destination_displacement);
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, source_address, &value);
-        if (status == OWNED_CPU_OK)
-            status = write_byte(cpu, destination_address, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(20);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10a8)) {
-        /* MOVE.B (d16,An),(An): only the displacement-source, address-
-         * indirect destination form is admitted; other EAs and sizes stay
-         * unsupported. */
-        uint16_t displacement = 0u;
-        status = fetch_word(cpu, &cursor, &displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned source_base_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_base_register =
-            (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t source_address =
-            cpu->address_registers[source_base_register] +
-            sign_extend_word(displacement);
-        const uint32_t destination_address =
-            cpu->address_registers[destination_base_register];
-        /* PRM MOVE, pp. 4-116 to 4-118: N/Z from the byte, V/C cleared, X
-         * unchanged. User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2):
-         * (d16,An) to (An) is 16(3/1), including the opcode, displacement,
-         * byte operand read and one byte write. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, source_address, &value);
-        if (status == OWNED_CPU_OK)
-            status = write_byte(cpu, destination_address, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10c0)) {
         /* MOVE.B Dn,(An)+: keep this observed data-register source and
          * postincrement destination form narrow (plan 05-27). */
@@ -6779,44 +6681,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
-    } else if (*opcode == UINT16_C(0x13f9)) {
-        uint16_t source_high = 0u;
-        uint16_t source_low = 0u;
-        uint16_t destination_high = 0u;
-        uint16_t destination_low = 0u;
-        status = fetch_word(cpu, &cursor, &source_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &source_low);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &destination_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &destination_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t source = ((uint32_t)source_high << 16) |
-                                (uint32_t)source_low;
-        const uint32_t destination = ((uint32_t)destination_high << 16) |
-                                     (uint32_t)destination_low;
-        /* MOVE.B (xxx).L,(xxx).L is a guest-observed absolute-to-absolute
-         * continuation. Motorola PRM section 4 MOVE, pp. 4-116 to 4-118,
-         * defines source-to-destination transfer and X-preserving N/Z flags;
-         * MC68000 User's Manual Rev. 9.1 Table 8-2, p. 8-2, gives 28(6/1). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(28), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, source, &value);
-        if (status == OWNED_CPU_OK)
-            status = write_byte(cpu, destination, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(28);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x1039)) {
         uint16_t high = 0u;
         uint16_t low = 0u;
