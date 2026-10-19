@@ -2519,6 +2519,35 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] = result;
         set_move_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c40)) {
+        /* CMPI.W #<data>,Dn (guest demanded, plan 05-02). Long size and
+         * memory destinations remain unsupported. PRM §4 CMPI pp. 4-79 to
+         * 4-80 specifies low-word Dn minus immediate data, N/Z/V/C updates,
+         * X unchanged and Dn not written. UM Rev. 9.1 Table 8-5 p. 8-5 gives
+         * 8(2/0): opcode plus immediate extension, with no operand bus access. */
+        uint16_t source = 0u;
+        status = fetch_word(cpu, &cursor, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint16_t destination =
+            (uint16_t)cpu->data_registers[destination_register];
+        const uint16_t difference = (uint16_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c00)) {
         /* CMPI.B #<data>,Dn (guest demanded, plan 05-11). Word and long sizes
          * and every memory destination stay unsupported. The immediate byte is
