@@ -1668,6 +1668,96 @@ static void move_word_address_index_neighbors_stay_unsupported(void) {
 }
 
 /* Guest-observed encoding (05-02): MOVE.L (d8,An,Xn),(d8,An,Xn). */
+/* Guest-observed MOVE.L (An),(An): every source/destination pair copies the
+ * longword, updates MOVE flags, and preserves both address registers. */
+static void move_long_address_indirect_to_address_indirect_covers_all_register_pairs_in_20_cycles(void) {
+    for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+        for (unsigned destination_reg = 0u; destination_reg < 8u; ++destination_reg) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x2090) |
+                (uint16_t)(destination_reg << 9) | (uint16_t)source_reg);
+            const uint8_t program[] = {(uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0xa5c30000) | reg;
+                before.address_registers[reg] =
+                    UINT32_C(0x140) + (uint32_t)reg * UINT32_C(0x10);
+            }
+            before.ssp = before.address_registers[7];
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            const uint32_t source_address = before.address_registers[source_reg];
+            const uint32_t destination_address =
+                before.address_registers[destination_reg];
+            const unsigned case_index = source_reg * 8u + destination_reg;
+            const uint32_t value = case_index % 4u == 0u ? UINT32_C(0x00000000) :
+                case_index % 4u == 1u ? UINT32_C(0x80000001) | case_index :
+                case_index % 4u == 2u ? UINT32_C(0x7fffffff) :
+                                        UINT32_C(0x12345678) ^ case_index;
+            memory.rom[source_address] = (uint8_t)(value >> 24);
+            memory.rom[source_address + 1u] = (uint8_t)(value >> 16);
+            memory.rom[source_address + 2u] = (uint8_t)(value >> 8);
+            memory.rom[source_address + 3u] = (uint8_t)value;
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(20));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(source_address + 2u,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(writes_before + 2u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(destination_address,
+                                    memory.write_addresses[writes_before]);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)(value >> 16),
+                                    memory.write_values[writes_before]);
+            TEST_ASSERT_EQUAL_HEX32(destination_address + 2u,
+                                    memory.write_addresses[writes_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)value,
+                                    memory.write_values[writes_before + 1u]);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            uint16_t expected_sr = UINT16_C(0x2710);
+            if (value == 0u) expected_sr |= UINT16_C(0x0004);
+            if ((value & UINT32_C(0x80000000)) != 0u)
+                expected_sr |= UINT16_C(0x0008);
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x10u, 0x90u}, /* MOVE.B (An),(An) */
+        {0x30u, 0x90u}, /* MOVE.W (An),(An) */
+        {0x20u, 0xa0u}, /* MOVE.L -(An),(An) */
+        {0x20u, 0x98u}, /* MOVE.L (An)+,(An) */
+    };
+    for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[i], 2u);
+}
+
 static void move_long_indexed_to_indexed_reads_source_then_writes_destination_in_32_cycles(void) {
     static const uint32_t values[4] = {
         UINT32_C(0x12345678), UINT32_C(0x00000000),
@@ -13120,6 +13210,8 @@ int main(void) {
     RUN_TEST(move_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(move_word_address_index_odd_address_takes_vector_three_before_operand_read);
     RUN_TEST(move_word_address_index_neighbors_stay_unsupported);
+    RUN_TEST(move_long_address_indirect_to_address_indirect_covers_all_register_pairs_in_20_cycles);
+    RUN_TEST(move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(move_long_indexed_to_indexed_reads_source_then_writes_destination_in_32_cycles);
     RUN_TEST(move_long_indexed_to_indexed_source_and_destination_alignment_errors);
     RUN_TEST(move_long_indexed_to_indexed_neighbors_stay_unsupported);
