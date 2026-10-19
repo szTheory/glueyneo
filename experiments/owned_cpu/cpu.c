@@ -562,6 +562,26 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             : (uint32_t)encoded_displacement;
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(10);
+    } else if (*opcode == UINT16_C(0x4ef8)) {
+        uint16_t encoded_address = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_address);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* JMP (xxx).W: the MC68000 absolute-short EA is sign-extended to the
+         * full logical address. UM Rev. 9.1 Table 8-10 (printed p. 8-8) gives
+         * 10(2/0); PRM §2.2.10 defines sign extension and §4 JMP p. 4-108
+         * changes PC without changing condition codes. This no-prefetch core
+         * reads the opcode and address extension only; it does not fetch the
+         * jump target. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cursor = (encoded_address & UINT16_C(0x8000)) != 0u
+            ? UINT32_C(0xffff0000) | (uint32_t)encoded_address
+            : (uint32_t)encoded_address;
+        *cycles = UINT64_C(10);
     } else if (*opcode == UINT16_C(0x4ef9)) {
         uint16_t high = 0u;
         uint16_t low = 0u;

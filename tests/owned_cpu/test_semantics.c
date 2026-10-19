@@ -5596,10 +5596,10 @@ static void lea_address_register_indexed_full_extension_stays_unsupported(void) 
     tearDown();
 }
 
-// Unobserved LEA neighbors stay unsupported: PEA (xxx).W, JMP (xxx).W and
-// PEA (d16,A0); UM Rev. 9.1 Table 8-10 p. 8-8 gives PEA (d16,An) 16(2/2).
+// Unobserved LEA neighbors stay unsupported: PEA (xxx).W and PEA (d16,A0);
+// UM Rev. 9.1 Table 8-10 p. 8-8 gives PEA (d16,An) 16(2/2).
 static void lea_absolute_short_neighbors_stay_unsupported(void) {
-    static const uint16_t opcodes[] = {0x4878u, 0x4ef8u, 0x4868u};
+    static const uint16_t opcodes[] = {0x4878u, 0x4868u};
     for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         setUp();
         create_cpu();
