@@ -12041,7 +12041,7 @@ static void move_status_register_predecrement_neighbors_stay_unsupported(void) {
  * 12 + 4 = 16 clocks for a postincrement memory source. */
 static void move_status_register_postincrement_loads_word_for_all_address_registers(void) {
     static const uint16_t source_statuses[8] = {
-        UINT16_C(0x0000), UINT16_C(0x271f), UINT16_C(0x2008),
+        UINT16_C(0x58e0), UINT16_C(0x271f), UINT16_C(0x2008),
         UINT16_C(0x0710), UINT16_C(0x0005), UINT16_C(0x231f),
         UINT16_C(0x2704), UINT16_C(0x0012)};
     for (unsigned source_register = 0u; source_register < 8u;
@@ -12067,6 +12067,8 @@ static void move_status_register_postincrement_loads_word_for_all_address_regist
         TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                           owned_cpu_restore_state(cpu, &before));
         const uint16_t source_status = source_statuses[source_register];
+        const uint16_t expected_status =
+            (uint16_t)(source_status & UINT16_C(0xa71f));
         memory.rom[source_address] = (uint8_t)(source_status >> 8);
         memory.rom[source_address + 1u] = (uint8_t)source_status;
 
@@ -12088,14 +12090,14 @@ static void move_status_register_postincrement_loads_word_for_all_address_regist
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                           owned_cpu_capture_state(cpu, &after));
-        TEST_ASSERT_EQUAL_HEX16(source_status, after.sr);
+        TEST_ASSERT_EQUAL_HEX16(expected_status, after.sr);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
         for (unsigned reg = 0u; reg < 8u; ++reg) {
             uint32_t expected_address = before.address_registers[reg];
             if (reg == source_register && reg < 7u)
                 expected_address += UINT32_C(2);
             if (reg == 7u) {
-                expected_address = (source_status & UINT16_C(0x2000)) != 0u
+                expected_address = (expected_status & UINT16_C(0x2000)) != 0u
                     ? before.ssp + (source_register == 7u ? UINT32_C(2) : 0u)
                     : before.usp;
             }
@@ -12169,15 +12171,19 @@ static void move_status_register_postincrement_user_mode_traps_before_operand_ac
     TEST_ASSERT_EQUAL_UINT8(8u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x160), after.pc);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x201), after.address_registers[2]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2000), after.sr);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2015), after.sr);
     TEST_ASSERT_EQUAL_HEX32(before.ssp - UINT32_C(6), after.ssp);
     TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
     TEST_ASSERT_EQUAL_HEX32(after.ssp, after.address_registers[7]);
     TEST_ASSERT_EQUAL_UINT(3u, memory.write_attempts - writes_before);
-    const uint16_t stacked_sr =
-        (uint16_t)((uint16_t)memory.rom[before.ssp - 6u] << 8) |
-        (uint16_t)memory.rom[before.ssp - 5u];
-    TEST_ASSERT_EQUAL_HEX16(before.sr, stacked_sr);
+    int saved_sr_written = 0;
+    for (size_t write = writes_before; write < memory.write_attempts; ++write) {
+        if (memory.write_addresses[write] == after.ssp &&
+            memory.write_values[write] == before.sr) {
+            saved_sr_written = 1;
+        }
+    }
+    TEST_ASSERT_EQUAL(1, saved_sr_written);
     for (size_t read = reads_before;
          read < memory.reads && read < ROM_SIZE; ++read)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x201), memory.read_addresses[read]);

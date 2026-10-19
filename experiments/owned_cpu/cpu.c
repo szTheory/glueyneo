@@ -6315,6 +6315,56 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *kind = STEP_INSTRUCTION_EXCEPTION;
         *cycles = EXCEPTION_INSTRUCTION_CYCLES;
         return OWNED_CPU_OK;
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x46d8)) {
+        /* MOVE.W (An)+,SR (guest-observed, plan 05-02 task 2). On MC68000
+         * this operation is privileged; user mode takes vector 8 before EA
+         * access or postincrement. In supervisor mode the word is read before
+         * An advances by two, then its implemented SR bits take effect (PRM
+         * MOVE to SR, section 6, p. 6-19; section 2.2.4, p. 2-6). UM Rev. 9.1
+         * Table 8-12 p. 8-10 gives 12(2/0)+, and Table 8-1 p. 8-2 adds 4
+         * clocks for postincrement. The core omits the manual's prefetch read,
+         * so its bus count is opcode plus operand word. */
+        if ((cpu->sr & SR_S) == 0u) {
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_short_exception(cpu, 8u, cpu->sr,
+                                           instruction_pc, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[source_register];
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t source_status = 0u;
+        status = read_word(cpu, address, &source_status);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register, address + UINT32_C(2));
+        set_supervisor_status(cpu,
+                              (uint16_t)(source_status & SR_IMPLEMENTED_MASK));
+        *cycles = UINT64_C(16);
     } else if (*opcode == UINT16_C(0x46fc)) {
         if ((cpu->sr & SR_S) == 0u) {
             status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION, EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
