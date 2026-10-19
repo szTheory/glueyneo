@@ -6895,7 +6895,6 @@ static void move_word_postincrement_neighbors_stay_unsupported(void) {
         {{0x34, 0x99}, "MOVE.W (A1)+,(A2)"},
         {{0x3c, 0x21}, "MOVE.W -(A1),D6"},
         {{0x3c, 0x59}, "MOVEA.W (A1)+,A6"},
-        {{0x2c, 0x19}, "MOVE.L (A1)+,D6"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));

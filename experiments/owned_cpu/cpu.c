@@ -2811,8 +2811,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_flags(cpu, value);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1018)) {
-        /* MOVE.B (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
-         * source modes and other destinations stay unsupported. Operation
+        /* MOVE.B (An)+,Dn (guest demanded, plan 05-11). Other source modes
+         * and other destinations stay unsupported; word and long sizes are
+         * separately admitted. Operation
          * and condition codes: PRM section 4 MOVE, pp. 4-116 to 4-118 (only
          * Dn's low byte changes; N/Z from the byte, V/C cleared, X
          * unchanged). A7 as the base advances by two for byte operands: PRM
@@ -4578,8 +4579,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3018)) {
-        /* MOVE.W (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
-         * source modes and other destinations stay unsupported. Operation and
+        /* MOVE.W (An)+,Dn (guest demanded, plan 05-11). Other source modes
+         * and other destinations stay unsupported; byte and long sizes are
+         * separately admitted. Operation and
          * condition codes: PRM section 4 MOVE, pp. 4-116 to 4-118 (only Dn's
          * low word changes; N/Z from the word, V/C cleared, X unchanged);
          * postincrement by two: PRM section 2.2.4, p. 2-6. Timing: User's
@@ -4615,6 +4617,48 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2018)) {
+        /* MOVE.L (An)+,Dn (guest-observed, plan 05-02 task 2). Only this
+         * source mode and Dn destination are admitted; other source modes
+         * stay unsupported. PRM section 2.2.4 p. 2-6 defines four-byte
+         * postincrement (including A7); section 4 MOVE, pp. 4-116 to 4-118,
+         * copies the full longword, sets N/Z from it, clears V/C, and
+         * preserves X. UM Rev. 9.1 Table 8-3 p. 8-3 gives (An)+ source to Dn
+         * 12(3/0). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[source_register];
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 2u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t value = ((uint32_t)value_high << 16) | value_low;
+        write_address_register(cpu, source_register, address + UINT32_C(4));
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        cpu->data_registers[destination_register] = value;
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
