@@ -4397,6 +4397,62 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3180)) {
+        /* MOVE.W Dn,(d8,An,Xn) (guest demanded, plan 05-02). Admit the
+         * MC68000 brief extension only; its reserved bits 10-8 must be zero.
+         * PRM §2.2.7 defines signed d8 plus the signed word or full long index.
+         * A word write to an odd EA enters vector 3 before operand access.
+         * The value comes from Dn's low word, N/Z follow that word, V/C clear,
+         * and X is preserved (PRM §4 MOVE, pp. 4-116 to 4-118). UM Rev. 9.1
+         * Table 8-2, p. 8-2: Dn to indexed destination is 14(2/1). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const unsigned base_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? index_full
+            : (uint32_t)(int32_t)(int16_t)(uint16_t)index_full;
+        const uint32_t destination = cpu->address_registers[base_register] +
+            (uint32_t)(int32_t)(int8_t)(uint8_t)extension + index;
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint16_t value = (uint16_t)cpu->data_registers[source_register];
+        status = write_word(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3008)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
