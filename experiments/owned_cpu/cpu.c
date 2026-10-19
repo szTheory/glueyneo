@@ -4118,10 +4118,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         status = resolve_data_alterable_memory_ea(cpu, destination_ea, &cursor,
                                                    1u, &ea);
         if (status != OWNED_CPU_OK) {
-            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
-                cpu->fault_pc = instruction_pc;
-                cpu->instruction_register = *opcode;
-            }
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
             return status;
         }
         if (ea.has_base_update != 0u && ea.update_after_access == 0u)
