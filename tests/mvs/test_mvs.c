@@ -4235,6 +4235,57 @@ static void check_mvs_sprite_instance_isolation(const uint8_t *bundle,
     free(saved_second);
 }
 
+/* Synthetic guest coverage for the selected MSLUGX protection aperture. The
+ * command-1 serial bit path and command-0x0fff work-RAM-selected bit path
+ * follow the pinned MAME device; this is differential evidence, not a physical
+ * board oracle. The public ROM table bytes are deliberately synthetic. */
+static void check_mslugx_protection_guest(const uint8_t *bundle, size_t size) {
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    guest.program[UINT32_C(0x0dedd2)] = 0x80u;
+    guest.program[UINT32_C(0x0dedd3)] = 0x00u;
+
+    uint8_t *code = guest.bios + 0x100u;
+    code = emit_move_w_imm(code, UINT16_C(1), UINT32_C(0x002fffe2));
+    code = emit16(code, UINT16_C(0x3039)); /* MOVE.W (xxx).L,D0 */
+    code = emit32(code, UINT32_C(0x002fffe0));
+    code = emit16(code, UINT16_C(0x33c0)); /* MOVE.W D0,(xxx).L */
+    code = emit32(code, UINT32_C(0x00100100));
+    code = emit16(code, UINT16_C(0x3039));
+    code = emit32(code, UINT32_C(0x002fffe0));
+    code = emit16(code, UINT16_C(0x33c0));
+    code = emit32(code, UINT32_C(0x00100102));
+
+    code = emit_move_w_imm(code, 0u, UINT32_C(0x002fffe0));
+    code = emit_move_w_imm(code, UINT16_C(0x0fff), UINT32_C(0x002fffe2));
+    code = emit_move_w_imm(code, UINT16_C(1), UINT32_C(0x0010f00a));
+    code = emit16(code, UINT16_C(0x3039));
+    code = emit32(code, UINT32_C(0x002fffe0));
+    code = emit16(code, UINT16_C(0x33c0));
+    code = emit32(code, UINT32_C(0x00100104));
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &guest.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+
+    uint16_t value = 0u;
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100100), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100102), &value) ==
+           GN_STATUS_OK && value == 0u);
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100104), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK && observation.valid == 0u);
+    gn_destroy(instance);
+    free(guest.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
@@ -4258,6 +4309,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_single_cartridge_slot_selection(bundle, size);
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
     check_p2_banking_guest_byte_lanes(bundle, size);
+    check_mslugx_protection_guest(bundle, size);
     check_mvs_fixed_renderer(bundle, size);
     check_mvs_sprite_renderer(bundle, size);
     check_mvs_sprite_instance_isolation(bundle, size);
