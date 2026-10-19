@@ -4862,6 +4862,94 @@ static void lsr_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
 }
 
+/* Guest-observed ROR.W #<1..8>,Dn. ROR circulates through the word without
+ * involving X; N/Z follow the result, V clears, C is the last bit rotated
+ * out, and X is preserved. UM Rev. 9.1 Table 8-7 gives 6+2n clocks (1/0);
+ * PRM ROL/ROR pp. 4-160 to 4-161 defines the operation and flags. */
+static void ror_word_immediate_count_rotates_in_6_plus_2n_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe0, 0x58,  /* ROR.W #1,D0 */
+        0xe0, 0x59,  /* ROR.W #8,D1: count field 0 means 8 */
+        0xe6, 0x5a}; /* ROR.W #3,D2 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0xa5c38001);
+    state.data_registers[1] = UINT32_C(0x5a6b00b2);
+    state.data_registers[2] = UINT32_C(0xcafe0000);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles); /* 6 + 2 * 1 */
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xa5c3c000), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2719), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles); /* 6 + 2 * 8 */
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x5a6bb200), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2719), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles); /* 6 + 2 * 3 */
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xcafe0000), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* X preserved, Z set */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void ror_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe0, 0x18}, "ROR.B #1,D0"},
+        {{0xe0, 0x98}, "ROR.L #1,D0"},
+        {{0xe1, 0x58}, "ROL.W #1,D0"},
+        {{0xe0, 0x50}, "ROXR.W #1,D0"},
+        {{0xe0, 0x78}, "ROR.W D0,D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.elapsed_cycles,
+                                         neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, result.instructions,
+                                       neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts,
+                                       neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Similar encodings retain the narrow admission boundary. */
 static void lsr_word_immediate_neighbors_stay_unsupported(void) {
     static const struct {
@@ -13673,6 +13761,8 @@ int main(void) {
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(ror_word_immediate_count_rotates_in_6_plus_2n_cycles);
+    RUN_TEST(ror_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_to_data_register_loads_in_8_cycles);
     RUN_TEST(move_byte_immediate_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_to_address_indirect_writes_for_all_registers);
