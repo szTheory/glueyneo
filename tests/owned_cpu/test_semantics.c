@@ -2147,6 +2147,79 @@ static void tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles(void) {
     }
 }
 
+/* Guest-observed (05-02 task 2): NOT.B Dn complements only Dn[7:0]. */
+static void not_byte_data_register_complements_all_registers(void) {
+    static const uint8_t values[8] = {
+        UINT8_C(0x00), UINT8_C(0xff), UINT8_C(0x80), UINT8_C(0x7f),
+        UINT8_C(0x01), UINT8_C(0x55), UINT8_C(0xaa), UINT8_C(0xfe),
+    };
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        setUp();
+        create_cpu();
+        const uint8_t program[] = {0x46u, (uint8_t)reg};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned i = 0u; i < 8u; ++i)
+            before.data_registers[i] = UINT32_C(0x12340000) + i * UINT32_C(0x100);
+        before.data_registers[reg] |= values[reg];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        const uint8_t result_byte = (uint8_t)~values[reg];
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        for (unsigned i = 0u; i < 8u; ++i) {
+            const uint32_t expected = i == reg
+                ? (before.data_registers[i] & UINT32_C(0xffffff00)) | result_byte
+                : before.data_registers[i];
+            TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[i]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[i], after.address_registers[i]);
+        }
+        uint16_t expected_sr = UINT16_C(0x2710); /* preserve X; clear V/C */
+        if (result_byte == 0u) expected_sr |= UINT16_C(0x0004);
+        if ((result_byte & UINT8_C(0x80)) != 0u) expected_sr |= UINT16_C(0x0008);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        tearDown();
+    }
+}
+
+static void not_byte_data_register_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {
+        UINT16_C(0x4640), /* NOT.W D0 */
+        UINT16_C(0x4680), /* NOT.L D0 */
+        UINT16_C(0x4610), /* NOT.B (A0) */
+    };
+    for (size_t i = 0u; i < sizeof(opcodes) / sizeof(opcodes[0]); ++i) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[i]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+        tearDown();
+    }
+}
+
 /* Guest-observed encoding (05-02): TST.W (d16,An). */
 static void tst_word_displacement_addressing_covers_all_address_registers(void) {
     static const uint16_t values[8] = {
@@ -12299,6 +12372,8 @@ int main(void) {
     RUN_TEST(cmp_word_address_index_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles);
+    RUN_TEST(not_byte_data_register_complements_all_registers);
+    RUN_TEST(not_byte_data_register_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_displacement_reads_all_address_registers_and_allows_odd_addresses);
     RUN_TEST(tst_word_displacement_addressing_covers_all_address_registers);
     RUN_TEST(tst_word_displacement_odd_address_takes_vector_three_without_operand_read);
