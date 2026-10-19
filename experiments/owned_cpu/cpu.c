@@ -7642,6 +7642,36 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (destination_full & UINT32_C(0xffffff00)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x9040)) {
+        /* SUB.W Dm,Dn for data-register-direct operands only. Word results
+         * replace Dn[15:0] and preserve Dn[31:16]. The MC68000 UM Rev. 9.1
+         * Table 8-4 p. 8-4 gives 4(1/0)+; Table 8-1 p. 8-2 adds no clocks
+         * for the Dn-direct source EA. */
+        const unsigned source_register = (unsigned)(*opcode & UINT16_C(7));
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        const uint16_t source =
+            (uint16_t)cpu->data_registers[source_register];
+        const uint32_t destination_full =
+            cpu->data_registers[destination_register];
+        const uint16_t destination = (uint16_t)destination_full;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint16_t result = (uint16_t)(destination - source);
+        uint16_t flags =
+            (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ result) &
+             UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (source > destination)
+            flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] =
+            (destination_full & UINT32_C(0xffff0000)) | result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x9010)) {
         /* SUB.B (An),Dn in the bounded selected guest path. The byte EA may
          * be odd; the result replaces only Dn[7:0], with X/N/Z/V/C updated.

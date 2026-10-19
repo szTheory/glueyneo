@@ -340,9 +340,11 @@ regression tallies that column for the site, so the site is judged on clocks
 | 45 | docs/mvs-media.md: MOVE.B Dn,(d8,An,Xn) | not previously listed | MC68000 UM Rev. 9.1 Table 8-2, p. 8-2 | 14(2/1) | 14 | see MOVE.B Dn,(d8,An,Xn) row | none | added |
 | 46 | SUB.B Dm,Dn | not previously listed | MC68000 UM Rev. 9.1 Table 8-4, p. 8-4 | 4(1/0)+ | 4 | one opcode read; no operand read or write | no data-EA charge for Dn direct | added |
 | 47 | docs/mvs-media.md: SUB.B Dm,Dn | not previously listed | MC68000 UM Rev. 9.1 Table 8-4, p. 8-4 | 4(1/0)+ | 4 | see SUB.B Dm,Dn row | no data-EA charge for Dn direct | added |
+| 48 | SUB.W Dm,Dn | not previously listed | MC68000 UM Rev. 9.1 Table 8-4, p. 8-4 | 4(1/0)+ | 4 | one opcode read; no operand read or write | no data-EA charge for Dn direct | added |
+| 49 | docs/mvs-media.md: SUB.W Dm,Dn | not previously listed | MC68000 UM Rev. 9.1 Table 8-4, p. 8-4 | 4(1/0)+ | 4 | see SUB.W Dm,Dn row | no data-EA charge for Dn direct | added |
 
-Outcome counts: 47 rows, of which 11 are `docs/mvs-media.md` mirror rows. The
-36 `cpu.c` rows have 29 `agrees`, 5 `corrected`, and 2 `added`; each correction is
+Outcome counts: 49 rows, of which 12 are `docs/mvs-media.md` mirror rows. The
+37 `cpu.c` rows have 29 `agrees`, 5 `corrected`, and 3 `added`; each correction is
 listed once under "Intentional baseline changes". The docs rows repeat the
 three docs-visible corrections.
 

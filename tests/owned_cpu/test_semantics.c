@@ -8521,7 +8521,7 @@ static void sub_word_data_register_to_data_register_subtracts_all_pairs_in_4_cyc
 
 static void sub_byte_address_indirect_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x90, 0x40}, /* SUB.W (An),Dn */
+        {0x90, 0x50}, /* SUB.W (An),Dn */
         {0x90, 0x80}, /* SUB.L (An),Dn */
         {0x90, 0x18}, /* SUB.B (An)+,Dn */
         {0x90, 0x20}, /* SUB.B -(An),Dn */

@@ -607,15 +607,23 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 56 | `AND.W Dn,(An)+` | all D0–D7 source and A0–A7 destination pairs; one word read and one word write, An += 2; N/Z from result, V/C clear, X preserved; pinned MAME differential advances An before an odd read exception and records the data-read SSW | 12 | PRM §4 AND pp. 4-15 to 4-17; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 (8(1/1)+) plus Table 8-1 p. 8-2 (4(1/0)); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf); [pinned MAME handler](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kops.cpp#L3290-L3300) and [EA macro](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kcpu.h#L300-L302) supply differential, not hardware, evidence for the odd path |
 | 57 | `ADD.L Dm,Dn` | all D0–D7 source/destination pairs; full 32-bit sum updates N/Z/V/C/X and preserves other SR bits; opcode fetch only, no data access | 8 | PRM §4 ADD pp. 4-4 to 4-6; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 (6 clocks plus footnote **'s 2-clock register-direct adjustment); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 58 | `CMPA.W #imm,An` | immediate word source, A0–A7 destination; sign-extended 32-bit comparison | 10 | PRM CMPA pp. 4-77 to 4-78; UM Rev. 9.1 Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
-| 58 | `CMPA.W #imm,An` | immediate word source, A0–A7 destination; sign-extended 32-bit comparison | 10 | PRM CMPA pp. 4-77 to 4-78; UM Rev. 9.1 Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
+| 59 | `SUB.W Dm,Dn` | all D0–D7 source/destination pairs; low-word subtraction preserves Dn[31:16], updates X/N/Z/V/C including borrow; one opcode fetch and no data operand access | 4 | PRM §4 SUB pp. 4-174 to 4-175; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2 |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).
 Only Dn's low byte changes; N/Z/V/C follow the byte result and X follows borrow
 (M68000 Family PRM §4 SUB, p. 4-174). The regression
 `sub_byte_data_register_to_data_register_covers_registers_and_flags` covers all
-64 Dm/Dn pairs, flags and upper-byte preservation; the word/long controls stay
-unsupported.
+64 Dm/Dn pairs, flags and upper-byte preservation. `SUB.L Dm,Dn` and word
+memory/address-register forms remain unsupported.
+
+`SUB.W Dm,Dn` performs a 4-clock data-register-direct subtraction (one opcode
+read, no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4,
+p. 8-4). Only Dn's low word changes; flags follow the word result, with X
+following borrow (M68000 Family PRM §4 SUB, pp. 4-174 to 4-175). The regression
+`sub_word_data_register_to_data_register_subtracts_all_pairs_in_4_cycles`
+covers all 64 Dm/Dn pairs, flags and upper-word preservation; SUB.L and word
+memory/address-register controls stay unsupported.
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as
