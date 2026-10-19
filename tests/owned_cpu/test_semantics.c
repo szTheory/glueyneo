@@ -7730,6 +7730,95 @@ static void and_byte_data_register_to_data_register_ands_in_4_cycles(void) {
     }
 }
 
+/* AND byte/word <ea>,Dn is 4(1/0)+; long is 6(1/0)+** and the user manual
+ * raises its base to eight clocks for a data-register-direct source. These
+ * register-only cases therefore read only the opcode. PRM §4 AND pp. 4-15 to
+ * 4-17 defines opmodes 000/001/010, full-size AND, N/Z, cleared V/C and
+ * preserved X; UM Rev. 9.1 Table 8-4 p. 8-4 supplies the timings. */
+static void and_data_register_direct_sizes_cover_all_pairs_with_manual_timing(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0xffffffff), UINT32_C(0x80000001),
+        UINT32_C(0x7fffffff), UINT32_C(0x55aa55aa), UINT32_C(0xaa55aa55),
+        UINT32_C(0x0f0f0f0f), UINT32_C(0xf0f0f0f0)};
+    static const uint64_t cycles[3] = {UINT64_C(4), UINT64_C(4), UINT64_C(8)};
+    static const uint32_t masks[3] = {
+        UINT32_C(0x000000ff), UINT32_C(0x0000ffff), UINT32_MAX};
+    static const uint32_t sign_bits[3] = {
+        UINT32_C(0x00000080), UINT32_C(0x00008000), UINT32_C(0x80000000)};
+
+    for (unsigned size = 0u; size < 3u; ++size) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (unsigned source = 0u; source < 8u; ++source) {
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xc000) |
+                    (uint16_t)(destination << 9) | (uint16_t)(size << 6) |
+                    (uint16_t)source);
+                const uint8_t program[] = {
+                    (uint8_t)(opcode >> 8), (uint8_t)opcode};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                    reset_with_program(program, sizeof(program)));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] = values[(reg + size) & 7u];
+                const uint32_t source_value = values[(source + size) & 7u];
+                const uint32_t destination_value = source == destination
+                    ? source_value : values[(destination + size + 3u) & 7u];
+                before.data_registers[source] = source_value;
+                before.data_registers[destination] = destination_value;
+                before.sr = UINT16_C(0x271f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, cycles[size]);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    size == 0u ? "AND.B Dm,Dn" :
+                    size == 1u ? "AND.W Dm,Dn" : "AND.L Dm,Dn");
+                TEST_ASSERT_EQUAL_UINT64(cycles[size], result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+                const uint32_t result_value =
+                    (source_value & destination_value) & masks[size];
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected = before.data_registers[reg];
+                    if (reg == destination) {
+                        expected = size == 0u
+                            ? (destination_value & UINT32_C(0xffffff00)) |
+                                  result_value
+                            : size == 1u
+                                ? (destination_value & UINT32_C(0xffff0000)) |
+                                      result_value
+                                : result_value;
+                    }
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+                }
+                uint16_t expected_sr =
+                    (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f));
+                if (result_value == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                if ((result_value & sign_bits[size]) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
 /* Unobserved neighbors of AND.B Dm,Dn stay unsupported with no side effect:
  * AND.W Dm,Dn; AND.L Dm,Dn; AND.B (An),Dn; AND.B (An)+,Dn; AND.B Dm,(An);
  * MULU.W Dm,Dn; ABCD Dm,Dn. */
@@ -22583,6 +22672,7 @@ int main(void) {
     RUN_TEST(eor_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
+    RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
     RUN_TEST(and_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(and_word_data_register_to_postincrement_memory_covers_all_pairs_in_12_cycles);
     RUN_TEST(and_word_data_register_to_postincrement_memory_odd_address_error_postincrements_before_read);
