@@ -609,6 +609,25 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cursor = instruction_pc + UINT32_C(2) + displacement;
         }
         *cycles = instruction_cycles;
+    } else if (*opcode == UINT16_C(0x6000)) {
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* BRA.W uses the word after the opcode and keeps all condition codes
+         * unchanged (PRM section 4 BRA, pp. 4-55 to 4-56). The displacement
+         * is relative to opcode+2. MC68000 UM Rev. 9.1 Table 8-9 (printed
+         * p. 8-7) specifies 10(2/0); no target fetch is modeled. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t displacement = (encoded_displacement & UINT16_C(0x8000)) != 0u
+            ? (UINT32_C(0xffff0000) | (uint32_t)encoded_displacement)
+            : (uint32_t)encoded_displacement;
+        cursor = (instruction_pc + UINT32_C(2)) + displacement;
+        *cycles = UINT64_C(10);
     } else if ((*opcode & UINT16_C(0xff00)) == UINT16_C(0x6000) &&
                (*opcode & UINT16_C(0x00ff)) != 0u) {
         /* BRA byte (plan 05-20, guest-observed): PC + 2 + sign-extended 8-bit

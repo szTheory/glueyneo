@@ -6359,10 +6359,8 @@ static void bra_word_uses_signed_extension_and_10_cycles(void) {
 
 static void bra_unobserved_neighbors_stay_unsupported_without_side_effects(void) {
     create_cpu();
-    /* Only BRA with a nonzero byte displacement is admitted: BRA.W (displacement
-     * byte 0) and BSR.B (condition 1) must still fail closed. */
+    /* The MC68000 short BSR encoding remains outside the admitted branch forms. */
     static const uint8_t neighbors[][4] = {
-        {0x60u, 0x00u, 0x00u, 0x04u}, /* BRA.W */
         {0x61u, 0x02u, 0x00u, 0x00u}, /* BSR.B forward */
         {0x61u, 0xfeu, 0x00u, 0x00u}, /* BSR.B backward */
     };
