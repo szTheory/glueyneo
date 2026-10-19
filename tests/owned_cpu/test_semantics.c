@@ -12382,6 +12382,83 @@ static void btst_static_displacement_neighbors_stay_unsupported(void) {
                                                        neighbors[index].length);
 }
 
+/* Guest-observed (05-02 task 2): all unimplemented A-line opcode words enter
+ * the Line 1010 Emulator exception. NXP PRM Table B-1 p. B-2 assigns vector
+ * 10 at offset $28; UM Rev. 9.1 §6.3.6 p. 6-15 identifies the A-line range as
+ * unimplemented, with a distinct emulation vector. The 34-cycle timing uses
+ * Table 8-14 p. 8-11's illegal-instruction entry as the group-1 analogue;
+ * that equivalence is an inference because Line-A is not listed separately. */
+static void line_a_unimplemented_opcodes_enter_vector_ten(void) {
+    static const uint16_t opcodes[] = {UINT16_C(0xa000), UINT16_C(0xafff)};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            (uint8_t)(opcodes[index] >> 8), (uint8_t)opcodes[index]};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        set_vector(40u, UINT32_C(0x140)); /* vector 10 table byte offset */
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(34));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(34u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(40),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(42),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.write_attempts - writes_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffc),
+                                memory.write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0),
+                                memory.write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffe),
+                                memory.write_addresses[writes_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0100),
+                                memory.write_values[writes_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffa),
+                                memory.write_addresses[writes_before + 2u]);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f),
+                                memory.write_values[writes_before + 2u]);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_UINT8(10u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffa), after.address_registers[7]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffa), after.ssp);
+        for (unsigned reg = 0u; reg < 7u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+        }
+    }
+}
+
+static void unimplemented_line_f_neighbor_stays_unsupported(void) {
+    const uint8_t program[] = {0xf0u, 0x00u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(34));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+}
+
 /* Guest-observed (05-02 task 2): static BCLR byte at (d16,An). Motorola PRM
  * §4 BCLR pp. 4-30–4-33 defines modulo-8 memory bits and Z from the old bit,
  * preserving X/N/V/C. UM Rev. 9.1 Tables 8-8 and 8-1, pp. 8-7 and 8-2:
@@ -12797,6 +12874,8 @@ int main(void) {
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);
+    RUN_TEST(line_a_unimplemented_opcodes_enter_vector_ten);
+    RUN_TEST(unimplemented_line_f_neighbor_stays_unsupported);
     RUN_TEST(bclr_static_immediate_displacement_clears_byte_for_all_address_registers);
     RUN_TEST(bclr_static_immediate_displacement_neighbors_stay_unsupported);
     RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);
