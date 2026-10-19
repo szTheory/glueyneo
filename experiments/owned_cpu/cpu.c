@@ -490,6 +490,24 @@ static void add_quick_byte(owned_cpu *cpu, unsigned reg, unsigned quick) {
     cpu->sr = flags;
 }
 
+static void add_long_register(owned_cpu *cpu, unsigned source_reg,
+                              unsigned destination_reg) {
+    const uint32_t source = cpu->data_registers[source_reg];
+    const uint32_t destination = cpu->data_registers[destination_reg];
+    const uint64_t full_sum = (uint64_t)source + (uint64_t)destination;
+    const uint32_t result = (uint32_t)full_sum;
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if ((result & UINT32_C(0x80000000)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (((~(source ^ destination) & (destination ^ result)) &
+         UINT32_C(0x80000000)) != 0u)
+        flags = (uint16_t)(flags | SR_V);
+    if (full_sum > UINT32_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+    cpu->data_registers[destination_reg] = result;
+    cpu->sr = flags;
+}
+
 static void add_word_register(owned_cpu *cpu, unsigned source_reg, unsigned destination_reg) {
     const uint16_t source = (uint16_t)cpu->data_registers[source_reg];
     const uint16_t destination = (uint16_t)cpu->data_registers[destination_reg];
@@ -2317,6 +2335,17 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned reg = (unsigned)(*opcode & 7u);
         set_move_byte_flags(cpu, (uint8_t)cpu->data_registers[reg]);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a40)) {
+        /* TST.W Dn (bounded no-input continuation after the BIOS predicate).
+         * Test only the low word without changing Dn; PRM §4 TST,
+         * pp. 4-192 to 4-193, specifies N/Z from that word, V/C clear and X
+         * preserved. MC68000 UM Rev. 9.1 Table 8-6 p. 8-6 gives register
+         * timing 4(1/0); neighboring sizes and EAs remain unsupported. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        set_move_word_flags(cpu, (uint16_t)cpu->data_registers[reg]);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a10)) {
         /* TST.B (An) (guest-observed during plan 05-02 continuation). Byte
          * addressing permits an odd An value. PRM §4 TST pp. 4-192 to 4-193
@@ -3212,6 +3241,59 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc158)) {
+        /* AND.W Dn,(An)+ is the exact memory-destination form reached by the
+         * bounded no-input continuation. PRM §4 AND defines N/Z from the word,
+         * clears V/C and preserves X. UM Rev. 9.1 Table 8-4 p. 8-4 gives
+         * Dn-to-memory 8(1/1)+; Table 8-1 p. 8-2 adds word (An)+ 4(1/0), for
+         * 12(2/1) in this no-prefetch bus model. The pinned MAME differential
+         * uses EA_AY_PI_16 before m68ki_read_16, so An advances by two before
+         * an odd-address read error. */
+        const unsigned source_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[address_register];
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, address_register,
+                                   address + UINT32_C(2));
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 2u, 1u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register,
+                               address + UINT32_C(2));
+        uint16_t destination = 0u;
+        status = read_word(cpu, address, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint16_t result = (uint16_t)(
+            (uint16_t)cpu->data_registers[source_register] & destination);
+        status = write_word(cpu, address, result);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if ((result & UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb100)) {
         /* EOR.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes and
          * every memory destination stay unsupported. PRM section 4 EOR,
@@ -3709,6 +3791,52 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             destination_address + (destination_register == 7u ? UINT32_C(2) : UINT32_C(1)));
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1168)) {
+        /* MOVE.B (d16,An),(d16,Am) is reached by the bounded no-input
+         * continuation after the BIOS request/entry predicate. Fetch the
+         * source extension before the destination
+         * extension, then read the source byte and write the destination byte;
+         * odd byte addresses are valid. PRM §4 MOVE, pp. 4-116 to 4-118,
+         * sets N/Z from the byte, clears V/C and preserves X. MC68000 UM
+         * Rev. 9.1 Table 8-2 (printed p. 8-2) gives 20(4/1): opcode,
+         * two displacement words, and the byte operand are read before one
+         * byte write. */
+        uint16_t source_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &source_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint16_t destination_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &destination_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_base_register =
+            (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address =
+            cpu->address_registers[source_base_register] +
+            sign_extend_word(source_displacement);
+        const uint32_t destination_address =
+            cpu->address_registers[destination_base_register] +
+            sign_extend_word(destination_displacement);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source_address, &value);
+        if (status == OWNED_CPU_OK)
+            status = write_byte(cpu, destination_address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x10a8)) {
         /* MOVE.B (d16,An),(An): only the displacement-source, address-
          * indirect destination form is admitted; other EAs and sizes stay
@@ -3805,12 +3933,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_flags(cpu, value);
         *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2100)) {
-        /* MOVE.L Dn,-(An), guest demanded after extending only the long
-         * postincrement form. Store high word then low word; update An before
-         * the writes, keep X and set N/Z while clearing V/C. An odd effective
-         * address takes vector 3 before either word write. PRM §4 MOVE,
-         * pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-3 (printed p. 8-3) gives
-         * Dn to -(An) long 12(1/2). */
+        /* MOVE.L Dn,-(An). UM Rev. 9.1 Table 8-3 (printed p. 8-3) gives
+         * 12(1/2); PRM §4 MOVE defines the operation/flags but not split-word
+         * bus order. Match the selected pinned MAME differential handler
+         * x2100_move_l_071234fc (commit 31e5231, m68kops.cpp:18866-18878):
+         * low word to destination+2 first, then high word to destination.
+         * Update An before writes; keep X, set N/Z, clear V/C. The pinned
+         * differential evaluates the predecrement EA before the aligned-write
+         * check, so an odd-address exception retains An-4. */
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t destination =
@@ -3822,6 +3952,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, address_register, destination);
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 0);
             if (status != OWNED_CPU_OK) return status;
@@ -3833,10 +3964,58 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         write_address_register(cpu, address_register, destination);
-        status = write_word(cpu, destination, (uint16_t)(value >> 16));
+        status = write_word(cpu, destination + UINT32_C(2),
+                            (uint16_t)value);
         if (status == OWNED_CPU_OK)
-            status = write_word(cpu, destination + UINT32_C(2),
-                                (uint16_t)value);
+            status = write_word(cpu, destination,
+                                (uint16_t)(value >> 16));
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2108)) {
+        /* MOVE.L An,-(Am) is reached by the bounded no-input continuation
+         * after the BIOS request/entry predicate. Sample the source before
+         * changing the destination so the aliased An == Am form stores the
+         * original register value. UM Rev. 9.1 Table 8-3 (printed p. 8-3)
+         * gives An to -(An) as 12(1/2); PRM §4 MOVE does not specify split-word
+         * bus order. Match pinned MAME differential handler
+         * x2108_move_l_071234fc (commit 31e5231, m68kops.cpp:18881-18893):
+         * low word to destination+2 first, then high word to destination.
+         * The pinned differential evaluates the predecrement EA before the
+         * aligned-write check, so an odd-address exception retains Am-4.
+         * MOVE flags are N/Z from the long, V/C clear and X preserved. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t value = cpu->address_registers[source_register];
+        const uint32_t destination =
+            cpu->address_registers[address_register] - UINT32_C(4);
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, address_register, destination);
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, destination);
+        status = write_word(cpu, destination + UINT32_C(2),
+                            (uint16_t)value);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination,
+                                (uint16_t)(value >> 16));
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -4273,9 +4452,51 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, result);
         *cycles = UINT64_C(24);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0228)) {
+        /* ANDI.B #<data>,(d16,An) is the next form in the bounded, no-input
+         * guest continuation. Only this byte displacement-memory form and
+         * the separately admitted Dn form are supported; other memory
+         * destinations and CCR/SR forms stay unsupported. The immediate word
+         * precedes the signed displacement word. PRM section 4 ANDI,
+         * pp. 4-18 to
+         * 4-19: AND the immediate low byte with the destination, set N/Z,
+         * clear V/C, and preserve X. MC68000 User's Manual Rev. 9.1 Table
+         * 8-5 (p. 8-5) gives byte ANDI to memory as 12(2/1)+; Table 8-1
+         * (p. 8-2) adds 8(2/0) for byte (d16,An), totaling 20(4/1). */
+        uint16_t immediate_extension = 0u;
+        uint16_t displacement_extension = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_extension);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &displacement_extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[base_register] +
+                                     sign_extend_word(displacement_extension);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t before = 0u;
+        status = read_byte(cpu, destination, &before);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t result = (uint8_t)(before & (uint8_t)immediate_extension);
+        status = write_byte(cpu, destination, result);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
-        /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
-         * destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
+        /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Other memory and
+         * CCR destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
          * 4-19: the low byte of Dn is ANDed with the low byte of the extension
          * word, Dn[31:8] preserved, N/Z from the byte, V/C cleared, X
          * unchanged. User's Manual Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte to
@@ -7588,6 +7809,18 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd080)) {
+        /* ADD.L Dm,Dn: opmode 010 admits only a data-register direct source
+         * and destination. PRM §4 ADD, pp. 4-4 to 4-6, defines the full-width
+         * sum and arithmetic flags; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4
+         * gives 6(1/0)+ with footnote ** adding 2 for register direct:
+         * 8(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        add_long_register(cpu, source_reg, destination_reg);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd040)) {
         /* ADD.W Dm,Dn (guest demanded). This admits word opmode 001 with
          * data-register direct source/destination only. The shared helper
