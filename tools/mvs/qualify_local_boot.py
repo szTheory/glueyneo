@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import struct
 import tempfile
+import uuid
 import zipfile
 
 
@@ -20,13 +21,17 @@ MAX_COMBINED_BYTES = 128 * 1024 * 1024
 MAX_ENTRY_BYTES = 8 * 1024 * 1024
 IMPORT_COMBINED_ARCHIVE_BYTES = 128 * 1024 * 1024
 IMPORT_COMBINED_EXPANDED_BYTES = 128 * 1024 * 1024
+QUALIFIER_BUILD_TIMEOUT_SECONDS = 180
+IMPORT_TIMEOUT_SECONDS = 30
+NATIVE_QUALIFICATION_TIMEOUT_SECONDS = 120
+QUALIFICATION_REPORT_MAX_BYTES = 1024 * 1024
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
-QUALIFIER_PRESET = "sdk-debug"
+QUALIFIER_PRESET = "owned-debug"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CONFIGURED_IMPORTER_PATH = PROJECT_ROOT / "build" / "sdk-debug" / (
+CONFIGURED_IMPORTER_PATH = PROJECT_ROOT / "build" / "owned-debug" / (
     "mvs_importer.exe" if os.name == "nt" else "mvs_importer")
 DEFAULT_IMPORTER_ARGUMENT = CONFIGURED_IMPORTER_PATH.relative_to(PROJECT_ROOT).as_posix()
-CONFIGURED_QUALIFIER_PATH = PROJECT_ROOT / "build" / "sdk-debug" / (
+CONFIGURED_QUALIFIER_PATH = PROJECT_ROOT / "build" / "owned-debug" / (
     "mvs_qualify.exe" if os.name == "nt" else "mvs_qualify")
 NINJA_UP_TO_DATE = "ninja: no work to do."
 
@@ -541,6 +546,87 @@ def _native_u64(record: dict[object, object], name: str) -> bool:
     return type(record.get(name)) is int and 0 <= record[name] <= UINT64_MAX
 
 
+def _native_failure_tuple_is_valid(failure: dict[object, object]) -> bool:
+    component, stage, reason = failure["component"], failure["stage"], failure["reason"]
+    site, cause = failure["site"], failure["device_cause"]
+    underlying, operation = failure["underlying_status"], failure["operation"]
+    has_bus = failure["bus_access_valid"]
+
+    if component == "main_cpu":
+        if stage in {"observe", "irq_update", "execute"}:
+            expected_site = {"observe": "main_observe", "irq_update": "main_irq_update",
+                             "execute": "main_execution"}[stage]
+            return (reason == "internal_failure" and site == expected_site and
+                    cause == "owned_cpu" and underlying == "unknown" and not has_bus)
+        if stage == "bus_access":
+            return (reason == "bus_failure" and
+                    site in {"main_bus_read", "main_bus_write"} and
+                    cause == "main_bus_callback" and underlying == "unknown" and
+                    operation == ("read" if site == "main_bus_read" else "write") and
+                    failure["width"] in {1, 2} and has_bus)
+        return False
+
+    if component == "sound_cpu":
+        if stage == "bus_access" and reason == "bus_failure":
+            if (site == "sound_tick" and cause == "z80_tick" and
+                    underlying == "z80_bus_failure"):
+                return not has_bus
+            z80_bus_sites = {
+                "sound_memory_read": "read", "sound_memory_write": "write",
+                "sound_io_read": "read", "sound_io_write": "write",
+                "sound_interrupt_ack": "interrupt_ack",
+            }
+            if (cause == "sound_bus_callback" and underlying == "z80_bus_failure" and
+                    site in z80_bus_sites):
+                return operation == z80_bus_sites[site] and failure["width"] == 1 and has_bus
+            ym_bus_statuses = {
+                "ym2610_invalid_argument", "ym2610_no_memory",
+                "ym2610_callback_failure", "ym2610_exception",
+                "ym2610_capacity", "ym2610_limit",
+            }
+            return (cause == "ym2610_callback" and underlying in ym_bus_statuses and
+                    site in {"sound_io_read", "sound_io_write"} and
+                    operation == ("read" if site == "sound_io_read" else "write") and
+                    failure["width"] == 1 and has_bus)
+
+        if stage != "sound_catchup" or has_bus:
+            return False
+        z80_statuses = {
+            "z80_invalid_argument", "z80_out_of_memory", "z80_bus_failure",
+            "z80_cycle_limit", "z80_invalid_snapshot",
+        }
+        ym_statuses = {
+            "ym2610_invalid_argument", "ym2610_no_memory",
+            "ym2610_callback_failure", "ym2610_exception",
+            "ym2610_capacity", "ym2610_limit",
+        }
+        if site == "sound_tick" and cause == "z80_tick":
+            return ((reason == "cycle_limit" and underlying == "z80_cycle_limit") or
+                    (reason == "clock_overflow" and underlying == "unknown") or
+                    (reason == "invalid_state" and underlying in z80_statuses - {
+                        "z80_bus_failure", "z80_cycle_limit"}))
+        if site == "sound_tick" and cause == "ym2610_callback":
+            return reason == "internal_failure" and underlying in ym_statuses
+        if site == "ym2610_sample_read" and cause == "ym2610_callback":
+            return (reason == "internal_failure" and
+                    underlying == "ym2610_callback_failure")
+        if site == "sound_reset" and cause == "z80_reset":
+            return reason == "invalid_state" and underlying in z80_statuses
+        if site == "sound_reset" and cause == "ym2610_callback":
+            return reason == "internal_failure" and underlying in ym_statuses
+        return False
+
+    if component == "board":
+        return (stage == "watchdog_reset" and reason == "internal_failure" and
+                site == "board_watchdog_reset" and cause == "board_reset" and
+                underlying == "unknown" and not has_bus)
+    if component == "internal":
+        return (stage == "timing_accounting" and reason == "accounting_mismatch" and
+                site == "internal_timing" and cause == "timing_accounting" and
+                underlying == "unknown" and not has_bus)
+    return False
+
+
 def safe_native_failure(value: object) -> dict[str, object] | None:
     """Accept the exact bounded local failure schema; keep private detail local."""
     if not isinstance(value, dict) or set(value) != NATIVE_FAILURE_KEYS:
@@ -622,6 +708,8 @@ def safe_native_failure(value: object) -> dict[str, object] | None:
         (component == "internal" and cause == "timing_accounting")
     )
     if not site_matches_component or not cause_matches_component:
+        return None
+    if not _native_failure_tuple_is_valid(value):
         return None
     return {name: value[name] for name in sorted(NATIVE_FAILURE_KEYS)}
 
@@ -774,33 +862,36 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
 NEGATIVE_REPORT = Path("local/qualification/phase05-negative.json")
 
 
+def invocation_report_path(report_path: Path) -> Path:
+    """Give each invocation a private destination that cannot replace old evidence."""
+    return report_path.with_name(
+        f"{report_path.stem}-{uuid.uuid4().hex}{report_path.suffix}")
+
+
 def qualifier_dry_run_fresh(run=None) -> bool:
     """Return whether the selected qualifier targets have no pending Ninja work."""
     run = subprocess.run if run is None else run
     command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
                "--target", *QUALIFIER_TARGETS, "--", "-n"]
     try:
-        result = run(command, capture_output=True, text=True, check=False)
-    except OSError:
+        result = run(command, capture_output=True, text=True, check=False,
+                     timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
         return False
     return (result.returncode == 0 and
             NINJA_UP_TO_DATE in (getattr(result, "stdout", "") or ""))
 
 
 def ensure_fresh_qualifier(run=None) -> QualifierFreshness:
-    """Force both executables to rebuild and bind freshness to their built bytes."""
+    """Build selected targets incrementally and bind freshness to their bytes."""
     run = subprocess.run if run is None else run
-    try:
-        CONFIGURED_IMPORTER_PATH.unlink(missing_ok=True)
-        CONFIGURED_QUALIFIER_PATH.unlink(missing_ok=True)
-    except OSError:
-        return QualifierFreshness("build_failed")
     command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
                "--target", *QUALIFIER_TARGETS]
     try:
         result = run(command, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, check=False)
-    except OSError:
+                     stderr=subprocess.DEVNULL, check=False,
+                     timeout=QUALIFIER_BUILD_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
         return QualifierFreshness("build_failed")
     if result.returncode != 0:
         return QualifierFreshness("build_failed")
@@ -880,11 +971,19 @@ def run_selected_qualification(input_root: Path,
             if (not synthetic_scope and
                     checked_qualifier_command(identity=qualifier_identity) != qualifier_command):
                 return {**base, "qualifier_build": "stale", "status": "qualifier_stale"}
-            imported_result = execute(
-                [importer_command, "--selected", str(pairs[0][0]),
-                 str(pairs[0][1]), str(normalized)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-            )
+            try:
+                imported_result = execute(
+                    [importer_command, "--selected", str(pairs[0][0]),
+                     str(pairs[0][1]), str(normalized)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    check=False, timeout=IMPORT_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired:
+                return {**base, "status": "selected_media_import_timeout"}
+            except KeyboardInterrupt:
+                return {**base, "status": "selected_media_import_interrupted"}
+            except OSError:
+                return {**base, "status": "selected_media_import_failed"}
             if imported_result.returncode != 0:
                 return {**base, "status": "selected_media_import_failed",
                         "import_error_class": import_error_class(imported_result.returncode)}
@@ -902,13 +1001,25 @@ def run_selected_qualification(input_root: Path,
                 native_command = [qualifier_command, str(normalized)]
                 if scripted_start:
                     native_command.extend(("--input-script", SCRIPTED_START_INPUT_SCRIPT))
-                execution = execute(native_command,
-                                    capture_output=True, text=True, check=False)
+                execution = execute(
+                    native_command, capture_output=True, text=True, check=False,
+                    timeout=NATIVE_QUALIFICATION_TIMEOUT_SECONDS,
+                )
+            except KeyboardInterrupt:
+                base["qualification_invocation_state"] = "uncertain"
+                return {**base, "status": "native_qualification_interrupted"}
             except (OSError, subprocess.TimeoutExpired, UnicodeError):
                 base["qualification_invocation_state"] = "uncertain"
                 return {**base, "status": "native_qualification_failed"}
             try:
-                decoded = json.loads(execution.stdout)
+                output = execution.stdout
+                stderr_output = getattr(execution, "stderr", "")
+                if (not isinstance(output, str) or not isinstance(stderr_output, str) or
+                        len(output.encode("utf-8")) +
+                        len(stderr_output.encode("utf-8")) >
+                        QUALIFICATION_REPORT_MAX_BYTES):
+                    return {**base, "status": "native_qualification_output_limit"}
+                decoded = json.loads(output)
                 # A positive checkpoint is trustworthy only when the producer
                 # itself exited successfully. Exit 1 is reserved for the
                 # bounded native execution-error diagnostic path; other
@@ -974,7 +1085,11 @@ def _run_import(importer: list[str], game: Path, bios: Path, output: Path,
     try:
         result = subprocess.run([*importer, "--selected", str(game), str(bios), str(output)],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                check=False)
+                                check=False, timeout=IMPORT_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "import_timeout"
+    except KeyboardInterrupt:
+        return "import_interrupted"
     except OSError:
         return "importer_unavailable"
     produced = output.exists() or any(output.parent.glob(output.name + ".tmp-*"))
@@ -997,6 +1112,8 @@ def run_negative_controls(importer: list[str], game: Path, bios: Path,
     positive = _run_import(importer, game, bios, output, identity_check)
     report["positive_import"] = positive
     ok = positive == "imported"
+    if positive in {"import_timeout", "import_interrupted"}:
+        return report, False
     def absent_bios(target: Path) -> tuple[Path, Path]:
         return game, target  # never created: a nonexistent BIOS path
 
@@ -1041,6 +1158,8 @@ def run_negative_controls(importer: list[str], game: Path, bios: Path,
             derived.unlink(missing_ok=True)
         report[name] = token
         ok = ok and token == NEGATIVE_EXPECTED[name]
+        if token in {"import_timeout", "import_interrupted"}:
+            break
     return report, ok
 
 
@@ -1061,13 +1180,22 @@ def find_pairs(input_root: Path) -> list[tuple[Path, Path]]:
 def write_report(report_path: Path, result: dict[str, object]) -> bool:
     temporary_report: Path | None = None
     try:
+        payload = (json.dumps(result, sort_keys=True) + "\n").encode("utf-8")
+        if len(payload) > QUALIFICATION_REPORT_MAX_BYTES:
+            print("local qualification report exceeded the output limit")
+            return False
         with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=report_path.parent,
+                mode="wb", dir=report_path.parent,
                 prefix=".phase05-", suffix=".tmp", delete=False) as handle:
             temporary_report = Path(handle.name)
-            handle.write(json.dumps(result, sort_keys=True) + "\n")
-        os.replace(temporary_report, report_path)
-    except OSError:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        # The same-directory hard link publishes complete contents atomically
+        # and fails if the destination exists, preserving earlier diagnostics.
+        os.link(temporary_report, report_path)
+        temporary_report.unlink()
+    except (OSError, TypeError, ValueError):
         if temporary_report is not None:
             temporary_report.unlink(missing_ok=True)
         print("local qualification report could not be written")
@@ -1077,7 +1205,7 @@ def write_report(report_path: Path, result: dict[str, object]) -> bool:
 
 def negative_controls_main(input_root: Path, importer: str | Path | list[str] | None,
                           freshness=ensure_fresh_qualifier) -> int:
-    report_path = NEGATIVE_REPORT
+    report_path = invocation_report_path(NEGATIVE_REPORT)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     if not ignored(report_path):
         print("local qualification paths must be Git-ignored")
@@ -1155,7 +1283,8 @@ def negative_controls_main(input_root: Path, importer: str | Path | list[str] | 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-root", default="local/roms")
-    parser.add_argument("--report", default="local/qualification/phase05.json")
+    parser.add_argument("--report", default="local/qualification/phase05.json",
+                        help="base name for an invocation-specific private report")
     parser.add_argument("--importer", default=DEFAULT_IMPORTER_ARGUMENT)
     parser.add_argument("--negative-controls", action="store_true",
                         help="derive local-only failing copies of the selected pair "
@@ -1190,10 +1319,11 @@ def main() -> int:
         return 0
 
     input_root = Path(args.input_root)
-    report_path = Path(args.report)
+    report_base = Path(args.report)
     if input_root.as_posix() != "local/roms" or \
-            report_path.as_posix() != "local/qualification/phase05.json":
+            report_base.as_posix() != "local/qualification/phase05.json":
         parser.error("local qualification accepts only the ignored default paths")
+    report_path = invocation_report_path(report_base)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     if not ignored(input_root) or not ignored(report_path):
         print("local qualification paths must be Git-ignored")

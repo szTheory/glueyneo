@@ -275,7 +275,7 @@ static void gn_mvs_failure_capture_step(gn_image *image,
         failure->pc = instruction_pc;
         failure->pc_valid = 1u;
     }
-    if (failure->opcode_valid == 0u && step->instruction_register != 0u) {
+    if (failure->opcode_valid == 0u && step->instructions != 0u) {
         failure->opcode = step->instruction_register;
         failure->opcode_valid = 1u;
     }

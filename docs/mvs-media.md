@@ -1002,26 +1002,77 @@ region by this profile's existing bank-window model, so a polled address in
 `$300000-$3FFFFF` names a register the model does not implement even though the
 read did not fault.
 
-Before selected qualification, the wrapper removes both configured `build/sdk-debug/mvs_importer` and `build/sdk-debug/mvs_qualify` artifacts and rebuilds those targets with the `sdk-debug` preset, then confirms a no-work Ninja dry run. It captures each rebuilt executable's resolved path and SHA-256. Importer execution requires its captured identity; the native qualifier identity is rechecked before selected import and immediately before guest execution, which uses the verified resolved path. Newer timestamps do not authorize same-path byte replacements. A missing or changed qualifier identity refuses with `qualifier_stale`, keeps `qualifier_build: stale`, and leaves the guest invocation `not_started`. These checks do not defend against a concurrent hostile writer replacing an executable between the final check and process launch. A refusal detected before the first launch runs no importer or guest and records no input identity. If replacement is detected after an earlier negative-control launch, that completed diagnostic may have run; remaining launches and the native guest are stopped, and no input identity is recorded. A wrapper executable, a multi-token command, an unavailable artifact or changed importer bytes is rejected as `importer_identity_rejected` with `qualifier_build: unchecked`. A failed build or stale dry run retains `qualifier_build_failed` or `qualifier_stale` and also runs no importer or guest. `python3 tools/mvs/qualify_local_boot.py --check-fresh` performs the same rebuild and identity checks before printing `qualifier fresh`; it reports `qualifier stale` for pending Ninja work or a qualifier identity mismatch; an importer identity mismatch uses the fixed `importer_identity_rejected` token. Synthetic executable identities are confined to tests, are explicitly labeled synthetic, and do not produce a production qualification result. A refused run is not a qualification run and adds no rerun-table row or counted rerun.
+Run `python3 tools/mvs/qualify_local_boot.py` for one local bounded diagnostic, or
+`python3 tools/mvs/qualify_local_boot.py --check-fresh` to check the selected
+tools without importing media or running the guest. Both commands build the
+`mvs_importer` and `mvs_qualify` targets with the `owned-debug` CMake preset;
+the normal incremental build preserves existing binaries and retains CMake's
+source/build freshness checks. The wrapper confirms a no-work Ninja dry run,
+then captures each executable's resolved path and SHA-256 for in-process
+identity checks. Importer identity is checked before use, and the qualifier
+identity is checked before import and immediately before guest execution.
+Changed bytes or pending build work refuse the guest run. These checks do not
+defend against a concurrent hostile writer replacing an executable between the
+last identity check and process launch.
 
-Privacy rule: tracked records contain no PCs, fetched instruction words, ROM
-bytes, hashes of private bytes or paths. Only the ignored local report may hold
-bucketed counts, and those never include program bytes.
+Each selected invocation has a 180-second build timeout, 30-second freshness
+dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
+timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
+64 entries, 8 MiB per entry, 128 MiB combined expanded source data, and 64 MiB
+for the normalized bundle. The guest runner stops within at most 256 chunks of
+1,000,000 emulated cycles each; the optional scripted input schedule is limited
+to 64 frames of 202,752 cycles each after attract/start. The wrapper accepts at
+most 1 MiB combined native stdout and stderr and at most 1 MiB per saved JSON
+report. These host limits bound diagnosis work while leaving emulated hardware
+time explicit.
+
+The default input directory is `local/roms/`, which must remain ignored by
+Git. Each run writes an invocation-specific `local/qualification/phase05-<id>.json`
+report; negative controls use `phase05-negative-<id>.json`. Reports are private
+local output. They are published atomically only after serialization and size
+checks, and an existing report is never replaced. Build or import failures,
+native errors, timeout receipts, and interrupted native runs remain available
+for diagnosis. Raw process output, archive names, media hashes and paths are not
+copied into the report. A timeout or interruption after native launch records
+`qualification_invocation_state: uncertain`; a completed producer exit alone
+does not establish guest success. A successful selected result still requires
+the exact `attract_start` schema, producer exit status 0, and
+`guest_executed: true`.
+
+The wrapper reports executable identities only to its in-process checks; it
+does not create per-run admissions, publication permissions or lifetime
+accounting. An absent local input remains an availability outcome. Synthetic
+executable identities are confined to tests and cannot produce a production
+qualification result. None of these wrapper outcomes qualify a selected title.
+
+Privacy rule: tracked records and public projections contain no private PCs,
+fetched instruction words, ROM bytes, private-byte hashes or local paths. Only
+the ignored local report may retain the bounded private execution fields
+described below; it never contains source media bytes or identities.
 
 Current sound candidate disposition: see `05-27-SOUND-REVIEW.md` in the Phase 05 planning directory. Its five open findings and the failing relocated package consumers prevent qualification; synthetic-handler execution does not close timing, bank-selection or selected-program support.
 
 ## Native failure diagnosis and guest progress
 
 The private qualifier reports a native execution error as `native_execution_error`.
-When the native core captured a first failure, its `native_failure` value has
-exactly three string fields: `component`, `stage`, and `reason`. Components are
+When the native core captured a first failure, the local `native_failure`
+object has a fixed typed schema: component, stage, reason, finite site/cause/
+status tokens and validity flags, emulated cycle/instruction-boundary data,
+and optional PC/opcode/bus-operation/address/width values. Unknown details use
+explicit unknown tokens and false validity flags; unavailable numeric values
+are zero. Components are
 `main_cpu`, `sound_cpu`, `board`, or `internal`; stages are `observe`,
 `irq_update`, `execute`, `bus_access`, `sound_catchup`, `watchdog_reset`, or
 `timing_accounting`; reasons are `internal_failure`, `bus_failure`,
 `cycle_limit`, `invalid_state`, `clock_overflow`, or `accounting_mismatch`.
-Only the tested component/stage/reason combinations are valid. The wrapper
-rejects malformed or extra fields and never copies PCs, opcodes, addresses,
-media identity, paths, hashes, or raw native diagnostics into this object.
+Only tested component/stage/reason/site/cause/status combinations are valid.
+The local report retains these bounded private execution details for diagnosis.
+The separate `public_result` projection contains only generic status,
+`guest_executed`, and finite component/stage/reason/site tokens; it drops
+validity flags, cycle and instruction counts, PC/opcode, bus details, media
+identity, paths, hashes and raw native diagnostics. The historical main-fault
+access and underlying cause remain unknown; synthetic diagnostics do not
+retroactively identify that event.
 
 `guest_executed` is independent of the failure category. It is true only after
 at least one main-CPU instruction completed in this loaded qualifier instance,

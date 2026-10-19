@@ -394,6 +394,148 @@ static int failure_tokens_are_valid(const gn_mvs_failure *failure) {
     return 0;
 }
 
+static int failure_status_is_z80(gn_mvs_failure_status status) {
+    return status >= GN_MVS_FAILURE_STATUS_Z80_INVALID_ARGUMENT &&
+           status <= GN_MVS_FAILURE_STATUS_Z80_INVALID_SNAPSHOT;
+}
+
+static int failure_status_is_ym2610(gn_mvs_failure_status status) {
+    return status >= GN_MVS_FAILURE_STATUS_YM2610_INVALID_ARGUMENT &&
+           status <= GN_MVS_FAILURE_STATUS_YM2610_LIMIT;
+}
+
+static int failure_tuple_is_valid(const gn_mvs_failure *failure) {
+    const int has_bus = failure->bus_access_valid != 0u;
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU) {
+        if (failure->stage == GN_MVS_FAILURE_STAGE_OBSERVE ||
+            failure->stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE ||
+            failure->stage == GN_MVS_FAILURE_STAGE_EXECUTE) {
+            const gn_mvs_failure_site site =
+                failure->stage == GN_MVS_FAILURE_STAGE_OBSERVE
+                    ? GN_MVS_FAILURE_SITE_MAIN_OBSERVE
+                    : failure->stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE
+                        ? GN_MVS_FAILURE_SITE_MAIN_IRQ_UPDATE
+                        : GN_MVS_FAILURE_SITE_MAIN_EXECUTION;
+            return failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+                   failure->site == site &&
+                   failure->device_cause == GN_MVS_FAILURE_CAUSE_OWNED_CPU &&
+                   failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN &&
+                   !has_bus;
+        }
+        if (failure->stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS) {
+            const int read = failure->site == GN_MVS_FAILURE_SITE_MAIN_BUS_READ;
+            const int write = failure->site == GN_MVS_FAILURE_SITE_MAIN_BUS_WRITE;
+            return failure->reason == GN_MVS_FAILURE_REASON_BUS_FAILURE &&
+                   (read || write) &&
+                   failure->device_cause == GN_MVS_FAILURE_CAUSE_MAIN_BUS_CALLBACK &&
+                   failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN &&
+                   failure->operation == (read ? GN_MVS_FAILURE_BUS_READ
+                                               : GN_MVS_FAILURE_BUS_WRITE) &&
+                   (failure->bus_width == 1u || failure->bus_width == 2u) && has_bus;
+        }
+        return 0;
+    }
+
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_SOUND_CPU) {
+        if (failure->stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS &&
+            failure->reason == GN_MVS_FAILURE_REASON_BUS_FAILURE) {
+            if (failure->site == GN_MVS_FAILURE_SITE_SOUND_TICK) {
+                return failure->device_cause == GN_MVS_FAILURE_CAUSE_Z80_TICK &&
+                       failure->underlying_status ==
+                           GN_MVS_FAILURE_STATUS_Z80_BUS_FAILURE && !has_bus;
+            }
+            if (failure->device_cause == GN_MVS_FAILURE_CAUSE_SOUND_BUS_CALLBACK &&
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_Z80_BUS_FAILURE) {
+                gn_mvs_failure_bus_operation operation = GN_MVS_FAILURE_BUS_UNKNOWN;
+                switch (failure->site) {
+                    case GN_MVS_FAILURE_SITE_SOUND_MEMORY_READ:
+                    case GN_MVS_FAILURE_SITE_SOUND_IO_READ:
+                        operation = GN_MVS_FAILURE_BUS_READ;
+                        break;
+                    case GN_MVS_FAILURE_SITE_SOUND_MEMORY_WRITE:
+                    case GN_MVS_FAILURE_SITE_SOUND_IO_WRITE:
+                        operation = GN_MVS_FAILURE_BUS_WRITE;
+                        break;
+                    case GN_MVS_FAILURE_SITE_SOUND_INTERRUPT_ACK:
+                        operation = GN_MVS_FAILURE_BUS_INTERRUPT_ACK;
+                        break;
+                    default:
+                        break;
+                }
+                return operation != GN_MVS_FAILURE_BUS_UNKNOWN &&
+                       failure->operation == operation && failure->bus_width == 1u &&
+                       has_bus;
+            }
+            if (failure->device_cause == GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK &&
+                failure_status_is_ym2610(failure->underlying_status)) {
+                const int read = failure->site == GN_MVS_FAILURE_SITE_SOUND_IO_READ;
+                const int write = failure->site == GN_MVS_FAILURE_SITE_SOUND_IO_WRITE;
+                return (read || write) &&
+                       failure->operation == (read ? GN_MVS_FAILURE_BUS_READ
+                                                   : GN_MVS_FAILURE_BUS_WRITE) &&
+                       failure->bus_width == 1u && has_bus;
+            }
+            return 0;
+        }
+
+        if (failure->stage != GN_MVS_FAILURE_STAGE_SOUND_CATCHUP || has_bus)
+            return 0;
+        if (failure->site == GN_MVS_FAILURE_SITE_SOUND_TICK &&
+            failure->device_cause == GN_MVS_FAILURE_CAUSE_Z80_TICK) {
+            if (failure->reason == GN_MVS_FAILURE_REASON_CYCLE_LIMIT)
+                return failure->underlying_status ==
+                       GN_MVS_FAILURE_STATUS_Z80_CYCLE_LIMIT;
+            if (failure->reason == GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW)
+                return failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN;
+            return failure->reason == GN_MVS_FAILURE_REASON_INVALID_STATE &&
+                   (failure->underlying_status ==
+                        GN_MVS_FAILURE_STATUS_Z80_INVALID_ARGUMENT ||
+                    failure->underlying_status ==
+                        GN_MVS_FAILURE_STATUS_Z80_OUT_OF_MEMORY ||
+                    failure->underlying_status ==
+                        GN_MVS_FAILURE_STATUS_Z80_INVALID_SNAPSHOT);
+        }
+        if (failure->site == GN_MVS_FAILURE_SITE_SOUND_TICK &&
+            failure->device_cause == GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK) {
+            return failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+                   failure_status_is_ym2610(failure->underlying_status);
+        }
+        if (failure->site == GN_MVS_FAILURE_SITE_YM2610_SAMPLE_READ) {
+            return failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+                   failure->device_cause == GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK &&
+                   failure->underlying_status ==
+                       GN_MVS_FAILURE_STATUS_YM2610_CALLBACK_FAILURE;
+        }
+        if (failure->site == GN_MVS_FAILURE_SITE_SOUND_RESET &&
+            failure->device_cause == GN_MVS_FAILURE_CAUSE_Z80_RESET) {
+            return failure->reason == GN_MVS_FAILURE_REASON_INVALID_STATE &&
+                   failure_status_is_z80(failure->underlying_status);
+        }
+        if (failure->site == GN_MVS_FAILURE_SITE_SOUND_RESET &&
+            failure->device_cause == GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK) {
+            return failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+                   failure_status_is_ym2610(failure->underlying_status);
+        }
+        return 0;
+    }
+
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_BOARD) {
+        return failure->stage == GN_MVS_FAILURE_STAGE_WATCHDOG_RESET &&
+               failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+               failure->site == GN_MVS_FAILURE_SITE_BOARD_WATCHDOG_RESET &&
+               failure->device_cause == GN_MVS_FAILURE_CAUSE_BOARD_RESET &&
+               failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN && !has_bus;
+    }
+    if (failure->component == GN_MVS_FAILURE_COMPONENT_INTERNAL) {
+        return failure->stage == GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING &&
+               failure->reason == GN_MVS_FAILURE_REASON_ACCOUNTING_MISMATCH &&
+               failure->site == GN_MVS_FAILURE_SITE_INTERNAL_TIMING &&
+               failure->device_cause == GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING &&
+               failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN && !has_bus;
+    }
+    return 0;
+}
+
 static int failure_details_are_valid(const gn_mvs_failure *failure) {
     if (failure == NULL || failure->valid != 1u ||
         failure->guest_executed > 1u || failure->site_valid > 1u ||
@@ -411,6 +553,7 @@ static int failure_details_are_valid(const gn_mvs_failure *failure) {
         failure->underlying_status > GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW ||
         failure->operation < GN_MVS_FAILURE_BUS_UNKNOWN ||
         failure->operation > GN_MVS_FAILURE_BUS_INTERRUPT_ACK) return 0;
+    const int has_bus = failure->bus_access_valid != 0u;
     if ((failure->site_valid != 0u) !=
             (failure->site != GN_MVS_FAILURE_SITE_UNKNOWN) ||
         (failure->device_cause_valid != 0u) !=
@@ -424,11 +567,11 @@ static int failure_details_are_valid(const gn_mvs_failure *failure) {
             (failure->completed_main_instructions != 0u ? 1u : 0u) ||
         (failure->pc_valid == 0u && failure->pc != 0u) ||
         (failure->opcode_valid == 0u && failure->opcode != 0u)) return 0;
-    if (failure->bus_access_valid == 0u)
-        return failure->operation == GN_MVS_FAILURE_BUS_UNKNOWN &&
-               failure->bus_address == 0u && failure->bus_width == 0u;
-    return failure->operation != GN_MVS_FAILURE_BUS_UNKNOWN &&
-           failure->bus_width != 0u;
+    const int bus_details_valid = has_bus
+        ? failure->operation != GN_MVS_FAILURE_BUS_UNKNOWN && failure->bus_width != 0u
+        : failure->operation == GN_MVS_FAILURE_BUS_UNKNOWN &&
+          failure->bus_address == 0u && failure->bus_width == 0u;
+    return bus_details_valid && failure_tuple_is_valid(failure);
 }
 
 static int print_native_execution_error(const gn_instance *instance) {

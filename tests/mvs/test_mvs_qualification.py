@@ -1953,7 +1953,7 @@ class ImporterTests(unittest.TestCase):
                 "device_cause": "owned_cpu", "underlying_status": "unknown",
                 "emulated_cycle": 48, "completed_main_instructions": 1,
                 "instruction_boundary_valid": True, "pc": 0x100,
-                "opcode": 0, "opcode_valid": False, "bus_access_valid": False,
+                "opcode": 0, "opcode_valid": True, "bus_access_valid": False,
             }, True),
         )
         for case, expected, guest_executed in expected_records:
