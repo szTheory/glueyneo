@@ -3262,6 +3262,105 @@ static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed NEGX.W (An). Table cases cover every address register,
+ * extend input, sticky-Z behavior, signed overflow, and ordinary negative
+ * results. PRM section 4 NEGX p. 4-145 defines 0-Destination-X, X=C, and Z
+ * sticky on a zero result. UM Rev. 9.1 Table 8-6 gives memory word 8(1/1)+;
+ * Table 8-1 adds (An) word 4(1/0), totaling 12 clocks in this no-prefetch
+ * core: opcode read, operand read, and one operand write. */
+static void negx_word_address_indirect_register_variants_use_12_cycles(void) {
+    static const uint16_t operands[8] = {
+        0x0000, 0x0000, 0x0001, 0x7fff, 0x8000, 0x8000, 0x0000, 0x0001};
+    static const uint8_t extend_inputs[8] = {0u, 1u, 0u, 1u, 0u, 1u, 0u, 1u};
+    static const uint8_t initial_zero[8] = {1u, 1u, 0u, 1u, 0u, 0u, 0u, 1u};
+    static const uint16_t results[8] = {
+        0x0000, 0xffff, 0xffff, 0x8000, 0x8000, 0x7fff, 0x0000, 0xfffe};
+    static const uint16_t expected_sr[8] = {
+        0x2704, 0x2719, 0x2719, 0x2719, 0x271b, 0x2711, 0x2700, 0x2719};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint16_t opcode = (uint16_t)(UINT16_C(0x4050) | reg);
+        const uint8_t program[] = {(uint8_t)(opcode >> 8), (uint8_t)opcode};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        const uint32_t address = UINT32_C(0x180) + (uint32_t)reg * UINT32_C(2);
+        memory.rom[address] = (uint8_t)(operands[reg] >> 8);
+        memory.rom[address + 1u] = (uint8_t)operands[reg];
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg)
+            state.data_registers[data_reg] = UINT32_C(0xa5c30000) | data_reg;
+        state.address_registers[reg] = address;
+        if (reg == 7u) state.ssp = address;
+        state.sr = (uint16_t)(UINT16_C(0x2702) |
+            (extend_inputs[reg] != 0u ? UINT16_C(0x0010) : 0u) |
+            (initial_zero[reg] != 0u ? UINT16_C(0x0004) : 0u));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(address, memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+        TEST_ASSERT_EQUAL_HEX32(address, memory.write_addresses[0]);
+        TEST_ASSERT_EQUAL_HEX16(results[reg], memory.write_values[0]);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX16(expected_sr[reg], observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+        TEST_ASSERT_EQUAL_HEX32(address, observation.address_registers[reg]);
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg)
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xa5c30000) | data_reg,
+                                    observation.data_registers[data_reg]);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void negx_word_address_indirect_odd_address_takes_vector_three_before_operand_read(void) {
+    const uint8_t program[] = {0x40u, 0x50u}; /* NEGX.W (A0) */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x181);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[0]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[i]);
+    for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.write_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x180), memory.write_addresses[i]);
+    }
+}
+
+static void negx_word_address_indirect_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x40u, 0x10u}, /* NEGX.B (A0) */
+        {0x40u, 0x90u}, /* NEGX.L (A0) */
+        {0x40u, 0x40u}, /* NEGX.W D0 */
+        {0x44u, 0x50u}, /* NEG.W (A0) */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+}
+
 /* LSR.B #<1..8>,Dn (guest demanded, plan 05-22 rerun 11). Semantics: M68000
  * Family Programmer's Reference Manual LSL/LSR, pp. 4-113 to 4-115 (the low
  * byte of Dn is shifted right with zero fill, Dn[31:8] preserved; X and C
@@ -10133,6 +10232,9 @@ int main(void) {
     RUN_TEST(lsl_neighbors_stay_unsupported);
     RUN_TEST(lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsl_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(negx_word_address_indirect_register_variants_use_12_cycles);
+    RUN_TEST(negx_word_address_indirect_odd_address_takes_vector_three_before_operand_read);
+    RUN_TEST(negx_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
