@@ -10454,6 +10454,65 @@ static void lea_displacement_address_to_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* LEA (An),An does not read the operand, alter condition codes, or change the
+ * source register unless it is also the destination. The MC68000 User's Manual
+ * Rev. 9.1 Table 8-10 (printed p. 8-8) specifies 4(1/0): one instruction-word
+ * read and no writes. */
+static void lea_address_register_indirect_to_register_uses_4_cycles(void) {
+    static const uint16_t sr_values[] = {UINT16_C(0x2700), UINT16_C(0x271f)};
+    for (unsigned base = 0u; base < 8u; ++base) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (size_t flags = 0u; flags < sizeof(sr_values) / sizeof(sr_values[0]);
+                 ++flags) {
+                setUp();
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x41d0) |
+                    (uint16_t)(destination << 9) | (uint16_t)base);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+                owned_cpu_state state;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    state.address_registers[reg] = UINT32_C(0x100) + reg * UINT32_C(0x20);
+                state.ssp = state.address_registers[7];
+                state.sr = sr_values[flags];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+                const size_t reads_before = memory.reads;
+                const unsigned writes_before = memory.write_attempts;
+                const size_t byte_reads_before = memory.byte_reads;
+                const uint32_t effective_address = state.address_registers[base];
+                owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                TEST_ASSERT_EQUAL_UINT(byte_reads_before, (unsigned)memory.byte_reads);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(sr_values[flags], after.sr);
+                if (destination == 7u) {
+                    TEST_ASSERT_EQUAL_HEX32(effective_address, after.ssp);
+                } else {
+                    TEST_ASSERT_EQUAL_HEX32(effective_address,
+                                            after.address_registers[destination]);
+                }
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected = reg == destination
+                        ? effective_address : state.address_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+                }
+                tearDown();
+            }
+        }
+    }
+}
+
 /* LEA (d16,PC),An (guest demanded, plan 05-21 rerun 1). Semantics: M68000
  * Family Programmer's Reference Manual LEA, p. 4-110 (effective address to An,
  * all 32 bits, condition codes unaffected); PC-relative base is the extension
@@ -16333,6 +16392,7 @@ int main(void) {
     RUN_TEST(lea_address_register_indexed_to_register_uses_12_cycles);
     RUN_TEST(lea_address_register_indexed_full_extension_stays_unsupported);
     RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
+    RUN_TEST(lea_address_register_indirect_to_register_uses_4_cycles);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
     RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
