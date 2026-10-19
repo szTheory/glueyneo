@@ -2980,8 +2980,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe008)) {
         /* LSR.B #<1..8>,Dn (guest demanded, plan 05-22). Word and long sizes,
-         * the other shifts and rotates, register counts and the memory form
-         * stay unsupported. Operation and condition codes: PRM section 4
+         * shifts/rotates not separately implemented, register counts and the
+         * memory form stay unsupported. Operation and condition codes: PRM section 4
          * LSL/LSR, pp. 4-113 to 4-115 (zero fill; X and C receive the last
          * bit shifted out; N/Z from the byte; V cleared; Dn[31:8] preserved).
          * Timing: User's Manual Rev. 9.1 Table 8-7 (printed p. 8-6), byte/word
@@ -2998,6 +2998,30 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
         if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
         if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
+        cpu->sr = flags;
+        *cycles = shift_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe108)) {
+        /* LSL.B #<1..8>,Dn (guest demanded, plan 05-02 task 2). LSL.L,
+         * arithmetic/rotate shifts, register counts and memory forms remain
+         * unsupported. PRM section 4 LSL, pp. 4-113 to 4-115: zero fill; X
+         * and C receive the last shifted bit; N/Z from the byte; V cleared;
+         * Dn[31:8] preserved; count field 0 means eight. User's Manual Rev.
+         * 9.1 Table 8-7 (printed p. 8-6): byte/word register shifts 6+2n(1/0). */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t shift_cycles = UINT64_C(6) + (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint8_t operand = (uint8_t)cpu->data_registers[reg];
+        const uint8_t result = (uint8_t)((uint32_t)operand << count);
+        const unsigned last_out = (unsigned)((operand >> (8u - count)) & 1u);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
         cpu->data_registers[reg] =
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
         cpu->sr = flags;
