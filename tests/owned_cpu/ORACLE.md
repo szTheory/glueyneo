@@ -399,12 +399,11 @@ restart guarantee.
 
 For the bounded guest arithmetic path added in Plan 04-01, PRM §4-4 defines
 `ADD <ea>,Dn` operation, encoding fields, and X/N/Z/V/C behavior; its opmode
-table assigns word Dn-to-Dn to opmode `001`. This slice admits only exact
-`ADD.W D0,D1` (`0xd240`). The same manual's MOVE entry defines low-word data
-register writes and move condition codes. UM Rev. 9.1 Table 8-2 gives 16 clocks
-for `MOVE.W D1,(abs.L)`; Table 8-4 gives 4 clocks for register-direct
-`ADD.W D0,D1`. These entries support the two newly admitted pairs, not broader
-ADD or MOVE decoding.
+table assigns word Dn-to-Dn to opmode `001`. The selected subset now admits that
+word-sized, data-register-direct form across all source/destination register
+pairs, while byte/long sizes and other effective-address forms remain
+unsupported. UM Rev. 9.1 Table 8-4 gives 4 clocks for register-direct ADD.W.
+The separate `MOVE.W D1,(abs.L)` fixture remains limited to its tested form.
 
 ## Current private continuation profile — Plan 01-24
 
@@ -450,7 +449,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | RTE | 20 | UM Table 8-12, printed p. 8-10 |
 | STOP | 4 | UM Table 8-12, printed p. 8-10 |
 | MOVE.W absolute-long to Dn | 16 | UM Table 8-2, absolute-long source / data-register destination |
-| Exact `ADD.W D0,D1` | 4 | UM Table 8-4, register-direct `ADD/ADDA`, word |
+| `ADD.W Dm,Dn` (register direct) | 4 | UM Table 8-4, register-direct `ADD/ADDA`, word; PRM ADD pp. 4-4 to 4-6; all-pairs regression `add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles` |
 | Exact `MOVE.W D1,(abs.L)` | 16 | UM Table 8-2, data-register source / absolute-long destination |
 | TRAP, privilege exception | 34 | UM Table 8-14, printed p. 8-11 |
 | Exact `0x4afc` candidate rejection | 0 | P01-C-14 owner-defined capability boundary, not hardware timing |

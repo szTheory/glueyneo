@@ -6628,13 +6628,6 @@ static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(v
     }
     create_cpu();
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
-    owned_cpu_state state;
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-    for (unsigned reg = 0u; reg < 8u; ++reg)
-        state.data_registers[reg] = UINT32_C(0x12340000) | values[reg];
-    state.sr = UINT16_C(0x271f); /* all arithmetic flags set before each add */
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
-
     owned_cpu_observation observation;
     size_t instruction = 0u;
     for (unsigned destination_register = 0u; destination_register < 8u;
@@ -6655,6 +6648,17 @@ static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(v
             if (full_sum > UINT16_MAX)
                 expected_flags |= UINT16_C(0x0011); /* C and X */
 
+            /* Each pair begins with the same operands; only PC and counters
+             * continue through the sequence of encoded register pairs. */
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.data_registers[reg] =
+                    UINT32_C(0x12340000) | values[reg];
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
             const size_t reads_before = memory.reads;
             owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(4));
             TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);

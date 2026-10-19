@@ -3883,10 +3883,17 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(4);
-    } else if (*opcode == UINT16_C(0xd240)) {
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd040)) {
+        /* ADD.W Dm,Dn (guest demanded). This admits word opmode 001 with
+         * data-register direct source/destination only. The shared helper
+         * preserves Dn's high word and updates X/N/Z/V/C from the low-word
+         * sum. PRM ADD pp. 4-4 to 4-6 defines the operation and flags; UM
+         * Rev. 9.1 Table 8-4 (printed p. 8-4) gives 4(1/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        add_word_register(cpu, 0u, 1u);
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        add_word_register(cpu, source_reg, destination_reg);
         *cycles = UINT64_C(4);
     } else if (*opcode == UINT16_C(0x4afc)) {
         /* P01-C-14: candidate capability boundary, not silicon behavior.

@@ -139,7 +139,7 @@ compatibility, emulator snapshot, replay, durable save or guest-memory format.
 | `MOVEQ #imm8,Dn` | All D0–D7; sign-extend to 32 bits; N/Z from result, V/C clear, X preserved | 4 |
 | `ADDQ.L #1..8,Dn` | All D0–D7 direct; encoded zero means 8; modulo-2^32 result and N/Z/V/C/X | 8 |
 | `MOVE.L Dn,(abs.L)` | All D0–D7 sources; high word then low word; N/Z from long value, V/C clear, X preserved | 20 |
-| `ADD.W D0,D1` | Exact opcode `0xd240`; low-word binary sum, preserves D1 high word, sets N/Z/V/C/X from the word result | 4 |
+| `ADD.W Dm,Dn` | Opcode family `0xd040` (destination Dn in bits 11–9, source Dm in bits 2–0); low-word binary sum, preserves Dn high word, sets N/Z/V/C/X from the word result. Added in plan 05-02 task 2 because the selected guest executes it; byte/long sizes and memory/address-register forms remain unsupported (PRM section 4 ADD pp. 4-4 to 4-6; UM Table 8-4 p. 8-4) | 4 |
 | `MOVE.W D1,(abs.L)` | Exact opcode `0x33c1`; one aligned word write from D1 low word; N/Z from the word, V/C clear, X preserved | 16 |
 | `NOP` | Exact opcode `0x4e71`; no register or SR change | 4 |
 | `RESET` | Exact opcode `0x4e70`; supervisor only; records one external-reset-signal event, with no device callback | 132 |
