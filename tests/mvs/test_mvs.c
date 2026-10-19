@@ -1791,6 +1791,7 @@ static uint16_t adapter_joypad_state;
 static size_t adapter_input_polls;
 static size_t adapter_video_calls;
 static const void *adapter_video_data[4];
+static uint32_t adapter_video_pixels[4][320u * 224u];
 static unsigned adapter_video_width[4];
 static unsigned adapter_video_height[4];
 static size_t adapter_video_pitch[4];
@@ -1822,18 +1823,42 @@ static void RETRO_CALLCONV adapter_video_refresh(const void *data,
         adapter_video_width[adapter_video_calls] = width;
         adapter_video_height[adapter_video_calls] = height;
         adapter_video_pitch[adapter_video_calls] = pitch;
+        if (data != NULL && width == 320u && height == 224u &&
+            pitch >= (size_t)width * sizeof(uint32_t)) {
+            uint8_t *destination = (uint8_t *)adapter_video_pixels[
+                adapter_video_calls];
+            const uint8_t *source = (const uint8_t *)data;
+            for (size_t y = 0u; y < (size_t)height; ++y)
+                memcpy(destination + y * (size_t)width * sizeof(uint32_t),
+                       source + y * pitch,
+                       (size_t)width * sizeof(uint32_t));
+        }
     }
     ++adapter_video_calls;
 }
 
+static uint8_t *emit_video_ram_word(uint8_t *code, uint16_t offset,
+                                    uint16_t value);
+
 static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
-                                         int timeout_only) {
+                                         int timeout_only, int draw_video) {
     uint8_t *copy = (uint8_t *)malloc(size);
     assert(copy != NULL);
     memcpy(copy, bundle, size);
     const gn_mvs_manifest manifest = bundle_manifest(copy, size, NULL);
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
     uint8_t *program = (uint8_t *)manifest.regions[1].source;
+    uint8_t *fixed = NULL;
+    for (size_t index = 0u; index < manifest.region_count; ++index) {
+        if (manifest.regions[index].role == GN_MVS_REGION_FIXED)
+            fixed = (uint8_t *)manifest.regions[index].source;
+    }
+    assert(fixed != NULL);
+    memset(fixed, 0, (size_t)0x20000u);
+    fixed[0x20u + 0x10u] = UINT8_C(0x20);
+    fixed[0x20u + 0x18u] = UINT8_C(0x03);
+    fixed[0x20u + 0x00u] = UINT8_C(0x05);
+    fixed[0x20u + 0x08u] = UINT8_C(0x07);
     uint8_t *code = bios + 0x100u;
     code = emit_move_b_imm(code, GN_MVS_REQUEST_DEMO,
                            GN_MVS_BIOS_USER_REQUEST);
@@ -1852,15 +1877,35 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
     code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
     emit_stop(code);
     emit_rts(program + GN_MVS_USER_ENTRY);
-    emit_rts(program + GN_MVS_PLAYER_START_ENTRY);
+    uint8_t *player = program + GN_MVS_PLAYER_START_ENTRY;
+    if (draw_video != 0) {
+        player = emit_video_ram_word(player, UINT16_C(0x7002),
+                                     UINT16_C(0x1001));
+        for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+            const uint32_t address = UINT32_C(0x400000) +
+                (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
+            player = emit_move_w_imm(player, UINT16_C(0x7fff), address);
+        }
+    }
+    emit_rts(player);
     return copy;
 }
 
 static void check_mvs_adapter_start_response(const uint8_t *bundle,
                                              size_t bundle_size) {
-    uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 0);
+    uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size,
+                                                        0, 1);
     struct retro_game_info game = {
         NULL, adapter_bundle, bundle_size, NULL};
+    const gn_mvs_manifest manifest = bundle_manifest(adapter_bundle,
+                                                       bundle_size, NULL);
+    gn_instance *native = NULL;
+    assert(gn_create(&native) == GN_STATUS_OK);
+    assert(gn_load_mvs(native, &manifest) == GN_STATUS_OK);
+    const size_t frame_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
+    uint8_t *native_pixels = (uint8_t *)malloc(frame_bytes);
+    assert(native_pixels != NULL);
+    size_t native_produced = 0u;
     memset(adapter_video_data, 0, sizeof(adapter_video_data));
     memset(adapter_video_width, 0, sizeof(adapter_video_width));
     memset(adapter_video_height, 0, sizeof(adapter_video_height));
@@ -1887,19 +1932,50 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
     assert(log_line_count == 0u);
 
     assert(adapter_video_calls == 4u && adapter_input_polls == 4u);
+    const uint32_t frame_inputs[] = {
+        0u, GN_MVS_INPUT_COIN1,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START,
+        GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START};
     for (size_t frame = 0u; frame < adapter_video_calls; ++frame) {
         assert(adapter_video_data[frame] != NULL);
         assert(adapter_video_width[frame] == 320u);
         assert(adapter_video_height[frame] == 224u);
         assert(adapter_video_pitch[frame] == 320u * sizeof(uint32_t));
-        const uint32_t *pixels = (const uint32_t *)adapter_video_data[frame];
-        for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
-            assert(pixels[pixel] == 0u);
+        assert(gn_set_mvs_inputs(native, frame_inputs[frame]) == GN_STATUS_OK);
+        gn_run_result native_run;
+        assert(gn_run_mvs(native, UINT64_C(202752), &native_run) ==
+               GN_STATUS_OK);
+        assert(native_run.reason != GN_RUN_ERROR &&
+               native_run.reason != GN_RUN_FAULT);
+        assert(gn_private_mvs_render_frame(native, 320u, 224u,
+                   320u * sizeof(uint32_t), native_pixels, frame_bytes,
+                   &native_produced) == GN_STATUS_OK);
+        assert(native_produced == (size_t)320u * (size_t)224u);
+        const uint32_t *pixels = adapter_video_pixels[frame];
+        if (frame < 2u) {
+            for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
+                assert(pixels[pixel] == 0u);
+        } else {
+            const uint32_t expected[] = {
+                UINT32_C(0), UINT32_C(0x00ffffff), UINT32_C(0x00ffffff),
+                UINT32_C(0), UINT32_C(0x00ffffff), UINT32_C(0),
+                UINT32_C(0x00ffffff), UINT32_C(0)};
+            for (size_t pixel = 0u; pixel < sizeof(expected) / sizeof(expected[0]);
+                 ++pixel) {
+                assert(((const uint32_t *)native_pixels)[pixel] ==
+                       expected[pixel]);
+                assert(pixels[pixel] == expected[pixel]);
+            }
+            assert(pixels[8u] == 0u);
+        }
+        assert(memcmp(pixels, native_pixels, frame_bytes) == 0);
     }
     retro_unload_game();
+    gn_destroy(native);
+    free(native_pixels);
     free(adapter_bundle);
 
-    adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 1);
+    adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 1, 0);
     game.data = adapter_bundle;
     adapter_joypad_state = 0u;
     assert(retro_load_game(&game));
