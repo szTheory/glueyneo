@@ -1774,6 +1774,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a50)) {
+        /* TST.W (An) (selected guest continuation, plan 05-02 task 2). This
+         * admits only the word address-indirect form. PRM section 4 TST,
+         * pp. 4-192 to 4-193: N/Z come from the operand, V/C clear and X is
+         * unchanged. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0); Table 8-1
+         * p. 8-2 adds 4(1/0) for (An), totaling 8 clocks (two reads, no write). */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[address_register];
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a28)) {
         /* TST.B (d16,An) (guest demanded, plan 05-02). Byte accesses permit
          * odd addresses. PRM TST pp. 4-192 to 4-193 defines N/Z from the byte,
