@@ -3795,6 +3795,76 @@ static void check_mvs_fixed_renderer(const uint8_t *bundle, size_t size) {
     free(pixels);
 }
 
+static void check_mvs_sprite_renderer(const uint8_t *bundle, size_t size) {
+    const size_t width = (size_t)320u;
+    const size_t height = (size_t)224u;
+    const size_t row_bytes = width * sizeof(uint32_t);
+    const size_t pitch = row_bytes + (size_t)12u;
+    const size_t required = pitch * (height - 1u) + row_bytes;
+    const size_t guard = (size_t)8u;
+    uint8_t *storage = (uint8_t *)malloc(required + guard * 2u);
+    assert(storage != NULL);
+    memset(storage, 0xa5, required + guard * 2u);
+
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    /* One 16x16 sprite: four source pixels exercise each bitplane in the
+     * first row. The guest writes only video controls and palette on the bus. */
+    memset(media.sprites, 0, (size_t)0x80u);
+    media.sprites[0x40u] = UINT8_C(0x01);
+    media.sprites[0x42u] = UINT8_C(0x02);
+    media.sprites[0x41u] = UINT8_C(0x04);
+    media.sprites[0x43u] = UINT8_C(0x08);
+    uint8_t *code = media.bios + 0x100u;
+    code = emit_move_w_imm(code, UINT16_C(0x8000), UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0xffff), UINT32_C(0x3c0002));
+    code = emit_move_w_imm(code, UINT16_C(0x8200), UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0xf801), UINT32_C(0x3c0002));
+    code = emit_move_w_imm(code, UINT16_C(0x8400), UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0x0400), UINT32_C(0x3c0002));
+    code = emit_move_w_imm(code, UINT16_C(0x0000), UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0x0000), UINT32_C(0x3c0002));
+    code = emit_move_w_imm(code, UINT16_C(0x0001), UINT32_C(0x3c0000));
+    code = emit_move_w_imm(code, UINT16_C(0x0100), UINT32_C(0x3c0002));
+    for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+        const uint32_t address = UINT32_C(0x400000) +
+            (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
+        code = emit_move_w_imm(code, UINT16_C(0x7fff), address);
+    }
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    size_t produced = 0u;
+    assert(gn_private_mvs_render_frame(instance, 320u, 224u, pitch,
+                                       storage + guard, required,
+                                       &produced) == GN_STATUS_OK);
+    assert(produced == width * height);
+
+    const uint32_t *frame = (const uint32_t *)(storage + guard);
+    assert(frame[8] == UINT32_C(0x00ffffff));
+    assert(frame[9] == UINT32_C(0x00ffffff));
+    assert(frame[10] == UINT32_C(0x00ffffff));
+    assert(frame[11] == UINT32_C(0x00ffffff));
+    assert(frame[7] == 0u && frame[12] == 0u);
+    assert(((const uint32_t *)(storage + guard + pitch))[8] == 0u);
+    for (size_t y = 0u; y < height; ++y)
+        for (size_t pad = row_bytes; pad < pitch; ++pad)
+            assert(storage[guard + y * pitch + pad] == 0xa5u);
+    for (size_t index = 0u; index < guard; ++index) {
+        assert(storage[index] == 0xa5u);
+        assert(storage[guard + required + index] == 0xa5u);
+    }
+
+    gn_destroy(instance);
+    free(media.copy);
+    free(storage);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
@@ -3819,6 +3889,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
     check_p2_banking_guest_byte_lanes(bundle, size);
     check_mvs_fixed_renderer(bundle, size);
+    check_mvs_sprite_renderer(bundle, size);
 }
 
 int main(int argc, char **argv) {
