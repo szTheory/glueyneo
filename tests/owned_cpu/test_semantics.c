@@ -4858,6 +4858,39 @@ static void cmpa_long_immediate_compares_all_address_registers_in_14_cycles(void
     }
 }
 
+/* Immediate operand fetches are bus reads, not completed-instruction events.
+ * Both immediate sizes must still complete when the instruction counter has
+ * room for exactly one more instruction. */
+static void cmpa_immediate_preflight_counts_one_instruction_at_counter_boundary(void) {
+    static const uint16_t opcodes[] = {UINT16_C(0xb0fc), UINT16_C(0xb1fc)};
+    static const uint64_t cycles[] = {UINT64_C(10), UINT64_C(14)};
+    static const size_t program_words[] = {2u, 3u};
+    uint8_t program[6];
+    create_cpu();
+    for (size_t form = 0u; form < sizeof(opcodes) / sizeof(opcodes[0]); ++form) {
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[form]);
+        emit_word(program, &length, UINT16_C(0x0001));
+        if (form == 1u) emit_word(program, &length, UINT16_C(0x0001));
+        TEST_ASSERT_EQUAL_UINT(2u * program_words[form], length);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.instructions = UINT64_MAX - UINT64_C(1);
+        state.instruction_cycles = 0u;
+        state.total_cycles = 0u;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+        const owned_cpu_run_result result = owned_cpu_run(cpu, cycles[form]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cycles[form], result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        TEST_ASSERT_EQUAL_UINT64(UINT64_MAX, state.instructions);
+    }
+}
+
 /* Borrow and negative result with a separate program so each flag is seen. */
 static void cmpa_long_absolute_long_sets_negative_and_borrow(void) {
     create_cpu();
@@ -20532,6 +20565,7 @@ int main(void) {
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
     RUN_TEST(cmpa_long_immediate_compares_all_address_registers_in_14_cycles);
+    RUN_TEST(cmpa_immediate_preflight_counts_one_instruction_at_counter_boundary);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
     RUN_TEST(cmpa_neighbors_stay_unsupported);
     RUN_TEST(move_word_absolute_short_to_data_register_uses_12_cycles);
