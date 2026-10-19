@@ -3091,9 +3091,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(6);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb0fc)) {
+        /* CMPA.W #imm,An (guest demanded). The immediate word is sign-extended
+         * to the full address-register width before comparison; only N/Z/V/C
+         * change, and X plus An are preserved. Timing: MC68000 User's Manual
+         * Rev. 9.1 Table 8-4 (printed p. 8-4) CMP/CMPA word to An 6(1/0),
+         * plus Table 8-1 (printed p. 8-2) immediate word 4(1/0), totals
+         * 10(2/0). Operation and flags: Family PRM section 4 CMPA, pp. 4-77–4-78. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(10), 2u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = (uint32_t)(int32_t)(int16_t)immediate;
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->address_registers[destination_register];
+        const uint32_t difference = destination - source;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(10);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb1f9)) {
-        /* CMPA.L (xxx).L,An (guest demanded, plan 05-11). CMPA.W, CMP.L to Dn
-         * and every other source mode stay unsupported. */
+        /* CMPA.L (xxx).L,An (guest demanded, plan 05-11). CMPA.W absolute-long,
+         * CMP.L to Dn and every other unlisted source mode stay unsupported. */
         uint16_t address_high = 0u;
         uint16_t address_low = 0u;
         status = fetch_word(cpu, &cursor, &address_high);
