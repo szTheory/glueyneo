@@ -3300,6 +3300,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] = result;
         set_move_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c28)) {
+        /* CMPI.B #<data>,(d16,An) (guest-observed, plan 05-02). The immediate
+         * word precedes the signed displacement word. Byte reads are legal at
+         * odd addresses; memory and An are unchanged. PRM §4 CMPI, pp. 4-79
+         * to 4-80, defines operand-minus-immediate N/Z/V/C and preserved X.
+         * UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0)+; Table 8-1 p. 8-2 adds
+         * 8(2/0) for byte (d16,An), totaling 16(4/0). */
+        uint16_t immediate_extension = 0u;
+        uint16_t displacement_extension = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_extension);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &displacement_extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t displacement =
+            (uint32_t)(int32_t)(int16_t)displacement_extension;
+        const uint32_t address = cpu->address_registers[base_register] + displacement;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t destination = 0u;
+        status = read_byte(cpu, address, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t source = (uint8_t)immediate_extension;
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c30)) {
         /* CMPI.B #<data>,(d8,An,Xn) (guest demanded, plan 05-02). The
          * immediate extension precedes the MC68000 brief-index extension;
