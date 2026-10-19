@@ -3193,6 +3193,40 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(10);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0828)) {
+        /* BTST #<data>,(d16,An) is the observed static byte-memory form.
+         * Motorola PRM §4 BTST, pp. 4-61–4-63: memory bit numbers wrap
+         * modulo eight and only Z changes according to the old bit. UM Rev.
+         * 9.1 Table 8-8 p. 8-7 gives 8(2/0)+; Table 8-1 p. 8-2 adds
+         * 8(2/0) for (d16,An), totaling 16 clocks. */
+        uint16_t bit_extension = 0u;
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &bit_extension);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[base_register] +
+            (uint32_t)(int32_t)(int16_t)encoded_displacement;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t operand = 0u;
+        status = read_byte(cpu, address, &operand);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t bit_mask = (uint8_t)(UINT8_C(1) <<
+            (unsigned)(bit_extension & UINT16_C(7)));
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((operand & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x08a8)) {
         /* BCLR #<data>,(d16,An) is the guest-observed static byte-memory
          * form. Motorola PRM §4 BCLR, pp. 4-30–4-33: the memory bit number is
