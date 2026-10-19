@@ -2784,10 +2784,42 @@ static void tst_byte_address_index_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][4] = {
         {0x4au, 0xb0u, 0x00u, 0x00u}, /* TST.L (d8,An,Xn) */
         {0x4au, 0x3bu, 0x00u, 0x00u}, /* TST.B (d8,PC,Xn) */
-        {0x4au, 0x30u, 0x01u, 0x00u}, /* Reserved brief-extension bits */
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 4u);
+
+    const uint8_t reserved_extension[] =
+        {0x4au, 0x30u, 0x01u, 0x00u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(reserved_extension,
+                                         sizeof(reserved_extension)));
+    owned_cpu_observation before, after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(40));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
 }
 
 /* Unobserved neighbors of TST.B (xxx).L must stay unsupported. */
