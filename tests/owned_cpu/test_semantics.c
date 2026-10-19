@@ -1004,6 +1004,47 @@ static void tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
 }
 
+/* Guest-observed encoding (05-02): TST.B (xxx).W. */
+static void tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x4a, 0x38, 0x01, 0xe1, /* TST.B ($01e1).W: odd byte address */
+        0x4a, 0x38, 0x01, 0xe2,
+        0x4a, 0x38, 0x01, 0xe3};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x1e1] = 0x80u;
+    memory.rom[0x1e2] = 0x00u;
+    memory.rom[0x1e3] = 0x01u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x2713); /* X V C set beforehand */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const uint16_t expected_flags[] = {
+        UINT16_C(0x2718), UINT16_C(0x2714), UINT16_C(0x2710)};
+    const uint32_t expected_addresses[] = {
+        UINT32_C(0x1e1), UINT32_C(0x1e2), UINT32_C(0x1e3)};
+    owned_cpu_observation observation;
+    for (size_t index = 0u; index < 3u; ++index) {
+        const size_t reads_before = memory.reads;
+        const size_t byte_reads_before = memory.byte_reads;
+        const size_t writes_before = memory.write_attempts;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        /* Opcode and absolute-short extension, then exactly one byte read. */
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+        TEST_ASSERT_EQUAL_HEX32(expected_addresses[index],
+                                memory.byte_read_addresses[byte_reads_before]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104) + (uint32_t)(index * 4u),
+                                observation.pc);
+        TEST_ASSERT_EQUAL_HEX16(expected_flags[index], observation.sr);
+    }
+}
+
 /* Unobserved neighbors of TST.B (xxx).L must stay unsupported. */
 static void tst_neighbors_stay_unsupported(void) {
     static const struct {
@@ -1012,7 +1053,7 @@ static void tst_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x4a, 0x79, 0x00, 0x00, 0x01, 0xe0}, "TST.W (xxx).L"},
         {{0x4a, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "TST.L (xxx).L"},
-        {{0x4a, 0x38, 0x01, 0xe0, 0x00, 0x00}, "TST.B (xxx).W"},
+        {{0x4a, 0x78, 0x01, 0xe0, 0x00, 0x00}, "TST.W (xxx).W"},
         {{0x4a, 0x15, 0x00, 0x00, 0x00, 0x00}, "TST.B (A5)"},
         {{0x4a, 0x00, 0x00, 0x00, 0x00, 0x00}, "TST.B D0"},
         {{0x4a, 0x2d, 0x00, 0x20, 0x00, 0x00}, "TST.B (d16,A5)"},
@@ -7827,6 +7868,7 @@ int main(void) {
     RUN_TEST(clr_byte_displacement_reads_then_clears_in_16_cycles);
     RUN_TEST(clr_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
+    RUN_TEST(tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles);
     RUN_TEST(tst_neighbors_stay_unsupported);
     RUN_TEST(addq_byte_absolute_long_read_modify_write_in_20_cycles);
     RUN_TEST(addq_absolute_long_neighbors_stay_unsupported);
