@@ -328,6 +328,13 @@ static unsigned cmp_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode > 2u || is_data_alterable_memory_ea(opcode) == 0) return 0u;
+    return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
+}
+
 static uint64_t move_immediate_data_alterable_memory_cycles(
     uint16_t destination_ea) {
     const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
@@ -4927,13 +4934,100 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         set_move_word_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if (or_data_alterable_memory_source_width(*opcode) != 0u) {
+        /* OR byte/word/long data-alterable memory source to Dn shares the
+         * seven legal source EAs. UM Rev. 9.1 Table 8-4 p. 8-4 gives base
+         * 4(1/0)+ for byte/word and 6(1/0)+ for long; Table 8-1 p. 8-2
+         * supplies width-specific EA cost. PRM §4 OR pp. 4-150 to 4-151
+         * defines low-width Dn updates, N/Z, cleared V/C, and preserved X.
+         */
+        const unsigned width = or_data_alterable_memory_source_width(*opcode);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t base_cycles = width == 4u ? UINT64_C(6) : UINT64_C(4);
+        const uint64_t total_cycles = base_cycles + ea.address_cycles;
+        if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t source = 0u;
+        if (width == 1u) {
+            uint8_t value = 0u;
+            status = read_byte(cpu, ea.address, &value);
+            source = value;
+        } else if (width == 2u) {
+            uint16_t value = 0u;
+            status = read_word(cpu, ea.address, &value);
+            source = value;
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            source = ((uint32_t)high << 16) | low;
+        }
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        if (width == 1u) {
+            const uint8_t result = (uint8_t)cpu->data_registers[destination_register] |
+                                   (uint8_t)source;
+            cpu->data_registers[destination_register] =
+                (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+                (uint32_t)result;
+            set_move_byte_flags(cpu, result);
+        } else if (width == 2u) {
+            const uint16_t result = (uint16_t)cpu->data_registers[destination_register] |
+                                    (uint16_t)source;
+            cpu->data_registers[destination_register] =
+                (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+                (uint32_t)result;
+            set_move_word_flags(cpu, result);
+        } else {
+            const uint32_t result = cpu->data_registers[destination_register] | source;
+            cpu->data_registers[destination_register] = result;
+            set_move_flags(cpu, result);
+        }
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8000)) {
         /* OR.B Dm,Dn (guest demanded, plan 05-27). Only the byte
-         * data-register-to-data-register form is admitted; other sizes,
-         * directions, and effective addresses remain unsupported. PRM
-         * section 4 OR, pp. 4-150 to 4-151: low-byte OR, N/Z from the byte,
-         * V/C clear, X unchanged. User's Manual Rev. 9.1 Table 8-4 (p. 8-4):
-         * OR byte op<ea>,Dn is 4(1/0)+; Dn effective-address time is zero.
+         * data-register-to-data-register form is admitted here; memory source
+         * forms are handled by the shared resolver above. Register-direct
+         * word, other directions, and unlisted sources remain unsupported.
+         * PRM section 4 OR, pp. 4-150 to 4-151: low-byte OR, N/Z from the
+         * byte, V/C clear, X unchanged. User's Manual Rev. 9.1 Table 8-4
+         * (p. 8-4): OR byte op<ea>,Dn is 4(1/0)+.
          */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -4948,12 +5042,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
-        /* OR.L Dm,Dn (plan 05-20, guest-observed). Byte and word sizes, the
-         * Dn-to-<ea> direction, memory and immediate sources and DIVU/SBCD
-         * stay unsupported. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010:
-         * source OR Dn -> Dn; N/Z from the long result, V/C cleared, X
-         * unchanged). User's Manual Rev. 9.1 Table 8-4 (p. 8-4): OR long
-         * <ea>,Dn 6(1/0)+**, base raised to 8 for register direct. */
+        /* OR.L Dm,Dn (plan 05-20, guest-observed). Register-direct byte and
+         * word sizes, the Dn-to-<ea> direction, and DIVU/SBCD stay
+         * unsupported; memory sources are handled by the shared resolver
+         * above. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010: source OR
+         * Dn -> Dn; N/Z from the long result, V/C cleared, X unchanged).
+         * User's Manual Rev. 9.1 Table 8-4 (p. 8-4): OR long <ea>,Dn
+         * 6(1/0)+**, base raised to 8 for register direct. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
