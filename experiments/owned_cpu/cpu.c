@@ -3504,6 +3504,66 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, (*opcode >> 9) & 7u,
                                ((uint32_t)value_high << 16) | (uint32_t)value_low);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2070)) {
+        /* MOVEA.L (d8,An,Xn),An (guest demanded, plan 05-02). The PRM
+         * §2.2.7 EA is An + sign-extended d8 + the sized, sign-extended
+         * index. Only the MC68000 brief extension is admitted; bits 10-8
+         * reject scale/full-format variants. MOVEA loads the full longword
+         * and leaves flags unchanged (PRM §4 MOVEA, pp. 4-119 to 4-120).
+         * UM Rev. 9.1 Table 8-3 p. 8-3 gives indexed-long source to An
+         * 18(4/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? index_full
+            : (uint32_t)(int32_t)(int16_t)(uint16_t)index_full;
+        const uint32_t address = cpu->address_registers[base_register] +
+                                 (uint32_t)(int32_t)(int8_t)(uint8_t)extension +
+                                 index;
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, (*opcode >> 9) & 7u,
+                               ((uint32_t)value_high << 16) | (uint32_t)value_low);
+        *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x207b)) {
         /* MOVEA.L (d8,PC,Xn),An (guest demanded, plan 05-11). MOVEA.W, other
          * source modes and non-MC68000 extension words stay unsupported.
