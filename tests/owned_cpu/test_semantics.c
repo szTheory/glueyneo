@@ -4338,6 +4338,61 @@ static void cmpa_long_absolute_long_compares_without_writing_in_22_cycles(void) 
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
+/* The no-input selected guest reaches CMPA.W #imm,An during bounded
+ * continuation. The word immediate is sign-extended before the 32-bit compare. */
+static void cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles(void) {
+    static const uint16_t immediates[8] = {
+        UINT16_C(0x0001), UINT16_C(0x0002), UINT16_C(0xffff), UINT16_C(0x8000),
+        UINT16_C(0x7fff), UINT16_C(0x0000), UINT16_C(0x8001), UINT16_C(0x0001),
+    };
+    static const uint32_t destinations[8] = {
+        UINT32_C(0x00000001), UINT32_C(0x00000001), UINT32_C(0x00000000),
+        UINT32_C(0x7fffffff), UINT32_C(0xffffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffff8001), UINT32_C(0xfffffffe),
+    };
+    static const uint16_t expected_flags[8] = {
+        UINT16_C(0x2714), UINT16_C(0x2719), UINT16_C(0x2711), UINT16_C(0x271a),
+        UINT16_C(0x2718), UINT16_C(0x2718), UINT16_C(0x2714), UINT16_C(0x2718),
+    };
+    uint8_t program[32];
+    size_t length = 0u;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0xb0fc) | (uint16_t)(address << 9)));
+        emit_word(program, &length, immediates[address]);
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x271f); /* Every condition flag set, including X. */
+    for (unsigned address = 0u; address < 8u; ++address)
+        state.address_registers[address] = UINT32_C(0x10101010) + address;
+    state.ssp = state.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t writes_before = memory.write_attempts;
+    owned_cpu_observation observation;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.address_registers[address] = destinations[address];
+        if (address == 7u) state.ssp = destinations[address];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_UINT16(expected_flags[address], observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(destinations[address],
+                                observation.address_registers[address]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + 4u * (address + 1u),
+                                observation.pc);
+    }
+}
+
 /* Borrow and negative result with a separate program so each flag is seen. */
 static void cmpa_long_absolute_long_sets_negative_and_borrow(void) {
     create_cpu();
@@ -18857,6 +18912,7 @@ int main(void) {
     RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
     RUN_TEST(sne_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
+    RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
     RUN_TEST(cmpa_neighbors_stay_unsupported);
     RUN_TEST(move_word_absolute_short_to_data_register_uses_12_cycles);
