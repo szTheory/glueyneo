@@ -1758,6 +1758,57 @@ static void move_long_address_indirect_to_address_indirect_neighbors_stay_unsupp
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 2u);
 }
 
+static void move_long_address_indirect_alignment_errors_order_source_reads(void) {
+    static const uint8_t program[] = {0x22u, 0x90u}; /* MOVE.L (A0),(A1) */
+    for (unsigned test_case = 0u; test_case < 2u; ++test_case) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        set_vector(12u, UINT32_C(0x140));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[0] = test_case == 0u
+            ? UINT32_C(0x181) : UINT32_C(0x180);
+        before.address_registers[1] = test_case == 0u
+            ? UINT32_C(0x190) : UINT32_C(0x191);
+        before.ssp = before.address_registers[7];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        memory.rom[0x180u] = 0x12u;
+        memory.rom[0x181u] = 0x34u;
+        memory.rom[0x182u] = 0x56u;
+        memory.rom[0x183u] = 0x78u;
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+        if (test_case == 0u) {
+            for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i) {
+                TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[i]);
+                TEST_ASSERT_NOT_EQUAL(UINT32_C(0x183), memory.read_addresses[i]);
+            }
+        } else {
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182),
+                                    memory.read_addresses[reads_before + 2u]);
+        }
+        for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i) {
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x191), memory.write_addresses[i]);
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x193), memory.write_addresses[i]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[0], after.address_registers[0]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[1], after.address_registers[1]);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void move_long_indexed_to_indexed_reads_source_then_writes_destination_in_32_cycles(void) {
     static const uint32_t values[4] = {
         UINT32_C(0x12345678), UINT32_C(0x00000000),
@@ -8353,7 +8404,7 @@ static void move_long_immediate_to_postincrement_memory_uses_20_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
         0x20u, 0xfcu, 0x89u, 0xabu, 0xcdu, 0xefu,
-        0x20u, 0x90u}; /* MOVE.L #imm,(A0) remains unsupported. */
+        0x20u, 0xa0u}; /* MOVE.L -(A0),(A0) remains unsupported. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
@@ -13212,6 +13263,7 @@ int main(void) {
     RUN_TEST(move_word_address_index_neighbors_stay_unsupported);
     RUN_TEST(move_long_address_indirect_to_address_indirect_covers_all_register_pairs_in_20_cycles);
     RUN_TEST(move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(move_long_address_indirect_alignment_errors_order_source_reads);
     RUN_TEST(move_long_indexed_to_indexed_reads_source_then_writes_destination_in_32_cycles);
     RUN_TEST(move_long_indexed_to_indexed_source_and_destination_alignment_errors);
     RUN_TEST(move_long_indexed_to_indexed_neighbors_stay_unsupported);

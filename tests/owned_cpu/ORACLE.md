@@ -443,6 +443,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 
 | Fixture operation | Expected clocks | Primary source |
 |---|---:|---|
+| `MOVE.L (An),(An)` | 20 (3 word reads: opcode and two source words; 2 word writes) | UM Rev. 9.1 Table 8-3, printed p. 8-3: `(An)` to `(An)` long is 20(3/2); PRM section 4 MOVE, pp. 4-116 to 4-118, sets N/Z from the long value, clears V/C and preserves X. `move_long_address_indirect_to_address_indirect_covers_all_register_pairs_in_20_cycles` checks all A0–A7 source/destination pairs and ordered transfers; `move_long_address_indirect_alignment_errors_order_source_reads` checks source and destination address-error boundaries; `move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported` keeps other sizes and update modes closed. Sources: [NXP M68000 Family PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | reset recovery event | 40 | UM Table 8-14, printed p. 8-11 |
 | NOP | 4 | UM Table 8-12, printed p. 8-10 |
 | RESET instruction | 132 | UM Table 8-12, printed p. 8-10 |
