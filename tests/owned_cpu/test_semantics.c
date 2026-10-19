@@ -3495,6 +3495,62 @@ static uint16_t expected_compare_long_flags(uint16_t sr, uint32_t destination,
     return flags;
 }
 
+static void assert_memory_source_odd_postincrement_commits_before_vector_three(
+    uint16_t opcode, unsigned width) {
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t program[] = {(uint8_t)(opcode >> 8), (uint8_t)opcode};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x1e1);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1) + width,
+                            after.address_registers[2]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e3), memory.read_addresses[i]);
+    }
+    for (size_t i = writes_before;
+         i < memory.write_attempts && i < MAX_WRITES; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e3), memory.write_addresses[i]);
+    }
+}
+
+static void cmp_word_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0xb05a), 2u); /* CMP.W (A2)+,D0 */
+}
+
+static void cmp_long_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0xb09a), 4u); /* CMP.L (A2)+,D0 */
+}
+
+static void or_word_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0x805a), 2u); /* OR.W (A2)+,D0 */
+}
+
+static void or_long_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0x809a), 4u); /* OR.L (A2)+,D0 */
+}
+
 /* CMP.B/W/L memory sources use the documented data-alterable EAs. Start with
  * CMP.W d16(An),Dn, the selected guest's current fault, then cover the same
  * source-EA path for byte and long and all admitted forms. */
@@ -6514,7 +6570,7 @@ static void cmpi_word_postincrement_compares_flags_and_advances_all_bases(void) 
     }
 }
 
-static void cmpi_word_postincrement_odd_address_traps_before_read_or_increment(void) {
+static void cmpi_word_postincrement_odd_address_commits_before_vector_three(void) {
     static const uint8_t program[] = {
         0x0cu, 0x58u, 0x12u, 0x34u}; /* CMPI.W #$1234,(A0)+ */
     memset(&memory, 0, sizeof(memory));
@@ -6534,7 +6590,7 @@ static void cmpi_word_postincrement_odd_address_traps_before_read_or_increment(v
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0183), after.address_registers[0]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
                             memory.read_addresses[reads_before]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
@@ -11035,7 +11091,7 @@ static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e4), observation.address_registers[1]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr); /* Z set; X kept */
 
-    /* An odd source address is an address error with no increment. */
+    /* The pinned MAME differential increments the EA before vector 3. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.address_registers[1] = UINT32_C(0x1e1);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
@@ -11043,7 +11099,7 @@ static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e3), observation.address_registers[1]);
 }
 
 /* Unobserved neighbors of MOVE.W (An)+,Dn must stay unsupported. */
@@ -17458,7 +17514,7 @@ static void move_word_postincrement_to_postincrement_alignment_errors_are_ordere
     owned_cpu_observation observed;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observed));
     TEST_ASSERT_EQUAL_UINT8(3u, observed.last_exception_vector);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), observed.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0183), observed.address_registers[1]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0190), observed.address_registers[2]);
     for (size_t i = odd_source_reads; i < memory.reads && i < ROM_SIZE; ++i)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[i]);
@@ -23074,6 +23130,8 @@ int main(void) {
     RUN_TEST(move_long_postincrement_to_indexed_uses_updated_alias_registers);
     RUN_TEST(move_long_postincrement_to_indexed_rejects_full_extension_without_access);
     RUN_TEST(cmp_data_alterable_memory_sources_use_documented_timings);
+    RUN_TEST(cmp_word_postincrement_odd_source_commits_before_vector_three);
+    RUN_TEST(cmp_long_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(cmp_word_address_index_to_data_register_covers_registers_and_index_sizes);
     RUN_TEST(cmp_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(cmp_word_address_index_odd_address_takes_vector_three_before_operand_read);
@@ -23151,7 +23209,7 @@ int main(void) {
     RUN_TEST(cmpi_word_immediate_to_data_register_compares_all_registers);
     RUN_TEST(cmpi_long_immediate_to_data_register_compares_all_registers_in_14_cycles);
     RUN_TEST(cmpi_word_postincrement_compares_flags_and_advances_all_bases);
-    RUN_TEST(cmpi_word_postincrement_odd_address_traps_before_read_or_increment);
+    RUN_TEST(cmpi_word_postincrement_odd_address_commits_before_vector_three);
     RUN_TEST(cmpi_word_postincrement_neighbors_stay_unsupported);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_compares_register_and_index_variants);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_odd_address_takes_vector_three_before_operand_read);
@@ -23314,6 +23372,8 @@ int main(void) {
     RUN_TEST(or_long_data_register_to_data_register_uses_8_cycles);
     RUN_TEST(or_byte_displacement_memory_source_to_data_register_uses_12_cycles);
     RUN_TEST(or_byte_word_long_memory_sources_cover_all_data_alterable_eas);
+    RUN_TEST(or_word_postincrement_odd_source_commits_before_vector_three);
+    RUN_TEST(or_long_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(or_byte_odd_address_indirect_source_does_not_take_vector_three);
     RUN_TEST(or_byte_address_seven_postincrement_uses_two_byte_stack_step);
     RUN_TEST(or_byte_indexed_source_resolves_before_overwriting_index_register);
