@@ -7926,7 +7926,7 @@ static void sub_byte_address_indirect_to_data_register_covers_registers_and_odd_
             const uint32_t target = UINT32_C(0x0181) +
                 (uint32_t)(case_index % 64u);
             before.address_registers[source_register] = target;
-            if (source_register == 7u) before.ssp = target;
+            before.ssp = before.address_registers[7];
             const uint8_t destination = values[(case_index + 3u) % 8u];
             const uint8_t source = values[case_index % 8u];
             before.data_registers[destination_register] =
