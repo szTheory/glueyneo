@@ -241,6 +241,58 @@ static void bsr_byte_pushes_return_pc_and_branches_for_signed_offsets(void) {
     }
 }
 
+static void bsr_short_forms_on_odd_user_stack_enter_address_error(void) {
+    static const struct {
+        uint8_t program[4];
+        size_t program_length;
+        size_t instruction_reads;
+    } cases[] = {
+        {{UINT8_C(0x61), 0u, 0u, UINT8_C(0x04)}, 4u, 2u},
+        {{UINT8_C(0x61), UINT8_C(0x02), 0u, 0u}, 2u, 1u},
+    };
+
+    create_cpu();
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(cases[index].program,
+                                             cases[index].program_length));
+        set_vector(12u, UINT32_C(0x140));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.sr = UINT16_C(0x001f);
+        before.ssp = UINT32_C(0x2000);
+        before.usp = UINT32_C(0x1f1);
+        before.address_registers[7] = before.usp;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(50));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(cases[index].instruction_reads + 2u,
+                               memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(writes_before + 7u,
+                               memory.write_attempts);
+        for (size_t write = writes_before; write < memory.write_attempts; ++write)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1ed),
+                                  memory.write_addresses[write]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+        TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x201f), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1f1), after.usp);
+        TEST_ASSERT_EQUAL_HEX32(after.ssp, after.address_registers[7]);
+    }
+}
+
 static void rts_restores_return_pc_and_stack_in_16_cycles(void) {
     create_cpu();
     memory.rom[0] = 0x00u;
@@ -12926,6 +12978,7 @@ int main(void) {
     RUN_TEST(jmp_absolute_long_sets_next_pc_without_fetching_target);
     RUN_TEST(bsr_word_pushes_return_pc_and_branches_in_18_cycles);
     RUN_TEST(bsr_byte_pushes_return_pc_and_branches_for_signed_offsets);
+    RUN_TEST(bsr_short_forms_on_odd_user_stack_enter_address_error);
     RUN_TEST(rts_restores_return_pc_and_stack_in_16_cycles);
     RUN_TEST(jsr_pc_displacement_pushes_return_pc_in_18_cycles);
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
