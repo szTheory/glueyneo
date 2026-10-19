@@ -290,9 +290,11 @@ outcome, never a successful boot result.
 The selected MVS boot profile includes only event-driven owned 68000 operations
 that have pinned evidence and synthetic boundary controls. It supports
 `MOVE.B Dn,(xxx).L` (16 clocks, 3 reads, 1 write), `MOVE.B #<data>,(xxx).L`
-(20 clocks), `MOVE.W #<data>,(xxx).L` (20 clocks), and `MOVE.W #<data>,Dn`
-(8 clocks), from NXP/Motorola *M68000 User's Manual* Rev. 9.1, Table 8-2,
-printed p. 8-2. Absolute-long
+(20 clocks), `MOVE.W #<data>,<data-alterable memory>` (12/12/14/16/18/16/20
+clocks across `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief indexed, absolute
+short, and absolute long; 2/2/2/3/3/3/4 reads and one word write), and
+`MOVE.W #<data>,Dn` (8 clocks), from NXP/Motorola *M68000 User's Manual*
+Rev. 9.1, Table 8-2, printed p. 8-2. Absolute-long
 stores use the required bus width; odd word destinations take the address-error
 path. The immediate-to-Dn form preserves the upper half of the destination,
 updates N/Z/V/C, and preserves X. BSR.W (18 clocks), JSR PC-displacement only
@@ -375,15 +377,25 @@ applied before vector-3 handling. These fault-order details describe the
 owned core's tested event policy; the manuals do not specify cycle-by-cycle
 bus-fault chronology. A7 updates its active stack bank, and PC-relative,
 scaled/full-index and other size/mode combinations remain unsupported.
-`MOVE.W #<data>,(d16,An)` costs 16 clocks (3 reads, 1 write), and
-`MOVE.W Dn,(d16,An)` costs 12 clocks (2 reads, 1 write), as listed in Table 8-2,
-printed p. 8-2. Both update N/Z/V/C while preserving X; odd word destinations
-take the 68000 address-error path. Other destination forms remain unsupported.
+`MOVE.W #<data>,<data-alterable memory>` shares one handler across all seven
+memory destinations: `(An)`, `(An)+`, `-(An)`, `d16(An)`, MC68000 brief
+`d8(An,Xn)`, absolute short and absolute long. It fetches the immediate before
+destination extensions, writes one word, updates N/Z/V/C and preserves X, at
+12/12/14/16/18/16/20 clocks (2/2/2/3/3/3/4 reads and one write). Odd word
+destinations take vector 3 before the operand write; predecrement is committed
+before vector entry and postincrement follows a successful write. These fault
+ordering details describe the tested owned-core event policy, not undocumented
+bus chronology. `MOVE.W Dn,(d16,An)` remains 12 clocks (2 reads, 1 write), also
+listed in Table 8-2, printed p. 8-2. MOVEA.W immediate, byte/long immediate
+stores, PC-relative and other non-data-alterable destinations remain
+unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
 are source-backed. The maintained no-input local run reaches its BIOS attract/start
-checkpoint. Scripted input continues beyond the word memory transfer and now
-reaches `CMPI.W #imm,d16(An)`; the bounded run stops on that newly observed CPU
-form, so selected-title and rendered-title acceptance remain unqualified.
+checkpoint. After the CMPI.W memory-family repair, scripted input reached
+`MOVE.W #imm,-(An)`; this form has now been covered by the shared data-alterable
+handler. The maintained no-input route still needs a fresh continuation result;
+selected-title and rendered-title acceptance remain unqualified until the real
+attract/title image is observed.
 
 The selected profile also routes the observed reserved `EORI.B` and `EORI.L`
 destination encodings to MC68000 illegal-instruction vector 4. The handler

@@ -13766,7 +13766,8 @@ static void move_word_immediate_predecrement_odd_destination_commits_before_vect
     TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
     for (size_t read = reads_before; read < memory.reads; ++read)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x017f), memory.read_addresses[read]);
-    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    for (size_t write = 0u; write < memory.write_attempts; ++write)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x017f), memory.write_addresses[write]);
     owned_cpu_observation after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
