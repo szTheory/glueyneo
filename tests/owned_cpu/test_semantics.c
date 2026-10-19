@@ -24,6 +24,9 @@ typedef struct {
     uint8_t byte_write_values[MAX_WRITES];
     uint32_t write_callback_pcs[MAX_WRITES];
     uint32_t read_addresses[ROM_SIZE];
+    uint32_t ordered_read_addresses[ROM_SIZE];
+    uint8_t ordered_read_widths[ROM_SIZE];
+    size_t ordered_read_count;
     uint32_t byte_read_addresses[MAX_WRITES];
     uint8_t byte_read_values[MAX_WRITES];
     size_t byte_reads;
@@ -69,6 +72,11 @@ static int read_guest_word(void *userdata, uint32_t address, uint16_t *value) {
     }
     size_t attempt = bus->reads++;
     if (attempt < ROM_SIZE) bus->read_addresses[attempt] = address;
+    size_t order = bus->ordered_read_count++;
+    if (order < ROM_SIZE) {
+        bus->ordered_read_addresses[order] = address;
+        bus->ordered_read_widths[order] = 2u;
+    }
     if (bus->fail_read_on != 0u && bus->reads == bus->fail_read_on) {
         return 0;
     }
@@ -84,6 +92,11 @@ static int read_guest_byte(void *userdata, uint32_t address, uint8_t *value) {
     if (bus == NULL || value == NULL || address >= ROM_SIZE) return 0;
     size_t attempt = bus->byte_reads++;
     *value = bus->rom[address];
+    size_t order = bus->ordered_read_count++;
+    if (order < ROM_SIZE) {
+        bus->ordered_read_addresses[order] = address;
+        bus->ordered_read_widths[order] = 1u;
+    }
     if (attempt < MAX_WRITES) {
         bus->byte_read_addresses[attempt] = address;
         bus->byte_read_values[attempt] = *value;
@@ -15257,6 +15270,185 @@ static void move_byte_postincrement_to_postincrement_neighbors_stay_unsupported(
     }
 }
 
+/* MOVE.B (An),<memory> uses a byte memory source and the shared destination
+ * data-alterable EA resolver. UM Table 8-2 gives 12/12/12 clocks for (An),
+ * (An)+ and -(An); 16 for displacement; 18 for brief index; 16/20 for
+ * absolute short/long. The manuals establish addressing, flags, A7's two-byte
+ * byte-update step and timing. Source-before-destination-extension ordering
+ * is differential evidence from pinned MAME 31e52312c59e4d60d70235118bcbccd220f5232e.
+ */
+static void move_byte_indirect_to_data_alterable_memory_eas_use_mc68000_contract(void) {
+    static const struct {
+        unsigned mode;
+        unsigned absolute_register;
+        unsigned extension_words;
+        uint64_t cycles;
+    } forms[] = {
+        {2u, 0u, 0u, UINT64_C(12)},
+        {3u, 0u, 0u, UINT64_C(12)},
+        {4u, 0u, 0u, UINT64_C(12)},
+        {5u, 0u, 1u, UINT64_C(16)},
+        {6u, 0u, 1u, UINT64_C(18)},
+        {7u, 0u, 1u, UINT64_C(16)},
+        {7u, 1u, 2u, UINT64_C(20)},
+    };
+    static const uint8_t values[8] = {
+        0x00u, 0x80u, 0x01u, 0xffu, 0x7fu, 0x42u, 0xe1u, 0x10u,
+    };
+    const uint32_t destination_address = UINT32_C(0x1a1);
+
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
+            const unsigned first_destination = forms[form].mode == 7u
+                ? forms[form].absolute_register : 0u;
+            const unsigned destination_limit = forms[form].mode == 7u
+                ? forms[form].absolute_register + 1u : 8u;
+            for (unsigned destination_register = first_destination;
+                 destination_register < destination_limit; ++destination_register) {
+                if (cpu != NULL) {
+                    owned_cpu_destroy(cpu);
+                    cpu = NULL;
+                }
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+
+                uint8_t program[8];
+                size_t length = 0u;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x1010) |
+                    (uint16_t)(destination_register << 9) |
+                    (uint16_t)(forms[form].mode << 6) |
+                    (uint16_t)source_register);
+                emit_word(program, &length, opcode);
+                if (forms[form].mode == 5u) {
+                    emit_word(program, &length, UINT16_C(0x0020));
+                } else if (forms[form].mode == 6u) {
+                    emit_word(program, &length, UINT16_C(0x1000)); /* D1.W index */
+                } else if (forms[form].mode == 7u &&
+                           forms[form].absolute_register == 0u) {
+                    emit_word(program, &length, UINT16_C(0x01a1));
+                } else if (forms[form].mode == 7u) {
+                    emit_word(program, &length, 0u);
+                    emit_word(program, &length, UINT16_C(0x01a1));
+                }
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.address_registers[reg] = UINT32_C(0x130) + reg * 4u;
+                if (forms[form].mode < 7u) {
+                    const uint32_t step = destination_register == 7u ? 2u : 1u;
+                    switch (forms[form].mode) {
+                        case 2u:
+                        case 3u:
+                            before.address_registers[destination_register] =
+                                destination_address;
+                            break;
+                        case 4u:
+                            before.address_registers[destination_register] =
+                                destination_address + step;
+                            break;
+                        case 5u:
+                            before.address_registers[destination_register] =
+                                destination_address - UINT32_C(0x20);
+                            break;
+                        case 6u:
+                            before.address_registers[destination_register] =
+                                destination_address - UINT32_C(2);
+                            before.data_registers[1] = UINT32_C(2);
+                            break;
+                        default:
+                            TEST_FAIL_MESSAGE("unexpected MOVE.B destination mode");
+                    }
+                }
+                before.sr = UINT16_C(0x271f);
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+                const uint32_t source_address = before.address_registers[source_register];
+                memory.rom[destination_address] = UINT8_C(0x55);
+                memory.rom[source_address] = values[source_register];
+                memory.ordered_read_count = 0u;
+                const size_t word_reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, forms[form].cycles);
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(forms[form].cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u + forms[form].extension_words,
+                    memory.reads - word_reads_before);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
+                TEST_ASSERT_EQUAL_HEX32(source_address,
+                    memory.byte_read_addresses[byte_reads_before]);
+                TEST_ASSERT_EQUAL_HEX8(values[source_register],
+                    memory.byte_read_values[byte_reads_before]);
+                TEST_ASSERT_EQUAL_HEX32(destination_address,
+                    memory.byte_write_addresses[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(values[source_register],
+                    memory.byte_write_values[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(values[source_register],
+                    memory.rom[destination_address]);
+
+                TEST_ASSERT_EQUAL_UINT(2u + forms[form].extension_words,
+                                       memory.ordered_read_count);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                        memory.ordered_read_addresses[0]);
+                TEST_ASSERT_EQUAL_UINT8(2u, memory.ordered_read_widths[0]);
+                TEST_ASSERT_EQUAL_HEX32(source_address,
+                                        memory.ordered_read_addresses[1]);
+                TEST_ASSERT_EQUAL_UINT8(1u, memory.ordered_read_widths[1]);
+                for (unsigned extension = 0u;
+                     extension < forms[form].extension_words; ++extension) {
+                    const size_t trace_index = 2u + extension;
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + extension * 2u,
+                        memory.ordered_read_addresses[trace_index]);
+                    TEST_ASSERT_EQUAL_UINT8(2u,
+                        memory.ordered_read_widths[trace_index]);
+                }
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+                uint16_t expected_flags = UINT16_C(0x2710);
+                if (values[source_register] == 0u)
+                    expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0004));
+                else if ((values[source_register] & UINT8_C(0x80)) != 0u)
+                    expected_flags = (uint16_t)(expected_flags | UINT16_C(0x0008));
+                TEST_ASSERT_EQUAL_HEX16(expected_flags, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                    forms[form].extension_words * 2u, after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected = before.address_registers[reg];
+                    if (reg == destination_register && forms[form].mode == 3u)
+                        expected = destination_address +
+                            (destination_register == 7u ? 2u : 1u);
+                    if (reg == destination_register && forms[form].mode == 4u)
+                        expected = destination_address;
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                            after.data_registers[reg]);
+                }
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+            }
+        }
+    }
+}
+
+static void move_byte_indirect_to_non_data_alterable_memory_stays_unsupported(void) {
+    static const uint16_t opcodes[] = {UINT16_C(0x15d0), UINT16_C(0x1910)};
+    static const uint16_t extensions[] = {UINT16_C(0x0002), 0u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[index]);
+        if (extensions[index] != 0u)
+            emit_word(program, &length, extensions[index]);
+        assert_unobserved_encoding_has_no_side_effect(program, length);
+    }
+}
+
 /* Guest-observed (05-02 task 2): MOVE.W (Ay)+,(Ax)+. MOVE copies the source
  * word, sets N/Z, clears V/C and preserves X. Both address registers advance
  * by two; when Ax == Ay, source postincrement precedes destination EA
@@ -20784,6 +20976,8 @@ int main(void) {
     RUN_TEST(movem_register_to_memory_neighbors_stay_unsupported);
     RUN_TEST(move_byte_postincrement_to_postincrement_uses_12_cycles);
     RUN_TEST(move_byte_postincrement_to_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_indirect_to_data_alterable_memory_eas_use_mc68000_contract);
+    RUN_TEST(move_byte_indirect_to_non_data_alterable_memory_stays_unsupported);
     RUN_TEST(move_word_postincrement_to_postincrement_covers_registers);
     RUN_TEST(move_word_postincrement_to_postincrement_alignment_errors_are_ordered);
     RUN_TEST(move_word_postincrement_to_postincrement_neighbors_stay_unsupported);
