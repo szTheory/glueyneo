@@ -20703,6 +20703,191 @@ static void bclr_static_immediate_absolute_long_clears_byte_and_uses_24_cycles(v
     }
 }
 
+/* Static BCLR/BSET memory uses the UM Rev. 9.1 Table 8-8 base plus the byte
+ * effective-address time in Table 8-1. The documented totals are 16/16/18/
+ * 20/22/20/24 for (An), (An)+, -(An), d16(An), brief indexed, absolute short
+ * and absolute long. BSET absolute-long is first because the bounded guest
+ * currently stops on that exact form. */
+static void static_bit_modify_immediate_data_alterable_memory_eas_use_documented_timing(void) {
+    static const struct {
+        unsigned mode;
+        unsigned absolute_register;
+        unsigned extension_words;
+        uint64_t cycles;
+    } forms[] = {
+        {7u, 1u, 2u, UINT64_C(24)}, /* absolute long */
+        {2u, 0u, 0u, UINT64_C(16)}, /* (An) */
+        {3u, 0u, 0u, UINT64_C(16)}, /* (An)+ */
+        {4u, 0u, 0u, UINT64_C(18)}, /* -(An) */
+        {5u, 0u, 1u, UINT64_C(20)}, /* d16(An) */
+        {6u, 0u, 1u, UINT64_C(22)}, /* brief d8(An,Xn) */
+        {7u, 0u, 1u, UINT64_C(20)}, /* absolute short */
+    };
+    static const unsigned operations[] = {3u, 2u}; /* BSET, then BCLR */
+    static const uint8_t bit_numbers[] = {0u, 1u, 7u, 8u, 15u, 23u, 255u};
+    const uint32_t target = UINT32_C(0x01a1);
+    unsigned case_number = 0u;
+
+    for (size_t operation_index = 0u;
+         operation_index < sizeof(operations) / sizeof(operations[0]);
+         ++operation_index) {
+        const unsigned operation = operations[operation_index];
+        for (size_t form_index = 0u;
+             form_index < sizeof(forms) / sizeof(forms[0]); ++form_index) {
+            const unsigned first_register = forms[form_index].mode == 7u
+                ? forms[form_index].absolute_register : 0u;
+            const unsigned register_limit = forms[form_index].mode == 7u
+                ? forms[form_index].absolute_register + 1u : 8u;
+            for (unsigned reg = first_register; reg < register_limit; ++reg) {
+                setUp();
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x0800) |
+                    (uint16_t)(operation << 6) |
+                    (uint16_t)(forms[form_index].mode << 3) |
+                    (forms[form_index].mode == 7u
+                        ? forms[form_index].absolute_register : reg));
+                uint8_t program[8] = {0};
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                const uint8_t bit_number =
+                    bit_numbers[case_number %
+                        (sizeof(bit_numbers) / sizeof(bit_numbers[0]))];
+                emit_word(program, &length, bit_number);
+                if (forms[form_index].mode == 5u) {
+                    emit_word(program, &length, UINT16_C(0x0020));
+                } else if (forms[form_index].mode == 6u) {
+                    emit_word(program, &length, UINT16_C(0x1000)); /* D1.W */
+                } else if (forms[form_index].mode == 7u &&
+                           forms[form_index].absolute_register == 0u) {
+                    emit_word(program, &length, (uint16_t)target);
+                } else if (forms[form_index].mode == 7u) {
+                    emit_word(program, &length, UINT16_C(0x0000));
+                    emit_word(program, &length, (uint16_t)target);
+                }
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned address_register = 0u;
+                     address_register < 8u; ++address_register) {
+                    before.address_registers[address_register] =
+                        UINT32_C(0x0200) + address_register * UINT32_C(8);
+                    before.data_registers[address_register] =
+                        UINT32_C(0x10001000) + address_register;
+                }
+                before.data_registers[1] = UINT32_C(2); /* D1.W index */
+                uint32_t initial_base = 0u;
+                if (forms[form_index].mode < 7u) {
+                    const unsigned byte_step = reg == 7u ? 2u : 1u;
+                    switch (forms[form_index].mode) {
+                        case 2u:
+                        case 3u:
+                            initial_base = target;
+                            break;
+                        case 4u:
+                            initial_base = target + byte_step;
+                            break;
+                        case 5u:
+                            initial_base = target - UINT32_C(0x20);
+                            break;
+                        case 6u:
+                            initial_base = target - UINT32_C(2);
+                            break;
+                        default:
+                            TEST_FAIL_MESSAGE("unexpected bit-modify EA mode");
+                    }
+                    before.address_registers[reg] = initial_base;
+                }
+                before.sr = (case_number & 1u) != 0u
+                    ? UINT16_C(0x271f) : UINT16_C(0x271b);
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const unsigned selected_bit = (unsigned)(bit_number & 7u);
+                const uint8_t bit_mask =
+                    (uint8_t)(UINT8_C(1) << selected_bit);
+                const int old_bit_set = (case_number & 1u) != 0u;
+                uint8_t original = UINT8_C(0x5a);
+                original = old_bit_set
+                    ? (uint8_t)(original | bit_mask)
+                    : (uint8_t)(original & (uint8_t)~bit_mask);
+                memory.rom[target] = original;
+                const uint8_t expected_value = operation == 3u
+                    ? (uint8_t)(original | bit_mask)
+                    : (uint8_t)(original & (uint8_t)~bit_mask);
+
+                const size_t reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, forms[form_index].cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "static BCLR/BSET data-alterable memory form must execute");
+                TEST_ASSERT_EQUAL_UINT64(forms[form_index].cycles,
+                                         result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(forms[form_index].extension_words + 2u,
+                                       memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                        memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102),
+                                        memory.read_addresses[reads_before + 1u]);
+                for (unsigned extension = 0u;
+                     extension < forms[form_index].extension_words; ++extension)
+                    TEST_ASSERT_EQUAL_HEX32(
+                        UINT32_C(0x0104) + extension * 2u,
+                        memory.read_addresses[reads_before + 2u + extension]);
+                TEST_ASSERT_EQUAL_UINT(1u,
+                                       memory.byte_reads - byte_reads_before);
+                TEST_ASSERT_EQUAL_HEX32(target,
+                    memory.byte_read_addresses[byte_reads_before]);
+                TEST_ASSERT_EQUAL_UINT(writes_before + 1u,
+                                       memory.write_attempts);
+                TEST_ASSERT_EQUAL_UINT(writes_before + 1u,
+                                       memory.successful_writes);
+                TEST_ASSERT_EQUAL_HEX32(target,
+                    memory.byte_write_addresses[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(expected_value,
+                    memory.byte_write_values[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(expected_value, memory.rom[target]);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(
+                    UINT32_C(0x0100) + (uint32_t)length, after.pc);
+                for (unsigned address_register = 0u;
+                     address_register < 8u; ++address_register) {
+                    uint32_t expected_base =
+                        before.address_registers[address_register];
+                    if (forms[form_index].mode == 3u &&
+                        address_register == reg)
+                        expected_base += reg == 7u ? UINT32_C(2) : UINT32_C(1);
+                    if (forms[form_index].mode == 4u &&
+                        address_register == reg)
+                        expected_base -= reg == 7u ? UINT32_C(2) : UINT32_C(1);
+                    TEST_ASSERT_EQUAL_HEX32(expected_base,
+                        after.address_registers[address_register]);
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[address_register],
+                        after.data_registers[address_register]);
+                }
+                uint16_t expected_sr =
+                    (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x0004));
+                if (!old_bit_set)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+                ++case_number;
+                tearDown();
+            }
+        }
+    }
+}
+
 static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
@@ -21184,6 +21369,7 @@ int main(void) {
     RUN_TEST(bclr_static_immediate_displacement_clears_byte_for_all_address_registers);
     RUN_TEST(bclr_static_immediate_displacement_neighbors_stay_unsupported);
     RUN_TEST(bclr_static_immediate_absolute_long_clears_byte_and_uses_24_cycles);
+    RUN_TEST(static_bit_modify_immediate_data_alterable_memory_eas_use_documented_timing);
     RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);
     return UNITY_END();
 }
