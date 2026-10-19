@@ -2068,18 +2068,19 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
-/* The MVS second control port is connected at $340000 (MAME
- * neogeo.cpp machine_start/in1_edge_joy_r, pinned 31e52312). With no guest
- * input asserted, the edge connector and empty port return $ff, so both byte
- * lanes and the word are all ones. This guest verifies the value it consumed
+/* MVS edge-connector controls (MAME neogeo.cpp machine_start,
+ * in0_edge_joy_r/in1_edge_joy_r, pinned 31e52312). With no guest input
+ * asserted, P1's control byte and DSW byte are both $ff; the empty P2 input is
+ * likewise $ff on both byte lanes. This guest verifies the value it consumed
  * before recording a marker; host-side bus probes alone would not establish
  * instruction-to-board integration. */
-static void check_p2_control_guest(const uint8_t *bundle, size_t size) {
+static void check_mvs_controls_guest(const uint8_t *bundle, size_t size) {
     guest_media media;
     open_guest_media(bundle, size, &media);
     uint8_t *code = media.bios + 0x100u;
-    uint8_t *branches[5];
+    uint8_t *branches[9];
     const uint32_t byte_addresses[] = {
+        UINT32_C(0x00300000), UINT32_C(0x0031fffe),
         UINT32_C(0x00340000), UINT32_C(0x00340001),
         UINT32_C(0x0035fffe), UINT32_C(0x0035ffff)};
     for (size_t index = 0u;
@@ -2089,10 +2090,15 @@ static void check_p2_control_guest(const uint8_t *bundle, size_t size) {
         branches[index] = code;
         code = emit16(code, UINT16_C(0x6600)); /* BNE.s failure path, patched below. */
     }
-    code = emit32(emit16(code, UINT16_C(0x3039)), UINT32_C(0x00340000));
-    code = emit16(emit16(code, UINT16_C(0x0c40)), UINT16_C(0xffff));
-    branches[4] = code;
-    code = emit16(code, UINT16_C(0x6600));
+    const uint32_t word_addresses[] = {
+        UINT32_C(0x00300000), UINT32_C(0x0031fffe), UINT32_C(0x00340000)};
+    for (size_t index = 0u;
+         index < sizeof(word_addresses) / sizeof(word_addresses[0]); ++index) {
+        code = emit32(emit16(code, UINT16_C(0x3039)), word_addresses[index]);
+        code = emit16(emit16(code, UINT16_C(0x0c40)), UINT16_C(0xffff));
+        branches[6u + index] = code;
+        code = emit16(code, UINT16_C(0x6600));
+    }
     code = emit_move_b_imm(code, UINT8_C(0xa5), UINT32_C(0x00100000));
     code = emit_stop(code);
     uint8_t *failure = code;
@@ -2108,7 +2114,7 @@ static void check_p2_control_guest(const uint8_t *bundle, size_t size) {
     gn_instance *instance = bb_start(&media);
     gn_run_result run;
     assert(gn_run_mvs(instance, 1000u, &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_STOPPED && run.instructions >= 17u);
+    assert(run.reason == GN_RUN_STOPPED && run.instructions >= 29u);
     uint8_t marker = 0u;
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x00100000), &marker) ==
            GN_STATUS_OK);
@@ -3358,7 +3364,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
-    check_p2_control_guest(bundle, size);
+    check_mvs_controls_guest(bundle, size);
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
     check_calendar_interrupt_noops(bundle, size);
