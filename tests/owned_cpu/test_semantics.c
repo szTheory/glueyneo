@@ -22235,8 +22235,109 @@ static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
     }
 }
 
+/* EXG register-register forms (PRM pp. 4-104 to 4-105). The opcode has
+ * three opmodes: Dn<->Dm, An<->Am, and Dn<->Am. All exchange full 32-bit
+ * values, leave condition codes unchanged, and take six clocks (UM Rev. 9.1
+ * Table 8-4 p. 8-4). A7 writes must also keep the active stack bank coherent. */
+static void exg_register_register_modes_swap_full_width_values_without_flags_in_six_cycles(void) {
+    static const struct {
+        uint16_t base;
+        unsigned first_is_address;
+        unsigned second_is_address;
+        const char *name;
+    } forms[] = {
+        {UINT16_C(0xc140), 0u, 0u, "EXG Dn,Dm"},
+        {UINT16_C(0xc148), 1u, 1u, "EXG An,Am"},
+        {UINT16_C(0xc188), 0u, 1u, "EXG Dn,Am"},
+    };
+
+    for (size_t form_index = 0u;
+         form_index < sizeof(forms) / sizeof(forms[0]); ++form_index) {
+        for (unsigned first = 0u; first < 8u; ++first) {
+            for (unsigned second = 0u; second < 8u; ++second) {
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(forms[form_index].base |
+                    (uint16_t)(first << 9) | (uint16_t)second);
+                uint8_t program[2];
+                size_t program_length = 0u;
+                emit_word(program, &program_length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, program_length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    before.data_registers[reg] = UINT32_C(0x11223344) +
+                        (uint32_t)reg * UINT32_C(0x01010101);
+                    before.address_registers[reg] = UINT32_C(0x1000) +
+                        (uint32_t)reg * UINT32_C(0x20);
+                }
+                const int uses_a7 =
+                    (forms[form_index].first_is_address != 0u && first == 7u) ||
+                    (forms[form_index].second_is_address != 0u && second == 7u);
+                const int supervisor = uses_a7 == 0 || ((first + second) & 1u) != 0u;
+                before.sr = supervisor != 0 ? UINT16_C(0x271f) : UINT16_C(0x001f);
+                before.ssp = supervisor != 0
+                    ? before.address_registers[7] : UINT32_C(0x1f00);
+                before.usp = supervisor != 0
+                    ? UINT32_C(0x1e00) : before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(6));
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                          forms[form_index].name);
+                TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected_data = before.data_registers[reg];
+                    uint32_t expected_address = before.address_registers[reg];
+                    if (forms[form_index].first_is_address == 0u &&
+                        forms[form_index].second_is_address == 0u) {
+                        if (reg == first) expected_data = before.data_registers[second];
+                        if (reg == second) expected_data = before.data_registers[first];
+                    } else if (forms[form_index].first_is_address != 0u) {
+                        if (reg == first)
+                            expected_address = before.address_registers[second];
+                        if (reg == second)
+                            expected_address = before.address_registers[first];
+                    } else {
+                        if (reg == first) expected_data = before.address_registers[second];
+                        if (reg == second) expected_address = before.data_registers[first];
+                    }
+                    TEST_ASSERT_EQUAL_HEX32(expected_data, after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                            after.address_registers[reg]);
+                }
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7],
+                    supervisor != 0 ? after.ssp : after.usp);
+                TEST_ASSERT_EQUAL_HEX32(supervisor != 0
+                        ? UINT32_C(0x1e00) : UINT32_C(0x1f00),
+                    supervisor != 0 ? after.usp : after.ssp);
+
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(exg_register_register_modes_swap_full_width_values_without_flags_in_six_cycles);
     RUN_TEST(reset_host_fault_stays_terminal_until_reset);
     RUN_TEST(cycle_budgets_and_opcode_errors_are_explicit);
     RUN_TEST(sub_instruction_budget_makes_bounded_progress_and_reports_overshoot);
