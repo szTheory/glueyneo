@@ -1722,6 +1722,58 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(20);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4050)) {
+        /* NEGX.W (An) (guest demanded, plan 05-02 task 2). Only the word-size
+         * address-indirect form is enabled. PRM section 4 NEGX, p. 4-145:
+         * result is 0-destination-X; X=C, N follows the result, V reports
+         * signed overflow, and Z is sticky when the result is zero. UM Rev.
+         * 9.1 Table 8-6 (printed p. 8-6) gives memory word 8(1/1)+; Table 8-1
+         * (printed p. 8-2) adds (An) word 4(1/0), totaling 12 clocks here. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[address_register];
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t operand = 0u;
+        status = read_word(cpu, address, &operand);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned extend = (cpu->sr & SR_X) != 0u ? 1u : 0u;
+        const int32_t signed_result = -(int32_t)(int16_t)operand - (int32_t)extend;
+        const uint16_t result = (uint16_t)(UINT32_C(0) - (uint32_t)operand -
+                                           (uint32_t)extend);
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_X | SR_N | SR_V | SR_C));
+        if (result != 0u) flags = (uint16_t)(flags & (uint16_t)~SR_Z);
+        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (signed_result < INT16_MIN || signed_result > INT16_MAX)
+            flags = (uint16_t)(flags | SR_V);
+        if (operand != 0u || extend != 0u)
+            flags = (uint16_t)(flags | SR_X | SR_C);
+        status = write_word(cpu, address, result);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->sr = flags;
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a28)) {
         /* TST.B (d16,An) (guest demanded, plan 05-02). Byte accesses permit
          * odd addresses. PRM TST pp. 4-192 to 4-193 defines N/Z from the byte,
