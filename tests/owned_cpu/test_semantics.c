@@ -12289,6 +12289,99 @@ static void btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles(v
     }
 }
 
+/* Guest-observed (05-02 task 2): static BTST on a byte at (d16,An). Motorola
+ * PRM §4 BTST, pp. 4-61–4-63: memory bits are modulo eight and only Z changes.
+ * UM Rev. 9.1 Table 8-8 p. 8-7 gives 8(2/0)+; Table 8-1 p. 8-2 adds
+ * 8(2/0) for (d16,An), for 16 cycles and four word reads total. */
+static void btst_static_immediate_displacement_tests_byte_for_all_bases(void) {
+    static const uint8_t bit_numbers[] = {0u, 1u, 7u, 8u, 15u, 16u, 23u, 255u};
+    for (unsigned base_register = 0u; base_register < 8u; ++base_register) {
+        for (size_t index = 0u;
+             index < sizeof(bit_numbers) / sizeof(bit_numbers[0]); ++index) {
+            const unsigned bit = (unsigned)(bit_numbers[index] & 7u);
+            const uint8_t mask = (uint8_t)(UINT8_C(1) << bit);
+            const uint8_t operand = (index & 1u) == 0u
+                ? mask : (uint8_t)~mask;
+            const int16_t displacement =
+                ((base_register + index) & 1u) == 0u
+                    ? INT16_C(32) : INT16_C(-32);
+            const uint32_t target = UINT32_C(0x180) +
+                (uint32_t)(base_register * 2u) + (uint32_t)(index & 1u);
+            uint8_t program[6];
+            size_t length = 0u;
+            emit_word(program, &length,
+                      (uint16_t)(UINT16_C(0x0828) | (uint16_t)base_register));
+            emit_word(program, &length, bit_numbers[index]);
+            emit_word(program, &length, (uint16_t)displacement);
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[base_register] =
+                target - (uint32_t)(int32_t)displacement;
+            before.ssp = before.address_registers[7];
+            before.sr = (index & 2u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x271b);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[target] = operand;
+
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, 16u);
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                                    memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            uint16_t expected_sr = (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x0004));
+            if ((operand & mask) == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void btst_static_displacement_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        size_t length;
+    } neighbors[] = {
+        {{0x08u, 0x10u, 0x00u, 0x00u}, 4u}, /* BTST #0,(A0) */
+        {{0x08u, 0x30u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* indexed BTST */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
+                                                       neighbors[index].length);
+}
+
 /* Guest-observed (05-02 task 2): static BCLR byte at (d16,An). Motorola PRM
  * §4 BCLR pp. 4-30–4-33 defines modulo-8 memory bits and Z from the old bit,
  * preserving X/N/V/C. UM Rev. 9.1 Tables 8-8 and 8-1, pp. 8-7 and 8-2:
@@ -12371,7 +12464,6 @@ static void bclr_static_immediate_displacement_neighbors_stay_unsupported(void) 
     } neighbors[] = {
         {{0x08u, 0x90u, 0x00u, 0x00u, 0x00u, 0x00u}, 4u}, /* BCLR #0,(A0) */
         {{0x08u, 0xb0u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BCLR #0,indexed */
-        {{0x08u, 0x28u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BTST #0,(d16,A0) */
         {{0x08u, 0x68u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BCHG #0,(d16,A0) */
         {{0x08u, 0xe8u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BSET #0,(d16,A0) */
     };
@@ -12703,6 +12795,8 @@ int main(void) {
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
     RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
+    RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
+    RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);
     RUN_TEST(bclr_static_immediate_displacement_clears_byte_for_all_address_registers);
     RUN_TEST(bclr_static_immediate_displacement_neighbors_stay_unsupported);
     RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);
