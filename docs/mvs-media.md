@@ -596,7 +596,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 29 | `LSR.B #1..8` | Dn (05-22 rerun 11) | 6+2n | PRM LSL/LSR pp. 4-113 to 4-115; UM Table 8-7 p. 8-6 |
 | 30 | `MOVE.B #imm` | Dn destination (05-22 rerun 12) | 8 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-2 p. 8-2 |
 | 31 | `EOR.B` | Dm source, Dn destination (05-22 rerun 14) | 4 | PRM EOR pp. 4-99 to 4-100; UM Table 8-4 p. 8-4 |
-| 32 | `AND.B` | Dm source, Dn destination (05-22 rerun 15) | 4 | PRM AND pp. 4-15 to 4-17; UM Table 8-4 p. 8-4 |
+| 32 | `AND.{B,W,L} Dm,Dn` | All D0–D7 source/destination pairs; byte/word preserve upper destination bits and long replaces all bits; N/Z follow width, V/C clear, X preserved; other EAs remain outside this form | byte/word 4; long 8 | PRM §4 AND pp. 4-15 to 4-17; UM Rev. 9.1 Table 8-4 p. 8-4 (long direct-source ** adjustment) |
 | 33 | `SUBI.B #imm` | Dn (05-22 rerun 16) | 8 | PRM SUBI pp. 4-179 to 4-180; UM Table 8-5 p. 8-5 |
 | 34 | `CMPI.L #imm` | `(xxx).L`, operand not written (05-22 rerun 17) | 28 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
 | 35 | `LEA` | `(xxx).W` source, An destination (05-22 rerun 18) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
@@ -636,7 +636,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 69 | `BCLR/BSET #imm,Dn` | Static immediate bit number wraps modulo 32; BCLR clears or BSET sets the selected D0–D7 bit; Z reflects its old value and X/N/V/C are preserved | BCLR 14; BSET 12 | PRM §4 BCLR pp. 4-30 to 4-33 and BSET pp. 4-55 to 4-56; MC68000 UM Rev. 9.1 Table 8-8 p. 8-7 |
 | 70 | `OR.{B,W,L} <data-alterable memory>,Dn` | Seven memory source EAs for byte/word/long; byte and word preserve the upper part of Dn, long replaces all of Dn; N/Z from result, V/C clear, X preserved; odd byte is valid, odd word/long uses vector 3 before operand access, A7 byte update is two bytes | byte/word 8/8/10/12/14/12/16; long 14/14/16/18/20/18/22 | PRM §4 OR pp. 4-150 to 4-151; MC68000 UM Rev. 9.1 Tables 8-1 and 8-4 pp. 8-2, 8-4 |
 | 71 | `LSL.L #1..8,Dn` | Full 32-bit register shifts left with zero fill; X/C receive the last bit shifted out, N/Z follow the result, V clears; count field zero means eight | 8+2n | PRM §4 LSL pp. 4-113 to 4-115; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 |
-| 72 | `EXG Dx,Dy / Ax,Ay / Dx,Ay` | Three register-register modes exchange full 32-bit values across all D0–D7/A0–A7 pairs; condition codes are unchanged; exchanging A7 synchronizes the active SSP/USP bank | 6 | PRM §4 EXG pp. 4-104 to 4-105; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 |
+| 72 | `EXG Dx,Dy / Ax,Ay / Dx,Ay` | Three register-register modes exchange full 32-bit values across all D0–D7/A0–A7 pairs; condition codes are unchanged; exchanging A7 synchronizes the active SSP/USP bank | 6 | PRM §4 EXG pp. 4-104 to 4-105; MC68000 UM Rev. 9.1 Table 8-12 p. 8-10 |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).

@@ -7819,16 +7819,13 @@ static void and_data_register_direct_sizes_cover_all_pairs_with_manual_timing(vo
     }
 }
 
-/* Unobserved neighbors of AND.B Dm,Dn stay unsupported with no side effect:
- * AND.W Dm,Dn; AND.L Dm,Dn; AND.B (An),Dn; AND.B (An)+,Dn; AND.B Dm,(An);
- * MULU.W Dm,Dn; ABCD Dm,Dn. */
-static void and_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
+/* Unimplemented memory-source/destination and overlapping top-C operations
+ * remain closed while the data-register-direct AND sizes are admitted. */
+static void and_register_data_register_memory_and_other_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xc4, 0x41}, "AND.W D1,D2"},
-        {{0xc4, 0x81}, "AND.L D1,D2"},
         {{0xc4, 0x11}, "AND.B (A1),D2"},
         {{0xc4, 0x19}, "AND.B (A1)+,D2"},
         {{0xc5, 0x11}, "AND.B D2,(A1)"},
@@ -15004,9 +15001,10 @@ static void cmpm_byte_postincrement_compares_memory_in_12_cycles(void) {
     tearDown();
 }
 
-/* CMPM.W (Ay)+,(Ax)+ covers all legal source/destination address registers.
- * The 68000 manual lists 12 clocks and 3 reads; the original byte path already
- * establishes source-before-destination postincrement ordering. */
+/* MOVE.W Dn,(abs.L) uses opcode 0x33c0 plus Dn in bits 2–0, followed by the
+ * absolute-long destination extension. Table 8-2 gives 16 clocks; the bus
+ * trace is opcode, high address extension, then low address extension before
+ * the single word write. */
 static void move_word_data_register_to_absolute_long_covers_all_registers(void) {
     static const uint16_t values[8] = {
         UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x7fff), UINT16_C(0x8000),
@@ -22327,7 +22325,7 @@ static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
 /* EXG register-register forms (PRM pp. 4-104 to 4-105). The opcode has
  * three opmodes: Dn<->Dm, An<->Am, and Dn<->Am. All exchange full 32-bit
  * values, leave condition codes unchanged, and take six clocks (UM Rev. 9.1
- * Table 8-4 p. 8-4). A7 writes must also keep the active stack bank coherent. */
+ * Table 8-12 p. 8-10). A7 writes must also keep the active stack bank coherent. */
 static void exg_register_register_modes_swap_full_width_values_without_flags_in_six_cycles(void) {
     static const struct {
         uint16_t base;
@@ -22673,7 +22671,7 @@ int main(void) {
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
-    RUN_TEST(and_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(and_register_data_register_memory_and_other_neighbors_stay_unsupported);
     RUN_TEST(and_word_data_register_to_postincrement_memory_covers_all_pairs_in_12_cycles);
     RUN_TEST(and_word_data_register_to_postincrement_memory_odd_address_error_postincrements_before_read);
     RUN_TEST(and_word_data_register_to_postincrement_memory_neighbors_stay_unsupported);

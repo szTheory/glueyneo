@@ -59,6 +59,62 @@ class InventoryControls(unittest.TestCase):
             inventory.state_identity_errors(stale, digest),
         )
 
+    def test_nested_private_state_identity_is_bound_to_exact_cpu_source(self):
+        stale = copy.deepcopy(self.document)
+        stale["private_state_record"]["core_identity_sha256"] = "0" * 64
+        self.assertIn(
+            "private state inventory core identity is stale against cpu.c SHA-256",
+            inventory.state_record_errors(ROOT, stale),
+        )
+
+    def test_refresh_state_inventory_preserves_field_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cpu_dir = root / "experiments/owned_cpu"
+            cpu_dir.mkdir(parents=True)
+            runtime_path = cpu_dir / "cpu.c"
+            runtime_path.write_text("owned cpu\n", encoding="utf-8")
+            header_path = cpu_dir / "cpu.h"
+            header_text = (
+                "#define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 " + chr(92) + "\n"
+                + '    "' + "0" * 64 + '"\n'
+            )
+            header_path.write_text(header_text, encoding="utf-8")
+            field = {"name": "reset_signal_events",
+                     "declaration": "uint64_t reset_signal_events",
+                     "classification": "guest-state"}
+            private_field = {"name": "reset_signal_events",
+                             "declaration": "uint64_t reset_signal_events"}
+            document = {
+                "core_identity_sha256": "0" * 64,
+                "fields": [field],
+                "private_state_record": {
+                    "core_identity_sha256": "0" * 64,
+                    "record_fields": [private_field],
+                },
+                "source_hashes": {
+                    "experiments/owned_cpu/cpu.c": "0" * 64,
+                    "experiments/owned_cpu/cpu.h": "0" * 64,
+                },
+            }
+            inventory_path = cpu_dir / "state-inventory.json"
+            inventory_path.write_text(json.dumps(document), encoding="utf-8")
+
+            inventory.refresh_state_inventory(root)
+
+            refreshed = json.loads(inventory_path.read_text(encoding="utf-8"))
+            runtime_hash = inventory.sha256(runtime_path)
+            self.assertEqual(runtime_hash, refreshed["core_identity_sha256"])
+            self.assertEqual(runtime_hash,
+                             refreshed["private_state_record"]["core_identity_sha256"])
+            self.assertEqual([field], refreshed["fields"])
+            self.assertEqual([private_field],
+                             refreshed["private_state_record"]["record_fields"])
+            self.assertEqual(runtime_hash,
+                             refreshed["source_hashes"]["experiments/owned_cpu/cpu.c"])
+            self.assertEqual(inventory.sha256(header_path),
+                             refreshed["source_hashes"]["experiments/owned_cpu/cpu.h"])
+
     def test_stale_source_hash_has_named_rejection(self):
         hashes = dict(self.document["source_hashes"])
         hashes["experiments/owned_cpu/cpu.c"] = "0" * 64
@@ -165,6 +221,7 @@ class InventoryControls(unittest.TestCase):
             "missing field inventory entry: reset_signal_events",
             "extra field inventory entry: invented",
             "missing private state inventory entry: reset_signal_events",
+            "private state inventory core identity is stale against cpu.c SHA-256",
             "private state core identity is stale against cpu.c SHA-256",
             "stale source hash: experiments/owned_cpu/cpu.c",
             "hidden mutable global state: hidden_cpu_state",

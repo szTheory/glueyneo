@@ -3326,7 +3326,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * Dn,Am. It leaves every condition code unchanged. Address-register
          * writes pass through write_address_register so an active A7 exchange
          * stays synchronized with SSP or USP. PRM §4 EXG pp. 4-104 to 4-105;
-         * UM Rev. 9.1 Table 8-4 p. 8-4 gives 6(1/0). */
+         * UM Rev. 9.1 Table 8-12 p. 8-10 gives 6(1/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned first = (unsigned)((*opcode >> 9) & 7u);
@@ -3349,24 +3349,42 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             write_address_register(cpu, second, data_value);
         }
         *cycles = UINT64_C(6);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000)) {
-        /* AND.B Dm,Dn (guest demanded, plan 05-22). Word and long sizes,
-         * memory sources and the Dn-to-memory direction stay unsupported. PRM
-         * section 4 AND, pp. 4-15 to 4-17: the low byte of the destination Dn
-         * (bits 11-9) is ANDed with the low byte of Dm (mode 000), Dn[31:8]
-         * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
-         * Manual Rev. 9.1 Table 8-4 (p. 8-4): AND byte <ea>,Dn with a data
-         * register source 4(1/0). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc040) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc080)) {
+        /* AND.{B,W,L} Dm,Dn: the register-direct source and destination
+         * opmodes use one width-aware path. Byte/word take four clocks; the
+         * long direct-source form is eight because UM Table 8-4's 6-clock
+         * base has footnote **'s two-clock register-direct adjustment. PRM
+         * §4 AND pp. 4-15 to 4-17 defines width-specific results, N/Z, cleared
+         * V/C and preserved X. The separate Dn-to-memory word form below
+         * remains distinct; other memory sources stay unsupported. */
+        const unsigned size = (unsigned)((*opcode >> 6) & 3u);
+        const uint64_t instruction_cycles = size == 2u
+            ? UINT64_C(8) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint8_t result = (uint8_t)((uint8_t)cpu->data_registers[destination_register] &
-                                         (uint8_t)cpu->data_registers[source_register]);
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
-        set_move_byte_flags(cpu, result);
-        *cycles = UINT64_C(4);
+        const uint32_t source = cpu->data_registers[source_register];
+        const uint32_t destination = cpu->data_registers[destination_register];
+        if (size == 0u) {
+            const uint8_t result = (uint8_t)((uint8_t)destination & (uint8_t)source);
+            cpu->data_registers[destination_register] =
+                (destination & UINT32_C(0xffffff00)) | (uint32_t)result;
+            set_move_byte_flags(cpu, result);
+        } else if (size == 1u) {
+            const uint16_t result = (uint16_t)((uint16_t)destination & (uint16_t)source);
+            cpu->data_registers[destination_register] =
+                (destination & UINT32_C(0xffff0000)) | (uint32_t)result;
+            set_move_word_flags(cpu, result);
+        } else {
+            const uint32_t result = destination & source;
+            cpu->data_registers[destination_register] = result;
+            set_move_flags(cpu, result);
+        }
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc158)) {
         /* AND.W Dn,(An)+ is the exact memory-destination form reached by the
          * bounded no-input continuation. PRM §4 AND defines N/Z from the word,
