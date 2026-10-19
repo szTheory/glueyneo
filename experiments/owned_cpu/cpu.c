@@ -3467,6 +3467,18 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-3: MOVE.L (An)+,An is 12(3/0). */
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4840)) {
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint32_t before = cpu->data_registers[reg];
+        const uint32_t result = (before << 16) | (before >> 16);
+        /* SWAP Dn exchanges the data-register words. PRM §4 SWAP,
+         * pp. 4-185 to 4-186: N/Z from the full 32-bit result, V/C clear,
+         * X unchanged. User's Manual Rev. 9.1 Table 8-12, p. 8-10: 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[reg] = result;
+        set_move_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if (*opcode == UINT16_C(0x487a)) {
         /* PEA (d16,PC) (05-25). PRM PEA p. 4-159: push the address,
          * preserving flags; PC displacement base is the extension word
