@@ -1032,8 +1032,8 @@ static void tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles(void) {
         TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
         TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-        /* Opcode and absolute-short extension, then exactly one byte read. */
-        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        /* Opcode and extension words; the byte operand has its own counter. */
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
         TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
         TEST_ASSERT_EQUAL_HEX32(expected_addresses[index],
                                 memory.byte_read_addresses[byte_reads_before]);

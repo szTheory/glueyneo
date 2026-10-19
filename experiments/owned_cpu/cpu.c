@@ -1407,9 +1407,34 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(20);
+    } else if (*opcode == UINT16_C(0x4a38)) {
+        /* TST.B (xxx).W (guest demanded, plan 05-02). The absolute-short
+         * extension is sign extended and byte accesses permit odd addresses.
+         * PRM TST pp. 4-192 to 4-193 defines N/Z from the byte, clears V/C,
+         * and preserves X. UM Rev. 9.1 Table 8-6's 4(1/0) plus Table 8-1's
+         * absolute-short byte 8(2/0) gives 12 clocks. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = (uint32_t)(int32_t)(int16_t)extension;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if (*opcode == UINT16_C(0x4a39)) {
         /* TST.B (xxx).L (guest demanded, plan 05-11). Word and long sizes and
-         * every other mode stay unsupported. */
+         * every other unimplemented mode stay unsupported. */
         uint16_t high = 0u;
         uint16_t low = 0u;
         status = fetch_word(cpu, &cursor, &high);
