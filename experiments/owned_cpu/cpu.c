@@ -1990,6 +1990,19 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4600)) {
+        /* NOT.B Dn (guest-observed, plan 05-02). Complement only the low byte
+         * of Dn. PRM §4 NOT, p. 4-148: X is unchanged, N/Z follow the result,
+         * and V/C clear. UM Rev. 9.1 Table 8-6 p. 8-6 gives register byte
+         * timing 4(1/0). Other sizes and EAs remain unsupported. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint8_t result = (uint8_t)~(uint8_t)cpu->data_registers[reg];
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
+        set_move_byte_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a50)) {
         /* TST.W (An) (selected guest continuation, plan 05-02 task 2). This
          * admits only the word address-indirect form. PRM section 4 TST,
