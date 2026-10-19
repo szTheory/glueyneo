@@ -7,120 +7,143 @@ requires:
   - phase: 04-public-playable-tracer
     provides: [Owned C17 core and bounded synthetic MVS test infrastructure]
 provides:
-  - Source-qualified synthetic coverage for bounded MVS slot selection
-  - Partial evidence-selected 68000 shift and address-register load work; task 2 remains incomplete
+  - Source-qualified owned-68000 instruction and effective-address slices selected from captured events
+  - Guest-driven MVS banking, released-input, video-register and sound-path regressions
+  - Bounded BIOS request/entry checkpoint evidence with private details retained locally
 affects: [05-selected-mvs-boot, owned-cpu-subset, local-mvs-diagnostics]
 actuals:
-  tokens: 5592
-  tasks: 1
-  commits: 2
+  tokens: 370097
+  tasks: 2
+  commits: 141
   plan_head_before: 88bb8c9ba5a434a260d8ae2fa23c0c0a29e7aaa1
-  plan_head_after: 04fcc34cf219904318d9d9e86adb3d65c065c50a
+  plan_head_after: 37a88978711570acc674acc268223c5e1d16e9e1
 tech-stack:
   added: []
   patterns:
-    - Guest-driven slot-select register testing with fail-closed unsupported values
-    - Evidence-selected CPU slices keep adjacent unsupported forms explicit
+    - Evidence-selected CPU families keep size, mode, flags, timing, ordered bus effects and unsupported neighbors explicit
+    - Guest-generated board controls validate both accepted lanes and fail-closed neighboring accesses
 key-files:
   created: []
   modified:
-    - src/instance.c
-    - tests/mvs/test_mvs.c
+    - docs/mvs-media.md
+    - experiments/owned_cpu/SUBSET.md
     - experiments/owned_cpu/cpu.c
+    - src/instance.c
+    - src/mvs/mvs_bus.c
+    - tests/mvs/qualification_failure_driver.c
+    - tests/mvs/test_mvs.c
+    - tests/mvs/test_mvs_qualification.py
+    - tests/owned_cpu/ORACLE.md
     - tests/owned_cpu/test_semantics.c
+    - tools/mvs/mvs_qualify.c
+    - tools/mvs/qualify_local_boot.py
 key-decisions:
-  - "Treat MVS slot-select writes 0 through 5 according to the pinned board handler; with one loaded slot, empty slots preserve the active mapping."
-  - "Use original synthetic regressions for CPU behavior and retain unsupported neighbors; do not infer hardware truth from emulator output."
-requirements-completed: []
+  - "Accept MVS selectors only within the six-entry range; empty slots preserve the one loaded mapping."
+  - "Keep the BIOS request/entry predicate distinct from selected-title, rendered-video and frontend acceptance."
+  - "Retain private first-fault details in ignored local reports and expose only the validated generic public projection."
+  - "Treat the new BIOS request/entry checkpoint as bounded progress; it does not identify the earlier exact bus access or establish GAME-02."
+requirements-completed: [MEDIA-02]
 coverage:
   - id: D1
-    description: "Synthetic guest slot selection accepts bounded selectors and leaves out-of-range writes fail-closed."
+    description: "Evidence-selected CPU and MVS board behavior has original guest-driven regressions, source-qualified expected results and fail-closed neighboring cases."
     verification:
       - kind: integration
-        ref: "ctest --preset owned-debug -R '^(owned_cpu_semantics|owned_cpu_faults|mvs_board_behavior|mvs_boot_checkpoint)$' --output-on-failure --no-tests=error"
+        ref: "ctest --preset owned-debug -R '^(owned_cpu_semantics|owned_cpu_faults|mvs_board_behavior|mvs_boot_checkpoint|mvs_attract_predicate|mvs_failure_diagnostics|mvs_media_contract)$' --output-on-failure --no-tests=error"
+        status: pass
+      - kind: integration
+        ref: "ctest --preset owned-asan-ubsan -R '^(owned_cpu_semantics|owned_cpu_faults|mvs_board_behavior)$' --output-on-failure --no-tests=error"
         status: pass
     human_judgment: false
   - id: D2
-    description: "Private guest continuation crossed the initial board event and the first added CPU form; subsequent boot blockers remain."
+    description: "The bounded private native run reaches the title-independent BIOS request/entry predicate; this does not establish selected-title or frontend acceptance."
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_boot.py"
-        status: fail
-    human_judgment: true
-    rationale: "The bounded local run still returns a later unsupported guest event; no boot or attract acceptance was established."
+        ref: "bounded private runner safe projection: status=attract_start, guest_executed=true; exit 0"
+        status: pass
+    human_judgment: false
+  - id: D3
+    description: "First-fault and scripted-frame diagnostics preserve validated generic failure classification while dropping private execution details from public output."
+    verification:
+      - kind: integration
+        ref: "mvs_failure_diagnostics and mvs_media_contract within the focused owned-debug CTest group"
+        status: pass
+    human_judgment: false
 metrics:
-  duration: 19m
+  duration: 6h 51m
   completed: 2026-10-19
-  status: halted
+  status: complete
 ---
 
 # Phase 05 Plan 02: Selected MVS Boot Summary
 
-**The synthetic MVS slot-select write now preserves the one-slot mapping, and the bounded guest advances to later unsupported CPU instructions; plan 05-02 remains halted.**
+**Source-qualified 68000 and MVS board slices now pass guest-driven regressions and reach the BIOS request/entry checkpoint.**
 
 ## Performance
 
-- **Duration:** 19m
-- **Started:** 2026-10-19T00:25:59Z
-- **Stopped:** 2026-10-19T00:45:12Z
-- **Tasks:** 1/2 complete
-- **Files modified:** 4
-- **Plan commits measured at summary time:** 2 (`88bb8c9` through `04fcc34`)
+- **Duration:** 6h 51m wall elapsed from the original plan start.
+- **Started:** 2026-10-19T00:25:59Z.
+- **Completed:** 2026-10-19T07:16:32Z.
+- **Tasks:** 2/2.
+- **Production and test files modified:** 12.
+- **Measured plan commits:** 141 from `88bb8c9` through `37a8897`; the ledger includes the earlier partial/halt records and incremental TDD/source commits. The final summary and state metadata commit is separate.
+- **Actual diff estimate:** 1,480,388 diff characters / 4 = 370,097 tokens across the 12 plan implementation files, measured from the persisted plan base. This is the same chars/4 scale as the plan estimate.
 
 ## Accomplishments
 
-- Task 1 added a synthetic guest regression for MVS slot-select writes. Values in the six-slot range are accepted; selecting empty slots leaves the single loaded cartridge mapping unchanged, and an out-of-range selector remains a bus fault. The implementation cites the pinned MAME board handler as emulator-differential evidence.
-- The post-fix local run executed beyond the original board event. A later bounded 68000 logical shift form was added with register, flag, cycle, and unsupported-neighbor checks. Its CPU suite passed before the next CPU case was added.
-- A further address-register load form was reproduced from the next local event and has a RED regression, but its current synthetic address-error control is misconfigured. This work remains uncommitted and unreviewed.
+- Added bounded MVS slot selection and bank handling. Selectors outside the six-slot range fail closed; with one loaded slot, selecting an empty slot keeps the active mapping. Guest tests cover word and byte-lane behavior.
+- Added the evidence-selected owned-68000 instruction/addressing slices with register, flag, timing, fetch/order, alignment, exception and unsupported-neighbor coverage. Explicit sign-extension helpers keep CPU and expected-address math defined under C17.
+- Reconciled MVS board behavior against pinned source and original guests: released P1/P2 idle reads, P2 banking, video-register mirrors and byte lanes, bounds faults, and the source-backed sound command/device path. No response was fabricated.
+- Corrected native and Python qualification handling for first-instruction faults, main-bus callback faults and scripted-frame faults. Generic reports now retain consistent completed-instruction progress and failure classification while excluding private details from public projection.
+- Updated the owned CPU subset/oracle and MVS behavior/source matrix, including the 0x20000 video-register mirror and the mapped upper alias/out-of-range boundary.
+- The latest bounded private run exited 0; its safe projection is `status=attract_start`, `guest_executed=true`, invocation attempted. This is the title-independent BIOS request/entry predicate only. It is not a rendered-title, selected-frontend or Phase 05 acceptance result.
 
 ## Task Commits
 
-Task 1 completed atomically:
+- **Task 1:** RED `a4bb79b`; GREEN `04fcc34`.
+- **Task 2:** Incremental TDD/source commits culminate in `37a8897` (`fix(05-02): complete source-qualified CPU and MVS slice`).
 
-- `a4bb79b` — `test(05-02): add failing slot-select guest coverage`
-- `04fcc34` — `fix(05-02): accept bounded MVS slot selection`
+The earlier partial summary and halt records remain in commit history as failure history; this final summary supersedes their halted status without erasing their reports or failed assertions.
 
-Task 2 has no commit because its integrated verification is incomplete. Its current changes are limited to `experiments/owned_cpu/cpu.c` and `tests/owned_cpu/test_semantics.c`.
+## Test Evidence
 
-## Automated Validation
+- `cmake --build --preset owned-debug` — passed; Ninja reported no work.
+- Focused owned-debug group (`owned_cpu_semantics`, `owned_cpu_faults`, `mvs_board_behavior`, `mvs_boot_checkpoint`, `mvs_attract_predicate`, `mvs_failure_diagnostics`, `mvs_media_contract`) — passed 7/7.
+- Focused owned-asan-ubsan group (`owned_cpu_semantics`, `owned_cpu_faults`, `mvs_board_behavior`) — passed 3/3.
+- The maintained bounded local runner exited 0; its invocation-specific ignored report was checked through the safe projection above.
+- Independent scoped review — clean, zero findings across 12 implementation/test/documentation files. The reviewed implementation diff hash is `746ea5182cf324eb9eeb6d4644f062ca8656a89baa84a316c58d48825925fdda`; the committed tree matches that review snapshot.
+- `git diff --check` and staged diff checks — passed.
 
-- `cmake --build --preset owned-debug` — passed after the current CPU edits.
-- `ctest --preset owned-debug -R '^(owned_cpu_semantics|owned_cpu_faults|mvs_board_behavior|mvs_boot_checkpoint)$' --output-on-failure --no-tests=error` — passed 4/4 after the slot-select repair and before the later task 2 CPU changes.
-- `ctest --preset owned-debug -R '^owned_cpu_semantics$' --output-on-failure --no-tests=error` — passed 1/1 after the logical shift change; the later integrated run reports 177 Unity cases with one failure in the address-error assertion described below.
-- `ctest --preset owned-debug -R '^(owned_cpu_faults|mvs_board_behavior|mvs_boot_checkpoint)$' --output-on-failure --no-tests=error` — passed 3/3 on the current source.
-- `git diff --check -- src/instance.c tests/mvs/test_mvs.c experiments/owned_cpu/cpu.c tests/owned_cpu/test_semantics.c` — passed.
-- `gsd-tools check tdd-red-evidence` accepted both task 2 RED records (`05-02-02-red.json` and `05-02-02-red-movea.json`) with `RED_EVIDENCE_OK`. They and run outputs remain under ignored local qualification output.
+## Causal Hypotheses and Limits
 
-## Local Continuation Evidence
+The slot-select behavior matched the pinned MVS handler: an existing slot changes selection, while an empty slot does not replace the loaded mapping. Subsequent private first-event evidence selected legal CPU operations and address modes that were missing from the owned subset; each addition was tested against the MC68000 Programmer's Reference Manual/User's Manual timing tables and existing fetch, bus and exception helpers. Board-window conclusions are emulator-differential evidence against the pinned MAME source, not hardware truth.
 
-The maintained `python3 tools/mvs/qualify_local_boot.py` run after task 1 returned 1 after guest execution crossed the first main-CPU bus-write event and reached a later unsupported instruction. After the shift implementation, the same bounded runner again returned 1 after reaching another unsupported main-CPU instruction. The private report retains the exact tuple under ignored local output; no PC, opcode, address, or media identity is included here. Sound-handshake, BIOS handoff, attract, and rendered-title criteria remain unverified.
+An early coarse event classification suggested a sound-CPU bus path. The captured diagnostic flow and subsequent CPU/board regressions instead support the staged CPU and MVS-window work recorded here. The exact access from the earlier retained main-bus fault remains unknown; this run does not retroactively identify it. No raw private tuple, opcode, address, media identity or local path is included here.
 
-## TDD Evidence
+## Deviations from Plan
 
-- The logical word-right-shift regression first failed before implementation. `gsd-tools check tdd-red-evidence local/qualification/05-02-02-red.json --ws=first-playable-game --raw` returned `RED_EVIDENCE_OK`. The first implementation run failed because an older `lsl_neighbors_stay_unsupported` case still expected that encoding to reject; after removing the stale negative vector, `ctest --preset owned-debug -R '^owned_cpu_semantics$' --output-on-failure --no-tests=error` passed 1/1 (175 Unity cases).
-- The next regression also failed before implementation, and `gsd-tools check tdd-red-evidence local/qualification/05-02-02-red-movea.json --ws=first-playable-game --raw` returned `RED_EVIDENCE_OK`. Its first build attempt did not reach tests because the test named a nonexistent status enum; that assertion was changed to the core's host-callback failure status. The first green attempt then failed state restoration because the fixture altered address-register state inconsistently; changing the stack-register value to even did not fix it, so the test now preserves the captured address registers.
-- The latest build succeeds, but the current `ctest --preset owned-debug -R '^owned_cpu_semantics$' --output-on-failure --no-tests=error` still fails: 177 Unity cases ran, with one assertion at the synthetic address-error control. `set_vector` expects the vector table byte offset, and existing tests configure vector 3 with offset 12; the new test currently passes 3, so the observed target remains zero. No production behavior is claimed from this failing address-error assertion.
-- Post-slot task 1 verification passed 4/4 (`owned_cpu_semantics`, `owned_cpu_faults`, `mvs_board_behavior`, `mvs_boot_checkpoint`). With current task 2 edits, `ctest --preset owned-debug -R '^(owned_cpu_faults|mvs_board_behavior|mvs_boot_checkpoint)$' --output-on-failure --no-tests=error` passed 3/3. The bounded local runner returned 1 after each of its two continuation runs; both recorded guest execution and a later unsupported instruction event.
-- The vector-argument correction and subsequent test/runner reruns are deferred because execution reached its per-task auto-fix limit. The failing reports remain preserved under ignored local output.
+### Auto-fixed correctness and review findings
 
-## Causal Hypotheses and Falsifiers
+1. **Task 2 — repaired the synthetic address-error control.** The vector helper accepts a byte offset, so the vector-3 case now uses the table offset rather than the vector number. The expected architectural exception assertions remain intact.
+2. **Task 2 — fixed test-only undefined/out-of-bounds behavior.** Added explicit sign-extension math to expected effective addresses and corrected a stack fixture extent found by ASan; an already-supported instruction was also removed from the unsupported-neighbor list.
+3. **Task 2 — aligned failure diagnostics with their validated contract.** First-instruction faults now report consistent zero completed-instruction progress; guest bus callback faults and scripted-frame faults preserve their generic guest-fault classification and diagnostic tuple.
+4. **Task 2 — matched pinned MVS byte-lane behavior.** P2 selector and video-register high-byte writes now follow the documented callback lane behavior; low-byte-only video writes and out-of-range video reads still fail closed. Documentation and boundary tests now agree on the 0x20000 mirror.
 
-- **Initial event:** the implementation omitted the MVS slot-select write at I/O control offset `0x10`. The pinned MAME source (`31e52312c59e4d60d70235118bcbccd220f5232e`, `src/mame/snk/neogeo.cpp`, `mvs_state::io_control_w`) sets a slot index only when that slot exists. With this one-cartridge profile, selecting an empty slot must not replace the current mapping. Synthetic writes to valid selectors with an unchanged program window and an invalid selector that still faults test that hypothesis.
-- **Subsequent CPU events:** the later event classes select narrow 68000 decoder additions rather than a guessed board response. CPU claims use the Motorola M68000 Family Programmer's Reference Manual operation descriptions already cited by the owned CPU oracle and the Motorola/NXP M68000 User's Manual, Ninth Edition. Its official [PDF](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) gives register byte/word shift timing in Table 8-7 (printed p. 8-6) and long MOVE timing in Table 8-3 (printed p. 8-3). These are CPU reference claims, not evidence of selected-title compatibility.
-- No sound or board-handshake hypothesis was tested after the second CPU event. The next private run after a passing address-register regression is the falsifier for whether the CPU blocker was crossed; later sound behavior still needs guest-generated tests and source-qualified wrong-order controls.
+These are in-scope correctness repairs under the executor's automatic-fix rules. The initial failing vector assertion and sanitizer finding remain documented here and their local reports remain ignored; they were fixed and rerun rather than discarded or relaxed.
 
-## Issues and Deferred Work
+**Total deviations:** 4 correctness fixes. No new dependency, framework or runtime was added.
 
-- Task 2 is incomplete. The address-register implementation and tests are uncommitted, its integrated CPU suite is failing at the incorrectly indexed synthetic vector control, and no independent review has been performed.
-- The planned board/sound audit, guest-generated handshake controls, `docs/mvs-media.md` update, and `tests/owned_cpu/ORACLE.md` update remain undone. No sound shortcut or synthesized acknowledgement was added.
-- `GAME-02` remains pending. This plan establishes no full-title, BIOS-handoff, attract, frontend, or rendered-title acceptance. `MEDIA-02` was already completed by plan 05-01 and is not re-marked here.
-- Execution stopped at the installed per-task auto-fix limit. Preserve the failing test and local reports, correct the vector-offset argument in the next authorized execution turn, then continue the plan's source review and private continuation checks.
+## Requirements and Readiness
 
-## Threat Coverage
+- **MEDIA-02:** remains complete from 05-01; no status change was needed here.
+- **GAME-02:** remains pending. This plan reaches and verifies a BIOS request/entry checkpoint but does not establish the selected title's attract/rendered behavior.
+- Phase 05 remains incomplete; plans 05-03 and 05-04 have not run. No frontend, selected-title visual or audible acceptance is claimed.
 
-The slot selector stays bounded to the pinned six-entry range, and invalid values continue to fail closed. CPU regressions cover selected register results, flags, timing, ordered reads, address errors, and unsupported neighbors. No new trust boundary, endpoint, file access, or dependency was added. Task 2's integrated review and full threat mitigation verification remain open.
+## User Setup Required
+
+None.
 
 ## Self-Check: PASSED
 
-- `05-02-SUMMARY.md` exists at the active workstream phase path.
-- Task commits `a4bb79b` and `04fcc34` are ancestors of the current HEAD.
+- The implementation commit `37a8897` is present and is the measured plan head after production changes.
+- The independent review artifact is retained at `05-02-REVIEW.md`.
+- All stated focused test commands and the bounded local result were observed on the final implementation tree.

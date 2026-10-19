@@ -54,10 +54,14 @@ observations or all historical gates. Never weaken expected results to get green
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
-- The last retained private game observation reported a main-bus access fault.
-  Its exact access was not captured, so its cause remains unknown. A separate
-  synthetic prospective capture covering first main or sound fault was reviewed;
-  it has not been integrated into a maintained developer runner.
+- Phase05 plans 05-01 and 05-02 are complete. The maintained runner now records
+  bounded first-main-or-sound diagnostics locally and exposes a finite generic
+  public projection. Plan05-02 added source-qualified CPU/board behavior and
+  guest-generated regressions, with an independent clean review.
+- The earlier private main-bus event's exact access and cause remain unknown.
+  The latest bounded native run reached the title-independent BIOS request/entry
+  predicate (`attract_start`, guest execution confirmed); that does not establish
+  selected-title rendering, frontend behavior, or GAME-02 acceptance.
 - Exact older sound-fault and archive-failure causes remain unknown. They are
   historical evidence gaps, not permission prerequisites for new development.
 - Existing security findings and historical verification verdicts remain unchanged.
@@ -65,15 +69,13 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-The approach discussion is captured in
-[05-CONTEXT.md](phases/05-selected-mvs-boot/05-CONTEXT.md). Four independently
-checked plans are ready, starting with
-[05-01-PLAN.md](phases/05-selected-mvs-boot/05-01-PLAN.md). Run
-`$gsd-execute-phase 05 --ws first-playable-game` for reliable first-main-or-sound
-diagnosis, evidence-led coherent CPU/board behavior, shared native attract/title
-video and actual current-format import/frontend proof. No implementation or game
-execution occurred during planning; Phase05 remains incomplete. Do not use
-`--gaps-only` to select retired qualification-recovery work.
+Plan05-01 completed the maintained first-fault runner, and plan05-02 completed
+the evidence-selected CPU/board slice and bounded BIOS request/entry checkpoint.
+Phase05 remains incomplete: GAME-02, MEDIA-03 and MEDIA-04 are still pending,
+and plans05-03 and05-04 have not run. After the user resumes the workflow, run
+`$gsd-execute-phase 05 --wave 3 --ws first-playable-game` for plan05-03's
+guest-derived native attract/title video work. This selects only the next wave;
+do not infer rendered-title or frontend acceptance from the BIOS predicate above.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific

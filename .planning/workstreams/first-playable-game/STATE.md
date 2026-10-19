@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: first-playable-game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 2 of 4
+current_plan: 3 of 4
 status: executing
-stopped_at: Halted 05-02 after task 1; task 2 remains open at the synthetic vector assertion
-last_updated: "2026-10-19T00:46:39.588Z"
-state_head: 04fcc34cf219904318d9d9e86adb3d65c065c50a
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-10-19T07:20:23.935Z"
+state_head: 37a88978711570acc674acc268223c5e1d16e9e1
 progress:
   total_phases: 4
   completed_phases: 1
@@ -30,7 +30,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 ## Current Position
 
 **Phase:** 05 (Selected MVS Boot) — EXECUTING
-**Current Plan:** 2 of 4
+**Current Plan:** 3 of 4
 **Status:** Ready to execute
 
 Phase05 remains incomplete. Research, pattern mapping and independent plan
@@ -40,7 +40,7 @@ first-main-or-sound diagnosis through the maintained runner. Subsequent plans
 cover evidence-selected CPU/board continuation, shared native attract/title video,
 and current v2 import/errors with actual selected frontend proof.
 
-Next command:
+Next command: $gsd-execute-phase 05 --wave 3 --ws first-playable-game
 
 `$gsd-execute-phase 05 --ws first-playable-game`
 
@@ -88,9 +88,9 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 
 ## Session
 
-**Last session:** 2026-10-19T00:46:39.533Z
-**Stopped at:** Halted 05-02 after task 1; task 2 remains open at the synthetic vector assertion
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-02-PLAN.md
+**Last session:** 2026-10-19T07:19:30.299Z
+**Stopped at:** Completed 05-02-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -98,6 +98,7 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 |------|----------|-------|-------|
 | Phase 05 P01 | 46m | 3 tasks | 8 files |
 | Phase 05 P02 | 19m | 1 tasks | 4 files |
+| Phase 05 P02 | 6h 51m | 2 tasks | 12 files |
 
 ## Decisions
 
@@ -105,7 +106,9 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 - [Phase 05]: Keep detailed native fields in ignored local reports; expose only finite generic diagnosis tokens through public_result. — Detailed execution values may disclose private game or device information, while public projection requires bounded generic evidence.
 - [Phase 05]: Use the owned-debug incremental build and explicit build, import, guest, output, and report bounds for ordinary local diagnosis. — This makes repeated local diagnosis usable while constraining host time and report size.
 - [Phase 05]: Map MVS slot-select writes according to the pinned board handler; in the one-loaded-slot profile, selecting an empty slot preserves the current mapping.
+- [Phase 05]: Keep the BIOS request/entry predicate distinct from selected-title, rendered-video and frontend acceptance.
+- [Phase 05]: Treat the new BIOS request/entry checkpoint as bounded progress; it does not identify the earlier exact bus access or establish GAME-02.
 
 ### Blockers
 
-- 05-02 task 2 is incomplete: current owned_cpu_semantics run fails at the synthetic vector assertion; fix helper byte offset, verify the CPU regression, review integrated changes, then resume bounded guest continuation.
+None
