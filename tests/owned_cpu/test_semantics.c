@@ -4078,12 +4078,66 @@ static void sne_byte_absolute_long_writes_condition_and_preserves_flags(void) {
     }
 }
 
+/* Guest-observed bounded continuation (05-03): SNE.B Dn. */
+static void sne_byte_data_register_sets_low_byte_and_preserves_flags(void) {
+    const uint16_t initial_flags[] = {UINT16_C(0x271f), UINT16_C(0x271b)};
+    const uint64_t expected_cycles[] = {UINT64_C(4), UINT64_C(6)};
+    const uint8_t expected_byte[] = {0x00u, 0xffu};
+    for (unsigned condition = 0u; condition < 2u; ++condition) {
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            const uint8_t program[] = {
+                0x56u, (uint8_t)(0xc0u | (uint8_t)reg)};
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned data = 0u; data < 8u; ++data)
+                before.data_registers[data] = UINT32_C(0x13579b00) | data;
+            before.sr = initial_flags[condition];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, expected_cycles[condition]);
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(expected_cycles[condition],
+                                     result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX16(initial_flags[condition], after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            for (unsigned data = 0u; data < 8u; ++data) {
+                uint32_t expected = before.data_registers[data];
+                if (data == reg)
+                    expected = (expected & UINT32_C(0xffffff00)) |
+                               expected_byte[condition];
+                TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[data]);
+            }
+            for (unsigned address = 0u; address < 8u; ++address)
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[address],
+                                        after.address_registers[address]);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
 static void sne_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][6] = {
         {0x57u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u}, /* SEQ.B (xxx).L */
         {0x56u, 0xf8u, 0x01u, 0xe0u, 0x00u, 0x00u}, /* SNE.B (xxx).W */
         {0x56u, 0xd0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* SNE.B (A0) */
-        {0x56u, 0xc0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* SNE.B D0 */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 6u);
@@ -10513,6 +10567,26 @@ static void lea_address_register_indirect_to_register_uses_4_cycles(void) {
     }
 }
 
+static void lea_address_register_indirect_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {UINT16_C(0x41d8), UINT16_C(0x41e0)};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        const size_t reads_before = memory.reads;
+        const unsigned writes_before = memory.write_attempts;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        tearDown();
+    }
+}
+
 /* LEA (d16,PC),An (guest demanded, plan 05-21 rerun 1). Semantics: M68000
  * Family Programmer's Reference Manual LEA, p. 4-110 (effective address to An,
  * all 32 bits, condition codes unaffected); PC-relative base is the extension
@@ -16386,6 +16460,7 @@ int main(void) {
     RUN_TEST(addq_byte_absolute_long_read_modify_write_in_20_cycles);
     RUN_TEST(addq_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(sne_byte_absolute_long_writes_condition_and_preserves_flags);
+    RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
     RUN_TEST(sne_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
@@ -16466,6 +16541,7 @@ int main(void) {
     RUN_TEST(lea_address_register_indexed_full_extension_stays_unsupported);
     RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(lea_address_register_indirect_to_register_uses_4_cycles);
+    RUN_TEST(lea_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
     RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
