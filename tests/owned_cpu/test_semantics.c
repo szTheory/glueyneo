@@ -380,13 +380,13 @@ static void movea_long_postincrement_loads_address_register_in_12_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x184), observation.address_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
 
-    const uint8_t unsupported_indirect[] = {
-        0x22u, 0x50u}; /* MOVEA.L (A0),A1 remains unsupported. */
+    const uint8_t unsupported_predecrement[] = {
+        0x22u, 0x60u}; /* MOVEA.L -(A0),A1 remains unsupported. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_indirect, sizeof(unsupported_indirect)));
+        unsupported_predecrement, sizeof(unsupported_predecrement)));
     result = owned_cpu_run(cpu, UINT64_C(24));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2250), result.instruction_register);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2260), result.instruction_register);
 }
 
 static void movea_long_address_register_to_address_register_uses_4_cycles(void) {
@@ -4665,7 +4665,6 @@ static void movea_absolute_short_neighbors_stay_unsupported(void) {
         {{0x30, 0x78, 0x01, 0x80, 0x00, 0x00}, "MOVEA.W (xxx).W,A0"},
         {{0x20, 0x79, 0x00, 0x00, 0x01, 0x80}, "MOVEA.L (xxx).L,A0"},
         {{0x20, 0x38, 0x01, 0x80, 0x00, 0x00}, "MOVE.L (xxx).W,D0"},
-        {{0x20, 0x50, 0x00, 0x00, 0x00, 0x00}, "MOVEA.L (A0),A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -4854,6 +4853,114 @@ static void movea_long_address_index_neighbors_stay_unsupported(void) {
         const owned_cpu_run_result result = owned_cpu_run(cpu, 32u);
         TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
         TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed (05-02 task 2): MOVEA.L (An),An. UM Rev. 9.1 Table 8-3
+ * p. 8-3 gives (An) long source to An 12(3/0); flags are unchanged. */
+static void movea_long_address_indirect_loads_all_registers(void) {
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x2050) |
+                (uint16_t)(destination_register << 9) | (uint16_t)source_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[source_register] =
+                UINT32_C(0x0140) + (uint32_t)(source_register * 0x08u);
+            before.ssp = before.address_registers[7];
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            const uint32_t address = before.address_registers[source_register];
+            const uint32_t value = UINT32_C(0x89abcdef);
+            memory.rom[address] = (uint8_t)(value >> 24);
+            memory.rom[address + 1u] = (uint8_t)(value >> 16);
+            memory.rom[address + 2u] = (uint8_t)(value >> 8);
+            memory.rom[address + 3u] = (uint8_t)value;
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, 12u);
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(address,
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(address + 2u,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(
+                    reg == destination_register ? value :
+                    before.address_registers[reg], after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            if (destination_register == 7u)
+                TEST_ASSERT_EQUAL_HEX32(value, after.ssp);
+            else
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void movea_long_address_indirect_odd_address_enters_vector_three(void) {
+    create_cpu();
+    const uint8_t program[] = {0x20u, 0x50u}; /* MOVEA.L (A0),A0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x141);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, 50u);
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x141), memory.read_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x143), memory.read_addresses[i]);
+    }
+}
+
+static void movea_long_address_indirect_neighbors_stay_unsupported(void) {
+    static const uint8_t programs[][2] = {
+        {0x30u, 0x50u}, /* MOVEA.W (A0),A0 */
+        {0x20u, 0x10u}, /* MOVE.L (A0),D0 */
+        {0x20u, 0x60u}, /* MOVEA.L -(A0),A0 */
+        {0x20u, 0x68u}, /* MOVEA.L (d16,A0),A0 */
+    };
+    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(programs[i], sizeof(programs[i])));
+        const owned_cpu_run_result result = owned_cpu_run(cpu, 32u);
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_destroy(cpu);
@@ -11705,6 +11812,9 @@ int main(void) {
     RUN_TEST(move_byte_pc_indexed_neighbors_stay_unsupported);
     RUN_TEST(movea_long_absolute_short_loads_all_address_registers);
     RUN_TEST(movea_absolute_short_neighbors_stay_unsupported);
+    RUN_TEST(movea_long_address_indirect_loads_all_registers);
+    RUN_TEST(movea_long_address_indirect_odd_address_enters_vector_three);
+    RUN_TEST(movea_long_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(movea_long_address_index_loads_every_base_and_destination);
