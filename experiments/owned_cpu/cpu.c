@@ -4889,6 +4889,61 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb030)) {
+        /* CMP.B (d8,An,Xn),Dn (guest demanded, plan 05-02). Admit only the
+         * MC68000 brief extension; its index is a signed word or full long,
+         * and byte operands have no odd-address exception. CMP byte op<ea>,Dn
+         * is 4(1/0)+ and indexed byte source EA is 10(2/0), totaling 14(3/0)
+         * (UM Rev. 9.1 Tables 8-4 and 8-1). PRM §2.2.7 defines the brief EA;
+         * CMP sets N/Z/V/C from low-byte Dn minus source, preserves X, and
+         * leaves both operands unchanged (PRM §4 CMP, pp. 4-75 to 4-76). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? index_full
+            : (uint32_t)(int32_t)(int16_t)(uint16_t)index_full;
+        const uint32_t address = cpu->address_registers[base_register] +
+                                 (uint32_t)(int32_t)(int8_t)(uint8_t)extension +
+                                 index;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t source = 0u;
+        status = read_byte(cpu, address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t destination =
+            (uint8_t)cpu->data_registers[destination_register];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) &
+             UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb070)) {
         /* CMP.W (d8,An,Xn),Dn (guest demanded, plan 05-02). Admit only the
          * MC68000 brief extension form; bits 10-8 are reserved in this
