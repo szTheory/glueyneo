@@ -788,8 +788,6 @@ static void move_long_displacement_to_indexed_displacement_neighbors_stay_unsupp
     } neighbors[] = {
         {{0x11, 0xac, 0x00, 0x06, 0x20, 0x14}, "MOVE.B (d16,A4),(d8,A0,D2.W)"},
         {{0x31, 0xac, 0x00, 0x06, 0x20, 0x14}, "MOVE.W (d16,A4),(d8,A0,D2.W)"},
-        {{0x21, 0xb4, 0x20, 0x08, 0x20, 0x14},
-         "MOVE.L (d8,A4,D2.W),(d8,A0,D2.W)"},
         {{0x21, 0xac, 0x00, 0x06, 0x27, 0x08},
          "MOVE.L (d16,A4),unsupported full destination extension"},
     };
@@ -1365,7 +1363,7 @@ static void move_long_indexed_to_indexed_source_and_destination_alignment_errors
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
         if (test_case == 0u) {
             for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
-                TEST_ASSERT_NOT_EQUAL(UINT32_C(0x201), memory.read_addresses[i]);
+                TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[i]);
         } else {
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
                 memory.read_addresses[reads_before + 3u]);
