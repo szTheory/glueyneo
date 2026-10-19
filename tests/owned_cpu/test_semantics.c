@@ -2065,7 +2065,6 @@ static void move_long_address_indirect_to_address_indirect_neighbors_stay_unsupp
         {0x10u, 0x90u}, /* MOVE.B (An),(An) */
         {0x30u, 0x90u}, /* MOVE.W (An),(An) */
         {0x20u, 0xa0u}, /* MOVE.L -(An),(An) */
-        {0x20u, 0x98u}, /* MOVE.L (An)+,(An) */
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(neighbors[i], 2u);
@@ -10751,7 +10750,6 @@ static void move_long_immediate_to_address_indirect_neighbors_stay_unsupported(v
         {{0x30, 0xbc, 0x00, 0x01, 0x00, 0x00}, "MOVE.W #imm,(A0)"},
         {{0x21, 0x3c, 0x00, 0x01, 0x00, 0x00}, "MOVE.L #imm,-(A0)"},
         {{0x20, 0xb8, 0x00, 0x01, 0x00, 0x00}, "MOVE.L (xxx).W,(A0)"},
-        {{0x20, 0x9c, 0x00, 0x01, 0x00, 0x00}, "MOVE.L (A4)+,(A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -14637,10 +14635,10 @@ static void move_long_postincrement_to_address_indirect_covers_registers(void) {
             for (unsigned reg = 0u; reg < 8u; ++reg)
                 before.address_registers[reg] = UINT32_C(0x300) + reg * 8u;
             const uint32_t source_address = source_register == destination_register
-                ? UINT32_C(0x0800) + source_register * 16u
-                : UINT32_C(0x0400) + source_register * 16u;
+                ? UINT32_C(0x01d0) + source_register * 4u
+                : UINT32_C(0x0180) + source_register * 4u;
             const uint32_t destination_address = source_register == destination_register
-                ? source_address : UINT32_C(0x0a00) + destination_register * 16u;
+                ? source_address : UINT32_C(0x01b0) + destination_register * 4u;
             before.address_registers[source_register] = source_address;
             before.address_registers[destination_register] = destination_address;
             before.ssp = before.address_registers[7];

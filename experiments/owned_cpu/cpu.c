@@ -1170,11 +1170,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2198)) {
         /* MOVE.L (An)+,(d8,An,Xn) is the next guest-observed transfer. The
-         * source postincrement takes effect after its full longword read and
-         * before evaluating the destination EA, including a base/index alias.
-         * PRM §2.2.4 defines the four-byte update. User's Manual Rev. 9.1
-         * Table 8-3 (printed p. 8-3) gives 26(4/2): opcode, destination brief
-         * extension and two source reads, followed by two destination writes. */
+         * PRM §2.2.4 p. 2-6 defines the four-byte source postincrement and
+         * §2.2.7/§2.4 the MC68000 brief-index destination. The manual does not
+         * specify source/destination alias order; matching pinned MAME
+         * 31e52312's x2198_move_l_pi_071234fc is differential evidence only.
+         * Table 8-3 p. 8-3 gives 26(4/2): opcode, brief extension and two
+         * source reads, then two destination writes. UM Figure 2-6 p. 2-7
+         * documents generic longword word layout/access order; no instruction-
+         * specific partial-store chronology is asserted. */
         uint16_t destination_extension = 0u;
         status = fetch_word(cpu, &cursor, &destination_extension);
         if (status != OWNED_CPU_OK) {
@@ -3572,6 +3575,73 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
+        const uint32_t destination_address =
+            cpu->address_registers[destination_register];
+        if ((destination_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination_address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = write_word(cpu, destination_address, value_high);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination_address + UINT32_C(2), value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, ((uint32_t)value_high << 16) | (uint32_t)value_low);
+        *cycles = UINT64_C(20);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2098)) {
+        /* MOVE.L (Ay)+,(Ax), reached by the selected guest. PRM §4 MOVE,
+         * pp. 4-116–4-118, defines the long transfer and its N/Z, V/C and X
+         * behavior; §2.2.4 p. 2-6 defines four-byte postincrement. UM Rev.
+         * 9.1 Table 8-3 p. 8-3 gives 20(3/2). The manual does not state the
+         * same-An alias sequence. Match only that corner to pinned MAME
+         * 31e52312's x2098_move_l_pi_071234fc (source postincrement before
+         * indirect destination EA); this is differential evidence, not a
+         * hardware bus-order claim. The table does not establish partial
+         * store chronology on host faults. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address = cpu->address_registers[source_register];
+        if ((source_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, source_address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source_address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register,
+                               source_address + UINT32_C(4));
         const uint32_t destination_address =
             cpu->address_registers[destination_register];
         if ((destination_address & UINT32_C(1)) != 0u) {
