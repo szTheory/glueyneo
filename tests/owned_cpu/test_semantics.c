@@ -2578,6 +2578,63 @@ static void tst_word_address_indirect_register_variants_use_8_cycles(void) {
     }
 }
 
+/* Guest-observed TST.B (An). Byte operands may be odd; only N/Z are derived
+ * from the byte, V/C clear and X is preserved. */
+static void tst_byte_address_indirect_reads_all_bases_and_allows_odd_addresses(void) {
+    static const uint8_t values[8] = {
+        0x00u, 0x80u, 0x01u, 0xffu, 0x7fu, 0x81u, 0x00u, 0x55u};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint16_t opcode = (uint16_t)(UINT16_C(0x4a10) | reg);
+        const uint8_t program[] = {(uint8_t)(opcode >> 8), (uint8_t)opcode};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        const uint32_t address = UINT32_C(0x181) + (uint32_t)reg * UINT32_C(2);
+        TEST_ASSERT_EQUAL_UINT(1u, address & 1u);
+        memory.rom[address] = values[reg];
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned i = 0u; i < 8u; ++i) {
+            before.data_registers[i] = UINT32_C(0xa5c30000) | i;
+            before.address_registers[i] = UINT32_C(0x180) + i * UINT32_C(2);
+        }
+        before.address_registers[reg] = address;
+        before.ssp = before.address_registers[7];
+        before.sr = (uint16_t)(UINT16_C(0x270f) |
+            ((reg & 1u) != 0u ? UINT16_C(0x0010) : UINT16_C(0x0000)));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t byte_reads_before = memory.byte_reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+        TEST_ASSERT_EQUAL_HEX32(address, memory.byte_read_addresses[byte_reads_before]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX8(values[reg], memory.rom[address]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+        uint16_t expected_sr = (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f));
+        if (values[reg] == 0u) expected_sr |= UINT16_C(0x0004);
+        if ((values[reg] & UINT8_C(0x80)) != 0u) expected_sr |= UINT16_C(0x0008);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        for (unsigned i = 0u; i < 8u; ++i) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[i], after.data_registers[i]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[i], after.address_registers[i]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void tst_word_address_indirect_odd_address_takes_vector_three_before_read(void) {
     const uint8_t program[] = {0x4au, 0x50u}; /* TST.W (A0) */
     memset(&memory, 0, sizeof(memory));
@@ -2606,7 +2663,6 @@ static void tst_word_address_indirect_odd_address_takes_vector_three_before_read
 
 static void tst_word_address_indirect_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[6]; const char *name; } neighbors[] = {
-        {{0x4a, 0x10, 0x00, 0x00, 0x00, 0x00}, "TST.B (A0)"},
         {{0x4a, 0x90, 0x00, 0x00, 0x00, 0x00}, "TST.L (A0)"},
         {{0x4a, 0x40, 0x00, 0x00, 0x00, 0x00}, "TST.W D0"},
         {{0x4a, 0x58, 0x00, 0x00, 0x00, 0x00}, "TST.W (A0)+"},
@@ -2964,7 +3020,6 @@ static void tst_neighbors_stay_unsupported(void) {
         {{0x4a, 0x79, 0x00, 0x00, 0x01, 0xe0}, "TST.W (xxx).L"},
         {{0x4a, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "TST.L (xxx).L"},
         {{0x4a, 0x78, 0x01, 0xe0, 0x00, 0x00}, "TST.W (xxx).W"},
-        {{0x4a, 0x15, 0x00, 0x00, 0x00, 0x00}, "TST.B (A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -13089,6 +13144,7 @@ int main(void) {
     RUN_TEST(tst_word_displacement_odd_address_takes_vector_three_without_operand_read);
     RUN_TEST(tst_word_displacement_neighbors_stay_unsupported);
     RUN_TEST(tst_word_address_indirect_register_variants_use_8_cycles);
+    RUN_TEST(tst_byte_address_indirect_reads_all_bases_and_allows_odd_addresses);
     RUN_TEST(tst_word_address_indirect_odd_address_takes_vector_three_before_read);
     RUN_TEST(tst_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(tst_word_address_index_covers_registers_and_index_sizes);
