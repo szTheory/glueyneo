@@ -528,6 +528,13 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_TEST_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_TEST_IDLE UINT8_C(0x80)
 
+/* MVS P2 controller read (MAME 31e52312 neogeo.cpp machine_start and
+ * in1_edge_joy_r, plus joystick.cpp): the byte port is mirrored by A1-A16.
+ * The empty host-input state returns 0xff on both byte lanes. */
+#define GN_MVS_REG_P2_CONTROL_ADDRESS UINT32_C(0x340000)
+#define GN_MVS_REG_P2_CONTROL_DECODE_MASK UINT32_C(0x01fffe)
+#define GN_MVS_REG_P2_CONTROL_IDLE UINT8_C(0xff)
+
 /* REG_STATUS_A (plan 05-22 rerun 13, docs/mvs-media.md "Input, status and
  * calendar", sources S22-S22j): low byte of AUDIO_COIN at $320000-$320001,
  * mirrored by 0x01fffe. The high byte is the source-mapped audio reply latch
@@ -817,6 +824,12 @@ static int gn_mvs_sound_catch_up(gn_image *image) {
     return status == GN_STATUS_OK;
 }
 
+static int gn_mvs_p2_control_decode(uint32_t address) {
+    /* Drop the decoded mirror bits and the byte-lane bit. */
+    return ((address & ~GN_MVS_REG_P2_CONTROL_DECODE_MASK) &
+            ~UINT32_C(1)) == GN_MVS_REG_P2_CONTROL_ADDRESS;
+}
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -824,6 +837,14 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     }
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_p2_control_decode(address)) {
+            /* MAME ngarcade_base_state::in1_edge_joy_r returns the P2
+             * joystick in the high byte and 0xff in the low byte. The
+             * bounded native profile has no P2 host input; all controls are
+             * released, so the complete word is 0xffff. */
+            *value = UINT16_C(0xffff);
+            return 1;
+        }
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) ==
             GN_MVS_REG_STATUS_A_ADDRESS - UINT32_C(1)) {
             uint8_t reply = 0u;
@@ -921,6 +942,10 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     if (image == NULL || value == NULL) return 0;
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_p2_control_decode(address)) {
+            *value = GN_MVS_REG_P2_CONTROL_IDLE;
+            return 1;
+        }
         if (address <= UINT32_C(0x7f)) {
             const gn_mvs_region_role role = image->mvs_use_cart_vectors != 0u
                 ? GN_MVS_REGION_PROGRAM : GN_MVS_REGION_BIOS;
@@ -2416,6 +2441,21 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         out_result->boundary_pc = step.boundary_pc;
         out_result->fault_pc = step.fault_pc;
         out_result->instruction_register = step.instruction_register;
+        /* A bounded unsupported/privileged guest instruction is returned as
+         * GN_RUN_FAULT with GN_STATUS_OK by gn_run_cpu. Preserve it as the
+         * first native execution failure too; otherwise the local qualifier
+         * has a run fault but no structured component/site/cause tuple. */
+        if (image->mvs_failure.valid == 0u && step.reason == GN_RUN_FAULT) {
+            gn_mvs_failure_record_main(image, GN_MVS_FAILURE_STAGE_EXECUTE);
+            if (image->mvs_failure.valid != 0u &&
+                image->mvs_failure.component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
+                image->mvs_failure.stage == GN_MVS_FAILURE_STAGE_EXECUTE) {
+                image->mvs_failure.pc = step.fault_pc;
+                image->mvs_failure.pc_valid = 1u;
+                image->mvs_failure.opcode = step.instruction_register;
+                image->mvs_failure.opcode_valid = 1u;
+            }
+        }
         gn_mvs_failure_capture_step(image, &step, cpu_observation.pc);
         if (run_status != GN_STATUS_OK) {
             if (image->mvs_failure.valid == 0u)
