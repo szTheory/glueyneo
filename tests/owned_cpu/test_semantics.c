@@ -5254,7 +5254,6 @@ static void movea_long_address_indirect_neighbors_stay_unsupported(void) {
         {0x30u, 0x50u}, /* MOVEA.W (A0),A0 */
         {0x20u, 0x10u}, /* MOVE.L (A0),D0 */
         {0x20u, 0x60u}, /* MOVEA.L -(A0),A0 */
-        {0x20u, 0x68u}, /* MOVEA.L (d16,A0),A0 */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i) {
         memset(&memory, 0, sizeof(memory));
@@ -5302,7 +5301,7 @@ static void movea_long_displacement_loads_every_base_and_destination(void) {
                 before.data_registers[reg] =
                     UINT32_C(0x10203040) + (uint32_t)reg;
             }
-            const uint32_t target = UINT32_C(0x300) +
+            const uint32_t target = UINT32_C(0x180) +
                 (uint32_t)(source_register * 8u + destination_register * 4u);
             before.address_registers[source_register] =
                 target - (uint32_t)(int32_t)displacement;

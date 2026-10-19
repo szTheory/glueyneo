@@ -3679,6 +3679,51 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((value & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
         cpu->sr = flags;
         *cycles = UINT64_C(14);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2068)) {
+        /* MOVEA.L (d16,An),An (guest demanded, plan 05-02). The PRM §2.2.5
+         * address displacement is signed and added to the old base value;
+         * MOVEA §4 loads the full longword without changing condition codes.
+         * UM Rev. 9.1 Table 8-3 p. 8-3 gives 16(4/0). */
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t address = cpu->address_registers[source_register] +
+            (uint32_t)(int32_t)(int16_t)encoded_displacement;
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = read_word(cpu, address, &high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, destination_register,
+                               ((uint32_t)high << 16) | (uint32_t)low);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2050)) {
         /* MOVEA.L (An),An (guest demanded, plan 05-02). PRM §4 MOVEA,
          * pp. 4-119 to 4-120 loads the full longword without changing flags.
