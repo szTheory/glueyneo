@@ -3244,10 +3244,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const int long_immediate = (*opcode & UINT16_C(0x0100)) != 0u;
         const uint64_t instruction_cycles = long_immediate != 0
             ? UINT64_C(14) : UINT64_C(10);
-        const uint64_t instruction_reads = long_immediate != 0
-            ? UINT64_C(3) : UINT64_C(2);
+        /* The preflight count is completed instructions; extension fetches are
+         * bus reads and must not inflate this counter. */
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
-                                 instruction_reads, 0u);
+                                 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         uint16_t immediate_high = 0u;
         uint16_t immediate_low = 0u;
@@ -3262,7 +3262,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const uint32_t source = long_immediate != 0
             ? ((uint32_t)immediate_high << 16) | (uint32_t)immediate_low
-            : (uint32_t)(int32_t)(int16_t)immediate_low;
+            : sign_extend_word(immediate_low);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         set_cmpa_flags(cpu, destination_register, source);
         *cycles = instruction_cycles;
