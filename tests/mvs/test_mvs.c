@@ -3724,6 +3724,11 @@ static void check_mvs_fixed_renderer(const uint8_t *bundle, size_t size) {
      * clears its produced count for every failure. */
     guest_media media;
     open_guest_media(bundle, size, &media);
+    memset(media.fixed, 0, (size_t)0x20000u);
+    media.fixed[0x20u + 0x10u] = UINT8_C(0x20);
+    media.fixed[0x20u + 0x18u] = UINT8_C(0x03);
+    media.fixed[0x20u + 0x00u] = UINT8_C(0x05);
+    media.fixed[0x20u + 0x08u] = UINT8_C(0x07);
     uint8_t *code = emit_move_w_imm(media.bios + 0x100u, UINT16_C(0x7002),
                                     UINT32_C(0x3c0000));
     code = emit_move_w_imm(code, UINT16_C(0x1001), UINT32_C(0x3c0002));

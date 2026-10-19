@@ -966,6 +966,47 @@ Plan 05-02 task 2 appended S17b-S17h for the video read/write maps, byte-lane be
 | S31c | Unspecified write-dispatch entries use the unmapped handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_hedw.ipp | 2026-10-16 | 9aaaa5dc9cab4db87300ac7516a50481d57bcfbe5b51f871660dcedeb1e53f81 | handler_entry_write_dispatch constructor, default handler and slot initialization | handler = space->get_unmap_w<Width, AddrShift>(); | reference emulator, differential (D-02) |
 | S31d | The default write getter returns the unmapped-write instance | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem.h | 2026-10-16 | 4285ca50a0c14b6038c7443bab45340834f0e4b741f0549a127c4ba7cc1c3e2e | address_space::get_unmap_w | get_unmap_w() const { return static_cast<handler_entry_write_unmapped<Width, AddrShift> *>(m_unmap_w); } | reference emulator, differential (D-02) |
 | S31e | Unmapped writes optionally log and discard the data without a bus fault | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_heun.cpp | 2026-10-16 | 3a4014cdb03eb6239b340832dd02b34ee17e1eeab0ded10f8824483448239d92 | handler_entry_write_unmapped::write body; no device write or exception | void handler_entry_write_unmapped<Width, AddrShift>::write(offs_t offset, uX data, uX mem_mask)const | reference emulator, differential (D-02); physical electrical behavior unqualified |
+| S32 | MAME raw video timing uses the documented horizontal visible boundary | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-19 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | NEOGEO_HBEND | #define NEOGEO_HBEND (0x01c) | reference emulator, differential (D-02) |
+| S32a | MAME raw video timing uses the documented vertical visible boundary | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.h | 2026-10-19 | 91324fcc5567399a6f524d65d8c7d7c5c82e8f816eee8ddbbb6dc6291bffb08a | NEOGEO_VBEND | #define NEOGEO_VBEND (0x010) | reference emulator, differential (D-02) |
+| S32b | Screen active bounds are supplied from the raw timing constants | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | screen raw timing setup | m_screen->set_raw(NEOGEO_PIXEL_CLOCK, NEOGEO_HTOTAL, NEOGEO_HBEND, NEOGEO_HBSTART, NEOGEO_VTOTAL, NEOGEO_VBEND, NEOGEO_VBSTART); | reference emulator, differential (D-02) |
+| S33 | The fixed map begins at VRAM word 0x7000 with row indexed by scanline | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-layer map base | const u16 *video_data = &m_videoram_drawsource[0x7000 | (scanline >> 3)]; | reference emulator, differential (D-02) |
+| S33a | Fixed map columns use a 0x20-word stride | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-layer column stride | video_data = video_data + 0x20; | reference emulator, differential (D-02) |
+| S33b | Fixed tile addressing uses 32 bytes per tile and the row low bits | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-tile ROM address | const int gfx_offset = ((code << 5) | (scanline & 0x07)) & addr_mask; | reference emulator, differential (D-02) |
+| S33c | Fixed-pixel byte groups are read in the device's non-linear order | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-pixel byte offsets | static const u32 pix_offsets[] = { 0x10, 0x18, 0x00, 0x08 }; | reference emulator, differential (D-02) |
+| S33d | Each fixed graphics byte emits its low-nibble pen first | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-pixel low nibble | if (data & 0x0f) | reference emulator, differential (D-02) |
+| S33e | Each fixed graphics byte emits its high-nibble pen second | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-pixel high nibble | if (data & 0xf0) | reference emulator, differential (D-02) |
+| S34 | MAME's palette write extracts five color bits per channel and a dark bit | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | palette channel extraction | uint8_t const r = ((data >> 14) & 0x1) | ((data >> 7) & 0x1e); | reference emulator, differential (D-02) |
+| S34b | MAME's green channel uses bits 4-7 plus bit 13 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | palette green extraction | uint8_t const g = ((data >> 13) & 0x1) | ((data >> 3) & 0x1e); | reference emulator, differential (D-02) |
+| S34c | MAME's blue channel uses bits 0-3 plus bit 12 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | palette blue extraction | uint8_t const b = ((data >> 12) & 0x1) | ((data << 1) & 0x1e); | reference emulator, differential (D-02) |
+| S34d | MAME fixed-layer palette selector chooses a 16-pen group | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | fixed-layer character pens | const pen_t *char_pens = &m_pens[code_and_palette >> 12 << m_bppshift]; | reference emulator, differential (D-02) |
+| S34e | The selected palette bank offsets the fixed pen base by 0x1000 entries | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | set_palette_bank and set_pens | m_palette_bank = state ? 0x1000 : 0; | reference emulator, differential (D-02) |
+| S34a | MAME selects palette word 0xfff as the screen backdrop | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_v.cpp | 2026-10-19 | 0532050c3e4c6543979f6145223f69b966bfb8db8ab10010dbcd63ee10689a7d | background palette pen | m_bg_pen = pen_base + 0xfff; | reference emulator, differential (D-02) |
+
+## Video rendering references (fetched)
+
+The primary hardware reference used for video layout is SNK, *Neo-Geo Hardware
+Specification*, in the publicly hosted scan at
+https://www.neogeodev.org/NG.pdf. It was fetched on 2026-10-19 (SHA-256
+`910f0f02cafdbf19188bff88053c9427243d087a7aabc2e715e3bc8a1182f111`). The
+printed Hardware pages 4-6 and 15-21 and Software Development pages 4-6 describe
+the FIX character size, active area, palette fields, sprite dimensions and
+priority. The scan has no explicit revision identifier; its cover lists dates
+through 1991. Claims in it are treated as primary documentation, with scan/OCR
+uncertainty retained. No page image or ROM data is copied into this repository.
+
+The fixed-tile byte order, palette bit extraction and raw visible origin are
+cross-checked against pinned MAME revision
+`31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S34a). This remains
+reference-emulator differential evidence, not measured physical-board behavior.
+
+The native task-1 tracer emits XRGB8888 values by expanding each five-bit
+palette component with `(value * 255 + 15) / 31`. This defines the host pixel
+representation, not a measurement of the board's analog RGB transfer curve.
+The original synthetic guest selects one fixed map entry and writes its palette
+words through the emulated bus; its expected first scanline is calculated from
+the documented low-nibble-first pixels and the pinned MAME offsets. Fixed-layer
+banking and palette dark/shadow modes are outside this first tracer and remain
+subject to task-2 selected-screen evidence.
 
 ## Attract/start predicate
 

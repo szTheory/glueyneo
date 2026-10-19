@@ -2789,6 +2789,31 @@ GN_API gn_status gn_observe(const gn_instance *instance,
     return GN_STATUS_OK;
 }
 
+static uint8_t gn_mvs_expand_palette_component(uint8_t value) {
+    return (uint8_t)(((uint32_t)value * UINT32_C(255) + UINT32_C(15)) /
+                     UINT32_C(31));
+}
+
+static uint32_t gn_mvs_palette_xrgb(const gn_image *image,
+                                    size_t palette_index) {
+    const size_t bank_offset = image->mvs_palette_bank_selected != 0u
+        ? (size_t)0x2000u : 0u;
+    const size_t offset = bank_offset + palette_index * (size_t)2u;
+    const uint16_t word = (uint16_t)(((uint16_t)image->mvs_palette_ram[offset]
+                                      << 8) |
+                                     image->mvs_palette_ram[offset + 1u]);
+    const uint8_t red5 = (uint8_t)(((word >> 14) & 1u) |
+                                   ((word >> 7) & 0x1eu));
+    const uint8_t green5 = (uint8_t)(((word >> 13) & 1u) |
+                                     ((word >> 3) & 0x1eu));
+    const uint8_t blue5 = (uint8_t)(((word >> 12) & 1u) |
+                                    ((word << 1) & 0x1eu));
+    const uint32_t red = gn_mvs_expand_palette_component(red5);
+    const uint32_t green = gn_mvs_expand_palette_component(green5);
+    const uint32_t blue = gn_mvs_expand_palette_component(blue5);
+    return (red << 16) | (green << 8) | blue;
+}
+
 gn_status gn_private_mvs_render_frame(const gn_instance *instance,
                                       uint32_t width, uint32_t height,
                                       size_t pitch_bytes, uint8_t *pixels,
@@ -2801,7 +2826,8 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
         return GN_STATUS_INVALID_ARGUMENT;
     }
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
-    if (instance->image->mvs_region_count == 0u)
+    const gn_image *image = instance->image;
+    if (image->mvs_region_count == 0u)
         return GN_STATUS_UNSUPPORTED_PROFILE;
 
     const size_t row_bytes = (size_t)width * sizeof(uint32_t);
@@ -2812,10 +2838,72 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
     const size_t required = pitch_bytes * (size_t)(height - 1u) + row_bytes;
     if (pixel_capacity_bytes < required) return GN_STATUS_INVALID_ARGUMENT;
 
-    /* Pre-render baseline retained only until the guest-derived tracer is
-     * implemented: the former MVS path submitted an initialized black frame. */
+    const gn_mvs_owned_region *fixed = NULL;
+    for (size_t index = 0u;
+         index < image->mvs_region_count && index < GN_MVS_MAX_REGIONS;
+         ++index) {
+        if (image->mvs_regions[index].role == GN_MVS_REGION_FIXED) {
+            fixed = &image->mvs_regions[index];
+            break;
+        }
+    }
+    if (fixed == NULL || fixed->bytes == NULL || fixed->size < 0x20000u ||
+        (fixed->size & (fixed->size - 1u)) != 0u ||
+        image->mvs_palette_ram == NULL ||
+        image->mvs_palette_ram_size < (size_t)0x4000u ||
+        image->mvs_video_ram == NULL ||
+        image->mvs_video_ram_words < (size_t)0x8800u) {
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    }
+
+    /* MAME's raw active area starts at horizontal pixel 0x01c and scanline
+     * 0x010. The public native frame is the cropped 320x224 visible area. */
+    const uint32_t first_scanline = UINT32_C(0x10);
+    const uint32_t last_scanline = first_scanline + height - 1u;
+    const size_t last_fixed_word =
+        (size_t)(UINT32_C(0x7000) | (last_scanline >> 3)) +
+        (size_t)39u * (size_t)0x20u;
+    if (last_fixed_word >= image->mvs_video_ram_words) {
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    }
+
+    static const uint8_t fixed_pixel_offsets[4] = {
+        UINT8_C(0x10), UINT8_C(0x18), UINT8_C(0x00), UINT8_C(0x08)};
+    const size_t fixed_mask = fixed->size - 1u;
+    const uint32_t backdrop = gn_mvs_palette_xrgb(image, (size_t)0x0fffu);
     for (uint32_t y = 0u; y < height; ++y) {
-        memset(pixels + (size_t)y * pitch_bytes, 0, row_bytes);
+        const uint32_t scanline = first_scanline + y;
+        uint8_t *row = pixels + (size_t)y * pitch_bytes;
+        for (uint32_t x = 0u; x < width; ++x) {
+            memcpy(row + (size_t)x * sizeof(backdrop), &backdrop,
+                   sizeof(backdrop));
+        }
+
+        const size_t map_row = (size_t)(UINT32_C(0x7000) |
+                                        (scanline >> 3));
+        for (size_t column = 0u; column < (size_t)40u; ++column) {
+            const size_t map_index = map_row + column * (size_t)0x20u;
+            const uint16_t code_and_palette = image->mvs_video_ram[map_index];
+            const uint16_t code = code_and_palette & UINT16_C(0x0fff);
+            const size_t palette_base =
+                (size_t)(code_and_palette >> 12) * (size_t)16u;
+            const uint32_t gfx_row = (uint32_t)code << 5 |
+                                     (scanline & UINT32_C(7));
+            for (size_t group = 0u; group < 4u; ++group) {
+                const size_t fixed_offset =
+                    ((size_t)gfx_row + fixed_pixel_offsets[group]) & fixed_mask;
+                const uint8_t packed = fixed->bytes[fixed_offset];
+                const uint8_t pens[2] = {packed & UINT8_C(0x0f),
+                                         (uint8_t)(packed >> 4)};
+                for (size_t pixel = 0u; pixel < 2u; ++pixel) {
+                    if (pens[pixel] == 0u) continue;
+                    const size_t x = column * (size_t)8u + group * (size_t)2u + pixel;
+                    const uint32_t color = gn_mvs_palette_xrgb(
+                        image, palette_base + pens[pixel]);
+                    memcpy(row + x * sizeof(color), &color, sizeof(color));
+                }
+            }
+        }
     }
     *out_pixels_produced = (size_t)width * (size_t)height;
     return GN_STATUS_OK;
