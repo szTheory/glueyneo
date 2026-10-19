@@ -1723,6 +1723,51 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, 0u);
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4290)) {
+        /* CLR.L (An) (guest demanded, plan 05-02). PRM §4 CLR pp. 4-73
+         * to 4-74 specifies X unchanged, N/V/C cleared, Z set, and the
+         * MC68000 read-before-clear behavior. UM Rev. 9.1 Table 8-6 p. 8-6
+         * gives CLR long memory 12(1/2)+; Table 8-1 p. 8-2 gives long (An)
+         * 8(2/0), totaling 20(3/2). Both operand words are read before
+         * either is cleared. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[address_register];
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, destination, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, destination + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_word(cpu, destination, 0u);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination + UINT32_C(2), 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, 0u);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4298)) {
         /* CLR.L (An)+ (guest demanded, plan 05-02). PRM §2.2.4 defines
          * postincrement by operand size; long accesses advance four bytes,
