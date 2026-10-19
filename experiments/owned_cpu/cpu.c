@@ -1526,6 +1526,78 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(24);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3168)) {
+        /* MOVE.W (d16,An),(d16,An) is the next bounded guest-observed form.
+         * Fetch the source then destination displacement, read the source
+         * word, and only then attempt the destination. Thus an odd source
+         * faults before its operand access, while an odd destination retains
+         * the completed source read. PRM section 4 MOVE sets N/Z from the
+         * word, clears V/C and preserves X; UM Rev. 9.1 Table 8-2, printed
+         * p. 8-2, gives 20(4/1). */
+        uint16_t source_displacement = 0u;
+        uint16_t destination_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &source_displacement);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &destination_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_base_register =
+            (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address =
+            cpu->address_registers[source_base_register] +
+            (uint32_t)(int32_t)(int16_t)source_displacement;
+        const uint32_t destination_address =
+            cpu->address_registers[destination_base_register] +
+            (uint32_t)(int32_t)(int16_t)destination_displacement;
+        if ((source_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, source_address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((destination_address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination_address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = write_word(cpu, destination_address, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2168)) {
         /* MOVE.L (d16,An),(d16,An): source and destination extension words
          * are fetched in that order. Other memory-to-memory EA combinations
