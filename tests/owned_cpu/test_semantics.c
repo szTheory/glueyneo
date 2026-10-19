@@ -2823,6 +2823,12 @@ static void cmpi_byte_immediate_to_indexed_memory_compares_register_and_index_va
         TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
         TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
         TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
         TEST_ASSERT_EQUAL_HEX32(address,
             memory.byte_read_addresses[byte_reads_before]);
@@ -2880,7 +2886,7 @@ static void cmpi_byte_indexed_rejects_scaled_and_full_extensions_without_operand
         TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
         TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-        TEST_ASSERT_TRUE(memory.reads > reads_before);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
         TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_state after;
