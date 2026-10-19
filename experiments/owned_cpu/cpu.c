@@ -2662,6 +2662,65 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, (*opcode >> 9) & 7u,
                                ((uint32_t)value_high << 16) | (uint32_t)value_low);
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3030)) {
+        /* MOVE.W (d8,An,Xn),Dn (guest demanded, plan 05-02). Admit the
+         * MC68000 brief extension format only; bits 10-8 must be zero. PRM
+         * §2.2.7 p. 2-9 defines An + signed d8 + signed word/full long index.
+         * MOVE sets N/Z from the word, clears V/C, and preserves X (PRM §4,
+         * pp. 4-116 to 4-118). UM Rev. 9.1 Table 8-2 p. 8-2 gives indexed
+         * source to Dn 14(3/0). */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? index_full
+            : (uint32_t)(int32_t)(int16_t)(uint16_t)index_full;
+        const uint32_t address = cpu->address_registers[base_register] +
+                                 (uint32_t)(int32_t)(int8_t)(uint8_t)extension +
+                                 index;
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+            (uint32_t)value;
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3018)) {
         /* MOVE.W (An)+,Dn (guest demanded, plan 05-11). Other sizes, other
          * source modes and other destinations stay unsupported. Operation and

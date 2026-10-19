@@ -1135,17 +1135,24 @@ static void move_word_address_index_aliases_base_register_without_scaling(void) 
                 TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                   owned_cpu_restore_state(cpu, &state));
                 const uint32_t target = UINT32_C(0x1e0);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
                 memory.rom[target] = 0x80u;
                 memory.rom[target + 1u] = 0x01u;
                 owned_cpu_run_result result =
                     owned_cpu_run(cpu, UINT64_C(14));
                 TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
                 TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(writes_before,
+                                       memory.write_attempts);
                 owned_cpu_observation observation;
                 TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                   owned_cpu_observe(cpu, &observation));
-                TEST_ASSERT_EQUAL_HEX32(target, memory.read_addresses[2]);
-                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x5aa50001),
+                TEST_ASSERT_EQUAL_HEX32(target,
+                    memory.read_addresses[reads_before + 2u]);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x5aa58001),
                     observation.data_registers[destination_reg]);
                 owned_cpu_destroy(cpu);
                 cpu = NULL;
