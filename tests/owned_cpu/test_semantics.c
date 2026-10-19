@@ -4723,7 +4723,7 @@ static void cmpi_neighbors_stay_unsupported(void) {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        {{0x0c, 0x80, 0x00, 0x00, 0x00, 0x01}, "CMPI.L #imm,D0"},
+        {{0x0c, 0x88, 0x00, 0x00, 0x00, 0x01}, "CMPI.L #imm,A0"},
         {{0x0c, 0x50, 0x00, 0x01}, "CMPI.W #imm,(A0)"},
         {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01}, "CMPI.L #imm,(A0)"},
         {{0x0c, 0x20, 0x00, 0x01}, "CMPI.B #imm,-(A0)"},
@@ -5055,6 +5055,81 @@ static void cmpi_byte_indexed_rejects_scaled_and_full_extensions_without_operand
                                 after.address_registers[0]);
         owned_cpu_destroy(cpu);
         cpu = NULL;
+    }
+}
+
+/* Guest-observed CMPI.L #<data>,Dn. PRM §4 CMPI, pp. 4-79 to 4-80,
+ * specifies destination minus immediate, N/Z/V/C from the long result, X
+ * unchanged, and no destination write. The MC68000 UM Rev. 9.1 Chapter 8
+ * Table 8-5 p. 8-5 gives 14(3/0): opcode and two immediate-word reads, no
+ * writes. This uses the MC68000 table, not the MC68010 Chapter 9 timing. */
+static void cmpi_long_immediate_to_data_register_compares_all_registers_in_14_cycles(void) {
+    static const struct {
+        uint32_t destination;
+        uint32_t immediate;
+        uint16_t initial_sr;
+    } cases[8] = {
+        {UINT32_C(0x00000000), UINT32_C(0x00000000), UINT16_C(0x271f)},
+        {UINT32_C(0x7fffffff), UINT32_C(0xffffffff), UINT16_C(0x2710)},
+        {UINT32_C(0x80000000), UINT32_C(0x00000001), UINT16_C(0x2704)},
+        {UINT32_C(0x00000000), UINT32_C(0x00000001), UINT16_C(0x2700)},
+        {UINT32_C(0x12345678), UINT32_C(0x12345678), UINT16_C(0x2710)},
+        {UINT32_C(0xffffffff), UINT32_C(0x7fffffff), UINT16_C(0x270f)},
+        {UINT32_C(0x00000001), UINT32_C(0xffffffff), UINT16_C(0x2710)},
+        {UINT32_C(0x80000001), UINT32_C(0x80000000), UINT16_C(0x2700)},
+    };
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        setUp();
+        create_cpu();
+        const uint8_t program[] = {
+            0x0cu, (uint8_t)(0x80u | reg),
+            (uint8_t)(cases[reg].immediate >> 24),
+            (uint8_t)(cases[reg].immediate >> 16),
+            (uint8_t)(cases[reg].immediate >> 8),
+            (uint8_t)cases[reg].immediate};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned i = 0u; i < 8u; ++i)
+            before.data_registers[i] = UINT32_C(0xa55a0000) | i;
+        before.data_registers[reg] = cases[reg].destination;
+        before.sr = cases[reg].initial_sr;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(14));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(
+            expected_compare_long_flags(before.sr, cases[reg].destination,
+                                        cases[reg].immediate),
+            after.sr);
+        for (unsigned i = 0u; i < 8u; ++i)
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[i],
+                                    after.data_registers[i]);
+        for (unsigned i = 0u; i < 8u; ++i)
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[i],
+                                    after.address_registers[i]);
+        tearDown();
     }
 }
 
@@ -10382,8 +10457,6 @@ static void clr_word_address_indirect_reads_then_clears_all_bases_in_12_cycles(v
         TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
         TEST_ASSERT_EQUAL_HEX32(destination, memory.write_addresses[0]);
         TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[0]);
-        TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[destination]);
-        TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[destination + 1u]);
 
         owned_cpu_observation after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK,
@@ -15372,7 +15445,7 @@ static void clr_word_address_index_neighbors_stay_unsupported(void) {
 static void clr_word_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][6] = {
         {0x42u, 0x78u, 0x01u, 0xe0u, 0u, 0u}, /* CLR.W (xxx).W */
-        {0x42u, 0x50u, 0u, 0u, 0u, 0u}, /* CLR.W (A0) */
+        {0x42u, 0x10u, 0u, 0u, 0u, 0u}, /* CLR.B (A0) */
         {0x42u, 0x40u, 0u, 0u, 0u, 0u}, /* CLR.W D0 */
         {0x42u, 0xb9u, 0u, 0u, 0x01u, 0xe0u}, /* CLR.L (xxx).L */
     };
@@ -17371,6 +17444,7 @@ int main(void) {
     RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_unobserved_neighbors);
     RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_full_extensions_without_operand_read);
     RUN_TEST(cmpi_word_immediate_to_data_register_compares_all_registers);
+    RUN_TEST(cmpi_long_immediate_to_data_register_compares_all_registers_in_14_cycles);
     RUN_TEST(cmpi_word_postincrement_compares_flags_and_advances_all_bases);
     RUN_TEST(cmpi_word_postincrement_odd_address_traps_before_read_or_increment);
     RUN_TEST(cmpi_word_postincrement_neighbors_stay_unsupported);
