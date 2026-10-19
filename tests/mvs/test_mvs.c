@@ -952,6 +952,42 @@ static void check_stall_diagnosis(const uint8_t *bundle, size_t size) {
 }
 
 static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
+    /* The guest runner maps a bounded owned-CPU fault to GN_RUN_FAULT while
+     * retaining GN_STATUS_OK. The structured first-failure observer must still
+     * identify that event and the completed instruction boundary before it. */
+    guest_media unsupported;
+    open_guest_media(bundle, size, &unsupported);
+    const uint8_t unsupported_program[] = {
+        0x4eu, 0x71u, /* NOP */
+        0xffu, 0xffu  /* Unsupported instruction in this owned subset */
+    };
+    memcpy(unsupported.bios + 0x100u, unsupported_program,
+           sizeof(unsupported_program));
+    gn_instance *faulted = NULL;
+    assert(gn_create(&faulted) == GN_STATUS_OK);
+    assert(gn_load_mvs(faulted, &unsupported.manifest) == GN_STATUS_OK);
+    gn_run_result fault_run;
+    assert(gn_run_mvs(faulted, 1000u, &fault_run) == GN_STATUS_OK);
+    assert(fault_run.reason == GN_RUN_FAULT && fault_run.instructions == 1u);
+    gn_mvs_failure failure;
+    assert(gn_private_mvs_failure(faulted, &failure) == GN_STATUS_OK);
+    assert(failure.valid == 1u &&
+           failure.component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
+           failure.stage == GN_MVS_FAILURE_STAGE_EXECUTE &&
+           failure.reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
+           failure.site == GN_MVS_FAILURE_SITE_MAIN_EXECUTION &&
+           failure.site_valid == 1u &&
+           failure.device_cause == GN_MVS_FAILURE_CAUSE_OWNED_CPU &&
+           failure.device_cause_valid == 1u);
+    assert(failure.completed_main_instructions == 1u &&
+           failure.instruction_boundary_valid == 1u &&
+           failure.guest_executed == 1u);
+    assert(failure.pc_valid == 1u && failure.pc == UINT32_C(0xc00102) &&
+           failure.opcode_valid == 1u && failure.opcode == UINT16_C(0xffff));
+    assert(failure.bus_access_valid == 0u);
+    gn_destroy(faulted);
+    free(unsupported.copy);
+
     gn_mvs_manifest manifest = bundle_manifest(bundle, size, NULL);
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
     memset(bios + 0x100u, 0, 16u);
@@ -2006,10 +2042,9 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
     /* No blanket default: reads of other I/O addresses still fault and are
      * recorded, even where cartridge program bytes exist at the old window
      * offsets. $300080 is the unobserved high-byte lane of TEST, $300000 is
-     * the P1 byte, and $340001 and $380001 are not implemented here. */
+     * the P1 byte, and $380001 is not implemented here. */
     const uint32_t not_implemented[] = {
-        UINT32_C(0x300080), UINT32_C(0x300000), UINT32_C(0x340001),
-        UINT32_C(0x380001)};
+        UINT32_C(0x300080), UINT32_C(0x300000), UINT32_C(0x380001)};
     for (size_t index = 0u; index < sizeof(not_implemented) / sizeof(not_implemented[0]);
          ++index) {
         gn_instance *fresh = bb_start(&media);
@@ -2031,6 +2066,70 @@ static void check_io_status(const uint8_t *bundle, size_t size) {
     gn_destroy(a);
     gn_destroy(b);
     free(media.copy);
+}
+
+/* The MVS second control port is connected at $340000 (MAME
+ * neogeo.cpp machine_start/in1_edge_joy_r, pinned 31e52312). With no guest
+ * input asserted, the edge connector and empty port return $ff, so both byte
+ * lanes and the word are all ones. This guest verifies the value it consumed
+ * before recording a marker; host-side bus probes alone would not establish
+ * instruction-to-board integration. */
+static void check_p2_control_guest(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = media.bios + 0x100u;
+    uint8_t *branches[5];
+    const uint32_t byte_addresses[] = {
+        UINT32_C(0x00340000), UINT32_C(0x00340001),
+        UINT32_C(0x0035fffe), UINT32_C(0x0035ffff)};
+    for (size_t index = 0u;
+         index < sizeof(byte_addresses) / sizeof(byte_addresses[0]); ++index) {
+        code = emit_move_b_from(code, byte_addresses[index]);
+        code = emit16(emit16(code, UINT16_C(0x0c00)), UINT16_C(0x00ff));
+        branches[index] = code;
+        code = emit16(code, UINT16_C(0x6600)); /* BNE.s failure path, patched below. */
+    }
+    code = emit32(emit16(code, UINT16_C(0x3039)), UINT32_C(0x00340000));
+    code = emit16(emit16(code, UINT16_C(0x0c40)), UINT16_C(0xffff));
+    branches[4] = code;
+    code = emit16(code, UINT16_C(0x6600));
+    code = emit_move_b_imm(code, UINT8_C(0xa5), UINT32_C(0x00100000));
+    code = emit_stop(code);
+    uint8_t *failure = code;
+    code = emit_move_b_imm(code, 0u, UINT32_C(0x00100000));
+    emit_stop(code);
+    for (size_t index = 0u; index < sizeof(branches) / sizeof(branches[0]);
+         ++index) {
+        const ptrdiff_t displacement = failure - (branches[index] + 2u);
+        assert(displacement >= -128 && displacement <= 127);
+        branches[index][1] = (uint8_t)displacement;
+    }
+
+    gn_instance *instance = bb_start(&media);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 1000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED && run.instructions >= 17u);
+    uint8_t marker = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x00100000), &marker) ==
+           GN_STATUS_OK);
+    assert(marker == UINT8_C(0xa5));
+    gn_destroy(instance);
+    free(media.copy);
+
+    /* MAME maps this next block explicitly to unmapped_r; the owned core keeps
+     * its fail-closed policy instead of treating unknown reads as port data. */
+    guest_media unmapped;
+    open_guest_media(bundle, size, &unmapped);
+    (void)emit_move_b_from(unmapped.bios + 0x100u, UINT32_C(0x00360000));
+    gn_instance *rejected = bb_start(&unmapped);
+    assert(gn_run_mvs(rejected, 1000u, &run) == GN_STATUS_CPU_FAILURE);
+    assert(run.reason == GN_RUN_ERROR);
+    gn_mvs_bus_fault_observation fault;
+    assert(gn_observe_mvs_bus_fault(rejected, &fault, sizeof(fault)) == GN_STATUS_OK);
+    assert(fault.valid == 1u && fault.address == UINT32_C(0x00360000) &&
+           fault.access == GN_MVS_BUS_ACCESS_READ && fault.width == 1u);
+    gn_destroy(rejected);
+    free(unmapped.copy);
 }
 
 /* uPD4990A calendar (plan 05-21 rerun 8, D-07). The selected boot writes the
@@ -3259,6 +3358,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_io_status(bundle, size);
+    check_p2_control_guest(bundle, size);
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
     check_calendar_interrupt_noops(bundle, size);
