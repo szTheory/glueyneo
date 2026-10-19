@@ -136,6 +136,7 @@ compatibility, emulator snapshot, replay, durable save or guest-memory format.
 
 | Operation | Accepted encoding and effect | Cycles |
 |---|---|---:|
+| `TST.W (xxx).L` | Exact opcode `0x4a79` plus a 32-bit absolute address; one aligned word read; N/Z from the word, V/C clear, X preserved; no write; odd addresses enter vector 3 before operand access. Added in plan 05-02 after the bounded guest reached it; byte and long absolute-long sizes remain explicit neighbors (PRM section 4 TST pp. 4-192 to 4-193; UM Rev. 9.1 §6.3.10 and Table 8-1/8-6) | 16 |
 | `MOVEQ #imm8,Dn` | All D0–D7; sign-extend to 32 bits; N/Z from result, V/C clear, X preserved | 4 |
 | `ADDQ.L #1..8,Dn` | All D0–D7 direct; encoded zero means 8; modulo-2^32 result and N/Z/V/C/X | 8 |
 | `MOVE.L Dn,(abs.L)` | All D0–D7 sources; high word then low word; N/Z from long value, V/C clear, X preserved | 20 |

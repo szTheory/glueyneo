@@ -2378,6 +2378,48 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if (*opcode == UINT16_C(0x4a79)) {
+        /* TST.W (xxx).L is the observed absolute-long word probe. Both
+         * address words are fetched before the aligned operand read. An odd
+         * address raises vector 3 without an operand transfer. PRM section 4
+         * TST sets N/Z from the word, clears V/C and preserves X; UM Rev. 9.1
+         * Table 8-6 (printed p. 8-6) gives 4(1/0), plus the Table 8-1
+         * absolute-long word EA 12(3/0), for 16(4/0). */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = ((uint32_t)high << 16) | (uint32_t)low;
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, source, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(16);
     } else if (*opcode == UINT16_C(0x4a39)) {
         /* TST.B (xxx).L (guest demanded, plan 05-11). Word and long sizes and
          * every other unimplemented mode stay unsupported. */
