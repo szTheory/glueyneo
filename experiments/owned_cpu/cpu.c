@@ -160,6 +160,21 @@ static uint8_t addsubq_byte(uint16_t sr, uint8_t before, unsigned quick,
     return after;
 }
 
+/* SUBQ.W for the guest-observed data-register form. */
+static uint16_t subtract_quick_word(uint16_t sr, uint16_t before,
+                                    unsigned quick, uint16_t *sr_out) {
+    const uint32_t full_result = (uint32_t)before - (uint32_t)quick;
+    const uint16_t after = (uint16_t)full_result;
+    uint16_t flags = (uint16_t)(sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (after == 0u) flags = (uint16_t)(flags | SR_Z);
+    if ((after & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
+    if ((((before ^ (uint16_t)quick) & (before ^ after)) &
+         UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_V);
+    if (before < (uint16_t)quick) flags = (uint16_t)(flags | SR_C | SR_X);
+    *sr_out = flags;
+    return after;
+}
+
 static owned_cpu_status fetch_word(owned_cpu *cpu, uint32_t *cursor, uint16_t *word) {
     const uint32_t prefetch_pc = *cursor;
     owned_cpu_status status = read_word(cpu, *cursor, word);
@@ -3262,6 +3277,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint8_t after = addsubq_byte(cpu->sr, before, quick, 1, &flags);
         cpu->data_registers[reg] =
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)after;
+        cpu->sr = flags;
+        *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5140)) {
+        /* SUBQ.W #<1..8>,Dn (guest demanded, plan 05-02). Preserve the high
+         * word and update X/N/Z/V/C from the low-word subtraction. UM Rev. 9.1
+         * Table 8-5 p. 8-5 gives register-direct word quick arithmetic 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        unsigned quick = (unsigned)((*opcode >> 9) & 7u);
+        if (quick == 0u) quick = 8u;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        uint16_t flags = 0u;
+        const uint16_t before = (uint16_t)cpu->data_registers[reg];
+        const uint16_t after = subtract_quick_word(cpu->sr, before, quick,
+                                                   &flags);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | after;
         cpu->sr = flags;
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
