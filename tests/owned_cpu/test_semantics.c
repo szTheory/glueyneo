@@ -6989,16 +6989,14 @@ static void move_byte_immediate_to_data_register_loads_in_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of MOVE.B #imm,Dn stay unsupported with no side
- * effect: MOVE.B #imm,(An)+; MOVE.B #imm,-(An); MOVE.B #imm,An (illegal
- * size for An); MOVE.B (d16,PC),Dn. */
+/* MOVE.B immediate-to-Dn neighbors stay closed: MOVEA.B is an illegal size,
+ * and PC-relative sources remain unsupported. The separate data-alterable
+ * memory family admits the byte postincrement/predecrement destinations. */
 static void move_byte_immediate_to_data_register_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x10, 0xfc, 0x00, 0x01}, "MOVE.B #1,(A0)+"},
-        {{0x11, 0x3c, 0x00, 0x01}, "MOVE.B #1,-(A0)"},
         {{0x10, 0x7c, 0x00, 0x01}, "MOVEA.B #1,A0 (illegal size for An)"},
         {{0x10, 0x3a, 0x00, 0x01}, "MOVE.B (d16,PC),D0"},
     };
@@ -7115,18 +7113,18 @@ static void move_byte_immediate_to_address_indirect_allows_odd_destination(void)
     tearDown();
 }
 
-static void move_byte_immediate_to_address_indirect_neighbors_stay_unsupported(void) {
-    static const uint8_t neighbors[][4] = {
-        {0x10u, 0xfcu, 0x00u, 0x01u}, /* MOVE.B #imm,(An)+ */
-        {0x11u, 0x3cu, 0x00u, 0x01u}, /* MOVE.B #imm,-(An) */
-        {0x11u, 0xfcu, 0x00u, 0x01u}, /* MOVE.B #imm,(xxx).W */
+static void move_byte_immediate_non_data_alterable_destinations_stay_unsupported(void) {
+    static const uint8_t neighbors[][6] = {
+        {0x10u, 0x7cu, 0x00u, 0x01u, 0x00u, 0x00u}, /* MOVEA.B #imm,A0 */
+        {0x15u, 0xfcu, 0x00u, 0x01u, 0x00u, 0x00u}, /* MOVE.B #imm,(d16,PC) */
+        {0x19u, 0xfcu, 0x00u, 0x01u, 0x00u, 0x02u}, /* MOVE.B #imm,#imm */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
         create_cpu();
         TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                          reset_with_program(neighbors[index], 4u));
+                          reset_with_program(neighbors[index], sizeof(neighbors[index])));
         const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
         TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
@@ -13642,7 +13640,7 @@ static void move_word_immediate_to_displacement_memory_uses_16_cycles(void) {
 
 /* MOVE.W #<data>,ea writes all seven data-alterable memory EAs. The fixed
  * immediate operand is fetched before any destination extensions. Motorola
- * MC68000 User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2) gives 12/12/14/
+ * MC68000 User's Manual Rev. 9.1 Table 8-2 (printed p. 8-2) gives 12/12/12/
  * 16/18/16/20 clocks; the resulting event sequence is checked as a core
  * contract, not claimed as undocumented hardware bus chronology. */
 static void move_word_immediate_to_data_alterable_memory_eas_write_with_documented_timing(void) {
@@ -13654,7 +13652,7 @@ static void move_word_immediate_to_data_alterable_memory_eas_write_with_document
     } forms[] = {
         {2u, 0u, 0u, 12u}, /* (An) */
         {3u, 0u, 0u, 12u}, /* (An)+ */
-        {4u, 0u, 0u, 14u}, /* -(An) */
+        {4u, 0u, 0u, 12u}, /* -(An) */
         {5u, 0u, 1u, 16u}, /* d16(An) */
         {6u, 0u, 1u, 18u}, /* brief d8(An,Xn) */
         {7u, 0u, 1u, 16u}, /* absolute short */
@@ -18853,12 +18851,10 @@ static void clr_word_other_neighbors_stay_unsupported(void) {
         assert_unobserved_encoding_has_no_side_effect(programs[i], sizeof(programs[i]));
 }
 
-static void move_byte_immediate_displacement_neighbors_stay_unsupported(void) {
+static void move_byte_immediate_other_unimplemented_modes_stay_unsupported(void) {
     static const uint8_t programs[][6] = {
-        {0x10u, 0xfcu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,(A0)+ */
-        {0x11u, 0xbcu, 0u, 1u, 0u, 0x10u}, /* MOVE.B #imm,(d8,A0,D0.W) */
-        {0x11u, 0xfcu, 0u, 1u, 0x01u, 0xe0u}, /* MOVE.B #imm,(xxx).W */
-        {0x11u, 0x3cu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,-(A0) */
+        {0x15u, 0xfcu, 0u, 1u, 0u, 0u}, /* MOVE.B #imm,(d16,PC) */
+        {0x17u, 0xfcu, 0u, 1u, 0x10u, 0u}, /* MOVE.B #imm,(d8,PC,Xn) */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
         assert_unobserved_encoding_has_no_side_effect(programs[i], sizeof(programs[i]));
@@ -20765,7 +20761,7 @@ int main(void) {
     RUN_TEST(clr_long_full_index_extensions_remain_unsupported);
     RUN_TEST(clr_word_other_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_displacement_writes_low_byte_in_16_cycles);
-    RUN_TEST(move_byte_immediate_displacement_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_immediate_other_unimplemented_modes_stay_unsupported);
     RUN_TEST(pea_pc_displacement_pushes_address_preserving_flags_in_16_cycles);
     RUN_TEST(pea_pc_displacement_odd_user_stack_takes_address_error_before_push);
     RUN_TEST(clr_word_absolute_long_reads_before_clearing_in_20_cycles);
@@ -20981,7 +20977,7 @@ int main(void) {
     RUN_TEST(move_byte_immediate_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_to_address_indirect_writes_for_all_registers);
     RUN_TEST(move_byte_immediate_to_address_indirect_allows_odd_destination);
-    RUN_TEST(move_byte_immediate_to_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_immediate_non_data_alterable_destinations_stay_unsupported);
     RUN_TEST(eor_byte_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(eor_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
