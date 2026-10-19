@@ -922,6 +922,126 @@ static void clr_byte_displacement_reads_then_clears_in_16_cycles(void) {
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
+/* Guest-observed (05-02 task 2): CLR.B (d8,An,Xn). The MC68000 reads the
+ * byte before clearing it; byte destinations may be odd. UM Rev. 9.1
+ * Tables 8-6 and 8-1 give 8(1/1)+10(2/0)=18(3/1). */
+static void clr_byte_indexed_reads_then_clears_for_all_base_registers(void) {
+    static const uint32_t index_values[8] = {
+        UINT32_C(0x00000002), UINT32_C(0xfffffffc), UINT32_C(0x00010003),
+        UINT32_C(0xffff0005), UINT32_C(0x7fff0000), UINT32_C(0x80000004),
+        UINT32_C(0x12340007), UINT32_C(0xfffffff9)};
+    static const int8_t displacements[4] = {-128, -1, 0, 127};
+    for (unsigned base_reg = 0u; base_reg < 8u; ++base_reg) {
+        for (unsigned index_variant = 0u; index_variant < 4u;
+             ++index_variant) {
+            const unsigned case_index = base_reg * 4u + index_variant;
+            const int index_is_address = (index_variant & 1u) != 0u;
+            const int index_is_long = (index_variant & 2u) != 0u;
+            const unsigned index_reg = index_variant == 1u
+                ? base_reg : (base_reg + index_variant + 1u) & 7u;
+            const int aliased_address_index = index_is_address != 0 &&
+                                               index_reg == base_reg;
+            const int8_t displacement = aliased_address_index != 0
+                ? 0 : displacements[case_index & 3u];
+            const uint32_t target = UINT32_C(0x140) +
+                (case_index % 32u) * 2u +
+                (case_index % 2u != 0u && aliased_address_index == 0 ? 1u : 0u);
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x4230) | base_reg);
+            const uint16_t extension = (uint16_t)(
+                (index_is_address != 0 ? UINT16_C(0x8000) : 0u) |
+                (index_reg << 12) |
+                (index_is_long != 0 ? UINT16_C(0x0800) : 0u) |
+                (uint8_t)displacement);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode,
+                (uint8_t)(extension >> 8), (uint8_t)extension};
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0xa5a50000) | reg;
+                before.address_registers[reg] =
+                    UINT32_C(0x0100) + reg * 2u;
+            }
+            uint32_t index_full = 0u;
+            if (index_is_address != 0) {
+                if (aliased_address_index != 0)
+                    before.address_registers[base_reg] = target / 2u;
+                else
+                    before.address_registers[index_reg] =
+                        index_values[index_reg];
+                index_full = before.address_registers[index_reg];
+            } else {
+                before.data_registers[index_reg] = index_values[index_reg];
+                index_full = before.data_registers[index_reg];
+            }
+            const uint32_t effective_index = index_is_long != 0
+                ? index_full
+                : (uint32_t)(int32_t)(int16_t)(uint16_t)index_full;
+            if (aliased_address_index == 0)
+                before.address_registers[base_reg] = target -
+                    (uint32_t)(int32_t)displacement - effective_index;
+            before.sr = UINT16_C(0x271b);
+            before.ssp = before.address_registers[7];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[target] = (uint8_t)(UINT8_C(0x80) | case_index);
+
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(1u,
+                                   memory.write_attempts - writes_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.byte_write_addresses[writes_before]);
+            TEST_ASSERT_EQUAL_HEX8(0u,
+                memory.byte_write_values[writes_before]);
+            TEST_ASSERT_EQUAL_HEX8(0u, memory.rom[target]);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void clr_byte_indexed_reserved_extension_stays_unsupported(void) {
+    const uint8_t program[] = {0x42u, 0x30u, 0x01u, 0x00u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(40));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+}
+
 /* Unobserved neighbors of CLR.B (d16,An) must stay unsupported. */
 static void clr_neighbors_stay_unsupported(void) {
     static const struct {
@@ -9734,7 +9854,6 @@ static void clr_word_address_index_odd_effective_address_takes_vector_three_befo
 
 static void clr_word_address_index_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][4] = {
-        {0x42u, 0x30u, 0u, 0u}, /* CLR.B (d8,A0,Xn) */
         {0x42u, 0xb0u, 0u, 0u}, /* CLR.L (d8,A0,Xn) */
         {0x42u, 0x7bu, 0u, 0u}, /* CLR.W (d8,PC,Xn) */
         {0x42u, 0x68u, 0u, 0u}, /* CLR.W (d16,A0) */
@@ -11128,6 +11247,8 @@ int main(void) {
     RUN_TEST(move_long_displacement_to_indexed_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_long_address_register_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_displacement_reads_then_clears_in_16_cycles);
+    RUN_TEST(clr_byte_indexed_reads_then_clears_for_all_base_registers);
+    RUN_TEST(clr_byte_indexed_reserved_extension_stays_unsupported);
     RUN_TEST(clr_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_index_to_data_register_covers_registers_and_index_sizes);
     RUN_TEST(move_word_address_index_aliases_base_register_without_scaling);
