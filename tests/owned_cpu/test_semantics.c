@@ -7451,7 +7451,7 @@ static void subq_word_address_indirect_updates_all_registers_and_flags(void) {
 
             const uint16_t operand = (uint16_t)quick;
             const uint16_t value = (uint16_t)(destination - operand);
-            uint16_t expected_flags = UINT16_C(0x2710);
+            uint16_t expected_flags = UINT16_C(0x2700);
             if (value == 0u) expected_flags |= UINT16_C(0x0004);
             if ((value & UINT16_C(0x8000)) != 0u) expected_flags |= UINT16_C(0x0008);
             if (((destination ^ operand) & (destination ^ value) &
@@ -7499,7 +7499,7 @@ static void subq_word_address_indirect_odd_address_takes_vector_three_before_ope
 
 static void subq_word_address_indirect_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; size_t length; const char *name; } neighbors[] = {
-        {{0x51, 0x50, 0x00, 0x00}, 2u, "SUBQ.B #8,(A0)"},
+        {{0x51, 0x10, 0x00, 0x00}, 2u, "SUBQ.B #8,(A0)"},
         {{0x53, 0x90, 0x00, 0x00}, 2u, "SUBQ.L #1,(A0)"},
         {{0x53, 0x68, 0x00, 0x00}, 4u, "SUBQ.W #1,(d16,A0)"},
         {{0x53, 0x58, 0x00, 0x00}, 2u, "SUBQ.W #1,(A0)+"},
