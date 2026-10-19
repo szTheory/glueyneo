@@ -4036,6 +4036,59 @@ static void addq_absolute_long_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed post-attract display continuation: SNE.B (xxx).L. */
+static void sne_byte_absolute_long_writes_condition_and_preserves_flags(void) {
+    const uint8_t program[] = {0x56u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u};
+    const uint16_t initial_flags[] = {UINT16_C(0x271f), UINT16_C(0x271b)};
+    const uint8_t expected[] = {0x00u, 0xffu};
+    for (size_t condition = 0u; condition < 2u; ++condition) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        memory.rom[0x1e0u] = 0x5au;
+        memory.rom[0x1e1u] = 0xa5u;
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.sr = initial_flags[condition];
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        const size_t byte_reads_before = memory.byte_reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0),
+                                memory.byte_read_addresses[byte_reads_before]);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0),
+                                memory.byte_write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX8(expected[condition],
+                               memory.byte_write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX8(expected[condition], memory.rom[0x1e0u]);
+        TEST_ASSERT_EQUAL_HEX8(0xa5u, memory.rom[0x1e1u]);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX16(initial_flags[condition], observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void sne_absolute_long_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][6] = {
+        {0x57u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u}, /* SEQ.B (xxx).L */
+        {0x56u, 0xf8u, 0x01u, 0xe0u, 0x00u, 0x00u}, /* SNE.B (xxx).W */
+        {0x56u, 0xd0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* SNE.B (A0) */
+        {0x56u, 0xc0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* SNE.B D0 */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 6u);
+}
+
 /* Guest-observed encoding (05-11): CMPA.L (xxx).L,An. */
 static void cmpa_long_absolute_long_compares_without_writing_in_22_cycles(void) {
     create_cpu();
@@ -16170,6 +16223,8 @@ int main(void) {
     RUN_TEST(tst_neighbors_stay_unsupported);
     RUN_TEST(addq_byte_absolute_long_read_modify_write_in_20_cycles);
     RUN_TEST(addq_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(sne_byte_absolute_long_writes_condition_and_preserves_flags);
+    RUN_TEST(sne_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
     RUN_TEST(cmpa_neighbors_stay_unsupported);
