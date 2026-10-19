@@ -6628,7 +6628,8 @@ static void lsl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observation.sr); /* Z set; X and C set */
 }
 
-/* Unobserved neighbors of LSL.W #n,Dn must stay unsupported. */
+/* Shift directions, other operations, register-count and memory forms remain
+ * unsupported outside the admitted immediate-count LSL.B/W/L family. */
 static void lsl_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -6706,9 +6707,8 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
-/* Only the guest-observed byte, immediate-count, register-destination form is
- * enabled. Other sizes, count sources, arithmetic shifts and memory forms
- * still reject before a data write. */
+/* Only immediate-count LSL to a data register is enabled; alternate count
+ * sources, arithmetic shifts, and memory forms remain outside this family. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];

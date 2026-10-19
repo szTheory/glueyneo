@@ -686,6 +686,27 @@ static void set_move_word_flags(owned_cpu *cpu, uint16_t result) {
     if ((result & UINT16_C(0x8000)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
 }
 
+/* Logical shift left for immediate-count, data-register forms. Width is in
+ * bytes (1, 2 or 4); the decoder preflights timing before this commits the
+ * result and condition codes. */
+static void logical_shift_left_data_register(owned_cpu *cpu, unsigned reg,
+                                             unsigned width, unsigned count) {
+    const unsigned bits = width * 8u;
+    const uint32_t mask = width == 4u
+        ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
+    const uint32_t before = cpu->data_registers[reg];
+    const uint32_t operand = before & mask;
+    const uint32_t result = (operand << count) & mask;
+    const unsigned last_out = (unsigned)((operand >> (bits - count)) & 1u);
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+    if ((result & (UINT32_C(1) << (bits - 1u))) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    cpu->data_registers[reg] = (before & ~mask) | result;
+    cpu->sr = flags;
+}
+
 static void add_quick_long(owned_cpu *cpu, unsigned reg, unsigned quick) {
     uint32_t before = cpu->data_registers[reg];
     uint64_t full_sum = (uint64_t)before + (uint64_t)quick;
@@ -5376,29 +5397,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
         cpu->sr = flags;
         *cycles = shift_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe108)) {
-        /* LSL.B #<1..8>,Dn (guest demanded, plan 05-02 task 2). LSL.L,
-         * arithmetic/rotate shifts, register counts and memory forms remain
-         * unsupported. PRM section 4 LSL, pp. 4-113 to 4-115: zero fill; X
-         * and C receive the last shifted bit; N/Z from the byte; V cleared;
-         * Dn[31:8] preserved; count field 0 means eight. User's Manual Rev.
-         * 9.1 Table 8-7 (printed p. 8-6): byte/word register shifts 6+2n(1/0). */
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe108) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe148) ||
+               (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe188)) {
+        /* LSL.{B,W,L} #<1..8>,Dn. The family shares zero-fill and condition
+         * code behavior: X/C receive the last bit shifted out, N/Z reflect
+         * the selected width, V clears, and the count field zero means eight.
+         * PRM §4 LSL pp. 4-113 to 4-115 defines operation/flags; UM Rev. 9.1
+         * Table 8-7 p. 8-6 gives byte/word 6+2n and long 8+2n (1/0). */
+        const unsigned size = (unsigned)((*opcode >> 6) & 3u);
+        const unsigned width = size == 0u ? 1u : size == 1u ? 2u : 4u;
         unsigned count = (unsigned)((*opcode >> 9) & 7u);
         if (count == 0u) count = 8u;
-        const uint64_t shift_cycles = UINT64_C(6) + (uint64_t)(2u * count);
+        const uint64_t base_cycles = width == 4u ? UINT64_C(8) : UINT64_C(6);
+        const uint64_t shift_cycles = base_cycles + (uint64_t)(2u * count);
         status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        const unsigned reg = (unsigned)(*opcode & 7u);
-        const uint8_t operand = (uint8_t)cpu->data_registers[reg];
-        const uint8_t result = (uint8_t)((uint32_t)operand << count);
-        const unsigned last_out = (unsigned)((operand >> (8u - count)) & 1u);
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-        if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((result & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
-        cpu->data_registers[reg] =
-            (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
-        cpu->sr = flags;
+        logical_shift_left_data_register(cpu, (unsigned)(*opcode & 7u),
+                                         width, count);
         *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe048)) {
         /* LSR.W #<1..8>,Dn (guest demanded). Byte and long sizes, other
@@ -5420,31 +5436,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
         if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
         if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        cpu->data_registers[reg] =
-            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
-        cpu->sr = flags;
-        *cycles = shift_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe148)) {
-        /* LSL.W #<1..8>,Dn (guest demanded, plan 05-11). Byte and long sizes,
-         * LSR, the arithmetic and rotate shifts, register counts and the
-         * memory form stay unsupported. Operation and condition codes: PRM
-         * section 4 LSL, pp. 4-113 to 4-115 (zero fill; X and C receive the
-         * last bit shifted out; N/Z from the word; V cleared). Timing: User's
-         * Manual Rev. 9.1 Table 8-7 (printed p. 8-6), byte/word register
-         * 6+2n(1/0). */
-        unsigned count = (unsigned)((*opcode >> 9) & 7u);
-        if (count == 0u) count = 8u;
-        const uint64_t shift_cycles = UINT64_C(6) + (uint64_t)(2u * count);
-        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned reg = (unsigned)(*opcode & 7u);
-        const uint16_t operand = (uint16_t)cpu->data_registers[reg];
-        const uint16_t result = (uint16_t)((uint32_t)operand << count);
-        const unsigned last_out = (unsigned)((operand >> (16u - count)) & 1u);
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-        if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
         cpu->data_registers[reg] =
             (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
         cpu->sr = flags;
