@@ -5564,6 +5564,94 @@ static void move_long_data_register_to_data_register_neighbors_stay_unsupported(
  * pp. 4-9 to 4-10 (low word added, Dn[31:16] preserved; X=C, N, Z, V, C all
  * set from the add); UM Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn
  * 8(2/0), both reads (opcode and immediate word) seen by the fixture. */
+/* Guest-observed (05-02 task 2): ADDI.L #<data>,Dn. The 32-bit immediate
+ * produces a 32-bit add; UM Rev. 9.1 Table 8-5 p. 8-5 gives 16(3/0). */
+static void addi_long_immediate_to_data_register_adds_all_registers_in_16_cycles(void) {
+    static const struct {
+        uint32_t before;
+        uint32_t immediate;
+        uint32_t after;
+        uint16_t result_flags;
+    } cases[] = {
+        {UINT32_C(0x00000001), UINT32_C(0x00000002), UINT32_C(0x00000003), 0u},
+        {UINT32_C(0x7fffffff), UINT32_C(0x00000001), UINT32_C(0x80000000), UINT16_C(0x000a)},
+        {UINT32_C(0xffffffff), UINT32_C(0x00000001), UINT32_C(0x00000000), UINT16_C(0x0015)},
+        {UINT32_C(0x80000000), UINT32_C(0xffffffff), UINT32_C(0x7fffffff), UINT16_C(0x0013)},
+        {UINT32_C(0x00000000), UINT32_C(0x80000000), UINT32_C(0x80000000), UINT16_C(0x0008)},
+        {UINT32_C(0x7fffffff), UINT32_C(0x7fffffff), UINT32_C(0xfffffffe), UINT16_C(0x000a)},
+        {UINT32_C(0xffffffff), UINT32_C(0xffffffff), UINT32_C(0xfffffffe), UINT16_C(0x0019)},
+        {UINT32_C(0x00000000), UINT32_C(0x00000000), UINT32_C(0x00000000), UINT16_C(0x0004)},
+    };
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        uint8_t program[6];
+        size_t length = 0u;
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0x0680) | (uint16_t)destination));
+        emit_word(program, &length, (uint16_t)(cases[destination].immediate >> 16));
+        emit_word(program, &length, (uint16_t)cases[destination].immediate);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            before.data_registers[reg] = UINT32_C(0x12340000) + reg;
+        before.data_registers[destination] = cases[destination].before;
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, 16u);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        TEST_ASSERT_EQUAL_HEX16((uint16_t)(UINT16_C(0x2700) |
+                                            cases[destination].result_flags), after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            const uint32_t expected = reg == destination
+                ? cases[destination].after : before.data_registers[reg];
+            TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void addi_long_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        const char *name;
+    } neighbors[] = {
+        {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
+        {{0x06, 0x92, 0x00, 0x00}, "ADDI.L #imm,(A2)"},
+        {{0x06, 0x8a, 0x00, 0x00}, "ADDI.L #imm,A2 (illegal)"},
+        {{0x04, 0x82, 0x00, 0x00}, "SUBI.L #imm,D2"},
+    };
+    for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[i].program, 6u));
+        const owned_cpu_run_result result = owned_cpu_run(cpu, 32u);
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[i].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void addi_word_immediate_to_data_register_adds_in_8_cycles(void) {
     static const struct {
         uint8_t program[4];
@@ -5618,7 +5706,6 @@ static void addi_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
-        {{0x06, 0x82, 0x00, 0x00}, "ADDI.L #imm,D2"},
         {{0x06, 0x52, 0x00, 0x01}, "ADDI.W #1,(A2)"},
         {{0x06, 0x4a, 0x00, 0x01}, "ADDI.W #1,A2 (illegal)"},
         {{0x04, 0x42, 0x00, 0x01}, "SUBI.W #1,D2"},
@@ -11654,6 +11741,8 @@ int main(void) {
     RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_long_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(addi_long_immediate_to_data_register_adds_all_registers_in_16_cycles);
+    RUN_TEST(addi_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(addi_word_immediate_to_data_register_adds_in_8_cycles);
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
