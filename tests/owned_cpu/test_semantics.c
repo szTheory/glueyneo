@@ -6416,6 +6416,65 @@ static void jmp_address_indirect_uses_8_cycles_without_target_fetch(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+static void jmp_pc_displacement_uses_extension_word_base_and_10_cycles(void) {
+    static const struct {
+        uint16_t displacement;
+        uint32_t expected_pc;
+    } cases[] = {
+        {UINT16_C(0x0008), UINT32_C(0x10a)},
+        {UINT16_C(0xfffc), UINT32_C(0x0fe)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            0x4eu, 0xfau, /* JMP (d16,PC) */
+            (uint8_t)(cases[index].displacement >> 8),
+            (uint8_t)cases[index].displacement};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].expected_pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+
+    static const struct {
+        uint8_t program[4];
+        size_t length;
+    } unsupported_neighbors[] = {
+        {{0x4eu, 0xe8u, 0x00u, 0x02u}, 4u}, /* JMP (d16,An) */
+        {{0x4eu, 0xf8u, 0x01u, 0x20u}, 4u}, /* JMP (xxx).W */
+        {{0x4eu, 0xfbu, 0x00u, 0x00u}, 4u}, /* JMP (d8,PC,Xn) */
+    };
+    for (size_t index = 0u;
+         index < sizeof(unsupported_neighbors) / sizeof(unsupported_neighbors[0]);
+         ++index) {
+        assert_unobserved_encoding_has_no_side_effect(unsupported_neighbors[index].program,
+                                                      unsupported_neighbors[index].length);
+    }
+}
+
 static void addq_byte_to_data_register_preserves_upper_bits_and_sets_flags(void) {
     create_cpu();
     const uint8_t program[] = {0x52u, 0x04u}; /* ADDQ.B #1,D4 */
@@ -10404,6 +10463,7 @@ int main(void) {
     RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
     RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(move_word_address_register_to_data_register_preserves_upper_word);
+    RUN_TEST(jmp_pc_displacement_uses_extension_word_base_and_10_cycles);
     RUN_TEST(jmp_address_indirect_uses_8_cycles_without_target_fetch);
     RUN_TEST(addq_byte_to_data_register_preserves_upper_bits_and_sets_flags);
     RUN_TEST(move_byte_absolute_long_to_data_register_uses_byte_read);
