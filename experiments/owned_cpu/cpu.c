@@ -4521,6 +4521,71 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x50a8)) {
+        /* ADDQ.L #1..8,(d16,An) (guest-observed, plan 05-02). The signed
+         * displacement forms the effective address without changing An. An
+         * odd longword address faults before the operand transfer. ADDQ sets
+         * X/N/Z/V/C (PRM §4 ADDQ, pp. 4-11–4-12); UM Rev. 9.1 Table 8-5
+         * p. 8-5 gives 12(1/2)+ and Table 8-1 p. 8-2 adds (d16,An) 8(2/0),
+         * for 20(3/2) total. */
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t displacement = (uint32_t)(int32_t)(int16_t)encoded_displacement;
+        const uint32_t address = cpu->address_registers[address_register] + displacement;
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t before = ((uint32_t)value_high << 16) | (uint32_t)value_low;
+        const unsigned quick_field = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned quick = quick_field == 0u ? 8u : quick_field;
+        const uint64_t full_sum = (uint64_t)before + (uint64_t)quick;
+        const uint32_t after = (uint32_t)full_sum;
+        status = write_word(cpu, address, (uint16_t)(after >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, address + UINT32_C(2), (uint16_t)after);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (after == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((after & UINT32_C(0x80000000)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((~(before ^ (uint32_t)quick) & (before ^ after)) &
+             UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (full_sum > UINT32_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->sr = flags;
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5100)) {
         /* SUBQ.B #<1..8>,Dn. PRM SUBQ pp. 4-181 to 4-182: subtraction
          * updates X/N/Z/V/C, with X receiving the borrow. UM Rev. 9.1
