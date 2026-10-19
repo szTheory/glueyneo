@@ -4906,6 +4906,52 @@ static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* Guest-observed encoding (05-02 task 2): MOVEA.L #<data>,An. Motorola PRM
+ * §4 MOVEA, pp. 4-119–4-120: all 32 source bits load An and flags are
+ * unchanged. UM Rev. 9.1 Table 8-3, p. 8-3: immediate long takes 12 clocks. */
+static void movea_long_immediate_to_all_address_registers_uses_12_cycles(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0xffffffff),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0x12345678), UINT32_C(0x89abcdef),
+        UINT32_C(0x0000ffff), UINT32_C(0xfedcba98)};
+    uint8_t program[8u * 6u];
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const size_t offset = (size_t)reg * 6u;
+        const uint16_t opcode = (uint16_t)(UINT16_C(0x207c) | (reg << 9));
+        program[offset] = (uint8_t)(opcode >> 8);
+        program[offset + 1u] = (uint8_t)opcode;
+        program[offset + 2u] = (uint8_t)(values[reg] >> 24);
+        program[offset + 3u] = (uint8_t)(values[reg] >> 16);
+        program[offset + 4u] = (uint8_t)(values[reg] >> 8);
+        program[offset + 5u] = (uint8_t)values[reg];
+    }
+
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x13579bdf);
+    state.sr = UINT16_C(0x271f); /* MOVEA preserves all condition codes. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, result.instructions,
+                                       "each MOVEA.L immediate is one instruction");
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(values[reg], observation.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x13579bdf), observation.data_registers[0]);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+    }
+}
+
 static void addq_word_to_data_register_updates_word_flags_in_4_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -4933,7 +4979,7 @@ static void movea_long_data_register_to_address_register_uses_4_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
         0x26, 0x42, /* MOVEA.L D2,A3 */
-        0x26, 0x7c, 0, 0, 0, 1}; /* MOVEA.L #1,A3 remains unsupported. */
+        0x36, 0x7c, 0, 0, 0, 1}; /* MOVEA.W #1,A3 remains unsupported. */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
@@ -10832,6 +10878,7 @@ int main(void) {
     RUN_TEST(move_word_postincrement_neighbors_stay_unsupported);
     RUN_TEST(movea_long_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_immediate_to_data_register_uses_12_cycles);
+    RUN_TEST(movea_long_immediate_to_all_address_registers_uses_12_cycles);
     RUN_TEST(addq_word_to_data_register_updates_word_flags_in_4_cycles);
     RUN_TEST(move_word_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_address_indirect_writes_one_byte);
