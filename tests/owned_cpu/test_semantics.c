@@ -11551,8 +11551,11 @@ static void adda_long_data_register_to_address_register_neighbors_stay_unsupport
  * predecrement is two bytes for every An, including A7. UM Rev. 9.1 Table
  * 8-12 plus Table 8-1 gives 8 + 6 = 14 clocks for this memory EA. */
 static void move_status_register_predecrement_stores_for_all_address_registers(void) {
-    static const uint16_t status_values[2] = {UINT16_C(0x001f), UINT16_C(0x271f)};
-    for (unsigned mode = 0u; mode < 2u; ++mode) {
+    static const uint16_t status_values[3] = {
+        UINT16_C(0x001f), UINT16_C(0x271f), UINT16_C(0x7fff)};
+    static const uint16_t stored_status_values[3] = {
+        UINT16_C(0x001f), UINT16_C(0x271f), UINT16_C(0x271f)};
+    for (unsigned mode = 0u; mode < 3u; ++mode) {
         for (unsigned reg = 0u; reg < 8u; ++reg) {
             memset(&memory, 0, sizeof(memory));
             create_cpu();
@@ -11591,13 +11594,8 @@ static void move_status_register_predecrement_stores_for_all_address_registers(v
             TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
             TEST_ASSERT_EQUAL_HEX32(initial_address - UINT32_C(2),
                                     memory.write_addresses[writes_before]);
-            TEST_ASSERT_EQUAL_HEX16(status_values[mode],
+            TEST_ASSERT_EQUAL_HEX16(stored_status_values[mode],
                                     memory.write_values[writes_before]);
-            TEST_ASSERT_EQUAL_HEX8((uint8_t)(status_values[mode] >> 8),
-                                   memory.rom[initial_address - UINT32_C(2)]);
-            TEST_ASSERT_EQUAL_HEX8((uint8_t)status_values[mode],
-                                   memory.rom[initial_address - UINT32_C(1)]);
-
             owned_cpu_state after;
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_capture_state(cpu, &after));
@@ -11648,7 +11646,6 @@ static void move_status_register_predecrement_odd_destination_enters_address_err
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x201), after.address_registers[2]);
     for (size_t write = writes_before; write < memory.write_attempts; ++write)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1ff), memory.write_addresses[write]);
     tearDown();

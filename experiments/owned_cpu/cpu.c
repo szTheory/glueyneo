@@ -13,6 +13,7 @@
 #define SR_S UINT16_C(0x2000)
 #define SR_T1 UINT16_C(0x8000)
 #define SR_INTERRUPT_MASK UINT16_C(0x0700)
+#define SR_IMPLEMENTED_MASK UINT16_C(0xa71f)
 #define SR_ARITHMETIC_FLAGS (SR_X | SR_N | SR_Z | SR_V | SR_C)
 #define SR_MOVE_FLAGS (SR_N | SR_Z | SR_V | SR_C)
 /* MC68000 (16-bit bus) reset recovery: M68000 User's Manual Rev. 9.1 Section 8,
@@ -4506,6 +4507,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-3: MOVE.L (An)+,An is 12(3/0). */
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x40e0)) {
+        /* MOVE SR,-(An), MC68000 only, guest demanded. Only the predecrement
+         * word destination is admitted. The 68000 does not privilege MOVE
+         * from SR (the UM marks it privileged only for the 68010); reserved
+         * SR bits read as zero. PRM §4 MOVE from SR, pp. 4-125–4-126; UM
+         * Rev. 9.1 Table 8-12 (printed p. 8-10) gives 8(1/1)+, and Table 8-1
+         * (printed p. 8-2) adds 6(1/0) for predecrement, totaling 14 clocks.
+         * The bounded core has one opcode read and one word write; it omits
+         * the next-instruction prefetch represented in the manual's read count. */
+        const unsigned address_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination =
+            cpu->address_registers[address_register] - UINT32_C(2);
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, destination);
+        status = write_word(cpu, destination,
+                            (uint16_t)(cpu->sr & SR_IMPLEMENTED_MASK));
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4840)) {
         const unsigned reg = (unsigned)(*opcode & 7u);
         const uint32_t before = cpu->data_registers[reg];
