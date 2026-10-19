@@ -3164,7 +3164,6 @@ static void lsl_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe5, 0x08}, "LSL.B #2,D0"},
         {{0xe5, 0x88}, "LSL.L #2,D0"},
         {{0xe1, 0x68}, "LSL.W D0,D0"},
         {{0xe5, 0x40}, "ASL.W #2,D0"},
@@ -3178,6 +3177,86 @@ static void lsl_neighbors_stay_unsupported(void) {
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
                                   neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed LSL.B #<1..8>,Dn. The low byte shifts left with zero fill;
+ * Dn[31:8] is preserved; X and C receive the last bit shifted out; N/Z come
+ * from the byte result and V clears. The count field zero means eight. The
+ * table cases cover all Dn, each count, N, Z, carry/extend, and preserved
+ * upper bits. PRM section 4 LSL, pp. 4-113 to 4-115; UM Rev. 9.1 Table 8-7,
+ * printed p. 8-6, register shift timing 6+2n(1/0). */
+static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    static const uint8_t input_bytes[8] = {
+        0x40, 0x21, 0x10, 0x09, 0x05, 0x03, 0x03, 0x01};
+    static const uint8_t expected_bytes[8] = {
+        0x80, 0x84, 0x80, 0x90, 0xa0, 0xc0, 0x80, 0x00};
+    static const uint16_t expected_sr[8] = {
+        0x2708, 0x2708, 0x2708, 0x2708, 0x2708, 0x2708, 0x2719, 0x2715};
+    uint8_t program[16];
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const unsigned count_field = (reg + 1u) & 7u;
+        const uint16_t opcode = (uint16_t)(UINT16_C(0xe108) |
+            (uint16_t)(count_field << 9) | (uint16_t)reg);
+        program[reg * 2u] = (uint8_t)(opcode >> 8);
+        program[reg * 2u + 1u] = (uint8_t)opcode;
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        state.data_registers[reg] =
+            UINT32_C(0xa5c30000) | ((uint32_t)reg << 8) | input_bytes[reg];
+    }
+    state.sr = UINT16_C(0x2712); /* X and V set before every shift. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    owned_cpu_observation observation;
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const unsigned count = reg + 1u;
+        const uint64_t expected_cycles = UINT64_C(6) + UINT64_C(2) * count;
+        owned_cpu_run_result result = owned_cpu_run(cpu, expected_cycles);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(
+            UINT32_C(0xa5c30000) | ((uint32_t)reg << 8) | expected_bytes[reg],
+            observation.data_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr[reg], observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + (reg + 1u) * 2u, observation.pc);
+        reads_before = memory.reads;
+    }
+}
+
+/* Only the guest-observed byte, immediate-count, register-destination form is
+ * enabled. Other sizes, count sources, arithmetic shifts and memory forms
+ * still reject before a data write. */
+static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe1, 0x88}, "LSL.L #8,D0"},
+        {{0xe1, 0x28}, "LSL.B D0,D0"},
+        {{0xe3, 0x00}, "ASL.B #2,D0"},
+        {{0xe3, 0xd0}, "LSL.W (A0)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
@@ -10052,6 +10131,8 @@ int main(void) {
     RUN_TEST(cmpi_neighbors_stay_unsupported);
     RUN_TEST(lsl_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsl_neighbors_stay_unsupported);
+    RUN_TEST(lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(lsl_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
