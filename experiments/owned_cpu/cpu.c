@@ -2918,6 +2918,40 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0680)) {
+        /* ADDI.L #<data>,Dn (guest demanded, plan 05-02). PRM §4 ADDI,
+         * pp. 4-9 to 4-10 specifies full-width addition, N/Z/V/C, and X as
+         * the carry. UM Rev. 9.1 Table 8-5 p. 8-5 gives long immediate to Dn
+         * 16(3/0): opcode and two immediate-word reads, no writes. */
+        uint16_t immediate_high = 0u;
+        uint16_t immediate_low = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &immediate_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t source = ((uint32_t)immediate_high << 16) |
+                                (uint32_t)immediate_low;
+        const uint32_t destination = cpu->data_registers[destination_register];
+        const uint64_t full_sum = (uint64_t)destination + (uint64_t)source;
+        const uint32_t result = (uint32_t)full_sum;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((~(destination ^ source) & (destination ^ result)) &
+             UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (full_sum > UINT32_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] = result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
          * SUBI and every memory or An destination stay unsupported. PRM
