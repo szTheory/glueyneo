@@ -3175,6 +3175,56 @@ static void check_output2_latch(const uint8_t *bundle, size_t size) {
     free(guest.copy);
 }
 
+/* MAME 31e52312: mvs_state::io_control_w selects a cartridge slot at I/O
+ * control offset 0x10. This native profile has one loaded cartridge in slot
+ * zero; selecting an empty slot leaves the current mapping intact. */
+static void check_single_cartridge_slot_selection(const uint8_t *bundle,
+                                                  size_t size) {
+    const uint32_t slot_select_address = UINT32_C(0x00380021);
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    uint8_t *code = guest.bios + 0x100u;
+    code = emit_move_b_imm(code, 5u, slot_select_address);
+    code = emit_move_b_imm(code, 0u, slot_select_address);
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &guest.manifest) == GN_STATUS_OK);
+    uint16_t before = 0u;
+    uint16_t after = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x200000), &before) ==
+           GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x200000), &after) ==
+           GN_STATUS_OK);
+    assert(after == before);
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    gn_destroy(instance);
+    free(guest.copy);
+
+    /* Keep selector values outside MAME's six-entry slot array fail-closed. */
+    open_guest_media(bundle, size, &guest);
+    code = emit_move_b_imm(guest.bios + 0x100u, 6u, slot_select_address);
+    emit_stop(code);
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &guest.manifest) == GN_STATUS_OK);
+    assert(gn_run_mvs(instance, 100000u, &run) == GN_STATUS_CPU_FAILURE);
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 1u &&
+           observation.access == GN_MVS_BUS_ACCESS_WRITE &&
+           observation.width == 1u &&
+           observation.address == slot_select_address);
+    gn_destroy(instance);
+    free(guest.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
@@ -3193,6 +3243,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_status_b(bundle, size);
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
+    check_single_cartridge_slot_selection(bundle, size);
 }
 
 int main(int argc, char **argv) {
