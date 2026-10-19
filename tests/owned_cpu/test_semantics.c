@@ -2333,6 +2333,98 @@ static void move_long_postincrement_to_indexed_uses_updated_alias_registers(void
     cpu = NULL;
 }
 
+static void tst_word_absolute_long_reads_and_sets_flags_in_16_cycles(void) {
+    static const uint16_t values[] = {
+        UINT16_C(0x0000), UINT16_C(0x8001), UINT16_C(0x7fff), UINT16_C(0x0001)};
+    for (unsigned test_case = 0u; test_case < 4u; ++test_case) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint32_t address = UINT32_C(0x180) + (uint32_t)test_case * 2u;
+        const uint8_t program[] = {
+            0x4au, 0x79u,
+            (uint8_t)(address >> 24), (uint8_t)(address >> 16),
+            (uint8_t)(address >> 8), (uint8_t)address};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0xa5c30000) | reg;
+            before.address_registers[reg] = UINT32_C(0x300) + reg * 4u;
+        }
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        memory.rom[address] = (uint8_t)(values[test_case] >> 8);
+        memory.rom[address + 1u] = (uint8_t)values[test_case];
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(address,
+                                memory.read_addresses[reads_before + 3u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        uint16_t expected_sr = UINT16_C(0x2710);
+        if (values[test_case] == 0u) expected_sr |= UINT16_C(0x0004);
+        if ((values[test_case] & UINT16_C(0x8000)) != 0u)
+            expected_sr |= UINT16_C(0x0008);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void tst_word_absolute_long_odd_address_takes_vector_three_before_read(void) {
+    static const uint8_t program[] = {
+        0x4au, 0x79u, 0x00u, 0x00u, 0x01u, 0x81u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            memory.read_addresses[reads_before + 2u]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[i]);
+    for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.write_addresses[i]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 static void move_long_postincrement_to_indexed_rejects_full_extension_without_access(void) {
     static const uint8_t program[] = {0x21u, 0x98u, 0x07u, 0x00u};
     memset(&memory, 0, sizeof(memory));
@@ -3294,7 +3386,6 @@ static void tst_neighbors_stay_unsupported(void) {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        {{0x4a, 0x79, 0x00, 0x00, 0x01, 0xe0}, "TST.W (xxx).L"},
         {{0x4a, 0xb9, 0x00, 0x00, 0x01, 0xe0}, "TST.L (xxx).L"},
         {{0x4a, 0x78, 0x01, 0xe0, 0x00, 0x00}, "TST.W (xxx).W"},
     };
@@ -13419,6 +13510,8 @@ int main(void) {
     RUN_TEST(tst_byte_data_register_updates_flags_for_all_registers);
     RUN_TEST(tst_byte_data_register_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
+    RUN_TEST(tst_word_absolute_long_reads_and_sets_flags_in_16_cycles);
+    RUN_TEST(tst_word_absolute_long_odd_address_takes_vector_three_before_read);
     RUN_TEST(tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles);
     RUN_TEST(not_byte_data_register_complements_all_registers);
     RUN_TEST(not_byte_data_register_neighbors_stay_unsupported);
