@@ -1139,6 +1139,12 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
             (address & UINT32_C(1)) != 0u) {
             const uint32_t io_word_offset = (address & UINT32_C(0xff)) >> 1;
             switch (io_word_offset & UINT32_C(0x78)) {
+            case UINT32_C(0x10):
+                /* MAME mvs_state::io_control_w selects an existing slot.
+                 * The admitted profile owns only slot zero, so empty slots
+                 * leave its current cartridge mapping unchanged. */
+                if (value < 6u) return 1;
+                break;
             case UINT32_C(0x18):
                 /* MAME mvs_state updates the latch; its base output_strobe and
                  * set_outputs virtuals are empty, so external outputs stay out. */
