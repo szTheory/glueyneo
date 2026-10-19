@@ -6313,6 +6313,50 @@ static void bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags(void
     }
 }
 
+static void bra_word_uses_signed_extension_and_10_cycles(void) {
+    static const struct {
+        uint16_t displacement;
+        uint32_t target;
+    } cases[] = {
+        {UINT16_C(0x0008), UINT32_C(0x10a)},
+        {UINT16_C(0xfffc), UINT32_C(0x0fe)},
+    };
+    static const uint16_t flags[] = {
+        UINT16_C(0x2700), UINT16_C(0x271f), UINT16_C(0x2715)};
+    create_cpu();
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        for (size_t flag = 0u; flag < sizeof(flags) / sizeof(flags[0]); ++flag) {
+            const uint8_t program[] = {
+                0x60u, 0x00u, /* BRA.W */
+                (uint8_t)(cases[index].displacement >> 8),
+                (uint8_t)cases[index].displacement};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.sr = flags[flag];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(cases[index].target, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(flags[flag], after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+            }
+        }
+    }
+}
+
 static void bra_unobserved_neighbors_stay_unsupported_without_side_effects(void) {
     create_cpu();
     /* Only BRA with a nonzero byte displacement is admitted: BRA.W (displacement
@@ -10439,6 +10483,7 @@ int main(void) {
     RUN_TEST(addq_long_to_address_register_preserves_flags);
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);
     RUN_TEST(bra_byte_branches_unconditionally_in_10_cycles_and_leaves_flags);
+    RUN_TEST(bra_word_uses_signed_extension_and_10_cycles);
     RUN_TEST(bra_unobserved_neighbors_stay_unsupported_without_side_effects);
     RUN_TEST(move_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(move_byte_data_register_to_data_register_neighbors_stay_unsupported);
