@@ -290,7 +290,7 @@ outcome, never a successful boot result.
 The selected MVS boot profile includes only event-driven owned 68000 operations
 that have pinned evidence and synthetic boundary controls. It supports
 `MOVE.B Dn,(xxx).L` (16 clocks, 3 reads, 1 write), `MOVE.B #<data>,(xxx).L`
-(20 clocks), `MOVE.W #<data>,<data-alterable memory>` (12/12/14/16/18/16/20
+(20 clocks), `MOVE.W #<data>,<data-alterable memory>` (12/12/12/16/18/16/20
 clocks across `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief indexed, absolute
 short, and absolute long; 2/2/2/3/3/3/4 reads and one word write), and
 `MOVE.W #<data>,Dn` (8 clocks), from NXP/Motorola *M68000 User's Manual*
@@ -381,7 +381,7 @@ scaled/full-index and other size/mode combinations remain unsupported.
 memory destinations: `(An)`, `(An)+`, `-(An)`, `d16(An)`, MC68000 brief
 `d8(An,Xn)`, absolute short and absolute long. It fetches the immediate before
 destination extensions, writes one word, updates N/Z/V/C and preserves X, at
-12/12/14/16/18/16/20 clocks (2/2/2/3/3/3/4 reads and one write). Odd word
+12/12/12/16/18/16/20 clocks (2/2/2/3/3/3/4 reads and one write). Odd word
 destinations take vector 3 before the operand write; predecrement is committed
 before vector entry and postincrement follows a successful write. These fault
 ordering details describe the tested owned-core event policy, not undocumented
@@ -630,6 +630,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 63 | `MOVE.L (An)+,(Am)` | source longword to indirect memory; source An advances by four; MOVE flags; odd operands use the bounded core's vector-3 handling | 20 | PRM §§2.2.4, 4 MOVE pp. 2-6, 4-116 to 4-118; MC68000 UM Rev. 9.1 Table 8-3 p. 8-3; UM Figure 2-6 p. 2-7. Same-An alias sequencing is supported only by pinned MAME differential handler `x2098_move_l_pi_071234fc`, not by the PRM: [pinned handler](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kops.cpp#L18572-L18580) |
 | 64 | `CLR.L` | all seven data-alterable memory EAs; reads both longword halves before either zero write, N/V/C cleared, Z set, X preserved; full-format index remains unsupported | 20/20/22/24/26/24/28 | PRM §§2.2.4, 2.2.7, 2.2.10 and §4 CLR pp. 2-6, 2-9, 2-14, 4-73 to 4-74; MC68000 UM Rev. 9.1 Tables 8-1 and 8-6 pp. 8-2, 8-6 |
 | 65 | `MOVE.B (An),<data-alterable memory>` | A0–A7 source; destination `(Am)`, `(Am)+`, `-(Am)`, `(d16,Am)`, brief `(d8,Am,Xn)`, absolute short or absolute long; odd byte accesses valid; one byte read then one byte write; N/Z set from source, V/C clear, X preserved; A7 byte update is two | 12/12/12/16/18/16/20 | PRM §§2.2.4, 2.2.7, 2.2.10 and §4 MOVE pp. 2-6, 2-9, 2-14, 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2. Ordering of the source read before destination extension fetch is a differential against pinned MAME revision `31e52312c59e4d60d70235118bcbccd220f5232e`, not hardware measurement |
+| 66 | `MOVE.B #imm,<data-alterable memory>` | Immediate byte to `(An)`, `(An)+`, `-(An)`, `(d16,An)`, brief `(d8,An,Xn)`, absolute short/long; one extension word for the immediate precedes destination extensions, one byte write, odd destinations valid; N/Z from byte, V/C clear, X preserved; A7 step is two | 12/12/12/16/18/16/20 | PRM §§2.2.4, 2.2.7, 2.2.10 and §4 MOVE pp. 2-6, 2-9, 2-14, 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2. Regression checks access order as owned-core behavior, not an independent bus-level hardware observation |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).

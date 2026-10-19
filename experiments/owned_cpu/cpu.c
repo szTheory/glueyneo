@@ -299,6 +299,40 @@ static int is_move_word_immediate_to_data_alterable_memory(uint16_t opcode) {
     return is_data_alterable_memory_ea(destination_ea);
 }
 
+static int is_move_byte_immediate_to_data_alterable_memory(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf03f)) != UINT16_C(0x103c)) return 0;
+    const unsigned destination_mode = (unsigned)((opcode >> 6) & 7u);
+    const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+    const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
+                                                destination_register);
+    return is_data_alterable_memory_ea(destination_ea);
+}
+
+static uint64_t move_immediate_data_alterable_memory_cycles(
+    uint16_t destination_ea) {
+    const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
+    const unsigned reg = (unsigned)(destination_ea & 7u);
+    /* UM Rev. 9.1 Table 8-2 p. 8-2 lists MOVE immediate-to-memory totals
+     * directly. In particular, -(An) is 12 clocks, not the generic EA's
+     * 8-clock surcharge plus Table 8-1's six predecrement clocks. */
+    switch (mode) {
+        case 2u:
+        case 3u:
+        case 4u:
+            return UINT64_C(12);
+        case 5u:
+            return UINT64_C(16);
+        case 6u:
+            return UINT64_C(18);
+        case 7u:
+            if (reg == 0u) return UINT64_C(16);
+            if (reg == 1u) return UINT64_C(20);
+            return 0u;
+        default:
+            return 0u;
+    }
+}
+
 static owned_cpu_status resolve_data_alterable_memory_ea(
     owned_cpu *cpu, uint16_t opcode, uint32_t *cursor, unsigned width,
     data_alterable_memory_ea *ea) {
@@ -6216,12 +6250,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         /* MC68000 User's Manual Table 8-10, p. 8-8: long memory-to-register
          * MOVEM (An)+ is 12+8n clocks, (3+2n reads, 0 writes). */
         *cycles = UINT64_C(12) + (uint64_t)register_count * UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x10bc)) {
-        /* MOVE.B #imm,(An) (guest demanded). The low immediate byte comes
-         * from the extension word; byte transfers are valid at odd addresses.
-         * PRM §4 MOVE, pp. 4-116–4-118 defines N/Z from the byte, V/C clear
-         * and X preserved. UM Rev. 9.1 Table 8-2 (printed p. 8-2) gives
-         * immediate-to-(An) timing 12(2/1). */
+    } else if (is_move_byte_immediate_to_data_alterable_memory(*opcode) != 0) {
         uint16_t immediate = 0u;
         status = fetch_word(cpu, &cursor, &immediate);
         if (status != OWNED_CPU_OK) {
@@ -6229,73 +6258,41 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t destination = cpu->address_registers[address_register];
+        const unsigned destination_mode = (unsigned)((*opcode >> 6) & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint16_t destination_ea = (uint16_t)((destination_mode << 3) |
+                                                    destination_register);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, destination_ea, &cursor,
+                                                   1u, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t total_cycles =
+            move_immediate_data_alterable_memory_cycles(destination_ea);
+        if (total_cycles == 0u) return OWNED_CPU_UNSUPPORTED_OPCODE;
         const uint8_t value = (uint8_t)immediate;
-        status = write_byte(cpu, destination, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x117c)) {
-        /* MOVE.B #imm,(d16,An) (05-25). PRM MOVE pp. 4-116 to 4-118:
-         * low immediate byte, signed displacement, move flags preserving X.
-         * UM Rev. 9.1 Table 8-2 p. 8-2 gives 16(3/1). */
-        uint16_t immediate = 0u;
-        uint16_t encoded_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &immediate);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &encoded_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        /* The MC68000 User's Manual Rev. 9.1 Table 8-2 p. 8-2 gives 12/12/12/
+         * 16/18/16/20 clocks for immediate byte to the seven data-alterable
+         * memory EAs. PRM §4 MOVE, pp. 4-116 to 4-118, defines the byte value
+         * and flags. The immediate extension is fetched before destination EA
+         * extensions; postincrement commits after the successful write. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        uint32_t displacement = encoded_displacement;
-        if ((displacement & UINT32_C(0x8000)) != 0u)
-            displacement |= UINT32_C(0xffff0000);
-        const uint32_t destination = cpu->address_registers[(*opcode >> 9) & 7u] + displacement;
-        const uint8_t value = (uint8_t)immediate;
-        status = write_byte(cpu, destination, value);
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        status = write_byte(cpu, ea.address, value);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
         set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(16);
-    } else if (*opcode == UINT16_C(0x13fc)) {
-        uint16_t immediate = 0u;
-        uint16_t high = 0u;
-        uint16_t low = 0u;
-        status = fetch_word(cpu, &cursor, &immediate);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t destination = ((uint32_t)high << 16) | (uint32_t)low;
-        const uint8_t value = (uint8_t)immediate;
-        /* M68000 PRM §4 MOVE and MC68000 User's Manual Table 8-2, p. 8-2:
-         * immediate byte to absolute-long is 20(4/1). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        status = write_byte(cpu, destination, value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(20);
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x41d0)) {
         const unsigned base_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
@@ -7109,7 +7106,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             }
             return status;
         }
-        const uint64_t total_cycles = UINT64_C(8) + ea.address_cycles;
+        const uint64_t total_cycles =
+            move_immediate_data_alterable_memory_cycles(destination_ea);
+        if (total_cycles == 0u) return OWNED_CPU_UNSUPPORTED_OPCODE;
         if ((ea.address & UINT32_C(1)) != 0u) {
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);

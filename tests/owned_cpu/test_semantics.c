@@ -13781,7 +13781,7 @@ static void move_word_immediate_to_data_alterable_memory_eas_write_with_document
 
 /* MOVE.B #<data>,ea uses the word-sized extension then each data-alterable
  * destination's addressing extensions. UM Rev. 9.1 Table 8-2 (printed p. 8-2)
- * gives 12/12/14/16/18/16/20 clocks for the seven forms. The byte destination
+ * gives 12/12/12/16/18/16/20 clocks for the seven forms. The byte destination
  * is allowed to be odd; the test checks the owned core's fetch and register
  * update contract, including A7's two-byte step. */
 static void move_byte_immediate_to_data_alterable_memory_eas_use_documented_timing(void) {
@@ -13793,7 +13793,7 @@ static void move_byte_immediate_to_data_alterable_memory_eas_use_documented_timi
     } forms[] = {
         {2u, 0u, 0u, UINT64_C(12)}, /* (An) */
         {3u, 0u, 0u, UINT64_C(12)}, /* (An)+ */
-        {4u, 0u, 0u, UINT64_C(14)}, /* -(An) */
+        {4u, 0u, 0u, UINT64_C(12)}, /* -(An) */
         {5u, 0u, 1u, UINT64_C(16)}, /* d16(An) */
         {6u, 0u, 1u, UINT64_C(18)}, /* brief d8(An,Xn) */
         {7u, 0u, 1u, UINT64_C(16)}, /* absolute short */
