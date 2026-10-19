@@ -5723,6 +5723,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *kind = STEP_INSTRUCTION_EXCEPTION;
         *cycles = EXCEPTION_INSTRUCTION_CYCLES;
         return OWNED_CPU_OK;
+    } else if ((*opcode & UINT16_C(0xf000)) == UINT16_C(0xa000)) {
+        /* The MC68000 reserves the A-line range for unimplemented instructions
+         * and enters the distinct Line 1010 Emulator vector. NXP PRM Table B-1
+         * p. B-2 assigns vector 10 / offset $28; UM Rev. 9.1 §6.3.6 p. 6-15
+         * describes the range and separate vector. The group-1 short frame
+         * and 34-clock timing follow the illegal-instruction exception path
+         * (UM §§6.2.4–6.2.5 and Table 8-14 p. 8-11); the manual does not list
+         * Line-A timing separately, so this timing is an explicit inference. */
+        status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                 EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = enter_short_exception(cpu, 10u, cpu->sr,
+                                       instruction_pc, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_INSTRUCTION_EXCEPTION;
+        *cycles = EXCEPTION_INSTRUCTION_CYCLES;
+        return OWNED_CPU_OK;
     } else {
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = *opcode;
