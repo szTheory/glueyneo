@@ -5907,6 +5907,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | after;
         cpu->sr = flags;
         *cycles = UINT64_C(4);
+    } else if (*opcode == UINT16_C(0x56f9)) {
+        /* Guest-observed SNE.B (xxx).L. PRM section 4 Scc, pp. 4-172 to
+         * 4-173: write $ff when NE is true and $00 otherwise; condition
+         * codes are unchanged, and an MC68000 memory destination is read
+         * before it is written. UM Rev. 9.1 Table 8-6 (p. 8-6) gives
+         * Scc memory 8(1/1), and Table 8-1 (p. 8-2) adds absolute-long byte
+         * addressing 12(3/0), for 20 clocks total. Only this exact observed
+         * condition and EA are admitted; other Scc forms remain unsupported. */
+        uint16_t address_high = 0u;
+        uint16_t address_low = 0u;
+        status = fetch_word(cpu, &cursor, &address_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &address_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t address = ((uint32_t)address_high << 16) |
+                                 (uint32_t)address_low;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, address, &discarded);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = write_byte(cpu, address,
+                            condition_true(cpu->sr, 6u) != 0 ?
+                                UINT8_C(0xff) : UINT8_C(0x00));
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
         /* ADDQ.B #<quick>,Dn. MC68000 User's Manual Rev. 9.1 Table 8-5
          * (p. 8-5): 4(1/0); only the low byte is modified. */
@@ -6001,6 +6039,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if (*opcode == UINT16_C(0x13f9)) {
+        uint16_t source_high = 0u;
+        uint16_t source_low = 0u;
+        uint16_t destination_high = 0u;
+        uint16_t destination_low = 0u;
+        status = fetch_word(cpu, &cursor, &source_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &source_low);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &destination_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &destination_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = ((uint32_t)source_high << 16) |
+                                (uint32_t)source_low;
+        const uint32_t destination = ((uint32_t)destination_high << 16) |
+                                     (uint32_t)destination_low;
+        /* MOVE.B (xxx).L,(xxx).L is a guest-observed absolute-to-absolute
+         * continuation. Motorola PRM section 4 MOVE, pp. 4-116 to 4-118,
+         * defines source-to-destination transfer and X-preserving N/Z flags;
+         * MC68000 User's Manual Rev. 9.1 Table 8-2, p. 8-2, gives 28(6/1). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(28), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, source, &value);
+        if (status == OWNED_CPU_OK)
+            status = write_byte(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(28);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x1039)) {
         uint16_t high = 0u;
         uint16_t low = 0u;
