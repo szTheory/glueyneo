@@ -15544,7 +15544,6 @@ static void adda_long_data_register_to_address_register_neighbors_stay_unsupport
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0xd0u, 0xc0u}, "ADDA.W D0,A0"},
         {{0xd1u, 0xc8u}, "ADDA.L A0,A0"},
-        {{0xd0u, 0x80u}, "ADD.L D0,D0"},
         {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
         {{0xd1u, 0xd0u}, "ADDA.L (A0),A0"},
     };
@@ -15942,7 +15941,6 @@ static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(v
 static void add_word_data_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0xd0u, 0x00u}, "ADD.B D0,D0"},
-        {{0xd0u, 0x80u}, "ADD.L D0,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -15956,6 +15954,112 @@ static void add_word_data_register_neighbors_stay_unsupported(void) {
         TEST_ASSERT_EQUAL_UINT64(0u, run.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(0u, run.instructions);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Bounded no-input attract continuation reaches ADD.L D4,D7. Exercise the
+ * full register-direct ADD family over every source/destination pair. */
+static void add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0xfffffffe),
+        UINT32_C(0x55555555), UINT32_C(0xaaaaaaaa)};
+    uint8_t program[128];
+    size_t length = 0u;
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (unsigned source = 0u; source < 8u; ++source) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0xd080) |
+                                               (destination << 9) | source);
+            emit_word(program, &length, opcode);
+        }
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_observation observation;
+    size_t instruction = 0u;
+    for (unsigned destination_register = 0u; destination_register < 8u;
+         ++destination_register) {
+        for (unsigned source_register = 0u; source_register < 8u;
+             ++source_register, ++instruction) {
+            const uint32_t destination = values[destination_register];
+            const uint32_t source = values[source_register];
+            const uint64_t full_sum = (uint64_t)destination + source;
+            const uint32_t result = (uint32_t)full_sum;
+            uint16_t expected_flags = UINT16_C(0x2700);
+            if (result == 0u) expected_flags |= UINT16_C(0x0004);
+            if ((result & UINT32_C(0x80000000)) != 0u)
+                expected_flags |= UINT16_C(0x0008);
+            if (((~(source ^ destination) & (destination ^ result)) &
+                 UINT32_C(0x80000000)) != 0u)
+                expected_flags |= UINT16_C(0x0002);
+            if (full_sum > UINT32_MAX)
+                expected_flags |= UINT16_C(0x0011); /* C and X */
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.data_registers[reg] = values[reg];
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            const size_t reads_before = memory.reads;
+            owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                                        (uint32_t)(instruction * 2u),
+                                    observation.pc);
+            TEST_ASSERT_EQUAL_HEX16(expected_flags, observation.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint32_t expected_value = reg == destination_register
+                    ? result : values[reg];
+                TEST_ASSERT_EQUAL_HEX32(expected_value,
+                                        observation.data_registers[reg]);
+            }
+        }
+    }
+}
+
+static void add_long_data_register_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
+        {{0xd0u, 0x00u}, "ADD.B D0,D0"},
+        {{0xd0u, 0x90u}, "ADD.L (A0),D0"},
+        {{0xd1u, 0x90u}, "ADD.L D0,(A0)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
+         ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_observation before, after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &before));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, run.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, run.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, run.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
@@ -18314,6 +18418,8 @@ int main(void) {
     RUN_TEST(cmp_byte_data_register_neighbors_stay_unsupported);
     RUN_TEST(add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_neighbors_stay_unsupported);
+    RUN_TEST(add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles);
+    RUN_TEST(add_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(adda_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
     RUN_TEST(adda_long_data_register_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(move_status_register_predecrement_stores_for_all_address_registers);
