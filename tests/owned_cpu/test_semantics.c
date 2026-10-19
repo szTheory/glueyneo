@@ -11445,6 +11445,107 @@ static void cmp_byte_data_register_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed ADDA.L Dm,An. The full long source is added to all 32 bits
+ * of An, condition codes stay unchanged, and only the instruction word is
+ * fetched. PRM section 4 ADDA, pp. 4-7 to 4-8; UM Rev. 9.1 Table 8-4 (printed
+ * p. 8-4) gives 6+EA clocks, with the register-direct base raised to 8. */
+static void adda_long_data_register_to_address_register_covers_all_pairs_in_8_cycles(void) {
+    static const uint32_t data_values[8] = {
+        UINT32_C(0x00000001), UINT32_C(0x00000005), UINT32_C(0x80000000),
+        UINT32_C(0x7fffffff), UINT32_C(0xffffffff), UINT32_C(0x01020304),
+        UINT32_C(0x80000001), UINT32_C(0x22222222)};
+    static const uint32_t address_values[8] = {
+        UINT32_C(0x7fffffff), UINT32_C(0xfffffffe), UINT32_C(0x80000000),
+        UINT32_C(0x12345678), UINT32_C(0x01020304), UINT32_C(0x00000000),
+        UINT32_C(0xfffffff0), UINT32_C(0x00002000)};
+    uint8_t program[128];
+    size_t length = 0u;
+    for (unsigned source = 0u; source < 8u; ++source) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0xd1c0) |
+                (uint16_t)(destination << 9) | (uint16_t)source);
+            emit_word(program, &length, opcode);
+        }
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = data_values[reg];
+        before.address_registers[reg] = address_values[reg];
+    }
+    before.sr = UINT16_C(0x271f);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    uint32_t expected_addresses[8];
+    memcpy(expected_addresses, address_values, sizeof(expected_addresses));
+    const size_t reads_start = memory.reads;
+    const size_t writes_start = memory.write_attempts;
+    size_t instruction = 0u;
+    for (unsigned source = 0u; source < 8u; ++source) {
+        for (unsigned destination = 0u; destination < 8u;
+             ++destination, ++instruction) {
+            expected_addresses[destination] += data_values[source];
+            const size_t read_index = reads_start + instruction;
+            owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - read_index);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(writes_start, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) +
+                                    (uint32_t)(instruction * 2u),
+                                    memory.read_addresses[read_index]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                                    (uint32_t)(instruction * 2u), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+            TEST_ASSERT_EQUAL_HEX32(expected_addresses[7], after.ssp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(data_values[reg], after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(expected_addresses[reg],
+                                        after.address_registers[reg]);
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(64u, instruction);
+    TEST_ASSERT_EQUAL_UINT(64u, memory.reads - reads_start);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void adda_long_data_register_to_address_register_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
+        {{0xd0u, 0xc0u}, "ADDA.W D0,A0"},
+        {{0xd1u, 0xc8u}, "ADDA.L A0,A0"},
+        {{0xd0u, 0x80u}, "ADD.L D0,D0"},
+        {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
+        {{0xd1u, 0xd0u}, "ADDA.L (A0),A0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.elapsed_cycles,
+                                         neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, result.instructions,
+                                       neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts,
+                                       neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* Guest-observed encoding (05-02): ADD.W Dm,Dn. */
 static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(void) {
     static const uint16_t values[8] = {
@@ -13623,6 +13724,8 @@ int main(void) {
     RUN_TEST(cmp_byte_data_register_neighbors_stay_unsupported);
     RUN_TEST(add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_neighbors_stay_unsupported);
+    RUN_TEST(adda_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
+    RUN_TEST(adda_long_data_register_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(cmp_byte_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(cmp_byte_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(cmpi_byte_absolute_long_preserves_operand_and_sets_flags_in_20_cycles);
