@@ -23,6 +23,7 @@ typedef struct {
     uint32_t byte_write_addresses[MAX_WRITES];
     uint8_t byte_write_values[MAX_WRITES];
     uint32_t write_callback_pcs[MAX_WRITES];
+    uint32_t read_addresses[ROM_SIZE];
     uint32_t byte_read_addresses[MAX_WRITES];
     size_t byte_reads;
     size_t write_attempts;
@@ -58,7 +59,8 @@ static int read_guest_word(void *userdata, uint32_t address, uint16_t *value) {
     if (bus == NULL || value == NULL || (address & 1u) != 0u) {
         return 0;
     }
-    bus->reads++;
+    size_t attempt = bus->reads++;
+    if (attempt < ROM_SIZE) bus->read_addresses[attempt] = address;
     if (bus->fail_read_on != 0u && bus->reads == bus->fail_read_on) {
         return 0;
     }
@@ -1486,7 +1488,6 @@ static void lsl_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe5, 0x08}, "LSL.B #2,D0"},
         {{0xe5, 0x88}, "LSL.L #2,D0"},
-        {{0xe4, 0x48}, "LSR.W #2,D0"},
         {{0xe1, 0x68}, "LSL.W D0,D0"},
         {{0xe5, 0x40}, "ASL.W #2,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
@@ -1557,19 +1558,94 @@ static void lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 }
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
- * LSR.W #n,Dn; LSR.L #n,Dn; LSR.B Dm,Dn; ASR.B #n,Dn; ROXR.B #n,Dn;
+ * LSR.L #n,Dn; LSR.B Dm,Dn; ASR.B #n,Dn; ROXR.B #n,Dn;
  * ROR.B #n,Dn; LSR.W (An). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe2, 0x48}, "LSR.W #1,D0"},
         {{0xe2, 0x88}, "LSR.L #1,D0"},
         {{0xe0, 0x28}, "LSR.B D0,D0"},
         {{0xe2, 0x00}, "ASR.B #1,D0"},
         {{0xe2, 0x10}, "ROXR.B #1,D0"},
         {{0xe2, 0x18}, "ROR.B #1,D0"},
+        {{0xe2, 0xd0}, "LSR.W (A0)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed encoding: LSR.W #<1..8>,Dn. The low word shifts right with
+ * zero fill; the last shifted bit becomes X and C, V clears, N is clear, Z
+ * reflects the word, and Dn[31:16] is preserved. UM Rev. 9.1 Table 8-7 gives
+ * 6+2n clocks (1/0); PRM LSL/LSR describes operation and flags. */
+static void lsr_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe2, 0x48,  /* LSR.W #1,D0 */
+        0xe0, 0x49,  /* LSR.W #8,D1: count field 0 means 8 */
+        0xe6, 0x4a}; /* LSR.W #3,D2 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x1234c003);
+    state.data_registers[1] = UINT32_C(0xabcd00ff);
+    state.data_registers[2] = UINT32_C(0x5555008a);
+    state.sr = UINT16_C(0x2702);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles); /* 6 + 2 * 1 */
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12346001), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2711), observation.sr);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles); /* 6 + 2 * 8 */
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd0000), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observation.sr);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles); /* 6 + 2 * 3 */
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55550011), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+}
+
+/* Similar encodings retain the narrow admission boundary. */
+static void lsr_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe2, 0x88}, "LSR.L #1,D0"},
+        {{0xe0, 0x68}, "LSR.W D0,D0"},
+        {{0xe2, 0x40}, "ASR.W #1,D0"},
         {{0xe2, 0xd0}, "LSR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -2300,6 +2376,125 @@ static void add_byte_postincrement_neighbors_stay_unsupported(void) {
 }
 
 /* Guest-observed encoding (05-11): MOVEA.L (d8,PC,Xn),An. */
+/* Guest-observed encoding: MOVEA.L (xxx).W,An. The absolute-short extension
+ * is sign-extended; long reads are high word then low word; flags are intact.
+ * UM Rev. 9.1 Table 8-3 (printed p. 8-3) gives the long move timing. */
+static void movea_long_absolute_short_loads_all_address_registers(void) {
+    create_cpu();
+    uint8_t program[32];
+    size_t program_size = 0u;
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        emit_word(program, &program_size,
+                  (uint16_t)(UINT16_C(0x2078) | (uint16_t)(reg << 9)));
+        emit_word(program, &program_size, UINT16_C(0x0180));
+    }
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, program_size));
+    const uint32_t value = UINT32_C(0x89abcdef);
+    memcpy(memory.rom + 0x180, (const uint8_t[]){0x89, 0xab, 0xcd, 0xef}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(128));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(128u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(32u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const size_t first_read = reads_before + reg * 4u;
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + reg * 4u,
+                                memory.read_addresses[first_read]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + reg * 4u,
+                                memory.read_addresses[first_read + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                memory.read_addresses[first_read + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182),
+                                memory.read_addresses[first_read + 3u]);
+    }
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    for (unsigned reg = 0u; reg < 8u; ++reg)
+        TEST_ASSERT_EQUAL_HEX32(value, observation.address_registers[reg]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+
+    /* An odd longword EA enters vector 3 before reading its operand. */
+    const uint8_t odd_program[] = {0x20, 0x78, 0x01, 0x81};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(odd_program, sizeof(odd_program)));
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[12u]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[13u]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x01), memory.rom[14u]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x40), memory.rom[15u]);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x12345678);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t odd_reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - odd_reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(12),
+                            memory.read_addresses[odd_reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(14),
+                            memory.read_addresses[odd_reads_before + 3u]);
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678), observation.address_registers[0]);
+
+    /* Absolute-short addresses with bit 15 set sign-extend before the read. */
+    const uint8_t negative_program[] = {0x20, 0x78, 0xff, 0x80};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        negative_program, sizeof(negative_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x12345678);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t negative_reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - negative_reads_before);
+    /* The logical EA sign-extends to $ffffff80; the MC68000 bus presents
+     * only its low 24 address bits to the callback. */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00ffff80),
+                            memory.read_addresses[negative_reads_before + 2u]);
+    /* The unmapped high address makes the instance terminal; observation is
+     * deliberately unavailable after a host callback fault. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, owned_cpu_observe(cpu, &observation));
+}
+
+static void movea_absolute_short_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[6];
+        const char *name;
+    } neighbors[] = {
+        {{0x30, 0x78, 0x01, 0x80, 0x00, 0x00}, "MOVEA.W (xxx).W,A0"},
+        {{0x20, 0x79, 0x00, 0x00, 0x01, 0x80}, "MOVEA.L (xxx).L,A0"},
+        {{0x20, 0x38, 0x01, 0x80, 0x00, 0x00}, "MOVE.L (xxx).W,D0"},
+        {{0x20, 0x50, 0x00, 0x00, 0x00, 0x00}, "MOVEA.L (A0),A0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 6u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void movea_long_pc_index_loads_address_register_in_18_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -4624,10 +4819,133 @@ static void cmpm_byte_postincrement_compares_memory_in_12_cycles(void) {
     tearDown();
 }
 
-/* Unobserved neighbors of CMPM.B stay unsupported with no side effect:
- * CMPM.W, CMPM.L and EOR.B Dn,(An)+. */
+/* CMPM.W (Ay)+,(Ax)+ covers all legal source/destination address registers.
+ * The 68000 manual lists 12 clocks and 3 reads; the original byte path already
+ * establishes source-before-destination postincrement ordering. */
+static void cmpm_word_postincrement_compares_all_register_pairs_in_12_cycles(void) {
+    static const struct {
+        uint16_t source;
+        uint16_t destination;
+        uint16_t flags;
+    } cases[] = {
+        {UINT16_C(0x0001), UINT16_C(0x8000), UINT16_C(0x0002)}, /* V */
+        {UINT16_C(0x0001), UINT16_C(0x0000), UINT16_C(0x0009)}, /* N,C */
+        {UINT16_C(0x55aa), UINT16_C(0x55aa), UINT16_C(0x0004)}, /* Z */
+        {UINT16_C(0xffff), UINT16_C(0x7fff), UINT16_C(0x000b)}, /* N,V,C */
+    };
+
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            const size_t case_index =
+                (size_t)(source_register + destination_register) %
+                (sizeof(cases) / sizeof(cases[0]));
+            const uint32_t source_address = UINT32_C(0x180) + source_register * 8u;
+            const uint32_t destination_address = source_register == destination_register
+                                                     ? source_address + UINT32_C(2)
+                                                     : UINT32_C(0x280) +
+                                                           destination_register * 8u;
+            setUp();
+            create_cpu();
+            memory.rom[source_address] = (uint8_t)(cases[case_index].source >> 8);
+            memory.rom[source_address + 1u] = (uint8_t)cases[case_index].source;
+            memory.rom[destination_address] =
+                (uint8_t)(cases[case_index].destination >> 8);
+            memory.rom[destination_address + 1u] =
+                (uint8_t)cases[case_index].destination;
+
+            uint8_t program[2];
+            size_t program_size = 0u;
+            emit_word(program, &program_size,
+                      (uint16_t)(UINT16_C(0xb148) |
+                                 (uint16_t)(destination_register << 9) |
+                                 (uint16_t)source_register));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, program_size));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[source_register] = source_address;
+            if (source_register == 7u) before.ssp = source_address;
+            if (destination_register != source_register) {
+                before.address_registers[destination_register] = destination_address;
+                if (destination_register == 7u) before.ssp = destination_address;
+            }
+            const uint16_t extend =
+                (uint16_t)((source_register + destination_register) & 1u ? 0x0010u : 0u);
+            before.sr = (uint16_t)(UINT16_C(0x270f) | extend);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, (unsigned)(memory.reads - reads_before));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(destination_address,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(source_address + UINT32_C(2),
+                                    after.address_registers[source_register]);
+            if (destination_register == source_register) {
+                TEST_ASSERT_EQUAL_HEX32(source_address + UINT32_C(4),
+                                        after.address_registers[destination_register]);
+            } else {
+                TEST_ASSERT_EQUAL_HEX32(destination_address + UINT32_C(2),
+                                        after.address_registers[destination_register]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(
+                (uint16_t)(UINT16_C(0x2700) | extend | cases[case_index].flags),
+                after.sr);
+            tearDown();
+        }
+    }
+
+    /* A misaligned source raises vector 3 before either operand read or
+     * postincrement. */
+    setUp();
+    create_cpu();
+    uint8_t program[2];
+    size_t program_size = 0u;
+    emit_word(program, &program_size, UINT16_C(0xb549)); /* CMPM.W (A1)+,(A2)+ */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, program_size));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[1] = UINT32_C(0x181);
+    before.address_registers[2] = UINT32_C(0x190);
+    before.sr = UINT16_C(0x270f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, (unsigned)(memory.reads - reads_before));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(12), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(14), memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(7u, (unsigned)memory.write_attempts);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), after.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x190), after.address_registers[2]);
+    tearDown();
+}
+
+/* Unobserved size/direction neighbors remain unsupported without side effects. */
 static void cmpm_byte_neighbors_stay_unsupported(void) {
-    static const uint16_t opcodes[] = {0xb349u, 0xb389u, 0xb118u};
+    static const uint16_t opcodes[] = {0xb389u, 0xb118u};
     for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         setUp();
         create_cpu();
@@ -4649,6 +4967,36 @@ static void cmpm_byte_neighbors_stay_unsupported(void) {
         for (unsigned reg = 0u; reg < 8u; ++reg) {
             TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
             TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+        }
+        tearDown();
+    }
+}
+
+static void cmpm_word_neighbors_stay_unsupported(void) {
+    static const uint16_t opcodes[] = {0xb189u, 0xb158u};
+    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, opcodes[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
+        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.byte_reads);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
         }
         tearDown();
     }
@@ -6959,6 +7307,8 @@ int main(void) {
     RUN_TEST(lsl_neighbors_stay_unsupported);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(move_byte_immediate_to_data_register_loads_in_8_cycles);
     RUN_TEST(move_byte_immediate_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(eor_byte_data_register_to_data_register_xors_in_4_cycles);
@@ -6977,6 +7327,8 @@ int main(void) {
     RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
     RUN_TEST(move_byte_pc_indexed_neighbors_stay_unsupported);
+    RUN_TEST(movea_long_absolute_short_loads_all_address_registers);
+    RUN_TEST(movea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(movea_long_pc_index_loads_address_register_in_18_cycles);
     RUN_TEST(movea_pc_index_neighbors_stay_unsupported);
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
@@ -7038,7 +7390,9 @@ int main(void) {
     RUN_TEST(lea_pc_displacement_address_to_register_uses_8_cycles);
     RUN_TEST(lea_pc_displacement_neighbors_stay_unsupported);
     RUN_TEST(cmpm_byte_postincrement_compares_memory_in_12_cycles);
+    RUN_TEST(cmpm_word_postincrement_compares_all_register_pairs_in_12_cycles);
     RUN_TEST(cmpm_byte_neighbors_stay_unsupported);
+    RUN_TEST(cmpm_word_neighbors_stay_unsupported);
     RUN_TEST(movem_long_registers_to_predecrement_stores_downward_in_8_plus_8n_cycles);
     RUN_TEST(movem_long_predecrement_odd_address_enters_address_error);
     RUN_TEST(movem_register_to_memory_neighbors_stay_unsupported);
