@@ -2931,6 +2931,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(10);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x08a8)) {
+        /* BCLR #<data>,(d16,An) is the guest-observed static byte-memory
+         * form. Motorola PRM §4 BCLR, pp. 4-30–4-33: the memory bit number is
+         * modulo eight; Z reflects the old bit, and X/N/V/C are unchanged.
+         * UM Rev. 9.1 Table 8-8, p. 8-7 gives static BCLR memory 12(2/1)+;
+         * Table 8-1, p. 8-2 adds 8(2/0) for d16(An), totaling 20 clocks. */
+        uint16_t bit_extension = 0u;
+        uint16_t displacement = 0u;
+        status = fetch_word(cpu, &cursor, &bit_extension);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[base_register] +
+                                 (uint32_t)(int32_t)(int16_t)displacement;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t before = 0u;
+        status = read_byte(cpu, address, &before);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t bit_mask =
+            (uint8_t)(UINT8_C(1) << (unsigned)(bit_extension & UINT16_C(7)));
+        const uint8_t after = (uint8_t)(before & (uint8_t)~bit_mask);
+        status = write_byte(cpu, address, after);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((before & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
         /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
          * destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
