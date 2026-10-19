@@ -15724,6 +15724,79 @@ static void btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles(v
     }
 }
 
+/* Dynamic BTST Dn,Dn uses a modulo-32 bit number and only modifies Z. The
+ * M68000 Family PRM BTST, pp. 4-60 to 4-63, defines the operation and flags;
+ * MC68000 User's Manual Rev. 9.1 Table 8-8 (printed p. 8-7) gives 6(1/0). */
+static void btst_dynamic_data_register_sets_only_zero_in_6_cycles(void) {
+    static const uint8_t bit_numbers[] = {0u, 1u, 31u, 32u, 33u, 63u, 255u};
+    static const uint16_t sr_values[] = {UINT16_C(0x271f), UINT16_C(0x271b)};
+    for (unsigned bit_register = 0u; bit_register < 8u; ++bit_register) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (size_t sample = 0u;
+                 sample < sizeof(bit_numbers) / sizeof(bit_numbers[0]); ++sample) {
+                for (size_t flags = 0u; flags < sizeof(sr_values) / sizeof(sr_values[0]);
+                     ++flags) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0x0100) |
+                        (uint16_t)(bit_register << 9) | (uint16_t)destination);
+                    uint8_t program[2];
+                    size_t length = 0u;
+                    emit_word(program, &length, opcode);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned reg = 0u; reg < 8u; ++reg)
+                        before.data_registers[reg] =
+                            UINT32_C(0x13579bdf) ^ (reg * UINT32_C(0x11111111));
+                    before.data_registers[bit_register] = bit_numbers[sample];
+                    if (destination != bit_register) {
+                        const unsigned bit = (unsigned)(bit_numbers[sample] & 31u);
+                        const uint32_t mask = UINT32_C(1) << bit;
+                        if (((bit_register + destination + (unsigned)sample) & 1u) != 0u)
+                            before.data_registers[destination] |= mask;
+                        else
+                            before.data_registers[destination] &= ~mask;
+                    }
+                    before.sr = sr_values[flags];
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+                    const uint32_t destination_value = before.data_registers[destination];
+                    const unsigned selected_bit =
+                        (unsigned)(before.data_registers[bit_register] & 31u);
+                    const size_t reads_before = memory.reads;
+                    const unsigned writes_before = memory.write_attempts;
+                    const size_t byte_reads_before = memory.byte_reads;
+                    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(6));
+                    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                    TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                    TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
+
+                    owned_cpu_state after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &after));
+                    uint16_t expected_sr =
+                        (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x0004));
+                    if ((destination_value & (UINT32_C(1) << selected_bit)) == 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    for (unsigned reg = 0u; reg < 8u; ++reg)
+                        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                                after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
 /* Guest-observed (05-02 task 2): static BTST on a byte at (d16,An). Motorola
  * PRM §4 BTST, pp. 4-61–4-63: memory bits are modulo eight and only Z changes.
  * UM Rev. 9.1 Table 8-8 p. 8-7 gives 8(2/0)+; Table 8-1 p. 8-2 adds
@@ -16129,7 +16202,7 @@ static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
-        {{0x03u, 0x00u, 0x00u, 0x00u}, 2u, "BTST D1,D0"},
+        {{0x03u, 0x10u, 0x00u, 0x00u}, 2u, "BTST D1,(A0)"},
         {{0x08u, 0xc0u, 0x00u, 0x00u}, 4u, "BSET #0,D0"},
         {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
         {{0x08u, 0x80u, 0x00u, 0x00u}, 4u, "BCLR #0,D0"},
@@ -16516,6 +16589,7 @@ int main(void) {
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
     RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
+    RUN_TEST(btst_dynamic_data_register_sets_only_zero_in_6_cycles);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
     RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);
