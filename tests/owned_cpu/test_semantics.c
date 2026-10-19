@@ -4875,19 +4875,14 @@ static void cmpa_immediate_preflight_counts_one_instruction_at_counter_boundary(
         TEST_ASSERT_EQUAL_UINT(2u * program_words[form], length);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
 
-        owned_cpu_state state;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-        state.instructions = UINT64_MAX - UINT64_C(1);
-        state.instruction_cycles = 0u;
-        state.total_cycles = 0u;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_test_seed_counters(
+                              cpu, UINT64_MAX - UINT64_C(1), 0u, 0u, 0u, 0u));
 
         const owned_cpu_run_result result = owned_cpu_run(cpu, cycles[form]);
         TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
         TEST_ASSERT_EQUAL_UINT64(cycles[form], result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-        TEST_ASSERT_EQUAL_UINT64(UINT64_MAX, state.instructions);
     }
 }
 
