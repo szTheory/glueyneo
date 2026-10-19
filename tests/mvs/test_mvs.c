@@ -3330,6 +3330,97 @@ static void check_single_cartridge_slot_selection(const uint8_t *bundle,
     free(guest.copy);
 }
 
+/* The pinned MAME P2 bank write path is exercised by original synthetic guest
+ * instructions. Distinct pages make a wrong-bank mapping visible without
+ * relying on private media bytes or an emulator-generated expected trace. */
+static void check_p2_banking_guest_write_and_instance_reset(const uint8_t *bundle,
+                                                            size_t size) {
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    guest.program[0u] = 0x12u;
+    guest.program[1u] = 0x34u; /* wrong linear mapping control */
+    guest.program[0x100000u] = 0x11u;
+    guest.program[0x100001u] = 0x22u; /* reset bank zero */
+    guest.program[0x1ffffeu] = 0xabu;
+    guest.program[0x1fffffu] = 0xcdu;
+    guest.program[0x200000u] = 0x33u;
+    guest.program[0x200001u] = 0x44u; /* bank one */
+    guest.program[0x2ffffeu] = 0xcau;
+    guest.program[0x2fffffu] = 0xfeu;
+    guest.program[0x400000u] = 0x55u;
+    guest.program[0x400001u] = 0x66u; /* bank three, bounds control */
+
+    uint8_t *code = emit_move_w_imm(guest.bios + 0x100u, 0x0009u,
+                                    UINT32_C(0x002ffff8));
+    emit_stop(code);
+    gn_instance *selected = NULL;
+    assert(gn_create(&selected) == GN_STATUS_OK);
+    assert(gn_load_mvs(selected, &guest.manifest) == GN_STATUS_OK);
+
+    /* gn_load_mvs owns its inputs: rewrite the source guest after loading the
+     * first instance to give an isolated instance a valid-then-invalid bank
+     * sequence. MAME masks the select to three bits, then falls back to bank
+     * zero when the selected page exceeds the loaded program region. */
+    memset(guest.bios + 0x100u, 0, 32u);
+    code = emit_move_w_imm(guest.bios + 0x100u, 1u, UINT32_C(0x002ffff0));
+    code = emit_move_w_imm(code, 0x000fu, UINT32_C(0x002ffff0));
+    emit_stop(code);
+    gn_instance *invalid_select = NULL;
+    assert(gn_create(&invalid_select) == GN_STATUS_OK);
+    assert(gn_load_mvs(invalid_select, &guest.manifest) == GN_STATUS_OK);
+
+    gn_run_result run;
+    const gn_status selected_status = gn_run_mvs(selected, 100000u, &run);
+    if (selected_status != GN_STATUS_OK) {
+        gn_mvs_bus_fault_observation failed_write;
+        assert(selected_status == GN_STATUS_CPU_FAILURE);
+        assert(gn_observe_mvs_bus_fault(selected, &failed_write,
+                                        sizeof(failed_write)) == GN_STATUS_OK);
+        assert(failed_write.valid == 1u &&
+               failed_write.access == GN_MVS_BUS_ACCESS_WRITE &&
+               failed_write.width == 2u &&
+               failed_write.address == UINT32_C(0x002ffff8));
+    }
+    assert(selected_status == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    uint16_t word = 0u;
+    assert(gn_test_mvs_read_bus(selected, UINT32_C(0x00200000), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0x3344));
+    assert(gn_test_mvs_read_bus(selected, UINT32_C(0x002ffffe), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0xcafe));
+
+    /* The second image remains on its default bank while the first is on 1. */
+    assert(gn_test_mvs_read_bus(invalid_select, UINT32_C(0x00200000), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0x1122));
+
+    assert(gn_run_mvs(invalid_select, 100000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    assert(gn_test_mvs_read_bus(invalid_select, UINT32_C(0x00200000), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0x1122));
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(invalid_select, &observation,
+                                    sizeof(observation)) == GN_STATUS_OK);
+    assert(observation.valid == 0u);
+
+    assert(gn_reset(selected) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(selected, UINT32_C(0x00200000), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0x1122));
+    assert(gn_test_mvs_read_bus(selected, UINT32_C(0x002ffffe), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0xabcd));
+    assert(gn_observe_mvs_bus_fault(selected, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(observation.valid == 0u);
+    gn_destroy(invalid_select);
+    gn_destroy(selected);
+    free(guest.copy);
+}
+
 /* Pinned MAME 31e52312 neogeo_base_state::io_control_w offset 0 selects the
  * controller protocol on optional input devices. This native profile has no
  * host input device, so the guest write is accepted without a device effect. */
@@ -3381,6 +3472,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
     check_single_cartridge_slot_selection(bundle, size);
+    check_p2_banking_guest_write_and_instance_reset(bundle, size);
 }
 
 int main(int argc, char **argv) {
