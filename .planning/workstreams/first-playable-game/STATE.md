@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 milestone: first-playable-game
 current_phase: 05
 current_phase_name: Selected MVS Boot
-current_plan: 01 of 04 — not started
+current_plan: 2 of 4
 status: executing
-stopped_at: Phase 05 plans 05-01 through 05-04 checked; ready to execute; phase incomplete
-last_updated: "2026-10-17T02:07:04.843Z"
-state_head: 63b5d1846a0ebf92026be06f2af048bf5828cd8c
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-10-19T00:22:47.048Z"
+state_head: 321a50ef9f9dd6ede97bc2deae6f3583548fdb2e
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 66
-  completed_plans: 62
+  completed_plans: 63
 milestone_name: First Playable Game
 last_activity: 2026-10-16
 last_activity_desc: Phase 05 research and four plans checked; no emulator execution
@@ -25,12 +25,12 @@ last_activity_desc: Phase 05 research and four plans checked; no emulator execut
 See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase05 — Selected MVS Boot; plans checked, ready to execute.
+**Current focus:** Phase 05 — Selected MVS Boot
 
 ## Current Position
 
-**Phase:** 05 (Selected MVS Boot)
-**Current Plan:** 01 of 04 — not started
+**Phase:** 05 (Selected MVS Boot) — EXECUTING
+**Current Plan:** 2 of 4
 **Status:** Ready to execute
 
 Phase05 remains incomplete. Research, pattern mapping and independent plan
@@ -88,6 +88,18 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 
 ## Session
 
-**Last session:** 2026-10-17T02:06:21.452Z
-**Stopped at:** Phase 05 plans 05-01 through 05-04 checked; ready to execute; phase incomplete
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-01-PLAN.md
+**Last session:** 2026-10-19T00:22:46.410Z
+**Stopped at:** Completed 05-01-PLAN.md
+**Resume file:** None
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 05 P01 | 46m | 3 tasks | 8 files |
+
+## Decisions
+
+- [Phase 05]: Keep the historical selected-game main-fault access and cause unknown until a new observation establishes them. — The prior observation omitted the exact access and current synthetic diagnosis does not establish a cause.
+- [Phase 05]: Keep detailed native fields in ignored local reports; expose only finite generic diagnosis tokens through public_result. — Detailed execution values may disclose private game or device information, while public projection requires bounded generic evidence.
+- [Phase 05]: Use the owned-debug incremental build and explicit build, import, guest, output, and report bounds for ordinary local diagnosis. — This makes repeated local diagnosis usable while constraining host time and report size.
