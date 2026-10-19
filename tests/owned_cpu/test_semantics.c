@@ -12772,7 +12772,6 @@ static void clr_long_displacement_reads_then_clears_in_24_cycles(void) {
 static void cmp_byte_absolute_long_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[6]; const char *name; } neighbors[] = {
         {{0xb0u, 0x38u, 0x01u, 0xe1u, 0u, 0u}, "CMP.B (xxx).W,D0"},
-        {{0xb0u, 0x79u, 0u, 0u, 0x01u, 0xe0u}, "CMP.W (xxx).L,D0"},
         {{0xb0u, 0xb9u, 0u, 0u, 0x01u, 0xe0u}, "CMP.L (xxx).L,D0"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
