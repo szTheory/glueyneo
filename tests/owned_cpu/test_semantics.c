@@ -793,6 +793,7 @@ static void move_long_address_register_to_predecrement_stores_in_12_cycles(void)
             before.address_registers[destination_register] = destination_before;
             source_value = before.address_registers[source_register];
             before.sr = UINT16_C(0x271f);
+            before.ssp = before.address_registers[7];
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_restore_state(cpu, &before));
 
