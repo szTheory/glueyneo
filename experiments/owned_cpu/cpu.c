@@ -1722,6 +1722,33 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(20);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a28)) {
+        /* TST.B (d16,An) (guest demanded, plan 05-02). Byte accesses permit
+         * odd addresses. PRM TST pp. 4-192 to 4-193 defines N/Z from the byte,
+         * clears V/C, and preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives
+         * 4(1/0); Table 8-1 p. 8-2 adds 8(2/0) for byte (d16,An), totaling
+         * 12 clocks and two word fetches plus one byte operand read. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t address = cpu->address_registers[base_register] +
+            (uint32_t)(int32_t)(int16_t)extension;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t value = 0u;
+        status = read_byte(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a68)) {
         /* TST.W (d16,An) (guest demanded, plan 05-02). The displacement is
          * signed and the operand is read without changing An. PRM TST pp.
