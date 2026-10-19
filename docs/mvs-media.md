@@ -581,7 +581,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 30 | `MOVE.B #imm` | Dn destination (05-22 rerun 12) | 8 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-2 p. 8-2 |
 | 31 | `EOR.B` | Dm source, Dn destination (05-22 rerun 14) | 4 | PRM EOR pp. 4-99 to 4-100; UM Table 8-4 p. 8-4 |
 | 32 | `AND.B` | Dm source, Dn destination (05-22 rerun 15) | 4 | PRM AND pp. 4-15 to 4-17; UM Table 8-4 p. 8-4 |
-| 33 | `SUBI.B #imm` | Dn (05-22 rerun 16) | 8 | PRM SUBI pp. 4-181 to 4-182; UM Table 8-5 p. 8-5 |
+| 33 | `SUBI.B #imm` | Dn (05-22 rerun 16) | 8 | PRM SUBI pp. 4-179 to 4-180; UM Table 8-5 p. 8-5 |
 | 34 | `CMPI.L #imm` | `(xxx).L`, operand not written (05-22 rerun 17) | 28 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
 | 35 | `LEA` | `(xxx).W` source, An destination (05-22 rerun 18) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
 | 36 | `ADD.B` | `(An)+` source, Dn destination (A7 steps by 2) (05-22 rerun 19) | 8 | PRM ADD pp. 4-3 to 4-5, section 2.2.4 p. 2-6; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
@@ -608,6 +608,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 57 | `ADD.L Dm,Dn` | all D0–D7 source/destination pairs; full 32-bit sum updates N/Z/V/C/X and preserves other SR bits; opcode fetch only, no data access | 8 | PRM §4 ADD pp. 4-4 to 4-6; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 (6 clocks plus footnote **'s 2-clock register-direct adjustment); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 58 | `CMPA.W #imm,An` | immediate word source, A0–A7 destination; sign-extended 32-bit comparison | 10 | PRM CMPA pp. 4-77 to 4-78; UM Rev. 9.1 Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
 | 59 | `SUB.W Dm,Dn` | all D0–D7 source/destination pairs; low-word subtraction preserves Dn[31:16], updates X/N/Z/V/C including borrow; one opcode fetch and no data operand access | 4 | PRM §4 SUB pp. 4-174 to 4-175; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2 |
+| 60 | `SUBI.W #imm,Dn` | all D0–D7 destinations; subtracts the full immediate word from Dn's low word, preserves Dn[31:16], updates X/N/Z/V/C including borrow; opcode and immediate word reads, no data write | 8 | PRM §4 SUBI pp. 4-179 to 4-180; MC68000 UM Rev. 9.1 Table 8-5 p. 8-5 |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).

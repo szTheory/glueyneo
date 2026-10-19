@@ -4121,6 +4121,40 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0440)) {
+        /* SUBI.W #<data>,Dn for the data-register-direct destination only.
+         * The MC68000 PRM §4 SUBI pp. 4-179 to 4-180 specifies the full
+         * immediate word, word-sized result/flags, X from borrow and
+         * preservation of Dn[31:16]. UM Rev. 9.1 Table 8-5 p. 8-5 gives
+         * byte/word immediate-to-Dn as 8(2/0), including its immediate fetch. */
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination_full =
+            cpu->data_registers[destination_register];
+        const uint16_t destination = (uint16_t)destination_full;
+        const uint16_t result = (uint16_t)(destination - immediate);
+        uint16_t flags =
+            (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((result & UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ immediate) & (destination ^ result) &
+             UINT16_C(0x8000)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < immediate)
+            flags = (uint16_t)(flags | SR_C | SR_X);
+        cpu->data_registers[destination_register] =
+            (destination_full & UINT32_C(0xffff0000)) | result;
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0680)) {
         /* ADDI.L #<data>,Dn (guest demanded, plan 05-02). PRM §4 ADDI,
          * pp. 4-9 to 4-10 specifies full-width addition, N/Z/V/C, and X as

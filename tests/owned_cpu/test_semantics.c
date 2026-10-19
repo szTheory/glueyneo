@@ -10191,7 +10191,6 @@ static void addi_word_immediate_neighbors_stay_unsupported(void) {
         {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
         {{0x06, 0x52, 0x00, 0x01}, "ADDI.W #1,(A2)"},
         {{0x06, 0x4a, 0x00, 0x01}, "ADDI.W #1,A2 (illegal)"},
-        {{0x04, 0x42, 0x00, 0x01}, "SUBI.W #1,D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
