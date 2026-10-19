@@ -1989,7 +1989,7 @@ static void eor_byte_data_register_to_data_register_xors_in_4_cycles(void) {
 }
 
 /* Unobserved neighbors of EOR.B Dm,Dn stay unsupported with no side effect:
- * EOR.W Dm,Dn; EOR.L Dm,Dn; EOR.B Dm,(An); EOR.B Dm,(An)+; CMP.B Dm,Dn. */
+ * EOR.W Dm,Dn; EOR.L Dm,Dn; EOR.B Dm,(An); EOR.B Dm,(An)+. */
 static void eor_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -1999,7 +1999,6 @@ static void eor_byte_data_register_to_data_register_neighbors_stay_unsupported(v
         {{0xb3, 0x82}, "EOR.L D1,D2"},
         {{0xb3, 0x12}, "EOR.B D1,(A2)"},
         {{0xb3, 0x1a}, "EOR.B D1,(A2)+"},
-        {{0xb4, 0x01}, "CMP.B D1,D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));

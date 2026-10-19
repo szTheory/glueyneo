@@ -3842,6 +3842,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned reg = (unsigned)(*opcode & 7u);
         write_address_register(cpu, reg, cpu->address_registers[reg] + (uint32_t)quick);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb000)) {
+        /* CMP.B Dm,Dn (guest demanded). The direct-register encoding is
+         * restricted to this byte opmode; compare Dn's low byte minus Dm's,
+         * update N/Z/V/C, and preserve X and both registers. PRM CMP pp. 4-75
+         * to 4-76 defines the compare flags; UM Rev. 9.1 Table 8-4 (printed
+         * p. 8-4) gives 4(1/0) for byte op<ea>,Dn plus zero Dn EA clocks. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t source = (uint8_t)cpu->data_registers[source_reg];
+        const uint8_t destination = (uint8_t)cpu->data_registers[destination_reg];
+        const uint8_t difference = (uint8_t)(destination - source);
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
+        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
+            flags = (uint16_t)(flags | SR_V);
+        if (destination < source) flags = (uint16_t)(flags | SR_C);
+        cpu->sr = flags;
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb040)) {
         /* CMP.W Dn,Dn: Motorola/NXP M68000 User's Manual Rev. 9.1,
          * Table 8-4 (printed p. 8-4), CMP word op<ea>,Dn with Dn direct: 4(1/0).
