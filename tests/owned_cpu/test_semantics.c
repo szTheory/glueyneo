@@ -7369,6 +7369,108 @@ static void subq_long_selects_every_register_and_every_quick_value(void) {
 }
 
 /* Guest-observed encoding (05-02): CLR.W (d8,An,Xn). */
+/* Guest-observed encoding (05-02): CLR.L (An)+. */
+static void clr_long_postincrement_reads_both_words_then_clears_for_all_address_registers(void) {
+    for (unsigned address_register = 0u; address_register < 8u;
+         ++address_register) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            0x42u, (uint8_t)(0x98u | address_register)};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.address_registers[address_register] = UINT32_C(0x1e0);
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271b); /* X, N, V, C set; Z clear. */
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+        memory.rom[0x1e0u] = 0x12u;
+        memory.rom[0x1e1u] = 0x34u;
+        memory.rom[0x1e2u] = 0x56u;
+        memory.rom[0x1e3u] = 0x78u;
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0),
+            memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e2),
+            memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before + 2u, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e0),
+            memory.write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX16(0u, memory.write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e2),
+            memory.write_addresses[writes_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX16(0u,
+            memory.write_values[writes_before + 1u]);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            const uint32_t expected = reg == address_register
+                ? UINT32_C(0x1e4) : before.address_registers[reg];
+            TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+        }
+        if (address_register == 7u)
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e4), after.ssp);
+        else
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void clr_long_postincrement_odd_address_takes_vector_three_without_operand_access(void) {
+    const uint8_t program[] = {0x42u, 0x9au}; /* CLR.L (A2)+ */
+    create_cpu();
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x1e1);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e1), after.address_registers[2]);
+    for (size_t i = reads_before; i < memory.reads && i < ROM_SIZE; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[i]);
+    for (size_t i = writes_before; i < memory.write_attempts && i < MAX_WRITES; ++i)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.write_addresses[i]);
+}
+
+static void clr_long_postincrement_neighbors_stay_unsupported(void) {
+    static const uint8_t programs[][2] = {
+        {0x42u, 0x58u}, /* CLR.W (A0)+ */
+        {0x42u, 0x18u}, /* CLR.B (A0)+ */
+        {0x42u, 0x90u}, /* CLR.L (A0) */
+        {0x42u, 0xa0u}, /* CLR.L -(A0) */
+    };
+    for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
+        assert_unobserved_encoding_has_no_side_effect(programs[i], 2u);
+}
+
 static void clr_word_address_index_reads_then_clears_for_register_and_index_sizes(void) {
     static const uint32_t indexes[8] = {
         UINT32_C(0x00000002), UINT32_C(0x0000fffc), UINT32_C(0x00010001),
@@ -8776,6 +8878,9 @@ int main(void) {
     RUN_TEST(moveq_selects_all_registers_and_sign_extends);
     RUN_TEST(addq_long_uses_eight_for_zero_and_sets_extend_flags);
     RUN_TEST(subq_long_selects_every_register_and_every_quick_value);
+    RUN_TEST(clr_long_postincrement_reads_both_words_then_clears_for_all_address_registers);
+    RUN_TEST(clr_long_postincrement_odd_address_takes_vector_three_without_operand_access);
+    RUN_TEST(clr_long_postincrement_neighbors_stay_unsupported);
     RUN_TEST(clr_word_address_index_reads_then_clears_for_register_and_index_sizes);
     RUN_TEST(clr_word_address_index_aliases_base_register_without_scaling);
     RUN_TEST(clr_word_address_index_odd_effective_address_takes_vector_three_before_operand_access);
