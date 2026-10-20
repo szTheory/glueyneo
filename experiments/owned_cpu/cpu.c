@@ -1794,7 +1794,7 @@ static uint64_t pea_control_ea_cycles(uint16_t opcode) {
     }
 }
 
-static owned_cpu_status resolve_pea_control_ea(
+static owned_cpu_status resolve_control_ea(
     owned_cpu *cpu, uint16_t opcode, uint32_t *cursor,
     uint32_t *effective_address) {
     const unsigned mode = (unsigned)((opcode >> 3) & 7u);
@@ -1819,8 +1819,8 @@ static owned_cpu_status resolve_pea_control_ea(
         return OWNED_CPU_OK;
     }
 
-    /* PEA PC-index admits only the MC68000 brief extension. Full-format
-     * extensions stay outside this CPU subset. */
+    /* Control-EA PC-index admits only the MC68000 brief extension.
+     * Full-format extensions stay outside this CPU subset. */
     if ((extension & UINT16_C(0x0700)) != 0u)
         return OWNED_CPU_UNSUPPORTED_OPCODE;
     const unsigned index_register = (unsigned)((extension >> 12) & 7u);
@@ -1835,13 +1835,30 @@ static owned_cpu_status resolve_pea_control_ea(
     return OWNED_CPU_OK;
 }
 
+static uint64_t jsr_control_ea_cycles(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xffc0)) != UINT16_C(0x4e80)) return 0u;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    switch (mode) {
+        case 2u: return UINT64_C(16);
+        case 5u: return UINT64_C(18);
+        case 6u: return UINT64_C(22);
+        case 7u:
+            if (reg == 0u || reg == 2u) return UINT64_C(18);
+            if (reg == 1u) return UINT64_C(20);
+            if (reg == 3u) return UINT64_C(22);
+            return 0u;
+        default: return 0u;
+    }
+}
+
 static owned_cpu_status execute_pea_control_ea(
     owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
     uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
     step_kind *kind) {
     const uint64_t instruction_cycles = pea_control_ea_cycles(opcode);
     uint32_t effective_address = 0u;
-    owned_cpu_status status = resolve_pea_control_ea(
+    owned_cpu_status status = resolve_control_ea(
         cpu, opcode, cursor, &effective_address);
     if (status != OWNED_CPU_OK) {
         cpu->fault_pc = instruction_pc;
@@ -1878,6 +1895,54 @@ static owned_cpu_status execute_pea_control_ea(
         cpu->instruction_register = opcode;
         return status;
     }
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
+static owned_cpu_status execute_jsr_control_ea(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const uint64_t instruction_cycles = jsr_control_ea_cycles(opcode);
+    uint32_t target = 0u;
+    owned_cpu_status status = resolve_control_ea(
+        cpu, opcode, cursor, &target);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+
+    const uint32_t stack_destination =
+        cpu->address_registers[7] - UINT32_C(4);
+    if ((stack_destination & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         stack_destination, 0, 0);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    /* PRM §4 JSR pushes the continuation after the EA extensions. Resolve
+     * extensions before exact-cycle counter preflight, then write the return
+     * address and transfer control without fetching the target in this step. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                             1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    status = push_long(cpu, *cursor);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    *cursor = target;
     *cycles = instruction_cycles;
     return OWNED_CPU_OK;
 }
@@ -6618,71 +6683,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                                         &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
         if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4e90)) {
-        /* JSR (An) (guest demanded, plan 05-11). Pushes the address of the next
-         * instruction, then continues at An. Other JSR modes stay unsupported
-         * unless added separately. PRM section 4 JSR, p. 4-109; User's Manual
-         * Rev. 9.1 Table 8-10 (printed p. 8-8): JSR (An) is 16(2/2). */
-        const uint32_t target = cpu->address_registers[*opcode & 7u];
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+    } else if (jsr_control_ea_cycles(*opcode) != 0u) {
+        /* JSR control EAs are distinct from SWAP and PEA. PRM §4 JSR p. 4-109
+         * and UM Rev. 9.1 Table 8-10 p. 8-8 define its operation and complete
+         * timing by EA. */
+        status = execute_jsr_control_ea(cpu, instruction_pc, *opcode,
+                                        &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
-        status = push_long(cpu, cursor);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        cursor = target;
-        *cycles = UINT64_C(16);
-    } else if (*opcode == UINT16_C(0x4eb9)) {
-        uint16_t high = 0u;
-        uint16_t low = 0u;
-        status = fetch_word(cpu, &cursor, &high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        /* JSR absolute-long pushes the return PC after both extension words.
-         * Motorola M68000 Family PRM §4 JSR, p. 4-109; User's Manual
-         * Table 8-10, p. 8-8: JSR (xxx).L is 20(3/2). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        status = push_long(cpu, cursor);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        cursor = ((uint32_t)high << 16) | (uint32_t)low;
-        *cycles = UINT64_C(20);
-    } else if (*opcode == UINT16_C(0x4eba)) {
-        uint16_t encoded_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &encoded_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        uint32_t displacement = (uint32_t)encoded_displacement;
-        if ((displacement & UINT32_C(0x8000)) != 0u)
-            displacement |= UINT32_C(0xffff0000);
-        /* Motorola M68000 PRM §4 JSR, p. 4-109: push the address after the
-         * instruction and jump to the control EA. PC-relative displacement
-         * uses the extension-word address (PRM §2.2.11, p. 2-13). The 68000
-         * User's Manual Table 8-10, p. 8-8 gives JSR (d16,PC) 18 clocks
-         * (2 reads, 2 writes). Other JSR addressing modes remain unsupported. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        status = push_long(cpu, cursor);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        cursor = (instruction_pc + UINT32_C(2)) + displacement;
-        *cycles = UINT64_C(18);
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if ((*opcode & UINT16_C(0xff80)) == UINT16_C(0x4880) &&
                is_movem_register_to_memory_ea(
                    (uint16_t)(*opcode & UINT16_C(0x003f))) != 0) {

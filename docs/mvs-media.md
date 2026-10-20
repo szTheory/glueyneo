@@ -304,12 +304,16 @@ short, and absolute long; 2/2/2/3/3/3/4 reads and one word write), and
 Rev. 9.1, Table 8-2, printed p. 8-2. Absolute-long
 stores use the required bus width; odd word destinations take the address-error
 path. The immediate-to-Dn form preserves the upper half of the destination,
-updates N/Z/V/C, and preserves X. BSR.W (18 clocks), JSR PC-displacement only
-(18 clocks), RTS (16 clocks), and LEA absolute-long (12 clocks) are also covered
-by their cited manual timing rows. JSR pushes the address after its extension
-word and computes the PC-relative target from the extension-word address
-(Motorola *M68000 Family Programmer's Reference Manual*, §4 JSR p. 4-109 and
-§2.2.11 p. 2-13). Other JSR effective-address forms remain unsupported.
+updates N/Z/V/C, and preserves X. BSR.W (18 clocks), JSR's supported control-EA
+forms (16/18/22/18/20/18/22 clocks for `(An)`, `d16(An)`, brief indexed An,
+absolute short/long, `d16(PC)` and brief indexed PC), RTS (16 clocks), and LEA
+absolute-long (12 clocks) are also covered by their cited manual timing rows.
+JSR pushes the continuation after its EA extensions and computes a PC-relative
+target from the extension-word address (Motorola *M68000 Family Programmer's
+Reference Manual*, §4 JSR p. 4-109 and §2.2.11 p. 2-13). Full-format index and
+non-control effective addresses remain unsupported. The owned core performs no
+target fetch in the same instruction step; its callback read count reflects the
+opcode and required EA extension words, not a claim about silicon bus chronology.
 The current owned CPU subset supports MOVEM.W/L register-to-memory and
 memory-to-register transfers across the documented addressing forms listed in
 `experiments/owned_cpu/SUBSET.md`. Memory-to-register mask order is D0–D7 then
