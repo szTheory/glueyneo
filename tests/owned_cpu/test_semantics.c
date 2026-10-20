@@ -369,14 +369,190 @@ static void jsr_pc_displacement_pushes_return_pc_in_18_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x112), observation.pc);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ffc), observation.address_registers[7]);
+}
 
-    const uint8_t unsupported_absolute_short[] = {
-        0x4eu, 0xb8u, 0x01u, 0x20u}; /* JSR absolute-short remains unsupported. */
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_absolute_short, sizeof(unsupported_absolute_short)));
-    result = owned_cpu_run(cpu, UINT64_C(30));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4eb8), result.instruction_register);
+/* JSR resolves a legal control EA, pushes the continuation after extensions,
+ * then installs the target without fetching it in the same instruction.
+ * UM Rev. 9.1 Table 8-10, printed p. 8-8, supplies each timing total. */
+static void jsr_control_ea_family_pushes_return_pc_with_table_timings(void) {
+    static const struct {
+        uint16_t opcode;
+        uint16_t extension[2];
+        size_t extension_words;
+        int has_index;
+        int index_is_address;
+        unsigned index_register;
+        uint32_t index_value;
+        uint32_t initial_stack;
+        uint32_t expected_target;
+        uint64_t cycles;
+        size_t explicit_reads;
+        unsigned supervisor;
+    } cases[] = {
+        {UINT16_C(0x4e90), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+         UINT32_C(0x2000), UINT32_C(0x0300), UINT64_C(16), 1u, 1u},
+        {UINT16_C(0x4ea8), {UINT16_C(0xfff0), 0u}, 1u, 0, 0, 0u, 0u,
+         UINT32_C(0x2000), UINT32_C(0x02f0), UINT64_C(18), 2u, 1u},
+        {UINT16_C(0x4eb1), {UINT16_C(0x2004), 0u}, 1u, 1, 0, 2u,
+         UINT32_C(0x0000fffe), UINT32_C(0x2000), UINT32_C(0x0312),
+         UINT64_C(22), 2u, 1u},
+        {UINT16_C(0x4eb1), {UINT16_C(0xc8fc), 0u}, 1u, 1, 1, 4u,
+         UINT32_C(0x00000020), UINT32_C(0x2000), UINT32_C(0x032c),
+         UINT64_C(22), 2u, 1u},
+        {UINT16_C(0x4ef8), {UINT16_C(0x8120), 0u}, 1u, 0, 0, 0u, 0u,
+         UINT32_C(0x2000), UINT32_C(0xffff8120), UINT64_C(18), 2u, 1u},
+        {UINT16_C(0x4ef9), {UINT16_C(0x0000), UINT16_C(0x0120)}, 2u,
+         0, 0, 0u, 0u, UINT32_C(0x2000), UINT32_C(0x0120),
+         UINT64_C(20), 3u, 1u},
+        {UINT16_C(0x4eba), {UINT16_C(0x0010), 0u}, 1u, 0, 0, 0u, 0u,
+         UINT32_C(0x2000), UINT32_C(0x0112), UINT64_C(18), 2u, 1u},
+        {UINT16_C(0x4efb), {UINT16_C(0x1808), 0u}, 1u, 1, 0, 1u,
+         UINT32_C(0x00000020), UINT32_C(0x2000), UINT32_C(0x012a),
+         UINT64_C(22), 2u, 1u},
+        /* Source A7 aliases the active supervisor stack: target is sampled
+         * before push_long moves the stack from 0x300 to 0x2fc. */
+        {UINT16_C(0x4e97), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+         UINT32_C(0x0300), UINT32_C(0x0300), UINT64_C(16), 1u, 1u},
+        /* JSR is legal in user mode and pushes through the active USP. */
+        {UINT16_C(0x4e97), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+         UINT32_C(0x0300), UINT32_C(0x0300), UINT64_C(16), 1u, 0u},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        uint8_t program[6];
+        size_t length = 0u;
+        emit_word(program, &length, cases[index].opcode);
+        for (size_t word = 0u; word < cases[index].extension_words; ++word)
+            emit_word(program, &length, cases[index].extension[word]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+            before.address_registers[reg] =
+                UINT32_C(0x0300) + reg * UINT32_C(0x10);
+        }
+        before.address_registers[7] = cases[index].initial_stack;
+        if (cases[index].has_index != 0) {
+            if (cases[index].index_is_address != 0)
+                before.address_registers[cases[index].index_register] =
+                    cases[index].index_value;
+            else
+                before.data_registers[cases[index].index_register] =
+                    cases[index].index_value;
+        }
+        before.sr = cases[index].supervisor != 0u
+            ? UINT16_C(0x2715) : UINT16_C(0x0715);
+        before.ssp = cases[index].supervisor != 0u
+            ? cases[index].initial_stack : UINT32_C(0x01f0);
+        before.usp = cases[index].supervisor == 0u
+            ? cases[index].initial_stack : UINT32_C(0x01f0);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, cases[index].cycles);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cases[index].cycles, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(cases[index].explicit_reads,
+                               memory.reads - reads_before);
+        for (size_t read = 0u; read < cases[index].explicit_reads; ++read)
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100) +
+                                    (uint32_t)read * UINT32_C(2),
+                                    memory.read_addresses[reads_before + read]);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts - writes_before);
+        const uint32_t stack_destination = cases[index].initial_stack - 4u;
+        const uint32_t return_pc = UINT32_C(0x0100) + (uint32_t)length;
+        TEST_ASSERT_EQUAL_HEX32(stack_destination,
+                                memory.write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX16((uint16_t)(return_pc >> 16),
+                                memory.write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX32(stack_destination + 2u,
+                                memory.write_addresses[writes_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX16((uint16_t)return_pc,
+                                memory.write_values[writes_before + 1u]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].expected_target, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+            const uint32_t expected_address = reg == 7u
+                ? stack_destination : before.address_registers[reg];
+            TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                    after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(cases[index].supervisor != 0u
+                                    ? stack_destination : before.ssp,
+                                after.ssp);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].supervisor == 0u
+                                    ? stack_destination : before.usp,
+                                after.usp);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void jsr_control_ea_extension_fault_and_counter_preflight_leave_stack_untouched(void) {
+    const uint8_t indexed[] = {0x4eu, 0xb0u, 0x20u, 0x04u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(indexed, sizeof(indexed)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.address_registers[7] = UINT32_C(0x0200);
+    before.ssp = UINT32_C(0x0200);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 2u; /* brief extension callback */
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4eb0), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state faulted;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_test_capture_faulted_state(cpu, &faulted));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0200), faulted.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0200), faulted.ssp);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(indexed, sizeof(indexed)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, UINT64_MAX, 0u, 0u, 0u, 0u));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2000), after.address_registers[7]);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
 }
 
 static void addq_byte_displacement_address_updates_one_byte_in_16_cycles(void) {
@@ -16089,7 +16265,8 @@ static void jsr_address_register_indirect_pushes_return_pc_in_16_cycles(void) {
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
 }
 
-/* Unobserved neighbors of JSR (An) must stay unsupported. */
+/* JSR accepts only control EAs: auto-update, register-direct and immediate
+ * forms remain outside its MC68000 destination set. */
 static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
@@ -16097,9 +16274,10 @@ static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x4e, 0x98, 0x00, 0x00}, "JSR (A0)+"},
         {{0x4e, 0xa0, 0x00, 0x00}, "JSR -(A0)"},
-        {{0x4e, 0xa8, 0x00, 0x10}, "JSR (d16,A0)"},
-        {{0x4e, 0xb0, 0x08, 0x10}, "JSR (d8,A0,Xn)"},
-        {{0x4e, 0x80, 0x00, 0x00}, "JSR D0 (illegal mode)"},
+        {{0x4e, 0xc0, 0x00, 0x00}, "JSR D0 (illegal mode)"},
+        {{0x4e, 0xc8, 0x00, 0x00}, "JSR A0 direct (illegal mode)"},
+        {{0x4e, 0xfc, 0x00, 0x00}, "JSR immediate (illegal mode)"},
+        {{0x4e, 0xb0, 0x07, 0x00}, "JSR full-format indexed (unsupported subset)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -33925,6 +34103,8 @@ int main(void) {
     RUN_TEST(rts_restores_return_pc_and_stack_in_16_cycles);
     RUN_TEST(jsr_pc_displacement_pushes_return_pc_in_18_cycles);
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
+    RUN_TEST(jsr_control_ea_family_pushes_return_pc_with_table_timings);
+    RUN_TEST(jsr_control_ea_extension_fault_and_counter_preflight_leave_stack_untouched);
     RUN_TEST(addq_byte_displacement_address_updates_one_byte_in_16_cycles);
     RUN_TEST(addq_word_displacement_updates_all_bases_and_flags_in_16_cycles);
     RUN_TEST(addsubq_memory_all_data_alterable_modes_and_sizes);
