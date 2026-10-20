@@ -12424,7 +12424,6 @@ static void andi_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         /* Control moved from ANDI.B #1,D0 (admitted by plan 05-21). */
-        {{0x02, 0x10, 0x00, 0x01}, "ANDI.B #1,(A0)"},
         {{0x02, 0x80, 0x00, 0x00}, "ANDI.L #imm,D0"},
         {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
         {{0x00, 0x40, 0x00, 0x01}, "ORI.W #1,D0"},
@@ -12496,18 +12495,13 @@ static void andi_byte_immediate_to_data_register_ands_in_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of ANDI.B #imm,Dn stay unsupported with no side
- * effect: memory forms other than the separately admitted (d16,An), CCR,
- * ORI.B #imm,Dn and EORI.B #imm,Dn. */
+/* CCR and neighboring ORI/EORI memory operations stay unsupported; the
+ * ANDI memory destination family is covered separately. */
 static void andi_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x02, 0x10, 0x00, 0x01}, "ANDI.B #1,(A0)"},
-        {{0x02, 0x18, 0x00, 0x01}, "ANDI.B #1,(A0)+"},
-        {{0x02, 0x30, 0x00, 0x01}, "ANDI.B #1,(d8,A0,X0)"},
-        {{0x02, 0x68, 0x00, 0x01}, "ANDI.W #1,(d16,A0)"},
         {{0x02, 0x3c, 0x00, 0x01}, "ANDI.B #1,CCR"},
         /* Control moved from ORI.B #1,D0 (admitted by plan 05-21). */
         {{0x00, 0x50, 0x00, 0x01}, "ORI.W #1,(A0)"},
@@ -14935,9 +14929,6 @@ static void andi_word_immediate_to_absolute_long_odd_target_takes_vector_three(v
 
 static void andi_word_immediate_to_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x02u, 0x39u}, /* ANDI.B #imm,(xxx).L */
-        {0x02u, 0xb9u}, /* ANDI.L #imm,(xxx).L */
-        {0x02u, 0x78u}, /* ANDI.W #imm,(xxx).W */
         {0x02u, 0x7cu}, /* ANDI.W #imm,SR */
         {0x00u, 0x79u}, /* ORI.W #imm,(xxx).L */
         {0x0au, 0x79u}, /* EORI.W #imm,(xxx).L */
@@ -15024,7 +15015,6 @@ static void andi_byte_word_long_immediate_covers_data_alterable_memory_eas(void)
         4u, 4u, 6u, 8u, 10u, 8u, 12u};
     static const uint8_t long_cycles[] = {
         8u, 8u, 10u, 12u, 14u, 12u, 16u};
-    const uint32_t target_base = UINT32_C(0x0300);
     size_t case_number = 0u;
 
     for (unsigned width_index = 0u; width_index < 3u; ++width_index) {
@@ -15043,8 +15033,9 @@ static void andi_byte_word_long_immediate_covers_data_alterable_memory_eas(void)
                  ++ea_register) {
                 setUp();
                 create_cpu();
-                const uint32_t target = target_base +
-                    (uint32_t)case_number * UINT32_C(4);
+                const uint32_t target = UINT32_C(0x0180) +
+                    (uint32_t)(case_number % 8u) * UINT32_C(4) +
+                    (width == 1u ? (uint32_t)(case_number & 1u) : 0u);
                 const uint32_t initial =
                     initial_values[case_number %
                         (sizeof(initial_values) / sizeof(initial_values[0]))] &
@@ -15230,6 +15221,151 @@ static void andi_byte_word_long_immediate_covers_data_alterable_memory_eas(void)
             }
         }
     }
+}
+
+static void andi_word_long_auto_update_commits_before_odd_vector_three(void) {
+    static const struct {
+        uint16_t postincrement_opcode;
+        uint16_t predecrement_opcode;
+        unsigned width;
+    } forms[] = {
+        {UINT16_C(0x0258), UINT16_C(0x0260), 2u}, /* ANDI.W */
+        {UINT16_C(0x0298), UINT16_C(0x02a0), 4u}, /* ANDI.L */
+    };
+    const uint32_t odd_target = UINT32_C(0x01e1);
+
+    for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
+        for (unsigned predecrement = 0u; predecrement < 2u; ++predecrement) {
+            setUp();
+            create_cpu();
+            uint8_t program[8] = {0};
+            size_t length = 0u;
+            emit_word(program, &length, predecrement != 0u
+                ? forms[form].predecrement_opcode
+                : forms[form].postincrement_opcode);
+            if (forms[form].width == 2u) {
+                emit_word(program, &length, UINT16_C(0x0001));
+            } else {
+                emit_word(program, &length, UINT16_C(0x0000));
+                emit_word(program, &length, UINT16_C(0x0001));
+            }
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            set_vector(12u, UINT32_C(0x0140));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[0] = predecrement != 0u
+                ? odd_target + forms[form].width : odd_target;
+            before.address_registers[7] = UINT32_C(0x0200);
+            before.ssp = UINT32_C(0x0200);
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(50));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0140), after.pc);
+            TEST_ASSERT_EQUAL_HEX32(
+                predecrement != 0u ? odd_target
+                                   : odd_target + forms[form].width,
+                after.address_registers[0]);
+            TEST_ASSERT_EQUAL_UINT(writes_before + 7u,
+                                   memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01f2),
+                                    memory.write_addresses[writes_before + 6u]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x001d),
+                                    memory.write_values[writes_before + 6u]);
+            for (size_t read = reads_before;
+                 read < memory.reads && read < ROM_SIZE; ++read) {
+                TEST_ASSERT_NOT_EQUAL(odd_target, memory.read_addresses[read]);
+                if (forms[form].width == 4u)
+                    TEST_ASSERT_NOT_EQUAL(odd_target + UINT32_C(2),
+                                          memory.read_addresses[read]);
+            }
+            tearDown();
+        }
+    }
+}
+
+static void andi_host_operand_faults_keep_postincrement_contract_and_context(void) {
+    setUp();
+    create_cpu();
+    const uint8_t word_program[] = {0x02u, 0x58u, 0x12u, 0x34u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(word_program, sizeof(word_program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 3u; /* opcode, immediate, operand */
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0258), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state after_read_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_capture_faulted_state(
+        cpu, &after_read_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180),
+                            after_read_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after_read_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after_read_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0258),
+                            after_read_fault.instruction_register);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    const uint8_t long_program[] = {
+        0x02u, 0x98u, 0xffu, 0xffu, 0x00u, 0x00u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(long_program, sizeof(long_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = UINT8_C(0x12);
+    memory.rom[UINT32_C(0x0181)] = UINT8_C(0x34);
+    memory.rom[UINT32_C(0x0182)] = UINT8_C(0x56);
+    memory.rom[UINT32_C(0x0183)] = UINT8_C(0x78);
+    memory.fail_write_on = 2u;
+    result = owned_cpu_run(cpu, UINT64_C(28));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0298), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0182), memory.write_addresses[1]);
+    owned_cpu_state after_write_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_capture_faulted_state(
+        cpu, &after_write_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0184),
+                            after_write_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after_write_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after_write_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0298),
+                            after_write_fault.instruction_register);
+    tearDown();
 }
 
 /* Guest-observed CLR.W (An). MC68000 PRM CLR pp. 4-73 to 4-74 explicitly
@@ -25085,6 +25221,8 @@ int main(void) {
     RUN_TEST(andi_word_immediate_to_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_address_indirect_ands_in_16_cycles);
     RUN_TEST(andi_byte_word_long_immediate_covers_data_alterable_memory_eas);
+    RUN_TEST(andi_word_long_auto_update_commits_before_odd_vector_three);
+    RUN_TEST(andi_host_operand_faults_keep_postincrement_contract_and_context);
     RUN_TEST(clr_word_address_indirect_reads_then_clears_all_bases_in_12_cycles);
     RUN_TEST(clr_word_address_indirect_odd_address_enters_vector_three_before_operand_access);
     RUN_TEST(clr_word_address_indirect_neighbors_stay_unsupported);
