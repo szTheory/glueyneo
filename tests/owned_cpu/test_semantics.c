@@ -18397,6 +18397,53 @@ static void addi_byte_immediate_counter_overflow_follows_extension_word(void) {
     tearDown();
 }
 
+static void addi_long_immediate_counter_overflow_follows_both_extension_words(void) {
+    const uint8_t program[] = {
+        0x06u, 0x80u, /* ADDI.L #imm,D0 */
+        0x12u, 0x34u,
+        0x56u, 0x78u,
+    };
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x89abcdef);
+    before.sr = UINT16_C(0x2719);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const uint64_t prior_cycles = UINT64_MAX - UINT64_C(15);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, prior_cycles));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT64(0u, after.instructions);
+    TEST_ASSERT_EQUAL_UINT64(0u, after.instruction_cycles);
+    TEST_ASSERT_EQUAL_UINT64(prior_cycles, after.total_cycles);
+    tearDown();
+}
+
 /* Guest-observed encoding (05-20): ADDI.W #<data>,Dn. PRM section 4 ADDI,
  * pp. 4-9 to 4-10 (low word added, Dn[31:16] preserved; X=C, N, Z, V, C all
  * set from the add); UM Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn
@@ -36324,6 +36371,7 @@ int main(void) {
     RUN_TEST(addi_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(addi_byte_immediate_to_data_register_adds_all_registers_in_8_cycles);
     RUN_TEST(addi_byte_immediate_counter_overflow_follows_extension_word);
+    RUN_TEST(addi_long_immediate_counter_overflow_follows_both_extension_words);
     RUN_TEST(addi_word_immediate_to_data_register_adds_in_8_cycles);
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(addi_byte_word_long_memory_forms_cover_all_seven_data_alterable_eas);

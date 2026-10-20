@@ -678,6 +678,15 @@ static unsigned subi_immediate_data_register_width(uint16_t opcode) {
            size_code == 2u ? 4u : 0u;
 }
 
+static unsigned addi_immediate_data_register_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x0600) ||
+        ((opcode >> 3) & 7u) != 0u)
+        return 0u;
+    const unsigned size_code = (unsigned)((opcode >> 6) & 3u);
+    return size_code == 0u ? 1u : size_code == 1u ? 2u :
+           size_code == 2u ? 4u : 0u;
+}
+
 static unsigned rotate_immediate_data_register_width(uint16_t opcode) {
     switch (opcode & UINT16_C(0xf1f8)) {
         case UINT16_C(0xe018):
@@ -5573,70 +5582,52 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (destination_full & ~width_mask) | result;
         cpu->sr = flags;
         *cycles = instruction_cycles;
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0680)) {
-        /* ADDI.L #<data>,Dn (guest demanded, plan 05-02). PRM §4 ADDI,
-         * pp. 4-9 to 4-10 specifies full-width addition, N/Z/V/C, and X as
-         * the carry. UM Rev. 9.1 Table 8-5 p. 8-5 gives long immediate to Dn
-         * 16(3/0): opcode and two immediate-word reads, no writes. */
-        uint16_t immediate_high = 0u;
-        uint16_t immediate_low = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &immediate_low);
+    } else if (addi_immediate_data_register_width(*opcode) != 0u) {
+        /* ADDI.B/W/L #<data>,Dn. PRM §4 ADDI pp. 4-9 to 4-10 defines the
+         * width-limited sum and X/N/Z/V/C; byte/word preserve the unselected
+         * Dn upper bits. UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0) for
+         * byte/word and 16(3/0) for long. Fetch every extension before
+         * preflight or register/flag mutation. */
+        const unsigned width = addi_immediate_data_register_width(*opcode);
+        uint32_t immediate = 0u;
+        if (width == 4u) {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = fetch_word(cpu, &cursor, &high);
+            if (status == OWNED_CPU_OK)
+                status = fetch_word(cpu, &cursor, &low);
+            immediate = ((uint32_t)high << 16) | (uint32_t)low;
+        } else {
+            uint16_t extension = 0u;
+            status = fetch_word(cpu, &cursor, &extension);
+            immediate = width == 1u
+                ? (uint32_t)(extension & UINT16_C(0x00ff))
+                : (uint32_t)extension;
+        }
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        const uint64_t instruction_cycles = width == 4u
+            ? UINT64_C(16) : UINT64_C(8);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned destination_register = (unsigned)(*opcode & 7u);
-        const uint32_t source = ((uint32_t)immediate_high << 16) |
-                                (uint32_t)immediate_low;
-        const uint32_t destination = cpu->data_registers[destination_register];
-        const uint64_t full_sum = (uint64_t)destination + (uint64_t)source;
-        const uint32_t result = (uint32_t)full_sum;
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((result & UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((~(destination ^ source) & (destination ^ result)) &
-             UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (full_sum > UINT32_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
-        cpu->data_registers[destination_register] = result;
-        cpu->sr = flags;
-        *cycles = UINT64_C(16);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
-        /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
-         * SUBI to Dn and every An destination stay unsupported. The
-         * data-alterable memory destinations use the shared handler below. PRM
-         * section 4 ADDI, pp. 4-9 to 4-10: the low word is added, Dn[31:16]
-         * is preserved, X is set as C, N/Z/V/C from the word add. User's
-         * Manual Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn 8(2/0). */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned destination_register = (unsigned)(*opcode & 7u);
-        const uint16_t destination = (uint16_t)cpu->data_registers[destination_register];
-        const uint32_t full_sum = (uint32_t)destination + (uint32_t)extension;
-        const uint16_t result = (uint16_t)full_sum;
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (((uint16_t)(~(extension ^ destination) & (destination ^ result)) &
-             UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_V);
-        if (full_sum > UINT16_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+        const uint32_t destination_full =
+            cpu->data_registers[destination_register];
+        const uint32_t width_mask = width == 1u ? UINT32_C(0xff) :
+                                    width == 2u ? UINT32_C(0xffff) :
+                                                  UINT32_MAX;
+        uint16_t flags = 0u;
+        const uint32_t result = addsub_value(
+            cpu->sr, destination_full & width_mask, immediate, width, 0,
+            &flags);
         cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
+            (destination_full & ~width_mask) | result;
         cpu->sr = flags;
-        *cycles = UINT64_C(8);
+        *cycles = instruction_cycles;
     } else if (immediate_arithmetic_memory_width(*opcode) != 0u) {
         /* ADDI/SUBI #imm,<data-alterable memory EA>. Share the concrete
          * byte/word/long destination sequence and the width-limited arithmetic
