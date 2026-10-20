@@ -5395,6 +5395,98 @@ static void scc_memory_neighbors_stay_unsupported(void) {
     }
 }
 
+/* EXT.W/EXT.L Dn (selected continuation, plan 05-03). The PRM EXT
+ * operation sign-extends the low byte into the low word or the low word into
+ * the full long register. N/Z follow the result, V/C clear and X is
+ * unaffected. UM Rev. 9.1 Table 8-12 lists both register forms at 4(1/0). */
+static void ext_register_widths_sign_extend_and_set_flags_in_four_cycles(void) {
+    static const uint16_t word_sources[] = {0x0000u, 0x007fu, 0x0080u, 0x00ffu};
+    static const uint16_t long_sources[] = {0x0000u, 0x7fffu, 0x8000u, 0xffffu};
+    create_cpu();
+    for (unsigned width = 0u; width < 2u; ++width) {
+        for (unsigned value_index = 0u; value_index < 4u; ++value_index) {
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint8_t program[] = {
+                    (uint8_t)((width == 0u ? UINT16_C(0x4880) :
+                                                   UINT16_C(0x48c0)) >> 8),
+                    (uint8_t)((width == 0u ? UINT16_C(0x4880) :
+                                                   UINT16_C(0x48c0)) | reg)};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                    reset_with_program(program, sizeof(program)));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned data = 0u; data < 8u; ++data)
+                    before.data_registers[data] =
+                        UINT32_C(0x12345678) + UINT32_C(0x01010101) * data;
+                const uint16_t source = width == 0u
+                    ? word_sources[value_index] : long_sources[value_index];
+                if (width == 0u)
+                    before.data_registers[reg] =
+                        (before.data_registers[reg] & UINT32_C(0xffff0000)) |
+                        UINT32_C(0x0000a500) | (source & UINT16_C(0x00ff));
+                else
+                    before.data_registers[reg] =
+                        (before.data_registers[reg] & UINT32_C(0xffff0000)) |
+                        source;
+                before.sr = UINT16_C(0x271f); /* supervisor, X and NZVC set */
+                for (unsigned address = 0u; address < 8u; ++address)
+                    before.address_registers[address] =
+                        UINT32_C(0x2000) + UINT32_C(4) * address;
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const uint32_t low_result = width == 0u
+                    ? (uint32_t)(((source & UINT16_C(0x0080)) != 0u
+                        ? UINT16_C(0xff00) : UINT16_C(0x0000)) |
+                        (source & UINT16_C(0x00ff)))
+                    : expected_sign_extend_word(source);
+                const uint32_t expected_register = width == 0u
+                    ? (before.data_registers[reg] & UINT32_C(0xffff0000)) |
+                      low_result
+                    : low_result;
+                uint16_t expected_sr = (uint16_t)(before.sr &
+                                                  (uint16_t)~UINT16_C(0x000f));
+                if (low_result == 0u) expected_sr |= UINT16_C(0x0004);
+                if ((low_result & UINT32_C(0x8000)) != 0u && width == 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                if ((low_result & UINT32_C(0x80000000)) != 0u && width != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "EXT register forms must complete at the Table 8-12 timing");
+                TEST_ASSERT_EQUAL_UINT64(UINT64_C(4), result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                for (unsigned data = 0u; data < 8u; ++data)
+                    TEST_ASSERT_EQUAL_HEX32(
+                        data == reg ? expected_register :
+                                      before.data_registers[data],
+                        after.data_registers[data]);
+                for (unsigned address = 0u; address < 8u; ++address)
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[address],
+                                            after.address_registers[address]);
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* Guest-observed encoding (05-11): CMPA.L (xxx).L,An. */
 static void cmpa_long_absolute_long_compares_without_writing_in_22_cycles(void) {
     create_cpu();
@@ -23838,6 +23930,7 @@ int main(void) {
     RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
     RUN_TEST(scc_byte_all_conditions_to_data_registers_preserves_flags);
     RUN_TEST(scc_memory_neighbors_stay_unsupported);
+    RUN_TEST(ext_register_widths_sign_extend_and_set_flags_in_four_cycles);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
     RUN_TEST(cmpa_long_immediate_compares_all_address_registers_in_14_cycles);
