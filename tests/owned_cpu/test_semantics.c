@@ -23277,6 +23277,85 @@ static void cmp_word_data_registers_sets_flags_without_changing_operands(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* CMP.L Dm,Dn is a register-only compare: it updates N/Z/V/C, preserves X,
+ * and leaves both operands unchanged (PRM §4 CMP pp. 4-75–4-76; UM Rev. 9.1
+ * Table 8-4 p. 8-4: 6 clocks for long op<ea>,Dn with Dn source). */
+static void cmp_long_data_register_pairs_set_flags_without_writing_operands(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x80000001),
+        UINT32_C(0x7ffffffe), UINT32_C(0x12345678)};
+    for (unsigned destination_reg = 0u; destination_reg < 8u;
+         ++destination_reg) {
+        for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+            setUp();
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(
+                UINT16_C(0xb080) | (destination_reg << 9) | source_reg);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.data_registers[reg] = values[reg];
+            before.sr = ((destination_reg + source_reg) & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint32_t destination = values[destination_reg];
+            const uint32_t source = values[source_reg];
+            const uint32_t difference = destination - source;
+            const int64_t signed_destination =
+                (destination & UINT32_C(0x80000000)) != 0u
+                ? (int64_t)destination - INT64_C(0x100000000)
+                : (int64_t)destination;
+            const int64_t signed_source =
+                (source & UINT32_C(0x80000000)) != 0u
+                ? (int64_t)source - INT64_C(0x100000000)
+                : (int64_t)source;
+            const int64_t signed_difference =
+                signed_destination - signed_source;
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                (uint16_t)~UINT16_C(0x000f));
+            if ((difference & UINT32_C(0x80000000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            if (difference == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            if (signed_difference < -INT64_C(2147483648) ||
+                signed_difference > INT64_C(2147483647))
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+            if (destination < source)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0001));
+
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(6));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+            tearDown();
+        }
+    }
+}
+
 static void bcc_word_uses_condition_flags_and_exact_timing(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -35558,6 +35637,7 @@ int main(void) {
     RUN_TEST(dbf_word_decrements_and_branches_or_expires_with_exact_timing);
     RUN_TEST(move_word_address_indirect_to_data_register_uses_8_cycles);
     RUN_TEST(cmp_word_data_registers_sets_flags_without_changing_operands);
+    RUN_TEST(cmp_long_data_register_pairs_set_flags_without_writing_operands);
     RUN_TEST(bcc_word_uses_condition_flags_and_exact_timing);
     RUN_TEST(addq_long_to_address_register_preserves_flags);
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);
