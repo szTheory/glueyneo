@@ -635,8 +635,8 @@ static void addq_word_predecrement_odd_address_commits_before_vector_three(void)
     TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
     for (size_t read = reads_before; read < memory.reads; ++read)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[read]);
-    owned_cpu_observation after;
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
     TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), after.address_registers[0]);
@@ -3326,8 +3326,8 @@ static void move_long_postincrement_to_indexed_uses_updated_alias_registers(void
                             memory.write_addresses[writes_before + 1u]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x5678),
                             memory.write_values[writes_before + 1u]);
-    owned_cpu_state after;
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00c4), after.address_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), after.sr);
@@ -6611,7 +6611,6 @@ static void move_byte_postincrement_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0x12, 0x21}, "MOVE.B -(A1),D1"},
         {{0x15, 0xd9}, "MOVE.B (A1)+,(d16,PC)"},
         {{0x12, 0x59}, "MOVEA.B (A1)+,A1 (illegal size for An)"},
     };
@@ -6650,7 +6649,7 @@ static void move_byte_data_alterable_memory_sources_to_data_register_use_table(v
     const uint32_t operand_address = UINT32_C(0x181);
 
     for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
-        const unsigned first_source = forms[form].mode == 7u ? 0u : 0u;
+        const unsigned first_source = 0u;
         const unsigned source_limit = forms[form].mode == 7u ? 1u : 8u;
         for (unsigned source_register = first_source;
              source_register < source_limit; ++source_register) {
@@ -6760,6 +6759,54 @@ static void move_byte_data_alterable_memory_sources_to_data_register_use_table(v
             }
         }
     }
+}
+
+static void move_byte_memory_source_extension_precedes_counter_overflow_preflight(void) {
+    const uint8_t program[] = {
+        0x14u, 0x2bu, /* MOVE.B (0x20,A3),D2 */
+        0x00u, 0x20u,
+    };
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[3] = UINT32_C(0x0180);
+    before.data_registers[2] = UINT32_C(0x12345678);
+    before.sr = UINT16_C(0x271f);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_seed_counters(cpu, 0u, 0u, 0u, 0u,
+                                    UINT64_MAX - UINT64_C(11)));
+
+    const size_t reads_before = memory.reads;
+    const size_t byte_reads_before = memory.byte_reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after.pc);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+    }
+    TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+    TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+    tearDown();
 }
 
 /* Guest-observed (05-02 task 2): MOVE.L (Ay)+,Dn. */
@@ -20361,13 +20408,12 @@ static void move_word_absolute_short_to_data_register_odd_source_enters_address_
     tearDown();
 }
 
-static void move_word_absolute_short_to_data_register_neighbors_stay_unsupported(void) {
+static void move_absolute_short_long_and_movea_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         size_t size;
         const char *name;
     } neighbors[] = {
-        {{0x10u, 0x38u, 0x01u, 0x80u}, 4u, "MOVE.B (xxx).W,D0"},
         {{0x20u, 0x38u, 0x01u, 0x80u}, 4u, "MOVE.L (xxx).W,D0"},
         {{0x30u, 0x78u, 0x01u, 0x80u}, 4u, "MOVEA.W (xxx).W,A0"},
     };
@@ -29830,7 +29876,7 @@ int main(void) {
     RUN_TEST(cmpa_unimplemented_source_neighbors_stay_unsupported);
     RUN_TEST(move_word_absolute_short_to_data_register_uses_12_cycles);
     RUN_TEST(move_word_absolute_short_to_data_register_odd_source_enters_address_error);
-    RUN_TEST(move_word_absolute_short_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(move_absolute_short_long_and_movea_neighbors_stay_unsupported);
     RUN_TEST(move_word_absolute_short_to_indexed_memory_uses_22_cycles);
     RUN_TEST(move_word_absolute_short_to_indexed_odd_source_enters_address_error);
     RUN_TEST(move_word_absolute_short_to_indexed_odd_destination_enters_address_error);
@@ -29846,6 +29892,7 @@ int main(void) {
     RUN_TEST(move_byte_postincrement_to_data_register_uses_8_cycles);
     RUN_TEST(move_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_data_alterable_memory_sources_to_data_register_use_table);
+    RUN_TEST(move_byte_memory_source_extension_precedes_counter_overflow_preflight);
     RUN_TEST(move_long_postincrement_to_data_register_covers_all_register_pairs);
     RUN_TEST(move_long_postincrement_to_data_register_odd_source_enters_vector_three);
     RUN_TEST(move_long_postincrement_to_data_register_neighbors_stay_unsupported);
