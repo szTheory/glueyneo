@@ -12055,6 +12055,127 @@ static void divs_word_data_register_pairs_use_signed_semantics(void) {
     }
 }
 
+static void divs_word_negative_divisor_signs_and_timing_are_distinct(void) {
+    static const struct {
+        uint32_t dividend_bits;
+        int64_t dividend;
+        uint64_t cycles;
+    } cases[] = {
+        {UINT32_C(100000), INT64_C(100000), UINT64_C(134)},
+        {UINT32_C(0xfffe7960), -INT64_C(100000), UINT64_C(136)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, divs_word_ea_opcode(0u, 1u));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.data_registers[0] = cases[index].dividend_bits;
+        before.data_registers[1] = UINT32_C(0xfacefff9); /* -7 */
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const int64_t quotient = cases[index].dividend / -INT64_C(7);
+        const int64_t remainder = cases[index].dividend % -INT64_C(7);
+        const uint32_t expected =
+            ((uint32_t)(uint16_t)remainder << 16) |
+            (uint32_t)(uint16_t)quotient;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, cases[index].cycles);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cases[index].cycles, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[0]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[1],
+                                after.data_registers[1]);
+        const uint16_t expected_sr = (uint16_t)(
+            (before.sr & (uint16_t)~UINT16_C(0x000f)) |
+            (quotient < 0 ? UINT16_C(0x0008) : 0u));
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        tearDown();
+    }
+}
+
+static void divs_word_iterative_signed_overflow_preserves_destination(void) {
+    setUp();
+    create_cpu();
+    uint8_t program[2];
+    size_t length = 0u;
+    emit_word(program, &length, divs_word_ea_opcode(0u, 1u));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(65535);
+    before.data_registers[1] = UINT32_C(1);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+
+    const owned_cpu_run_result result =
+        owned_cpu_run(cpu, UINT64_C(120));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(120u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271e), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+    tearDown();
+}
+
+static void divs_word_counter_overflow_preflight_preserves_architectural_state(void) {
+    setUp();
+    create_cpu();
+    uint8_t program[2];
+    size_t length = 0u;
+    emit_word(program, &length, divs_word_ea_opcode(0u, 1u));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(100000);
+    before.data_registers[1] = UINT32_C(7);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result =
+        owned_cpu_run(cpu, UINT64_C(200));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[1],
+                            after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_MAX - UINT64_C(1), after.total_cycles);
+    tearDown();
+}
+
 static void divs_word_overflow_preserves_dividend_and_sets_v(void) {
     setUp();
     create_cpu();
@@ -12122,6 +12243,31 @@ static void divs_word_divide_by_zero_vectors_with_next_pc(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), memory.write_values[1]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271e), after.sr);
     tearDown();
+}
+
+static void divs_word_unimplemented_source_modes_stay_unsupported(void) {
+    static const uint16_t neighbors[] = {
+        UINT16_C(0x81c8), /* DIVS.W A0,D0: An-direct is never a data source. */
+        UINT16_C(0x81d0), /* DIVS.W (A0),D0: memory source is outside this slice. */
+        UINT16_C(0x81fa), /* DIVS.W (d16,PC),D0: PC-relative source stays closed. */
+        UINT16_C(0x81fc), /* DIVS.W #imm,D0: immediate source stays closed. */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, neighbors[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(200));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        tearDown();
+    }
 }
 
 static void divu_word_all_readable_ea_sources_resolve_before_destination_write(void) {
@@ -12235,7 +12381,6 @@ static void divu_word_address_register_direct_source_stays_unsupported(void) {
     static const uint16_t neighbors[] = {
         UINT16_C(0x80c8), /* DIVU.W A0,D0 is not a data source EA. */
         UINT16_C(0x80fd), /* reserved mode-7 source. */
-        UINT16_C(0x85c1), /* DIVS.W D1,D2 remains outside this DIVU slice. */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         setUp();
@@ -20279,7 +20424,6 @@ static void or_long_data_register_neighbors_stay_unsupported(void) {
         {{0x80, 0x7c}, "OR.W #imm,D0 (immediate source outside this slice)"},
         {{0x84, 0xba}, "OR.L (PC),D2 (PC-relative source outside this slice)"},
         {{0x85, 0x91}, "OR.L D2,(A1)"},
-        {{0x85, 0xc1}, "DIVS.W D1,D2 (outside this DIVU slice)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -35174,8 +35318,12 @@ int main(void) {
     RUN_TEST(divu_word_displacement_to_data_register_uses_unsigned_result_and_source_cycles);
     RUN_TEST(divu_word_register_sources_cover_all_data_register_pairs);
     RUN_TEST(divs_word_data_register_pairs_use_signed_semantics);
+    RUN_TEST(divs_word_negative_divisor_signs_and_timing_are_distinct);
+    RUN_TEST(divs_word_iterative_signed_overflow_preserves_destination);
+    RUN_TEST(divs_word_counter_overflow_preflight_preserves_architectural_state);
     RUN_TEST(divs_word_overflow_preserves_dividend_and_sets_v);
     RUN_TEST(divs_word_divide_by_zero_vectors_with_next_pc);
+    RUN_TEST(divs_word_unimplemented_source_modes_stay_unsupported);
     RUN_TEST(divu_word_all_readable_ea_sources_resolve_before_destination_write);
     RUN_TEST(divu_word_address_register_direct_source_stays_unsupported);
     RUN_TEST(divu_word_pc_full_format_index_stays_unsupported);

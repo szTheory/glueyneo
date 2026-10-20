@@ -105,6 +105,11 @@ static int32_t sign_extend_word_signed(uint16_t value) {
         ? (int32_t)value - INT32_C(0x10000) : (int32_t)value;
 }
 
+static int64_t sign_extend_long_signed(uint32_t value) {
+    return (value & UINT32_C(0x80000000)) != 0u
+        ? (int64_t)value - INT64_C(0x100000000) : (int64_t)value;
+}
+
 static owned_cpu_status read_word(owned_cpu *cpu, uint32_t address, uint16_t *value) {
     if ((address & 1u) != 0u) {
         return OWNED_CPU_ADDRESS_ERROR;
@@ -504,6 +509,49 @@ static int is_divu_word_source_to_data_register(uint16_t opcode) {
     /* DIVU's readable source EAs also include PC-relative and immediate.
      * Address-register direct and reserved mode-7 encodings are excluded. */
     return mode == 7u && reg >= 2u && reg <= 4u;
+}
+
+static int is_divs_word_data_register_source(uint16_t opcode) {
+    /* This slice admits only DIVS.W Dm,Dn; other source EAs remain closed. */
+    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0x81c0);
+}
+
+static uint64_t divs_word_register_cycles(int64_t dividend,
+                                          int32_t divisor) {
+    /* The MC68000's signed divide timing is operand-dependent. This
+     * independently written recurrence follows the published report's
+     * register-form observations (best 120/122, worst 156 clocks), which are
+     * only partially hardware-tested and conflict with the UM's 158-clock
+     * maximum/less-than-10%-spread note. No GPL implementation text is used.
+     * Caller excludes divide-by-zero. */
+    uint64_t magnitude = dividend < 0
+        ? (uint64_t)(-dividend) : (uint64_t)dividend;
+    const uint32_t divisor_magnitude = divisor < 0
+        ? (uint32_t)(-(int64_t)divisor) : (uint32_t)divisor;
+    uint64_t machine_cycles = UINT64_C(6);
+    if (dividend < 0) ++machine_cycles;
+
+    /* This early absolute-overflow condition is distinct from the signed
+     * quotient overflow discovered after division. */
+    if ((magnitude >> 16) >= (uint64_t)divisor_magnitude)
+        return (machine_cycles + UINT64_C(2)) * UINT64_C(2);
+
+    uint64_t absolute_quotient = magnitude / divisor_magnitude;
+    machine_cycles += UINT64_C(55);
+    if (divisor >= 0) {
+        if (dividend < 0) ++machine_cycles;
+        else --machine_cycles;
+    }
+
+    /* The published model counts the quotient's 15 leading bits after each
+     * shift. Test the sign bit explicitly instead of an out-of-range
+     * uint16_t-to-int16_t conversion. */
+    for (unsigned stage = 0u; stage < 15u; ++stage) {
+        if ((absolute_quotient & UINT64_C(0x8000)) == 0u)
+            ++machine_cycles;
+        absolute_quotient <<= 1;
+    }
+    return machine_cycles * UINT64_C(2);
 }
 
 static uint64_t divu_word_register_cycles(uint32_t dividend,
@@ -2242,6 +2290,61 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (product == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
         if ((product & UINT32_C(0x80000000)) != 0u)
             cpu->sr = (uint16_t)(cpu->sr | SR_N);
+        *cycles = instruction_cycles;
+    } else if (is_divs_word_data_register_source(*opcode) != 0) {
+        /* This diagnosed slice accepts the register-direct source encoding
+         * only. PRM §4 DIVS pp. 4-92–4-95 defines signed 32/16 division,
+         * packed signed remainder/quotient, flags and overflow behavior. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const int64_t dividend = sign_extend_long_signed(
+            cpu->data_registers[destination_register]);
+        const int32_t divisor = sign_extend_word_signed(
+            (uint16_t)cpu->data_registers[source_register]);
+
+        if (divisor == 0) {
+            /* UM Rev. 9.1 Table 8-14 p. 8-11 specifies 38 clocks for the
+             * divide-by-zero exception. The frame saves PC after the opcode;
+             * N/Z/V are undefined, so retain them, clear defined C, and keep
+             * X unchanged. */
+            const uint64_t exception_cycles = UINT64_C(38);
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     exception_cycles, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            cpu->sr = (uint16_t)(cpu->sr & (uint16_t)~SR_C);
+            status = enter_short_exception(cpu, 5u, cpu->sr, cursor, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = exception_cycles;
+            return OWNED_CPU_OK;
+        }
+
+        const uint64_t instruction_cycles =
+            divs_word_register_cycles(dividend, divisor);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        const int64_t quotient = dividend / (int64_t)divisor;
+        const int64_t remainder = dividend % (int64_t)divisor;
+        if (quotient < -INT64_C(32768) || quotient > INT64_C(32767)) {
+            /* The PRM leaves N/Z undefined on overflow; preserve them as the
+             * core's deterministic choice, set V, clear C, and keep X. */
+            cpu->sr = (uint16_t)((cpu->sr &
+                (uint16_t)~(SR_V | SR_C)) | SR_V);
+        } else {
+            const uint32_t result =
+                ((uint32_t)(uint16_t)remainder << 16) |
+                (uint32_t)(uint16_t)quotient;
+            cpu->data_registers[destination_register] = result;
+            cpu->sr = (uint16_t)(cpu->sr &
+                (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+            if (quotient < 0)
+                cpu->sr = (uint16_t)(cpu->sr | SR_N);
+            if (quotient == 0)
+                cpu->sr = (uint16_t)(cpu->sr | SR_Z);
+        }
         *cycles = instruction_cycles;
     } else if (is_divu_word_source_to_data_register(*opcode) != 0) {
         /* DIVU.W admits readable data EAs: Dn, the seven data-alterable
