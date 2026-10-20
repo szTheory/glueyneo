@@ -533,10 +533,11 @@ sprite-device model. Video-register index 2 is backed by
 The per-instance bus observation contract is version 14. A later unsupported
 guest event still stops qualification, so no title-boot result is claimed.
 
-The local qualification command must keep inputs under ignored `local/roms/`,
-write only ignored `local/qualification/phase05.json`, and emit only bounded
-generic statuses plus the first unsupported guest event. Never put private
-media identities, paths, bytes, or derived data in tracked outputs.
+The local qualification command keeps inputs under ignored `local/roms/` and
+writes invocation-specific JSON reports under ignored `local/qualification/`;
+the default report name is `phase05-<id>.json`. It emits only bounded generic
+statuses plus the first unsupported guest event. Never put private media
+identities, paths, bytes, or derived data in tracked outputs.
 
 ## Interrupts and timing
 

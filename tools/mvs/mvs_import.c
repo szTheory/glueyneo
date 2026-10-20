@@ -214,16 +214,17 @@ static int safe_name(const uint8_t *name, size_t length) {
 
 static int extra_fields_valid(const uint8_t *extra, size_t length) {
     size_t cursor = 0u;
+    int unsupported = 0;
     while (cursor < length) {
         if (length - cursor < 4u) return IMPORT_MALFORMED;
         const uint16_t identifier = get16(extra + cursor);
         const uint16_t field_size = get16(extra + cursor + 2u);
         cursor += 4u;
         if (field_size > length - cursor) return IMPORT_MALFORMED;
-        if (identifier == 1u) return IMPORT_UNSUPPORTED; /* ZIP64 */
+        if (identifier == 1u) unsupported = 1; /* ZIP64; keep validating the complete list. */
         cursor += field_size;
     }
-    return IMPORT_OK;
+    return unsupported ? IMPORT_UNSUPPORTED : IMPORT_OK;
 }
 
 static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
@@ -490,8 +491,9 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                         !span(size, local_offset + 30u, (size_t)local_name + local_extra) ||
                         memcmp(local + 30u, entry->name, name_length) != 0 ||
                         get32(local + 14u) != entry->crc || get32(local + 18u) != compressed ||
-                        get32(local + 22u) != expanded ||
-                        extra_fields_valid(local + 30u + local_name, local_extra) != IMPORT_OK) { status = IMPORT_MALFORMED; break; }
+                        get32(local + 22u) != expanded) { status = IMPORT_MALFORMED; break; }
+                    const int local_extra_status = extra_fields_valid(local + 30u + local_name, local_extra);
+                    if (local_extra_status != IMPORT_OK) { status = local_extra_status; break; }
                     const size_t payload = (size_t)local_offset + 30u + local_name + local_extra;
                     if (payload > UINT32_MAX || !span(size, (uint32_t)payload, compressed) || payload + compressed > central_offset) { status = IMPORT_MALFORMED; break; }
                     entry->data_offset = (uint32_t)payload; entry->extent_end = (uint32_t)(payload + compressed);

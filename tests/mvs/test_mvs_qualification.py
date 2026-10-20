@@ -115,6 +115,7 @@ def make_split_archives(*, replace_program: bool = False,
                         drop_member: str | None = None,
                         oversize_member: str | None = None,
                         zip64_member: str | None = None,
+                        malformed_zip64_member: str | None = None,
                         omit_bios_member: bool = False,
                         short_bios: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
@@ -143,9 +144,11 @@ def make_split_archives(*, replace_program: bool = False,
                     player_start = bytes.fromhex("ffff") if unsupported_player_start else bytes.fromhex("4e75")
                     payload[0x128:0x12A] = swap_pairs(player_start)
                     payload[0x140:0x140 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
-            if name == zip64_member:
+            if name == zip64_member or name == malformed_zip64_member:
                 info = zipfile.ZipInfo(name)
                 info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
+                if name == malformed_zip64_member:
+                    info.extra += b"\x01"  # trailing incomplete extra-field header
                 archive.writestr(info, payload)
             else:
                 archive.writestr(name, payload)
@@ -242,6 +245,46 @@ def mutate_zip_record(source: bytes, *, flags: int | None = None,
         struct.pack_into("<I", archive, central + 16, crc)
         struct.pack_into("<I", archive, local + 14, crc)
     return bytes(archive)
+
+
+def mutate_central_zip64_extra_to_opaque(source: bytes, member_name: str) -> bytes:
+    """Leave a ZIP64 extra in the local header while making its central twin valid."""
+    archive = bytearray(source)
+    central = archive.find(b"PK\x01\x02")
+    while central >= 0:
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", archive, central + 28)
+        name_start = central + 46
+        name = bytes(archive[name_start:name_start + name_len]).decode("ascii")
+        extra = name_start + name_len
+        if name == member_name:
+            field_id, field_size = struct.unpack_from("<HH", archive, extra)
+            if field_id != 1 or field_size != 8 or extra_len != 12:
+                raise AssertionError("expected one ZIP64 field in the central header")
+            struct.pack_into("<H", archive, extra, 0x0002)
+            return bytes(archive)
+        central = archive.find(b"PK\x01\x02", central + 46 + name_len + extra_len + comment_len)
+    raise AssertionError("synthetic ZIP central member not found")
+
+
+def mutate_local_zip64_extra_to_opaque(source: bytes, member_name: str) -> bytes:
+    """Leave a ZIP64 extra in the central header while making its local twin valid."""
+    archive = bytearray(source)
+    central = archive.find(b"PK\x01\x02")
+    while central >= 0:
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", archive, central + 28)
+        name_start = central + 46
+        name = bytes(archive[name_start:name_start + name_len]).decode("ascii")
+        if name == member_name:
+            local = struct.unpack_from("<I", archive, central + 42)[0]
+            local_name, local_extra = struct.unpack_from("<HH", archive, local + 26)
+            extra = local + 30 + local_name
+            field_id, field_size = struct.unpack_from("<HH", archive, extra)
+            if field_id != 1 or field_size != 8 or local_extra != 12:
+                raise AssertionError("expected one ZIP64 field in the local header")
+            struct.pack_into("<H", archive, extra, 0x0002)
+            return bytes(archive)
+        central = archive.find(b"PK\x01\x02", central + 46 + name_len + extra_len + comment_len)
+    raise AssertionError("synthetic ZIP central member not found")
 
 
 def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirectory[str]]:
@@ -3219,12 +3262,20 @@ class ImporterTests(unittest.TestCase):
         central_signature_broken = bytearray(valid_game)
         central_signature_broken[central_signature_broken.find(b"PK\x01\x02") + 3] = 0x03
         production, test = self.production_importer, self.importer
+        zip64_game = make_split_archives(zip64_member="250-m1.m1")[0]
+        malformed_zip64_game = make_split_archives(
+            malformed_zip64_member="250-m1.m1")[0]
         cases = [
             # (class, game, bios, importer)
             ("malformed", valid_game[:-8], valid_bios, test),
             ("malformed", bytes(central_signature_broken), valid_bios, test),
             ("unsupported_feature", mutate_zip_record(valid_game, flags=0x0001), valid_bios, test),
-            ("unsupported_feature", make_split_archives(zip64_member="250-m1.m1")[0], valid_bios, test),
+            ("unsupported_feature", zip64_game, valid_bios, test),
+            ("unsupported_feature", mutate_central_zip64_extra_to_opaque(
+                zip64_game, "250-m1.m1"), valid_bios, test),
+            ("unsupported_feature", mutate_local_zip64_extra_to_opaque(
+                zip64_game, "250-m1.m1"), valid_bios, test),
+            ("malformed", malformed_zip64_game, valid_bios, test),
             ("limit_exceeded", make_split_archives(oversize_member="250-c6.c6")[0], valid_bios, test),
             ("decompress_failed", game_corrupt_crc, valid_bios, test),
             ("decompress_failed", valid_game, corrupt_member_payload(valid_bios, BIOS_MEMBER), test),

@@ -28,7 +28,7 @@ created: "2026-10-20"
 | T-05-05 | 05-01 | Tampering | Guest boot device responses and MAME-derived expectations | high | mitigate | Current selected native guest completed its bounded run; public MVS/device regressions retain wrong-response controls and identify MAME only as differential evidence, not hardware truth. | closed |
 | T-05-12 | 05-03 | Tampering | Guest checkpoint | high | mitigate | Current native guest completed the 600-frame boundary without a fault; source-qualified checkpoint controls remain in the public MVS suite. | closed |
 | T-05-13 | 05-03 | Tampering | MVS device state | high | mitigate | Full public suite and current SDK ASan/UBSan MVS/consumer filter passed; per-instance reset/isolation and wrong-value controls remain in the MVS suite. | closed |
-| T-05-16 | 05-04 | Tampering | Attract/start classifier | high | mitigate | Classifier and review controls keep the current all-black capture as an explicit title failure; tests reject stale/wrong bindings and prevent manual review from overriding machine failures. | closed |
+| T-05-16 | 05-04 | Tampering | Attract/start classifier | high | mitigate | Classifier and review controls preserve black-frame/title failures as explicit failures; tests reject stale/wrong bindings and prevent manual review from overriding machine failures. The current bounded selected-media acceptance passed its title predicate; earlier black failures remain historical outcomes. | closed |
 | T-05-22 | 05-06 | Information disclosure | Private selected qualification and public candidate | high | mitigate | Current worktree and prior task history contain no staged or committed capture/media artifacts; generated evidence remains ignored and tracked docs state only generic outcomes. | closed |
 | T-05-40 | 05-13 | Information disclosure | Final selected record | high | mitigate | No final selected record was published; current staged scope and relevant history were checked for private or derived content before commit. | closed |
 | T-05-41 | 05-15 | Information disclosure | Frontend screenshots/logs of commercial content | high | mitigate | Current capture/report/JUnit destinations are ignored; staged and prior-history audits found no screenshot, recording, media archive, or private report artifacts. | closed |
@@ -60,3 +60,11 @@ No accepted risks.
 - [x] `status: verified` set in frontmatter
 
 **Approval:** Plan execution evidence verified; Phase 05 acceptance remains pending named verification.
+
+## Security Audit 2026-10-20
+
+| Metric | Count |
+|---|---|
+| Threats found | 16 |
+| Closed | 16 |
+| Open | 0 |
