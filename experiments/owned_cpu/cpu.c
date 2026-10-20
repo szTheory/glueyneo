@@ -468,6 +468,19 @@ static unsigned clr_data_register_direct_width(uint16_t opcode) {
     return 0u;
 }
 
+static int is_mulu_word_immediate_to_data_register(uint16_t opcode) {
+    return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xc0fc);
+}
+
+static unsigned count_set_bits_word(uint16_t value) {
+    unsigned count = 0u;
+    while (value != 0u) {
+        count += (unsigned)(value & UINT16_C(1));
+        value = (uint16_t)(value >> 1);
+    }
+    return count;
+}
+
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -1513,7 +1526,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     }
     cpu->instruction_register = *opcode;
 
-    if (move_byte_memory_source_to_data_register_cycles(*opcode) != 0u) {
+    if (is_mulu_word_immediate_to_data_register(*opcode) != 0) {
+        /* MULU.W #<data>,Dn (observed legal source form). The immediate word
+         * is the multiplier; Dn[15:0] is the multiplicand and the full
+         * unsigned product replaces Dn. X is unaffected; N/Z describe the
+         * 32-bit result and V/C clear (PRM §4 MULU pp. 4-137 to 4-139).
+         * UM Rev. 9.1 Chapter 8 Table 8-4 p. 8-4 gives 38+2n, with n the
+         * number of one bits in the source; Table 8-1 p. 8-2 adds 4 clocks
+         * for the immediate-word EA. Fetch the required source extension
+         * before exact-cycle counter preflight because its value determines
+         * n; architectural PC/register/flag changes still wait for preflight. */
+        uint16_t source = 0u;
+        status = fetch_word(cpu, &cursor, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t multiplicand =
+            cpu->data_registers[destination_register] & UINT32_C(0xffff);
+        const uint32_t product = (uint32_t)source * multiplicand;
+        const uint64_t instruction_cycles = UINT64_C(42) +
+            UINT64_C(2) * count_set_bits_word(source);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[destination_register] = product;
+        cpu->sr = (uint16_t)(cpu->sr & (uint16_t)~SR_MOVE_FLAGS);
+        if (product == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
+        if ((product & UINT32_C(0x80000000)) != 0u)
+            cpu->sr = (uint16_t)(cpu->sr | SR_N);
+        *cycles = instruction_cycles;
+    } else if (move_byte_memory_source_to_data_register_cycles(*opcode) != 0u) {
         status = execute_move_byte_memory_source_to_data_register(
             cpu, instruction_pc, *opcode, &cursor, cycles);
         if (status != OWNED_CPU_OK) return status;

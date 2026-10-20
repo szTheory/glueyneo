@@ -10101,10 +10101,23 @@ static void mulu_word_immediate_extension_fault_keeps_context(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
-    owned_cpu_observation after;
-    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, owned_cpu_observe(cpu, &after));
-    TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_test_capture_faulted_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.previous_pc, after.previous_pc);
+    TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+    TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
     TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                after.data_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                after.address_registers[reg]);
+    }
+    TEST_ASSERT_EQUAL_UINT64(before.instructions, after.instructions);
+    TEST_ASSERT_EQUAL_UINT64(before.instruction_cycles, after.instruction_cycles);
+    TEST_ASSERT_EQUAL_UINT64(before.total_cycles, after.total_cycles);
     tearDown();
 }
 
