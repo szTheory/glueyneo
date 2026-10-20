@@ -2932,6 +2932,7 @@ class ImporterTests(unittest.TestCase):
         message, leaves no output, and the next valid pair still imports and
         loads through the native API (mvs_qualify -> gn_load_mvs)."""
         valid_game, valid_bios = make_split_archives(
+            attract_guest=True,
             bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         game_corrupt_crc = mutate_zip_record(valid_game, corrupt_crc=True)
         central_signature_broken = bytearray(valid_game)
