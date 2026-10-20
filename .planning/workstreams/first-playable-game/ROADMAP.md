@@ -21,21 +21,24 @@ they do not supply current executable instructions.
 ## Phases
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
-- [ ] **Phase 5: Selected MVS Boot** — incomplete; four checked plans ready to execute.
+- [ ] **Phase 5: Selected MVS Boot** — incomplete; Plan 05-03 is complete and Plan 05-04 remains.
 - [ ] **Phase 6: Active Title Control** — unstarted.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
 
 Phase05 has current [discussion context](phases/05-selected-mvs-boot/05-CONTEXT.md)
-and four executable plans in four dependent waves. MEDIA-02 remains Complete; MEDIA-03,
-MEDIA-04 and GAME-02 remain Pending. The last private game result was a main-bus
-access fault whose exact access was not retained. The unmapped sound-write
-discard repair is committed with synthetic evidence; selected-game boot remains
-unverified. Existing security findings and historical verification results remain
-unchanged. No new implementation, phase acceptance or game execution occurred during planning.
+and four dependent plans. Plans05-01 through05-03 are complete; Plan05-04 remains.
+MEDIA-02 remains Complete; MEDIA-03, MEDIA-04 and GAME-02 remain Pending. The
+latest bounded native guest run requested/completed600 frames without runtime
+failure and its bound frame visually shows the Metal Slug X title logo and
+insert-coin prompt. This is Plan05-03's native rendering prerequisite, not
+Phase05 acceptance or actual selected-media RetroArch proof. The older main-bus
+fault remains historical with its exact access unknown. Existing security
+findings and prior whole-phase verification remain unchanged.
 
-Next: `$gsd-execute-phase 05 --ws first-playable-game`.
+Next: finish Plan05-04 within `$gsd-execute-phase 05 --ws first-playable-game`,
+then pause before the separately named verify step.
 
 Execute reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.
@@ -70,7 +73,7 @@ retired lifetime-counter or per-run admission workflow.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 2/4 plans executed; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
+**Plans**: 3/4 plans executed; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
 
 Plans:
 
@@ -84,11 +87,11 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 05-03-PLAN.md — Native guest-derived attract/title video shared with libretro.
+- [x] 05-03-PLAN.md — Native guest-derived attract/title video shared with libretro.
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 05-04-PLAN.md — Current v2 import/errors and actual selected frontend acceptance evidence.
+- [ ] 05-04-PLAN.md — Current v2/v3 import/errors and actual selected frontend acceptance evidence.
 
 ### Phase 6: Active Title Control
 
@@ -133,7 +136,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
-|5. Selected MVS Boot| 2/4 |Ready to execute|—|
+|5. Selected MVS Boot| 3/4 |Ready to execute|—|
 |6. Active Title Control|0/0|Not started|—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 

@@ -1,4 +1,24 @@
-# Plan 05-03 architecture decision
+# Plan 05-03 architecture decision and resolution
+
+## Current resolution — 2026-10-20
+
+Plan 05-03 is complete. After the user-approved additive GNMV v3 extension, a
+fresh maintained no-input invocation requested and completed 600 frames with
+no runtime failure. The exact invocation/report/frame binding was revalidated,
+and direct inspection of the bound 320x224 frame identifies the selected
+Metal Slug X title logo and insert-coin prompt. This establishes the plan's
+bounded native guest-title rendering evidence; it does not establish active
+gameplay, post-boundary stability, or selected-media RetroArch acceptance.
+
+The zoom-table decision below remains current: role 8 carries the exact
+0x20000-byte Y-zoom table via an additive versioned loader, with GNMV v1/v2
+and `gn_load_mvs` compatibility preserved. Plan 05-04 is the next plan; named
+verification and shipping remain unstarted. See
+[05-03-SUMMARY.md](05-03-SUMMARY.md) for commits, source identities, tests,
+review closure, and limitations. The checkpoint that follows records the
+earlier unresolved state as decision provenance only.
+
+## Historical architecture checkpoint
 
 Date: 2026-10-20. Decision approved by the user: “yes i approve — recommended versioned GNMV v3 zoom-table role and versioned native loading path, preserving v1/v2 behavior”.
 
