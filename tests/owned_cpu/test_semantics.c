@@ -17568,7 +17568,7 @@ static void or_byte_data_register_to_data_register_uses_4_cycles(void) {
 }
 
 static void or_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
-    const uint8_t program[] = {0x84u, 0x41u}; /* OR.W D1,D2 remains outside this byte slice. */
+    const uint8_t program[] = {0x83u, 0x51u}; /* OR.W D1,(A1): other direction remains unsupported. */
     create_cpu();
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state before;
@@ -17581,6 +17581,81 @@ static void or_byte_data_register_to_data_register_neighbors_stay_unsupported(vo
     TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
     TEST_ASSERT_EQUAL_HEX32(before.data_registers[1], after.data_registers[1]);
     TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
+}
+
+/* OR.W Dm,Dn is the word opmode of the same Dn-to-Dn OR family as OR.B and
+ * OR.L. The MC68000 PRM §4 OR, pp. 4-150–4-151, defines low-word source OR
+ * destination, N/Z from the word result, V/C clear, and X unchanged. UM Rev.
+ * 9.1 Table 8-4 (p. 8-4) gives 4(1/0)+ for OR.W <ea>,Dn; Dn direct has zero
+ * EA cycles. Exercise every source/destination pair, including aliasing. */
+static void or_word_data_register_pairs_use_4_cycles(void) {
+    static const uint32_t initial_registers[8] = {
+        UINT32_C(0x12340000), UINT32_C(0xa1b28000),
+        UINT32_C(0x56780001), UINT32_C(0xbeef7fff),
+        UINT32_C(0x13578000), UINT32_C(0xdead00ff),
+        UINT32_C(0xcafe8001), UINT32_C(0xfedc1234),
+    };
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x8040) |
+                (uint16_t)(destination_register << 9) |
+                (uint16_t)source_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode,
+            };
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                state.data_registers[reg] = initial_registers[reg];
+            const uint16_t sr_before = (uint16_t)(UINT16_C(0x2700) |
+                (uint16_t)((source_register * 8u + destination_register) & 31u));
+            state.sr = sr_before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+            const uint16_t source = (uint16_t)
+                initial_registers[source_register];
+            const uint16_t destination = (uint16_t)
+                initial_registers[destination_register];
+            const uint16_t result_word = (uint16_t)(source | destination);
+            uint16_t expected_sr = (uint16_t)(sr_before & UINT16_C(0xfff0));
+            if ((result_word & UINT16_C(0x8000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            if (result_word == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            const uint32_t expected_destination =
+                (initial_registers[destination_register] & UINT32_C(0xffff0000)) |
+                (uint32_t)result_word;
+
+            const size_t reads_before = memory.reads;
+            owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(4));
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                                      "OR.W Dm,Dn must execute as one instruction");
+            TEST_ASSERT_EQUAL_UINT64(4u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint32_t expected = reg == destination_register
+                    ? expected_destination : initial_registers[reg];
+                TEST_ASSERT_EQUAL_HEX32(expected, observation.data_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, observation.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
 }
 
 static uint8_t sbcd_test_encode_decimal(unsigned value) {
@@ -35129,6 +35204,7 @@ int main(void) {
     RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(or_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(or_word_data_register_pairs_use_4_cycles);
     RUN_TEST(sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero);
     RUN_TEST(sbcd_register_counter_preflight_preserves_operands);
     RUN_TEST(sbcd_predecrement_memory_form_stays_unsupported);
