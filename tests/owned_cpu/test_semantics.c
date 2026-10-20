@@ -4071,7 +4071,6 @@ static void cmp_word_address_index_neighbors_stay_unsupported(void) {
         {{0xb0, 0x30, 0x01, 0x00}, "CMP.B indexed reserved extension bits"},
         {{0xb0, 0xbb, 0x00, 0x00}, "CMP.L (d8,PC,Xn),Dn"},
         {{0xb0, 0x7b, 0x00, 0x00}, "CMP.W (d8,PC,Xn),Dn"},
-        {{0xb0, 0xf0, 0x00, 0x00}, "CMPA.W (d8,An,Xn),An"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
         memset(&memory, 0, sizeof(memory));
@@ -5952,6 +5951,11 @@ static void cmpa_word_long_data_alterable_memory_sources_use_documented_timings(
                     TEST_ASSERT_EQUAL_HEX32(target,
                         memory.ordered_read_addresses[ordered_before + 1u +
                             forms[form_index].extension_words]);
+                    if (width == 4u) {
+                        TEST_ASSERT_EQUAL_HEX32(target + UINT32_C(2),
+                            memory.ordered_read_addresses[ordered_before + 2u +
+                                forms[form_index].extension_words]);
+                    }
                     TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
 
                     owned_cpu_observation after;

@@ -392,6 +392,15 @@ static unsigned cmp_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static unsigned cmpa_data_alterable_memory_source_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xb000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if ((opmode != 3u && opmode != 7u) ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    return opmode == 3u ? 2u : 4u;
+}
+
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -3474,51 +3483,70 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         set_cmpa_flags(cpu, destination_register, source);
         *cycles = instruction_cycles;
-    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb1f9)) {
-        /* CMPA.L (xxx).L,An (guest demanded, plan 05-11). CMPA.W absolute-long,
-         * CMP.L to Dn and every other unlisted source mode stay unsupported. */
-        uint16_t address_high = 0u;
-        uint16_t address_low = 0u;
-        status = fetch_word(cpu, &cursor, &address_high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
+    } else if (cmpa_data_alterable_memory_source_width(*opcode) != 0u) {
+        /* CMPA.W/L admits the seven MC68000 data-alterable memory source EAs.
+         * The word is sign-extended before the 32-bit An comparison; flags
+         * follow PRM §4 CMPA (pp. 4-77–4-78), preserving X and not writing the
+         * destination register except when it aliases an EA auto-update base.
+         * UM Rev. 9.1 Table 8-4 (printed p. 8-4) gives 6(1/0)+; Table 8-1
+         * (p. 8-2) supplies the EA cost, including long bus-transfer counts.
+         * Odd word/long addresses enter vector 3 before operand access. The
+         * partial base update at that exception boundary follows the shared
+         * EA policy and pinned generated-handler differential, not a manual
+         * bus-chronology claim. */
+        const unsigned width = cmpa_data_alterable_memory_source_width(*opcode);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        const uint32_t address = ((uint32_t)address_high << 16) | (uint32_t)address_low;
-        if ((address & 1u) != 0u) {
+        const uint64_t total_cycles = UINT64_C(6) + ea.address_cycles;
+        if ((ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             ea.address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        /* Timing: User's Manual Rev. 9.1 Table 8-4 (printed p. 8-4) CMP/CMPA
-         * long to An 6(1/0) plus Table 8-1 (printed p. 8-2) (xxx).L long
-         * 16(4/0) = 22 clocks. Operation and condition codes: PRM section 4
-         * CMPA, pp. 4-77 to 4-78 (An minus source; X unchanged; the register
-         * is not written). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(22), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        uint16_t source_high = 0u;
-        uint16_t source_low = 0u;
-        status = read_word(cpu, address, &source_high);
-        if (status == OWNED_CPU_OK)
-            status = read_word(cpu, address + UINT32_C(2), &source_low);
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t source = 0u;
+        if (width == 2u) {
+            uint16_t word = 0u;
+            status = read_word(cpu, ea.address, &word);
+            source = sign_extend_word(word);
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            source = ((uint32_t)high << 16) | (uint32_t)low;
+        }
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        const uint32_t source = ((uint32_t)source_high << 16) | (uint32_t)source_low;
-        set_cmpa_flags(cpu, (unsigned)((*opcode >> 9) & 7u), source);
-        *cycles = UINT64_C(22);
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        set_cmpa_flags(cpu, (unsigned)((*opcode >> 9) & UINT16_C(7)), source);
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2008)) {
         /* MOVE.L An,Dn (guest demanded, plan 05-11). The byte size and every
          * other source mode stay unsupported. Operation and condition codes:

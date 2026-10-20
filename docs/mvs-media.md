@@ -582,7 +582,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 2 | `CLR.B` | `(d16,An)`, read before write | 16 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
 | 3 | `TST.B` | `(xxx).L` | 16 | PRM TST pp. 4-192 to 4-193; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
 | 4 | `ADDQ.B #1..8` | `(xxx).L` read-modify-write | 20 | PRM ADDQ pp. 4-11 to 4-12; UM Table 8-5 p. 8-5 + Table 8-1 p. 8-2 |
-| 5 | `CMPA.L` | `(xxx).L` source, An destination | 22 | PRM CMPA pp. 4-77 to 4-78; UM Table 8-4 p. 8-4 + Table 8-1 p. 8-2 |
+| 5 | `CMPA.{W,L}` | Seven data-alterable memory source EAs to An in `(An)/(An)+/-(An)/d16(An)/brief-index/abs.W/abs.L` order; word source sign-extends, long compares full width; N/Z/V/C update and X is preserved. The separately listed An-direct long and immediate guest forms also remain supported; Dn-direct, An-direct word, and PC-relative sources are outside this subset | W: 10/10/12/14/16/14/18; L: 14/14/16/18/20/18/22 | PRM CMPA pp. 4-77 to 4-78; UM Rev. 9.1 Tables 8-4 p. 8-4 and 8-1 p. 8-2; PI/PD partial auto-update follows pinned MAME differential, not a hardware chronology claim |
 | 6 | `MOVE.L An,Dn` | address register to data register | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
 | 7 | `MOVE.B` | `(An)+` source, Dn destination (A7 steps by 2) | 8 | PRM MOVE pp. 4-116 to 4-118, section 2.2.4 p. 2-6; UM Table 8-2 p. 8-2 |
 | 8 | `CMPI.B` | immediate, Dn destination | 8 | PRM CMPI pp. 4-79 to 4-80; UM Table 8-5 p. 8-5 |
