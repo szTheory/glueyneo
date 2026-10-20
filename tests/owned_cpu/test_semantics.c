@@ -8294,9 +8294,6 @@ static void ror_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe0, 0x18}, "ROR.B #1,D0"},
-        {{0xe0, 0x98}, "ROR.L #1,D0"},
-        {{0xe1, 0x58}, "ROL.W #1,D0"},
         {{0xe0, 0x50}, "ROXR.W #1,D0"},
         {{0xe0, 0x78}, "ROR.W D0,D0"},
     };
@@ -8315,6 +8312,128 @@ static void ror_word_immediate_neighbors_stay_unsupported(void) {
                                        neighbors[index].name);
         owned_cpu_destroy(cpu);
         cpu = NULL;
+    }
+}
+
+/* The remaining immediate rotate widths share the register-only ROL/ROR
+ * contract. Rotates do not consume X; C receives the last bit rotated out,
+ * X is preserved, V clears, N/Z follow the selected width, and count field
+ * zero means eight. */
+static void rotate_immediate_byte_word_and_long_forms_cover_boundaries(void) {
+    static const struct {
+        unsigned width;
+        unsigned size_code;
+        unsigned left;
+    } forms[] = {
+        {1u, 0u, 1u}, {2u, 1u, 1u}, {4u, 2u, 1u},
+        {1u, 0u, 0u}, {2u, 1u, 0u}, {4u, 2u, 0u},
+    };
+
+    for (size_t form_index = 0u;
+         form_index < sizeof(forms) / sizeof(forms[0]); ++form_index) {
+        const unsigned width = forms[form_index].width;
+        const unsigned bits = width * 8u;
+        const uint32_t mask = width == 4u ? UINT32_MAX
+            : (UINT32_C(1) << bits) - UINT32_C(1);
+        const uint32_t sign = UINT32_C(1) << (bits - 1u);
+        const uint32_t values[] = {sign | UINT32_C(1), sign >> 1u,
+                                   UINT32_C(1), UINT32_C(0)};
+        const uint16_t base = (uint16_t)(UINT16_C(0xe018) |
+            (forms[form_index].left != 0u ? UINT16_C(0x0100) : 0u) |
+            (uint16_t)(forms[form_index].size_code << 6));
+
+        for (unsigned count = 1u; count <= 8u; ++count) {
+            const unsigned count_field = count & 7u;
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                for (size_t value_index = 0u;
+                     value_index < sizeof(values) / sizeof(values[0]);
+                     ++value_index) {
+                    for (unsigned extend = 0u; extend < 2u; ++extend) {
+                        setUp();
+                        create_cpu();
+                        const uint16_t opcode = (uint16_t)(base |
+                            (uint16_t)(count_field << 9) | (uint16_t)reg);
+                        uint8_t program[2];
+                        size_t length = 0u;
+                        emit_word(program, &length, opcode);
+                        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                            reset_with_program(program, length));
+
+                        owned_cpu_state before;
+                        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                            owned_cpu_capture_state(cpu, &before));
+                        for (unsigned other = 0u; other < 8u; ++other)
+                            before.data_registers[other] =
+                                UINT32_C(0x5a5a0000) | (uint32_t)other;
+                        const uint32_t operand = values[value_index] & mask;
+                        before.data_registers[reg] =
+                            (before.data_registers[reg] & ~mask) | operand;
+                        before.sr = extend != 0u ? UINT16_C(0x271f)
+                                                : UINT16_C(0x2700);
+                        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                            owned_cpu_restore_state(cpu, &before));
+
+                        const uint64_t cycles =
+                            (width == 4u ? UINT64_C(8) : UINT64_C(6)) +
+                            (uint64_t)(2u * count);
+                        const size_t reads_before = memory.reads;
+                        if (count == 1u && reg == 0u && value_index == 0u &&
+                            extend == 0u) {
+                            const owned_cpu_run_result short_result =
+                                owned_cpu_run(cpu, cycles - UINT64_C(1));
+                            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET,
+                                              short_result.reason);
+                            TEST_ASSERT_EQUAL_UINT64(0u,
+                                short_result.elapsed_cycles);
+                            TEST_ASSERT_EQUAL_UINT64(0u,
+                                short_result.instructions);
+                            TEST_ASSERT_EQUAL_UINT(reads_before, memory.reads);
+                        }
+                        const owned_cpu_run_result result =
+                            owned_cpu_run(cpu, cycles);
+                        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                        TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                        TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+                        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+                        const uint32_t rotated = forms[form_index].left != 0u
+                            ? ((operand << count) |
+                               (operand >> (bits - count))) & mask
+                            : ((operand >> count) |
+                               (operand << (bits - count))) & mask;
+                        const unsigned carry = forms[form_index].left != 0u
+                            ? (unsigned)((operand >> (bits - count)) & 1u)
+                            : (unsigned)((operand >> (count - 1u)) & 1u);
+                        uint16_t expected_sr = (uint16_t)(before.sr &
+                            (uint16_t)~UINT16_C(0x000f));
+                        if ((rotated & sign) != 0u)
+                            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                        if (rotated == 0u)
+                            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                        if (carry != 0u)
+                            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0001));
+
+                        owned_cpu_observation after;
+                        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                          owned_cpu_observe(cpu, &after));
+                        for (unsigned other = 0u; other < 8u; ++other) {
+                            const uint32_t expected = other == reg
+                                ? (before.data_registers[other] & ~mask) | rotated
+                                : before.data_registers[other];
+                            TEST_ASSERT_EQUAL_HEX32(expected,
+                                after.data_registers[other]);
+                        }
+                        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                        tearDown();
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -8523,9 +8642,7 @@ static void or_byte_odd_address_indirect_source_does_not_take_vector_three(void)
 
 static void rol_long_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0xe2u, 0x98u}, /* ROR.L #1,D0 */
         {0xe1u, 0xb8u}, /* ROL.L D0,D0 */
-        {0xe3u, 0x58u}, /* ROL.W #1,D0 */
         {0xe1u, 0xa8u}, /* LSL.L D0,D0 */
     };
     for (size_t index = 0u;
@@ -28497,6 +28614,7 @@ int main(void) {
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(ror_word_immediate_count_rotates_in_6_plus_2n_cycles);
     RUN_TEST(ror_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(rotate_immediate_byte_word_and_long_forms_cover_boundaries);
     RUN_TEST(rol_long_immediate_count_rotates_in_8_plus_2n_cycles);
     RUN_TEST(rol_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsl_long_immediate_count_shifts_in_8_plus_2n_cycles);
