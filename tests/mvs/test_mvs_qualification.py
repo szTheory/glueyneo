@@ -85,6 +85,11 @@ def swap_pairs(data: bytes) -> bytes:
 # writes 1 to BIOS_USER_MODE ($10FDAF) and returns. Rights-clear opcodes only.
 ATTRACT_BIOS = bytes.fromhex("13fc00020010fdae" "4eb900000122" "4e722700")
 ATTRACT_CART = bytes.fromhex("13fc00010010fdaf" "4e75")
+ATTRACT_CART_UNSUPPORTED_ZOOM = bytes.fromhex(
+    "33fc8000003c0000" "33fc0000003c0002"  # zoom control = 0
+    "33fc8200003c0000" "33fc003f003c0002"  # active sprite row count
+    "33fc8400003c0000" "33fc0000003c0002"  # visible x position
+) + ATTRACT_CART
 ATTRACT_VECTORS = bytes.fromhex("0010fffe00c00100")
 # BIOS-region spin on one public register (MOVE.W ($3C0000).L,D0; JMP $C00100)
 # with interrupts masked, for the budget-exhaustion diagnosis check.
@@ -98,6 +103,7 @@ def make_split_archives(*, replace_program: bool = False,
                         attract_loop: bool = False,
                         attract_timeout: bool = False,
                         unsupported_player_start: bool = False,
+                        unsupported_zoom_guest: bool = False,
                         spin_guest: bool = False,
                         drop_member: str | None = None,
                         oversize_member: str | None = None,
@@ -119,7 +125,9 @@ def make_split_archives(*, replace_program: bool = False,
             if name == "250-p1.p1":
                 payload[:12] = bytes.fromhex("5a72c13310000000724e0027")
                 if attract_guest:
-                    payload[0x122:0x122 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
+                    attract_cart = (ATTRACT_CART_UNSUPPORTED_ZOOM
+                                    if unsupported_zoom_guest else ATTRACT_CART)
+                    payload[0x122:0x122 + len(attract_cart)] = swap_pairs(attract_cart)
                 if attract_loop:
                     # Keep the attract handoff entry distinct from the public
                     # PLAYER_START entry at 0x128 used by the progress observer.
@@ -325,6 +333,153 @@ class ImporterTests(unittest.TestCase):
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
+
+    def test_private_frame_output_is_ignored_and_bounded(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        report = Path("local/qualification/phase05-" + "a" * 32 + ".json")
+        frame_path = qualification.private_frame_path(report)
+        self.assertEqual(frame_path.suffix, ".ppm")
+        self.assertTrue(qualification.private_frame_path_is_safe(frame_path))
+        with tempfile.TemporaryDirectory(prefix="mvs-private-frame-") as directory:
+            frame = Path(directory) / "frame.ppm"
+            header = b"P6\n320 224\n255\n"
+            frame.write_bytes(header + bytes(320 * 224 * 3))
+            self.assertTrue(qualification.private_frame_is_valid(frame))
+            frame.write_bytes(header + bytes(320 * 224 * 3 - 1))
+            self.assertFalse(qualification.private_frame_is_valid(frame))
+            frame.write_bytes(b"P6\n1 1\n255\n\x00\x00\x00")
+            self.assertFalse(qualification.private_frame_is_valid(frame))
+
+    def test_video_frame_advance_is_bounded_and_forwarded(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        calls: list[list[str]] = []
+        native_report: dict[str, object] = {
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+            "frame_output_written": True,
+        }
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        class Result:
+            def __init__(self, returncode: int, stdout: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def execute(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            if command[0] == "fixture-importer":
+                return Result(0)
+            return Result(0, json.dumps(native_report))
+
+        with tempfile.TemporaryDirectory(prefix="mvs-frame-advance-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "checked_qualifier_command",
+                               return_value="fixture-runner"), \
+             mock.patch.object(qualification, "find_pairs", return_value=[(
+                 Path("synthetic-game.zip"), Path("synthetic-bios.zip"))]), \
+             mock.patch.object(qualification, "private_frame_path_is_safe",
+                               return_value=True), \
+             mock.patch.object(qualification, "private_frame_is_valid",
+                               side_effect=[True, False, True]):
+            frame = Path(directory) / "private-frame.ppm"
+            result = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=frame,
+                video_advance_frames=3)
+            native_report.clear()
+            native_report.update({"status": "guest_stopped",
+                                  "frame_output_written": True})
+            missing_stopped_frame = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=frame)
+            native_report.clear()
+            native_report.update({"status": "guest_stopped"})
+            early_stopped = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=frame)
+            native_report.clear()
+            native_report.update({
+                "status": "attract_start", "guest_executed": True,
+                "checkpoint": {"user_request": "demo", "chunk": 1,
+                               "user_mode_corroborated": True},
+                "input_response": "not_observed",
+                "frame_output_written": True,
+            })
+            scripted_no_response = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=frame, scripted_start=True)
+
+        self.assertEqual(result["status"], "attract_start")
+        self.assertEqual(calls[1][-2:], ["--video-advance-frames", "3"])
+        self.assertEqual(missing_stopped_frame["status"],
+                         "native_qualification_failed")
+        self.assertEqual(early_stopped["status"], "guest_stopped")
+        self.assertEqual(scripted_no_response["status"], "attract_start")
+        self.assertEqual(scripted_no_response["input_response"], "not_observed")
+        invalid = qualification.run_selected_qualification(
+            Path("."), "not-run", freshness=lambda: self.fail("must validate first"),
+            video_advance_frames=61)
+        self.assertEqual(invalid["status"], "video_advance_out_of_bounds")
+
+    def test_requested_frame_requires_matching_native_completion_marker(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        native_report: dict[str, object] = {
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+        }
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        class Result:
+            def __init__(self, returncode: int, stdout: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def execute(command: list[str], **_kwargs: object) -> Result:
+            if command[0] == "fixture-importer":
+                return Result(0)
+            return Result(0, json.dumps(native_report))
+
+        with tempfile.TemporaryDirectory(prefix="mvs-frame-marker-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "checked_qualifier_command",
+                               return_value="fixture-runner"), \
+             mock.patch.object(qualification, "find_pairs", return_value=[(
+                 Path("synthetic-game.zip"), Path("synthetic-bios.zip"))]), \
+             mock.patch.object(qualification, "private_frame_path_is_safe",
+                               return_value=True), \
+             mock.patch.object(qualification, "private_frame_is_valid",
+                               return_value=True):
+            frame = Path(directory) / "private-frame.ppm"
+            missing_marker = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=frame)
+            native_report["frame_output_written"] = True
+            unrequested_marker = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute)
+
+        self.assertEqual(missing_marker["status"], "native_qualification_failed")
+        self.assertEqual(unrequested_marker["status"], "native_qualification_failed")
 
     def test_qualifier_freshness_classifies_build_results(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -745,10 +900,10 @@ class ImporterTests(unittest.TestCase):
                     calls.append(command)
                     return subprocess.run(command, **kwargs)
 
-                def run_selected(input_root: Path, importer_argument=None):
+                def run_selected(input_root: Path, importer_argument=None, **options: object):
                     return original_run_selected(
                         input_root, importer_argument,
-                        freshness=Freshness, execute=execute)
+                        freshness=Freshness, execute=execute, **options)
 
                 previous_cwd = Path.cwd()
                 os.chdir(root)
@@ -1448,6 +1603,7 @@ class ImporterTests(unittest.TestCase):
         # hashes; this verifies optional-region transport and loader handling.
         audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
         game, bios = make_split_archives(
+            attract_guest=True,
             bios_extras=(("sm1.sm1", audio_bios),))
         with tempfile.TemporaryDirectory(prefix="mvs-selected-audio-bios-") as directory:
             game_path = os.path.join(directory, "game.zip")
@@ -1604,6 +1760,7 @@ class ImporterTests(unittest.TestCase):
         self.assertNotIn("checkpoint", spoofed)
 
     def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
         game, bios = make_split_archives(
             attract_guest=True, attract_loop=True,
             bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
@@ -1620,8 +1777,13 @@ class ImporterTests(unittest.TestCase):
                 capture_output=True, text=True, check=False)
             self.assertEqual(checked.returncode, 0, checked.stderr)
             runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+            missing_bundle = subprocess.run([runner], capture_output=True,
+                                            text=True, check=False)
             execution = subprocess.run([runner, output_path], capture_output=True,
                                        text=True, check=False)
+            advanced = subprocess.run(
+                [runner, output_path, "--video-advance-frames", "1"],
+                capture_output=True, text=True, check=False)
             scripted = subprocess.run(
                 [runner, output_path, "--input-script", "coin@1,start@2"],
                 capture_output=True, text=True, check=False)
@@ -1632,6 +1794,42 @@ class ImporterTests(unittest.TestCase):
                     capture_output=True, text=True, check=False)
                 self.assertEqual(rejected.returncode, 2, invalid)
                 self.assertEqual(rejected.stdout, "", invalid)
+            self.assertEqual(missing_bundle.returncode, 2)
+            self.assertEqual(missing_bundle.stdout, "")
+            outside = Path(directory) / "outside"
+            outside.mkdir()
+            for suffix, parent_link in (
+                    ("a", Path(directory) / "symlinked-local"),
+                    ("b", Path(directory) / "nested-symlink")):
+                frame_cwd = Path(directory) / f"frame-root-{suffix}"
+                frame_cwd.mkdir()
+                if suffix == "a":
+                    (frame_cwd / "local").symlink_to(outside, target_is_directory=True)
+                else:
+                    local_dir = frame_cwd / "local"
+                    local_dir.mkdir()
+                    (local_dir / "qualification").symlink_to(
+                        outside, target_is_directory=True)
+                token = "a" * 32 if suffix == "a" else "b" * 32
+                private_path = f"local/qualification/phase05-{token}.ppm"
+                rejected_path = subprocess.run(
+                    [runner, output_path, "--frame-output", private_path],
+                    cwd=frame_cwd, capture_output=True, text=True, check=False)
+                self.assertEqual(rejected_path.returncode, 2, suffix)
+                self.assertEqual(rejected_path.stdout, "", suffix)
+            self.assertEqual(list(outside.glob("phase05-*.ppm")), [])
+            for invalid in ("0", "61", "-1", "1x"):
+                rejected = subprocess.run(
+                    [runner, output_path, "--video-advance-frames", invalid],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(rejected.returncode, 2, invalid)
+                self.assertEqual(rejected.stdout, "", invalid)
+            combined = subprocess.run(
+                [runner, output_path, "--input-script", "coin@1,start@2",
+                 "--video-advance-frames", "1"],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(combined.returncode, 2)
+            self.assertEqual(combined.stdout, "")
             # Reuse the same synthetic auxiliary members for both paths.
             with zipfile.ZipFile(io.BytesIO(bios)) as archive:
                 extras = tuple((name, archive.read(name))
@@ -1645,17 +1843,30 @@ class ImporterTests(unittest.TestCase):
                 [self.importer, "--selected", game_path, bios_path, output_path],
                 capture_output=True, text=True, check=False)
             self.assertEqual(timeout_import.returncode, 0, timeout_import.stderr)
+            timeout_frame_root = Path(directory) / "timeout-frame-root"
+            timeout_frame_directory = timeout_frame_root / "local" / "qualification"
+            timeout_frame_directory.mkdir(parents=True)
+            timeout_frame_name = "local/qualification/phase05-" + "e" * 32 + ".ppm"
             timeout_execution = subprocess.run(
-                [runner, output_path, "--input-script", "coin@1,start@2"],
+                [runner, output_path, "--input-script", "coin@1,start@2",
+                 "--frame-output", timeout_frame_name], cwd=timeout_frame_root,
                 capture_output=True, text=True, check=False)
             self.assertEqual(timeout_execution.returncode, 0, timeout_execution.stdout)
-            self.assertEqual(json.loads(timeout_execution.stdout)["input_response"],
-                             "not_observed")
+            timeout_report = json.loads(timeout_execution.stdout)
+            self.assertEqual(timeout_report["input_response"], "not_observed")
+            self.assertIs(timeout_report["frame_output_written"], True)
+            self.assertTrue(qualification.private_frame_is_valid(
+                timeout_frame_directory / Path(timeout_frame_name).name))
         self.assertEqual(execution.returncode, 0, execution.stdout)
         self.assertEqual(
             execution.stdout.strip(),
             '{"status":"attract_start","guest_executed":true,"checkpoint":'
             '{"user_request":"demo","chunk":1,"user_mode_corroborated":true}}')
+        self.assertEqual(advanced.returncode, 0, advanced.stdout)
+        advanced_report = json.loads(advanced.stdout)
+        self.assertEqual(advanced_report.get("video_advance_frames"), 1)
+        advanced_safe = safe_result(advanced_report)
+        self.assertEqual(advanced_safe.get("video_advance_frames"), 1)
         safe = safe_result(json.loads(execution.stdout))
         self.assertEqual(safe["status"], "attract_start")
         self.assertEqual(safe["checkpoint"], {
@@ -1665,24 +1876,88 @@ class ImporterTests(unittest.TestCase):
         scripted_safe = safe_result(json.loads(scripted.stdout))
         self.assertEqual(scripted_safe["input_response"], "observed")
 
+    def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, unsupported_zoom_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-no-frame-zoom-") as directory:
+            root = Path(directory)
+            game_path = root / "game.zip"
+            bios_path = root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+
+            no_frame = subprocess.run(
+                [runner, str(bundle_path)], capture_output=True, text=True,
+                check=False)
+            self.assertEqual(no_frame.returncode, 0, no_frame.stdout)
+            no_frame_report = json.loads(no_frame.stdout)
+            self.assertEqual(no_frame_report["status"], "attract_start")
+            self.assertTrue(no_frame_report["guest_executed"])
+            self.assertNotIn("frame_output_written", no_frame_report)
+
+            frame_root = root / "frame-root"
+            frame_directory = frame_root / "local" / "qualification"
+            frame_directory.mkdir(parents=True)
+            frame_name = "local/qualification/phase05-" + "d" * 32 + ".ppm"
+            with_frame = subprocess.run(
+                [runner, str(bundle_path), "--frame-output", frame_name],
+                cwd=frame_root, capture_output=True, text=True, check=False)
+            self.assertEqual(with_frame.returncode, 1, with_frame.stdout)
+            self.assertEqual(json.loads(with_frame.stdout)["status"],
+                             "native_video_unavailable")
+            self.assertFalse((frame_directory / Path(frame_name).name).exists())
+
     def test_scripted_start_preserves_native_fault_diagnostics(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
         game, bios = make_split_archives(
             attract_guest=True, attract_loop=True, unsupported_player_start=True,
             bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
         with tempfile.TemporaryDirectory(prefix="mvs-scripted-fault-") as directory:
-            game_path = os.path.join(directory, "game.zip")
-            bios_path = os.path.join(directory, "bios.zip")
-            output_path = os.path.join(directory, "selected.gnmv")
-            Path(game_path).write_bytes(game)
-            Path(bios_path).write_bytes(bios)
+            root = Path(directory)
+            game_path = root / "game.zip"
+            bios_path = root / "bios.zip"
+            output_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
             imported = subprocess.run(
-                [self.importer, "--selected", game_path, bios_path, output_path],
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(output_path)],
                 capture_output=True, text=True, check=False)
             self.assertEqual(imported.returncode, 0, imported.stderr)
             runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
             execution = subprocess.run(
-                [runner, output_path, "--input-script", "coin@1,start@2"],
+                [runner, str(output_path), "--input-script", "coin@1,start@2"],
                 capture_output=True, text=True, check=False)
+
+            frame_root = root / "frame-root"
+            frame_directory = frame_root / "local" / "qualification"
+            frame_directory.mkdir(parents=True)
+            frame_name = "local/qualification/phase05-" + "f" * 32 + ".ppm"
+            with_frame = subprocess.run(
+                [runner, str(output_path), "--input-script", "coin@1,start@2",
+                 "--frame-output", frame_name], cwd=frame_root,
+                capture_output=True, text=True, check=False)
+            saved_frame = frame_directory / Path(frame_name).name
+            self.assertEqual(with_frame.returncode, 0, with_frame.stdout)
+            frame_report = json.loads(with_frame.stdout)
+            self.assertEqual(frame_report["status"], "unsupported_guest_event")
+            self.assertIs(frame_report["frame_output_written"], True)
+            self.assertTrue(qualification.private_frame_is_valid(saved_frame))
+
+            failed_path = frame_directory / ("phase05-" + "e" * 32 + ".ppm")
+            failed_path.write_bytes(b"already exists")
+            failed_output = subprocess.run(
+                [runner, str(output_path), "--input-script", "coin@1,start@2",
+                 "--frame-output", failed_path.relative_to(frame_root).as_posix()],
+                cwd=frame_root, capture_output=True, text=True, check=False)
 
         self.assertEqual(execution.returncode, 0, execution.stdout)
         native = json.loads(execution.stdout)
@@ -1695,6 +1970,54 @@ class ImporterTests(unittest.TestCase):
         self.assertIs(safe["guest_executed"], True)
         self.assertEqual(safe["native_failure"]["completed_main_instructions"],
                          native["native_failure"]["completed_main_instructions"])
+
+        self.assertEqual(failed_output.returncode, 1, failed_output.stdout)
+        self.assertEqual(json.loads(failed_output.stdout),
+                         {"status": "native_video_unavailable"})
+
+    def test_requested_fault_boundary_frame_failure_is_not_swallowed(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, attract_timeout=True,
+            unsupported_player_start=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-frame-fault-test-") as directory:
+            game_path = Path(directory) / "game.zip"
+            bios_path = Path(directory) / "bios.zip"
+            bundle_path = Path(directory) / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+            frame_root = Path(directory) / "frame-root"
+            output_directory = frame_root / "local" / "qualification"
+            output_directory.mkdir(parents=True)
+            frame_name = "local/qualification/phase05-" + "c" * 32 + ".ppm"
+
+            saved_frame = subprocess.run(
+                [runner, str(bundle_path), "--video-advance-frames", "2",
+                 "--frame-output", frame_name], cwd=frame_root,
+                capture_output=True, text=True, check=False)
+            saved_report = json.loads(saved_frame.stdout)
+            self.assertEqual(saved_frame.returncode, 0, saved_frame.stdout)
+            self.assertEqual(saved_report["status"], "unsupported_guest_event")
+            self.assertIs(saved_report["frame_output_written"], True)
+            self.assertTrue(qualification.private_frame_is_valid(output_directory /
+                                                                  Path(frame_name).name))
+
+            failed_path = output_directory / ("phase05-" + "d" * 32 + ".ppm")
+            failed_path.write_bytes(b"already exists")
+            failed_output = subprocess.run(
+                [runner, str(bundle_path), "--video-advance-frames", "2",
+                 "--frame-output", failed_path.relative_to(frame_root).as_posix()],
+                cwd=frame_root, capture_output=True, text=True, check=False)
+
+        self.assertEqual(failed_output.returncode, 1, failed_output.stdout)
+        self.assertEqual(json.loads(failed_output.stdout),
+                         {"status": "native_video_unavailable"})
 
     def test_attract_start_accepts_only_the_exact_checkpoint_shape(self) -> None:
         good = {"user_request": "title", "chunk": 256, "user_mode_corroborated": False}
@@ -2602,6 +2925,8 @@ def main() -> int:
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
+            ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
+            ImporterTests("test_requested_fault_boundary_frame_failure_is_not_swallowed"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
             ImporterTests("test_missing_audio_region_is_a_safe_stop_without_guest_execution"),
             ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
@@ -2611,6 +2936,8 @@ def main() -> int:
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
             ImporterTests("test_qualifier_freshness_classifies_build_results"),
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
+            ImporterTests("test_private_frame_output_is_ignored_and_bounded"),
+            ImporterTests("test_video_frame_advance_is_bounded_and_forwarded"),
             ImporterTests("test_scripted_start_keeps_qualifier_freshness"),
             ImporterTests("test_selected_qualification_rejects_qualifier_substitution"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
