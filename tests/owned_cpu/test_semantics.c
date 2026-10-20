@@ -29502,10 +29502,11 @@ static void cmp_byte_data_register_to_data_register_compares_all_pairs_in_4_cycl
     }
 }
 
-static void cmp_byte_data_register_neighbors_stay_unsupported(void) {
+static void cmp_direct_register_unimplemented_and_invalid_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0xb0u, 0x80u}, "CMP.L D0,D0"},
-        {{0xb1u, 0x80u}, "EOR.L D0,D0"},
+        {{0xb0u, 0x08u}, "CMP.B A0,D0 (invalid An source)"},
+        {{0xb0u, 0x88u}, "CMP.L A0,D0 (legal but unsupported An source)"},
+        {{0xb1u, 0x80u}, "EOR.L D0,D0 (legal but unsupported opcode)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -35188,7 +35189,7 @@ int main(void) {
     RUN_TEST(cmp_byte_displacement_to_data_register_compares_all_register_pairs);
     RUN_TEST(cmp_byte_displacement_neighbors_stay_unsupported);
     RUN_TEST(cmp_byte_data_register_to_data_register_compares_all_pairs_in_4_cycles);
-    RUN_TEST(cmp_byte_data_register_neighbors_stay_unsupported);
+    RUN_TEST(cmp_direct_register_unimplemented_and_invalid_neighbors_stay_unsupported);
     RUN_TEST(add_byte_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_and_addx_memory_neighbors_stay_unsupported);

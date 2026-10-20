@@ -160,8 +160,9 @@ static void set_move_byte_flags(owned_cpu *cpu, uint8_t result) {
     if ((result & UINT8_C(0x80)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
 }
 
-/* CMPA and CMPI use destination-minus-source arithmetic flags, preserving X.
- * CMPI.B/W/L memory forms share this helper across their data-alterable EAs. */
+/* CMP, CMPA and CMPI use destination-minus-source arithmetic flags and
+ * preserve X. The width-limited helper is shared across their supported
+ * register and memory forms. */
 static void set_compare_flags(owned_cpu *cpu, uint32_t destination,
                               uint32_t source, unsigned width) {
     const uint32_t mask = width == 1u ? UINT32_C(0xff) :
@@ -8144,14 +8145,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
         const uint8_t source = (uint8_t)cpu->data_registers[source_reg];
         const uint8_t destination = (uint8_t)cpu->data_registers[destination_reg];
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
+        set_compare_flags(cpu, destination, source, 1u);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb040)) {
         /* CMP.W Dn,Dn: Motorola/NXP M68000 User's Manual Rev. 9.1,
@@ -8163,16 +8157,20 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
         const uint16_t source = (uint16_t)cpu->data_registers[source_reg];
         const uint16_t destination = (uint16_t)cpu->data_registers[destination_reg];
-        const uint16_t difference = (uint16_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) & UINT16_C(0x8000)) != 0u) {
-            flags = (uint16_t)(flags | SR_V);
-        }
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
+        set_compare_flags(cpu, destination, source, 2u);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb080)) {
+        /* CMP.L Dm,Dn compares the complete longword without writing either
+         * operand. The shared compare helper updates N/Z/V/C and preserves X.
+         * UM Rev. 9.1 Table 8-4 p. 8-4 gives long CMP op<ea>,Dn 6(1/0); Dn
+         * direct adds no EA clocks. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        set_compare_flags(cpu, cpu->data_registers[destination_reg],
+                          cpu->data_registers[source_reg], 4u);
+        *cycles = UINT64_C(6);
     } else if (((*opcode & UINT16_C(0xf130)) == UINT16_C(0x9100)) &&
                ((*opcode & UINT16_C(0x0008)) == 0u) &&
                (((*opcode >> 6) & UINT16_C(3)) < 3u)) {
