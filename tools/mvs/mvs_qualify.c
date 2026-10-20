@@ -6,6 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #define HEADER_BYTES 16u
 #define REGION_HEADER_BYTES 12u
@@ -14,6 +19,7 @@
 #define MAX_RUN_CHUNKS 256u
 #define MAX_INPUT_SCRIPT_FRAMES 64u
 #define MVS_FRAME_CYCLES UINT64_C(202752)
+#define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(60)
 
 typedef struct {
     uint32_t coin_frame;
@@ -96,12 +102,19 @@ static int repeated_boundary_suffix(const uint32_t *boundaries, size_t count) {
  * whether the optional BIOS_USER_MODE corroboration was seen; it never names a
  * title, a program address or any program byte. */
 static void print_attract_start(unsigned chunk,
-                                const gn_mvs_attract_verdict *verdict) {
+                                const gn_mvs_attract_verdict *verdict,
+                                uint32_t video_advance_frames,
+                                int frame_output_written) {
     printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
            "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
-           "\"user_mode_corroborated\":%s}}\n",
+           "\"user_mode_corroborated\":%s}",
            verdict->user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo", chunk,
            verdict->user_mode_corroborated != 0u ? "true" : "false");
+    if (video_advance_frames != 0u)
+        printf(",\"video_advance_frames\":%u", video_advance_frames);
+    if (frame_output_written != 0)
+        printf(",\"frame_output_written\":true");
+    puts("}");
 }
 
 static int get_attract_start(const gn_instance *instance,
@@ -110,15 +123,146 @@ static int get_attract_start(const gn_instance *instance,
            out_verdict->accepted != 0u;
 }
 
+static int valid_frame_output_path(const char *path) {
+    static const char prefix[] = "local/qualification/phase05-";
+    static const char suffix[] = ".ppm";
+    if (path == NULL) return 1;
+    const size_t prefix_size = sizeof(prefix) - 1u;
+    const size_t suffix_size = sizeof(suffix) - 1u;
+    const size_t length = strlen(path);
+    if (length != prefix_size + (size_t)32u + suffix_size ||
+        memcmp(path, prefix, prefix_size) != 0 ||
+        memcmp(path + prefix_size + (size_t)32u, suffix, suffix_size) != 0)
+        return 0;
+    for (size_t index = prefix_size; index < prefix_size + (size_t)32u;
+         ++index) {
+        const char value = path[index];
+        if (!((value >= '0' && value <= '9') ||
+              (value >= 'a' && value <= 'f'))) return 0;
+    }
+#if defined(_WIN32)
+    const DWORD local_attributes = GetFileAttributesA("local");
+    const DWORD qualification_attributes =
+        GetFileAttributesA("local\\qualification");
+    if (local_attributes == INVALID_FILE_ATTRIBUTES ||
+        qualification_attributes == INVALID_FILE_ATTRIBUTES ||
+        (local_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u ||
+        (qualification_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u ||
+        (local_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u ||
+        (qualification_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u)
+        return 0;
+#else
+    struct stat local_status;
+    struct stat qualification_status;
+    if (lstat("local", &local_status) != 0 ||
+        lstat("local/qualification", &qualification_status) != 0 ||
+        !S_ISDIR(local_status.st_mode) || S_ISLNK(local_status.st_mode) ||
+        !S_ISDIR(qualification_status.st_mode) ||
+        S_ISLNK(qualification_status.st_mode)) return 0;
+#endif
+    return 1;
+}
+
+static int write_private_ppm(const char *path, const uint32_t *pixels,
+                             size_t pixel_count) {
+    if (path == NULL) return 1;
+    static const char header[] = "P6\n320 224\n255\n";
+    if (pixel_count != (size_t)320u * (size_t)224u ||
+        !valid_frame_output_path(path)) return 0;
+    FILE *file = fopen(path, "wbx");
+    if (file == NULL) return 0;
+    int ok = fwrite(header, 1u, sizeof(header) - 1u, file) ==
+             sizeof(header) - 1u;
+    uint8_t row[(size_t)320u * (size_t)3u];
+    for (size_t y = 0u; ok != 0 && y < (size_t)224u; ++y) {
+        for (size_t x = 0u; x < (size_t)320u; ++x) {
+            const uint32_t color = pixels[y * (size_t)320u + x];
+            row[x * 3u] = (uint8_t)(color >> 16);
+            row[x * 3u + 1u] = (uint8_t)(color >> 8);
+            row[x * 3u + 2u] = (uint8_t)color;
+        }
+        ok = fwrite(row, 1u, sizeof(row), file) == sizeof(row);
+    }
+    if (fclose(file) != 0) ok = 0;
+    return ok;
+}
+
+static int render_local_frame(const gn_instance *instance,
+                              const char *frame_output_path) {
+    /* The attract checkpoint is a CPU/protocol result. Optional rendering can
+     * fail on an unimplemented video feature, but a caller that requested no
+     * pixels must not have that unrelated failure replace the checkpoint. */
+    if (frame_output_path == NULL) return 1;
+    const size_t pixel_count = (size_t)320u * (size_t)224u;
+    uint32_t *pixels = (uint32_t *)malloc(pixel_count * sizeof(*pixels));
+    if (pixels == NULL) return 0;
+    size_t produced = 0u;
+    const gn_status status = gn_private_mvs_render_frame(
+        instance, 320u, 224u, (size_t)320u * sizeof(*pixels),
+        (uint8_t *)pixels, pixel_count * sizeof(*pixels), &produced);
+    const int rendered = status == GN_STATUS_OK && produced == pixel_count &&
+        write_private_ppm(frame_output_path, pixels, produced);
+    free(pixels);
+    return rendered;
+}
+
 static int print_native_execution_error(const gn_instance *instance);
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
-                                         int fallback_guest_executed);
+                                         int fallback_guest_executed,
+                                         int frame_output_written);
 
-static int report_attract_start(const gn_instance *instance, unsigned chunk) {
+/* 0 means no checkpoint, 1 means a diagnostic result was reported, and -1
+ * means native execution or local video output failed. */
+static int report_attract_start(gn_instance *instance, unsigned chunk,
+                                const char *frame_output_path,
+                                uint32_t video_advance_frames) {
     gn_mvs_attract_verdict verdict;
     if (!get_attract_start(instance, &verdict)) return 0;
-    print_attract_start(chunk, &verdict);
+    for (uint32_t frame = 0u; frame < video_advance_frames; ++frame) {
+        const gn_status input_status = gn_set_mvs_inputs(instance, 0u);
+        gn_run_result result;
+        const gn_status run_status = input_status == GN_STATUS_OK
+            ? gn_run_mvs(instance, MVS_FRAME_CYCLES, &result)
+            : input_status;
+        if (run_status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
+            (void)print_native_execution_error(instance);
+            return -1;
+        }
+        if (result.reason == GN_RUN_FAULT) {
+            /* A bounded diagnostic continuation can still leave useful
+             * guest-rendered pixels at the fault boundary. Save them only to
+             * the caller's validated ignored local path; the guest-fault
+             * status remains authoritative and this is not title acceptance. */
+            if (frame_output_path != NULL &&
+                !render_local_frame(instance, frame_output_path)) {
+                puts("{\"status\":\"native_video_unavailable\"}");
+                return -1;
+            }
+            print_unsupported_guest_event(instance, &result, 1,
+                                          frame_output_path != NULL);
+            return 1;
+        }
+        if (result.reason == GN_RUN_STOPPED) {
+            if (frame_output_path != NULL &&
+                !render_local_frame(instance, frame_output_path)) {
+                puts("{\"status\":\"native_video_unavailable\"}");
+                return -1;
+            }
+            if (frame_output_path != NULL)
+                puts("{\"status\":\"guest_stopped\",\"guest_executed\":true,"
+                     "\"frame_output_written\":true}");
+            else
+                puts("{\"status\":\"guest_stopped\",\"guest_executed\":true}");
+            return 1;
+        }
+    }
+    if (!render_local_frame(instance, frame_output_path)) {
+        puts("{\"status\":\"native_video_unavailable\"}");
+        return -1;
+    }
+    print_attract_start(chunk, &verdict, video_advance_frames,
+                        frame_output_path != NULL);
     return 1;
 }
 
@@ -154,25 +298,36 @@ static int parse_input_script(const char *text, input_script *out_script) {
 
 static void print_scripted_start_indication(unsigned attract_chunk,
                                          const gn_mvs_attract_verdict *verdict,
-                                         int observed) {
+                                         int observed,
+                                         int frame_output_written) {
     printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
            "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
-           "\"user_mode_corroborated\":%s},\"input_response\":\"%s\"}\n",
+           "\"user_mode_corroborated\":%s},\"input_response\":\"%s\"",
            verdict->user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo",
            attract_chunk,
            verdict->user_mode_corroborated != 0u ? "true" : "false",
            observed != 0 ? "observed" : "not_observed");
+    if (frame_output_written != 0)
+        printf(",\"frame_output_written\":true");
+    puts("}");
 }
 
 static int scripted_frame_failure(const gn_instance *instance,
                                   gn_status status, const gn_run_result *result,
+                                  const char *frame_output_path,
                                   int *out_exit_code) {
     if (status != GN_STATUS_OK || result->reason == GN_RUN_ERROR) {
         *out_exit_code = print_native_execution_error(instance);
         return 1;
     }
     if (result->reason == GN_RUN_FAULT) {
-        print_unsupported_guest_event(instance, result, 1);
+        if (!render_local_frame(instance, frame_output_path)) {
+            puts("{\"status\":\"native_video_unavailable\"}");
+            *out_exit_code = 1;
+            return 1;
+        }
+        print_unsupported_guest_event(instance, result, 1,
+                                      frame_output_path != NULL);
         *out_exit_code = 0;
         return 1;
     }
@@ -181,7 +336,8 @@ static int scripted_frame_failure(const gn_instance *instance,
 
 static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
                               const gn_mvs_attract_verdict *verdict,
-                              const input_script *script) {
+                              const input_script *script,
+                              const char *frame_output_path) {
     for (uint32_t frame = 1u; frame <= MAX_INPUT_SCRIPT_FRAMES; ++frame) {
         uint32_t inputs = 0u;
         if (frame == script->coin_frame) inputs |= GN_MVS_INPUT_COIN1;
@@ -193,7 +349,7 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
         int failure_exit_code = 0;
-        if (scripted_frame_failure(instance, status, &result,
+        if (scripted_frame_failure(instance, status, &result, frame_output_path,
                                    &failure_exit_code)) return failure_exit_code;
         gn_mvs_progress_observation progress;
         memset(&progress, 0, sizeof(progress));
@@ -203,12 +359,22 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             return 1;
         }
         if (progress.player_start_with_p1_indication != 0u) {
-            print_scripted_start_indication(attract_chunk, verdict, 1);
+            if (!render_local_frame(instance, frame_output_path)) {
+                puts("{\"status\":\"native_video_unavailable\"}");
+                return 1;
+            }
+            print_scripted_start_indication(attract_chunk, verdict, 1,
+                                            frame_output_path != NULL);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) break;
     }
-    print_scripted_start_indication(attract_chunk, verdict, 0);
+    if (!render_local_frame(instance, frame_output_path)) {
+        puts("{\"status\":\"native_video_unavailable\"}");
+        return 1;
+    }
+    print_scripted_start_indication(attract_chunk, verdict, 0,
+                                    frame_output_path != NULL);
     return 0;
 }
 
@@ -628,7 +794,8 @@ static int print_native_execution_error(const gn_instance *instance) {
 
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
-                                         int fallback_guest_executed) {
+                                         int fallback_guest_executed,
+                                         int frame_output_written) {
     gn_mvs_failure failure;
     memset(&failure, 0, sizeof(failure));
     const int have_failure =
@@ -638,6 +805,8 @@ static void print_unsupported_guest_event(const gn_instance *instance,
         ? failure.guest_executed != 0u : fallback_guest_executed != 0;
     printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":%s",
            guest_executed != 0 ? "true" : "false");
+    if (frame_output_written != 0)
+        printf(",\"frame_output_written\":true");
     if (result != NULL) {
         gn_mvs_bus_fault_observation observation;
         memset(&observation, 0, sizeof(observation));
@@ -695,7 +864,9 @@ int gn_mvs_qualify_parse_bundle(const uint8_t *bytes, size_t size,
 }
 
 static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
-                                               const input_script *script) {
+                                               const input_script *script,
+                                               const char *frame_output_path,
+                                               uint32_t video_advance_frames) {
     if (instance == NULL) return 1;
     uint32_t last_pc = 0u;
     uint16_t last_opcode = 0u;
@@ -732,13 +903,18 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
         if (script != NULL) {
             gn_mvs_attract_verdict verdict;
             if (get_attract_start(instance, &verdict))
-                return run_scripted_start(instance, profile.chunks, &verdict, script);
-        } else if (report_attract_start(instance, profile.chunks)) {
-            return 0;
+                return run_scripted_start(instance, profile.chunks, &verdict,
+                                          script, frame_output_path);
+        } else {
+            const int attract_status = report_attract_start(
+                instance, profile.chunks, frame_output_path,
+                video_advance_frames);
+            if (attract_status < 0) return 1;
+            if (attract_status > 0) return 0;
         }
         if (result.reason == GN_RUN_FAULT) {
             print_unsupported_guest_event(instance, &result,
-                                          total_instructions != 0u);
+                                          total_instructions != 0u, 0);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) {
@@ -788,19 +964,50 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
 }
 
 int gn_mvs_qualify_execute(gn_instance *instance) {
-    return gn_mvs_qualify_execute_with_script(instance, NULL);
+    return gn_mvs_qualify_execute_with_script(instance, NULL, NULL, 0u);
 }
 
 #ifndef GN_MVS_QUALIFY_NO_MAIN
+static int parse_video_advance_frames(const char *text, uint32_t *out_frames) {
+    if (text == NULL || out_frames == NULL || *text == '\0') return 0;
+    uint32_t value = 0u;
+    for (const char *cursor = text; *cursor != '\0'; ++cursor) {
+        if (*cursor < '0' || *cursor > '9') return 0;
+        const uint32_t digit = (uint32_t)(*cursor - '0');
+        if (value > (MAX_VIDEO_ADVANCE_FRAMES - digit) / 10u) return 0;
+        value = value * 10u + digit;
+    }
+    if (value == 0u || value > MAX_VIDEO_ADVANCE_FRAMES) return 0;
+    *out_frames = value;
+    return 1;
+}
+
 int main(int argc, char **argv) {
+    if (argc < 2 || argv[1] == NULL || argv[1][0] == '\0') return 2;
     input_script script;
     const input_script *script_pointer = NULL;
-    if (argc == 4 && strcmp(argv[2], "--input-script") == 0) {
-        if (!parse_input_script(argv[3], &script)) return 2;
-        script_pointer = &script;
-    } else if (argc != 2) {
-        return 2;
+    const char *frame_output_path = NULL;
+    uint32_t video_advance_frames = 0u;
+    int video_advance_frames_set = 0;
+    for (int index = 2; index < argc; ++index) {
+        if (strcmp(argv[index], "--input-script") == 0 &&
+            index + 1 < argc && script_pointer == NULL) {
+            if (!parse_input_script(argv[++index], &script)) return 2;
+            script_pointer = &script;
+        } else if (strcmp(argv[index], "--frame-output") == 0 &&
+                   index + 1 < argc && frame_output_path == NULL) {
+            frame_output_path = argv[++index];
+            if (!valid_frame_output_path(frame_output_path)) return 2;
+        } else if (strcmp(argv[index], "--video-advance-frames") == 0 &&
+                   index + 1 < argc && video_advance_frames_set == 0) {
+            if (!parse_video_advance_frames(argv[++index],
+                                            &video_advance_frames)) return 2;
+            video_advance_frames_set = 1;
+        } else {
+            return 2;
+        }
     }
+    if (script_pointer != NULL && video_advance_frames_set != 0) return 2;
     FILE *file = fopen(argv[1], "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
         if (file != NULL) fclose(file);
@@ -840,7 +1047,8 @@ int main(int argc, char **argv) {
         puts("{\"status\":\"missing_audio_region\"}");
         return 0;
     }
-    const int result = gn_mvs_qualify_execute_with_script(instance, script_pointer);
+    const int result = gn_mvs_qualify_execute_with_script(
+        instance, script_pointer, frame_output_path, video_advance_frames);
     gn_destroy(instance);
     return result;
 }

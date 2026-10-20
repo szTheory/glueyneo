@@ -423,7 +423,7 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(calls[1][-2:], ["--video-advance-frames", "3"])
         self.assertEqual(missing_stopped_frame["status"],
                          "native_qualification_failed")
-        self.assertEqual(early_stopped["status"], "guest_stopped")
+        self.assertEqual(early_stopped["status"], "native_qualification_failed")
         self.assertEqual(scripted_no_response["status"], "attract_start")
         self.assertEqual(scripted_no_response["input_response"], "not_observed")
         invalid = qualification.run_selected_qualification(

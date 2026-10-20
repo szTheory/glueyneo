@@ -744,11 +744,28 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         return {"status": "native_qualification_failed",
                 "retroarch_observation": "manual-only-unknown",
                 "private_identity_recorded": False}
+    if ("video_advance_frames" in report and
+            (status != "attract_start" or
+             type(report["video_advance_frames"]) is not int or
+             not 1 <= report["video_advance_frames"] <= 60)):
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
+    if ("frame_output_written" in report and
+            (type(report["frame_output_written"]) is not bool or
+             report["frame_output_written"] is not True or
+             status not in {"attract_start", "unsupported_guest_event",
+                            "guest_stopped"})):
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
     clean: dict[str, object] = {
         "status": status,
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
     }
+    if "frame_output_written" in report:
+        clean["frame_output_written"] = True
     if "native_failure" in report:
         native_failure = safe_native_failure(report["native_failure"])
         if (status not in {"native_execution_error", "unsupported_guest_event"} or
@@ -798,6 +815,8 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         if "input_response" in report:
             input_response = report["input_response"]
             clean["input_response"] = input_response
+        if "video_advance_frames" in report:
+            clean["video_advance_frames"] = report["video_advance_frames"]
         return clean
     if report.get("guest_executed") is True:
         clean["guest_executed"] = True
@@ -869,6 +888,31 @@ def invocation_report_path(report_path: Path) -> Path:
         f"{report_path.stem}-{uuid.uuid4().hex}{report_path.suffix}")
 
 
+def private_frame_path(report_path: Path) -> Path:
+    """Pair an ignored local report with a non-overwriting private pixel file."""
+    return report_path.with_suffix(".ppm")
+
+
+def private_frame_path_is_safe(path: Path) -> bool:
+    frame_name = path.as_posix()
+    return (re.fullmatch(r"local/qualification/phase05-[0-9a-f]{32}\.ppm",
+                         frame_name) is not None and
+            not Path("local").is_symlink() and
+            not Path("local/qualification").is_symlink() and ignored(path))
+
+
+def private_frame_is_valid(path: Path) -> bool:
+    """Check only a local frame's fixed public geometry, never inspect/publish pixels."""
+    header = b"P6\n320 224\n255\n"
+    try:
+        if path.stat().st_size != len(header) + 320 * 224 * 3:
+            return False
+        with path.open("rb") as frame:
+            return frame.read(len(header)) == header
+    except OSError:
+        return False
+
+
 def qualifier_dry_run_fresh(run=None) -> bool:
     """Return whether the selected qualifier targets have no pending Ninja work."""
     run = subprocess.run if run is None else run
@@ -914,8 +958,19 @@ def run_selected_qualification(input_root: Path,
                                freshness=ensure_fresh_qualifier,
                                execute=subprocess.run,
                                synthetic_identity: dict[str, object] | None = None,
-                               scripted_start: bool = False) -> dict[str, object]:
+                               scripted_start: bool = False,
+                               frame_output_path: Path | None = None,
+                               video_advance_frames: int = 0) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
+    if (isinstance(video_advance_frames, bool) or
+            not isinstance(video_advance_frames, int) or
+            not 0 <= video_advance_frames <= 60 or
+            (scripted_start and video_advance_frames != 0)):
+        return {"qualifier_build": "not_started",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False,
+                "qualification_invocation_state": "not_started",
+                "status": "video_advance_out_of_bounds"}
     build = freshness()
     build_status = str(build)
     base: dict[str, object] = {
@@ -932,6 +987,12 @@ def run_selected_qualification(input_root: Path,
             base["status"] = ("qualifier_build_failed" if build_status == "build_failed"
                               else "qualifier_stale")
         return base
+
+    if frame_output_path is not None:
+        if (not private_frame_path_is_safe(frame_output_path) or
+                frame_output_path.exists() or
+                frame_output_path.is_symlink()):
+            return {**base, "status": "native_qualification_failed"}
 
     production_identity = getattr(build, "importer_identity", None)
     synthetic_scope = synthetic_identity is not None
@@ -1002,6 +1063,12 @@ def run_selected_qualification(input_root: Path,
                 native_command = [qualifier_command, str(normalized)]
                 if scripted_start:
                     native_command.extend(("--input-script", SCRIPTED_START_INPUT_SCRIPT))
+                if frame_output_path is not None:
+                    native_command.extend(("--frame-output",
+                                           frame_output_path.as_posix()))
+                if video_advance_frames != 0:
+                    native_command.extend(("--video-advance-frames",
+                                           str(video_advance_frames)))
                 execution = execute(
                     native_command, capture_output=True, text=True, check=False,
                     timeout=NATIVE_QUALIFICATION_TIMEOUT_SECONDS,
@@ -1032,7 +1099,14 @@ def run_selected_qualification(input_root: Path,
                          (decoded.get("status") == "unsupported_guest_event" and
                           isinstance(decoded.get("native_failure"), dict)))):
                     return {**base, "status": "native_qualification_failed"}
-                return {**safe_result(decoded), **base}
+                safe = safe_result(decoded)
+                frame_reported = safe.get("frame_output_written") is True
+                if frame_output_path is None:
+                    if frame_reported:
+                        return {**base, "status": "native_qualification_failed"}
+                elif not frame_reported or not private_frame_is_valid(frame_output_path):
+                    return {**base, "status": "native_qualification_failed"}
+                return {**safe, **base}
             except UnicodeError:
                 base["qualification_invocation_state"] = "uncertain"
                 return {**base, "status": "native_qualification_failed"}
@@ -1296,7 +1370,13 @@ def main() -> int:
                         help="rebuild selected qualifier targets and check executable identities")
     parser.add_argument("--scripted-start", action="store_true",
                         help="run the bounded documented coin/start input schedule")
+    parser.add_argument("--video-advance-frames", type=int, default=0,
+                        help="advance at most 60 idle frames after the BIOS entry predicate "
+                             "before saving the private local image")
     args = parser.parse_args()
+    if (args.video_advance_frames < 0 or args.video_advance_frames > 60 or
+            (args.scripted_start and args.video_advance_frames != 0)):
+        parser.error("video frame advance must be 0-60 and cannot combine with --scripted-start")
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)
@@ -1327,17 +1407,25 @@ def main() -> int:
             report_base.as_posix() != "local/qualification/phase05.json":
         parser.error("local qualification accepts only the ignored default paths")
     report_path = invocation_report_path(report_base)
+    if Path("local").is_symlink() or Path("local/qualification").is_symlink():
+        print("local qualification paths must be Git-ignored directories")
+        return 2
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    if not ignored(input_root) or not ignored(report_path):
+    frame_output_path = private_frame_path(report_path)
+    if (not ignored(input_root) or not ignored(report_path) or
+            not private_frame_path_is_safe(frame_output_path)):
         print("local qualification paths must be Git-ignored")
         return 2
     if args.negative_controls:
         return negative_controls_main(input_root, args.importer)
     if args.scripted_start:
         result = run_selected_qualification(input_root, args.importer,
-                                            scripted_start=True)
+                                            scripted_start=True,
+                                            frame_output_path=frame_output_path)
     else:
-        result = run_selected_qualification(input_root, args.importer)
+        result = run_selected_qualification(input_root, args.importer,
+                                            frame_output_path=frame_output_path,
+                                            video_advance_frames=args.video_advance_frames)
 
     if not write_report(report_path, result):
         return 1
