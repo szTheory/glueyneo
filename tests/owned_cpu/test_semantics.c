@@ -22703,6 +22703,128 @@ static void btst_dynamic_data_register_sets_only_zero_in_6_cycles(void) {
     }
 }
 
+/* Dynamic BTST memory destination (PRM §4 BTST pp. 4-61–4-62) uses a
+ * modulo-eight bit number and reads one byte. UM Rev. 9.1 Table 8-8 p. 8-7
+ * gives 4(1/0)+, to which the byte effective-address cost is added. */
+static void btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing(void) {
+    static const struct {
+        unsigned mode;
+        unsigned ea_register;
+        unsigned extension_words;
+        unsigned ea_cycles;
+    } forms[] = {
+        {2u, 0u, 0u, 4u}, /* (An) */
+        {3u, 0u, 0u, 4u}, /* (An)+ */
+        {4u, 0u, 0u, 6u}, /* -(An) */
+        {5u, 0u, 1u, 8u}, /* d16(An) */
+        {6u, 0u, 1u, 10u}, /* brief indexed */
+        {7u, 0u, 1u, 8u}, /* absolute short */
+        {7u, 1u, 2u, 12u}, /* absolute long */
+    };
+    static const uint8_t bit_values[] = {0u, 7u, 8u, 255u};
+
+    for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
+        for (unsigned address_register = 0u; address_register < 8u;
+             ++address_register) {
+            setUp();
+            create_cpu();
+            uint8_t program[8];
+            size_t length = 0u;
+            const unsigned ea_register = forms[form].mode == 7u
+                ? forms[form].ea_register : address_register;
+            const uint32_t step = address_register == 7u ? 2u : 1u;
+            const uint32_t target = UINT32_C(0x181) + address_register * 2u +
+                (uint32_t)((form + address_register) & 1u);
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x0100) |
+                (UINT16_C(1) << 9) |
+                (uint16_t)(forms[form].mode << 3) | (uint16_t)ea_register);
+            emit_word(program, &length, opcode);
+            if (forms[form].mode == 5u) {
+                emit_word(program, &length, UINT16_C(0x0010));
+            } else if (forms[form].mode == 6u) {
+                emit_word(program, &length, UINT16_C(0x2008)); /* D2.W + 8 */
+            } else if (forms[form].mode == 7u && ea_register == 0u) {
+                emit_word(program, &length, (uint16_t)target);
+            } else if (forms[form].mode == 7u) {
+                emit_word(program, &length, UINT16_C(0));
+                emit_word(program, &length, (uint16_t)target);
+            }
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0x13579bdf) ^
+                    ((uint32_t)reg * UINT32_C(0x11111111));
+                before.address_registers[reg] = UINT32_C(0x220);
+            }
+            before.data_registers[1] = bit_values[(form + address_register) % 4u];
+            before.data_registers[2] = UINT32_C(4);
+            if (forms[form].mode <= 4u)
+                before.address_registers[address_register] =
+                    forms[form].mode == 4u ? target + step : target;
+            else if (forms[form].mode == 5u)
+                before.address_registers[address_register] = target - 16u;
+            else if (forms[form].mode == 6u)
+                before.address_registers[address_register] = target - 12u;
+            before.sr = UINT16_C(0x271b);
+            before.ssp = before.address_registers[7];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+            const unsigned bit = (unsigned)(before.data_registers[1] & 7u);
+            const uint8_t bit_mask = (uint8_t)(UINT8_C(1) << bit);
+            const int old_bit_set = ((form + address_register) & 1u) != 0u;
+            memory.rom[target] = old_bit_set != 0
+                ? bit_mask : (uint8_t)(UINT8_C(0xa5) & (uint8_t)~bit_mask);
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const size_t order_before = memory.ordered_read_count;
+            const owned_cpu_run_result result = owned_cpu_run(
+                cpu, UINT64_C(4) + forms[form].ea_cycles);
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                      "dynamic BTST memory form must execute");
+            TEST_ASSERT_EQUAL_UINT64(UINT64_C(4) + forms[form].ea_cycles,
+                                     result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(forms[form].extension_words + 1u,
+                                   memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(forms[form].extension_words + 2u,
+                                   memory.ordered_read_count - order_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.ordered_read_addresses[order_before +
+                    forms[form].extension_words + 1u]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            uint16_t expected_sr = old_bit_set != 0
+                ? UINT16_C(0x271b) : UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                uint32_t expected_address = before.address_registers[reg];
+                if (reg == address_register && forms[form].mode == 3u)
+                    expected_address += step;
+                if (reg == address_register && forms[form].mode == 4u)
+                    expected_address -= step;
+                TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                forms[form].extension_words * 2u, after.pc);
+            TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            tearDown();
+        }
+    }
+}
+
 /* Guest-observed (05-02 task 2): static BTST on a byte at (d16,An). Motorola
  * PRM §4 BTST, pp. 4-61–4-63: memory bits are modulo eight and only Z changes.
  * UM Rev. 9.1 Table 8-8 p. 8-7 gives 8(2/0)+; Table 8-1 p. 8-2 adds
@@ -23896,6 +24018,7 @@ int main(void) {
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
     RUN_TEST(static_bit_modify_immediate_data_registers_use_table_timings);
     RUN_TEST(btst_dynamic_data_register_sets_only_zero_in_6_cycles);
+    RUN_TEST(btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
     RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);
