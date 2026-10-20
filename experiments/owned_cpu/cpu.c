@@ -7358,17 +7358,31 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (value == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
         if ((value & UINT16_C(0x8000)) != 0u) cpu->sr = (uint16_t)(cpu->sr | SR_N);
         *cycles = UINT64_C(16);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5088)) {
-        /* ADDQ.L #<quick>,An. MC68000 User's Manual Rev. 9.1,
-         * Table 8-5 (printed p. 8-5): ADDQ.L to An is 8(1/0).
-         * Address-register quick arithmetic does not affect condition codes. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+    } else if ((*opcode & UINT16_C(0xf038)) == UINT16_C(0x5008) &&
+               (((*opcode >> 6) & 3u) == 1u ||
+                ((*opcode >> 6) & 3u) == 2u)) {
+        /* ADDQ/SUBQ.W/L #<quick>,An (mode 001). PRM §4 ADDQ pp. 4-11–4-12
+         * and SUBQ pp. 4-181–4-182 allow word/long only, operate on the full
+         * 32-bit An, and leave all condition codes unchanged. UM Rev. 9.1
+         * Table 8-5 p. 8-5 lists ADDQ.W An as 4 clocks; Rockwell's 1985 R68000
+         * Data Book Table 27 p. 1-47 lists 8 clocks for word-only An, and the
+         * pinned MAME cycle table also uses 4. Keep that documented conflict
+         * explicit and select 8 from the independent Rockwell primary table;
+         * the guest does not qualify hardware cycle accuracy for this form. */
+        const uint64_t instruction_cycles = UINT64_C(8);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         unsigned quick = (unsigned)((*opcode >> 9) & 7u);
         if (quick == 0u) quick = 8u;
         const unsigned reg = (unsigned)(*opcode & 7u);
-        write_address_register(cpu, reg, cpu->address_registers[reg] + (uint32_t)quick);
-        *cycles = UINT64_C(8);
+        const unsigned subtract = (unsigned)((*opcode >> 8) & 1u);
+        const uint32_t before = cpu->address_registers[reg];
+        const uint32_t after = subtract != 0u
+            ? before - (uint32_t)quick
+            : before + (uint32_t)quick;
+        write_address_register(cpu, reg, after);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb000)) {
         /* CMP.B Dm,Dn (guest demanded). The direct-register encoding is
          * restricted to this byte opmode; compare Dn's low byte minus Dm's,

@@ -17981,8 +17981,8 @@ static void quick_address_register_word_long_forms_use_full_width_and_preserve_c
                         ? UINT32_C(0xfffffff8)
                         : UINT32_C(0x1234fff8) + reg;
                 before.address_registers[reg] = initial;
-                before.ssp = reg == 7u ? initial : before.ssp;
                 before.sr = UINT16_C(0x271f);
+                before.ssp = before.address_registers[7];
                 TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                     owned_cpu_restore_state(cpu, &before));
 
@@ -18059,15 +18059,77 @@ static void quick_address_register_counter_overflow_preflight_is_atomic(void) {
         TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 
-        owned_cpu_state after;
+        owned_cpu_observation after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-            owned_cpu_capture_state(cpu, &after));
+            owned_cpu_observe(cpu, &after));
         TEST_ASSERT_EQUAL_HEX32(before.address_registers[7],
                                 after.address_registers[7]);
         TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
         TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
         tearDown();
+    }
+}
+
+static void quick_address_register_a7_updates_only_the_active_stack_bank(void) {
+    static const struct {
+        uint16_t opcode;
+        int32_t delta;
+    } forms[] = {
+        {UINT16_C(0x504f), INT32_C(8)},  /* ADDQ.W #8,A7 */
+        {UINT16_C(0x588f), INT32_C(4)},  /* ADDQ.L #4,A7 */
+        {UINT16_C(0x514f), -INT32_C(8)}, /* SUBQ.W #8,A7 */
+        {UINT16_C(0x598f), -INT32_C(4)}, /* SUBQ.L #4,A7 */
+    };
+    const uint32_t active_before = UINT32_C(0x12345678);
+    const uint32_t inactive_supervisor = UINT32_C(0x87654320);
+    const uint32_t inactive_user = UINT32_C(0xabcdef00);
+
+    for (unsigned user_mode = 0u; user_mode < 2u; ++user_mode) {
+        for (size_t index = 0u; index < sizeof(forms) / sizeof(forms[0]); ++index) {
+            setUp();
+            create_cpu();
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length, forms[index].opcode);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                owned_cpu_capture_state(cpu, &before));
+            before.sr = user_mode != 0u ? UINT16_C(0x001f)
+                                        : UINT16_C(0x271f);
+            before.address_registers[7] = active_before;
+            before.ssp = user_mode != 0u
+                ? inactive_user : active_before;
+            before.usp = user_mode != 0u
+                ? active_before : inactive_supervisor;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                owned_cpu_restore_state(cpu, &before));
+
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+
+            const uint32_t expected_active = forms[index].delta < 0
+                ? active_before - (uint32_t)(-forms[index].delta)
+                : active_before + (uint32_t)forms[index].delta;
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(expected_active,
+                after.address_registers[7]);
+            TEST_ASSERT_EQUAL_HEX32(user_mode != 0u
+                    ? inactive_user : expected_active,
+                after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(user_mode != 0u
+                    ? expected_active : inactive_supervisor,
+                after.usp);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            tearDown();
+        }
     }
 }
 
@@ -29030,6 +29092,7 @@ int main(void) {
     RUN_TEST(model_allocator_irq_and_invalid_budget_reject_without_side_effects);
     RUN_TEST(quick_address_register_word_long_forms_use_full_width_and_preserve_ccr);
     RUN_TEST(quick_address_register_counter_overflow_preflight_is_atomic);
+    RUN_TEST(quick_address_register_a7_updates_only_the_active_stack_bank);
     RUN_TEST(address_register_writes_keep_the_active_stack_bank_consistent);
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
     RUN_TEST(static_bit_modify_immediate_data_registers_use_table_timings);
