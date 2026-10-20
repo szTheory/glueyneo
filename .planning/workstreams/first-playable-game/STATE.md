@@ -1,20 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-current_phase: 05
-current_plan: 4 of 4
-status: verifying
-stopped_at: Phase 05 execution complete; 4/4 plans; awaiting named UAT
-last_updated: "2026-10-20T22:34:47.338Z"
-state_head: 843cdb8515d7b752eaffa6893c3cc5143f398ff2
+current_phase: 6
+current_phase_name: Active Title Control
+current_plan: Not started
+status: planning
+stopped_at: Phase 05 accepted; awaiting Phase 06 discussion
+last_updated: "2026-10-20T23:11:10.251Z"
+state_head: f653018ac209345223eb1713b1ea23e3c1040b33
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 66
   completed_plans: 66
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Plan 05-04 execution complete; current selected-title acceptance passed, with Phase 05 verification pending.
+last_activity_desc: Phase 05 accepted; all four plans and three UAT checks passed. Phase 06 awaits discussion.
 ---
 
 # Project State
@@ -24,15 +25,17 @@ last_activity_desc: Plan 05-04 execution complete; current selected-title accept
 See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 — Selected MVS Boot
+**Current focus:** Phase 06 — Active Title Control (not started)
 
 ## Current Position
 
-**Phase:** 05
-**Current Plan:** 4 of 4
-**Status:** Execution complete — awaiting named UAT; phase not accepted
+**Phase:** 6 — Active Title Control
+**Current Plan:** Not started
+**Status:** Ready for discussion
 
-Phase05 remains unaccepted; all four plans are complete. Current actual
+Phase05 was accepted on 2026-10-20; all four plans and all three named UAT
+checks passed. The user reviewed the bound actual RetroArch capture in Preview
+and confirmed the selected title. Current actual
 RetroArch selected import/native/frontend/title/identity acceptance passed. Native
 fixed-tile/sprite rendering, shared video consumers, the approved GNMV v3 path
 and source-backed CPU continuation repairs are committed.
@@ -42,7 +45,7 @@ native loading path, preserving v1/v2 behavior. A fresh maintained no-input
 native guest run requested and completed 600 frames without a runtime failure.
 Its exact invocation/frame binding was revalidated and the frame was visually
 identified as the selected title. This is the native title-rendering
-prerequisite delivered by Plan05-03, not GAME-02 or Phase05 acceptance. The
+prerequisite delivered by Plan05-03, evaluated separately from final Phase05 acceptance. The
 focused repair gates capture on successful video progress and preserves the
 initialized logger across frontend metadata probes. Two changed-app runs
 exited cleanly and their bound captures were privately inspected as recognizable
@@ -58,17 +61,20 @@ Decision record and continuation:
 [05-03-SUMMARY.md](phases/05-selected-mvs-boot/05-03-SUMMARY.md), and the
 current [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
 The current [whole-phase assessment](phases/05-selected-mvs-boot/05-VERIFICATION.md)
-verifies18/18 truths with no failed behavioral truths and returns `human_needed`.
+verifies18/18 truths with no failed behavioral truths. Its canonical status is
+`passed` after the [completed UAT](phases/05-selected-mvs-boot/05-UAT.md),
+3/3 passed, zero issues. The execution report and media guide retain their
+then-pending UAT narrative as execution-stage evidence; the completed UAT owns
+the current phase acceptance status. Descriptor-less prohibition flags and
+whole-history scanner limits remain explicit, without an implementation gap.
 All plans are summarized; do not re-execute them. Next:
-`$gsd-verify-work 05 --ws first-playable-game`, using the persisted
-[UAT items](phases/05-selected-mvs-boot/05-UAT.md).
+`$gsd-discuss-phase 06 --ws first-playable-game`. Phase06 has not started.
 
 ## Established Results and Open Work
 
 - Phase04 accepted 2026-10-12 for its original public fixture, frontend scenario
   and bounded Z80/YM2610 candidate workloads. Its62 live completed plans remain.
-- MEDIA-02 Complete; MEDIA-03, MEDIA-04 and GAME-02 have supported execution
-  evidence and remain Pending until named UAT closes phase acceptance.
+- MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 Complete after named UAT.
 - Phase06 Active Title Control and Phase07 Sound and Scenario Qualification unstarted.
 - The source-qualified unmapped sound-write discard repair is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`, with retained synthetic evidence.
@@ -82,8 +88,8 @@ All plans are summarized; do not re-execute them. Next:
 - Exact older sound-fault and archive causes remain unknown. They do not define
   a current run-permission scheme.
 - The prior2/5-truth verdict is historical. The current whole-phase assessment
-  verifies18/18 truths; its remaining UAT items concern semantic visual review
-  and explicit privacy/provenance prohibition limits, not an implementation gap.
+  verifies18/18 truths; named UAT closed its semantic visual and scoped
+  privacy/provenance reviews with3/3 passed and zero issues.
 - The historical security record remains 156 rows (114 closed, 37 high-open,
   five medium-open); none of those historical dispositions changed. The current
   Plan05-04 assessment has16/16 applicable findings closed; normal and
@@ -91,7 +97,7 @@ All plans are summarized; do not re-execute them. Next:
 
 ## Progress
 
-Progress:[███░░░░░░░]25%; one of four phases accepted.
+Progress:[█████░░░░░] 50%; two of four phases accepted.
 The active plan count includes62 completed Phase04 plans and four completed Phase05
 plans. The38 retired Phase05 plans and33
 execution summaries are retained as history; they did not establish boot acceptance.
@@ -110,9 +116,9 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T22:34:46.750Z
-**Stopped at:** Phase 05 execution complete; 4/4 plans; awaiting named UAT
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-UAT.md
+**Last session:** 2026-10-20T23:11:09.590Z
+**Stopped at:** Phase 05 accepted; awaiting Phase 06 discussion
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -141,6 +147,7 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-No implementation blocker remains in the current assessment. Phase05 awaits
-the separate named UAT step: `$gsd-verify-work 05 --ws first-playable-game`.
-Do not advance to Phase06 or restart completed plans from historical routing.
+No Phase05 acceptance blocker remains. Phase06 is unstarted and awaits the
+next named step: `$gsd-discuss-phase 06 --ws first-playable-game`.
+Do not restart completed plans from historical routing. Active control,
+scrolling and audible sound remain later-phase work.

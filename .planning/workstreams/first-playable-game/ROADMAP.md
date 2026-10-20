@@ -21,29 +21,31 @@ they do not supply current executable instructions.
 ## Phases
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
-- [ ] **Phase 5: Selected MVS Boot** — execution complete, 4/4 plans; awaiting named UAT.
+- [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [ ] **Phase 6: Active Title Control** — unstarted.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
 
-Phase05 has current [discussion context](phases/05-selected-mvs-boot/05-CONTEXT.md)
-and four completed plans. MEDIA-02 remains Complete; MEDIA-03, MEDIA-04 and
-GAME-02 have supported execution evidence and remain Pending for named UAT.
+Phase05 was accepted on 2026-10-20 with four completed plans and
+[named UAT](phases/05-selected-mvs-boot/05-UAT.md):3/3 passed, zero issues.
+MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are Complete.
 Current selected-media import/native/frontend/title/identity acceptance passed
 through pinned RetroArch. The current whole-phase assessment verifies18/18
-truths with no failed behavioral truths and returns `human_needed` for retained
-visual/prohibition review items. Current security is16/16 closed; historical
+truths with no failed behavioral truths and its canonical status is `passed`
+after the user confirmed the bound frontend title capture and the scoped
+privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Next: `$gsd-verify-work 05 --ws first-playable-game`. All plans are summarized;
-do not restart execution or generate gap plans for historical routing.
+Next: `$gsd-discuss-phase 06 --ws first-playable-game`. Phase06 remains
+unstarted. All Phase05 plans are summarized; do not restart execution or
+generate gap plans for historical routing.
 
-Execute reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
+Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.
-Preserve the criteria below and named workflow pauses. No new implementation,
-game observation or acceptance occurred during planning. Do not recreate the
+Preserve the criteria below and named workflow pauses. Planning alone did not
+establish implementation or acceptance; execution and named UAT did. Do not recreate the
 retired lifetime-counter or per-run admission workflow.
 
 ## Phase Details
@@ -73,7 +75,7 @@ retired lifetime-counter or per-run admission workflow.
   3. A user gets distinct, actionable missing, incompatible, unsupported, malformed, and limit errors; after a rejected load, valid media can load or the instance can be destroyed safely.
   4. In the selected configuration, the guest reaches the game's attract/start path through the owned 68000 and required MVS banking, protection, timing, interrupts, and sound-CPU handshakes, with source-qualified regression evidence and no canned boot or fabricated handshake.
 
-**Plans**: 4/4 plans executed; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
+**Plans**: 4/4 plans complete; 11 tasks in four dependent waves. The revised approach is captured in 05-CONTEXT.md. Prior Phase05 plans remain historical evidence outside active discovery.
 
 Plans:
 
@@ -136,7 +138,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
-|5. Selected MVS Boot| 4/4 |Awaiting UAT|—|
+|5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control|0/0|Not started|—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 

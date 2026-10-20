@@ -1,7 +1,7 @@
 # Requirements: First Playable Game
 
 **Defined:** 2026-10-07
-**Status:** Approved by the user on 2026-10-07; eight requirements are implemented and evidenced (TRAC-01/02/03, API-05, the bounded SND-01/02 candidate admissions, and HOST-02/QUAL-03 from the 2026-10-11 committed-snapshot receipt at `6a15c34aa79b`). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0; the round-4 review findings were repaired in 04-58 (G-04-35); round 8 (04-63..04-65) repaired the six squash-only test failures, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Rounds 9–11 confirmed those fixes, and `/gsd-verify-work 04` accepted the eight requirements on 2026-10-12.
+**Status:** Approved by the user on 2026-10-07; twelve requirements are Complete after Phase04 and Phase05 acceptance; Phase04 established eight (TRAC-01/02/03, API-05, the bounded SND-01/02 candidate admissions, and HOST-02/QUAL-03 from the 2026-10-11 committed-snapshot receipt at `6a15c34aa79b`). 04-SECURITY.md is verified with threats_open 0 and `check_security_register.py first-playable-game --require-closed --phase 04` exits 0; the round-4 review findings were repaired in 04-58 (G-04-35); round 8 (04-63..04-65) repaired the six squash-only test failures, froze the pre-ship history allowlist (141 rows, frozen at e3a3a62d3828) and recorded G5WR-01, G5WR-02 and G5IN-01 as fixed pending the diff-scoped `/gsd-code-review`. Rounds 9–11 confirmed those fixes, and `/gsd-verify-work 04` accepted the eight requirements on 2026-10-12.
 **Workstream / planning milestone ID:** `first-playable-game`
 **Release version:** Unassigned. This planning identifier is not v0.2 and does not complete v0.1.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
@@ -14,7 +14,7 @@ Scope comes from the accepted [workstream research](RESEARCH.md), the user's BIO
 
 ## v1 Requirements
 
-Here, `v1` means this workstream's scoped deliverable, not a software release version. IDs continue existing category numbering; new categories begin at 01. Each ID maps to exactly one primary phase in the proposed roadmap; implementation remains pending.
+Here, `v1` means this workstream's scoped deliverable, not a software release version. IDs continue existing category numbering; new categories begin at 01. Each ID maps to exactly one primary phase in the approved roadmap; current implementation status is recorded below.
 
 ### Original Playable Fixture
 
@@ -31,12 +31,12 @@ Here, `v1` means this workstream's scoped deliverable, not a software release ve
 ### Private Game and BIOS Loading
 
 - [x] **MEDIA-02**: A C integrator can supply normalized immutable cartridge and BIOS regions for one documented MVS configuration under explicit media lifetimes, region layout, byte order, and resource limits.
-- [ ] **MEDIA-03**: A user can load the selected local game and BIOS archives through one documented, tested RetroArch/import path, with archive/file handling outside the native core and without modifying the original archives. Required ZIP handling uses bounded parsing and an established decompressor.
-- [ ] **MEDIA-04**: A user receives distinct, actionable errors for missing or incompatible BIOS/media, unsupported sets, malformed archives, and exceeded limits; after a rejected load, the consumer can load valid media or destroy the instance safely.
+- [x] **MEDIA-03**: A user can load the selected local game and BIOS archives through one documented, tested RetroArch/import path, with archive/file handling outside the native core and without modifying the original archives. Required ZIP handling uses bounded parsing and an established decompressor.
+- [x] **MEDIA-04**: A user receives distinct, actionable errors for missing or incompatible BIOS/media, unsupported sets, malformed archives, and exceeded limits; after a rejected load, the consumer can load valid media or destroy the instance safely.
 
 ### Selected MVS Game Behavior
 
-- [ ] **GAME-02**: A user can boot the selected Metal Slug X revision and BIOS configuration to its attract/start path through guest execution on the owned 68000 and required MVS board behavior, with added CPU, banking, interrupt/timing, and protection behavior tied to source-qualified regression evidence.
+- [x] **GAME-02**: A user can boot the selected Metal Slug X revision and BIOS configuration to its attract/start path through guest execution on the owned 68000 and required MVS board behavior, with added CPU, banking, interrupt/timing, and protection behavior tied to source-qualified regression evidence.
 - [ ] **GAME-03**: A user can enter an active scene and control movement and firing through the documented RetroArch input mapping; results arise from the guest program and emulated machine rather than canned title-specific output.
 - [ ] **GAME-04**: A user can observe the selected active scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing limitations documented and original hardware slowdown preserved where modeled.
 
@@ -45,7 +45,7 @@ Here, `v1` means this workstream's scoped deliverable, not a software release ve
 - [x] **SND-01**: A maintainer can reproduce admission of the pinned C Z80 candidate for the selected workload using license/source and mutable-state inventories plus cycle, interrupt, bus-effect, supported-boundary continuation, and independent-instance evidence.
 - [x] **SND-02**: A maintainer can reproduce admission of a pinned ymfm YM2610 subset behind a private C interface under PROJECT-D-48, with license/source and mutable-state/callback inventories, deterministic clock/sample and instance-isolation evidence, contained C++ failure behavior, and exercised static/shared C-consumer linkage. The C++ exception alone is not admission.
 
-The two sound requirements (accepted with Phase 04 on 2026-10-12) admit only the named synthetic Phase 04 Z80 workload and the selected pinned ymfm YM2610 candidate behind its private C interface. They do not establish a game sound-driver workload, audible game sound, silicon fidelity, or broad compatibility; SND-03/04 and Phase 5 handshakes remain pending.
+The two sound requirements (accepted with Phase 04 on 2026-10-12) admit only the named synthetic Phase 04 Z80 workload and the selected pinned ymfm YM2610 candidate behind its private C interface. They do not establish a game sound-driver workload, audible game sound, silicon fidelity, or broad compatibility; SND-03/04 remain pending. Phase05 accepted only the boot-required sound handshakes on 2026-10-20; this does not establish audible game sound.
 - [ ] **SND-03**: A maintainer can run a guest-driven public sound fixture through the Z80/YM2610 path and reproduce non-silent, signal-qualified output with justified expected controls, distinguishing native chip timing/output from adapter resampling and frontend audio-device behavior.
 - [ ] **SND-04**: A user hears representative game music and action-triggered effects while controlling the selected Metal Slug X scene in the pinned RetroArch setup; evidence identifies the covered scenario and any missing sound behavior.
 
@@ -99,7 +99,7 @@ All 20 current requirements have current-revision evidence, documentation, and i
 
 ## Traceability
 
-Requirements and their primary phase allocation in [ROADMAP.md](ROADMAP.md) are user-approved. Eight requirements (TRAC-01/02/03, API-05, bounded candidate-admission SND-01/02, HOST-02 and QUAL-03) are implemented and evidenced. 04-SECURITY.md is verified with threats_open 0 (`check_security_register.py first-playable-game --require-closed --phase 04` exits 0) and the round-4 review findings were repaired in 04-58 (G-04-35), and `/gsd-verify-work 04` accepted them on 2026-10-12, so their rows are Complete. HOST-02 and frontend QUAL-03 have a passing committed-snapshot receipt (re-qualified 2026-10-11 at `6a15c34aa79b`); the current revision is recorded in `phases/04-public-playable-tracer/04-FRONTEND-RECEIPT.json`, and `tools/verify_playable.py --check-docs` enforces it.
+Requirements and their primary phase allocation in [ROADMAP.md](ROADMAP.md) are user-approved. Twelve requirements are Complete. Phase05 named UAT accepted MEDIA-02/03/04 and GAME-02 on 2026-10-20 (3/3 checks passed); the earlier eight are TRAC-01/02/03, API-05, bounded candidate-admission SND-01/02, HOST-02 and QUAL-03. 04-SECURITY.md is verified with threats_open 0 (`check_security_register.py first-playable-game --require-closed --phase 04` exits 0) and the round-4 review findings were repaired in 04-58 (G-04-35), and `/gsd-verify-work 04` accepted them on 2026-10-12, so their rows are Complete. HOST-02 and frontend QUAL-03 have a passing committed-snapshot receipt (re-qualified 2026-10-11 at `6a15c34aa79b`); the current revision is recorded in `phases/04-public-playable-tracer/04-FRONTEND-RECEIPT.json`, and `tools/verify_playable.py --check-docs` enforces it.
 
 Historical, superseded on 2026-10-10 by the receipt above: Plan 04-15 reconfirmed HOST-02 and frontend QUAL-03 as Pending from separate observation predicates. The materially changed, functioning launch context required for the pinned RetroArch 1.22.2 observation remains unavailable: the prior launch aborted with exit `-6` before a screenshot, LaunchServices returned `kLSNoExecutableErr`, unified-log inspection was blocked, and the current inventory showed no app window or process. No app was invoked; no current app, core, or fixture identity or actual frontend observation is available. The focused smoke-script contract suite does not satisfy either requirement. HOST-02 still lacks screenshot, stable no-input, RIGHT/LEFT, content-unload, normal-exit, ordinary content-load, guest-video, and frontend-pacing observations. QUAL-03 retains its documented build/install procedure and environment identity list, but its actual frontend load remains unobserved.
 
@@ -112,9 +112,9 @@ Historical, superseded on 2026-10-10 by the receipt above: Plan 04-15 reconfirme
 | API-05 | Phase 4 | Complete |
 | API-06 | Phase 7 | Pending |
 | MEDIA-02 | Phase 5 | Complete |
-| MEDIA-03 | Phase 5 | Pending |
-| MEDIA-04 | Phase 5 | Pending |
-| GAME-02 | Phase 5 | Pending |
+| MEDIA-03 | Phase 5 | Complete |
+| MEDIA-04 | Phase 5 | Complete |
+| GAME-02 | Phase 5 | Complete |
 | GAME-03 | Phase 6 | Pending |
 | GAME-04 | Phase 6 | Pending |
 | SND-01 | Phase 4 | Complete |
@@ -131,8 +131,8 @@ Historical, superseded on 2026-10-10 by the receipt above: Plan 04-15 reconfirme
 - Current requirements: 20
 - Mapped to one primary phase: 20 (approved roadmap)
 - Unmapped: 0
-- Implemented: 8
+- Implemented and accepted: 12
 
 ---
 *Requirements defined: 2026-10-07*
-*Last updated: 2026-10-07 — user approved the roadmap and all 20 primary phase allocations; milestone initialization complete.*
+*Last updated: 2026-10-20 — Phase05 named UAT passed; 12/20 requirements Complete. Phase06/07 remain unstarted.*
