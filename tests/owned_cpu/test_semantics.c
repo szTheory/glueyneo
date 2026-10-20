@@ -13577,7 +13577,7 @@ static unsigned sbcd_test_decode_decimal(uint8_t value) {
  * defines C/X borrow and sticky Z; N/V are undefined and deliberately have no
  * arithmetic oracle here. Valid BCD inputs are checked against decimal
  * subtraction rather than a copied nibble implementation. Timing is UM Rev.
- * 9.1 Chapter 8 Table 8-11 (printed p. 8-8): 6(1/0). */
+ * 9.1 Chapter 8 Table 8-11 (printed p. 8-9): 6(1/0). */
 static void sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero(void) {
     for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
         for (unsigned destination_register = 0u; destination_register < 8u;
@@ -13608,8 +13608,8 @@ static void sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero
             memset(&memory, 0, sizeof(memory));
             create_cpu();
             const uint16_t opcode = (uint16_t)(UINT16_C(0x8100) |
-                (uint16_t)(source_register << 9) |
-                (uint16_t)destination_register);
+                (uint16_t)(destination_register << 9) |
+                (uint16_t)source_register);
             const uint8_t program[] = {
                 (uint8_t)(opcode >> 8), (uint8_t)opcode
             };
@@ -13679,7 +13679,7 @@ static void sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero
 }
 
 static void sbcd_register_counter_preflight_preserves_operands(void) {
-    const uint8_t register_program[] = {0x81u, 0x01u}; /* SBCD.B D0,D1 */
+    const uint8_t register_program[] = {0x83u, 0x00u}; /* SBCD.B D0,D1 */
     memset(&memory, 0, sizeof(memory));
     create_cpu();
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,

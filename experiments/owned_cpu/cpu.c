@@ -5323,6 +5323,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             set_move_flags(cpu, result);
         }
         *cycles = total_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8100)) {
+        /* SBCD.B Dm,Dn (guest demanded, bounded register form). The exact
+         * mask excludes the overlapping -(Ay),-(Ax) form (bit 3 set), which
+         * remains unsupported. PRM section 4 SBCD, pp. 4-169 to 4-170,
+         * defines packed-decimal destination-source-X, C/X borrow and sticky
+         * Z; N and V are undefined. We leave those two undefined bits
+         * unchanged as a deterministic owned-core choice, not a hardware
+         * claim. Valid packed-decimal digits are required by this contract.
+         * UM Rev. 9.1 Chapter 8 Table 8-11 (printed p. 8-9) gives register
+         * SBCD 6(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & UINT16_C(7));
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & UINT16_C(7));
+        const uint8_t source = (uint8_t)cpu->data_registers[source_register];
+        const uint32_t original_destination =
+            cpu->data_registers[destination_register];
+        const uint8_t destination = (uint8_t)original_destination;
+        const int extend_in = (cpu->sr & SR_X) != 0u ? 1 : 0;
+        const int low_difference = (int)(destination & UINT8_C(0x0f)) -
+            (int)(source & UINT8_C(0x0f)) - extend_in;
+        const int low_borrow = low_difference < 0 ? 1 : 0;
+        const int corrected_low = low_difference - (low_borrow != 0 ? 6 : 0);
+        const unsigned low_digit = (unsigned)(corrected_low + 16) & 15u;
+        const int high_difference = (int)(destination >> 4) -
+            (int)(source >> 4) - low_borrow;
+        const int decimal_borrow = high_difference < 0 ? 1 : 0;
+        const int corrected_high = high_difference -
+            (decimal_borrow != 0 ? 6 : 0);
+        const unsigned high_digit = (unsigned)(corrected_high + 16) & 15u;
+        const uint8_t result = (uint8_t)((high_digit << 4) | low_digit);
+        cpu->data_registers[destination_register] =
+            (original_destination & UINT32_C(0xffffff00)) | (uint32_t)result;
+        uint16_t new_sr = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_X | SR_Z | SR_C));
+        if (decimal_borrow != 0) new_sr = (uint16_t)(new_sr | SR_X | SR_C);
+        if ((cpu->sr & SR_Z) != 0u && result == 0u)
+            new_sr = (uint16_t)(new_sr | SR_Z);
+        cpu->sr = new_sr;
+        *cycles = UINT64_C(6);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8000)) {
         /* OR.B Dm,Dn (guest demanded, plan 05-27). Only the byte
          * data-register-to-data-register form is admitted here; memory source
@@ -5346,9 +5386,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
         /* OR.L Dm,Dn (plan 05-20, guest-observed). Register-direct byte and
-         * word sizes, the Dn-to-<ea> direction, and DIVU/SBCD stay
-         * unsupported; memory sources are handled by the shared resolver
-         * above. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010: source OR
+         * word sizes, the Dn-to-<ea> direction, and DIVU stay unsupported;
+         * register-direct SBCD is decoded above, while its predecrement-memory
+         * form remains unsupported. Memory sources are handled by the shared
+         * resolver above. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010: source OR
          * Dn -> Dn; N/Z from the long result, V/C cleared, X unchanged).
          * User's Manual Rev. 9.1 Table 8-4 (p. 8-4): OR long <ea>,Dn
          * 6(1/0)+**, base raised to 8 for register direct. */
