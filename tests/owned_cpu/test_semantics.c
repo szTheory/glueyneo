@@ -18282,6 +18282,121 @@ static void move_long_data_register_to_data_register_neighbors_stay_unsupported(
     }
 }
 
+/* ADDI.B #imm,Dn uses one extension word and the byte arithmetic flags.
+ * The MC68000 PRM §4 ADDI pp. 4-9 to 4-10 defines low-byte addition,
+ * upper-register preservation and X/N/Z/V/C; UM Rev. 9.1 Table 8-5 p. 8-5
+ * gives immediate-to-Dn 8(2/0). */
+static void addi_byte_immediate_to_data_register_adds_all_registers_in_8_cycles(void) {
+    static const struct {
+        uint8_t before;
+        uint8_t immediate;
+        uint8_t after;
+        uint16_t flags;
+    } cases[8] = {
+        {UINT8_C(0x01), UINT8_C(0x02), UINT8_C(0x03), 0u},
+        {UINT8_C(0xff), UINT8_C(0x01), UINT8_C(0x00), UINT16_C(0x0015)},
+        {UINT8_C(0x7f), UINT8_C(0x01), UINT8_C(0x80), UINT16_C(0x000a)},
+        {UINT8_C(0x80), UINT8_C(0x80), UINT8_C(0x00), UINT16_C(0x0017)},
+        {UINT8_C(0x00), UINT8_C(0x80), UINT8_C(0x80), UINT16_C(0x0008)},
+        {UINT8_C(0x80), UINT8_C(0x01), UINT8_C(0x81), UINT16_C(0x0008)},
+        {UINT8_C(0x01), UINT8_C(0xff), UINT8_C(0x00), UINT16_C(0x0015)},
+        {UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x00), UINT16_C(0x0004)},
+    };
+
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        setUp();
+        create_cpu();
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0x0600) | destination));
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0xab00) | cases[destination].immediate));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            before.data_registers[reg] = UINT32_C(0x12345600) + reg;
+        before.data_registers[destination] = UINT32_C(0x12345600) |
+                                             cases[destination].before;
+        before.sr = UINT16_C(0x2700);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(
+            (before.data_registers[destination] & UINT32_C(0xffffff00)) |
+                cases[destination].after,
+            after.data_registers[destination]);
+        TEST_ASSERT_EQUAL_HEX16(
+            (uint16_t)((before.sr & (uint16_t)~UINT16_C(0x001f)) |
+                       cases[destination].flags), after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            if (reg != destination)
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+        tearDown();
+    }
+}
+
+static void addi_byte_immediate_counter_overflow_follows_extension_word(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x06u, 0x00u, 0xabu, 0x01u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x123456ff);
+    before.sr = UINT16_C(0x2708);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const uint64_t prior_cycles = UINT64_MAX - UINT64_C(7);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, prior_cycles));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT64(prior_cycles, after.total_cycles);
+    tearDown();
+}
+
 /* Guest-observed encoding (05-20): ADDI.W #<data>,Dn. PRM section 4 ADDI,
  * pp. 4-9 to 4-10 (low word added, Dn[31:16] preserved; X=C, N, Z, V, C all
  * set from the add); UM Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn
@@ -18354,7 +18469,6 @@ static void addi_long_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
         {{0x06, 0x8a, 0x00, 0x00}, "ADDI.L #imm,A2 (illegal)"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
@@ -18425,7 +18539,6 @@ static void addi_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
         {{0x06, 0x4a, 0x00, 0x01}, "ADDI.W #1,A2 (illegal)"},
         {{0x06, 0x7a, 0x00, 0x01}, "ADDI.W #1,(d16,PC)"},
         {{0x06, 0x7c, 0x00, 0x01}, "ADDI.W #1,#imm (illegal)"},
@@ -36209,6 +36322,8 @@ int main(void) {
     RUN_TEST(move_long_data_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(addi_long_immediate_to_data_register_adds_all_registers_in_16_cycles);
     RUN_TEST(addi_long_immediate_neighbors_stay_unsupported);
+    RUN_TEST(addi_byte_immediate_to_data_register_adds_all_registers_in_8_cycles);
+    RUN_TEST(addi_byte_immediate_counter_overflow_follows_extension_word);
     RUN_TEST(addi_word_immediate_to_data_register_adds_in_8_cycles);
     RUN_TEST(addi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(addi_byte_word_long_memory_forms_cover_all_seven_data_alterable_eas);
