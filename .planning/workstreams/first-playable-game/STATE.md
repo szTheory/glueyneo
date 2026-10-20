@@ -4,18 +4,18 @@ milestone: first-playable-game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 3 of 4
-status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-10-19T07:20:23.935Z"
-state_head: 37a88978711570acc674acc268223c5e1d16e9e1
+status: Blocked on zoom-table media-contract decision
+stopped_at: "05-03 architecture checkpoint: zoom-table media decision pending"
+last_updated: "2026-10-20T08:25:17.572Z"
+state_head: 536333be6b66ccca4ca64507015501c8a38ae4dc
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 66
   completed_plans: 64
 milestone_name: First Playable Game
-last_activity: 2026-10-16
-last_activity_desc: Phase 05 research and four plans checked; no emulator execution
+last_activity: 2026-10-20
+last_activity_desc: Plan 05-03 reached visible fractional-Y sprites; versioned zoom-table media decision pending; title unproven
 ---
 
 # Project State
@@ -31,23 +31,22 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 **Phase:** 05 (Selected MVS Boot) — EXECUTING
 **Current Plan:** 3 of 4
-**Status:** Ready to execute
+**Status:** Blocked on zoom-table media-contract decision
 
-Phase05 remains incomplete. Research, pattern mapping and independent plan
-checking are complete for plans05-01 through05-04 (11 tasks, four waves).
-Start with [05-01-PLAN.md](phases/05-selected-mvs-boot/05-01-PLAN.md): reliable
-first-main-or-sound diagnosis through the maintained runner. Subsequent plans
-cover evidence-selected CPU/board continuation, shared native attract/title video,
-and current v2 import/errors with actual selected frontend proof.
+Phase05 remains incomplete. Plans05-01 and05-02 are complete; plan05-03 is
+executing and05-04 has not started. Native fixed-tile rendering, shared video
+consumers and source-backed CPU continuation repairs are committed.
 
-Next command: $gsd-execute-phase 05 --wave 3 --ws first-playable-game
+The latest guest state has visible sprites using fractional vertical zoom.
+Rendering fails explicitly and produces no frame because GNMV v2 cannot carry
+the separate zoom lookup table. The table is already present in private local
+inputs; a versioned media-contract extension needs an architecture decision.
+Selected-title, frontend and GAME-02 acceptance remain unproven.
 
-`$gsd-execute-phase 05 --ws first-playable-game`
-
-All four requirements and D5-01 through D5-07 are covered. No implementation,
-game/frontend run or phase acceptance occurred during planning. The historical
-main-fault cause remains unknown; no CPU repair is prescribed before diagnosis.
-Old plans and sessions stay outside active discovery and supply no run permissions.
+Pending decision and continuation:
+[05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
+After that decision, resume `$gsd-execute-phase 05 --ws first-playable-game`.
+Old plans and sessions remain historical evidence, not run permissions.
 
 ## Established Results and Open Work
 
@@ -57,11 +56,12 @@ Old plans and sessions stay outside active discovery and supply no run permissio
 - Phase06 Active Title Control and Phase07 Sound and Scenario Qualification unstarted.
 - The source-qualified unmapped sound-write discard repair is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`, with retained synthetic evidence.
-- The last private selected-game observation reported a main-bus access fault.
-  Its exact access was omitted, so its cause remains unknown. Game boot and
-  post-repair continuation are unverified.
-- The prospective first-main-or-sound capture has reviewed synthetic evidence;
-  integration into a maintained developer runner remains future implementation work.
+- The maintained runner records bounded first-main-or-sound diagnostics and
+  source-qualified CPU/board repairs have advanced guest initialization.
+  The latest observation is the fractional-Y rendering rejection above; it
+  does not establish a selected title or a completed game boot.
+- The older main-bus observation omitted its exact access; its historical
+  cause remains unknown and is distinct from the current reproduced constraint.
 - Exact older sound-fault and archive causes remain unknown. They do not define
   a current run-permission scheme.
 - The prior whole-phase verdict was2/5 truths and2/4 criteria at its recorded
@@ -72,7 +72,8 @@ Old plans and sessions stay outside active discovery and supply no run permissio
 ## Progress
 
 Progress:[███░░░░░░░]25%; one of four phases accepted.
-The active plan count includes62 completed Phase04 plans and four unstarted Phase05 plans. The38 retired Phase05 plans and33
+The active plan count includes62 completed Phase04 plans, two completed Phase05
+plans and two incomplete Phase05 plans. The38 retired Phase05 plans and33
 execution summaries are retained as history; they did not establish boot acceptance.
 
 ## Decisions and Continuity
@@ -81,16 +82,17 @@ execution summaries are retained as history; they did not establish boot accepta
 publication/admission and recovery routing policy. Required evidence and named GSD
 workflow pauses remain. There is no lifetime development-run quota to extend.
 
-The user's three unrelated config/preparation edits remain outside this planning step.
-No runtime, private-media, frontend, hosted, push or release action occurred.
+The user's three unrelated config/preparation edits remain unstaged and
+byte-identical. Current execution includes committed runtime repairs and private
+local diagnosis; no push, publication or release occurred.
 
 [Retired evidence index](retired/2026-10-16-development-workflow/README.md).
 
 ## Session
 
-**Last session:** 2026-10-19T07:19:30.299Z
-**Stopped at:** Completed 05-02-PLAN.md
-**Resume file:** None
+**Last session:** 2026-10-20T08:25:17.350Z
+**Stopped at:** 05-03 architecture checkpoint: zoom-table media decision pending
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-03-CHECKPOINT.md
 
 ## Performance Metrics
 
@@ -111,4 +113,5 @@ No runtime, private-media, frontend, hosted, push or release action occurred.
 
 ### Blockers
 
-None
+Plan05-03 awaits the media-contract architecture decision recorded in
+[05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).

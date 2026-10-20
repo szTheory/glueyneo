@@ -58,10 +58,17 @@ observations or all historical gates. Never weaken expected results to get green
   bounded first-main-or-sound diagnostics locally and exposes a finite generic
   public projection. Plan05-02 added source-qualified CPU/board behavior and
   guest-generated regressions, with an independent clean review.
+- Plan05-03 is executing. Native fixed-tile video and shared consumer paths
+  are implemented, alongside independently reviewed CPU continuation repairs.
+  The current guest state has visible fractional-Y sprites; rendering rejects
+  that state because the seven-region GNMV v2 contract omits the board zoom
+  table. That table is present in private inputs. A versioned contract extension
+  awaits a decision in
+  [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
 - The earlier private main-bus event's exact access and cause remain unknown.
-  The latest bounded native run reached the title-independent BIOS request/entry
-  predicate (`attract_start`, guest execution confirmed); that does not establish
-  selected-title rendering, frontend behavior, or GAME-02 acceptance.
+  The earlier title-independent BIOS request/entry predicate (`attract_start`)
+  and subsequent initialization progress do not establish selected-title
+  rendering, frontend behavior, or GAME-02 acceptance.
 - Exact older sound-fault and archive-failure causes remain unknown. They are
   historical evidence gaps, not permission prerequisites for new development.
 - Existing security findings and historical verification verdicts remain unchanged.
@@ -71,11 +78,13 @@ observations or all historical gates. Never weaken expected results to get green
 
 Plan05-01 completed the maintained first-fault runner, and plan05-02 completed
 the evidence-selected CPU/board slice and bounded BIOS request/entry checkpoint.
-Phase05 remains incomplete: GAME-02, MEDIA-03 and MEDIA-04 are still pending,
-and plans05-03 and05-04 have not run. After the user resumes the workflow, run
-`$gsd-execute-phase 05 --wave 3 --ws first-playable-game` for plan05-03's
-guest-derived native attract/title video work. This selects only the next wave;
-do not infer rendered-title or frontend acceptance from the BIOS predicate above.
+Phase05 remains incomplete: GAME-02, MEDIA-03 and MEDIA-04 are still pending.
+Plan05-03 awaits the architecture decision recorded in its checkpoint;
+plan05-04 and named verification have not started. After the decision, continue
+`$gsd-execute-phase 05 --ws first-playable-game` from 05-03. Do not restart
+completed CPU repairs or infer rendered-title acceptance from earlier guest
+initialization. The original full-phase execute authorization includes 05-04
+after 05-03 completes; named verification remains a separate user checkpoint.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific
