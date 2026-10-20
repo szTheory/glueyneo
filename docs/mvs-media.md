@@ -1485,6 +1485,32 @@ candidate's retained status and stage reset with its own machine state. These
 diagnostics explain a native failure; they do not change guest execution or
 qualify a title boot.
 
+## Frontend capture readiness
+
+The selected-media smoke waits, within its configured timeout, for the adapter's
+final `MVS video checkpoint: 720 frames` log before requesting a screenshot.
+The adapter emits six bounded checkpoints at 120-frame intervals through 720;
+the earlier checkpoints help distinguish a stalled frontend from a late capture.
+The counter advances only after successful guest execution, rendering and video
+callback submission, and restarts on reset or unload. This is an empirically
+calibrated diagnostic capture boundary, not a hardware timing or title oracle.
+Early reset/boot frames can be entirely black; a fixed host sleep can capture
+those frames before guest initialization has finished.
+
+The adapter acquires its optional logging interface in `retro_init` and retains
+it until `retro_deinit`. Environment setters can also be metadata probes:
+[RetroArch's pinned implementation](https://github.com/libretro/RetroArch/blob/69a4f0ea/runloop.c#L533-L553)
+temporarily replaces that callback, then restores it with environment requests
+disabled. Such probes must not erase the initialized runtime logger. Without a
+logging interface, the readiness wait cannot establish its checkpoint and fails
+within its timeout.
+
+The capture reports `at-least-720-successful-video-frames`: hotkey delivery and
+presentation can occur later, so the exact screenshot frame remains unmeasured.
+Black images, runtime failures, identity failures and wrong titles still fail
+their existing independent checks. Reaching the checkpoint alone cannot pass
+recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
+
 ## Disabled command-NMI control
 
 The synthetic `mvs_board_behavior` fixture leaves audio NMI disabled while the

@@ -72,6 +72,7 @@ TITLE_OCR_ENVIRONMENT = {
 }
 TITLE_CAPTURE_MAX_BYTES = 12 * 1024 * 1024
 MVS_FRONTEND_LOAD_MARKER = "glueyneo: MVS bundle loaded"
+MVS_VIDEO_CHECKPOINT_MARKER = "glueyneo: MVS video checkpoint: 720 frames"
 MVS_FRONTEND_FAILURE_MARKERS = (
     "glueyneo: MVS input update failed",
     "glueyneo: MVS guest run fault",
@@ -460,6 +461,45 @@ def mvs_frontend_log_outcome(log_text: object) -> str:
     return "unknown"
 
 
+def wait_for_mvs_video_checkpoint(process, log: Path, timeout: float) -> None:
+    """Wait for successful guest frames, never mistake boot blanking for title."""
+    deadline = time.monotonic() + timeout
+    offset = 0
+    overlap = b""
+    checkpoint_seen = False
+    # Keep markers spanning reads, without retaining an unbounded log or line.
+    marker_bytes = max(len(marker.encode("utf-8")) for marker in (
+        MVS_VIDEO_CHECKPOINT_MARKER, *MVS_FRONTEND_FAILURE_MARKERS))
+    chunk_size = 64 * 1024
+    while True:
+        if frontend_exited(process):
+            raise SmokeBlocked("video", "frontend exited before video checkpoint")
+        try:
+            # The invocation owns a fresh append-only log. Advance through it;
+            # rereading a fixed prefix would hide later readiness/fault markers.
+            with log.open("rb") as stream:
+                stream.seek(offset)
+                chunk = stream.read(chunk_size)
+        except FileNotFoundError:
+            chunk = b""
+        offset += len(chunk)
+        observed = overlap + chunk
+        text = observed.decode("utf-8", errors="replace")
+        overlap = observed[-(marker_bytes - 1):]
+        if mvs_frontend_log_outcome(text) == "fail":
+            raise SmokeBlocked("video", "MVS runtime failed before video checkpoint")
+        checkpoint_seen = checkpoint_seen or MVS_VIDEO_CHECKPOINT_MARKER in text
+        # Drain the current backlog before accepting readiness, so a fault in
+        # the next chunk still takes precedence over an earlier checkpoint.
+        if checkpoint_seen and len(chunk) < chunk_size:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SmokeBlocked("video", "MVS video checkpoint timed out")
+        if len(chunk) < chunk_size:
+            time.sleep(min(0.05, remaining))
+
+
 def retain_frontend_logs(log: Path, process_log: Path, process_log_stream,
                          capture_dir: Path) -> tuple[str, list[str], list[str]]:
     """Keep local frontend logs for success and failure while exposing only finite status."""
@@ -655,13 +695,20 @@ def post_held_key(key_code: int, hold: float) -> None:
                 services.CFRelease(event)
 
 
-def inject_key(key_code: int, *, repeats: int = 1, hold: float = KEY_HOLD_SECONDS) -> None:
+def focus_frontend() -> None:
     script = 'tell application "System Events" to set frontmost of process "RetroArch" to true'
     try:
         subprocess.run(["/usr/bin/osascript", "-e", script], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=8)
         time.sleep(FOCUS_SETTLE_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("input", "macOS could not inject frontend focus input") from error
+
+
+def inject_key(key_code: int, *, repeats: int = 1, hold: float = KEY_HOLD_SECONDS) -> None:
+    focus_frontend()
+    try:
         for _ in range(repeats):
             post_held_key(key_code, hold)
             time.sleep(KEY_GAP_SECONDS)
@@ -684,6 +731,7 @@ def write_frontend_config(work: Path, screenshots: Path) -> Path:
                 'video_scale = "2"',
                 'video_smooth = "false"',
                 'video_vsync = "true"',
+                'pause_nonactive = "false"',
                 'video_gpu_screenshot = "false"',
                 'notification_show_screenshot = "false"',
                 'input_driver = "cocoa"',
@@ -1149,6 +1197,8 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                 time.sleep(0.5)
                 survived_before_screenshot = not frontend_exited(process)
                 if acceptance_mode:
+                    focus_frontend()
+                    wait_for_mvs_video_checkpoint(process, log, args.timeout)
                     capture = request_screenshot(
                         process, screenshots, screenshot_snapshot(screenshots), args.timeout)
                     first_frame = decode_png(capture)
@@ -1160,7 +1210,7 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                     capture_geometry_ok = True
                     outcome["input_response"] = "not-classified"
                     outcome["frontend_capture_method"] = "software-screenshot-hotkey"
-                    outcome["frontend_frame_boundary"] = "unmeasured"
+                    outcome["frontend_frame_boundary"] = "at-least-720-successful-video-frames"
                 else:
                     first = request_screenshot(process, screenshots, {}, args.timeout)
                     first_frame = decode_png(first)

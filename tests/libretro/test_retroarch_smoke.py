@@ -20,6 +20,63 @@ from unittest import mock
 import retroarch_smoke as smoke
 
 
+class VideoCheckpointTests(unittest.TestCase):
+    def test_waits_for_emulated_checkpoint_not_load_or_wall_time(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_text(smoke.MVS_FRONTEND_LOAD_MARKER)
+            def advance(_seconds):
+                log.write_text(smoke.MVS_FRONTEND_LOAD_MARKER + "\n" +
+                               smoke.MVS_VIDEO_CHECKPOINT_MARKER)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                 mock.patch.object(smoke.time, "sleep", side_effect=advance) as sleep:
+                smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+            self.assertEqual(sleep.call_count, 1)
+
+    def test_missing_checkpoint_times_out_and_failure_overrides_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "timed out"):
+                    smoke.wait_for_mvs_video_checkpoint(object(), log, 0)
+                log.write_text(smoke.MVS_VIDEO_CHECKPOINT_MARKER + "\n" +
+                               smoke.MVS_FRONTEND_FAILURE_MARKERS[0])
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime failed"):
+                    smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "exited"):
+                    smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+
+    def test_checkpoint_beyond_old_prefix_limit_and_split_read_boundary(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            # Split the marker across a 64-KiB boundary beyond the old 1-MiB
+            # prefix. This also exceeds the bounded overlap's retained size.
+            log.write_text("x" * (17 * 64 * 1024 - 7) +
+                           smoke.MVS_VIDEO_CHECKPOINT_MARKER)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+
+    def test_runtime_failure_split_across_read_boundary_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_text("x" * (64 * 1024 - 7) +
+                           smoke.MVS_FRONTEND_FAILURE_MARKERS[0] + "\n" +
+                           smoke.MVS_VIDEO_CHECKPOINT_MARKER)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime failed"):
+                    smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+
+    def test_checkpoint_before_later_chunk_failure_does_not_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_text(smoke.MVS_VIDEO_CHECKPOINT_MARKER + "x" * (64 * 1024) +
+                           smoke.MVS_FRONTEND_FAILURE_MARKERS[0])
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime failed"):
+                    smoke.wait_for_mvs_video_checkpoint(object(), log, 1)
+
+
 class FixtureIdentityTests(unittest.TestCase):
     EXPECTED_FIXTURE_SHA256 = "59ed3645b156db15e20599ab71f40d416f870472078e8f6751d2174afe7a5cf0"
     EXPECTED_APP_SHA256 = smoke.EXPECTED_EXECUTABLE_SHA256
@@ -349,7 +406,8 @@ class SelectedMVSContentTests(unittest.TestCase):
             def launch(command: list[str], **kwargs: object) -> CrashedProcess:
                 config = Path(command[command.index("--config") + 1])
                 (config.parent / "retroarch.log").write_text(
-                    "glueyneo: MVS bundle loaded\n", encoding="utf-8")
+                    "glueyneo: MVS bundle loaded\n" +
+                    smoke.MVS_VIDEO_CHECKPOINT_MARKER + "\n", encoding="utf-8")
                 stream = kwargs.get("stdout")
                 if stream is not None:
                     stream.write(b"bounded process output\n")
@@ -369,6 +427,7 @@ class SelectedMVSContentTests(unittest.TestCase):
                 mock.patch.object(smoke, "record_child_pid"),
                 mock.patch.object(smoke, "request_frontend_quit", return_value=False),
                 mock.patch.object(smoke, "kill_launched_group"),
+                mock.patch.object(smoke, "focus_frontend"),
                 mock.patch.object(smoke, "request_screenshot", side_effect=screenshot),
                 mock.patch.object(smoke, "decode_png", return_value=(
                     smoke.WIDTH, smoke.HEIGHT, 3,
@@ -410,7 +469,8 @@ class SelectedMVSContentTests(unittest.TestCase):
                 command.extend(arguments)
                 config = Path(arguments[arguments.index("--config") + 1])
                 (config.parent / "retroarch.log").write_text(
-                    "glueyneo: MVS bundle loaded\n", encoding="utf-8")
+                    "glueyneo: MVS bundle loaded\n" +
+                    smoke.MVS_VIDEO_CHECKPOINT_MARKER + "\n", encoding="utf-8")
                 return process
 
             def screenshot(_process: RunningProcess, screenshots: Path,
@@ -433,6 +493,9 @@ class SelectedMVSContentTests(unittest.TestCase):
                 mock.patch.object(smoke, "crash_report_snapshot", return_value={}),
                 mock.patch.object(smoke, "running_retroarch_pids", return_value=set()),
                 mock.patch.object(smoke, "record_child_pid"),
+                mock.patch.object(smoke, "focus_frontend") as focus,
+                mock.patch.object(smoke, "wait_for_mvs_video_checkpoint",
+                                  wraps=smoke.wait_for_mvs_video_checkpoint) as checkpoint,
                 mock.patch.object(smoke, "request_screenshot", side_effect=screenshot) as request,
                 mock.patch.object(smoke, "decode_png", return_value=(
                     smoke.WIDTH, smoke.HEIGHT, 3,
@@ -449,10 +512,12 @@ class SelectedMVSContentTests(unittest.TestCase):
                 result = smoke.run_smoke(args)
 
         self.assertEqual(request.call_count, 1)
+        self.assertEqual(focus.call_count, 1)
+        self.assertEqual(checkpoint.call_count, 1)
         self.assertFalse(any(arg.startswith("--max-frames") for arg in command))
         self.assertEqual(result["acceptance"], {
             "actual_frontend": "pass", "recognizable_title": "unknown"})
-        self.assertEqual(result["frontend_frame_boundary"], "unmeasured")
+        self.assertEqual(result["frontend_frame_boundary"], "at-least-720-successful-video-frames")
         observations = result["observations"]
         self.assertTrue(any("software screenshot hotkey" in entry for entry in observations))
         self.assertTrue(any("application quit path after capture" in entry
@@ -461,7 +526,7 @@ class SelectedMVSContentTests(unittest.TestCase):
         private = result["private_evidence"]
         self.assertEqual(private["frontend_log_status"], "pass")
         self.assertEqual(private["capture_geometry"], [[smoke.WIDTH, smoke.HEIGHT]])
-        self.assertEqual(private["frontend_frame_boundary"], "unmeasured")
+        self.assertEqual(private["frontend_frame_boundary"], "at-least-720-successful-video-frames")
 
     def test_malformed_selected_bundle_is_rejected_before_frontend_launch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

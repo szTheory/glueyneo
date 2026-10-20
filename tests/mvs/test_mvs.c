@@ -2071,6 +2071,28 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
         }
         assert(memcmp(pixels, native_pixels, frame_bytes) == 0);
     }
+    /* A log checkpoint counts submitted frames, never a host-time delay.
+     * Exercise the neighbor boundaries and one-shot behavior. */
+    for (unsigned frame = 4u; frame < 719u; ++frame) retro_run();
+    assert(log_line_count == 5u);
+    for (size_t line = 0u; line < log_line_count; ++line) {
+        char expected[128];
+        (void)snprintf(expected, sizeof(expected),
+            "glueyneo: MVS video checkpoint: %u frames",
+            (unsigned)(line + 1u) * 120u);
+        assert(strcmp(log_lines[line], expected) == 0);
+    }
+    log_line_count = 0u;
+    retro_run();
+    expect_one_log_line("glueyneo: MVS video checkpoint: 720 frames");
+    retro_run();
+    assert(log_line_count == 0u);
+    retro_reset();
+    for (unsigned frame = 0u; frame < 719u; ++frame) retro_run();
+    /* Reset may produce another guest start indication, independently. */
+    log_line_count = 0u;
+    retro_run();
+    expect_one_log_line("glueyneo: MVS video checkpoint: 720 frames");
     retro_unload_game();
     gn_destroy(native);
     free(native_pixels);
@@ -2139,6 +2161,7 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
 
 static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     retro_set_environment(environment);
+    retro_init();
     struct retro_game_info game = {NULL, bundle, bundle_size, NULL};
     assert(retro_load_game(&game));
     retro_unload_game();
@@ -2153,6 +2176,7 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
      * next valid load succeeds (D-05, MEDIA-04). */
     log_interface_offered = true;
     retro_set_environment(environment);
+    retro_init();
     uint8_t *mutated = (uint8_t *)malloc(bundle_size);
     assert(mutated != NULL);
 
@@ -2161,6 +2185,13 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     expect_one_log_line("glueyneo: MVS bundle rejected: malformed");
     assert(retro_load_game(&game));
     expect_one_log_line("glueyneo: MVS bundle loaded");
+    /* RetroArch probes metadata on the already-loaded core, then restores
+     * its real environment callback while environment requests are ignored.
+     * Neither setter call may discard the initialized runtime logger. */
+    log_interface_offered = false;
+    retro_set_environment(environment);
+    retro_set_environment(environment);
+    log_interface_offered = true;
     retro_unload_game();
     assert(log_line_count == 0u);
 

@@ -31,6 +31,7 @@ static gn_instance *instance;
 static bool instance_is_mvs;
 static bool mvs_start_indication_logged;
 static bool mvs_runtime_failure_logged;
+static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 
@@ -70,21 +71,13 @@ static void unload_instance(void) {
     instance_is_mvs = false;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
+    mvs_video_frames = 0u;
 }
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
 void retro_set_environment(retro_environment_t callback) {
-    struct retro_log_callback logging;
     environment_cb = callback;
-    log_cb = NULL;
-    memset(&logging, 0, sizeof(logging));
-    /* The log interface is optional; without it rejections stay silent. */
-    if (callback != NULL &&
-        callback(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging) &&
-        logging.log != NULL) {
-        log_cb = logging.log;
-    }
 }
 
 void retro_set_video_refresh(retro_video_refresh_t callback) {
@@ -107,7 +100,19 @@ void retro_set_input_state(retro_input_state_t callback) {
     input_state_cb = callback;
 }
 
-void retro_init(void) {}
+void retro_init(void) {
+    struct retro_log_callback logging;
+    log_cb = NULL;
+    memset(&logging, 0, sizeof(logging));
+    /* Acquire runtime interfaces once per initialization. RetroArch also calls
+     * retro_set_environment while probing metadata with requests disabled.
+     * Those probes must not discard the live logger. Logging is optional. */
+    if (environment_cb != NULL &&
+        environment_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging) &&
+        logging.log != NULL) {
+        log_cb = logging.log;
+    }
+}
 
 void retro_deinit(void) {
     unload_instance();
@@ -146,7 +151,9 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
 }
 
 void retro_reset(void) {
-    if (instance != NULL) (void)gn_reset(instance);
+    if (instance != NULL && gn_reset(instance) == GN_STATUS_OK) {
+        mvs_video_frames = 0u;
+    }
 }
 
 bool retro_load_game(const struct retro_game_info *game) {
@@ -321,6 +328,19 @@ void retro_run(void) {
             return;
         }
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+        /* A bounded diagnostic checkpoint, not a title/compatibility claim.
+         * The frontend smoke uses this lower bound instead of host sleeps. */
+        if (mvs_video_frames < 720u && ++mvs_video_frames % 120u == 0u) {
+            static const char *const checkpoints[] = {
+                "glueyneo: MVS video checkpoint: 120 frames",
+                "glueyneo: MVS video checkpoint: 240 frames",
+                "glueyneo: MVS video checkpoint: 360 frames",
+                "glueyneo: MVS video checkpoint: 480 frames",
+                "glueyneo: MVS video checkpoint: 600 frames",
+                "glueyneo: MVS video checkpoint: 720 frames"};
+            log_mvs_outcome(RETRO_LOG_INFO,
+                checkpoints[mvs_video_frames / 120u - 1u]);
+        }
         gn_mvs_progress_observation progress;
         if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) ==
                 GN_STATUS_OK &&
