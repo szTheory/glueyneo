@@ -17,6 +17,7 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+import uuid
 import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -266,11 +267,15 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
+        sanitizer_mode = cache_values.get(
+            "GLUEYNEO_SDK_SANITIZER",
+            cache_values.get("GLUEYNEO_OWNED_CPU_SANITIZER", "NONE"),
+        )
         sanitizer_flags = {
             "NONE": [],
             "ADDRESS_UNDEFINED": ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"],
             "THREAD": ["-fsanitize=thread", "-fno-omit-frame-pointer"],
-        }[cache_values.get("GLUEYNEO_OWNED_CPU_SANITIZER", "NONE")]
+        }[sanitizer_mode]
         command = [compiler, "-std=c17", *sanitizer_flags,
                    "-DMVS_IMPORT_TEST_IDENTITIES",
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"), str(library),
@@ -321,13 +326,18 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
 
 class ImporterTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX sanitizer compiler contract")
-    def test_identity_importer_links_configured_sanitizer(self) -> None:
-        for mode, flag in (("NONE", None), ("ADDRESS_UNDEFINED", "-fsanitize=address,undefined"),
-                           ("THREAD", "-fsanitize=thread")):
+    def test_identity_importer_links_configured_sdk_sanitizer(self) -> None:
+        for mode, flag, owned_cpu_mode in (
+            ("NONE", None, "ADDRESS_UNDEFINED"),
+            ("ADDRESS_UNDEFINED", "-fsanitize=address,undefined", "NONE"),
+            ("THREAD", "-fsanitize=thread", "NONE"),
+        ):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 build = Path(directory)
                 (build / "CMakeCache.txt").write_text(
-                    "CMAKE_C_COMPILER:FILEPATH=cc\nGLUEYNEO_OWNED_CPU_SANITIZER:STRING=" + mode + "\n")
+                    "CMAKE_C_COMPILER:FILEPATH=cc\n"
+                    "GLUEYNEO_SDK_SANITIZER:STRING=" + mode + "\n"
+                    "GLUEYNEO_OWNED_CPU_SANITIZER:STRING=" + owned_cpu_mode + "\n")
                 with mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
                     _binary, owner = test_identity_importer(str(build / "mvs_importer"))
                 try:
@@ -382,6 +392,53 @@ class ImporterTests(unittest.TestCase):
             self.assertFalse(qualification.private_frame_is_valid(frame))
             frame.write_bytes(b"P6\n1 1\n255\n\x00\x00\x00")
             self.assertFalse(qualification.private_frame_is_valid(frame))
+
+    def test_frontend_failure_diagnostic_projects_only_numeric_exit_code(self) -> None:
+        from types import SimpleNamespace
+        from tools.mvs import qualify_local_boot as qualification
+        self.assertEqual(qualification._frontend_failure_return_code(
+            SimpleNamespace(diagnostic={"return_code": -9, "output": "private"})), -9)
+        self.assertEqual(qualification._frontend_failure_return_code(
+            SimpleNamespace(diagnostic={"return_code": 0})), 0)
+        self.assertIsNone(qualification._frontend_failure_return_code(
+            SimpleNamespace(diagnostic={"return_code": True})))
+        self.assertIsNone(qualification._frontend_failure_return_code(
+            SimpleNamespace(diagnostic=None)))
+
+        capture_dir = Path("local/qualification") / (
+            f"phase05-{uuid.uuid4().hex}-captures")
+        capture_dir.mkdir()
+        logs = [capture_dir / "retroarch-private.log",
+                capture_dir / "frontend-process-private.log"]
+        try:
+            for log in logs:
+                log.write_text("private host log bytes\n", encoding="utf-8")
+            hashes = [hashlib.sha256(log.read_bytes()).hexdigest() for log in logs]
+            diagnostic = {
+                "stage": "unload", "return_code": -11,
+                "survived_before_screenshot": True,
+                "output_available": True, "output": "private diagnostic text",
+                "macos_crash_reason_available": True,
+                "frontend_log_status": "pass",
+                "frontend_log_paths": [str(log.resolve()) for log in logs],
+                "frontend_log_sha256": hashes,
+            }
+            with mock.patch.object(qualification, "ignored", return_value=True):
+                projected = qualification._private_frontend_failure_diagnostic(
+                    SimpleNamespace(diagnostic=diagnostic), capture_dir)
+                self.assertEqual(projected["return_code"], -11)
+                self.assertEqual(projected["frontend_log_status"], "pass")
+                self.assertEqual(projected["frontend_log_sha256"], hashes)
+                self.assertNotIn("output", projected)
+                logs[0].write_text("changed private log\n", encoding="utf-8")
+                changed = qualification._private_frontend_failure_diagnostic(
+                    SimpleNamespace(diagnostic=diagnostic), capture_dir)
+                self.assertEqual(changed["frontend_log_status"], "unknown")
+                self.assertEqual(changed["frontend_log_sha256"], [])
+        finally:
+            for log in logs:
+                log.unlink(missing_ok=True)
+            capture_dir.rmdir()
 
     def test_video_frame_advance_is_bounded_and_forwarded(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -1961,8 +2018,51 @@ class ImporterTests(unittest.TestCase):
             "watchdog_reset_count": 0,
             "repeated_boundary_suffix": True,
         })
+
+    def test_selected_acceptance_keeps_independent_predicates_and_publicly_projects_tokens(self) -> None:
+        outcomes = {
+            "selected_import": "pass",
+            "native_guest": "pass",
+            "actual_frontend": "pass",
+            "recognizable_title": "pass",
+            "identity": "pass",
+            "overall": "pass",
+        }
+        report = {
+            "status": "attract_start",
+            "guest_executed": True,
+            "checkpoint": {"user_request": "title", "chunk": 1,
+                           "user_mode_corroborated": True},
+            "acceptance": outcomes,
+            "private_identity": {"path": "/private/roms/source.zip",
+                                 "sha256": "private-content-digest"},
+            "archive_path": "/private/roms/source.zip",
+            "private_registers": [0x1234],
+        }
+
+        # Producer JSON cannot self-assert the wrapper's acceptance predicates.
+        self.assertNotIn("acceptance", safe_result(report))
+        safe = safe_result(report, acceptance=outcomes)
+        public = public_result(report, acceptance=outcomes)
+
+        self.assertEqual(safe.get("acceptance"), outcomes)
+        self.assertEqual(public.get("acceptance"), outcomes)
+        serialized = json.dumps(public)
+        self.assertNotIn("/private/roms", serialized)
+        self.assertNotIn("private-content-digest", serialized)
         self.assertNotIn("archive_path", safe)
-        self.assertNotIn("private_registers", safe["profile"])
+        self.assertNotIn("private_registers", serialized)
+        for predicate in (
+                "selected_import", "native_guest", "actual_frontend",
+                "recognizable_title", "identity"):
+            for value, expected in (("fail", "fail"), ("unknown", "unknown")):
+                with self.subTest(predicate=predicate, value=value):
+                    partial = {**outcomes, predicate: value,
+                               "overall": "fail" if value == "fail" else "unknown"}
+                    projected = safe_result(report, acceptance=partial)
+                    self.assertEqual(projected.get("acceptance"), partial)
+        inconsistent = {**outcomes, "actual_frontend": "fail"}
+        self.assertNotIn("acceptance", safe_result(report, acceptance=inconsistent))
         spoofed = safe_result({
             "status": "attract_start", "guest_executed": True,
             "checkpoint": "private guest signal",
@@ -1970,6 +2070,187 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(spoofed["status"], "native_qualification_failed")
         self.assertIsNot(spoofed.get("guest_executed"), True)
         self.assertNotIn("checkpoint", spoofed)
+
+    def test_manual_visual_title_review_resolves_only_bound_unknown(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        make_review = getattr(qualification, "make_manual_visual_title_review", None)
+        resolve_review = getattr(qualification, "resolve_manual_visual_title_review", None)
+        self.assertTrue(callable(make_review),
+                        "maintained visual-review record builder is required")
+        self.assertTrue(callable(resolve_review),
+                        "maintained visual-review validator is required")
+
+        with tempfile.TemporaryDirectory(dir="local/qualification") as temporary:
+            capture = Path(temporary) / "frame.png"
+            capture.write_bytes(b"synthetic capture identity")
+            capture_sha = hashlib.sha256(capture.read_bytes()).hexdigest()
+            config_text = 'video_driver = "gl"\n'
+            config_hash = hashlib.sha256(config_text.encode()).hexdigest()
+            archive_identity = [{"sha256": "e" * 64}]
+            machine = {
+                "selected_import": "pass", "native_guest": "pass",
+                "actual_frontend": "pass", "recognizable_title": "unknown",
+                "identity": "pass", "overall": "unknown",
+            }
+            private = {
+                "acceptance_predicates": machine,
+                "frontend_result": {
+                    "actual_frontend": "pass", "recognizable_title": "unknown",
+                    "reported_status": "pass",
+                },
+                "frontend_smoke": {
+                    "capture_paths": [str(capture)],
+                    "capture_sha256": [capture_sha],
+                    "capture_geometry": [[320, 224]],
+                    "frontend_exit_code": 0,
+                    "frontend_log_status": "pass",
+                    "selected_bundle_sha256": "d" * 64,
+                    "configuration_sha256": config_hash,
+                    "configuration_text": config_text,
+                    "frontend_command": ["retroarch", "selected-mvs"],
+                    "identity": {
+                        "content_kind": "selected-mvs",
+                        "core_sha256": "a" * 64,
+                        "retroarch_executable_sha256": "b" * 64,
+                        "retroarch_version": "1.22.2",
+                    },
+                },
+                "native_command": ["native", "selected-mvs"],
+                "importer_command": ["importer", "selected-mvs"],
+                "input_archive_identities_before": archive_identity,
+                "input_archive_identities_after_import": archive_identity,
+                "input_archive_identities_after_frontend": archive_identity,
+                "input_archive_identities_after_run": archive_identity,
+                "normalized_bundle_identity": {"sha256": "d" * 64},
+                "importer_identity": {"scope": "production"},
+                "qualifier_identity": {"scope": "production"},
+            }
+            with mock.patch.object(qualification, "ignored", return_value=True):
+                review = make_review(private, user_live_corroboration=True)
+                self.assertIsNotNone(review)
+                self.assertEqual(review["method"], "direct_visual_inspection")
+                self.assertEqual(review["source"], "agent_visual_inspection")
+                self.assertTrue(review["user_live_corroboration"])
+                self.assertFalse(review["user_saw_exact_capture"])
+                self.assertEqual(review["automated_title_ocr"], "unknown")
+                resolved = resolve_review(machine, private, review)
+                self.assertEqual(resolved["recognizable_title"], "pass")
+                self.assertEqual(resolved["overall"], "pass")
+                self.assertEqual(machine["recognizable_title"], "unknown")
+                wrong_title_review = make_review(private, outcome="fail")
+                self.assertEqual(
+                    resolve_review(machine, private, wrong_title_review)[
+                        "recognizable_title"], "fail")
+
+                changed_capture = dict(private)
+                changed_frontend = dict(private["frontend_smoke"])
+                changed_frontend["capture_sha256"] = ["e" * 64]
+                changed_capture["frontend_smoke"] = changed_frontend
+                self.assertIsNone(resolve_review(machine, changed_capture, review))
+
+                changed_core = dict(private)
+                changed_frontend = dict(private["frontend_smoke"])
+                changed_identity = dict(changed_frontend["identity"])
+                changed_identity["core_sha256"] = "f" * 64
+                changed_frontend["identity"] = changed_identity
+                changed_core["frontend_smoke"] = changed_frontend
+                self.assertIsNone(resolve_review(machine, changed_core, review))
+
+                failed = {**machine, "recognizable_title": "fail", "overall": "fail"}
+                failed_private = dict(private)
+                failed_private["acceptance_predicates"] = failed
+                failed_private["frontend_result"] = {
+                    **private["frontend_result"], "recognizable_title": "fail",
+                }
+                self.assertIsNone(resolve_review(failed, failed_private, review))
+
+                other_failure = {**machine, "selected_import": "fail", "overall": "fail"}
+                self.assertIsNone(resolve_review(other_failure, private, review))
+
+                changed_archive = dict(private)
+                changed_archive["input_archive_identities_after_frontend"] = [
+                    {"sha256": "f" * 64}]
+                self.assertIsNone(make_review(changed_archive),
+                                  "a title review cannot conceal changed inputs")
+
+                evidence_path = Path("local/qualification") / (
+                    f"phase05-{uuid.uuid4().hex}-private.json")
+                review_path = qualification.private_visual_review_path(evidence_path)
+                self.assertIsNotNone(review_path)
+                try:
+                    evidence_path.write_text(json.dumps(private), encoding="utf-8")
+                    with mock.patch.object(qualification, "ignored", return_value=True):
+                        recorded = qualification.record_manual_visual_title_review(
+                            evidence_path, user_live_corroboration=True)
+                        self.assertIsNotNone(recorded)
+                        self.assertEqual(
+                            recorded["machine_acceptance"]["recognizable_title"],
+                            "unknown")
+                        self.assertEqual(
+                            recorded["reviewed_acceptance"]["recognizable_title"],
+                            "pass")
+                        self.assertTrue(review_path.is_file())
+                        self.assertEqual(
+                            json.loads(review_path.read_text(encoding="utf-8"))["automated_title_ocr"],
+                            "unknown")
+                        self.assertIsNone(qualification.record_manual_visual_title_review(
+                            evidence_path, user_live_corroboration=True),
+                            "a review sidecar must never replace prior evidence")
+                        review_path.unlink()
+                        output = io.StringIO()
+                        with mock.patch("sys.argv", [
+                                "qualify_local_boot.py", "--record-title-review",
+                                evidence_path.as_posix(), "--title-review-outcome", "pass",
+                                "--user-live-corroboration"]), \
+                             redirect_stdout(output):
+                            self.assertEqual(qualification.main(), 0)
+                        cli_result = json.loads(output.getvalue())
+                        self.assertEqual(
+                            cli_result["machine_acceptance"]["recognizable_title"],
+                            "unknown")
+                        self.assertEqual(
+                            cli_result["reviewed_acceptance"]["recognizable_title"],
+                            "pass")
+                        self.assertTrue(cli_result["review_recorded"])
+                        self.assertTrue(review_path.is_file())
+                        review_path.unlink()
+
+                        output = io.StringIO()
+                        with mock.patch.object(qualification, "ignored", return_value=False), \
+                             mock.patch("sys.argv", [
+                                 "qualify_local_boot.py", "--record-title-review",
+                                 evidence_path.as_posix(), "--title-review-outcome", "pass"]), \
+                             redirect_stdout(output):
+                            self.assertEqual(qualification.main(), 2)
+                        self.assertFalse(review_path.exists())
+                finally:
+                    evidence_path.unlink(missing_ok=True)
+                    if review_path is not None:
+                        review_path.unlink(missing_ok=True)
+
+                capture.write_bytes(b"replacement capture bytes")
+                self.assertIsNone(resolve_review(machine, private, review))
+
+    def test_selected_native_acceptance_requires_complete_600_frame_window(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        native = {"status": "attract_start", "guest_executed": True,
+                  "video_advance_requested": 600,
+                  "video_advance_completed": 600}
+        frontend = {"actual_frontend": "pass", "recognizable_title": "pass"}
+        common = {"selected_import_ok": True, "frontend_result": frontend,
+                  "identity_ok": True}
+        self.assertEqual(
+            qualification.evaluate_acceptance_predicates(
+                native_result=native, **common)["native_guest"], "pass")
+        self.assertEqual(
+            qualification.evaluate_acceptance_predicates(
+                native_result={**native, "video_advance_completed": 599},
+                **common)["native_guest"], "fail")
+        self.assertEqual(
+            qualification.evaluate_acceptance_predicates(
+                native_result={"status": "attract_start", "guest_executed": True},
+                **common)["native_guest"], "unknown")
 
     def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -3199,7 +3480,7 @@ def main() -> int:
         ImporterTests.importer = test_importer
     if args.mode == "positive":
         suite = unittest.TestSuite([
-            ImporterTests("test_identity_importer_links_configured_sanitizer"),
+            ImporterTests("test_identity_importer_links_configured_sdk_sanitizer"),
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),
@@ -3208,6 +3489,8 @@ def main() -> int:
             ImporterTests("test_classifier_candidate_requires_exact_central_extent"),
             ImporterTests("test_classifier_pair_respects_combined_import_limit"),
             ImporterTests("test_budget_result_keeps_only_bounded_private_diagnostic_fields"),
+            ImporterTests("test_selected_acceptance_keeps_independent_predicates_and_publicly_projects_tokens"),
+            ImporterTests("test_manual_visual_title_review_resolves_only_bound_unknown"),
             ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),

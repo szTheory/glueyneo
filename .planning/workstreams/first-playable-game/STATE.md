@@ -5,8 +5,8 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 4 of 4
 status: Executing
-stopped_at: Completed 05-selected-mvs-boot Plan 05-03; next Plan 05-04
-last_updated: "2026-10-20T18:21:38.299Z"
+stopped_at: Plan 05-04 checkpoint; current actual frontend title capture is black
+last_updated: "2026-10-20T20:22:25Z"
 state_head: 07d8a44b9ee9e6723f03a6f8393f877cb5ce2d1b
 progress:
   total_phases: 4
@@ -15,7 +15,7 @@ progress:
   completed_plans: 65
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Plan 05-03 completed; exact 600-frame native guest observation visibly reaches Metal Slug X title; Plan 05-04 remains
+last_activity_desc: Plan 05-04 in progress; native title passes but current actual frontend title predicate fails on an all-black capture
 ---
 
 # Project State
@@ -31,28 +31,35 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 **Phase:** 05 (Selected MVS Boot) — EXECUTING
 **Current Plan:** 4 of 4
-**Status:** EXECUTING — Plan 05-03 complete; Plan 05-04 not started
+**Status:** EXECUTING — Plans 05-01 through 05-03 complete; Plan 05-04 has an unresolved actual frontend/title checkpoint
 
 Phase05 remains incomplete. Plans05-01,05-02 and05-03 are complete; plan05-04
-has not started. Native fixed-tile/sprite rendering, shared video consumers,
-the approved GNMV v3 path and source-backed CPU continuation repairs are
-committed.
+is in progress and stopped at the actual frontend/title checkpoint. Native
+fixed-tile/sprite rendering, shared video consumers, the approved GNMV v3 path
+and source-backed CPU continuation repairs are committed.
 
 The user approved additive GNMV v3 with the exact Y-zoom table and a versioned
 native loading path, preserving v1/v2 behavior. A fresh maintained no-input
 native guest run requested and completed 600 frames without a runtime failure.
 Its exact invocation/frame binding was revalidated and the frame was visually
-identified as the Metal Slug X title logo with insert-coin prompt. This is the
-native title-rendering prerequisite delivered by Plan05-03, not GAME-02 or
-Phase05 acceptance: Plan05-04 still requires actual selected-media frontend
-and title evidence. The bounded observation also does not establish active
-gameplay or post-boundary stability. Private evidence stays local.
+identified as the selected title. This is the native title-rendering
+prerequisite delivered by Plan05-03, not GAME-02 or Phase05 acceptance. The
+latest Plan05-04 RetroArch run loaded the selected content and exited cleanly,
+but its screenshot-hotkey capture was all black; the current recognizable-title
+and overall acceptance predicates are `fail`. The frontend frame boundary is
+unmeasured, and the native 600-frame result is not the same state. Private
+evidence stays local. See
+[05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md) for the
+current route comparison and concrete next diagnostic.
 
 Decision record and continuation:
-[05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md) and
-[05-03-SUMMARY.md](phases/05-selected-mvs-boot/05-03-SUMMARY.md). The next
-planned step is [05-04-PLAN.md](phases/05-selected-mvs-boot/05-04-PLAN.md)
-under the existing `$gsd-execute-phase 05 --ws first-playable-game` run.
+[05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md),
+[05-03-SUMMARY.md](phases/05-selected-mvs-boot/05-03-SUMMARY.md), and the
+current [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
+Plan05-04 remains active under the existing
+`$gsd-execute-phase 05 --ws first-playable-game` authorization. Resolve its
+current checkpoint before the named `$gsd-verify-work 05 --ws
+first-playable-game` step.
 
 ## Established Results and Open Work
 
@@ -75,8 +82,10 @@ under the existing `$gsd-execute-phase 05 --ws first-playable-game` run.
 - The prior whole-phase verdict was2/5 truths and2/4 criteria at its recorded
   revision. This plan closeout does not replace the named Phase05 verification;
   Plan05-04 and phase-level verification remain open.
-- Existing security record:156 rows,114closed,37high-open,5medium-open.
-  This maintenance accepts no risks and changes none of those dispositions.
+- The historical security record remains 156 rows (114 closed, 37 high-open,
+  five medium-open); none of those historical dispositions changed. The current
+  Plan05-04 assessment maps 16 applicable findings with one high blocker,
+  T-05-169, for the all-black frontend title capture.
 
 ## Progress
 
@@ -99,9 +108,9 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T18:21:38.004Z
-**Stopped at:** Completed 05-selected-mvs-boot Plan 05-03; next Plan 05-04
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-04-PLAN.md
+**Last session:** 2026-10-20T20:22:25Z
+**Stopped at:** Plan05-04 actual frontend/title checkpoint; native title evidence does not resolve the all-black app capture
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-04-CHECKPOINT.md
 
 ## Performance Metrics
 
@@ -122,8 +131,12 @@ local diagnosis; no push, publication or release occurred.
 - [Phase 05]: Treat the new BIOS request/entry checkpoint as bounded progress; it does not identify the earlier exact bus access or establish GAME-02.
 - [Phase 05]: Add GNMV v3 with the exact Y-zoom role and an additive native loading path; preserve v1/v2 behavior and keep private table bytes out of Git. — The user approved this extension after the current guest exposed visible sprites with fractional Y zoom; no synthesized lookup data is justified.
 - [Phase 05]: Additive GNMV v3 carries the exact Y-zoom table through a versioned loader while v1/v2 behavior remains compatible; the invocation-bound 600-frame native guest title is separately visually qualified.
+- [Phase 05]: Keep the current actual frontend title predicate failed while its bound capture is black; native title evidence and older frontend observations do not substitute for the current app result.
 
 ### Blockers
 
-Plan05-03 continues from task05-03-02 under the approved media-contract
-extension recorded in [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
+Plan05-04 remains incomplete at the actual frontend/title checkpoint in
+[05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md). Resume
+the same authorized execution by separating current libretro callback pixels
+from the frontend screenshot/presentation path; do not start named verify until
+the current selected-title predicate passes.

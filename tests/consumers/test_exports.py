@@ -27,13 +27,19 @@ File Type: DLL
     ordinal hint RVA      name
           1    0 00001000 gn_create
           2    1 00001010 gn_load
-          3    2 00001020 gn_reset
-          4    3 00001030 gn_run
+          3    2 00001020 gn_load_mvs
+          4    3 00001030 gn_run_mvs
           5    4 00001040 gn_observe
-          6    5 00001050 gn_advance_frame
-          7    6 00001060 gn_unload
-          8    7 00001070 gn_destroy
-          9    8 00001080 gn_status_string
+          6    5 00001050 gn_observe_mvs_bus_fault
+          7    6 00001060 gn_set_mvs_inputs
+          8    7 00001070 gn_observe_mvs_progress
+          9    8 00001080 gn_reset
+         10    9 00001090 gn_run
+         11   10 000010a0 gn_advance_frame
+         12   11 000010b0 gn_unload
+         13   12 000010c0 gn_destroy
+         14   13 000010d0 gn_status_string
+         15   14 000010e0 gn_load_mvs_v3
 """
 
 WINDOWS_SYMBOLS = """
@@ -74,6 +80,8 @@ class WindowsRuntimeClosureTests(unittest.TestCase):
                 encoding="utf-8",
             )
             substitutions = {
+                "@CMAKE_CURRENT_SOURCE_DIR@": ROOT.as_posix(),
+                "@Python3_EXECUTABLE@": Path(sys.executable).as_posix(),
                 "@SDK_RUNTIME_ABSOLUTE_SOURCES@": ";".join(path.as_posix() for path in sources),
                 "$<TARGET_FILE:glueyneo>": library.as_posix(),
                 "@CMAKE_NM@": "unused-nm",
@@ -179,10 +187,7 @@ class SharedExportTests(unittest.TestCase):
             return
         self.assertEqual(
             parser(WINDOWS_EXPORTS),
-            {
-                "gn_create", "gn_load", "gn_reset", "gn_run", "gn_observe",
-                "gn_advance_frame", "gn_unload", "gn_destroy", "gn_status_string",
-            },
+            check_package.EXPECTED_SHARED_EXPORTS,
         )
 
     def test_export_contract_rejects_extra_missing_and_private_names(self) -> None:
@@ -194,9 +199,9 @@ class SharedExportTests(unittest.TestCase):
         expected = parser(WINDOWS_EXPORTS)
         self.assertEqual(contract(expected), sorted(expected))
         for output in (
-            WINDOWS_EXPORTS.replace("gn_status_string", "gn_status_string\n         10    9 00001090 gn_extra"),
-            WINDOWS_EXPORTS.replace("          9    8 00001080 gn_status_string\n", ""),
-            WINDOWS_EXPORTS.replace("          9    8 00001080 gn_status_string", "          9    8 00001080 owned_cpu_secret"),
+            WINDOWS_EXPORTS.replace("gn_status_string", "gn_status_string\n         16   15 000010f0 gn_extra"),
+            WINDOWS_EXPORTS.replace("         14   13 000010d0 gn_status_string\n", ""),
+            WINDOWS_EXPORTS.replace("         14   13 000010d0 gn_status_string", "         14   13 000010d0 owned_cpu_secret"),
         ):
             with self.assertRaises(check_package.CheckError):
                 contract(parser(output))

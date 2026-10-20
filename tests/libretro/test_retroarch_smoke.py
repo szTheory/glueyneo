@@ -200,37 +200,81 @@ class SelectedMVSContentTests(unittest.TestCase):
                 self.assertFalse(smoke.is_normalized_mvs_bundle(content.read_bytes()))
 
     def test_title_ocr_returns_only_finite_outcomes_and_fails_closed(self) -> None:
+        executable = getattr(smoke, "TITLE_OCR_EXECUTABLE", None)
+        self.assertEqual(executable, "/usr/bin/swift",
+                         "title OCR must use the trusted system Swift executable")
         with tempfile.TemporaryDirectory() as temporary:
             capture = Path(temporary) / "capture.png"
             capture.write_bytes(b"bounded test capture")
             cases = (
                 ("metal_slug_title\n", "pass"),
-                ("title_unrecognized\n", "fail"),
+                ("known_wrong_title\n", "fail"),
+                ("title_unrecognized\n", "unknown"),
                 ("raw OCR text with private data", "unknown"),
             )
+            nonblack = (smoke.WIDTH, smoke.HEIGHT, 3,
+                        bytes([32, 24, 16]) * (smoke.WIDTH * smoke.HEIGHT))
             for output, expected in cases:
                 with self.subTest(output=expected), \
-                        mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+                        mock.patch.object(smoke, "decode_png", return_value=nonblack), \
+                        mock.patch.object(smoke.Path, "is_file", autospec=True,
+                                          side_effect=lambda path: True), \
+                        mock.patch.object(smoke.os, "access", return_value=True), \
+                        mock.patch.object(smoke.shutil, "which",
+                                          side_effect=AssertionError("PATH lookup is forbidden")), \
+                        mock.patch.dict(smoke.os.environ, {
+                            "PATH": "/untrusted/test/path",
+                            "GLUEYNEO_TEST_SECRET": "must-not-be-inherited",
+                        }), \
                         mock.patch.object(
                             smoke.subprocess, "run",
                             return_value=subprocess.CompletedProcess(
-                                ["swift"], 0, output, "")) as run:
+                                [executable], 0, output, "")) as run:
                     self.assertEqual(smoke.recognize_title_capture(capture), expected)
                     self.assertLessEqual(run.call_args.kwargs["timeout"], 10.0)
+                    self.assertEqual(run.call_args.args[0][0],
+                                     executable)
+                    self.assertEqual(set(run.call_args.kwargs["env"]), {
+                        "PATH", "HOME", "TMPDIR", "GLUEYNEO_TITLE_CAPTURE",
+                    })
+                    self.assertEqual(
+                        run.call_args.kwargs["env"]["PATH"],
+                        smoke.TITLE_OCR_ENVIRONMENT["PATH"],
+                    )
                     self.assertEqual(
                         run.call_args.kwargs["env"]["GLUEYNEO_TITLE_CAPTURE"],
                         str(capture),
                     )
-            with mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+            with mock.patch.object(smoke.Path, "is_file", autospec=True,
+                                   side_effect=lambda path: True), \
+                    mock.patch.object(smoke.os, "access", return_value=True), \
+                    mock.patch.object(smoke.shutil, "which",
+                                      side_effect=AssertionError("PATH lookup is forbidden")), \
                     mock.patch.object(
                         smoke.subprocess, "run",
-                        side_effect=subprocess.TimeoutExpired(["swift"], 10)):
+                        side_effect=subprocess.TimeoutExpired(
+                            [executable], 10)):
                 self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
-            with mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+            with mock.patch.object(smoke.Path, "is_file", autospec=True,
+                                   side_effect=lambda path: True), \
+                    mock.patch.object(smoke.os, "access", return_value=True), \
+                    mock.patch.object(smoke.shutil, "which",
+                                      side_effect=AssertionError("PATH lookup is forbidden")), \
                     mock.patch.object(smoke.subprocess, "run", side_effect=OSError("unavailable")):
                 self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
             capture.unlink()
             self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
+
+    def test_black_title_capture_fails_without_calling_ocr(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = Path(temporary) / "black.png"
+            capture.write_bytes(b"bounded test capture")
+            black = (smoke.WIDTH, smoke.HEIGHT, 3,
+                     bytes(smoke.WIDTH * smoke.HEIGHT * 3))
+            with mock.patch.object(smoke, "decode_png", return_value=black), \
+                    mock.patch.object(smoke.subprocess, "run") as run:
+                self.assertEqual(smoke.recognize_title_capture(capture), "fail")
+                run.assert_not_called()
 
     def test_title_retry_uses_later_recognized_capture_and_fails_closed(self) -> None:
         self.assertEqual(smoke.title_recognition_outcome(["fail", "pass"]), "pass")
@@ -260,6 +304,164 @@ class SelectedMVSContentTests(unittest.TestCase):
         self.assertEqual(smoke.frontend_acceptance_outcome(
             exited_cleanly=True, capture_geometry_ok=True, log_outcome="unknown"),
             "unknown")
+
+    def test_frontend_logs_are_retained_and_runtime_fault_is_classified(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            frontend_log = directory / "retroarch.log"
+            process_log = directory / "process.log"
+            capture_dir = directory / "captures"
+            capture_dir.mkdir()
+            frontend_log.write_text(
+                "glueyneo: MVS bundle loaded\n"
+                "glueyneo: MVS guest run fault\n", encoding="utf-8")
+            with process_log.open("wb") as stream:
+                status, retained, _hashes = smoke.retain_frontend_logs(
+                    frontend_log, process_log, stream, capture_dir)
+            self.assertEqual(status, "fail")
+            self.assertEqual(len(retained), 2)
+            self.assertEqual(len(list(capture_dir.iterdir())), 2)
+
+    def test_selected_acceptance_retains_logs_and_hashes_after_frontend_failure(self) -> None:
+        class CrashedProcess:
+            pid = 4321
+            returncode: int | None = None
+
+            def poll(self) -> int | None:
+                return self.returncode
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            capture_dir = directory / "captures"
+            content = self.make_bundle(directory, version=3)
+            args, _executable = self.make_inputs(directory, content)
+            args.acceptance = True
+            args.capture_dir = capture_dir
+            process = CrashedProcess()
+
+            def screenshot(_process: CrashedProcess, screenshots: Path,
+                           _prior: dict[Path, int], _timeout: float) -> Path:
+                capture = screenshots / "selected-capture.png"
+                capture.write_bytes(b"bounded screenshot")
+                process.returncode = -11
+                return capture
+
+            def launch(command: list[str], **kwargs: object) -> CrashedProcess:
+                config = Path(command[command.index("--config") + 1])
+                (config.parent / "retroarch.log").write_text(
+                    "glueyneo: MVS bundle loaded\n", encoding="utf-8")
+                stream = kwargs.get("stdout")
+                if stream is not None:
+                    stream.write(b"bounded process output\n")
+                return process
+
+            with (
+                mock.patch.object(smoke, "validate_inputs", return_value=(
+                    args.retroarch / "Contents" / "MacOS" / "RetroArch",
+                    args.core, content,
+                    {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                     "content_kind": "selected-mvs"},
+                )),
+                mock.patch.object(smoke, "crash_report_snapshot", return_value={}),
+                mock.patch.object(smoke, "wait_for_recent_crash_reason",
+                                  return_value="Exception: EXC_BAD_ACCESS SIGSEGV"),
+                mock.patch.object(smoke, "running_retroarch_pids", return_value=set()),
+                mock.patch.object(smoke, "record_child_pid"),
+                mock.patch.object(smoke, "request_frontend_quit", return_value=False),
+                mock.patch.object(smoke, "kill_launched_group"),
+                mock.patch.object(smoke, "request_screenshot", side_effect=screenshot),
+                mock.patch.object(smoke, "decode_png", return_value=(
+                    smoke.WIDTH, smoke.HEIGHT, 3,
+                    bytes([32, 24, 16]) * (smoke.WIDTH * smoke.HEIGHT))),
+                mock.patch.object(smoke, "recognize_title_capture", return_value="unknown"),
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=launch),
+                mock.patch.object(smoke.time, "sleep"),
+            ):
+                with self.assertRaises(smoke.SmokeBlocked) as raised:
+                    smoke.run_smoke(args)
+
+            diagnostic = raised.exception.diagnostic
+            self.assertEqual(raised.exception.stage, "unload")
+            self.assertEqual(diagnostic["return_code"], -11)
+            self.assertEqual(diagnostic["frontend_log_status"], "pass")
+            self.assertEqual(len(diagnostic["frontend_log_paths"]), 2)
+            self.assertEqual(len(diagnostic["frontend_log_sha256"]), 2)
+            self.assertEqual(len(list(capture_dir.glob("*-private.log"))), 2)
+
+    def test_selected_acceptance_uses_bounded_hotkey_capture_and_clean_exit(self) -> None:
+        class RunningProcess:
+            pid = 4321
+            returncode: int | None = None
+
+            def poll(self) -> int | None:
+                return self.returncode
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            capture_dir = directory / "captures"
+            content = self.make_bundle(directory, version=3)
+            args, _executable = self.make_inputs(directory, content)
+            args.acceptance = True
+            args.capture_dir = capture_dir
+            process = RunningProcess()
+            command: list[str] = []
+
+            def launch(arguments: list[str], **kwargs: object) -> RunningProcess:
+                command.extend(arguments)
+                config = Path(arguments[arguments.index("--config") + 1])
+                (config.parent / "retroarch.log").write_text(
+                    "glueyneo: MVS bundle loaded\n", encoding="utf-8")
+                return process
+
+            def screenshot(_process: RunningProcess, screenshots: Path,
+                           _prior: dict[Path, int], _timeout: float) -> Path:
+                capture = screenshots / "selected-capture.png"
+                capture.write_bytes(b"bounded screenshot")
+                return capture
+
+            def quit_frontend(*_args: object) -> bool:
+                process.returncode = 0
+                return True
+
+            with (
+                mock.patch.object(smoke, "validate_inputs", return_value=(
+                    args.retroarch / "Contents" / "MacOS" / "RetroArch",
+                    args.core, content,
+                    {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                     "content_kind": "selected-mvs"},
+                )),
+                mock.patch.object(smoke, "crash_report_snapshot", return_value={}),
+                mock.patch.object(smoke, "running_retroarch_pids", return_value=set()),
+                mock.patch.object(smoke, "record_child_pid"),
+                mock.patch.object(smoke, "request_screenshot", side_effect=screenshot) as request,
+                mock.patch.object(smoke, "decode_png", return_value=(
+                    smoke.WIDTH, smoke.HEIGHT, 3,
+                    bytes([32, 24, 16]) * (smoke.WIDTH * smoke.HEIGHT))),
+                mock.patch.object(smoke, "recognize_title_capture", return_value="unknown"),
+                mock.patch.object(smoke, "request_frontend_quit", side_effect=quit_frontend),
+                mock.patch.object(smoke, "kill_launched_group"),
+                mock.patch.object(smoke, "launch_window", return_value=contextlib.nullcontext()),
+                mock.patch.object(smoke, "inject_key",
+                                  side_effect=AssertionError("selected-game input is not part of acceptance")),
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=launch),
+                mock.patch.object(smoke.time, "sleep"),
+            ):
+                result = smoke.run_smoke(args)
+
+        self.assertEqual(request.call_count, 1)
+        self.assertFalse(any(arg.startswith("--max-frames") for arg in command))
+        self.assertEqual(result["acceptance"], {
+            "actual_frontend": "pass", "recognizable_title": "unknown"})
+        self.assertEqual(result["frontend_frame_boundary"], "unmeasured")
+        observations = result["observations"]
+        self.assertTrue(any("software screenshot hotkey" in entry for entry in observations))
+        self.assertTrue(any("application quit path after capture" in entry
+                            for entry in observations))
+        self.assertFalse(any("600-frame boundary" in entry for entry in observations))
+        private = result["private_evidence"]
+        self.assertEqual(private["frontend_log_status"], "pass")
+        self.assertEqual(private["capture_geometry"], [[smoke.WIDTH, smoke.HEIGHT]])
+        self.assertEqual(private["frontend_frame_boundary"], "unmeasured")
 
     def test_malformed_selected_bundle_is_rejected_before_frontend_launch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -1216,8 +1418,16 @@ Sensitive unrelated line: private capture name
             work = Path(temporary)
             text = smoke.write_frontend_config(work, work / "screenshots").read_text(encoding="utf-8")
         self.assertIn('video_gpu_screenshot = "false"', text)
+        self.assertIn('video_scale = "2"', text)
         self.assertIn('notification_show_screenshot = "false"', text)
         self.assertIn('input_screenshot = "f8"', text)
+
+    def test_selected_acceptance_uses_software_hotkey_capture(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            text = smoke.write_frontend_config(work, work / "screenshots").read_text(encoding="utf-8")
+        self.assertIn('video_gpu_screenshot = "false"', text)
+        self.assertIn('video_scale = "2"', text)
 
     def test_blocked_keyboard_authority_stays_unknown_in_command_result(self) -> None:
         error = smoke.SmokeBlocked("input", "macOS could not inject the mapped arrow-key input")

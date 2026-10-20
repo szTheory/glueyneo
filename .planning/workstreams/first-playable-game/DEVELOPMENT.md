@@ -58,35 +58,39 @@ observations or all historical gates. Never weaken expected results to get green
   bounded first-main-or-sound diagnostics locally and exposes a finite generic
   public projection. Plan05-02 added source-qualified CPU/board behavior and
   guest-generated regressions, with an independent clean review.
-- Plan05-03 is executing. Native fixed-tile video and shared consumer paths
-  are implemented, alongside independently reviewed CPU continuation repairs.
-  The v2 path could not render the guest's visible fractional-Y sprites because
-  its seven-role contract omitted the board zoom table. That table is present
-  in private inputs. The user approved an additive GNMV v3 role and versioned
-  native loading path, preserving v1/v2 behavior. A fresh v3 guest run produced
-  a partial frame before stopping at an unsupported CPU form; it is not a
-  recognizable selected attract/title screen. See
-  [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
+- Plan05-03 is complete with the reviewed GNMV v3 path, shared native renderer,
+  and a bounded 600-frame native run that visibly reached the selected title.
+  This native evidence is distinct from frontend acceptance. Plan05-04 is in
+  progress: the latest actual pinned RetroArch run loaded selected content and
+  exited cleanly with expected geometry, but its bound screenshot-hotkey
+  capture was all black. Its title predicate and overall acceptance are `fail`,
+  and its frame boundary is unmeasured. The native 600-frame boundary includes
+  the BIOS prelude and is not equivalent. The current disposition, route
+  comparison, and next diagnostic are recorded in
+  [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
 - The earlier private main-bus event's exact access and cause remain unknown.
   The earlier title-independent BIOS request/entry predicate (`attract_start`)
   and subsequent initialization progress do not establish selected-title
   rendering, frontend behavior, or GAME-02 acceptance.
 - Exact older sound-fault and archive-failure causes remain unknown. They are
   historical evidence gaps, not permission prerequisites for new development.
-- Existing security findings and historical verification verdicts remain unchanged.
-  This maintenance does not rerun them or accept the phase.
+- Historical security findings and prior verification verdicts remain unchanged.
+  The current Plan05-04 register reconciles 16 applicable findings, with the
+  all-black title predicate retained as the only blocking high finding. The
+  plan and Phase05 remain incomplete.
 
 ## Next GSD step
 
-Plan05-01 completed the maintained first-fault runner, and plan05-02 completed
-the evidence-selected CPU/board slice and bounded BIOS request/entry checkpoint.
-Phase05 remains incomplete: GAME-02, MEDIA-03 and MEDIA-04 are still pending.
-Plan05-03 is continuing at task 05-03-02 under the approved architecture
-decision; plan05-04 and named verification have not started. Continue
-`$gsd-execute-phase 05 --ws first-playable-game` from 05-03. Do not restart
-completed CPU repairs or infer rendered-title acceptance from earlier guest
-initialization. The original full-phase execute authorization includes 05-04
-after 05-03 completes; named verification remains a separate user checkpoint.
+Plans05-01 through 05-03 are complete. Plan05-04 remains incomplete at its
+current actual frontend/title result: the app loaded and exited cleanly, but the
+bound capture was all black, so title acceptance fails. Continue
+`$gsd-execute-phase 05 --ws first-playable-game` within the same authorized
+execution after isolating callback pixels from the frontend screenshot path as
+specified in [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
+Do not retry the unchanged app route or infer frontend success from the native
+title frame. Once Plan05-04 is actually complete, pause and use the separate
+named command `$gsd-verify-work 05 --ws first-playable-game`; do not advance to
+Phase06 automatically.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific

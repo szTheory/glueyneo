@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import struct
+import sys
 import tempfile
 import uuid
 import zipfile
@@ -24,6 +26,7 @@ IMPORT_COMBINED_EXPANDED_BYTES = 128 * 1024 * 1024
 QUALIFIER_BUILD_TIMEOUT_SECONDS = 180
 IMPORT_TIMEOUT_SECONDS = 30
 NATIVE_QUALIFICATION_TIMEOUT_SECONDS = 120
+FRONTEND_CORE_BUILD_TIMEOUT_SECONDS = 180
 QUALIFICATION_REPORT_MAX_BYTES = 1024 * 1024
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
 QUALIFIER_PRESET = "owned-debug"
@@ -167,6 +170,79 @@ def _production_qualifier_identity() -> dict[str, str] | None:
                 "sha256": hashlib.sha256(configured.read_bytes()).hexdigest()}
     except OSError:
         return None
+
+
+def _frontend_failure_return_code(error: BaseException) -> int | None:
+    """Project only a numeric child exit/signal code from a frontend diagnostic."""
+    diagnostic = getattr(error, "diagnostic", None)
+    if not isinstance(diagnostic, dict):
+        return None
+    value = diagnostic.get("return_code")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _private_frontend_failure_diagnostic(
+        error: BaseException, capture_dir: Path) -> dict[str, object] | None:
+    """Bind bounded failure facts to the two ignored logs from this frontend run."""
+    diagnostic = getattr(error, "diagnostic", None)
+    if not isinstance(diagnostic, dict):
+        return None
+    stage = diagnostic.get("stage")
+    if stage not in {
+            "identity", "input", "pre-launch", "launch", "video", "unload",
+            "first-screenshot", "pid-record", "unknown"}:
+        return None
+    return_code = diagnostic.get("return_code")
+    if not isinstance(return_code, int) or isinstance(return_code, bool):
+        return_code = None
+    survived = diagnostic.get("survived_before_screenshot")
+    if survived is not None and type(survived) is not bool:
+        survived = None
+    log_status = diagnostic.get("frontend_log_status")
+    if log_status not in {"pass", "fail", "unknown"}:
+        log_status = "unknown"
+    hashes: list[str] = []
+    supplied_paths = diagnostic.get("frontend_log_paths")
+    supplied_hashes = diagnostic.get("frontend_log_sha256")
+    expected_names = ("retroarch-private.log", "frontend-process-private.log")
+    root = Path("local/qualification")
+    valid_directory = (
+        re.fullmatch(r"local/qualification/phase05-[0-9a-f]{32}-captures",
+                     capture_dir.as_posix()) is not None and
+        not Path("local").is_symlink() and not root.is_symlink() and
+        not capture_dir.is_symlink() and capture_dir.is_dir() and
+        capture_dir.parent.resolve() == root.resolve() and ignored(capture_dir))
+    if (valid_directory and isinstance(supplied_paths, list) and
+            isinstance(supplied_hashes, list) and
+            len(supplied_paths) == len(supplied_hashes) == len(expected_names)):
+        expected_paths = [capture_dir / name for name in expected_names]
+        try:
+            for path_value, expected, digest in zip(
+                    supplied_paths, expected_paths, supplied_hashes):
+                resolved = Path(path_value).resolve(strict=True)
+                if (resolved != expected.resolve(strict=True) or
+                        expected.is_symlink() or not ignored(expected) or
+                        not isinstance(digest, str) or
+                        not re.fullmatch(r"[0-9a-f]{64}", digest) or
+                        hashlib.sha256(expected.read_bytes()).hexdigest() != digest):
+                    hashes = []
+                    break
+                hashes.append(digest)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            hashes = []
+    if len(hashes) != len(expected_names):
+        log_status = "unknown"
+        hashes = []
+    return {
+        "stage": stage,
+        "return_code": return_code,
+        "survived_before_screenshot": survived,
+        "output_available": diagnostic.get("output_available") is True,
+        "macos_crash_reason_available":
+            diagnostic.get("macos_crash_reason_available") is True,
+        "frontend_log_status": log_status,
+        "frontend_log_sha256": hashes,
+    }
 
 
 def checked_qualifier_command(*, identity: object) -> str | None:
@@ -756,9 +832,10 @@ def safe_native_failure(value: object) -> dict[str, object] | None:
     return {name: value[name] for name in sorted(NATIVE_FAILURE_KEYS)}
 
 
-def public_result(report: dict[str, object]) -> dict[str, object]:
+def public_result(report: dict[str, object], *,
+                  acceptance: dict[str, str] | None = None) -> dict[str, object]:
     """Project a local native report to finite outcome tokens without private fields."""
-    local = safe_result(report)
+    local = safe_result(report, acceptance=acceptance)
     public: dict[str, object] = {"status": local["status"]}
     if type(local.get("guest_executed")) is bool:
         public["guest_executed"] = local["guest_executed"]
@@ -767,10 +844,325 @@ def public_result(report: dict[str, object]) -> dict[str, object]:
         public["native_failure"] = {
             name: failure[name] for name in ("component", "stage", "reason", "site")
         }
+    acceptance = local.get("acceptance")
+    if isinstance(acceptance, dict):
+        public["acceptance"] = dict(acceptance)
     return public
 
 
-def safe_result(report: dict[str, object]) -> dict[str, object]:
+ACCEPTANCE_PREDICATES = (
+    "selected_import", "native_guest", "actual_frontend",
+    "recognizable_title", "identity",
+)
+ACCEPTANCE_KEYS = frozenset((*ACCEPTANCE_PREDICATES, "overall"))
+ACCEPTANCE_STATES = frozenset(("pass", "fail", "unknown"))
+
+
+def _acceptance_overall(states: dict[str, str]) -> str:
+    if any(states[key] == "fail" for key in ACCEPTANCE_PREDICATES):
+        return "fail"
+    if any(states[key] == "unknown" for key in ACCEPTANCE_PREDICATES):
+        return "unknown"
+    return "pass"
+
+
+def evaluate_acceptance_predicates(
+        *, selected_import_ok: bool | None,
+        native_result: dict[str, object] | None,
+        frontend_result: dict[str, object] | None,
+        identity_ok: bool | None) -> dict[str, str]:
+    """Derive independent finite acceptance outcomes from verified local results."""
+    selected_import = (
+        "pass" if selected_import_ok is True else
+        "fail" if selected_import_ok is False else "unknown")
+    if native_result is None:
+        native_guest = "unknown"
+    elif (native_result.get("status") == "attract_start" and
+          native_result.get("guest_executed") is True and
+          "native_failure" not in native_result):
+        requested = native_result.get("video_advance_requested")
+        completed = native_result.get("video_advance_completed")
+        if requested == MAX_VIDEO_ADVANCE_FRAMES and completed == requested:
+            native_guest = "pass"
+        elif type(requested) is int and type(completed) is int:
+            native_guest = "fail"
+        else:
+            native_guest = "unknown"
+    elif (native_result.get("status") in SAFE_RUNNER_STATUSES and
+          (native_result.get("status") != "attract_start" or
+           native_result.get("guest_executed") is not True)):
+        native_guest = "fail"
+    else:
+        native_guest = "unknown"
+    if frontend_result is None:
+        actual_frontend = recognizable_title = "unknown"
+    else:
+        actual_frontend = frontend_result.get("actual_frontend")
+        recognizable_title = frontend_result.get("recognizable_title")
+        actual_frontend = (
+            actual_frontend if isinstance(actual_frontend, str) and
+            actual_frontend in ACCEPTANCE_STATES else "unknown")
+        recognizable_title = (
+            recognizable_title if isinstance(recognizable_title, str) and
+            recognizable_title in ACCEPTANCE_STATES else "unknown")
+    identity = ("pass" if identity_ok is True else
+                "fail" if identity_ok is False else "unknown")
+    states = {
+        "selected_import": selected_import,
+        "native_guest": native_guest,
+        "actual_frontend": actual_frontend,
+        "recognizable_title": recognizable_title,
+        "identity": identity,
+    }
+    return {**states, "overall": _acceptance_overall(states)}
+
+
+def safe_acceptance(value: object) -> dict[str, str] | None:
+    """Validate wrapper-owned predicate tokens and their derived overall result."""
+    if not isinstance(value, dict) or set(value) != ACCEPTANCE_KEYS:
+        return None
+    if any(type(value[key]) is not str or value[key] not in ACCEPTANCE_STATES
+           for key in ACCEPTANCE_PREDICATES):
+        return None
+    states = {key: value[key] for key in ACCEPTANCE_PREDICATES}
+    if value["overall"] != _acceptance_overall(states):
+        return None
+    return {**states, "overall": value["overall"]}
+
+
+def _visual_review_binding(private_evidence: dict[str, object]) -> dict[str, object] | None:
+    """Bind a semantic title review to the one current private frontend capture."""
+    machine = safe_acceptance(private_evidence.get("acceptance_predicates"))
+    if (machine is None or machine["recognizable_title"] != "unknown" or
+            machine["overall"] != "unknown" or
+            any(machine[key] != "pass" for key in ACCEPTANCE_PREDICATES
+                if key != "recognizable_title")):
+        return None
+    frontend_result = private_evidence.get("frontend_result")
+    smoke = private_evidence.get("frontend_smoke")
+    if (not isinstance(frontend_result, dict) or
+            frontend_result.get("actual_frontend") != "pass" or
+            frontend_result.get("recognizable_title") != "unknown" or
+            frontend_result.get("reported_status") != "pass" or
+            not isinstance(smoke, dict) or
+            smoke.get("frontend_exit_code") != 0 or
+            smoke.get("frontend_log_status") != "pass"):
+        return None
+
+    capture_paths = smoke.get("capture_paths")
+    capture_hashes = smoke.get("capture_sha256")
+    capture_geometry = smoke.get("capture_geometry")
+    identities = smoke.get("identity")
+    if (not isinstance(capture_paths, list) or len(capture_paths) != 1 or
+            not isinstance(capture_hashes, list) or len(capture_hashes) != 1 or
+            not isinstance(capture_geometry, list) or len(capture_geometry) != 1 or
+            capture_geometry[0] != [320, 224] or
+            not isinstance(identities, dict)):
+        return None
+    capture = Path(capture_paths[0]) if isinstance(capture_paths[0], str) else None
+    private_root = Path("local/qualification")
+    if (capture is None or capture.is_symlink() or
+            Path("local").is_symlink() or private_root.is_symlink() or
+            capture.parent.is_symlink() or not capture.is_file() or
+            capture.parent.parent.resolve() != private_root.resolve() or
+            not ignored(capture)):
+        return None
+    try:
+        current_capture_hash = _sha256_path(capture)
+    except OSError:
+        return None
+    if (not isinstance(capture_hashes[0], str) or
+            not re.fullmatch(r"[0-9a-f]{64}", capture_hashes[0]) or
+            current_capture_hash != capture_hashes[0]):
+        return None
+
+    config_text = smoke.get("configuration_text")
+    config_hash = smoke.get("configuration_sha256")
+    selected_bundle_hash = smoke.get("selected_bundle_sha256")
+    frontend_command = smoke.get("frontend_command")
+    native_command = private_evidence.get("native_command")
+    importer_command = private_evidence.get("importer_command")
+    archive_before = private_evidence.get("input_archive_identities_before")
+    archive_after_import = private_evidence.get("input_archive_identities_after_import")
+    archive_after_frontend = private_evidence.get("input_archive_identities_after_frontend")
+    archive_after = private_evidence.get("input_archive_identities_after_run")
+    bundle_identity = private_evidence.get("normalized_bundle_identity")
+    importer_identity = private_evidence.get("importer_identity")
+    qualifier_identity = private_evidence.get("qualifier_identity")
+    if (not isinstance(config_text, str) or not isinstance(config_hash, str) or
+            hashlib.sha256(config_text.encode("utf-8")).hexdigest() != config_hash or
+            "video_driver = \"gl\"" not in config_text or
+            not isinstance(selected_bundle_hash, str) or
+            not re.fullmatch(r"[0-9a-f]{64}", selected_bundle_hash) or
+            not all(isinstance(command, list) and command and
+                    all(isinstance(part, str) for part in command)
+                    for command in (frontend_command, native_command, importer_command)) or
+            not isinstance(archive_before, list) or
+            archive_before != archive_after_import or
+            archive_before != archive_after_frontend or
+            archive_before != archive_after or
+            not isinstance(bundle_identity, dict) or
+            not isinstance(importer_identity, dict) or
+            importer_identity.get("scope") != "production" or
+            not isinstance(qualifier_identity, dict) or
+            qualifier_identity.get("scope") != "production"):
+        return None
+    for key in ("core_sha256", "retroarch_executable_sha256"):
+        if (not isinstance(identities.get(key), str) or
+                not re.fullmatch(r"[0-9a-f]{64}", identities[key])):
+            return None
+    if (identities.get("retroarch_version") != "1.22.2" or
+            identities.get("content_kind") != "selected-mvs"):
+        return None
+
+    def digest(value: object) -> str:
+        return hashlib.sha256(json.dumps(
+            value, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+
+    return {
+        "machine_acceptance": machine,
+        "capture_sha256": current_capture_hash,
+        "capture_geometry": capture_geometry[0],
+        "selected_bundle_sha256": selected_bundle_hash,
+        "configuration_sha256": config_hash,
+        "frontend_identity": {
+            key: identities[key] for key in (
+                "content_kind", "core_sha256", "retroarch_executable_sha256",
+                "retroarch_version",
+            )
+        },
+        "frontend_command_sha256": digest(frontend_command),
+        "native_command_sha256": digest(native_command),
+        "importer_command_sha256": digest(importer_command),
+        "archive_identities_sha256": digest(archive_before),
+        "normalized_bundle_identity_sha256": digest(bundle_identity),
+        "importer_identity_sha256": digest(importer_identity),
+        "qualifier_identity_sha256": digest(qualifier_identity),
+    }
+
+
+def make_manual_visual_title_review(
+        private_evidence: dict[str, object], *, outcome: str = "pass",
+        user_live_corroboration: bool = False) -> dict[str, object] | None:
+    """Create a finite manual title-review record after direct capture inspection."""
+    if outcome not in {"pass", "fail"} or type(user_live_corroboration) is not bool:
+        return None
+    binding = _visual_review_binding(private_evidence)
+    if binding is None:
+        return None
+    serialized = json.dumps(binding, sort_keys=True, separators=(",", ":"))
+    return {
+        "outcome": outcome,
+        "method": "direct_visual_inspection",
+        "source": "agent_visual_inspection",
+        "user_live_corroboration": user_live_corroboration,
+        "user_saw_exact_capture": False,
+        "automated_title_ocr": "unknown",
+        "binding": binding,
+        "binding_sha256": hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+    }
+
+
+def private_visual_review_path(private_evidence_path: Path) -> Path | None:
+    """Return the ignored, non-overwriting sidecar path for one private run."""
+    match = re.fullmatch(
+        r"local/qualification/(phase05-[0-9a-f]{32})-private\.json",
+        private_evidence_path.as_posix())
+    if match is None:
+        return None
+    return private_evidence_path.with_name(match.group(1) + "-visual-review.json")
+
+
+def record_manual_visual_title_review(
+        private_evidence_path: Path, *, outcome: str = "pass",
+        user_live_corroboration: bool = False) -> dict[str, object] | None:
+    """Persist and resolve a direct visual review against one ignored run record."""
+    review_path = private_visual_review_path(private_evidence_path)
+    private_root = Path("local/qualification")
+    if (review_path is None or Path("local").is_symlink() or
+            private_root.is_symlink() or private_evidence_path.is_symlink() or
+            not private_evidence_path.is_file() or
+            private_evidence_path.parent.resolve() != private_root.resolve() or
+            not ignored(private_evidence_path) or
+            review_path.exists() or review_path.is_symlink() or not ignored(review_path)):
+        return None
+    try:
+        payload = private_evidence_path.read_bytes()
+        if len(payload) > QUALIFICATION_REPORT_MAX_BYTES:
+            return None
+        private = json.loads(payload.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if not isinstance(private, dict):
+        return None
+    machine = safe_acceptance(private.get("acceptance_predicates"))
+    review = make_manual_visual_title_review(
+        private, outcome=outcome,
+        user_live_corroboration=user_live_corroboration)
+    if machine is None or review is None:
+        return None
+    resolved = resolve_manual_visual_title_review(machine, private, review)
+    if resolved is None or not write_report(review_path, review):
+        return None
+    return {
+        "machine_acceptance": machine,
+        "reviewed_acceptance": resolved,
+        "review_recorded": True,
+    }
+
+
+def resolve_manual_visual_title_review(
+        machine_acceptance: object, private_evidence: dict[str, object],
+        review: object) -> dict[str, str] | None:
+    """Resolve only the current OCR-unknown title predicate; other failures stand."""
+    machine = safe_acceptance(machine_acceptance)
+    if (machine is None or machine != private_evidence.get("acceptance_predicates") or
+            machine["recognizable_title"] != "unknown" or
+            machine["overall"] != "unknown" or
+            any(machine[key] != "pass" for key in ACCEPTANCE_PREDICATES
+                if key != "recognizable_title") or
+            not isinstance(review, dict) or set(review) != {
+                "outcome", "method", "source", "user_live_corroboration",
+                "user_saw_exact_capture", "automated_title_ocr", "binding",
+                "binding_sha256",
+            }):
+        return None
+    if (review.get("outcome") not in {"pass", "fail"} or
+            review.get("method") != "direct_visual_inspection" or
+            review.get("source") != "agent_visual_inspection" or
+            type(review.get("user_live_corroboration")) is not bool or
+            review.get("user_saw_exact_capture") is not False or
+            review.get("automated_title_ocr") != "unknown"):
+        return None
+    binding = _visual_review_binding(private_evidence)
+    if binding is None or review.get("binding") != binding:
+        return None
+    serialized = json.dumps(binding, sort_keys=True, separators=(",", ":"))
+    if (review.get("binding_sha256") !=
+            hashlib.sha256(serialized.encode("utf-8")).hexdigest()):
+        return None
+    states = {key: machine[key] for key in ACCEPTANCE_PREDICATES}
+    states["recognizable_title"] = review["outcome"]
+    return {**states, "overall": _acceptance_overall(states)}
+
+
+def safe_result(report: dict[str, object], *,
+                acceptance: dict[str, str] | None = None) -> dict[str, object]:
+    """Filter native JSON; only a separately supplied wrapper map is trusted."""
+    clean = _safe_native_result(report)
+    if acceptance is None:
+        return clean
+    safe_outcomes = safe_acceptance(acceptance)
+    if safe_outcomes is None:
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
+    clean["acceptance"] = safe_outcomes
+    return clean
+
+
+def _safe_native_result(report: dict[str, object]) -> dict[str, object]:
     if not isinstance(report, dict):
         return {"status": "native_qualification_failed",
                 "retroarch_observation": "manual-only-unknown",
@@ -990,6 +1382,108 @@ def private_frame_path_is_safe(path: Path) -> bool:
             not Path("local/qualification").is_symlink() and ignored(path))
 
 
+def private_capture_directory(report_path: Path) -> Path:
+    return report_path.with_name(report_path.stem + "-captures")
+
+
+def private_capture_directory_is_safe(path: Path) -> bool:
+    return (re.fullmatch(
+        r"local/qualification/phase05-[0-9a-f]{32}-captures",
+        path.as_posix()) is not None and
+        not Path("local").is_symlink() and
+        not Path("local/qualification").is_symlink() and
+        not path.exists() and not path.is_symlink() and ignored(path))
+
+
+def private_evidence_path(report_path: Path) -> Path:
+    return report_path.with_name(report_path.stem + "-private.json")
+
+
+def private_evidence_path_is_safe(path: Path) -> bool:
+    return (re.fullmatch(
+        r"local/qualification/phase05-[0-9a-f]{32}-private\.json",
+        path.as_posix()) is not None and
+        not Path("local").is_symlink() and
+        not Path("local/qualification").is_symlink() and
+        not path.exists() and not path.is_symlink() and ignored(path))
+
+
+def _sha256_path(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _file_identity(path: Path) -> dict[str, object] | None:
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        resolved = path.resolve(strict=True)
+        return {"path": resolved.as_posix(), "size": resolved.stat().st_size,
+                "sha256": _sha256_path(resolved)}
+    except (OSError, RuntimeError):
+        return None
+
+
+def _load_retroarch_smoke():
+    module_path = PROJECT_ROOT / "tests" / "libretro" / "retroarch_smoke.py"
+    spec = importlib.util.spec_from_file_location(
+        "glueyneo_retroarch_smoke", module_path)
+    if spec is None or spec.loader is None:
+        raise ImportError("frontend smoke module is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _selected_v3_bundle_has_zoom_role(path: Path, smoke_module) -> bool:
+    try:
+        if path.stat().st_size > smoke_module.GNMV_MAX_BYTES:
+            return False
+        content = path.read_bytes()
+    except OSError:
+        return False
+    if (not smoke_module.is_normalized_mvs_bundle(content) or len(content) < 16 or
+            int.from_bytes(content[4:8], "big") != 3):
+        return False
+    count = int.from_bytes(content[12:16], "big")
+    cursor = 16
+    roles: set[int] = set()
+    for _ in range(count):
+        if len(content) - cursor < 12:
+            return False
+        role = int.from_bytes(content[cursor:cursor + 4], "big")
+        size = int.from_bytes(content[cursor + 4:cursor + 12], "big")
+        cursor += 12
+        if size > len(content) - cursor:
+            return False
+        cursor += size
+        roles.add(role)
+    return cursor == len(content) and 8 in roles and count in (7, 8)
+
+
+def _build_frontend_core() -> dict[str, object] | None:
+    suffix = {"darwin": ".dylib", "win32": ".dll"}.get(
+        sys.platform, ".so")
+    core = PROJECT_ROOT / "build" / QUALIFIER_PRESET / (
+        "glueyneo_libretro" + suffix)
+    command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
+               "--target", "glueyneo_libretro"]
+    try:
+        result = subprocess.run(
+            command, cwd=PROJECT_ROOT, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, check=False,
+            timeout=FRONTEND_CORE_BUILD_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    identity = _file_identity(core)
+    if result.returncode != 0 or identity is None:
+        return None
+    return {"command": command, **identity}
+
+
 def private_frame_is_valid(path: Path) -> bool:
     """Check only a local frame's fixed public geometry, never inspect/publish pixels."""
     header = b"P6\n320 224\n255\n"
@@ -1050,7 +1544,9 @@ def run_selected_qualification(input_root: Path,
                                scripted_start: bool = False,
                                frame_output_path: Path | None = None,
                                video_advance_frames: int = 0,
-                               video_state_diagnostic: bool = False) -> dict[str, object]:
+                               video_state_diagnostic: bool = False,
+                               import_callback=None,
+                               frontend_callback=None) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
     if (isinstance(video_advance_frames, bool) or
             not isinstance(video_advance_frames, int) or
@@ -1150,6 +1646,9 @@ def run_selected_qualification(input_root: Path,
                         "status": "importer_identity_rejected"}
             if checked_qualifier_command(identity=qualifier_identity) != qualifier_command:
                 return {**base, "qualifier_build": "stale", "status": "qualifier_stale"}
+            if import_callback is not None:
+                import_callback(normalized, pairs[0], importer_command,
+                                production_identity, qualifier_identity)
             base["qualification_invocation_state"] = "attempted"
             try:
                 native_command = [qualifier_command, str(normalized)]
@@ -1208,6 +1707,10 @@ def run_selected_qualification(input_root: Path,
                 result = {**safe, **base}
                 if private_activity is not None:
                     result["private_video_activity"] = private_activity
+                if frontend_callback is not None:
+                    return frontend_callback(
+                        result, normalized, pairs[0], importer_command,
+                        native_command, production_identity, qualifier_identity)
                 return result
             except UnicodeError:
                 base["qualification_invocation_state"] = "uncertain"
@@ -1216,6 +1719,208 @@ def run_selected_qualification(input_root: Path,
                 return {**base, "status": "native_qualification_failed"}
     except OSError:
         return {**base, "status": "native_qualification_failed"}
+def run_selected_acceptance(input_root: Path,
+                            importer: str | Path | list[str] | None,
+                            *,
+                            retroarch_app: Path,
+                            capture_dir: Path,
+                            frame_output_path: Path | None = None,
+                            frontend_timeout: float = 30.0,
+                            freshness=ensure_fresh_qualifier,
+                            execute=subprocess.run) -> dict[str, object]:
+    """Run selected import, native guest, and actual pinned frontend checks."""
+    if frontend_timeout <= 0 or frontend_timeout > 120:
+        outcomes = evaluate_acceptance_predicates(
+            selected_import_ok=None, native_result=None,
+            frontend_result=None, identity_ok=None)
+        return {"status": "native_qualification_failed", "acceptance": outcomes}
+
+    try:
+        pairs_before = find_pairs(input_root) if input_root.is_dir() else []
+    except OSError:
+        pairs_before = []
+    pair_before = pairs_before[0] if len(pairs_before) == 1 else None
+    source_before = ([identity for path in pair_before
+                      if (identity := _file_identity(path)) is not None]
+                     if pair_before is not None else [])
+    private: dict[str, object] = {
+        "input_archive_identities_before": source_before,
+        "frontend_requested": True,
+        "app_configuration_source": "installed-default-or-explicit-local-path",
+    }
+    selected_import_ok: bool | None = None
+    identity_ok: bool | None = None
+    frontend_result: dict[str, object] | None = None
+    smoke_module = None
+    normalized_identity: dict[str, object] | None = None
+    source_after_import: list[dict[str, object]] = []
+
+    def record_import(normalized: Path, pair: tuple[Path, Path],
+                      importer_command: str, importer_identity,
+                      qualifier_identity) -> None:
+        nonlocal selected_import_ok, normalized_identity, source_after_import
+        nonlocal smoke_module
+        try:
+            smoke_module = _load_retroarch_smoke()
+        except (ImportError, OSError):
+            selected_import_ok = False
+            private["bundle_validator"] = "unavailable"
+            return
+        normalized_identity = _file_identity(normalized)
+        source_after_import = [identity for path in pair
+                              if (identity := _file_identity(path)) is not None]
+        sources_unchanged = (
+            len(source_before) == 2 and source_after_import == source_before and
+            [path.resolve().as_posix() for path in pair] ==
+            [row["path"] for row in source_before]
+        )
+        bundle_ok = _selected_v3_bundle_has_zoom_role(normalized, smoke_module)
+        selected_import_ok = bool(bundle_ok and sources_unchanged)
+        private.update({
+            "selected_input_paths": [path.resolve().as_posix() for path in pair],
+            "input_archive_identities_after_import": source_after_import,
+            "normalized_bundle_identity": normalized_identity,
+            "normalized_bundle_version": 3 if bundle_ok else "unverified",
+            "bundle_has_required_zoom_role": bundle_ok,
+            "importer_identity": importer_identity,
+            "qualifier_identity": qualifier_identity,
+            "importer_command": [importer_command, "--selected",
+                                 pair[0].resolve().as_posix(),
+                                 pair[1].resolve().as_posix(),
+                                 normalized.resolve().as_posix()],
+        })
+
+    def run_frontend(native_result: dict[str, object], normalized: Path,
+                     pair: tuple[Path, Path], importer_command: str,
+                     native_command: list[str], importer_identity,
+                     qualifier_identity) -> dict[str, object]:
+        nonlocal identity_ok, frontend_result, selected_import_ok
+        core_identity = _build_frontend_core()
+        if core_identity is None:
+            frontend_result = {"actual_frontend": "unknown",
+                               "recognizable_title": "unknown"}
+            private["frontend_build"] = "unknown"
+            return native_result
+        private["frontend_core_identity"] = core_identity
+        private["native_command"] = native_command
+        if not private_capture_directory_is_safe(capture_dir):
+            frontend_result = {"actual_frontend": "unknown",
+                               "recognizable_title": "unknown"}
+            identity_ok = False
+            private["frontend_result"] = "capture_destination_rejected"
+            return native_result
+        try:
+            smoke_module = _load_retroarch_smoke()
+            args = argparse.Namespace(
+                retroarch=retroarch_app, core=Path(core_identity["path"]),
+                content=normalized, timeout=frontend_timeout,
+                child_pid_file=None, acceptance=True, capture_dir=capture_dir,
+            )
+            actual = smoke_module.run_smoke(args)
+        except Exception as error:
+            stage = getattr(error, "stage", "unknown")
+            stage = stage if stage in {
+                "identity", "input", "pre-launch", "launch", "video",
+                "unload", "first-screenshot", "pid-record", "unknown",
+            } else "unknown"
+            frontend_result = {"actual_frontend": "unknown",
+                               "recognizable_title": "unknown"}
+            identity_ok = False if stage in {"identity", "input"} else None
+            private["frontend_failure_stage"] = stage
+            private["frontend_failure_type"] = type(error).__name__
+            private["frontend_failure_return_code"] = _frontend_failure_return_code(error)
+            failure_diagnostic = _private_frontend_failure_diagnostic(
+                error, capture_dir)
+            if failure_diagnostic is not None:
+                private["frontend_failure_diagnostic"] = failure_diagnostic
+            actual = None
+        if actual is None:
+            return native_result
+
+        outcomes = actual.get("acceptance")
+        frontend_result = {
+            "actual_frontend": (outcomes.get("actual_frontend")
+                                if isinstance(outcomes, dict) else "unknown"),
+            "recognizable_title": (outcomes.get("recognizable_title")
+                                   if isinstance(outcomes, dict) else "unknown"),
+        }
+        smoke_private = actual.get("private_evidence")
+        private["frontend_smoke"] = smoke_private if isinstance(smoke_private, dict) else {}
+        private["frontend_result"] = {
+            **frontend_result, "reported_status": actual.get("status", "unknown")}
+        private["frontend_command"] = (
+            smoke_private.get("frontend_command", [])
+            if isinstance(smoke_private, dict) else [])
+        private["native_command"] = native_command
+        private["importer_command"] = [
+            importer_command, "--selected", pair[0].resolve().as_posix(),
+            pair[1].resolve().as_posix(), normalized.resolve().as_posix(),
+        ]
+        source_after_frontend = [identity for path in pair
+                                 if (identity := _file_identity(path)) is not None]
+        private["input_archive_identities_after_frontend"] = source_after_frontend
+        if (source_after_frontend != source_before or
+                selected_import_ok is not True):
+            selected_import_ok = False
+        app_identity = actual.get("identity")
+        config_text = (smoke_private.get("configuration_text")
+                       if isinstance(smoke_private, dict) else None)
+        capture_paths = (smoke_private.get("capture_paths", [])
+                         if isinstance(smoke_private, dict) else [])
+        capture_hashes = (smoke_private.get("capture_sha256", [])
+                          if isinstance(smoke_private, dict) else [])
+        capture_geometry = (smoke_private.get("capture_geometry", [])
+                            if isinstance(smoke_private, dict) else [])
+        config_hash = (hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+                       if isinstance(config_text, str) else None)
+        identity_ok = bool(
+            selected_import_ok is True and normalized_identity is not None and
+            source_after_frontend == source_before and
+            isinstance(app_identity, dict) and
+            app_identity.get("retroarch_version") == smoke_module.EXPECTED_VERSION and
+            app_identity.get("retroarch_executable_sha256") ==
+            smoke_module.EXPECTED_EXECUTABLE_SHA256 and
+            app_identity.get("content_kind") == "selected-mvs" and
+            app_identity.get("core_sha256") == core_identity["sha256"] and
+            isinstance(smoke_private, dict) and
+            smoke_private.get("selected_bundle_sha256") == normalized_identity["sha256"] and
+            isinstance(config_text, str) and
+            config_hash == smoke_private.get("configuration_sha256") and
+            "video_driver = \"gl\"" in config_text and
+            len(capture_paths) > 0 and len(capture_paths) ==
+            len(capture_hashes) == len(capture_geometry) and
+            all(geometry == [smoke_module.WIDTH, smoke_module.HEIGHT]
+                for geometry in capture_geometry) and
+            isinstance(importer_identity, dict) and
+            importer_identity.get("scope") == "production" and
+            isinstance(qualifier_identity, dict) and
+            qualifier_identity.get("scope") == "production"
+        )
+        return native_result
+
+    result = run_selected_qualification(
+        input_root, importer, freshness=freshness, execute=execute,
+        frame_output_path=frame_output_path,
+        video_advance_frames=MAX_VIDEO_ADVANCE_FRAMES,
+        import_callback=record_import, frontend_callback=run_frontend)
+    if selected_import_ok is None and result.get("status") in {
+            "private_media_unavailable", "no_supported_role_bundle_archive",
+            "ambiguous_private_media_inputs", "selected_media_import_timeout",
+            "selected_media_import_interrupted", "selected_media_import_failed"}:
+        selected_import_ok = False
+    outcomes = evaluate_acceptance_predicates(
+        selected_import_ok=selected_import_ok,
+        native_result=result,
+        frontend_result=frontend_result,
+        identity_ok=identity_ok,
+    )
+    private["acceptance_predicates"] = outcomes
+    private["input_archive_identities_after_run"] = (
+        [_file_identity(path) for path in pair_before]
+        if pair_before is not None else [])
+    return {**result, "acceptance": outcomes, "private_evidence": private}
+
+
 # Local-only derived controls: name -> class token the importer must report.
 # Only these tokens, never paths, member names or digests, reach the report.
 NEGATIVE_EXPECTED = {
@@ -1478,6 +2183,17 @@ def main() -> int:
     parser.add_argument("--video-state-diagnostic", action="store_true",
                         help="retain the native guest-video activity diagnostic in the "
                              "ignored local report")
+    parser.add_argument("--acceptance", action="store_true",
+                        help="require independent selected import, guest, frontend and title outcomes")
+    parser.add_argument("--frontend", action="store_true",
+                        help="launch the installed pinned RetroArch app with the selected bundle")
+    parser.add_argument("--frontend-timeout", type=float, default=30.0,
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--record-title-review", metavar="PRIVATE_EVIDENCE",
+                        help="record a direct visual title review for one ignored run report")
+    parser.add_argument("--title-review-outcome", choices=("pass", "fail"))
+    parser.add_argument("--user-live-corroboration", action="store_true",
+                        help=argparse.SUPPRESS)
     args = parser.parse_args()
     if (args.video_advance_frames < 0 or
             args.video_advance_frames > MAX_VIDEO_ADVANCE_FRAMES or
@@ -1485,6 +2201,23 @@ def main() -> int:
         parser.error("video frame advance must be 0-600 and cannot combine with --scripted-start")
     if args.video_state_diagnostic and (args.check_fresh or args.negative_controls):
         parser.error("video state diagnostic applies only to selected qualification")
+    if args.acceptance != args.frontend:
+        parser.error("--acceptance and --frontend must be used together")
+    if args.acceptance and (
+            args.check_fresh or args.negative_controls or args.scripted_start or
+            args.video_advance_frames or args.video_state_diagnostic):
+        parser.error("selected acceptance uses its own bounded native and frontend schedule")
+    if args.frontend_timeout <= 0 or args.frontend_timeout > 120:
+        parser.error("frontend timeout must be greater than 0 and at most 120 seconds")
+    review_requested = args.record_title_review is not None
+    if (review_requested != (args.title_review_outcome is not None) or
+            (not review_requested and args.user_live_corroboration)):
+        parser.error("title review needs --record-title-review and --title-review-outcome")
+    if review_requested and (
+            args.check_fresh or args.negative_controls or args.acceptance or
+            args.frontend or args.scripted_start or args.video_advance_frames or
+            args.video_state_diagnostic):
+        parser.error("title review operates only on a completed private acceptance report")
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)
@@ -1520,12 +2253,58 @@ def main() -> int:
         return 2
     report_path.parent.mkdir(parents=True, exist_ok=True)
     frame_output_path = private_frame_path(report_path)
+    capture_dir = private_capture_directory(report_path)
+    evidence_path = private_evidence_path(report_path)
     if (not ignored(input_root) or not ignored(report_path) or
-            not private_frame_path_is_safe(frame_output_path)):
+            not private_frame_path_is_safe(frame_output_path) or
+            (args.acceptance and (
+                not private_capture_directory_is_safe(capture_dir) or
+                not private_evidence_path_is_safe(evidence_path)))):
         print("local qualification paths must be Git-ignored")
         return 2
+    if review_requested:
+        result = record_manual_visual_title_review(
+            Path(args.record_title_review), outcome=args.title_review_outcome,
+            user_live_corroboration=args.user_live_corroboration)
+        outcomes = (result.get("reviewed_acceptance")
+                    if isinstance(result, dict) else None)
+        print(json.dumps(
+            result if isinstance(result, dict) else {
+                "status": "title_review_unknown",
+                "review_recorded": False,
+            }, sort_keys=True))
+        return 0 if isinstance(outcomes, dict) and outcomes.get("overall") == "pass" else 1
     if args.negative_controls:
         return negative_controls_main(input_root, args.importer)
+    if args.acceptance:
+        result = run_selected_acceptance(
+            input_root, args.importer,
+            retroarch_app=Path("/Applications/RetroArch.app"),
+            capture_dir=capture_dir, frame_output_path=frame_output_path,
+            frontend_timeout=args.frontend_timeout,
+        )
+        outcomes = safe_acceptance(result.get("acceptance"))
+        private_evidence = result.pop("private_evidence", None)
+        private_written = (
+            isinstance(private_evidence, dict) and
+            write_report(evidence_path, private_evidence))
+        if outcomes is None:
+            outcomes = evaluate_acceptance_predicates(
+                selected_import_ok=None, native_result=None,
+                frontend_result=None, identity_ok=None)
+        if not private_written:
+            predicate_states = {key: outcomes[key]
+                                for key in ACCEPTANCE_PREDICATES}
+            predicate_states["identity"] = "fail"
+            outcomes = {**predicate_states,
+                        "overall": _acceptance_overall(predicate_states)}
+        projected = public_result(result, acceptance=outcomes)
+        projected["private_identity_recorded"] = private_written
+        print(json.dumps(projected, sort_keys=True))
+        if not write_report(report_path, projected):
+            return 1
+        return 0 if outcomes["overall"] == "pass" else 1
+
     if args.scripted_start:
         result = run_selected_qualification(input_root, args.importer,
                                             scripted_start=True,

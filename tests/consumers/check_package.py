@@ -214,6 +214,7 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_unload",
     "gn_destroy",
     "gn_status_string",
+    "gn_load_mvs_v3",
 }
 
 

@@ -15,6 +15,20 @@ NAMES = "read|write|clock|time|fopen"
 
 
 class RuntimeHostTests(unittest.TestCase):
+    def test_c_comments_do_not_create_runtime_host_dependencies(self):
+        for source in (
+                "/* read(fd, buf, n) */",
+                "// write(fd, buf, n)\n",
+                "void guest_read(void) { /* clock() is a manual term */ }"):
+            with self.subTest(source=source):
+                self.assertFalse(has_host_call(source, NAMES, cpp=False))
+        self.assertTrue(has_host_call("void probe() { read(fd, p, n); }",
+                                      NAMES, cpp=False))
+        self.assertFalse(has_host_call('const char *s = "/* read() */";',
+                                       NAMES, cpp=False))
+        self.assertTrue(has_host_call('const char *s = "//"; read(fd, p, n);',
+                                      NAMES, cpp=False))
+
     def test_owned_cpp_host_calls_rejected(self):
         for expression in ("read(fd, buf, n)", "::read(fd, buf, n)",
                            "std::time(nullptr)", "fopen(path, mode)"):

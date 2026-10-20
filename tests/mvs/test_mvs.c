@@ -2100,6 +2100,7 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
     retro_run();
     adapter_joypad_state = UINT16_C(0x0003);
     retro_run();
+    expect_one_log_line("glueyneo: MVS video rendering failed");
     assert(adapter_video_calls == 3u);
     for (size_t frame = 0u; frame < 3u; ++frame) {
         assert(adapter_video_data[frame] != NULL);

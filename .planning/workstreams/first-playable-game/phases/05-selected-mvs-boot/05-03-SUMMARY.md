@@ -29,7 +29,7 @@ key-files:
   modified: [src/instance.c, src/sdk_private.h, include/glueyneo/glueyneo.h, src/libretro/libretro_core.c, tools/mvs/mvs_import.c, tools/mvs/mvs_qualify.c, experiments/owned_cpu/cpu.c, tests/mvs/test_mvs.c, tests/owned_cpu/test_semantics.c, docs/mvs-media.md, tests/owned_cpu/ORACLE.md]
 
 key-decisions:
-  - "Use additive GNMV v3 role 8 for the exact 0x20000-byte Y-zoom table and a versioned native load path; retain the seven-role v1/v2 contracts and their existing loader behavior."
+  - "Use additive GNMV v3 role 8 for the exact 0x20000-byte Y-zoom table and a versioned native load path; retain the legacy six/seven-role v1/v2 contracts and their existing loader behavior."
   - "Use the pinned MAME implementation only as labeled differential evidence; use original synthetic tables and pixel expectations in public tests, and keep private media and captures local."
   - "Count selected-title evidence only from a visually recognized, invocation-bound guest frame; BIOS entry status and non-black pixels alone do not qualify."
 

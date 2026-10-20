@@ -30,6 +30,7 @@ static retro_input_state_t input_state_cb;
 static gn_instance *instance;
 static bool instance_is_mvs;
 static bool mvs_start_indication_logged;
+static bool mvs_runtime_failure_logged;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 
@@ -49,6 +50,12 @@ static void log_mvs_outcome(enum retro_log_level level, const char *message) {
     if (log_cb != NULL) log_cb(level, "%s\n", message);
 }
 
+static void log_mvs_runtime_failure(const char *message) {
+    if (mvs_runtime_failure_logged) return;
+    log_mvs_outcome(RETRO_LOG_ERROR, message);
+    mvs_runtime_failure_logged = true;
+}
+
 static bool reject_mvs(const char *message) {
     log_mvs_outcome(RETRO_LOG_ERROR, message);
     return false;
@@ -62,6 +69,7 @@ static void unload_instance(void) {
     }
     instance_is_mvs = false;
     mvs_start_indication_logged = false;
+    mvs_runtime_failure_logged = false;
 }
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -219,6 +227,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         }
         instance_is_mvs = true;
         mvs_start_indication_logged = false;
+        mvs_runtime_failure_logged = false;
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
@@ -252,6 +261,7 @@ bool retro_load_game(const struct retro_game_info *game) {
     }
     instance_is_mvs = false;
     mvs_start_indication_logged = false;
+    mvs_runtime_failure_logged = false;
     return true;
 }
 
@@ -283,19 +293,30 @@ void retro_run(void) {
                            RETRO_DEVICE_ID_JOYPAD_START) != 0) {
             input_mask |= GN_MVS_INPUT_P1_START;
         }
-        gn_run_result run;
-        if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK ||
-            gn_run_mvs(instance, GN_MVS_FRAME_CYCLES, &run) != GN_STATUS_OK ||
-            run.reason == GN_RUN_ERROR || run.reason == GN_RUN_FAULT) {
+        if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK) {
+            log_mvs_runtime_failure(
+                "glueyneo: MVS input update failed");
+            submit_blank_video_frame();
+            return;
+        }
+        gn_run_result run = {0};
+        const gn_status run_status =
+            gn_run_mvs(instance, GN_MVS_FRAME_CYCLES, &run);
+        if (run_status != GN_STATUS_OK || run.reason == GN_RUN_ERROR ||
+            run.reason == GN_RUN_FAULT) {
+            log_mvs_runtime_failure(run.reason == GN_RUN_FAULT
+                ? "glueyneo: MVS guest run fault"
+                : "glueyneo: MVS guest run error");
             submit_blank_video_frame();
             return;
         }
         size_t video_pixels_produced = 0u;
         if (gn_private_mvs_render_frame(
                 instance, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH,
-                (uint8_t *)pixels, sizeof(pixels), &video_pixels_produced) !=
-                GN_STATUS_OK ||
+                (uint8_t *)pixels, sizeof(pixels), &video_pixels_produced) != GN_STATUS_OK ||
             video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
+            log_mvs_runtime_failure(
+                "glueyneo: MVS video rendering failed");
             submit_blank_video_frame();
             return;
         }

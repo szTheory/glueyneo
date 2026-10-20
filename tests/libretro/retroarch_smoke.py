@@ -12,6 +12,7 @@ import plistlib
 import platform
 import re
 import signal
+import shutil
 import struct
 import subprocess
 import sys
@@ -62,6 +63,42 @@ FOCUS_SETTLE_SECONDS = 0.2
 SCREENSHOT_KEY_CODE = 100
 SCREENSHOT_RETRY_SECONDS = 1.0
 LEFT_KEY_CODE = 123
+TITLE_OCR_TIMEOUT_SECONDS = 10.0
+TITLE_OCR_EXECUTABLE = "/usr/bin/swift"
+TITLE_OCR_ENVIRONMENT = {
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+    "HOME": "/tmp",
+    "TMPDIR": "/tmp",
+}
+TITLE_CAPTURE_MAX_BYTES = 12 * 1024 * 1024
+MVS_FRONTEND_LOAD_MARKER = "glueyneo: MVS bundle loaded"
+MVS_FRONTEND_FAILURE_MARKERS = (
+    "glueyneo: MVS input update failed",
+    "glueyneo: MVS guest run fault",
+    "glueyneo: MVS guest run error",
+    "glueyneo: MVS video rendering failed",
+)
+TITLE_OCR_SCRIPT = r'''import Foundation
+import Vision
+let path = ProcessInfo.processInfo.environment["GLUEYNEO_TITLE_CAPTURE"]!
+let request = VNRecognizeTextRequest()
+request.recognitionLevel = .accurate
+request.usesLanguageCorrection = false
+do {
+    try VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:]).perform([request])
+    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+        .joined(separator: " ").replacingOccurrences(of: "-", with: " ")
+    if text.contains("metal") && text.contains("slug") {
+        print("metal_slug_title")
+    } else if text.contains("neogeo") || text.contains("neo geo") {
+        print("known_wrong_title")
+    } else {
+        print("title_unrecognized")
+    }
+} catch {
+    print("title_ocr_unknown")
+}
+'''
 
 
 class SmokeBlocked(RuntimeError):
@@ -355,6 +392,105 @@ def decode_png(path: Path) -> tuple[int, int, int, bytes]:
         raise SmokeBlocked("video", "frontend screenshot could not be decoded") from error
 
 
+def recognize_title_capture(path: Path, execute=None) -> str:
+    """Use macOS Vision but expose only finite title-recognition tokens."""
+    execute = subprocess.run if execute is None else execute
+    try:
+        if not path.is_file() or not 0 < path.stat().st_size <= TITLE_CAPTURE_MAX_BYTES:
+            return "unknown"
+        image = decode_png(path)
+        if image[:2] != (WIDTH, HEIGHT):
+            return "unknown"
+        if capture_is_black(image):
+            return "fail"
+        swift = Path(TITLE_OCR_EXECUTABLE)
+        if not swift.is_file() or not os.access(swift, os.X_OK):
+            return "unknown"
+        environment = dict(TITLE_OCR_ENVIRONMENT)
+        environment["GLUEYNEO_TITLE_CAPTURE"] = str(path)
+        result = execute(
+            [str(swift), "-e", TITLE_OCR_SCRIPT], capture_output=True, text=True,
+            check=False, timeout=TITLE_OCR_TIMEOUT_SECONDS, env=environment,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError, SmokeBlocked):
+        return "unknown"
+    stdout = getattr(result, "stdout", "")
+    stderr = getattr(result, "stderr", "")
+    if (result.returncode != 0 or not isinstance(stdout, str) or
+            not isinstance(stderr, str) or len(stdout) > 128 or len(stderr) > 1024):
+        return "unknown"
+    token = stdout.strip()
+    if token == "metal_slug_title":
+        return "pass"
+    if token == "known_wrong_title":
+        return "fail"
+    return "unknown"
+
+
+def capture_is_black(image: tuple[int, int, int, bytes]) -> bool:
+    """Classify only a fully black frame as a definite negative title result."""
+    width, height, channels, pixels = image
+    if (width <= 0 or height <= 0 or channels not in {3, 4} or
+            len(pixels) != width * height * channels):
+        return False
+    return all(max(pixels[offset:offset + 3]) <= 8
+               for offset in range(0, len(pixels), channels))
+
+
+def title_recognition_outcome(results: list[str]) -> str:
+    """Aggregate bounded captures without letting uncertain OCR claim a title."""
+    if any(result not in {"pass", "fail", "unknown"} for result in results):
+        return "unknown"
+    if "pass" in results:
+        return "pass"
+    if results and all(result == "fail" for result in results):
+        return "fail"
+    return "unknown"
+
+
+def mvs_frontend_log_outcome(log_text: object) -> str:
+    """Require a load marker and reject any bounded generic runtime failure."""
+    if not isinstance(log_text, str):
+        return "unknown"
+    lowered = log_text.lower()
+    if any(marker.lower() in lowered for marker in MVS_FRONTEND_FAILURE_MARKERS):
+        return "fail"
+    if MVS_FRONTEND_LOAD_MARKER.lower() in lowered:
+        return "pass"
+    return "unknown"
+
+
+def retain_frontend_logs(log: Path, process_log: Path, process_log_stream,
+                         capture_dir: Path) -> tuple[str, list[str], list[str]]:
+    """Keep local frontend logs for success and failure while exposing only finite status."""
+    paths: list[str] = []
+    digests: list[str] = []
+    try:
+        process_log_stream.flush()
+        log_text = log.read_text(encoding="utf-8", errors="replace")
+        for source, destination in (
+                (log, capture_dir / "retroarch-private.log"),
+                (process_log, capture_dir / "frontend-process-private.log")):
+            if destination.exists() or destination.is_symlink() or not source.is_file():
+                return "unknown", paths, digests
+            shutil.copyfile(source, destination)
+            paths.append(destination.as_posix())
+            digests.append(sha256(destination))
+        return mvs_frontend_log_outcome(log_text), paths, digests
+    except (OSError, UnicodeError):
+        return "unknown", paths, digests
+
+
+def frontend_acceptance_outcome(*, exited_cleanly: bool,
+                                capture_geometry_ok: bool,
+                                log_outcome: str) -> str:
+    if log_outcome == "fail" or not exited_cleanly or not capture_geometry_ok:
+        return "fail"
+    if log_outcome == "pass":
+        return "pass"
+    return "unknown"
+
+
 def _decode_png(path: Path) -> tuple[int, int, int, bytes]:
     data = path.read_bytes()
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -548,8 +684,6 @@ def write_frontend_config(work: Path, screenshots: Path) -> Path:
                 'video_scale = "2"',
                 'video_smooth = "false"',
                 'video_vsync = "true"',
-                # Capture the raw core frame (WIDTH x HEIGHT), not the scaled
-                # viewport, so OSD text cannot cover the guest marker.
                 'video_gpu_screenshot = "false"',
                 'notification_show_screenshot = "false"',
                 'input_driver = "cocoa"',
@@ -952,10 +1086,18 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
 
 def run_smoke(args: argparse.Namespace) -> dict[str, object]:
     executable, core, content, identity = validate_inputs(args)
+    acceptance_mode = getattr(args, "acceptance", False) is True
+    if acceptance_mode and identity["content_kind"] != "selected-mvs":
+        raise SmokeBlocked("input", "acceptance requires selected MVS content")
     with tempfile.TemporaryDirectory(prefix="glueyneo-retroarch-") as temporary:
         work = Path(temporary)
-        screenshots = work / "screenshots"
-        screenshots.mkdir()
+        capture_value = getattr(args, "capture_dir", None) if acceptance_mode else None
+        if capture_value is None:
+            screenshots = work / "screenshots"
+            screenshots.mkdir()
+        else:
+            screenshots = Path(capture_value).resolve()
+            screenshots.mkdir(parents=True, exist_ok=False)
         config = write_frontend_config(work, screenshots)
         log = work / "retroarch.log"
         process_log = work / "process-output.log"
@@ -966,12 +1108,21 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
             process = None
             outcome: dict[str, object] = {"observations": []}
             survived_before_screenshot = False
+            title_status = "unknown"
+            title_results: list[str] = []
+            capture_geometry_ok = False
+            frontend_exit_code: int | None = None
             try:
                 with launch_window():
                     try:
+                        frontend_command = [
+                            str(executable), "--verbose", "--config", str(config),
+                        ]
+                        frontend_command.extend([
+                            "-L", str(core), str(content),
+                        ])
                         process = subprocess.Popen(
-                            [str(executable), "--verbose", "--config", str(config),
-                             "-L", str(core), str(content)],
+                            frontend_command,
                             stdout=log_stream,
                             stderr=subprocess.STDOUT,
                             start_new_session=True,
@@ -997,14 +1148,33 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                         ) from error
                 time.sleep(0.5)
                 survived_before_screenshot = not frontend_exited(process)
-                first = request_screenshot(process, screenshots, {}, args.timeout)
-                first_frame = decode_png(first)
-                time.sleep(0.25)
-                second = request_screenshot(process, screenshots,
-                                            screenshot_snapshot(screenshots), args.timeout)
-                second_frame = decode_png(second)
+                if acceptance_mode:
+                    capture = request_screenshot(
+                        process, screenshots, screenshot_snapshot(screenshots), args.timeout)
+                    first_frame = decode_png(capture)
+                    if first_frame[:2] != (WIDTH, HEIGHT):
+                        raise SmokeBlocked(
+                            "video", "selected MVS screenshot geometry is unsupported")
+                    title_results.append(recognize_title_capture(capture))
+                    title_status = title_recognition_outcome(title_results)
+                    capture_geometry_ok = True
+                    outcome["input_response"] = "not-classified"
+                    outcome["frontend_capture_method"] = "software-screenshot-hotkey"
+                    outcome["frontend_frame_boundary"] = "unmeasured"
+                else:
+                    first = request_screenshot(process, screenshots, {}, args.timeout)
+                    first_frame = decode_png(first)
                 first_marker = right_marker = None
-                if identity["content_kind"] == "public-fixture":
+                if acceptance_mode:
+                    capture_geometry_ok = capture_geometry_ok and first_frame[:2] == (
+                        WIDTH, HEIGHT)
+                else:
+                    time.sleep(0.25)
+                    second = request_screenshot(screenshots,
+                                                screenshot_snapshot(screenshots),
+                                                args.timeout)
+                    second_frame = decode_png(second)
+                if not acceptance_mode and identity["content_kind"] == "public-fixture":
                     first_marker = find_marker(first_frame)
                     second_marker = find_marker(second_frame)
                     if second_marker != first_marker:
@@ -1027,7 +1197,7 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                             or right_marker[0] <= first_marker[0]):
                         raise SmokeBlocked("input", "mapped Right Arrow did not move the guest marker right")
                     outcome["input_response"] = "observed"
-                else:
+                elif not acceptance_mode:
                     inject_key(RIGHT_KEY_CODE, hold=ARROW_HOLD_SECONDS)
                     request_screenshot(process, screenshots,
                                        screenshot_snapshot(screenshots), args.timeout)
@@ -1035,13 +1205,25 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
 
                 if not request_frontend_quit(identity["bundle_id"], process, args.timeout):
                     raise SmokeBlocked("unload", "RetroArch did not quit cleanly after loaded content")
+                frontend_exit_code = frontend_returncode(process)
+                if acceptance_mode and frontend_exit_code != 0:
+                    raise SmokeBlocked("unload", "RetroArch did not exit successfully")
                 outcome["observations"] = [
                     "RetroArch launched the requested core and content path",
-                    "frontend produced bounded screenshots",
-                    "configured Right Arrow input was injected",
-                    "RetroArch exited through its application quit path",
+                    ("frontend captured a screenshot through the software screenshot hotkey"
+                     if acceptance_mode else "frontend produced bounded screenshots"),
+                    ("RetroArch exited through its application quit path after capture"
+                     if acceptance_mode else "RetroArch exited through its application quit path"),
                 ]
-                if first_marker is not None and right_marker is not None:
+                if not acceptance_mode:
+                    outcome["observations"].insert(
+                        2, "configured Right Arrow input was injected")
+                if acceptance_mode:
+                    outcome["observations"].append(
+                        "selected MVS screenshot matched 320x224 software-video geometry")
+                    outcome["observations"].append(
+                        "selected MVS title recognition returned a finite local result")
+                elif first_marker is not None and right_marker is not None:
                     outcome["observations"].extend([
                         "frontend screenshot contained the guest marker and black backdrop",
                         "repeated no-input screenshots retained the same marker position",
@@ -1072,13 +1254,73 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                 )
                 raise
             finally:
-                if process is not None:
-                    try:
-                        request_frontend_quit(identity["bundle_id"], process, args.timeout)
-                    finally:
-                        kill_launched_group(process)
-            result_status = "pass" if identity["content_kind"] == "public-fixture" else "unknown"
-            return {"status": result_status, "identity": identity, **outcome}
+                try:
+                    if process is not None:
+                        try:
+                            request_frontend_quit(identity["bundle_id"], process, args.timeout)
+                        finally:
+                            kill_launched_group(process)
+                finally:
+                    frontend_log_status = "unknown"
+                    frontend_log_paths: list[str] = []
+                    frontend_log_hashes: list[str] = []
+                    if acceptance_mode and capture_value is not None:
+                        (frontend_log_status, frontend_log_paths,
+                         frontend_log_hashes) = retain_frontend_logs(
+                             log, process_log, log_stream, screenshots)
+                    active_error = sys.exc_info()[1]
+                    diagnostic = getattr(active_error, "diagnostic", None)
+                    if isinstance(active_error, SmokeBlocked) and isinstance(diagnostic, dict):
+                        diagnostic.update({
+                            "frontend_log_status": frontend_log_status,
+                            "frontend_log_paths": frontend_log_paths,
+                            "frontend_log_sha256": frontend_log_hashes,
+                        })
+            actual_frontend = (
+                frontend_acceptance_outcome(
+                    exited_cleanly=(outcome.get("frontend_unloaded") is True and
+                                    frontend_exit_code == 0),
+                    capture_geometry_ok=capture_geometry_ok,
+                    log_outcome=frontend_log_status,
+                ) if acceptance_mode else "unknown")
+            result_status = (
+                "pass" if identity["content_kind"] == "public-fixture" or
+                (acceptance_mode and actual_frontend == "pass") else "unknown")
+            result: dict[str, object] = {"status": result_status,
+                                        "identity": identity, **outcome}
+            if acceptance_mode:
+                captures = sorted(screenshots.glob("*.png"))
+                result["acceptance"] = {
+                    "actual_frontend": actual_frontend,
+                    "recognizable_title": title_status,
+                }
+                result["private_evidence"] = {
+                    "retroarch_bundle_path": args.retroarch.resolve().as_posix(),
+                    "core_path": core.as_posix(),
+                    "content_path": content.as_posix(),
+                    "identity": identity,
+                    "frontend_command": frontend_command,
+                    "configuration_path": config.as_posix(),
+                    "configuration_sha256": sha256(config),
+                    "configuration_text": config.read_text(encoding="utf-8"),
+                    "selected_bundle_sha256": sha256(content),
+                    "capture_paths": [path.as_posix() for path in captures],
+                    "capture_sha256": [sha256(path) for path in captures],
+                    "capture_geometry": [list(decode_png(path)[:2])
+                                         for path in captures],
+                    "title_ocr_executable": TITLE_OCR_EXECUTABLE,
+                    "title_result": title_status,
+                    "title_capture_results": title_results,
+                    "frontend_exit_code": frontend_exit_code,
+                    "frontend_capture_method": outcome.get(
+                        "frontend_capture_method", "unspecified"),
+                    "frontend_frame_boundary": outcome.get(
+                        "frontend_frame_boundary", "unmeasured"),
+                    "frontend_log_status": frontend_log_status,
+                    "frontend_log_paths": frontend_log_paths,
+                    "frontend_log_sha256": frontend_log_hashes,
+                }
+            return result
 
 
 def main() -> int:
