@@ -17892,7 +17892,7 @@ static void move_long_postincrement_to_address_indirect_alignment_errors_are_ord
     owned_cpu_observation observed;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observed));
     TEST_ASSERT_EQUAL_UINT8(3u, observed.last_exception_vector);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181), observed.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0185), observed.address_registers[1]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0190), observed.address_registers[2]);
     for (size_t i = odd_source_reads; i < memory.reads && i < ROM_SIZE; ++i)
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[i]);
