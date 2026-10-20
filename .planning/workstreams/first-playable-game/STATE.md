@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-current_phase: 6
+current_phase: 06
 current_phase_name: Active Title Control
 current_plan: Not started
-status: Ready for planning
-stopped_at: Phase 06 discussion complete; context captured; awaiting plan-phase
-last_updated: "2026-10-20T23:17:58.190Z"
-state_head: cd2d7a8f5109425bac4ed45c0da7314de897d173
+status: executing
+stopped_at: Phase 06 planning complete; four plans reviewed; awaiting execute-phase
+last_updated: "2026-10-20T23:52:49.011Z"
+state_head: fec286c7a3e93389813695a0cf92500e445edc57
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 66
+  total_plans: 70
   completed_plans: 66
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Phase 05 accepted; all four plans and three UAT checks passed. Phase 06 awaits discussion.
+last_activity_desc: Phase 06 planning complete; four plans and ten tasks passed independent plan review. Execution pending.
 ---
 
 # Project State
@@ -25,13 +25,13 @@ last_activity_desc: Phase 05 accepted; all four plans and three UAT checks passe
 See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 06 — Active Title Control (not started)
+**Current focus:** Phase 06 — Active Title Control (planned; execution pending)
 
 ## Current Position
 
-**Phase:** 6 — Active Title Control
+**Phase:** 06 (Active Title Control) — READY TO EXECUTE
 **Current Plan:** Not started
-**Status:** Ready for planning
+**Status:** Ready to execute
 
 Phase05 was accepted on 2026-10-20; all four plans and all three named UAT
 checks passed. The user reviewed the bound actual RetroArch capture in Preview
@@ -68,14 +68,18 @@ then-pending UAT narrative as execution-stage evidence; the completed UAT owns
 the current phase acceptance status. Descriptor-less prohibition flags and
 whole-history scanner limits remain explicit, without an implementation gap.
 All plans are summarized; do not re-execute them. Next:
-`$gsd-discuss-phase 06 --ws first-playable-game`. Phase06 has not started.
+`$gsd-execute-phase 06 --ws first-playable-game`. Phase06 planning is complete:
+four plans, ten tasks and four dependent waves. Independent recheck found
+zero blockers or warnings; both requirements and all 14 context decisions
+have planned coverage. No runtime or private qualification ran in planning.
+Implementation and named verification remain pending.
 
 ## Established Results and Open Work
 
 - Phase04 accepted 2026-10-12 for its original public fixture, frontend scenario
   and bounded Z80/YM2610 candidate workloads. Its62 live completed plans remain.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 Complete after named UAT.
-- Phase06 Active Title Control and Phase07 Sound and Scenario Qualification unstarted.
+- Phase06 Active Title Control is planned with 0/4 plans executed; Phase07 Sound and Scenario Qualification is unstarted.
 - The source-qualified unmapped sound-write discard repair is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`, with retained synthetic evidence.
 - The maintained runner records bounded first-main-or-sound diagnostics and
@@ -98,8 +102,8 @@ All plans are summarized; do not re-execute them. Next:
 ## Progress
 
 Progress:[█████░░░░░] 50%; two of four phases accepted.
-The active plan count includes62 completed Phase04 plans and four completed Phase05
-plans. The38 retired Phase05 plans and33
+The active plan count includes62 completed Phase04 plans, four completed Phase05
+plans and four pending Phase06 plans. The38 retired Phase05 plans and33
 execution summaries are retained as history; they did not establish boot acceptance.
 
 ## Decisions and Continuity
@@ -116,9 +120,9 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T23:17:57.945Z
-**Stopped at:** Phase 06 discussion complete; context captured; awaiting plan-phase
-**Resume file:** .planning/workstreams/first-playable-game/phases/06-active-title-control/06-CONTEXT.md
+**Last session:** 2026-10-20T23:52:48.749Z
+**Stopped at:** Phase 06 planning complete; four plans reviewed; awaiting execute-phase
+**Resume file:** .planning/workstreams/first-playable-game/phases/06-active-title-control/06-01-PLAN.md
 
 ## Performance Metrics
 
@@ -147,7 +151,7 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-No Phase05 acceptance blocker remains. Phase06 is unstarted and awaits the
-next named step: `$gsd-discuss-phase 06 --ws first-playable-game`.
+No Phase05 acceptance blocker remains. Phase06 is planned and awaits the
+next named step: `$gsd-execute-phase 06 --ws first-playable-game`.
 Do not restart completed plans from historical routing. Active control,
 scrolling and audible sound remain later-phase work.

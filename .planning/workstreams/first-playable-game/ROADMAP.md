@@ -22,7 +22,7 @@ they do not supply current executable instructions.
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
-- [ ] **Phase 6: Active Title Control** — unstarted.
+- [ ] **Phase 6: Active Title Control** — planned; execution pending.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
@@ -38,8 +38,9 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Next: `$gsd-discuss-phase 06 --ws first-playable-game`. Phase06 remains
-unstarted. All Phase05 plans are summarized; do not restart execution or
+Next: `$gsd-execute-phase 06 --ws first-playable-game`. Phase06 planning is
+complete: four plans, ten tasks, four dependent waves; implementation and
+named verification remain pending. All Phase05 plans are summarized; do not restart execution or
 generate gap plans for historical routing.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
@@ -104,7 +105,30 @@ Plans:
   1. A user can enter the selected active scene in RetroArch and use the documented mapping to move and fire; the effects come from guest execution and emulated input, not title-specific canned output.
   2. A user can see the scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing behavior stated precisely and original slowdown preserved where modeled.
 
-**Plans**: TBD
+**Plans**: 4 plans; ten tasks in four dependent waves. Execution and named verification remain pending.
+
+Plans:
+
+**Wave 1**
+
+- [ ] 06-01-PLAN.md — Additive P1 held controls through native guest and libretro pixels, with lifecycle/isolation controls.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 06-02-PLAN.md — Bounded native schedules, ordinary first-character Mission1 entry and frozen movement/fire/scroll causal pairs.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 06-03-PLAN.md — Independent composition regressions and coherent MVS frame/event cadence; preserve the 60Hz public fixture.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 06-04-PLAN.md — Actual pinned RetroArch sampled-input/video-bound scene proof, public checks and independent review.
+
+All waves retain private media/captures locally. Calibration freezes exact
+landmarks, schedules, regions and predicates before fresh paired acceptance;
+no plan substitutes BIOS start, synthetic success or screenshot change for
+active control. Sound/full scenario qualification remains Phase7.
 
 ### Phase 7: Sound and Scenario Qualification
 
@@ -139,7 +163,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
-|6. Active Title Control|0/0|Not started|—|
+|6. Active Title Control|0/4|Planned; execution pending|—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
