@@ -1687,6 +1687,110 @@ static void add_data_register_direct(owned_cpu *cpu, unsigned source_reg,
     cpu->sr = flags;
 }
 
+static uint64_t pea_control_ea_cycles(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xffc0)) != UINT16_C(0x4840)) return 0u;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    switch (mode) {
+        case 2u: return UINT64_C(12);
+        case 5u: return UINT64_C(16);
+        case 6u: return UINT64_C(20);
+        case 7u:
+            if (reg == 0u || reg == 2u) return UINT64_C(16);
+            if (reg == 1u || reg == 3u) return UINT64_C(20);
+            return 0u;
+        default: return 0u;
+    }
+}
+
+static owned_cpu_status resolve_pea_control_ea(
+    owned_cpu *cpu, uint16_t opcode, uint32_t *cursor,
+    uint32_t *effective_address) {
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    if (mode == 2u || mode == 5u || mode == 6u ||
+        (mode == 7u && reg < 2u)) {
+        data_alterable_memory_ea ea;
+        owned_cpu_status status = resolve_data_alterable_memory_ea(
+            cpu, (uint16_t)(opcode & UINT16_C(0x003f)), cursor, 4u, &ea);
+        if (status == OWNED_CPU_OK) *effective_address = ea.address;
+        return status;
+    }
+    if (mode != 7u || (reg != 2u && reg != 3u))
+        return OWNED_CPU_UNSUPPORTED_OPCODE;
+
+    const uint32_t extension_address = *cursor;
+    uint16_t extension = 0u;
+    owned_cpu_status status = fetch_word(cpu, cursor, &extension);
+    if (status != OWNED_CPU_OK) return status;
+    if (reg == 2u) {
+        *effective_address = extension_address + sign_extend_word(extension);
+        return OWNED_CPU_OK;
+    }
+
+    /* PEA PC-index admits only the MC68000 brief extension. Full-format
+     * extensions stay outside this CPU subset. */
+    if ((extension & UINT16_C(0x0700)) != 0u)
+        return OWNED_CPU_UNSUPPORTED_OPCODE;
+    const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+    const uint32_t full_index = (extension & UINT16_C(0x8000)) != 0u
+        ? cpu->address_registers[index_register]
+        : cpu->data_registers[index_register];
+    const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+        ? full_index
+        : sign_extend_word((uint16_t)full_index);
+    *effective_address = extension_address + index +
+                         sign_extend_byte((uint8_t)extension);
+    return OWNED_CPU_OK;
+}
+
+static owned_cpu_status execute_pea_control_ea(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const uint64_t instruction_cycles = pea_control_ea_cycles(opcode);
+    uint32_t effective_address = 0u;
+    owned_cpu_status status = resolve_pea_control_ea(
+        cpu, opcode, cursor, &effective_address);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+
+    const uint32_t stack_destination =
+        cpu->address_registers[7] - UINT32_C(4);
+    if ((stack_destination & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         stack_destination, 0, 0);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    /* Table 8-10 gives complete PEA instruction totals. Extensions are
+     * resolved first; no source operand is read and the stack is untouched
+     * until exact timing and counter preflight succeeds. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                             1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    status = push_long(cpu, effective_address);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
 static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t *opcode,
                                     uint64_t *cycles, step_kind *kind) {
     const uint32_t instruction_pc = cpu->pc;
@@ -6513,43 +6617,13 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[reg] = result;
         set_move_flags(cpu, result);
         *cycles = UINT64_C(4);
-    } else if (*opcode == UINT16_C(0x487a)) {
-        /* PEA (d16,PC) (05-25). PRM PEA p. 4-159: push the address,
-         * preserving flags; PC displacement base is the extension word
-         * (p. 2-13). UM Rev. 9.1 Table 8-10 p. 8-8 gives 16(2/2).
-         * Other PEA forms remain unsupported. */
-        uint16_t encoded_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &encoded_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t destination = cpu->address_registers[7] - UINT32_C(4);
-        if ((destination & 1u) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode, destination, 0, 0);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+    } else if (pea_control_ea_cycles(*opcode) != 0u) {
+        /* PEA's control-EA set is distinct from SWAP's overlapping mode 000.
+         * PRM §4 PEA, p. 4-159; UM Rev. 9.1 Table 8-10, p. 8-8. */
+        status = execute_pea_control_ea(cpu, instruction_pc, *opcode,
+                                        &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
-        uint32_t displacement = encoded_displacement;
-        if ((displacement & UINT32_C(0x8000)) != 0u)
-            displacement |= UINT32_C(0xffff0000);
-        status = push_long(cpu, instruction_pc + UINT32_C(2) + displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        *cycles = UINT64_C(16);
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4e90)) {
         /* JSR (An) (guest demanded, plan 05-11). Pushes the address of the next
          * instruction, then continues at An. Other JSR modes stay unsupported
