@@ -253,6 +253,7 @@ SAFE_RUNNER_STATUSES = frozenset({
     "unsupported_guest_event", "guest_stopped",
     "guest_instruction_budget_exhausted", "attract_start",
 })
+MAX_VIDEO_ADVANCE_FRAMES = 600
 PRIVATE_VIDEO_ACTIVITY_FIELDS = frozenset({
     "nonzero_vram_words", "fixed_tilemap_words", "sprite_words",
     "palette_entries", "visible_sprites", "visible_nonfull_y_zoom_samples",
@@ -507,6 +508,7 @@ NATIVE_FAILURE_STATUSES = frozenset({
     "owned_cpu_allocation_failure", "owned_cpu_address_error",
     "owned_cpu_host_fault", "owned_cpu_unsupported_opcode",
     "owned_cpu_budget", "owned_cpu_counter_overflow",
+    "owned_cpu_privilege_violation",
 })
 NATIVE_FAILURE_OPERATIONS = frozenset({"unknown", "read", "write", "interrupt_ack"})
 MAX_POLLED_ROWS = 8
@@ -588,8 +590,16 @@ def _native_failure_tuple_is_valid(failure: dict[object, object]) -> bool:
         if stage in {"observe", "irq_update", "execute"}:
             expected_site = {"observe": "main_observe", "irq_update": "main_irq_update",
                              "execute": "main_execution"}[stage]
+            cpu_execution_statuses = {
+                "unknown", "owned_cpu_invalid_argument",
+                "owned_cpu_allocation_failure", "owned_cpu_address_error",
+                "owned_cpu_privilege_violation", "owned_cpu_host_fault",
+                "owned_cpu_unsupported_opcode", "owned_cpu_counter_overflow",
+            }
+            status_valid = (underlying in cpu_execution_statuses
+                            if stage == "execute" else underlying == "unknown")
             return (reason == "internal_failure" and site == expected_site and
-                    cause == "owned_cpu" and underlying == "unknown" and not has_bus)
+                    cause == "owned_cpu" and status_valid and not has_bus)
         if stage == "bus_access":
             return (reason == "bus_failure" and
                     site in {"main_bus_read", "main_bus_write"} and
@@ -776,13 +786,56 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         return {"status": "native_qualification_failed",
                 "retroarch_observation": "manual-only-unknown",
                 "private_identity_recorded": False}
-    if ("video_advance_frames" in report and
-            (status != "attract_start" or
-             type(report["video_advance_frames"]) is not int or
-             not 1 <= report["video_advance_frames"] <= 60)):
-        return {"status": "native_qualification_failed",
-                "retroarch_observation": "manual-only-unknown",
-                "private_identity_recorded": False}
+    legacy_advance = report.get("video_advance_frames")
+    requested_advance = report.get("video_advance_requested")
+    completed_advance = report.get("video_advance_completed")
+    has_advance = any(key in report for key in (
+        "video_advance_frames", "video_advance_requested",
+        "video_advance_completed"))
+    if has_advance:
+        if status not in {"attract_start", "unsupported_guest_event", "guest_stopped"}:
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        if ("video_advance_frames" in report and
+                (type(legacy_advance) is not int or
+                 not 1 <= legacy_advance <= MAX_VIDEO_ADVANCE_FRAMES)):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        if ("video_advance_requested" in report and
+                (type(requested_advance) is not int or
+                 not 1 <= requested_advance <= MAX_VIDEO_ADVANCE_FRAMES)):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        if ("video_advance_frames" in report and
+                "video_advance_requested" in report and
+                legacy_advance != requested_advance):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        requested = (requested_advance if "video_advance_requested" in report
+                     else legacy_advance)
+        if ("video_advance_requested" in report and
+                "video_advance_completed" not in report):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        if ("video_advance_completed" in report and
+                (requested is None or type(completed_advance) is not int or
+                 not 0 <= completed_advance <= requested or
+                 (status == "attract_start" and
+                  completed_advance != requested) or
+                 (status in {"unsupported_guest_event", "guest_stopped"} and
+                  completed_advance >= requested))):
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
+        if "video_advance_completed" in report and requested is None:
+            return {"status": "native_qualification_failed",
+                    "retroarch_observation": "manual-only-unknown",
+                    "private_identity_recorded": False}
     if ("frame_output_written" in report and
             (type(report["frame_output_written"]) is not bool or
              report["frame_output_written"] is not True or
@@ -798,6 +851,12 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
     }
     if "frame_output_written" in report:
         clean["frame_output_written"] = True
+    if "video_advance_frames" in report:
+        clean["video_advance_frames"] = report["video_advance_frames"]
+    if "video_advance_requested" in report:
+        clean["video_advance_requested"] = report["video_advance_requested"]
+    if "video_advance_completed" in report:
+        clean["video_advance_completed"] = report["video_advance_completed"]
     if "native_failure" in report:
         native_failure = safe_native_failure(report["native_failure"])
         if (status not in {"native_execution_error", "unsupported_guest_event"} or
@@ -847,8 +906,6 @@ def safe_result(report: dict[str, object]) -> dict[str, object]:
         if "input_response" in report:
             input_response = report["input_response"]
             clean["input_response"] = input_response
-        if "video_advance_frames" in report:
-            clean["video_advance_frames"] = report["video_advance_frames"]
         return clean
     if report.get("guest_executed") is True:
         clean["guest_executed"] = True
@@ -997,7 +1054,7 @@ def run_selected_qualification(input_root: Path,
     """Run local selected-media qualification only after freshness is proven."""
     if (isinstance(video_advance_frames, bool) or
             not isinstance(video_advance_frames, int) or
-            not 0 <= video_advance_frames <= 60 or
+            not 0 <= video_advance_frames <= MAX_VIDEO_ADVANCE_FRAMES or
             (scripted_start and video_advance_frames != 0) or
             type(video_state_diagnostic) is not bool or
             (video_state_diagnostic and frame_output_path is None)):
@@ -1416,15 +1473,16 @@ def main() -> int:
     parser.add_argument("--scripted-start", action="store_true",
                         help="run the bounded documented coin/start input schedule")
     parser.add_argument("--video-advance-frames", type=int, default=0,
-                        help="advance at most 60 idle frames after the BIOS entry predicate "
+                        help="advance at most 600 idle frames after the BIOS entry predicate "
                              "before saving the private local image")
     parser.add_argument("--video-state-diagnostic", action="store_true",
                         help="retain the native guest-video activity diagnostic in the "
                              "ignored local report")
     args = parser.parse_args()
-    if (args.video_advance_frames < 0 or args.video_advance_frames > 60 or
+    if (args.video_advance_frames < 0 or
+            args.video_advance_frames > MAX_VIDEO_ADVANCE_FRAMES or
             (args.scripted_start and args.video_advance_frames != 0)):
-        parser.error("video frame advance must be 0-60 and cannot combine with --scripted-start")
+        parser.error("video frame advance must be 0-600 and cannot combine with --scripted-start")
     if args.video_state_diagnostic and (args.check_fresh or args.negative_controls):
         parser.error("video state diagnostic applies only to selected qualification")
 

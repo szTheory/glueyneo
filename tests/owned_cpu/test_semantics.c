@@ -2599,6 +2599,72 @@ static void move_long_memory_to_memory_covers_table_8_3_ea_matrix(void) {
     }
 }
 
+/* The EA timing matrix above fixes its bases to A0/A1. Exercise the encoded
+ * source and destination register fields independently so every register
+ * pairing, including A7 and same-register postincrement, takes this family. */
+static void move_long_indirect_to_postincrement_covers_address_register_pairs(void) {
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            setUp();
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x2000) |
+                (UINT16_C(3) << 6) |
+                ((uint16_t)destination_register << 9) |
+                (UINT16_C(2) << 3) | (uint16_t)source_register);
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length, opcode);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.address_registers[reg] =
+                    UINT32_C(0x0180) + (uint32_t)reg * UINT32_C(8);
+            before.sr = UINT16_C(0x271f);
+            before.ssp = before.address_registers[7];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint32_t source_address = before.address_registers[source_register];
+            const uint32_t destination_address =
+                before.address_registers[destination_register];
+            const uint32_t value = UINT32_C(0x91a2b3c4);
+            memory.rom[source_address] = (uint8_t)(value >> 24);
+            memory.rom[source_address + 1u] = (uint8_t)(value >> 16);
+            memory.rom[source_address + 2u] = (uint8_t)(value >> 8);
+            memory.rom[source_address + 3u] = (uint8_t)value;
+
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_HEX32((uint32_t)(value >> 16),
+                                    memory.write_values[0]);
+            TEST_ASSERT_EQUAL_HEX32((uint32_t)(value & UINT32_C(0xffff)),
+                                    memory.write_values[1]);
+            TEST_ASSERT_EQUAL_HEX32(destination_address,
+                                    memory.write_addresses[0]);
+            TEST_ASSERT_EQUAL_HEX32(destination_address + 2u,
+                                    memory.write_addresses[1]);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint32_t expected = reg == destination_register
+                    ? before.address_registers[reg] + UINT32_C(4)
+                    : before.address_registers[reg];
+                TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+            }
+            tearDown();
+        }
+    }
+}
+
 /* Source extensions and the full source value are acquired before resolving
  * destination extensions. Postincrement from a shared base is visible to the
  * destination EA, including when both transfers use the same register. */
@@ -34699,6 +34765,7 @@ int main(void) {
     RUN_TEST(move_word_address_indirect_to_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_long_address_indirect_to_address_indirect_covers_all_register_pairs_in_20_cycles);
     RUN_TEST(move_long_memory_to_memory_covers_table_8_3_ea_matrix);
+    RUN_TEST(move_long_indirect_to_postincrement_covers_address_register_pairs);
     RUN_TEST(move_long_memory_to_memory_orders_extensions_and_shared_base_updates);
     RUN_TEST(move_long_memory_to_memory_fault_and_preflight_boundaries);
     RUN_TEST(move_long_address_indirect_to_address_indirect_neighbors_stay_unsupported);

@@ -1059,6 +1059,9 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
            failure.site_valid == 1u &&
            failure.device_cause == GN_MVS_FAILURE_CAUSE_OWNED_CPU &&
            failure.device_cause_valid == 1u);
+    assert(failure.underlying_status ==
+               GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE &&
+           failure.underlying_status_valid == 1u);
     assert(failure.completed_main_instructions == 1u &&
            failure.instruction_boundary_valid == 1u &&
            failure.guest_executed == 1u);

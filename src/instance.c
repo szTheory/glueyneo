@@ -294,6 +294,42 @@ static void gn_mvs_failure_capture_step(gn_image *image,
     }
 }
 
+static gn_mvs_failure_status gn_mvs_failure_status_for_owned_cpu(
+    owned_cpu_status status) {
+    switch (status) {
+        case OWNED_CPU_INVALID_ARGUMENT:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_INVALID_ARGUMENT;
+        case OWNED_CPU_ALLOCATION_FAILURE:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_ALLOCATION_FAILURE;
+        case OWNED_CPU_ADDRESS_ERROR:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_ADDRESS_ERROR;
+        case OWNED_CPU_PRIVILEGE_VIOLATION:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_PRIVILEGE_VIOLATION;
+        case OWNED_CPU_UNSUPPORTED_OPCODE:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE;
+        case OWNED_CPU_HOST_FAULT:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_HOST_FAULT;
+        case OWNED_CPU_COUNTER_OVERFLOW:
+            return GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW;
+        default:
+            return GN_MVS_FAILURE_STATUS_UNKNOWN;
+    }
+}
+
+static void gn_mvs_failure_set_owned_cpu_status(
+    gn_image *image, owned_cpu_status status) {
+    if (image == NULL || image->mvs_failure.valid == 0u) return;
+    gn_mvs_failure *failure = &image->mvs_failure;
+    if (failure->component != GN_MVS_FAILURE_COMPONENT_MAIN_CPU ||
+        failure->stage != GN_MVS_FAILURE_STAGE_EXECUTE ||
+        failure->device_cause != GN_MVS_FAILURE_CAUSE_OWNED_CPU ||
+        failure->bus_access_valid != 0u)
+        return;
+    failure->underlying_status = gn_mvs_failure_status_for_owned_cpu(status);
+    failure->underlying_status_valid = (uint8_t)(
+        failure->underlying_status != GN_MVS_FAILURE_STATUS_UNKNOWN);
+}
+
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count) {
@@ -397,7 +433,7 @@ static void gn_mvs_failure_record_sound(gn_image *image,
     failure->underlying_status_valid = (uint8_t)(
         failure->underlying_status > GN_MVS_FAILURE_STATUS_UNKNOWN &&
         failure->underlying_status <=
-            GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW);
+            GN_MVS_FAILURE_STATUS_OWNED_CPU_PRIVILEGE_VIOLATION);
     if (image->mvs_sound.failure_bus_valid != 0u &&
         image->mvs_sound.failure_operation <= GN_MVS_FAILURE_BUS_INTERRUPT_ACK &&
         image->mvs_sound.failure_width != 0u) {
@@ -2335,7 +2371,8 @@ GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask) {
 }
 
 static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
-                            gn_run_result *out_result) {
+                            gn_run_result *out_result,
+                            owned_cpu_status *out_cpu_status) {
     if (out_result == NULL) return GN_STATUS_INVALID_ARGUMENT;
     memset(out_result, 0, sizeof(*out_result));
     if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
@@ -2344,6 +2381,7 @@ static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
 
     const owned_cpu_run_result cpu_result =
         owned_cpu_run(instance->image->cpu, cycle_budget);
+    if (out_cpu_status != NULL) *out_cpu_status = cpu_result.reason;
     out_result->requested_cycles = cpu_result.requested_cycles;
     out_result->elapsed_cycles = cpu_result.elapsed_cycles;
     out_result->overshoot_cycles = cpu_result.overshoot_cycles;
@@ -2504,7 +2542,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
     memset(out_result, 0, sizeof(*out_result));
     out_result->requested_cycles = cycle_budget;
     if (cycle_budget > GN_MAX_CYCLE_BUDGET) return GN_STATUS_INVALID_ARGUMENT;
-    if (cycle_budget == 0u) return gn_run_cpu(instance, 0u, out_result);
+    if (cycle_budget == 0u) return gn_run_cpu(instance, 0u, out_result, NULL);
 
     uint64_t elapsed = 0u;
     uint64_t instructions = 0u;
@@ -2634,6 +2672,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         image->mvs_sound_step_cycles = 0u;
         image->mvs_protocol.guest_active = 1u;
         gn_status run_status;
+        owned_cpu_status cpu_status = OWNED_CPU_OK;
+        int cpu_status_valid = 0;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
         if (gn_test_mvs_consume_failure(image, GN_TEST_MVS_FAILURE_MAIN_EXECUTE)) {
             memset(&step, 0, sizeof(step));
@@ -2646,7 +2686,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         } else
 #endif
         {
-            run_status = gn_run_cpu(instance, step_budget, &step);
+            run_status = gn_run_cpu(instance, step_budget, &step, &cpu_status);
+            cpu_status_valid = 1;
         }
         image->mvs_protocol.guest_active = 0u;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
@@ -2743,6 +2784,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                 image->mvs_failure.opcode_valid = 1u;
             }
         }
+        if (cpu_status_valid != 0)
+            gn_mvs_failure_set_owned_cpu_status(image, cpu_status);
         gn_mvs_failure_capture_step(image, &step, cpu_observation.pc);
         if (run_status != GN_STATUS_OK) {
             if (image->mvs_failure.valid == 0u)
@@ -2811,7 +2854,7 @@ GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
         instance->image->mvs_region_count != 0u) {
         return gn_run_mvs(instance, cycle_budget, out_result);
     }
-    return gn_run_cpu(instance, cycle_budget, out_result);
+    return gn_run_cpu(instance, cycle_budget, out_result, NULL);
 }
 
 GN_API gn_status gn_observe_mvs_bus_fault(

@@ -210,17 +210,16 @@ title-timeout transfer does not emit this line. This is the documented BIOS P1
 Start protocol indication, not proof that the game accepted the start or that
 credits were deducted after return. A local headless qualification may render
 the frame at this BIOS-to-cartridge boundary, or use the bounded
-`--video-advance-frames 1..60` option to inspect a later idle state. Its unique
-PPM remains under ignored `local/qualification` and is not copied to reports or
-tests. The local report marks `frame_output_written` only after the requested
-PPM is fully saved; an earlier guest fault or stop before the attract/start
-checkpoint remains a diagnostic without an expected frame. The accepted
-attract/start predicate remains a protocol observation:
-the sampled selected-media boundary and its one-frame continuation were black,
-and the continuation stopped on an unsupported guest event. Neither result
-establishes a rendered title. GNFX continues using its existing 200,000-cycle
-fixture frame path. Selected RetroArch content selection and presentation,
-title response, and physical-board input behavior remain unqualified.
+`--video-advance-frames 1..600` option to inspect a later no-input state. Its
+unique PPM remains under ignored `local/qualification` and is not copied to
+reports or tests. The local report preserves the requested count and the number
+of complete guest frames actually run after the checkpoint; an early stop or
+fault keeps its status and records the completed count separately. It marks
+`frame_output_written` only after the invocation-matched PPM is fully saved.
+Neither the BIOS protocol predicate nor a nonblack frame alone establishes a
+rendered title. GNFX continues using its existing 200,000-cycle fixture frame
+path. Selected RetroArch content selection and presentation, title response,
+and physical-board input behavior remain unqualified.
 
 For a focused local video diagnosis, invoke `mvs_qualify` directly with
 `--video-state-diagnostic` alongside `--frame-output`. It writes aggregate
@@ -1428,7 +1427,10 @@ are zero. Components are
 `timing_accounting`; reasons are `internal_failure`, `bus_failure`,
 `cycle_limit`, `invalid_state`, `clock_overflow`, or `accounting_mismatch`.
 Only tested component/stage/reason/site/cause/status combinations are valid.
-The local report retains these bounded private execution details for diagnosis.
+For owned-CPU execution failures, `underlying_status` records the bounded CPU
+reason (for example, `owned_cpu_unsupported_opcode`); injected failures and
+older reports may still leave it unknown. The local report retains these
+bounded private execution details for diagnosis.
 The separate `public_result` projection contains only generic status,
 `guest_executed`, and finite component/stage/reason/site tokens; it drops
 validity flags, cycle and instruction counts, PC/opcode, bus details, media

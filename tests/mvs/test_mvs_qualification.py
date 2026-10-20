@@ -432,7 +432,7 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(scripted_no_response["input_response"], "not_observed")
         invalid = qualification.run_selected_qualification(
             Path("."), "not-run", freshness=lambda: self.fail("must validate first"),
-            video_advance_frames=61)
+            video_advance_frames=601)
         self.assertEqual(invalid["status"], "video_advance_out_of_bounds")
 
     def test_private_video_activity_is_forwarded_and_retained_locally(self) -> None:
@@ -2001,7 +2001,7 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(rejected_path.returncode, 2, suffix)
                 self.assertEqual(rejected_path.stdout, "", suffix)
             self.assertEqual(list(outside.glob("phase05-*.ppm")), [])
-            for invalid in ("0", "61", "-1", "1x"):
+            for invalid in ("0", "601", "-1", "1x"):
                 rejected = subprocess.run(
                     [runner, output_path, "--video-advance-frames", invalid],
                     capture_output=True, text=True, check=False)
@@ -2048,8 +2048,11 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(advanced.returncode, 0, advanced.stdout)
         advanced_report = json.loads(advanced.stdout)
         self.assertEqual(advanced_report.get("video_advance_frames"), 1)
+        self.assertEqual(advanced_report.get("video_advance_requested"), 1)
+        self.assertEqual(advanced_report.get("video_advance_completed"), 1)
         advanced_safe = safe_result(advanced_report)
         self.assertEqual(advanced_safe.get("video_advance_frames"), 1)
+        self.assertEqual(advanced_safe.get("video_advance_completed"), 1)
         safe = safe_result(json.loads(execution.stdout))
         self.assertEqual(safe["status"], "attract_start")
         self.assertEqual(safe["checkpoint"], {
@@ -2153,6 +2156,8 @@ class ImporterTests(unittest.TestCase):
         self.assertIs(native["guest_executed"], True)
         self.assertEqual(native["native_failure"]["component"], "main_cpu")
         self.assertEqual(native["native_failure"]["stage"], "execute")
+        self.assertEqual(native["native_failure"]["underlying_status"],
+                         "owned_cpu_unsupported_opcode")
         safe = safe_result(native)
         self.assertEqual(safe["status"], "unsupported_guest_event")
         self.assertIs(safe["guest_executed"], True)
@@ -2228,6 +2233,61 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(spoof["status"], "native_qualification_failed")
         self.assertIs(safe["private_identity_recorded"], False)
         self.assertNotIn("archive_path", safe)
+
+    def test_video_advance_report_separates_requested_and_completed_frames(self) -> None:
+        checkpoint = {"user_request": "demo", "chunk": 1,
+                      "user_mode_corroborated": True}
+        good = safe_result({
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": checkpoint, "frame_output_written": True,
+            "video_advance_frames": 360, "video_advance_requested": 360,
+            "video_advance_completed": 360,
+        })
+        self.assertEqual(good["status"], "attract_start")
+        self.assertEqual(good["video_advance_frames"], 360)
+        self.assertEqual(good["video_advance_completed"], 360)
+
+        faulted = safe_result({
+            "status": "unsupported_guest_event", "guest_executed": True,
+            "frame_output_written": True,
+            "video_advance_frames": 360, "video_advance_requested": 360,
+            "video_advance_completed": 17,
+        })
+        self.assertEqual(faulted["status"], "unsupported_guest_event")
+        self.assertEqual(faulted["video_advance_completed"], 17)
+
+        for malformed in (
+            {"video_advance_frames": 601, "video_advance_completed": 601},
+            {"video_advance_frames": 60, "video_advance_completed": 61},
+            {"video_advance_frames": 60, "video_advance_completed": True},
+            {"video_advance_completed": 1},
+            {"video_advance_requested": 60},
+        ):
+            report = {
+                "status": "attract_start", "guest_executed": True,
+                "checkpoint": checkpoint, "frame_output_written": True,
+                **malformed,
+            }
+            self.assertEqual(safe_result(report)["status"],
+                             "native_qualification_failed")
+
+        for status in ("unsupported_guest_event", "guest_stopped"):
+            report = {
+                "status": status, "guest_executed": True,
+                "frame_output_written": True,
+                "video_advance_requested": 60,
+                "video_advance_completed": 60,
+            }
+            self.assertEqual(safe_result(report)["status"],
+                             "native_qualification_failed")
+
+        stopped = safe_result({
+            "status": "guest_stopped", "guest_executed": True,
+            "frame_output_written": True,
+            "video_advance_frames": 360, "video_advance_completed": 12,
+        })
+        self.assertEqual(stopped["status"], "guest_stopped")
+        self.assertEqual(stopped["video_advance_completed"], 12)
         spoofs = {
             "extra key": {**good, "pc": 256},
             "missing key": {"user_request": "demo", "chunk": 1},
@@ -2694,8 +2754,9 @@ class ImporterTests(unittest.TestCase):
                 "component": "main_cpu", "stage": "execute",
                 "reason": "internal_failure", "site": "main_execution",
                 "site_valid": True, "device_cause": "owned_cpu",
-                "device_cause_valid": True, "underlying_status": "unknown",
-                "underlying_status_valid": False, "emulated_cycle": 1234,
+                "device_cause_valid": True,
+                "underlying_status": "owned_cpu_unsupported_opcode",
+                "underlying_status_valid": True, "emulated_cycle": 1234,
                 "emulated_cycle_valid": True, "completed_main_instructions": 1,
                 "instruction_boundary_valid": True, "pc": 0xC00000,
                 "pc_valid": True, "opcode": 0x4E71, "opcode_valid": True,
@@ -3116,6 +3177,7 @@ def main() -> int:
             ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
             ImporterTests("test_requested_fault_boundary_frame_failure_is_not_swallowed"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
+            ImporterTests("test_video_advance_report_separates_requested_and_completed_frames"),
             ImporterTests("test_missing_audio_region_is_a_safe_stop_without_guest_execution"),
             ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
             ImporterTests("test_diagnosis_keeps_only_the_whitelisted_public_shape"),

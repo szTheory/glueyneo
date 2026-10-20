@@ -19,7 +19,7 @@
 #define MAX_RUN_CHUNKS 256u
 #define MAX_INPUT_SCRIPT_FRAMES 64u
 #define MVS_FRAME_CYCLES UINT64_C(202752)
-#define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(60)
+#define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(600)
 
 typedef struct {
     uint32_t coin_frame;
@@ -104,6 +104,7 @@ static int repeated_boundary_suffix(const uint32_t *boundaries, size_t count) {
 static void print_attract_start(unsigned chunk,
                                 const gn_mvs_attract_verdict *verdict,
                                 uint32_t video_advance_frames,
+                                uint32_t video_advance_completed,
                                 int frame_output_written) {
     printf("{\"status\":\"attract_start\",\"guest_executed\":true,"
            "\"checkpoint\":{\"user_request\":\"%s\",\"chunk\":%u,"
@@ -111,7 +112,10 @@ static void print_attract_start(unsigned chunk,
            verdict->user_request == GN_MVS_REQUEST_TITLE ? "title" : "demo", chunk,
            verdict->user_mode_corroborated != 0u ? "true" : "false");
     if (video_advance_frames != 0u)
-        printf(",\"video_advance_frames\":%u", video_advance_frames);
+        printf(",\"video_advance_frames\":%u,\"video_advance_requested\":%u,"
+               "\"video_advance_completed\":%u",
+               video_advance_frames, video_advance_frames,
+               video_advance_completed);
     if (frame_output_written != 0)
         printf(",\"frame_output_written\":true");
     puts("}");
@@ -245,7 +249,9 @@ static int print_native_execution_error(const gn_instance *instance);
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
                                          int fallback_guest_executed,
-                                         int frame_output_written);
+                                         int frame_output_written,
+                                         uint32_t video_advance_requested,
+                                         uint32_t video_advance_completed);
 
 /* 0 means no checkpoint, 1 means a diagnostic result was reported, and -1
  * means native execution or local video output failed. */
@@ -275,7 +281,8 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
                 return -1;
             }
             print_unsupported_guest_event(instance, &result, 1,
-                                          frame_output_path != NULL);
+                                          frame_output_path != NULL,
+                                          video_advance_frames, frame);
             return 1;
         }
         if (result.reason == GN_RUN_STOPPED) {
@@ -285,10 +292,16 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
                 return -1;
             }
             if (frame_output_path != NULL)
-                puts("{\"status\":\"guest_stopped\",\"guest_executed\":true,"
-                     "\"frame_output_written\":true}");
+                printf("{\"status\":\"guest_stopped\",\"guest_executed\":true,"
+                       "\"frame_output_written\":true");
             else
-                puts("{\"status\":\"guest_stopped\",\"guest_executed\":true}");
+                printf("{\"status\":\"guest_stopped\",\"guest_executed\":true");
+            if (video_advance_frames != 0u)
+                printf(",\"video_advance_frames\":%u,"
+                       "\"video_advance_requested\":%u,"
+                       "\"video_advance_completed\":%u",
+                       video_advance_frames, video_advance_frames, frame);
+            puts("}");
             return 1;
         }
     }
@@ -297,6 +310,7 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
         return -1;
     }
     print_attract_start(chunk, &verdict, video_advance_frames,
+                        video_advance_frames,
                         frame_output_path != NULL);
     return 1;
 }
@@ -362,7 +376,7 @@ static int scripted_frame_failure(const gn_instance *instance,
             return 1;
         }
         print_unsupported_guest_event(instance, result, 1,
-                                      frame_output_path != NULL);
+                                      frame_output_path != NULL, 0u, 0u);
         *out_exit_code = 0;
         return 1;
     }
@@ -545,6 +559,7 @@ static const char *failure_status_name(gn_mvs_failure_status value) {
         case GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE: return "owned_cpu_unsupported_opcode";
         case GN_MVS_FAILURE_STATUS_OWNED_CPU_BUDGET: return "owned_cpu_budget";
         case GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW: return "owned_cpu_counter_overflow";
+        case GN_MVS_FAILURE_STATUS_OWNED_CPU_PRIVILEGE_VIOLATION: return "owned_cpu_privilege_violation";
         default: return NULL;
     }
 }
@@ -608,11 +623,22 @@ static int failure_tuple_is_valid(const gn_mvs_failure *failure) {
                     : failure->stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE
                         ? GN_MVS_FAILURE_SITE_MAIN_IRQ_UPDATE
                         : GN_MVS_FAILURE_SITE_MAIN_EXECUTION;
+            const int execution_status_valid =
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_INVALID_ARGUMENT ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_ALLOCATION_FAILURE ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_ADDRESS_ERROR ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_PRIVILEGE_VIOLATION ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_HOST_FAULT ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_UNSUPPORTED_OPCODE ||
+                failure->underlying_status == GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW;
             return failure->reason == GN_MVS_FAILURE_REASON_INTERNAL_FAILURE &&
                    failure->site == site &&
                    failure->device_cause == GN_MVS_FAILURE_CAUSE_OWNED_CPU &&
-                   failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN &&
-                   !has_bus;
+                   !has_bus &&
+                   (failure->stage == GN_MVS_FAILURE_STAGE_EXECUTE
+                        ? execution_status_valid
+                        : failure->underlying_status == GN_MVS_FAILURE_STATUS_UNKNOWN);
         }
         if (failure->stage == GN_MVS_FAILURE_STAGE_BUS_ACCESS) {
             const int read = failure->site == GN_MVS_FAILURE_SITE_MAIN_BUS_READ;
@@ -742,7 +768,7 @@ static int failure_details_are_valid(const gn_mvs_failure *failure) {
         failure->device_cause < GN_MVS_FAILURE_CAUSE_UNKNOWN ||
         failure->device_cause > GN_MVS_FAILURE_CAUSE_TIMING_ACCOUNTING ||
         failure->underlying_status < GN_MVS_FAILURE_STATUS_UNKNOWN ||
-        failure->underlying_status > GN_MVS_FAILURE_STATUS_OWNED_CPU_COUNTER_OVERFLOW ||
+        failure->underlying_status > GN_MVS_FAILURE_STATUS_OWNED_CPU_PRIVILEGE_VIOLATION ||
         failure->operation < GN_MVS_FAILURE_BUS_UNKNOWN ||
         failure->operation > GN_MVS_FAILURE_BUS_INTERRUPT_ACK) return 0;
     const int has_bus = failure->bus_access_valid != 0u;
@@ -830,7 +856,9 @@ static int print_native_execution_error(const gn_instance *instance) {
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
                                          int fallback_guest_executed,
-                                         int frame_output_written) {
+                                         int frame_output_written,
+                                         uint32_t video_advance_requested,
+                                         uint32_t video_advance_completed) {
     gn_mvs_failure failure;
     memset(&failure, 0, sizeof(failure));
     const int have_failure =
@@ -842,6 +870,12 @@ static void print_unsupported_guest_event(const gn_instance *instance,
            guest_executed != 0 ? "true" : "false");
     if (frame_output_written != 0)
         printf(",\"frame_output_written\":true");
+    if (video_advance_requested != 0u)
+        printf(",\"video_advance_frames\":%u,"
+               "\"video_advance_requested\":%u,"
+               "\"video_advance_completed\":%u",
+               video_advance_requested, video_advance_requested,
+               video_advance_completed);
     if (result != NULL) {
         gn_mvs_bus_fault_observation observation;
         memset(&observation, 0, sizeof(observation));
@@ -979,7 +1013,7 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
         }
         if (result.reason == GN_RUN_FAULT) {
             print_unsupported_guest_event(instance, &result,
-                                          total_instructions != 0u, 0);
+                                          total_instructions != 0u, 0, 0u, 0u);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) {
@@ -1039,7 +1073,8 @@ static int parse_video_advance_frames(const char *text, uint32_t *out_frames) {
     for (const char *cursor = text; *cursor != '\0'; ++cursor) {
         if (*cursor < '0' || *cursor > '9') return 0;
         const uint32_t digit = (uint32_t)(*cursor - '0');
-        if (value > (MAX_VIDEO_ADVANCE_FRAMES - digit) / 10u) return 0;
+        if (digit > MAX_VIDEO_ADVANCE_FRAMES ||
+            value > (MAX_VIDEO_ADVANCE_FRAMES - digit) / 10u) return 0;
         value = value * 10u + digit;
     }
     if (value == 0u || value > MAX_VIDEO_ADVANCE_FRAMES) return 0;
