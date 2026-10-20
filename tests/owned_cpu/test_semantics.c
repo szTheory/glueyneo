@@ -3592,6 +3592,41 @@ static void add_word_predecrement_odd_source_commits_before_vector_three(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), after.address_registers[2]);
 }
 
+static void add_long_predecrement_odd_source_commits_before_vector_three(void) {
+    const uint8_t program[] = {UINT8_C(0xd0), UINT8_C(0xa2)};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x185);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xd0a2), result.instruction_register);
+    for (size_t read = reads_before; read < memory.reads; ++read) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[read]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x183), memory.read_addresses[read]);
+    }
+    for (size_t write = writes_before; write < memory.write_attempts; ++write) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.write_addresses[write]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x183), memory.write_addresses[write]);
+    }
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), after.address_registers[2]);
+}
+
 static void add_word_postincrement_host_read_failure_keeps_fault_context(void) {
     const uint8_t program[] = {UINT8_C(0xd0), UINT8_C(0x58)};
     memset(&memory, 0, sizeof(memory));
@@ -24421,6 +24456,7 @@ int main(void) {
     RUN_TEST(add_word_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(add_long_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(add_word_predecrement_odd_source_commits_before_vector_three);
+    RUN_TEST(add_long_predecrement_odd_source_commits_before_vector_three);
     RUN_TEST(add_word_postincrement_host_read_failure_keeps_fault_context);
     RUN_TEST(or_word_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(or_long_postincrement_odd_source_commits_before_vector_three);
