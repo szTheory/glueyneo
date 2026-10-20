@@ -6825,10 +6825,8 @@ static void cmpi_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x0c, 0x88, 0x00, 0x00, 0x00, 0x01}, "CMPI.L #imm,A0"},
-        {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01}, "CMPI.L #imm,(A0)"},
-        {{0x0c, 0x20, 0x00, 0x01}, "CMPI.B #imm,-(A0)"},
-        {{0x0c, 0xb0, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #imm,(d8,A0,D0.W)"},
         {{0x0c, 0x7b, 0x00, 0x01, 0x00, 0x00}, "CMPI.W #imm,(d8,PC,D0.W)"},
+        {{0x0c, 0xd0, 0x00, 0x01}, "reserved CMPI size to (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -7076,9 +7074,9 @@ static void cmpi_byte_address_indirect_extension_fault_precedes_operand_read(voi
     tearDown();
 }
 
-static void cmpi_byte_displacement_memory_neighbors_stay_unsupported(void) {
+static void cmpi_byte_pc_displacement_memory_stays_unsupported(void) {
     static const uint16_t opcodes[] = {
-        UINT16_C(0x0c20), /* CMPI.B #imm,-(A0) */
+        UINT16_C(0x0c3a), /* CMPI.B #imm,(d16,PC) */
     };
     for (size_t i = 0u; i < sizeof(opcodes) / sizeof(opcodes[0]); ++i) {
         setUp();
@@ -7106,11 +7104,11 @@ static void cmpi_byte_displacement_memory_neighbors_stay_unsupported(void) {
     }
 }
 
-static void cmpi_byte_indexed_rejects_scaled_and_unobserved_neighbors(void) {
+static void cmpi_byte_indexed_rejects_pc_relative_neighbors(void) {
     static const uint8_t neighbors[][6] = {
-        {0x0cu, 0xb0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* CMPI.L An-indexed */
         {0x0cu, 0x3bu, 0x00u, 0x00u, 0x00u, 0x00u}, /* CMPI.B PC-indexed */
         {0x0cu, 0x7bu, 0x00u, 0x00u, 0x00u, 0x00u}, /* CMPI.W PC-indexed */
+        {0x0cu, 0x3au, 0x00u, 0x00u, 0x00u, 0x00u}, /* CMPI.B PC-displacement */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
@@ -7415,18 +7413,21 @@ static void cmpi_word_postincrement_odd_address_commits_before_vector_three(void
     cpu = NULL;
 }
 
-static void cmpi_word_postincrement_neighbors_stay_unsupported(void) {
+static void cmpi_memory_pc_relative_neighbors_stay_unsupported(void) {
     static const struct {
-        uint8_t program[4];
+        uint8_t program[8];
+        size_t length;
         const char *name;
     } neighbors[] = {
-        {{0x0cu, 0x18u, 0x00u, 0x01u}, "CMPI.B #imm,(An)+"},
-        {{0x0cu, 0x98u, 0x00u, 0x00u}, "CMPI.L #imm,(An)+"},
+        {{0x0cu, 0x3au, 0x00u, 0x01u, 0x00u, 0x00u}, 6u,
+         "CMPI.B #imm,(d16,PC)"},
+        {{0x0cu, 0xbbu, 0x00u, 0x00u, 0x00u, 0x01u, 0x00u, 0x00u}, 8u,
+         "CMPI.L #imm,(d8,PC,Xn)"},
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
-                                                       sizeof(neighbors[index].program));
+                                                       neighbors[index].length);
     }
 }
 
@@ -7657,8 +7658,8 @@ static void cmpi_long_displacement_rejects_unobserved_neighbors(void) {
         uint8_t program[8];
         const char *name;
     } neighbors[] = {
-        {{0x0c, 0xa0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, "CMPI.L #imm,(An)+"},
-        {{0x0c, 0xb0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, "CMPI.L #imm,indexed"},
+        {{0x0c, 0xba, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, "CMPI.L #imm,(d16,PC)"},
+        {{0x0c, 0xbb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, "CMPI.L #imm,(d8,PC,Xn)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -10032,16 +10033,18 @@ static void cmpi_byte_word_long_data_alterable_memory_covers_all_eas(void) {
                         emit_word(program, &length, UINT16_C(0x0004));
                         address += UINT32_C(4);
                     } else if (forms[form_index].mode == 6u) {
-                        emit_word(program, &length, UINT16_C(0x1002)); /* D1.W + 2 */
-                        address += UINT32_C(6);
+                        emit_word(program, &length, (uint16_t)(UINT16_C(0x8002) |
+                            (uint16_t)(base_register << 12))); /* same An index + 2 */
+                        address = UINT32_C(0x82) +
+                            (uint32_t)base_register * UINT32_C(4);
                     } else if (forms[form_index].mode == 7u &&
                                forms[form_index].ea_extension_words == 1u) {
-                        address = UINT32_C(0x0300) +
+                        address = UINT32_C(0x01a0) +
                             (uint32_t)compare_index * UINT32_C(0x10);
                         if (width == 1u) address += UINT32_C(1);
                         emit_word(program, &length, (uint16_t)address);
                     } else if (forms[form_index].mode == 7u) {
-                        address = UINT32_C(0x0340) +
+                        address = UINT32_C(0x01c0) +
                             (uint32_t)compare_index * UINT32_C(0x10);
                         if (width == 1u) address += UINT32_C(1);
                         emit_word(program, &length, (uint16_t)(address >> 16));
@@ -10059,9 +10062,11 @@ static void cmpi_byte_word_long_data_alterable_memory_covers_all_eas(void) {
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_capture_state(cpu, &before));
                     for (unsigned reg = 0u; reg < 8u; ++reg) {
-                        before.address_registers[reg] = UINT32_C(0x0180) +
-                            (uint32_t)reg * UINT32_C(0x10) +
-                            (width == 1u ? UINT32_C(1) : UINT32_C(0));
+                        before.address_registers[reg] =
+                            forms[form_index].mode == 6u
+                            ? UINT32_C(0x40) + (uint32_t)reg * UINT32_C(2)
+                            : UINT32_C(0x0180) + (uint32_t)reg * UINT32_C(0x10) +
+                                (width == 1u ? UINT32_C(1) : UINT32_C(0));
                         before.data_registers[reg] = UINT32_C(0xa5000000) + reg;
                     }
                     if (has_base != 0) {
@@ -10071,9 +10076,8 @@ static void cmpi_byte_word_long_data_alterable_memory_covers_all_eas(void) {
                         else if (forms[form_index].mode == 5u)
                             address += UINT32_C(4);
                         else if (forms[form_index].mode == 6u)
-                            address += UINT32_C(6);
+                            address = address * UINT32_C(2) + UINT32_C(2);
                     }
-                    before.data_registers[1] = UINT32_C(4); /* D1.W index */
                     before.sr = (compare_index & 1u) != 0u
                         ? UINT16_C(0x271f) : UINT16_C(0x270f);
                     before.ssp = before.address_registers[7];
@@ -10189,6 +10193,7 @@ static void cmpi_long_memory_low_half_fault_and_counter_preflight_are_read_only(
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), fault_state.address_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(before.sr, fault_state.sr);
     owned_cpu_destroy(cpu);
+    cpu = NULL;
 
     memset(&memory, 0, sizeof(memory));
     create_cpu();
@@ -10212,6 +10217,57 @@ static void cmpi_long_memory_low_half_fault_and_counter_preflight_are_read_only(
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), after.address_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
     owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void assert_cmpi_long_odd_auto_update_commits_before_vector_three(
+    uint16_t opcode, uint32_t initial_base, uint32_t effective_address,
+    uint32_t expected_base) {
+    const uint8_t program[] = {
+        (uint8_t)(opcode >> 8), (uint8_t)opcode,
+        0x12u, 0x34u, 0x56u, 0x78u};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = initial_base;
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(expected_base, after.address_registers[2]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), memory.read_addresses[reads_before + 2u]);
+    for (size_t read = reads_before; read < memory.reads && read < ROM_SIZE; ++read) {
+        TEST_ASSERT_NOT_EQUAL(effective_address, memory.read_addresses[read]);
+        TEST_ASSERT_NOT_EQUAL(effective_address + UINT32_C(2),
+                              memory.read_addresses[read]);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void cmpi_long_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_cmpi_long_odd_auto_update_commits_before_vector_three(
+        UINT16_C(0x0c9a), UINT32_C(0x01e1), UINT32_C(0x01e1),
+        UINT32_C(0x01e5)); /* CMPI.L #imm,(A2)+ */
+}
+
+static void cmpi_long_predecrement_odd_source_commits_before_vector_three(void) {
+    assert_cmpi_long_odd_auto_update_commits_before_vector_three(
+        UINT16_C(0x0ca2), UINT32_C(0x01e3), UINT32_C(0x01df),
+        UINT32_C(0x01df)); /* CMPI.L #imm,-(A2) */
 }
 
 static void cmpi_word_predecrement_odd_address_commits_before_vector_three(void) {
@@ -10288,10 +10344,10 @@ static void cmpi_long_absolute_short_neighbors_stay_unsupported(void) {
         size_t length;
         const char *name;
     } neighbors[] = {
-        {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, 8u,
-         "CMPI.L #imm,(An)"},
-        {{0x0c, 0xa0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, 8u,
-         "CMPI.L #imm,(An)+"},
+        {{0x0c, 0xba, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, 8u,
+         "CMPI.L #imm,(d16,PC)"},
+        {{0x0c, 0xbb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, 8u,
+         "CMPI.L #imm,(d8,PC,Xn)"},
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -10394,7 +10450,7 @@ static void cmpi_long_absolute_long_neighbors_stay_unsupported(void) {
         uint8_t program[10];
         const char *name;
     } neighbors[] = {
-        {{0x0c, 0x90, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,(A0)"},
+        {{0x0c, 0xbc, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,#imm"},
         {{0x0c, 0x88, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00}, "CMPI.L #1,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -27563,14 +27619,14 @@ int main(void) {
     RUN_TEST(cmpi_byte_displacement_memory_compares_all_bases);
     RUN_TEST(cmpi_byte_address_indirect_compares_all_bases_in_12_cycles);
     RUN_TEST(cmpi_byte_address_indirect_extension_fault_precedes_operand_read);
-    RUN_TEST(cmpi_byte_displacement_memory_neighbors_stay_unsupported);
-    RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_unobserved_neighbors);
+    RUN_TEST(cmpi_byte_pc_displacement_memory_stays_unsupported);
+    RUN_TEST(cmpi_byte_indexed_rejects_pc_relative_neighbors);
     RUN_TEST(cmpi_byte_indexed_rejects_scaled_and_full_extensions_without_operand_read);
     RUN_TEST(cmpi_word_immediate_to_data_register_compares_all_registers);
     RUN_TEST(cmpi_long_immediate_to_data_register_compares_all_registers_in_14_cycles);
     RUN_TEST(cmpi_word_postincrement_compares_flags_and_advances_all_bases);
     RUN_TEST(cmpi_word_postincrement_odd_address_commits_before_vector_three);
-    RUN_TEST(cmpi_word_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(cmpi_memory_pc_relative_neighbors_stay_unsupported);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_compares_register_and_index_variants);
     RUN_TEST(cmpi_word_immediate_to_indexed_memory_odd_address_takes_vector_three_before_operand_read);
     RUN_TEST(cmpi_word_indexed_rejects_scaled_or_full_extension_without_operand_read);
@@ -27625,6 +27681,8 @@ int main(void) {
     RUN_TEST(cmpi_word_immediate_to_data_alterable_memory_eas_compares_without_writes);
     RUN_TEST(cmpi_byte_word_long_data_alterable_memory_covers_all_eas);
     RUN_TEST(cmpi_long_memory_low_half_fault_and_counter_preflight_are_read_only);
+    RUN_TEST(cmpi_long_postincrement_odd_source_commits_before_vector_three);
+    RUN_TEST(cmpi_long_predecrement_odd_source_commits_before_vector_three);
     RUN_TEST(cmpi_word_predecrement_odd_address_commits_before_vector_three);
     RUN_TEST(cmpi_word_absolute_short_sign_extends_and_traps_before_odd_read);
     RUN_TEST(cmpi_word_absolute_short_neighbors_stay_unsupported);

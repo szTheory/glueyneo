@@ -156,7 +156,7 @@ static void set_move_byte_flags(owned_cpu *cpu, uint8_t result) {
 }
 
 /* CMPA and CMPI use destination-minus-source arithmetic flags, preserving X.
- * The word and long CMPI memory forms share this helper across their EAs. */
+ * CMPI.B/W/L memory forms share this helper across their data-alterable EAs. */
 static void set_compare_flags(owned_cpu *cpu, uint32_t destination,
                               uint32_t source, unsigned width) {
     const uint32_t mask = width == 1u ? UINT32_C(0xff) :
@@ -3146,30 +3146,50 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = total_cycles;
-    } else if ((*opcode & UINT16_C(0xffc0)) == UINT16_C(0x0c40) &&
+    } else if ((*opcode & UINT16_C(0xff00)) == UINT16_C(0x0c00) &&
+               ((*opcode >> 6) & 3u) < 3u &&
                is_data_alterable_memory_ea(*opcode) != 0) {
-        /* CMPI.W #imm,<data-alterable memory EA>. The same resolver and
-         * compare-flag helper cover all seven MC68000 memory forms. PRM §4
-         * CMPI defines operand-minus-immediate N/Z/V/C with X preserved and
-         * no destination write. UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0)+;
-         * Table 8-1 p. 8-2 supplies the selected EA timing. */
-        uint16_t source = 0u;
-        status = fetch_word(cpu, &cursor, &source);
+        /* CMPI.B/W/L #imm,<data-alterable memory EA>. Fetch the immediate
+         * words before EA extensions, then read (never write) the operand.
+         * PRM §4 CMPI pp. 4-79 to 4-80 defines destination-minus-immediate
+         * N/Z/V/C, preserved X and unchanged memory. UM Rev. 9.1 Table 8-5
+         * p. 8-5 gives byte/word 8(2/0)+ and long 12(3/0)+; Table 8-1 p. 8-2
+         * supplies the width-specific EA timing. The odd PI/PD vector-3 base
+         * updates follow pinned generated MAME CMPI.W/L PI/PD handlers as
+         * emulator-differential evidence only; terminal host read failures
+         * retain the owned-core contract of updating PI only after a complete
+         * operand read and PD before access.
+         */
+        const unsigned size_code = (unsigned)((*opcode >> 6) & 3u);
+        const unsigned width = size_code == 0u ? 1u :
+            size_code == 1u ? 2u : 4u;
+        uint32_t source = 0u;
+        uint16_t immediate_high = 0u;
+        uint16_t immediate_low = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_high);
+        if (status == OWNED_CPU_OK && width == 4u)
+            status = fetch_word(cpu, &cursor, &immediate_low);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
+        source = width == 4u
+            ? ((uint32_t)immediate_high << 16) | (uint32_t)immediate_low
+            : width == 1u ? (uint32_t)(uint8_t)immediate_high
+                          : (uint32_t)immediate_high;
+
         data_alterable_memory_ea ea;
         status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
-                                                   2u, &ea);
+                                                   width, &ea);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        const uint64_t total_cycles = UINT64_C(8) + ea.address_cycles;
-        if ((ea.address & UINT32_C(1)) != 0u) {
+        const uint64_t base_cycles = width == 4u ? UINT64_C(12) : UINT64_C(8);
+        const uint64_t total_cycles = base_cycles + ea.address_cycles;
+        if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
@@ -3189,8 +3209,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (status != OWNED_CPU_OK) return status;
         if (ea.has_base_update != 0u && ea.update_after_access == 0u)
             write_address_register(cpu, ea.base_register, ea.updated_base);
-        uint16_t destination = 0u;
-        status = read_word(cpu, ea.address, &destination);
+
+        uint32_t destination = 0u;
+        if (width == 1u) {
+            uint8_t value = 0u;
+            status = read_byte(cpu, ea.address, &value);
+            destination = value;
+        } else if (width == 2u) {
+            uint16_t value = 0u;
+            status = read_word(cpu, ea.address, &value);
+            destination = value;
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            destination = ((uint32_t)high << 16) | (uint32_t)low;
+        }
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -3198,212 +3234,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         if (ea.has_base_update != 0u && ea.update_after_access != 0u)
             write_address_register(cpu, ea.base_register, ea.updated_base);
-        set_compare_flags(cpu, destination, source, 2u);
+        set_compare_flags(cpu, destination, source, width);
         *cycles = total_cycles;
-    } else if (*opcode == UINT16_C(0x0c38)) {
-        /* CMPI.B #<data>,(xxx).W (guest demanded by bounded continuation).
-         * PRM §2.2.16 p. 2-18 sign-extends the absolute-short address and
-         * §4 CMPI pp. 4-79 to 4-80 specifies the low immediate byte and
-         * destination-minus-immediate flags (X unchanged; no operand write).
-         * Byte accesses allow odd addresses. UM Rev. 9.1 Table 8-5 p. 8-5
-         * gives 8(2/0)+; Table 8-1 p. 8-2 gives 8(2/0) for byte absolute-short,
-         * totaling 16 clocks and four bus reads (opcode, immediate, EA, data). */
-        uint16_t immediate_word = 0u;
-        uint16_t encoded_address = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_word);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &encoded_address);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t address = sign_extend_word(encoded_address);
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t destination = 0u;
-        status = read_byte(cpu, address, &destination);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t immediate = (uint8_t)immediate_word;
-        const uint8_t difference = (uint8_t)(destination - immediate);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ immediate) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < immediate) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(16);
-    } else if (*opcode == UINT16_C(0x0c39)) {
-        /* CMPI.B #<data>,(xxx).L (guest demanded, plan 05-27 rerun 27). Other
-         * sizes and effective addresses stay unsupported. PRM CMPI p. 4-79:
-         * destination minus the immediate updates N/Z/V/C; X is unchanged and
-         * the destination is not written. UM Rev. 9.1 Table 8-5 (printed p.
-         * 8-5) gives 8(2/0)+ and Table 8-1 (printed p. 8-2) absolute-long
-         * byte/word EA gives 12(3/0), total 20(5/0). This no-prefetch core
-         * reads opcode, immediate, two EA words and one byte operand: five
-         * reads, no writes. */
-        uint16_t immediate_word = 0u;
-        uint16_t address_high = 0u;
-        uint16_t address_low = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_word);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t address = ((uint32_t)address_high << 16) | address_low;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t destination = 0u;
-        status = read_byte(cpu, address, &destination);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t source = (uint8_t)immediate_word;
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(20);
-    } else if (*opcode == UINT16_C(0x0cb8)) {
-        /* CMPI.L #<data>,(xxx).W (guest demanded by bounded continuation).
-         * The absolute-short extension is sign-extended before the ordered
-         * longword read. PRM §2.2.16 p. 2-18 and §4 CMPI pp. 4-79 to 4-80
-         * define the address and destination-minus-immediate flags (X stays
-         * unchanged and memory is not written). UM Rev. 9.1 Table 8-5 p. 8-5
-         * gives CMPI.L to memory 12(3/0)+; Table 8-1 p. 8-2 gives (xxx).W
-         * long EA 12(3/0), totaling 24 clocks and six word reads. */
-        uint16_t immediate_high = 0u;
-        uint16_t immediate_low = 0u;
-        uint16_t encoded_address = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &immediate_low);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &encoded_address);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t address = sign_extend_word(encoded_address);
-        if ((address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             address, 0, 1);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(24), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint16_t operand_high = 0u;
-        uint16_t operand_low = 0u;
-        status = read_word(cpu, address, &operand_high);
-        if (status == OWNED_CPU_OK)
-            status = read_word(cpu, address + UINT32_C(2), &operand_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t source = ((uint32_t)immediate_high << 16) |
-            (uint32_t)immediate_low;
-        const uint32_t destination = ((uint32_t)operand_high << 16) |
-            (uint32_t)operand_low;
-        const uint32_t difference = destination - source;
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(24);
-    } else if (*opcode == UINT16_C(0x0cb9)) {
-        /* CMPI.L #<data>,(xxx).L (guest demanded, plan 05-22). Other sizes and
-         * effective addresses stay unsupported. Operation and condition
-         * codes: PRM section 4 CMPI, pp. 4-79 to 4-80 (operand minus
-         * immediate; X unchanged; the operand is not written). Timing: User's
-         * Manual Rev. 9.1 Table 8-5 (printed p. 8-5) CMPI long to memory
-         * 12(3/0)+ plus Table 8-1 (printed p. 8-2) (xxx).L long 16(4/0) = 28
-         * clocks. */
-        uint16_t immediate_high = 0u;
-        uint16_t immediate_low = 0u;
-        uint16_t address_high = 0u;
-        uint16_t address_low = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &immediate_low);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &address_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t address = ((uint32_t)address_high << 16) | (uint32_t)address_low;
-        if ((address & 1u) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(28), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint16_t operand_high = 0u;
-        uint16_t operand_low = 0u;
-        status = read_word(cpu, address, &operand_high);
-        if (status == OWNED_CPU_OK)
-            status = read_word(cpu, address + UINT32_C(2), &operand_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t source = ((uint32_t)immediate_high << 16) | (uint32_t)immediate_low;
-        const uint32_t destination = ((uint32_t)operand_high << 16) | (uint32_t)operand_low;
-        const uint32_t difference = destination - source;
-        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT32_C(0x80000000)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT32_C(0x80000000)) != 0u) {
-            flags = (uint16_t)(flags | SR_V);
-        }
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(28);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb010)) {
         /* CMP.B (An),Dn (05-27 rerun 38). PRM CMP pp. 4-75 to 4-76:
          * byte subtraction updates N/Z/V/C while preserving X and operands.
@@ -5327,210 +5159,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] = result;
         set_move_flags(cpu, result);
         *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c10)) {
-        /* CMPI.B #<data>,(An) (guest-observed in the current bounded run).
-         * Byte memory is read-only and permits an odd address; An and memory
-         * remain unchanged. PRM §4 CMPI pp. 4-79 to 4-80 defines destination
-         * minus immediate N/Z/V/C with X preserved. UM Rev. 9.1 Table 8-5
-         * (p. 8-5) gives 8(2/0)+; Table 8-1 (p. 8-2) adds 4(1/0) for
-         * (An), totaling 12 clocks and three ordered reads. Other sizes and
-         * addressing modes remain unsupported.
-         */
-        uint16_t immediate_extension = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[base_register];
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t destination = 0u;
-        status = read_byte(cpu, address, &destination);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t source = (uint8_t)immediate_extension;
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c28)) {
-        /* CMPI.B #<data>,(d16,An) (guest-observed, plan 05-02). The immediate
-         * word precedes the signed displacement word. Byte reads are legal at
-         * odd addresses; memory and An are unchanged. PRM §4 CMPI, pp. 4-79
-         * to 4-80, defines operand-minus-immediate N/Z/V/C and preserved X.
-         * UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0)+; Table 8-1 p. 8-2 adds
-         * 8(2/0) for byte (d16,An), totaling 16(4/0). */
-        uint16_t immediate_extension = 0u;
-        uint16_t displacement_extension = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_extension);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &displacement_extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const uint32_t displacement =
-            sign_extend_word(displacement_extension);
-        const uint32_t address = cpu->address_registers[base_register] + displacement;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t destination = 0u;
-        status = read_byte(cpu, address, &destination);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t source = (uint8_t)immediate_extension;
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(16);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0ca8)) {
-        /* CMPI.L #<data>,(d16,An) (guest-observed continuation). Only this
-         * long displacement-memory form is admitted; other long sizes and
-         * effective addresses remain unsupported. PRM §4 CMPI, pp. 4-79 to
-         * 4-80 defines destination minus immediate, N/Z/V/C updates, X
-         * preservation and no destination write. UM Rev. 9.1 Table 8-5
-         * (p. 8-5) gives CMPI long memory 12(3/0)+; Table 8-1 (p. 8-2) adds
-         * 12(3/0) for a long (d16,An) operand, totaling 24(6/0). */
-        uint16_t immediate_high = 0u;
-        uint16_t immediate_low = 0u;
-        uint16_t displacement_extension = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &immediate_low);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &displacement_extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[base_register] +
-                                 sign_extend_word(displacement_extension);
-        if ((address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             address, 0, 1);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(24), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint16_t destination_high = 0u;
-        uint16_t destination_low = 0u;
-        status = read_word(cpu, address, &destination_high);
-        if (status == OWNED_CPU_OK)
-            status = read_word(cpu, address + UINT32_C(2), &destination_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t source = ((uint32_t)immediate_high << 16) |
-                                (uint32_t)immediate_low;
-        const uint32_t destination = ((uint32_t)destination_high << 16) |
-                                    (uint32_t)destination_low;
-        const uint32_t difference = destination - source;
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(24);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c30)) {
-        /* CMPI.B #<data>,(d8,An,Xn) (guest demanded, plan 05-02). The
-         * immediate extension precedes the MC68000 brief-index extension;
-         * scaled and full extensions remain unsupported. PRM section 4 CMPI
-         * pp. 4-79 to 4-80 defines operand-minus-immediate flags (X unchanged,
-         * memory unchanged). UM Rev. 9.1 Table 8-5 p. 8-5 gives byte CMPI to
-         * memory 8(2/0)+ and Table 8-1 p. 8-2 adds 10(2/0) for indexed byte
-         * EA: 18 clocks. The byte operand may be at an odd address. */
-        uint16_t immediate_extension = 0u;
-        uint16_t index_extension = 0u;
-        status = fetch_word(cpu, &cursor, &immediate_extension);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &index_extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        if ((index_extension & UINT16_C(0x0700)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return OWNED_CPU_UNSUPPORTED_OPCODE;
-        }
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const unsigned index_register = (unsigned)((index_extension >> 12) & 7u);
-        const uint32_t index_full = (index_extension & UINT16_C(0x8000)) != 0u
-            ? cpu->address_registers[index_register]
-            : cpu->data_registers[index_register];
-        const uint32_t index = (index_extension & UINT16_C(0x0800)) != 0u
-            ? index_full
-            : sign_extend_word(index_full);
-        const uint32_t address = cpu->address_registers[base_register] +
-            sign_extend_byte(index_extension) + index;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t destination = 0u;
-        status = read_byte(cpu, address, &destination);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint8_t source = (uint8_t)immediate_extension;
-        const uint8_t difference = (uint8_t)(destination - source);
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if (difference == 0u) flags = (uint16_t)(flags | SR_Z);
-        if ((difference & UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (((destination ^ source) & (destination ^ difference) &
-             UINT8_C(0x80)) != 0u)
-            flags = (uint16_t)(flags | SR_V);
-        if (destination < source) flags = (uint16_t)(flags | SR_C);
-        cpu->sr = flags;
-        *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c40)) {
         /* CMPI.W #<data>,Dn (guest demanded, plan 05-02). Long size and
          * memory destinations remain unsupported. PRM §4 CMPI pp. 4-79 to
