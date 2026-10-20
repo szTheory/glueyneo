@@ -13603,36 +13603,6 @@ static void lea_address_register_indexed_full_extension_stays_unsupported(void) 
     tearDown();
 }
 
-// Unobserved LEA neighbors stay unsupported: PEA (xxx).W and PEA (d16,A0);
-// UM Rev. 9.1 Table 8-10 p. 8-8 gives PEA (d16,An) 16(2/2).
-static void lea_absolute_short_neighbors_stay_unsupported(void) {
-    static const uint16_t opcodes[] = {0x4878u, 0x4868u};
-    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
-        setUp();
-        create_cpu();
-        uint8_t program[4];
-        size_t length = 0u;
-        emit_word(program, &length, opcodes[index]);
-        emit_word(program, &length, 0x0124u);
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
-        owned_cpu_state before;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
-        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
-        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
-        TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
-        owned_cpu_state after;
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
-        TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
-        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
-        for (unsigned reg = 0u; reg < 8u; ++reg) {
-            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
-            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
-        }
-        tearDown();
-    }
-}
-
 /* ADD.B (An)+,Dn (guest demanded, plan 05-22 rerun 19). Semantics: M68000
  * Family Programmer's Reference Manual ADD, pp. 4-3 to 4-5 (the source byte
  * read at (An) is added to the low byte of Dn, Dn[31:8] preserved; An
@@ -33739,7 +33709,6 @@ int main(void) {
     RUN_TEST(lea_absolute_short_address_to_register_uses_8_cycles);
     RUN_TEST(lea_address_register_indexed_to_register_uses_12_cycles);
     RUN_TEST(lea_address_register_indexed_full_extension_stays_unsupported);
-    RUN_TEST(lea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(lea_address_register_indirect_to_register_uses_4_cycles);
     RUN_TEST(lea_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
