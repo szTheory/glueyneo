@@ -110,7 +110,7 @@ command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
 
 The local qualification wrapper removes the configured importer artifact before
-building the `build/sdk-debug/mvs_importer` and `mvs_qualify` targets, forcing the
+building the `build/owned-debug/mvs_importer` and `mvs_qualify` targets, forcing the
 configured executable to be linked again. It captures the rebuilt importer path
 and SHA-256, confirms a no-work Ninja dry run, and requires both to remain
 unchanged at each importer launch. An alternate wrapper, a multi-token command,
