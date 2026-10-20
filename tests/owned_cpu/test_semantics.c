@@ -5634,8 +5634,9 @@ static void scc_byte_postincrement_predecrement_preserve_a7_and_host_fault_contr
             TEST_ASSERT_EQUAL_UINT(fail_write != 0u ? 1u : 0u,
                                    memory.write_attempts);
             TEST_ASSERT_EQUAL_HEX8(0x5au, memory.rom[0x01e0u]);
-            owned_cpu_observation after;
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                owned_cpu_test_capture_faulted_state(cpu, &after));
             const uint32_t expected_base = mode == 0u
                 ? (fail_write != 0u ? 0x01e1u : 0x01e0u)
                 : 0x01e0u;

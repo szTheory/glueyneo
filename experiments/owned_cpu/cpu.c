@@ -6963,44 +6963,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) |
             (condition_holds != 0 ? UINT32_C(0xff) : UINT32_C(0x00));
         *cycles = instruction_cycles;
-    } else if (*opcode == UINT16_C(0x56f9)) {
-        /* Guest-observed SNE.B (xxx).L. PRM section 4 Scc, pp. 4-172 to
-         * 4-173: write $ff when NE is true and $00 otherwise; condition
-         * codes are unchanged, and an MC68000 memory destination is read
-         * before it is written. UM Rev. 9.1 Table 8-6 (p. 8-6) gives
-         * Scc memory 8(1/1), and Table 8-1 (p. 8-2) adds absolute-long byte
-         * addressing 12(3/0), for 20 clocks total. Only this exact observed
-         * condition and EA are admitted; other Scc forms remain unsupported. */
-        uint16_t address_high = 0u;
-        uint16_t address_low = 0u;
-        status = fetch_word(cpu, &cursor, &address_high);
-        if (status == OWNED_CPU_OK)
-            status = fetch_word(cpu, &cursor, &address_low);
+    } else if ((*opcode & UINT16_C(0xf0c0)) == UINT16_C(0x50c0) &&
+               is_data_alterable_memory_ea(*opcode) != 0) {
+        /* Scc.B to the seven data-alterable memory EAs. PRM §4 Scc,
+         * pp. 4-172–4-173 says MC68000/68008 memory destinations are read
+         * before the condition byte is written; follow that primary-source
+         * contract. The pinned MAME differential handler for SNE.B absolute
+         * long omits the read (recorded as a discrepancy in ORACLE.md).
+         * UM Rev. 9.1 Table 8-6 p. 8-6 gives the memory base 8(1/1), and
+         * Table 8-1 p. 8-2 supplies the byte EA surcharge. Preserve the
+         * resolver's predecrement-before-read and postincrement-after-read
+         * partial-update behavior on host callback failures. */
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor, 1u,
+                                                   &ea);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        const uint32_t address = ((uint32_t)address_high << 16) |
-                                 (uint32_t)address_low;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        const uint64_t total_cycles = UINT64_C(8) + ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
         uint8_t discarded = 0u;
-        status = read_byte(cpu, address, &discarded);
+        status = read_byte(cpu, ea.address, &discarded);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        status = write_byte(cpu, address,
-                            condition_true(cpu->sr, 6u) != 0 ?
-                                UINT8_C(0xff) : UINT8_C(0x00));
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
+        status = write_byte(cpu, ea.address,
+                            condition_true(cpu->sr, condition) != 0
+                                ? UINT8_C(0xff) : UINT8_C(0x00));
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        *cycles = UINT64_C(20);
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x5000)) {
         /* ADDQ.B #<quick>,Dn. MC68000 User's Manual Rev. 9.1 Table 8-5
          * (p. 8-5): 4(1/0); only the low byte is modified. */
