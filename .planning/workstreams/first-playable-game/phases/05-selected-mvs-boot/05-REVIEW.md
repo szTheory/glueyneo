@@ -65,7 +65,7 @@ Reviewed the current implementation across the 29 scoped paths, with the earlier
 #### WR-02: [WARNING] Current local-output path contract contradicts the runner
 
 **File:** `docs/mvs-media.md:536-539`
-**Issue:** This section says the command writes only `local/qualification/phase05.json`, while `qualify_local_boot.py` generates an invocation-specific report name in `invocation_report_path()` and uses it at launch (`tools/mvs/qualify_local_boot.py:1366-1369, 2250`). The same document correctly describes `phase05-<id>.json` at lines 1409–1412. The conflicting paths leave the documented output contract ambiguous and can send users looking for a file the runner does not create.
+**Issue:** This section says the command writes only `local/qualification/phase05.json`, while `qualify_local_boot.py` generates an invocation-specific report name in `invocation_report_path()` and uses it at launch (`tools/mvs/qualify_local_boot.py:1366-1369, 2250`). The same document correctly describes `phase05-<id>.json` at lines 1409–1412. The conflicting paths leave the documented output contract ambiguous and direct readers to a report name the runner does not create.
 **Fix:** Update this earlier contract to use the invocation-specific `phase05-<id>.json` name and align its output description with the later private-report section.
 
 ---
