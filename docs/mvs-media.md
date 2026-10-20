@@ -621,7 +621,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 14 | `MOVE.B` | Dn source, Dn destination | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-2 p. 8-2 |
 | 15 | `ADDI.W #imm` | Dn | 8 | PRM ADDI pp. 4-9 to 4-10; UM Table 8-5 p. 8-5 |
 | 16 | `ANDI.W #imm` | Dn | 8 | PRM ANDI pp. 4-18 to 4-19; UM Table 8-5 p. 8-5 |
-| 17 | `OR.L` | Dn source, Dn destination | 8 | PRM OR pp. 4-150 to 4-151; UM Table 8-4 p. 8-4 (footnote ** raises the base 6 to 8 for register direct) |
+| 17 | `OR.{B,W,L} Dm,Dn` | Dn-direct source to Dn destination; byte/word preserve the upper Dn bits, long replaces all bits; N/Z follow the selected-width result, V/C clear, X preserved | 4/4/8 | PRM OR pp. 4-150 to 4-151; UM Table 8-4 p. 8-4 (byte/word 4; footnote ** raises long register-direct base from 6 to 8); `OR.W` added after the selected guest reached the word form |
 | 18 | `MOVE.L #imm` | `(An)` destination | 20 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
 | 19 | `CLR.B` | `(xxx).L`, read before write | 20 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
 | 20 | `LEA` | `(d16,PC)` source, An destination (plan 05-21 rerun 1) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |

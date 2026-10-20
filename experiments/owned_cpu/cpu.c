@@ -541,6 +541,18 @@ static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static unsigned or_data_register_width(uint16_t opcode) {
+    /* This is OR <Dn>,Dn: direction=EA-to-Dn, source mode=Dn direct. The
+     * opmode selects byte/word/long; opmode 011 remains DIVU.W. */
+    if ((opcode & UINT16_C(0xf138)) != UINT16_C(0x8000)) return 0u;
+    switch ((opcode >> 6) & 3u) {
+        case 0u: return 1u;
+        case 1u: return 2u;
+        case 2u: return 4u;
+        default: return 0u;
+    }
+}
+
 static unsigned add_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -6224,45 +6236,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             new_sr = (uint16_t)(new_sr | SR_Z);
         cpu->sr = new_sr;
         *cycles = UINT64_C(6);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8000)) {
-        /* OR.B Dm,Dn (guest demanded, plan 05-27). Only the byte
-         * data-register-to-data-register form is admitted here; memory source
-         * forms are handled by the shared resolver above. Register-direct
-         * word, other directions, and unlisted sources remain unsupported.
-         * PRM section 4 OR, pp. 4-150 to 4-151: low-byte OR, N/Z from the
-         * byte, V/C clear, X unchanged. User's Manual Rev. 9.1 Table 8-4
-         * (p. 8-4): OR byte op<ea>,Dn is 4(1/0)+.
-         */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+    } else if (or_data_register_width(*opcode) != 0u) {
+        /* OR.B/W/L Dm,Dn (guest demanded/observed, plans 05-27/05-20). The
+         * MC68000 PRM §4 OR, pp. 4-150–4-151, defines source OR destination,
+         * N/Z from the selected-width result, V/C clear and X unchanged.
+         * UM Rev. 9.1 Table 8-4 (p. 8-4) gives 4 clocks for byte/word
+         * op<ea>,Dn and 6+ for long; its register-direct long footnote raises
+         * that form to 8. Memory sources use the shared EA resolver above.
+         * The width helper admits only Dn-direct sources, direction 0, and
+         * opmodes 000/001/010; DIVU and SBCD are decoded separately. */
+        const unsigned width = or_data_register_width(*opcode);
+        const uint64_t total_cycles = width == 4u ? UINT64_C(8) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint8_t result =
-            (uint8_t)cpu->data_registers[destination_register] |
-            (uint8_t)cpu->data_registers[source_register];
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
-            (uint32_t)result;
-        set_move_byte_flags(cpu, result);
-        *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
-        /* OR.L Dm,Dn (plan 05-20, guest-observed). Register-direct byte and
-         * word sizes and the Dn-to-<ea> direction remain unsupported; DIVU
-         * sources are handled by the separate word-divider family above;
-         * register-direct SBCD is decoded above, while its predecrement-memory
-         * form remains unsupported. Memory sources are handled by the shared
-         * resolver above. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010: source OR
-         * Dn -> Dn; N/Z from the long result, V/C cleared, X unchanged).
-         * User's Manual Rev. 9.1 Table 8-4 (p. 8-4): OR long <ea>,Dn
-         * 6(1/0)+**, base raised to 8 for register direct. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t result = cpu->data_registers[destination_register] |
-                                cpu->data_registers[*opcode & 7u];
-        cpu->data_registers[destination_register] = result;
-        set_move_flags(cpu, result);
-        *cycles = UINT64_C(8);
+        const uint32_t original_destination =
+            cpu->data_registers[destination_register];
+        if (width == 1u) {
+            const uint8_t result =
+                (uint8_t)original_destination |
+                (uint8_t)cpu->data_registers[source_register];
+            cpu->data_registers[destination_register] =
+                (original_destination & UINT32_C(0xffffff00)) | (uint32_t)result;
+            set_move_byte_flags(cpu, result);
+        } else if (width == 2u) {
+            const uint16_t result = (uint16_t)(original_destination |
+                cpu->data_registers[source_register]);
+            cpu->data_registers[destination_register] =
+                (original_destination & UINT32_C(0xffff0000)) | (uint32_t)result;
+            set_move_word_flags(cpu, result);
+        } else {
+            const uint32_t result = original_destination |
+                cpu->data_registers[source_register];
+            cpu->data_registers[destination_register] = result;
+            set_move_flags(cpu, result);
+        }
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0c40)) {
         /* CMPI.W #<data>,Dn (guest demanded, plan 05-02). Long size and
          * memory destinations remain unsupported. PRM §4 CMPI pp. 4-79 to

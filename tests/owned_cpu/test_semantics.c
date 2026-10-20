@@ -17567,7 +17567,7 @@ static void or_byte_data_register_to_data_register_uses_4_cycles(void) {
     tearDown();
 }
 
-static void or_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
+static void or_register_direction_neighbors_stay_unsupported(void) {
     const uint8_t program[] = {0x83u, 0x51u}; /* OR.W D1,(A1): other direction remains unsupported. */
     create_cpu();
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
@@ -20123,7 +20123,8 @@ static void or_long_data_register_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x84, 0x3a}, "OR.B (PC),D2 (PC-relative source outside this slice)"},
         {{0x84, 0x3c}, "OR.B #imm,D2 (immediate source outside this slice)"},
-        {{0x84, 0x41}, "OR.W D1,D2"},
+        {{0x80, 0x7a}, "OR.W (d16,PC),D0 (PC-relative source outside this slice)"},
+        {{0x80, 0x7c}, "OR.W #imm,D0 (immediate source outside this slice)"},
         {{0x84, 0xba}, "OR.L (PC),D2 (PC-relative source outside this slice)"},
         {{0x85, 0x91}, "OR.L D2,(A1)"},
         {{0x85, 0xc1}, "DIVS.W D1,D2 (outside this DIVU slice)"},
@@ -35203,7 +35204,7 @@ int main(void) {
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
     RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
-    RUN_TEST(or_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(or_register_direction_neighbors_stay_unsupported);
     RUN_TEST(or_word_data_register_pairs_use_4_cycles);
     RUN_TEST(sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero);
     RUN_TEST(sbcd_register_counter_preflight_preserves_operands);
