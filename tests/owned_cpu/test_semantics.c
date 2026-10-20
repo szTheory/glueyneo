@@ -7678,8 +7678,8 @@ static void lsr_long_immediate_count_shifts_in_8_plus_2n_cycles(void) {
                         before.data_registers[other] =
                             UINT32_C(0xa5a50000) | (uint32_t)other;
                     before.data_registers[reg] = operands[operand_index];
-                    before.sr = old_extend != 0u ? UINT16_C(0x2710)
-                                                 : UINT16_C(0x2700);
+                    before.sr = old_extend != 0u ? UINT16_C(0x271f)
+                                                 : UINT16_C(0x270f);
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_restore_state(cpu, &before));
 
