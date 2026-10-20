@@ -119,7 +119,7 @@ typedef union {
  * not a public ABI, wire format, emulator snapshot, replay, or durable save. */
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
-    "ef379edfdf8b0d7938f815a452b6dcf03e429f9546379561b563c473c19e8775"
+    "cf5043f6a6852d312b25759ccc2e38fba17129d9adfd5f04ee403a193d4a3172"
 #define OWNED_CPU_STATE_FIELD_DATA_REGISTERS (UINT64_C(1) << 0)
 #define OWNED_CPU_STATE_FIELD_ADDRESS_REGISTERS (UINT64_C(1) << 1)
 #define OWNED_CPU_STATE_FIELD_PC_AND_PREVIOUS_PC (UINT64_C(1) << 2)

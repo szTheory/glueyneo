@@ -547,7 +547,7 @@
     "tests/owned_cpu/test_timing.c",
     "third_party/unity/src/unity.c"
   ],
-  "core_identity_sha256": "ef379edfdf8b0d7938f815a452b6dcf03e429f9546379561b563c473c19e8775",
+  "core_identity_sha256": "cf5043f6a6852d312b25759ccc2e38fba17129d9adfd5f04ee403a193d4a3172",
   "fields": [
     {
       "capture_disposition": "excluded from guest state; destination bus userdata/read16/write16 bindings remain attached",
@@ -1227,7 +1227,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "ef379edfdf8b0d7938f815a452b6dcf03e429f9546379561b563c473c19e8775",
+    "core_identity_sha256": "cf5043f6a6852d312b25759ccc2e38fba17129d9adfd5f04ee403a193d4a3172",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1388,8 +1388,8 @@
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
     "experiments/owned_cpu/CMakeLists.txt": "57f96d4a16b708f0db9eddba953654551b7f089a70694eea1faa6e791e1db9fb",
-    "experiments/owned_cpu/cpu.c": "ef379edfdf8b0d7938f815a452b6dcf03e429f9546379561b563c473c19e8775",
-    "experiments/owned_cpu/cpu.h": "15ef5628784fcdce3a30ce33c749b80c8180ef1412dba2fd15956de2604299ac",
+    "experiments/owned_cpu/cpu.c": "cf5043f6a6852d312b25759ccc2e38fba17129d9adfd5f04ee403a193d4a3172",
+    "experiments/owned_cpu/cpu.h": "48111be6404fd4e657614adfdcd09526864f81e97d9ffc8eb827fada1828103d",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",
@@ -1400,7 +1400,7 @@
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "921d43b866fbbf780772332fcb9584384cbe8b08a5698f96e0f5a6744566f4c2",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
-    "tests/owned_cpu/test_semantics.c": "735e3da8e1bb782b0561a9233a4c45daaf41b7ecb4d6bbb6fca703532c36453d",
+    "tests/owned_cpu/test_semantics.c": "4137e740faf7e64291717f4ec5aa053c14cb6c1132c3a9863e2463e54f043c87",
     "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
     "tests/owned_cpu/test_timing.c": "697ad07f702c9015e8e190f268ceadecf2f356617c75cd6d3006c10b49e24042",
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",
