@@ -4,9 +4,9 @@ milestone: first-playable-game
 current_phase: 05
 current_plan: 4 of 4
 status: verifying
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-10-20T21:57:07.998Z"
-state_head: c358075a3b6259ffa2e6a2774d31284c859fe533
+stopped_at: Phase 05 execution complete; 4/4 plans; awaiting named UAT
+last_updated: "2026-10-20T22:34:47.338Z"
+state_head: 843cdb8515d7b752eaffa6893c3cc5143f398ff2
 progress:
   total_phases: 4
   completed_phases: 1
@@ -30,10 +30,10 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 **Phase:** 05
 **Current Plan:** 4 of 4
-**Status:** Phase complete — ready for verification
+**Status:** Execution complete — awaiting named UAT; phase not accepted
 
-Phase05 remains incomplete. Plans05-01,05-02 and05-03 are complete; plan05-04
-is in progress and stopped at the actual frontend/title checkpoint. Native
+Phase05 remains unaccepted; all four plans are complete. Current actual
+RetroArch selected import/native/frontend/title/identity acceptance passed. Native
 fixed-tile/sprite rendering, shared video consumers, the approved GNMV v3 path
 and source-backed CPU continuation repairs are committed.
 
@@ -47,27 +47,28 @@ focused repair gates capture on successful video progress and preserves the
 initialized logger across frontend metadata probes. Two changed-app runs
 exited cleanly and their bound captures were privately inspected as recognizable
 selected titles. First OCR passed; second OCR remains unknown. Original black
-and crash failures remain preserved. This closes the focused repair, not the
-plan or phase. Exact screenshot frame remains unmeasured beyond the successful
+and crash failures remain preserved. Plan05-04 subsequently completed its
+acceptance and security closeout. Exact screenshot frame remains unmeasured beyond the successful
 video lower bound. Private evidence stays local. See
 [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md) for the
-repair evidence and remaining plan continuation.
+repair evidence and completed plan closeout.
 
 Decision record and continuation:
 [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md),
 [05-03-SUMMARY.md](phases/05-selected-mvs-boot/05-03-SUMMARY.md), and the
 current [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
-Plan05-04 remains active under the existing
-`$gsd-execute-phase 05 --ws first-playable-game` authorization. Resolve its
-current checkpoint before the named `$gsd-verify-work 05 --ws
-first-playable-game` step.
+The current [whole-phase assessment](phases/05-selected-mvs-boot/05-VERIFICATION.md)
+verifies18/18 truths with no failed behavioral truths and returns `human_needed`.
+All plans are summarized; do not re-execute them. Next:
+`$gsd-verify-work 05 --ws first-playable-game`, using the persisted
+[UAT items](phases/05-selected-mvs-boot/05-UAT.md).
 
 ## Established Results and Open Work
 
 - Phase04 accepted 2026-10-12 for its original public fixture, frontend scenario
   and bounded Z80/YM2610 candidate workloads. Its62 live completed plans remain.
-- MEDIA-02 Complete; MEDIA-03, MEDIA-04 and GAME-02 Pending until Plan05-04 and
-  named verification provide current selected-media frontend evidence.
+- MEDIA-02 Complete; MEDIA-03, MEDIA-04 and GAME-02 have supported execution
+  evidence and remain Pending until named UAT closes phase acceptance.
 - Phase06 Active Title Control and Phase07 Sound and Scenario Qualification unstarted.
 - The source-qualified unmapped sound-write discard repair is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`, with retained synthetic evidence.
@@ -80,20 +81,19 @@ first-playable-game` step.
   cause remains unknown and is distinct from the current reproduced constraint.
 - Exact older sound-fault and archive causes remain unknown. They do not define
   a current run-permission scheme.
-- The prior whole-phase verdict was2/5 truths and2/4 criteria at its recorded
-  revision. This plan closeout does not replace the named Phase05 verification;
-  Plan05-04 and phase-level verification remain open.
+- The prior2/5-truth verdict is historical. The current whole-phase assessment
+  verifies18/18 truths; its remaining UAT items concern semantic visual review
+  and explicit privacy/provenance prohibition limits, not an implementation gap.
 - The historical security record remains 156 rows (114 closed, 37 high-open,
   five medium-open); none of those historical dispositions changed. The current
-  Plan05-04 assessment maps 16 applicable findings with one high blocker,
-  T-05-169, for the earlier all-black frontend title capture. Its formal
-  disposition remains for resumed Plan05-04 execution.
+  Plan05-04 assessment has16/16 applicable findings closed; normal and
+  `--require-closed` validation pass. The final importer repair rereview is clean.
 
 ## Progress
 
 Progress:[███░░░░░░░]25%; one of four phases accepted.
-The active plan count includes62 completed Phase04 plans, three completed Phase05
-plans and one incomplete Phase05 plan. The38 retired Phase05 plans and33
+The active plan count includes62 completed Phase04 plans and four completed Phase05
+plans. The38 retired Phase05 plans and33
 execution summaries are retained as history; they did not establish boot acceptance.
 
 ## Decisions and Continuity
@@ -110,9 +110,9 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T21:56:13.673Z
-**Stopped at:** Completed 05-04-PLAN.md
-**Resume file:** None
+**Last session:** 2026-10-20T22:34:46.750Z
+**Stopped at:** Phase 05 execution complete; 4/4 plans; awaiting named UAT
+**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-UAT.md
 
 ## Performance Metrics
 
@@ -134,15 +134,13 @@ local diagnosis; no push, publication or release occurred.
 - [Phase 05]: Treat the new BIOS request/entry checkpoint as bounded progress; it does not identify the earlier exact bus access or establish GAME-02.
 - [Phase 05]: Add GNMV v3 with the exact Y-zoom role and an additive native loading path; preserve v1/v2 behavior and keep private table bytes out of Git. — The user approved this extension after the current guest exposed visible sprites with fractional Y zoom; no synthesized lookup data is justified.
 - [Phase 05]: Additive GNMV v3 carries the exact Y-zoom table through a versioned loader while v1/v2 behavior remains compatible; the invocation-bound 600-frame native guest title is separately visually qualified.
-- [Phase 05]: Keep the current actual frontend title predicate failed while its bound capture is black; native title evidence and older frontend observations do not substitute for the current app result.
+- [Phase 05, historical black-capture result]: A black bound capture fails its title predicate; native title evidence and older frontend observations cannot override it. The later independently bound current acceptance passed.
 - [Phase 05]: Keep Phase 05 acceptance and MEDIA-03, MEDIA-04, and GAME-02 requirement closure for the named verify-work step, even though current plan evidence passes.
 - [Phase 05]: Preserve the earlier black capture and second debug OCR unknown as historical outcomes; the current-revision acceptance result is independently bound to current local identities.
 - [Phase 05]: Keep exact media, app, and capture identities plus derived evidence in ignored local storage; publish only finite generic outcomes.
 
 ### Blockers
 
-Plan05-04 remains incomplete at the actual frontend/title checkpoint in
-[05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md). Resume
-the same authorized execution with `$gsd-execute-phase 05 --ws first-playable-game`
-to reconcile remaining plan checks, evidence and formal security disposition.
-Do not start named verification before completing execution.
+No implementation blocker remains in the current assessment. Phase05 awaits
+the separate named UAT step: `$gsd-verify-work 05 --ws first-playable-game`.
+Do not advance to Phase06 or restart completed plans from historical routing.
