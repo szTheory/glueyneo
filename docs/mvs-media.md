@@ -336,15 +336,17 @@ word, and preserves X and the upper destination word. Byte and other EA forms
 remain unsupported. `MOVE.B Dn,(An)` is supported as an explicit byte bus write
 at 8 clocks (1 read, 1 write; User's Manual Table 8-2, p. 8-2). It updates
 N/Z/V/C from the source's low byte, preserves X, and leaves adjacent memory
-bytes untouched. The source-indexed loads `MOVE.B (d8,An,Xn),Dn` and
-`MOVE.B (d8,PC,Xn),Dn` are also admitted at 14 clocks (3 reads, no writes;
-User's Manual Table 8-2, p. 8-2). They accept the MC68000 brief extension
-only, with a signed byte displacement and word- or long-sized D/A index; the
-An form uses its address-register base and the PC form uses the extension-word
-address. Odd byte addresses are valid. Each form replaces only Dn's low byte,
-sets N/Z, clears V/C and preserves X (Programmer's Reference Manual §2.2.7,
-§2.2.12 and MOVE pp. 4-116 to 4-118). Other unlisted byte effective-address
-forms remain unsupported. The byte store `MOVE.B Dn,(d8,An,Xn)` uses the same
+bytes untouched. Byte memory loads to Dn share one admitted data-alterable
+source family: `(An)`, `(An)+`, `-(An)`, `(d16,An)`, brief `(d8,An,Xn)`,
+absolute short and absolute long. MC68000 User's Manual Rev. 9.1 Table 8-2,
+p. 8-2, gives 8/8/10/12/14/12/16 clocks in that order. Byte accesses may be
+odd; the low byte of Dn is replaced, N/Z follow it, V/C clear, X is preserved,
+and A7 auto-updates by two. The brief An-index source accepts signed byte
+displacement with word- or long-sized D/A index and no scaling (Programmer's
+Reference Manual §§2.2.4, 2.2.7 and MOVE pp. 4-116 to 4-118). The PC-indexed
+form `MOVE.B (d8,PC,Xn),Dn` remains separately admitted at 14 clocks; other
+unlisted byte source/destination encodings remain unsupported. The byte store
+`MOVE.B Dn,(d8,An,Xn)` uses the same
 MC68000 brief indexed form at 14 clocks (2 reads, 1 write; User's Manual
 Rev. 9.1 Table 8-2, p. 8-2). It writes Dn's low byte to An plus the signed
 8-bit displacement and signed word- or full-long D/A index, allows odd byte

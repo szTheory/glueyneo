@@ -1139,6 +1139,76 @@ static owned_cpu_status execute_move_byte_word_memory_to_memory(
     return OWNED_CPU_OK;
 }
 
+static uint64_t move_byte_memory_source_to_data_register_cycles(
+    uint16_t opcode) {
+    /* MOVE.B <data-alterable memory>,Dn. The destination mode is Dn direct;
+     * source modes are the seven data-alterable memory EAs only. */
+    if ((opcode & UINT16_C(0xf1c0)) != UINT16_C(0x1000)) return 0u;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    switch (mode) {
+        case 2u:
+        case 3u:
+            return UINT64_C(8);
+        case 4u:
+            return UINT64_C(10);
+        case 5u:
+            return UINT64_C(12);
+        case 6u:
+            return UINT64_C(14);
+        case 7u:
+            if (reg == 0u) return UINT64_C(12);
+            if (reg == 1u) return UINT64_C(16);
+            return 0u;
+        default:
+            return 0u;
+    }
+}
+
+static owned_cpu_status execute_move_byte_memory_source_to_data_register(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint64_t *cycles) {
+    const uint64_t instruction_cycles =
+        move_byte_memory_source_to_data_register_cycles(opcode);
+    data_alterable_memory_ea source;
+    owned_cpu_status status = resolve_data_alterable_memory_ea(
+        cpu, opcode, cursor, 1u, &source);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    /* The formerly separate displacement, indexed, and absolute source paths
+     * fetched/validated their EA extensions before counter preflight. Keep
+     * that extension-fault precedence while still blocking base updates,
+     * operand access, and architectural state changes on counter overflow. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+
+    /* Preserve the shared EA update boundary: predecrement is visible before
+     * operand access; postincrement follows a successful byte read. Byte EAs
+     * permit odd effective addresses, so no vector-3 path applies here. */
+    if (source.has_base_update != 0u && source.update_after_access == 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+    uint8_t value = 0u;
+    status = read_byte(cpu, source.address, &value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (source.has_base_update != 0u && source.update_after_access != 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+
+    const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+    cpu->data_registers[destination_register] =
+        (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+        (uint32_t)value;
+    set_move_byte_flags(cpu, value);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
 static uint64_t move_long_address_register_to_memory_cycles(
     uint16_t destination_ea) {
     const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
@@ -1428,7 +1498,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     }
     cpu->instruction_register = *opcode;
 
-    if (is_move_long_address_register_to_memory(*opcode) != 0) {
+    if (move_byte_memory_source_to_data_register_cycles(*opcode) != 0u) {
+        status = execute_move_byte_memory_source_to_data_register(
+            cpu, instruction_pc, *opcode, &cursor, cycles);
+        if (status != OWNED_CPU_OK) return status;
+    } else if (is_move_long_address_register_to_memory(*opcode) != 0) {
         status = execute_move_long_address_register_to_memory(
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
@@ -3715,8 +3789,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_cmpa_flags(cpu, (unsigned)((*opcode >> 9) & UINT16_C(7)), source);
         *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2008)) {
-        /* MOVE.L An,Dn (guest demanded, plan 05-11). The byte size and every
-         * other source mode stay unsupported. Operation and condition codes:
+        /* MOVE.L An,Dn (guest demanded, plan 05-11). Byte-sized An-direct is
+         * invalid; memory byte sources and other address-register source
+         * sizes are handled separately. Operation and condition codes:
          * PRM section 4 MOVE, pp. 4-116 to 4-118 (N/Z from the long, V/C
          * cleared, X unchanged). Timing: User's Manual Rev. 9.1 Table 8-3
          * (printed p. 8-3), An source to Dn destination: 4(1/0). */
@@ -3726,34 +3801,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[(*opcode >> 9) & 7u] = value;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1018)) {
-        /* MOVE.B (An)+,Dn (guest demanded, plan 05-11). Other source modes
-         * and other destinations stay unsupported; word and long sizes are
-         * separately admitted. Operation
-         * and condition codes: PRM section 4 MOVE, pp. 4-116 to 4-118 (only
-         * Dn's low byte changes; N/Z from the byte, V/C cleared, X
-         * unchanged). A7 as the base advances by two for byte operands: PRM
-         * section 2.2.4, p. 2-6. Timing: User's Manual Rev. 9.1 Table 8-2
-         * (printed p. 8-2), (An)+ source to Dn destination: 8(2/0). */
-        const unsigned source_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[source_register];
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, address, &value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        write_address_register(cpu, source_register,
-                               address + (source_register == 7u ? UINT32_C(2) : UINT32_C(1)));
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
-            (uint32_t)value;
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(8);
     } else if (add_data_alterable_memory_source_width(*opcode) != 0u) {
         /* ADD byte/word/long data-alterable memory source to Dn. PRM §4 ADD,
          * pp. 4-3 to 4-5, defines width-limited addition, X/C/N/Z/V, and
@@ -5459,52 +5506,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         rotate_data_register(cpu, reg, width, count,
                              (*opcode & UINT16_C(0x0100)) != 0u);
         *cycles = rotate_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1030)) {
-        /* MOVE.B (d8,An,Xn),Dn (guest-observed, plan 05-02). Admit only the
-         * MC68000 brief extension, whose bits 10-8 are zero. The address is
-         * An + signed d8 + a signed word or full long D/A index (PRM §2.2.7
-         * p. 2-9); byte loads allow odd effective addresses. MOVE updates
-         * only Dn's low byte, sets N/Z from the byte, clears V/C and
-         * preserves X (PRM §4 MOVE pp. 4-116 to 4-118). UM Rev. 9.1 Table
-         * 8-2 (printed p. 8-2) gives indexed source to Dn 14(3/0).
-         */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        if ((extension & UINT16_C(0x0700)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return OWNED_CPU_UNSUPPORTED_OPCODE;
-        }
-        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
-        const unsigned base_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
-            ? cpu->address_registers[index_register]
-            : cpu->data_registers[index_register];
-        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
-            ? index_full
-            : sign_extend_word(index_full);
-        const uint32_t address = cpu->address_registers[base_register] +
-            sign_extend_byte(extension) + index;
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, address, &value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
-            (uint32_t)value;
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x103b)) {
         /* MOVE.B (d8,PC,Xn),Dn (05-27 rerun 39). PRM §2.2.12 p. 2-14:
          * PC is the extension-word address; the brief displacement and word
@@ -6883,33 +6884,6 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x1039)) {
-        uint16_t high = 0u;
-        uint16_t low = 0u;
-        status = fetch_word(cpu, &cursor, &high);
-        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t source = ((uint32_t)high << 16) | (uint32_t)low;
-        /* MOVE.B (xxx).L,Dn. MC68000 User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
-         * 16(4/0). Byte callback preserves bus access width. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        uint8_t value = 0u;
-        status = read_byte(cpu, source, &value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned reg = (unsigned)((*opcode >> 9) & 7u);
-        cpu->data_registers[reg] = (cpu->data_registers[reg] & UINT32_C(0xffffff00)) |
-                                   (uint32_t)value;
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3080)) {
         const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned data_register = (unsigned)(*opcode & 7u);
@@ -7061,8 +7035,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_move_flags(cpu, value);
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x103c)) {
-        /* MOVE.B #<data>,Dn (guest demanded, plan 05-22). Other destinations
-         * and sources of byte moves stay unsupported. PRM section 4 MOVE,
+        /* MOVE.B #<data>,Dn (guest demanded, plan 05-22). Other immediate
+         * destinations stay unsupported; other byte source forms are handled
+         * separately. PRM section 4 MOVE,
          * pp. 4-116 to 4-118: the low byte of Dn is replaced by the low byte
          * of the extension word, Dn[31:8] preserved, N/Z from the byte, V/C
          * cleared, X unchanged. User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
@@ -7083,46 +7058,15 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1028)) {
-        uint16_t encoded_displacement = 0u;
-        status = fetch_word(cpu, &cursor, &encoded_displacement);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const unsigned source_register = (unsigned)(*opcode & 7u);
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t source = cpu->address_registers[source_register] +
-                                sign_extend_word(encoded_displacement);
-        uint8_t value = 0u;
-        status = read_byte(cpu, source, &value);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        /* MOVE.B (d16,An),Dn (guest demanded, plan 05-27). PRM section 4
-         * MOVE, pp. 4-116 to 4-118: replace only Dn[7:0], set N/Z, clear V/C
-         * and preserve X. User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
-         * (d16,An) to Dn is 12(3/0). Other source and destination forms stay
-         * unsupported. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
-            (uint32_t)value;
-        set_move_byte_flags(cpu, value);
-        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1000)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint8_t value = (uint8_t)cpu->data_registers[source_register];
-        /* MOVE.B Dn,Dn (plan 05-20, guest-observed). PRM section 4 MOVE,
+        /* MOVE.B Dn,Dn (plan 05-20, guest-observed). Other Dn-direct sizes
+         * and unlisted source/destination forms stay unsupported. PRM section 4 MOVE,
          * pp. 4-116 to 4-118: byte write keeps Dn[31:8], N/Z from the byte,
          * V/C clear, X preserved. User's Manual Rev. 9.1 Table 8-2 (p. 8-2):
-         * Dn to Dn byte 4(1/0). Other sources and destinations stay
-         * unsupported. */
+         * Dn to Dn byte 4(1/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[destination_register] =

@@ -6809,6 +6809,73 @@ static void move_byte_memory_source_extension_precedes_counter_overflow_prefligh
     tearDown();
 }
 
+static void move_byte_memory_source_counter_overflow_keeps_a7_updates_atomic(void) {
+    static const struct {
+        uint16_t opcode;
+        uint64_t cycles;
+    } forms[] = {
+        {UINT16_C(0x141f), UINT64_C(8)},  /* MOVE.B (A7)+,D2 */
+        {UINT16_C(0x1427), UINT64_C(10)}, /* MOVE.B -(A7),D2 */
+    };
+
+    for (unsigned supervisor = 0u; supervisor < 2u; ++supervisor) {
+        for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
+            if (cpu != NULL) {
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length, forms[form].opcode);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.sr = supervisor != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x001f);
+            before.ssp = UINT32_C(0x01a0);
+            before.usp = UINT32_C(0x01b0);
+            before.address_registers[7] = supervisor != 0u
+                ? before.ssp : before.usp;
+            before.data_registers[2] = UINT32_C(0x12345678);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+                cpu, 0u, 0u, 0u, 0u,
+                UINT64_MAX - (forms[form].cycles - UINT64_C(1))));
+
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, forms[form].cycles);
+            TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+        }
+    }
+    tearDown();
+}
+
 /* Guest-observed (05-02 task 2): MOVE.L (Ay)+,Dn. */
 static void move_long_postincrement_to_data_register_covers_all_register_pairs(void) {
     static const uint32_t values[8] = {
@@ -29893,6 +29960,7 @@ int main(void) {
     RUN_TEST(move_byte_postincrement_neighbors_stay_unsupported);
     RUN_TEST(move_byte_data_alterable_memory_sources_to_data_register_use_table);
     RUN_TEST(move_byte_memory_source_extension_precedes_counter_overflow_preflight);
+    RUN_TEST(move_byte_memory_source_counter_overflow_keeps_a7_updates_atomic);
     RUN_TEST(move_long_postincrement_to_data_register_covers_all_register_pairs);
     RUN_TEST(move_long_postincrement_to_data_register_odd_source_enters_vector_three);
     RUN_TEST(move_long_postincrement_to_data_register_neighbors_stay_unsupported);
