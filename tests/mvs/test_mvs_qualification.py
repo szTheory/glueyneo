@@ -2994,8 +2994,15 @@ class ImporterTests(unittest.TestCase):
                         loaded_after.add(label)
                         loaded = subprocess.run([runner, output_path], capture_output=True,
                                                 text=True, check=False)
+                        try:
+                            loaded_result = json.loads(loaded.stdout)
+                        except json.JSONDecodeError as error:
+                            self.fail(f"native qualifier returned invalid JSON: {error}")
                         self.assertEqual(loaded.returncode, 0, loaded.stdout)
-                        self.assertIn('"guest_executed":true', loaded.stdout)
+                        self.assertEqual(loaded_result.get("status"), "attract_start",
+                                         loaded.stdout)
+                        self.assertIs(loaded_result.get("guest_executed"), True,
+                                      loaded.stdout)
                     os.remove(output_path)
 
     def test_selected_memory_and_output_failures_have_their_own_classes(self) -> None:
