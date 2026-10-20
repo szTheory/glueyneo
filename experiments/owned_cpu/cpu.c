@@ -488,6 +488,22 @@ static unsigned immediate_arithmetic_memory_width(uint16_t opcode) {
     return size_code == 0u ? 1u : size_code == 1u ? 2u : 4u;
 }
 
+static unsigned rotate_immediate_data_register_width(uint16_t opcode) {
+    switch (opcode & UINT16_C(0xf1f8)) {
+        case UINT16_C(0xe018):
+        case UINT16_C(0xe118):
+            return 1u;
+        case UINT16_C(0xe058):
+        case UINT16_C(0xe158):
+            return 2u;
+        case UINT16_C(0xe098):
+        case UINT16_C(0xe198):
+            return 4u;
+        default:
+            return 0u;
+    }
+}
+
 static uint64_t move_immediate_data_alterable_memory_cycles(
     uint16_t destination_ea) {
     const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
@@ -1042,6 +1058,33 @@ static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
     uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
     if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    cpu->data_registers[reg] = (before & ~mask) | result;
+    cpu->sr = flags;
+}
+
+/* Rotate a data register without extend at byte, word or long width. The
+ * decoder preflights the instruction timing before committing either result
+ * or condition codes. */
+static void rotate_data_register(owned_cpu *cpu, unsigned reg,
+                                 unsigned width, unsigned count,
+                                 int rotate_left) {
+    const unsigned bits = width * 8u;
+    const uint32_t mask = width == 4u
+        ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
+    const uint32_t before = cpu->data_registers[reg];
+    const uint32_t operand = before & mask;
+    const uint32_t result = rotate_left != 0
+        ? ((operand << count) | (operand >> (bits - count))) & mask
+        : ((operand >> count) | (operand << (bits - count))) & mask;
+    const unsigned last_out = rotate_left != 0
+        ? (unsigned)((operand >> (bits - count)) & UINT32_C(1))
+        : (unsigned)((operand >> (count - 1u)) & UINT32_C(1));
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+    if ((result & (UINT32_C(1) << (bits - 1u))) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if (last_out != 0u) flags = (uint16_t)(flags | SR_C);
     cpu->data_registers[reg] = (before & ~mask) | result;
     cpu->sr = flags;
 }
@@ -5308,61 +5351,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         logical_shift_left_data_register(cpu, (unsigned)(*opcode & 7u),
                                          width, count);
         *cycles = shift_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe198)) {
-        /* ROL.L #<1..8>,Dn (guest-observed). Rotate within all 32 bits
-         * without X: N/Z follow the result, V clears, C receives the last
-         * bit rotated out, and X is unchanged. PRM ROL/ROR pp. 4-161 to
-         * 4-162 defines count-field zero as eight and these flags; UM Rev.
-         * 9.1 Table 8-7 (printed p. 8-6) gives long register timing 8+2n. */
+    } else if (rotate_immediate_data_register_width(*opcode) != 0u) {
+        /* ROL/ROR.{B,W,L} #<1..8>,Dn. Rotates do not include X: N/Z follow
+         * the selected width, V clears, C receives the last bit rotated out,
+         * and X is unchanged. PRM §4 ROL/ROR pp. 4-160 to 4-162 defines the
+         * operation and count-field zero as eight; UM Rev. 9.1 Table 8-7 p.
+         * 8-6 gives 6+2n clocks for byte/word and 8+2n for long. */
+        const unsigned width = rotate_immediate_data_register_width(*opcode);
         unsigned count = (unsigned)((*opcode >> 9) & 7u);
         if (count == 0u) count = 8u;
-        const uint64_t rotate_cycles = UINT64_C(8) + (uint64_t)(2u * count);
+        const uint64_t base_cycles = width == 4u ? UINT64_C(8) : UINT64_C(6);
+        const uint64_t rotate_cycles = base_cycles + (uint64_t)(2u * count);
         status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned reg = (unsigned)(*opcode & 7u);
-        const uint32_t operand = cpu->data_registers[reg];
-        const uint32_t result = (operand << count) |
-                                (operand >> (32u - count));
-        const unsigned last_out =
-            (unsigned)((operand >> (32u - count)) & UINT32_C(1));
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if ((result & UINT32_C(0x80000000)) != 0u)
-            flags = (uint16_t)(flags | SR_N);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if (last_out != 0u) flags = (uint16_t)(flags | SR_C);
-        cpu->data_registers[reg] = result;
-        cpu->sr = flags;
-        *cycles = rotate_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe058)) {
-        /* ROR.W #<1..8>,Dn (guest demanded). The low word rotates right
-         * without including X; N/Z reflect the result, V clears, C receives
-         * the last bit rotated out, and X is unchanged. The upper word is
-         * preserved. PRM ROL/ROR, pp. 4-160 to 4-161 defines the operation,
-         * count-field zero as eight, and condition codes. User's Manual Rev.
-         * 9.1 Table 8-7 (printed p. 8-6) gives register byte/word timing
-         * 6+2n(1/0). Byte/long, other rotations/shifts, register counts and
-         * memory forms remain unsupported. */
-        unsigned count = (unsigned)((*opcode >> 9) & 7u);
-        if (count == 0u) count = 8u;
-        const uint64_t rotate_cycles = UINT64_C(6) + (uint64_t)(2u * count);
-        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned reg = (unsigned)(*opcode & 7u);
-        const uint16_t operand = (uint16_t)cpu->data_registers[reg];
-        const uint16_t result = (uint16_t)(
-            ((uint32_t)operand >> count) |
-            ((uint32_t)operand << (16u - count)));
-        const unsigned last_out =
-            (unsigned)((operand >> (count - 1u)) & UINT16_C(1));
-        uint16_t flags = (uint16_t)(cpu->sr &
-            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
-        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-        if (last_out != 0u) flags = (uint16_t)(flags | SR_C);
-        cpu->data_registers[reg] =
-            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)result;
-        cpu->sr = flags;
+        rotate_data_register(cpu, reg, width, count,
+                             (*opcode & UINT16_C(0x0100)) != 0u);
         *cycles = rotate_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1030)) {
         /* MOVE.B (d8,An,Xn),Dn (guest-observed, plan 05-02). Admit only the

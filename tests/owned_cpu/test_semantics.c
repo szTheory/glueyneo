@@ -7796,7 +7796,6 @@ static void lsl_neighbors_stay_unsupported(void) {
         {{0xe1, 0x68}, "LSL.W D0,D0"},
         {{0xe5, 0x40}, "ASL.W #2,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
-        {{0xe5, 0x58}, "ROL.W #2,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -8153,7 +8152,7 @@ static void lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
  * LSR.B Dm,Dn; ASR.B #n,Dn; ROXR.B #n,Dn;
- * ROR.B #n,Dn; LSR.W (An). */
+ * LSR.W (An). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -8162,7 +8161,6 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
         {{0xe0, 0x28}, "LSR.B D0,D0"},
         {{0xe2, 0x00}, "ASR.B #1,D0"},
         {{0xe2, 0x10}, "ROXR.B #1,D0"},
-        {{0xe2, 0x18}, "ROR.B #1,D0"},
         {{0xe2, 0xd0}, "LSR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -8295,6 +8293,7 @@ static void ror_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x50}, "ROXR.W #1,D0"},
+        {{0xe1, 0x50}, "ROXL.W #1,D0"},
         {{0xe0, 0x78}, "ROR.W D0,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -8344,9 +8343,12 @@ static void rotate_immediate_byte_word_and_long_forms_cover_boundaries(void) {
 
         for (unsigned count = 1u; count <= 8u; ++count) {
             const unsigned count_field = count & 7u;
+            const uint32_t carry_probe = forms[form_index].left != 0u
+                ? UINT32_C(1) << (bits - count)
+                : UINT32_C(1) << (count - 1u);
             for (unsigned reg = 0u; reg < 8u; ++reg) {
                 for (size_t value_index = 0u;
-                     value_index < sizeof(values) / sizeof(values[0]);
+                     value_index < sizeof(values) / sizeof(values[0]) + 1u;
                      ++value_index) {
                     for (unsigned extend = 0u; extend < 2u; ++extend) {
                         setUp();
@@ -8365,7 +8367,10 @@ static void rotate_immediate_byte_word_and_long_forms_cover_boundaries(void) {
                         for (unsigned other = 0u; other < 8u; ++other)
                             before.data_registers[other] =
                                 UINT32_C(0x5a5a0000) | (uint32_t)other;
-                        const uint32_t operand = values[value_index] & mask;
+                        const uint32_t input = value_index ==
+                            sizeof(values) / sizeof(values[0])
+                            ? carry_probe : values[value_index];
+                        const uint32_t operand = input & mask;
                         before.data_registers[reg] =
                             (before.data_registers[reg] & ~mask) | operand;
                         before.sr = extend != 0u ? UINT16_C(0x271f)
@@ -8376,18 +8381,26 @@ static void rotate_immediate_byte_word_and_long_forms_cover_boundaries(void) {
                         const uint64_t cycles =
                             (width == 4u ? UINT64_C(8) : UINT64_C(6)) +
                             (uint64_t)(2u * count);
-                        const size_t reads_before = memory.reads;
+                        size_t reads_before = memory.reads;
                         if (count == 1u && reg == 0u && value_index == 0u &&
                             extend == 0u) {
-                            const owned_cpu_run_result short_result =
-                                owned_cpu_run(cpu, cycles - UINT64_C(1));
-                            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET,
-                                              short_result.reason);
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                owned_cpu_test_seed_counters(cpu, 0u, 0u,
+                                    0u, 0u, UINT64_MAX - (cycles - 1u)));
+                            const owned_cpu_run_result preflight =
+                                owned_cpu_run(cpu, cycles);
+                            TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW,
+                                preflight.reason);
                             TEST_ASSERT_EQUAL_UINT64(0u,
-                                short_result.elapsed_cycles);
+                                preflight.elapsed_cycles);
                             TEST_ASSERT_EQUAL_UINT64(0u,
-                                short_result.instructions);
-                            TEST_ASSERT_EQUAL_UINT(reads_before, memory.reads);
+                                preflight.instructions);
+                            TEST_ASSERT_EQUAL_UINT(reads_before + 1u,
+                                                  memory.reads);
+                            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                owned_cpu_test_seed_counters(cpu, 0u, 0u,
+                                    0u, 0u, 0u));
+                            reads_before = memory.reads;
                         }
                         const owned_cpu_run_result result =
                             owned_cpu_run(cpu, cycles);
@@ -8769,7 +8782,6 @@ static void lsr_long_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0xe0u, 0xa8u}, /* LSR.L D0,D0 */
         {0xe2u, 0xd0u}, /* LSR.W (A0) */
-        {0xe2u, 0x98u}, /* ROR.L #1,D0 */
         {0xe2u, 0x80u}, /* ASR.L #1,D0 */
         {0xe2u, 0x90u}, /* ROXR.L #1,D0 */
     };
