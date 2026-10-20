@@ -10186,7 +10186,6 @@ static void and_register_data_register_memory_and_other_neighbors_stay_unsupport
         {{0xc4, 0x11}, "AND.B (A1),D2"},
         {{0xc4, 0x19}, "AND.B (A1)+,D2"},
         {{0xc5, 0x11}, "AND.B D2,(A1)"},
-        {{0xc4, 0xc1}, "MULU.W D1,D2"},
         {{0xc5, 0x01}, "ABCD D1,D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -10217,6 +10216,393 @@ static uint16_t expected_mulu_word_flags(uint16_t before_sr, uint32_t product) {
     if ((product & UINT32_C(0x80000000)) != 0u)
         flags = (uint16_t)(flags | UINT16_C(0x0008));
     return flags;
+}
+
+static uint16_t multiply_word_source_opcode(unsigned is_signed,
+                                            unsigned destination_register,
+                                            uint16_t source_ea) {
+    const uint16_t operation = is_signed != 0u
+        ? UINT16_C(0xc1c0) : UINT16_C(0xc0c0);
+    return (uint16_t)(operation |
+        (uint16_t)(destination_register << 9) | source_ea);
+}
+
+static unsigned test_muls_word_transition_count(uint16_t source) {
+    /* Reference the UM's 17-bit Booth transition description by comparing
+     * each source bit against its less-significant neighbor, with a zero LSB. */
+    unsigned transitions = 0u;
+    unsigned previous = 0u;
+    for (unsigned bit = 0u; bit < 16u; ++bit) {
+        const unsigned current = (unsigned)((source >> bit) & UINT16_C(1));
+        if (current != previous) ++transitions;
+        previous = current;
+    }
+    return transitions;
+}
+
+static uint32_t test_multiply_word_product(unsigned is_signed,
+                                          uint16_t source,
+                                          uint16_t destination) {
+    if (is_signed != 0u) {
+        const int32_t signed_source = (source & UINT16_C(0x8000)) != 0u
+            ? (int32_t)source - INT32_C(0x10000) : (int32_t)source;
+        const int32_t signed_destination =
+            (destination & UINT16_C(0x8000)) != 0u
+                ? (int32_t)destination - INT32_C(0x10000)
+                : (int32_t)destination;
+        return (uint32_t)(signed_source * signed_destination);
+    }
+    return (uint32_t)source * (uint32_t)destination;
+}
+
+static uint64_t test_multiply_word_cycles(unsigned is_signed,
+                                         uint16_t source,
+                                         uint64_t ea_cycles) {
+    const unsigned iterations = is_signed != 0u
+        ? test_muls_word_transition_count(source) : test_popcount_u16(source);
+    return UINT64_C(38) + UINT64_C(2) * iterations + ea_cycles;
+}
+
+static void muls_mulu_word_register_sources_cover_register_pairs(void) {
+    static const uint32_t initial_registers[8] = {
+        UINT32_C(0x13578000), UINT32_C(0xdeadffff),
+        UINT32_C(0x12340001), UINT32_C(0x89ab7fff),
+        UINT32_C(0x01015555), UINT32_C(0xfedcaaaa),
+        UINT32_C(0x77770003), UINT32_C(0xa5a50000)};
+
+    for (unsigned is_signed = 0u; is_signed < 2u; ++is_signed) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (unsigned source = 0u; source < 8u; ++source) {
+                setUp();
+                create_cpu();
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, multiply_word_source_opcode(
+                    is_signed, destination, (uint16_t)source));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                memcpy(before.data_registers, initial_registers,
+                       sizeof(initial_registers));
+                before.sr = ((source + destination + is_signed) & 1u) != 0u
+                    ? UINT16_C(0x271f) : UINT16_C(0x270f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const uint16_t source_word =
+                    (uint16_t)before.data_registers[source];
+                const uint16_t destination_word =
+                    (uint16_t)before.data_registers[destination];
+                const uint32_t product = test_multiply_word_product(
+                    is_signed, source_word, destination_word);
+                const uint64_t cycles = test_multiply_word_cycles(
+                    is_signed, source_word, 0u);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    is_signed != 0u ? "MULS.W Dm,Dn" : "MULU.W Dm,Dn");
+                TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                    memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+                TEST_ASSERT_EQUAL_HEX16(
+                    expected_mulu_word_flags(before.sr, product), after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected = reg == destination
+                        ? product : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected,
+                                            after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                            after.address_registers[reg]);
+                }
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
+static void muls_mulu_word_all_legal_readable_eas_resolve_before_result(void) {
+    static const struct {
+        uint16_t ea;
+        uint16_t extension[2];
+        size_t extension_words;
+        uint64_t ea_cycles;
+        uint32_t initial_a0;
+        uint32_t expected_a0;
+        uint32_t operand_address;
+        unsigned immediate;
+        const char *name;
+    } cases[] = {
+        {UINT16_C(0x0010), {0u, 0u}, 0u, 4u,
+         UINT32_C(0x180), UINT32_C(0x180), UINT32_C(0x180), 0u, "(An)"},
+        {UINT16_C(0x0018), {0u, 0u}, 0u, 4u,
+         UINT32_C(0x180), UINT32_C(0x182), UINT32_C(0x180), 0u, "(An)+"},
+        {UINT16_C(0x0020), {0u, 0u}, 0u, 6u,
+         UINT32_C(0x182), UINT32_C(0x180), UINT32_C(0x180), 0u, "-(An)"},
+        {UINT16_C(0x0028), {UINT16_C(0x0010), 0u}, 1u, 8u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u, "d16(An)"},
+        {UINT16_C(0x0030), {UINT16_C(0x9010), 0u}, 1u, 10u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u,
+         "d8(An,Xn)"},
+        {UINT16_C(0x0038), {UINT16_C(0x0180), 0u}, 1u, 8u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u,
+         "absolute short"},
+        {UINT16_C(0x0039), {0u, UINT16_C(0x0180)}, 2u, 12u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u,
+         "absolute long"},
+        {UINT16_C(0x003a), {UINT16_C(0x007e), 0u}, 1u, 8u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u,
+         "d16(PC)"},
+        {UINT16_C(0x003b), {UINT16_C(0x907e), 0u}, 1u, 10u,
+         UINT32_C(0x170), UINT32_C(0x170), UINT32_C(0x180), 0u,
+         "d8(PC,Xn)"},
+        {UINT16_C(0x003c), {UINT16_C(0x8001), 0u}, 1u, 4u,
+         UINT32_C(0x170), UINT32_C(0x170), 0u, 1u, "#<data>"},
+    };
+
+    for (unsigned is_signed = 0u; is_signed < 2u; ++is_signed) {
+        for (size_t form = 0u; form < sizeof(cases) / sizeof(cases[0]);
+             ++form) {
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                setUp();
+                create_cpu();
+                uint8_t program[8];
+                size_t length = 0u;
+                emit_word(program, &length, multiply_word_source_opcode(
+                    is_signed, destination, cases[form].ea));
+                for (size_t word = 0u; word < cases[form].extension_words;
+                     ++word)
+                    emit_word(program, &length, cases[form].extension[word]);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.data_registers[destination] = UINT32_C(0x1234fffe);
+                before.address_registers[0] = cases[form].initial_a0;
+                before.address_registers[1] = 0u;
+                before.sr = ((form + destination + is_signed) & 1u) != 0u
+                    ? UINT16_C(0x271f) : UINT16_C(0x270f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                if (cases[form].immediate == 0u) {
+                    memory.rom[cases[form].operand_address] = 0x80u;
+                    memory.rom[cases[form].operand_address + 1u] = 0x01u;
+                }
+
+                const uint16_t source_word = UINT16_C(0x8001);
+                const uint32_t product = test_multiply_word_product(
+                    is_signed, source_word, UINT16_C(0xfffe));
+                const uint64_t cycles = test_multiply_word_cycles(
+                    is_signed, source_word, cases[form].ea_cycles);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    is_signed != 0u ? cases[form].name : cases[form].name);
+                TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(
+                    reads_before + 1u + cases[form].extension_words +
+                        (cases[form].immediate == 0u ? 1u : 0u),
+                    memory.reads);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                        memory.read_addresses[reads_before]);
+                for (size_t word = 0u; word < cases[form].extension_words;
+                     ++word)
+                    TEST_ASSERT_EQUAL_HEX32(
+                        UINT32_C(0x0102) + (uint32_t)word * UINT32_C(2),
+                        memory.read_addresses[reads_before + 1u + word]);
+                if (cases[form].immediate == 0u)
+                    TEST_ASSERT_EQUAL_HEX32(
+                        cases[form].operand_address,
+                        memory.read_addresses[reads_before + 1u +
+                                              cases[form].extension_words]);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100) +
+                                        (uint32_t)length, after.pc);
+                TEST_ASSERT_EQUAL_HEX16(
+                    expected_mulu_word_flags(before.sr, product), after.sr);
+                TEST_ASSERT_EQUAL_HEX32(product,
+                    after.data_registers[destination]);
+                TEST_ASSERT_EQUAL_HEX32(cases[form].expected_a0,
+                                        after.address_registers[0]);
+                TEST_ASSERT_EQUAL_HEX32(0u, after.address_registers[1]);
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
+    }
+}
+
+static void muls_mulu_word_source_faults_preflight_and_address_errors(void) {
+    /* Source PI is deferred until the complete operand read and exact-cycle
+     * counter preflight succeed; a terminal callback failure keeps the base. */
+    const uint8_t read_fault_program[] = {UINT8_C(0xc3), UINT8_C(0xd8)};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        read_fault_program, sizeof(read_fault_program)));
+    owned_cpu_state read_before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &read_before));
+    read_before.address_registers[0] = UINT32_C(0x180);
+    read_before.data_registers[1] = UINT32_C(0x1234abcd);
+    read_before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &read_before));
+    const size_t read_start = memory.reads;
+    memory.fail_read_on = read_start + 2u;
+    const owned_cpu_run_result read_fault =
+        owned_cpu_run(cpu, UINT64_C(100));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, read_fault.reason);
+    TEST_ASSERT_EQUAL_UINT(read_start + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), read_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xc3d8),
+                            read_fault.instruction_register);
+    owned_cpu_state read_after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_capture_faulted_state(cpu, &read_after));
+    TEST_ASSERT_EQUAL_HEX32(read_before.address_registers[0],
+                            read_after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(read_before.data_registers[1],
+                            read_after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(read_before.sr, read_after.sr);
+    tearDown();
+
+    /* A selected memory EA that is odd takes vector 3 without operand read;
+     * the owned core commits its source auto-update before exception entry. */
+    static const struct {
+        uint16_t opcode;
+        unsigned base_register;
+        uint32_t initial_base;
+        uint32_t expected_base;
+    } odd_cases[] = {
+        {UINT16_C(0xc3d9), 1u, UINT32_C(0x181), UINT32_C(0x183)},
+        {UINT16_C(0xc2e0), 0u, UINT32_C(0x183), UINT32_C(0x181)},
+    };
+    for (size_t index = 0u;
+         index < sizeof(odd_cases) / sizeof(odd_cases[0]); ++index) {
+        setUp();
+        create_cpu();
+        set_vector(UINT32_C(3) * UINT32_C(4), UINT32_C(0x0180));
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, odd_cases[index].opcode);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.address_registers[odd_cases[index].base_register] =
+            odd_cases[index].initial_base;
+        before.address_registers[7] = UINT32_C(0x01c0);
+        before.ssp = UINT32_C(0x01c0);
+        before.usp = UINT32_C(0x01e0);
+        before.data_registers[0] = UINT32_C(0x00010000);
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+        const size_t odd_reads_before = memory.reads;
+        const owned_cpu_run_result odd_result =
+            owned_cpu_run(cpu, UINT64_C(50));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, odd_result.reason);
+        TEST_ASSERT_EQUAL_UINT64(50u, odd_result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, odd_result.instructions);
+        for (size_t read = odd_reads_before; read < memory.reads; ++read)
+            TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181),
+                                  memory.read_addresses[read]);
+        owned_cpu_observation odd_after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_observe(cpu, &odd_after));
+        TEST_ASSERT_EQUAL_UINT8(3u, odd_after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), odd_after.pc);
+        TEST_ASSERT_EQUAL_HEX32(odd_cases[index].expected_base,
+            odd_after.address_registers[odd_cases[index].base_register]);
+        tearDown();
+    }
+
+    /* Dynamic source timing is known only after a memory operand read. */
+    const uint8_t overflow_program[] = {UINT8_C(0xc1), UINT8_C(0xd8)};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        overflow_program, sizeof(overflow_program)));
+    owned_cpu_state overflow_before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &overflow_before));
+    overflow_before.address_registers[0] = UINT32_C(0x180);
+    overflow_before.data_registers[0] = UINT32_C(0x1234fffe);
+    overflow_before.sr = UINT16_C(0x270f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &overflow_before));
+    memory.rom[UINT32_C(0x180)] = 0x80u;
+    memory.rom[UINT32_C(0x181)] = 0x01u;
+    const uint64_t overflow_cycles = test_multiply_word_cycles(
+        1u, UINT16_C(0x8001), UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - overflow_cycles + UINT64_C(1)));
+    const size_t overflow_reads_before = memory.reads;
+    const owned_cpu_run_result overflow =
+        owned_cpu_run(cpu, overflow_cycles);
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(overflow_reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+        memory.read_addresses[overflow_reads_before + 1u]);
+    owned_cpu_observation overflow_after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_observe(cpu, &overflow_after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), overflow_after.pc);
+    TEST_ASSERT_EQUAL_HEX32(overflow_before.address_registers[0],
+                            overflow_after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(overflow_before.data_registers[0],
+                            overflow_after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(overflow_before.sr, overflow_after.sr);
+    tearDown();
+}
+
+static void muls_mulu_word_address_register_and_reserved_sources_stay_unsupported(void) {
+    static const uint16_t neighbors[] = {
+        UINT16_C(0xc1c8), /* MULS.W A0,D0 */
+        UINT16_C(0xc0c8), /* MULU.W A0,D0 */
+        UINT16_C(0xc1fd), /* MULS.W reserved mode-7 EA */
+        UINT16_C(0xc0fd), /* MULU.W reserved mode-7 EA */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, neighbors[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(100));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        tearDown();
+    }
 }
 
 /* MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 gives MULU 38+2n clocks, where n is
@@ -32576,6 +32962,10 @@ int main(void) {
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
     RUN_TEST(and_register_data_register_memory_and_other_neighbors_stay_unsupported);
+    RUN_TEST(muls_mulu_word_register_sources_cover_register_pairs);
+    RUN_TEST(muls_mulu_word_all_legal_readable_eas_resolve_before_result);
+    RUN_TEST(muls_mulu_word_source_faults_preflight_and_address_errors);
+    RUN_TEST(muls_mulu_word_address_register_and_reserved_sources_stay_unsupported);
     RUN_TEST(mulu_word_immediate_to_data_register_uses_source_timing);
     RUN_TEST(mulu_word_immediate_extension_fault_keeps_context);
     RUN_TEST(mulu_word_immediate_counter_overflow_follows_extension_fetch);
