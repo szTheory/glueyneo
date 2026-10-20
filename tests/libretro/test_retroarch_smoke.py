@@ -199,6 +199,68 @@ class SelectedMVSContentTests(unittest.TestCase):
                                            roles=roles)
                 self.assertFalse(smoke.is_normalized_mvs_bundle(content.read_bytes()))
 
+    def test_title_ocr_returns_only_finite_outcomes_and_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = Path(temporary) / "capture.png"
+            capture.write_bytes(b"bounded test capture")
+            cases = (
+                ("metal_slug_title\n", "pass"),
+                ("title_unrecognized\n", "fail"),
+                ("raw OCR text with private data", "unknown"),
+            )
+            for output, expected in cases:
+                with self.subTest(output=expected), \
+                        mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+                        mock.patch.object(
+                            smoke.subprocess, "run",
+                            return_value=subprocess.CompletedProcess(
+                                ["swift"], 0, output, "")) as run:
+                    self.assertEqual(smoke.recognize_title_capture(capture), expected)
+                    self.assertLessEqual(run.call_args.kwargs["timeout"], 10.0)
+                    self.assertEqual(
+                        run.call_args.kwargs["env"]["GLUEYNEO_TITLE_CAPTURE"],
+                        str(capture),
+                    )
+            with mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+                    mock.patch.object(
+                        smoke.subprocess, "run",
+                        side_effect=subprocess.TimeoutExpired(["swift"], 10)):
+                self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
+            with mock.patch.object(smoke.shutil, "which", return_value="swift"), \
+                    mock.patch.object(smoke.subprocess, "run", side_effect=OSError("unavailable")):
+                self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
+            capture.unlink()
+            self.assertEqual(smoke.recognize_title_capture(capture), "unknown")
+
+    def test_title_retry_uses_later_recognized_capture_and_fails_closed(self) -> None:
+        self.assertEqual(smoke.title_recognition_outcome(["fail", "pass"]), "pass")
+        self.assertEqual(smoke.title_recognition_outcome(["fail", "fail", "fail"]), "fail")
+        self.assertEqual(smoke.title_recognition_outcome(["fail", "unknown"]), "unknown")
+        self.assertEqual(smoke.title_recognition_outcome([]), "unknown")
+        self.assertEqual(smoke.title_recognition_outcome(["pass", "private text"]), "unknown")
+
+    def test_mvs_frontend_log_keeps_runtime_fault_active_after_title(self) -> None:
+        loaded = "[INFO] glueyneo: MVS bundle loaded\n"
+        classify = smoke.mvs_frontend_log_outcome
+        self.assertEqual(classify(loaded), "pass")
+        self.assertEqual(classify(loaded +
+                         "[ERROR] glueyneo: MVS guest run fault\n"), "fail")
+        self.assertEqual(classify("[WARN] stock GLSL\n"), "unknown")
+        self.assertEqual(classify(None), "unknown")
+        # A title in the first frame cannot mask a fault logged during later captures.
+        self.assertEqual(smoke.title_recognition_outcome(["pass", "fail", "fail"]), "pass")
+        self.assertEqual(smoke.frontend_acceptance_outcome(
+            exited_cleanly=True, capture_geometry_ok=True,
+            log_outcome=classify(loaded +
+                                 "[ERROR] glueyneo: MVS guest run fault\n")),
+            "fail")
+        self.assertEqual(smoke.frontend_acceptance_outcome(
+            exited_cleanly=True, capture_geometry_ok=True, log_outcome="pass"),
+            "pass")
+        self.assertEqual(smoke.frontend_acceptance_outcome(
+            exited_cleanly=True, capture_geometry_ok=True, log_outcome="unknown"),
+            "unknown")
+
     def test_malformed_selected_bundle_is_rejected_before_frontend_launch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
