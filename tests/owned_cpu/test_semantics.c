@@ -7759,6 +7759,84 @@ static void negx_word_address_indirect_neighbors_stay_unsupported(void) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
 }
 
+/* NEG writes the width-limited two's-complement result back to Dn; the upper
+ * byte/word must survive for narrow sizes. Values include zero, all-ones,
+ * signed extrema, and both sign classes for every data register. */
+static void neg_data_register_byte_word_long_covers_all_registers_and_flags(void) {
+    static const uint32_t operands[3][8] = {
+        {0x00u, 0x01u, 0x7fu, 0x80u, 0xffu, 0x55u, 0xaau, 0x12u},
+        {0x0000u, 0x0001u, 0x7fffu, 0x8000u, 0xffffu, 0x5555u, 0xaaaau, 0x1234u},
+        {UINT32_C(0), UINT32_C(1), UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+         UINT32_MAX, UINT32_C(0x55555555), UINT32_C(0xaaaaaaaa),
+         UINT32_C(0x12345678)},
+    };
+    static const uint16_t expected_flags[8] = {
+        0x04u, 0x19u, 0x19u, 0x1bu, 0x11u, 0x19u, 0x11u, 0x19u};
+    static const unsigned widths[3] = {1u, 2u, 4u};
+    static const uint64_t cycles[3] = {4u, 4u, 6u};
+
+    for (unsigned size = 0u; size < 3u; ++size) {
+        const unsigned width = widths[size];
+        const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+            width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x4400) |
+                (uint16_t)(size << 6) | (uint16_t)reg);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+            uint32_t expected_registers[8];
+            for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg) {
+                state.data_registers[data_reg] =
+                    UINT32_C(0xa5c30000) + (uint32_t)data_reg * UINT32_C(0x101);
+                expected_registers[data_reg] = state.data_registers[data_reg];
+            }
+            const uint32_t before = (state.data_registers[reg] & ~mask) |
+                                    operands[size][reg];
+            state.data_registers[reg] = before;
+            const uint32_t result_value = (UINT32_C(0) - operands[size][reg]) & mask;
+            expected_registers[reg] = (before & ~mask) | result_value;
+            state.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, cycles[size]);
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(cycles[size], result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts - writes_before);
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)(UINT16_C(0x2700) |
+                                              expected_flags[reg]), observation.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+            for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg)
+                TEST_ASSERT_EQUAL_HEX32(expected_registers[data_reg],
+                                        observation.data_registers[data_reg]);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void neg_data_register_invalid_size_and_eas_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0x44u, 0xc0u}, /* NEG size-code 3,D0 */
+        {0x44u, 0x48u}, /* NEG.W A0 */
+        {0x44u, 0x7au}, /* NEG.W (d16,PC) */
+        {0x44u, 0x7cu}, /* NEG.W #<data> */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+}
+
 /* LSR.B #<1..8>,Dn (guest demanded, plan 05-22 rerun 11). Semantics: M68000
  * Family Programmer's Reference Manual LSL/LSR, pp. 4-113 to 4-115 (the low
  * byte of Dn is shifted right with zero fill, Dn[31:8] preserved; X and C
@@ -26475,6 +26553,8 @@ int main(void) {
     RUN_TEST(negx_word_address_indirect_register_variants_use_12_cycles);
     RUN_TEST(negx_word_address_indirect_odd_address_takes_vector_three_before_operand_read);
     RUN_TEST(negx_word_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
+    RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
