@@ -6605,13 +6605,12 @@ static void move_byte_postincrement_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 }
 
-/* Unobserved neighbors of MOVE.B (An)+,Dn must stay unsupported. */
+/* Byte memory-source EAs outside the documented seven-EA subset stay closed. */
 static void move_byte_postincrement_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0x12, 0x11}, "MOVE.B (A1),D1"},
         {{0x12, 0x21}, "MOVE.B -(A1),D1"},
         {{0x15, 0xd9}, "MOVE.B (A1)+,(d16,PC)"},
         {{0x12, 0x59}, "MOVEA.B (A1)+,A1 (illegal size for An)"},
@@ -6625,6 +6624,141 @@ static void move_byte_postincrement_neighbors_stay_unsupported(void) {
                                   neighbors[index].name);
         owned_cpu_destroy(cpu);
         cpu = NULL;
+    }
+}
+
+/* MOVE.B <data-alterable memory>,Dn is one source-EA family. Table 8-2
+ * (MC68000 User's Manual Rev. 9.1, printed p. 8-2) gives totals
+ * (An)/(An)+/-(An)/d16/index/abs.W/abs.L = 8/8/10/12/14/12/16 clocks.
+ * Byte accesses permit odd addresses; only Dn's low byte changes, N/Z
+ * follow that byte, V/C clear, and X is preserved (PRM §4 MOVE). */
+static void move_byte_data_alterable_memory_sources_to_data_register_use_table(void) {
+    static const struct {
+        unsigned mode;
+        unsigned absolute_register;
+        unsigned extension_words;
+        uint64_t cycles;
+    } forms[] = {
+        {2u, 0u, 0u, UINT64_C(8)},
+        {3u, 0u, 0u, UINT64_C(8)},
+        {4u, 0u, 0u, UINT64_C(10)},
+        {5u, 0u, 1u, UINT64_C(12)},
+        {6u, 0u, 1u, UINT64_C(14)},
+        {7u, 0u, 1u, UINT64_C(12)},
+        {7u, 1u, 2u, UINT64_C(16)},
+    };
+    const uint32_t operand_address = UINT32_C(0x181);
+
+    for (size_t form = 0u; form < sizeof(forms) / sizeof(forms[0]); ++form) {
+        const unsigned first_source = forms[form].mode == 7u ? 0u : 0u;
+        const unsigned source_limit = forms[form].mode == 7u ? 1u : 8u;
+        for (unsigned source_register = first_source;
+             source_register < source_limit; ++source_register) {
+            for (unsigned destination_register = 0u;
+                 destination_register < 8u; ++destination_register) {
+                if (cpu != NULL) {
+                    owned_cpu_destroy(cpu);
+                    cpu = NULL;
+                }
+                memset(&memory, 0, sizeof(memory));
+                create_cpu();
+
+                uint8_t program[8];
+                size_t length = 0u;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x1000) |
+                    (uint16_t)(destination_register << 9) |
+                    (uint16_t)(forms[form].mode << 3) |
+                    (uint16_t)(forms[form].mode == 7u
+                        ? forms[form].absolute_register : source_register));
+                emit_word(program, &length, opcode);
+                if (forms[form].mode == 5u) {
+                    emit_word(program, &length, UINT16_C(0x0003));
+                } else if (forms[form].mode == 6u) {
+                    emit_word(program, &length, UINT16_C(0x1003)); /* D1.W + 3 */
+                } else if (forms[form].mode == 7u &&
+                           forms[form].absolute_register == 0u) {
+                    emit_word(program, &length, (uint16_t)operand_address);
+                } else if (forms[form].mode == 7u) {
+                    emit_word(program, &length, 0u);
+                    emit_word(program, &length, (uint16_t)operand_address);
+                }
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    before.address_registers[reg] =
+                        UINT32_C(0x140) + (uint32_t)reg * UINT32_C(0x10);
+                    before.data_registers[reg] =
+                        UINT32_C(0x12345670) + (uint32_t)reg;
+                }
+                before.data_registers[1] = UINT32_C(0x00000002); /* brief D1.W index */
+                before.sr = UINT16_C(0x271f);
+
+                if (forms[form].mode == 2u || forms[form].mode == 3u) {
+                    before.address_registers[source_register] = operand_address;
+                } else if (forms[form].mode == 4u) {
+                    const uint32_t step = source_register == 7u ? 2u : 1u;
+                    before.address_registers[source_register] = operand_address + step;
+                } else if (forms[form].mode == 5u) {
+                    before.address_registers[source_register] = operand_address - 3u;
+                } else if (forms[form].mode == 6u) {
+                    before.address_registers[source_register] = operand_address - 5u;
+                }
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+                const uint8_t value = (uint8_t)(0x21u + (unsigned)form * 29u +
+                                                source_register * 7u +
+                                                destination_register * 3u);
+                memory.rom[operand_address] = value;
+                const size_t reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, forms[form].cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                          "legal data-alterable byte source");
+                TEST_ASSERT_EQUAL_UINT64(forms[form].cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u + forms[form].extension_words,
+                    memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+                TEST_ASSERT_EQUAL_HEX32(operand_address,
+                    memory.byte_read_addresses[byte_reads_before]);
+                TEST_ASSERT_EQUAL_HEX8(value,
+                    memory.byte_read_values[byte_reads_before]);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+                const uint32_t expected_data =
+                    (before.data_registers[destination_register] & UINT32_C(0xffffff00)) |
+                    (uint32_t)value;
+                TEST_ASSERT_EQUAL_HEX32(expected_data,
+                    after.data_registers[destination_register]);
+                uint16_t expected_sr = UINT16_C(0x2710);
+                if (value == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                else if ((value & UINT8_C(0x80)) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                    forms[form].extension_words * 2u, after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected_address = before.address_registers[reg];
+                    if (reg == source_register && forms[form].mode == 3u)
+                        expected_address += reg == 7u ? 2u : 1u;
+                    else if (reg == source_register && forms[form].mode == 4u)
+                        expected_address -= reg == 7u ? 2u : 1u;
+                    TEST_ASSERT_EQUAL_HEX32(expected_address,
+                        after.address_registers[reg]);
+                }
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+                owned_cpu_destroy(cpu);
+                cpu = NULL;
+            }
+        }
     }
 }
 
@@ -16009,7 +16143,6 @@ static void move_byte_displacement_to_data_register_neighbors_stay_unsupported(v
     } neighbors[] = {
         {{0x34, 0x6c, 0x00, 0x00}, "MOVEA.W (d16,A4),A2"},
         {{0x14, 0x6c, 0x00, 0x00}, "MOVE.B (d16,A4),A2"},
-        {{0x14, 0x14, 0x00, 0x00}, "MOVE.B (A4),D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -29712,6 +29845,7 @@ int main(void) {
     RUN_TEST(move_long_address_register_to_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_byte_postincrement_to_data_register_uses_8_cycles);
     RUN_TEST(move_byte_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_data_alterable_memory_sources_to_data_register_use_table);
     RUN_TEST(move_long_postincrement_to_data_register_covers_all_register_pairs);
     RUN_TEST(move_long_postincrement_to_data_register_odd_source_enters_vector_three);
     RUN_TEST(move_long_postincrement_to_data_register_neighbors_stay_unsupported);
