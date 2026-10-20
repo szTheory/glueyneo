@@ -172,18 +172,18 @@ class SelectedMVSContentTests(unittest.TestCase):
         self.assertNotIn(str(content), serialized)
         self.assertNotIn(content_digest, serialized)
 
-    def test_legacy_and_versioned_zoom_bundles_are_structurally_accepted(self) -> None:
-        for version, roles in (
-            (1, (1, 2, 3, 4, 5, 6)),
-            (2, (1, 2, 3, 4, 5, 6, 7)),
-            (3, (1, 2, 3, 4, 5, 6, 8)),
-            (3, (1, 2, 3, 4, 5, 6, 7, 8)),
+    def test_frontend_rejects_missing_audio_bios_and_accepts_current_versions(self) -> None:
+        for version, roles, expected in (
+            (1, (1, 2, 3, 4, 5, 6), False),
+            (2, (1, 2, 3, 4, 5, 6, 7), True),
+            (3, (1, 2, 3, 4, 5, 6, 8), True),
+            (3, (1, 2, 3, 4, 5, 6, 7, 8), True),
         ):
             with self.subTest(version=version, roles=roles), \
                     tempfile.TemporaryDirectory() as temporary:
                 content = self.make_bundle(Path(temporary), version=version,
                                            roles=roles)
-                self.assertTrue(smoke.is_normalized_mvs_bundle(content.read_bytes()))
+                self.assertIs(smoke.is_normalized_mvs_bundle(content.read_bytes()), expected)
 
     def test_wrong_zoom_version_role_sets_are_rejected(self) -> None:
         invalid = (

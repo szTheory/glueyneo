@@ -20,11 +20,13 @@ from unittest import mock
 import warnings
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "libretro"))
 from tools.mvs.qualify_local_boot import (
     IMPORT_ERROR_CLASSES, NEGATIVE_EXPECTED, NATIVE_FAILURE_KEYS, _archive_structure_valid,
     _central_directory_matches, import_error_class, pair_fits_import_limits,
     public_result, run_negative_controls, safe_result,
 )
+from retroarch_smoke import is_normalized_mvs_bundle
 
 NAMES = (
     "bios.bin", "program.bin", "fixed.bin", "audio.bin", "samples.bin",
@@ -334,6 +336,33 @@ class ImporterTests(unittest.TestCase):
                     self.assertEqual(sanitizer, [flag, flag] if flag else [])
                 finally:
                     owner.cleanup()
+
+    def test_selected_import_output_reaches_frontend_bundle_validator(self) -> None:
+        zoom = bytes([0x6D]) * Y_ZOOM_SIZE
+        audio_bios = bytes([0xA8]) * AUDIO_BIOS_SIZE
+        cases = (
+            ("audio-bios-v2", ( ("sm1.sm1", audio_bios), ), 2, 7),
+            ("zoom-v3", (("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom)), 3, 8),
+        )
+        for label, bios_extras, expected_version, expected_count in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory(prefix="mvs-smoke-contract-") as directory:
+                game, bios = make_split_archives(bios_extras=bios_extras)
+                game_path = Path(directory) / "game.zip"
+                bios_path = Path(directory) / "bios.zip"
+                output_path = Path(directory) / "selected.gnmv"
+                game_path.write_bytes(game)
+                bios_path.write_bytes(bios)
+
+                result = subprocess.run(
+                    [self.importer, "--selected", str(game_path), str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                imported = output_path.read_bytes()
+
+                self.assertTrue(is_normalized_mvs_bundle(imported))
+                self.assertEqual(int.from_bytes(imported[4:8], "big"), expected_version)
+                self.assertEqual(int.from_bytes(imported[12:16], "big"), expected_count)
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
@@ -3163,6 +3192,7 @@ def main() -> int:
     if args.mode == "positive":
         suite = unittest.TestSuite([
             ImporterTests("test_identity_importer_links_configured_sanitizer"),
+            ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),
             ImporterTests("test_optional_audio_bios_rejects_wrong_size_and_duplicate_role"),
