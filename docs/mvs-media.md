@@ -355,12 +355,19 @@ checks the bus count, effective address, flags, and byte-lane boundaries.
 `MOVE.W Dn,(An)+` performs a word store and advances An by two at 8 clocks
 (1 read, 1 write; User's Manual Table 8-2, p. 8-2); it updates N/Z/V/C while
 preserving X. An odd destination follows the 68000 address-error path before
-the target write. Only the displacement destination forms documented below are
-additionally supported; other word addressing forms remain unsupported.
+the target write. Other bounded word-store destinations are listed below;
+unlisted word addressing modes remain unsupported.
 `MOVE.W Dn,(An)` stores the low source word at the selected address register in
 8 clocks (1 read, 1 write; User's Manual Table 8-2, p. 8-2), updates N/Z/V/C,
 preserves X and the source register, and takes the address-error path for an
 odd destination.
+`MOVE.W Dn,-(An)` subtracts two from An and stores Dn's low word in 8 clocks
+(1 opcode read and 1 word write; User's Manual Rev. 9.1 Table 8-2, p. 8-2).
+It sets N/Z from the word, clears V/C, preserves X and synchronizes the active
+stack bank when An is A7. The owned-core predecrement remains committed before
+an odd-address exception or terminal host write fault, while counter-overflow
+preflight leaves it unchanged. The manual supplies the instruction timing and
+semantics, not this callback-level partial-fault chronology.
 `DBF Dn` (`DBRA`) supports its word displacement form only: it decrements the
 counter's low word, preserves the upper word and condition codes, and branches
 relative to the address after the opcode unless the result is `0xffff`

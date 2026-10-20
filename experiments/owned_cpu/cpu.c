@@ -6809,6 +6809,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, address_register, destination + UINT32_C(2));
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3100)) {
+        /* MOVE.W Dn,-(An). The MC68000 User's Manual Rev. 9.1 Table 8-2
+         * (printed p. 8-2) gives 8(1/1), matching the indirect and
+         * postincrement word stores above. The PRM MOVE operation writes Dn's
+         * low word, sets N/Z, clears V/C and preserves X. Resolve and commit
+         * predecrement before the write; odd-address update ordering follows
+         * the pinned MAME 68000 handler as a differential, not a hardware
+         * bus-timing claim. A7 goes through write_address_register so the
+         * active supervisor/user stack bank stays synchronized. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination =
+            cpu->address_registers[address_register] - UINT32_C(2);
+        const uint16_t value = (uint16_t)cpu->data_registers[source_register];
+        if ((destination & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, address_register, destination);
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, destination);
+        status = write_word(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3010)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
