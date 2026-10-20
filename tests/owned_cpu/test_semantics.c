@@ -34,6 +34,7 @@ typedef struct {
     size_t successful_writes;
     size_t reads;
     size_t fail_read_on;
+    size_t fail_byte_read_on;
     size_t fail_write_on;
 } memory_bus;
 
@@ -93,7 +94,6 @@ static int read_guest_byte(void *userdata, uint32_t address, uint8_t *value) {
     memory_bus *bus = userdata;
     if (bus == NULL || value == NULL || address >= ROM_SIZE) return 0;
     size_t attempt = bus->byte_reads++;
-    *value = bus->rom[address];
     size_t order = bus->ordered_read_count++;
     if (order < ROM_SIZE) {
         bus->ordered_read_addresses[order] = address;
@@ -101,8 +101,11 @@ static int read_guest_byte(void *userdata, uint32_t address, uint8_t *value) {
     }
     if (attempt < MAX_WRITES) {
         bus->byte_read_addresses[attempt] = address;
-        bus->byte_read_values[attempt] = *value;
+        bus->byte_read_values[attempt] = bus->rom[address];
     }
+    if (bus->fail_byte_read_on != 0u &&
+        bus->byte_reads == bus->fail_byte_read_on) return 0;
+    *value = bus->rom[address];
     return 1;
 }
 
@@ -24243,7 +24246,7 @@ static void dynamic_bit_modify_memory_operations_cover_all_alterable_eas(void) {
                     before.address_registers[address_register] = initial_base;
                 before.ssp = before.address_registers[7];
                 before.sr = (address_register & 1u) != 0u
-                    ? UINT16_C(0x271b) : UINT16_C(0x271f);
+                    ? UINT16_C(0x271f) : UINT16_C(0x2700);
                 TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                   owned_cpu_restore_state(cpu, &before));
 
@@ -24269,7 +24272,7 @@ static void dynamic_bit_modify_memory_operations_cover_all_alterable_eas(void) {
                                           "dynamic memory bit modify must execute");
                 TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
                 TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-                TEST_ASSERT_EQUAL_UINT(forms[form_index].extension_words + 2u,
+                TEST_ASSERT_EQUAL_UINT(forms[form_index].extension_words + 1u,
                                        memory.reads - reads_before);
                 TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
                 TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
@@ -24327,6 +24330,70 @@ static void dynamic_bit_modify_memory_operations_cover_all_alterable_eas(void) {
             }
         }
     }
+}
+
+static void dynamic_bit_modify_postincrement_host_faults_preserve_state_and_context(void) {
+    const uint8_t program[] = {UINT8_C(0x03), UINT8_C(0x98)}; /* BCLR.B D1,(A0)+ */
+    owned_cpu_state before;
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.data_registers[1] = UINT32_C(1);
+    before.sr = UINT16_C(0x2700);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = UINT8_C(0x02);
+    const size_t byte_reads_before = memory.byte_reads;
+    memory.fail_byte_read_on = byte_reads_before + 1u;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0398), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(byte_reads_before + 1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state after_read_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_capture_faulted_state(
+        cpu, &after_read_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180),
+                            after_read_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after_read_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after_read_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0398),
+                            after_read_fault.instruction_register);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.data_registers[1] = UINT32_C(1);
+    before.sr = UINT16_C(0x2700);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = UINT8_C(0x02);
+    memory.fail_write_on = memory.write_attempts + 1u;
+    result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0398), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), memory.byte_write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.byte_write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x02), memory.rom[UINT32_C(0x0180)]);
+    owned_cpu_state after_write_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_capture_faulted_state(
+        cpu, &after_write_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0181),
+                            after_write_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after_write_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after_write_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0398),
+                            after_write_fault.instruction_register);
+    tearDown();
 }
 
 /* Guest-observed (05-02 task 2): static BTST on a byte at (d16,An). Motorola
@@ -25549,6 +25616,7 @@ int main(void) {
     RUN_TEST(btst_dynamic_data_register_sets_only_zero_in_6_cycles);
     RUN_TEST(btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing);
     RUN_TEST(dynamic_bit_modify_memory_operations_cover_all_alterable_eas);
+    RUN_TEST(dynamic_bit_modify_postincrement_host_faults_preserve_state_and_context);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
     RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);

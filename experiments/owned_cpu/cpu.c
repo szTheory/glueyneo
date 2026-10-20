@@ -350,12 +350,13 @@ static int is_static_bit_modify_data_alterable_memory(uint16_t opcode) {
     return is_data_alterable_memory_ea(opcode);
 }
 
-static int is_dynamic_bit_test_data_alterable_memory(uint16_t opcode) {
-    /* Dynamic BTST fixes the size/operation bits, leaves Dn in bits 11..9,
-     * and uses a data-alterable byte destination. The PRM's mode-001 slot is
-     * MOVEP and is excluded by the data-alterable EA predicate. */
-    return (opcode & UINT16_C(0xf1c0)) == UINT16_C(0x0100) &&
-        is_data_alterable_memory_ea(opcode) != 0;
+static int dynamic_bit_operation_data_alterable_memory(uint16_t opcode) {
+    /* Dynamic BTST/BCHG/BCLR/BSET share the 0000 DDD 1 OO EA format. The
+     * data-alterable memory predicate excludes mode-001 MOVEP and PC-relative
+     * destinations; the operation field is returned for the shared executor. */
+    if ((opcode & UINT16_C(0xf100)) != UINT16_C(0x0100) ||
+        is_data_alterable_memory_ea(opcode) == 0) return -1;
+    return (int)((opcode >> 6) & UINT16_C(3));
 }
 
 static unsigned static_bit_modify_data_register_operation(uint16_t opcode) {
@@ -4572,8 +4573,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * number is modulo 32 and only Z changes; the destination is not
          * modified. PRM §4 BTST, pp. 4-60 to 4-63; MC68000 User's Manual
          * Rev. 9.1 Table 8-8 (printed p. 8-7): dynamic long BTST to Dn is
-         * 6(1/0). Dynamic BTST data-alterable memory is handled below; BCHG
-         * and other unlisted forms stay unsupported. */
+         * 6(1/0). Dynamic data-alterable memory bit operations are handled
+         * below; unlisted addressing forms stay unsupported. */
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const unsigned bit_number =
@@ -4586,13 +4587,15 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(6);
-    } else if (is_dynamic_bit_test_data_alterable_memory(*opcode) != 0) {
-        /* Dynamic BTST to a data-alterable memory byte. PRM §4 BTST,
-         * pp. 4-61–4-62, specifies the register bit number modulo eight,
-         * byte access, and Z-only flag update. UM Rev. 9.1 Table 8-8 p. 8-7
-         * gives 4(1/0)+; Table 8-1 p. 8-2 supplies the byte EA surcharge.
-         * The Dn source is read before resolving a possible indexed EA, so
-         * a source/index register alias uses the original register value. */
+    } else if (dynamic_bit_operation_data_alterable_memory(*opcode) >= 0) {
+        /* Dynamic BTST/BCHG/BCLR/BSET to a data-alterable memory byte use the
+         * same EA and RMW path. PRM §4 defines the register bit number modulo
+         * eight and Z from the original bit; UM Rev. 9.1 Table 8-8 p. 8-7
+         * gives BTST 4(1/0)+ and each modifying form 8(1/1)+. Table 8-1
+         * p. 8-2 supplies the byte EA surcharge. Capture Dn before resolving
+         * a possible indexed EA, then read the byte before any modifying write. */
+        const unsigned operation = (unsigned)
+            dynamic_bit_operation_data_alterable_memory(*opcode);
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned bit_number =
             (unsigned)(cpu->data_registers[bit_register] & UINT32_C(7));
@@ -4604,7 +4607,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        const uint64_t total_cycles = UINT64_C(4) + ea.address_cycles;
+        const uint64_t base_cycles = operation == 0u
+            ? UINT64_C(4) : UINT64_C(8);
+        const uint64_t total_cycles = base_cycles + ea.address_cycles;
         status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         if (ea.has_base_update != 0u && ea.update_after_access == 0u)
@@ -4619,6 +4624,20 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (ea.has_base_update != 0u && ea.update_after_access != 0u)
             write_address_register(cpu, ea.base_register, ea.updated_base);
         const uint8_t bit_mask = (uint8_t)(UINT8_C(1) << bit_number);
+        uint8_t result = destination;
+        if (operation == 1u) result = (uint8_t)(destination ^ bit_mask);
+        else if (operation == 2u)
+            result = (uint8_t)(destination & (uint8_t)~bit_mask);
+        else if (operation == 3u)
+            result = (uint8_t)(destination | bit_mask);
+        if (operation != 0u) {
+            status = write_byte(cpu, ea.address, result);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        }
         uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
         if ((destination & bit_mask) == 0u)
             flags = (uint16_t)(flags | SR_Z);
@@ -4628,7 +4647,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         /* BTST #<data>,Dn (guest demanded, plan 05-27). This admits the
          * static-bit, data-register destination form; dynamic BTST data-
          * alterable memory is handled separately, while unlisted destinations
-         * and BCHG/BCLR/BSET remain unsupported unless separately listed. PRM BTST
+         * and dynamic register-destination modifies remain unsupported. PRM BTST
          * p. 4-60: Dn is long, the immediate bit number is modulo 32, and only
          * Z changes. User's Manual Rev. 9.1 Table 8-4 (p. 8-4): static BTST
          * long to Dn is 10(2/0). The core fetches opcode plus extension word. */
