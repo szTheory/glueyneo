@@ -12891,6 +12891,59 @@ static void subi_long_immediate_to_data_register_subtracts_in_16_cycles(void) {
     }
 }
 
+static void subi_long_immediate_extension_fault_and_preflight_are_atomic(void) {
+    const uint8_t program[] = {
+        0x04u, 0x80u, 0x12u, 0x34u, 0x56u, 0x78u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x89abcdef);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 3u; /* low immediate extension word */
+    const owned_cpu_run_result fault = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, fault.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, fault.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, fault.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state faulted;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_test_capture_faulted_state(cpu, &faulted));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), faulted.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), faulted.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0480), faulted.instruction_register);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0], faulted.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, faulted.sr);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x89abcdef);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, UINT64_MAX, 0u, 0u, 0u, 0u));
+    const size_t preflight_reads = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(preflight_reads + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0], after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    tearDown();
+}
+
 static void subi_word_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][4] = {
         {0x04u, 0x48u, 0x00u, 0x01u}, /* SUBI.W #1,A0 (reserved EA) */
@@ -34485,6 +34538,7 @@ int main(void) {
     RUN_TEST(subi_word_immediate_to_data_register_subtracts_in_8_cycles);
     RUN_TEST(subi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(subi_long_immediate_to_data_register_subtracts_in_16_cycles);
+    RUN_TEST(subi_long_immediate_extension_fault_and_preflight_are_atomic);
     RUN_TEST(subi_long_immediate_unallocated_destinations_stay_unsupported);
     RUN_TEST(cmpi_long_absolute_long_compares_without_writing_in_28_cycles);
     RUN_TEST(cmpi_long_absolute_short_compares_without_writing_in_24_cycles);
