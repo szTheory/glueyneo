@@ -472,9 +472,14 @@ static int is_mulu_word_immediate_to_data_register(uint16_t opcode) {
     return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xc0fc);
 }
 
-static int is_divu_word_displacement_to_data_register(uint16_t opcode) {
-    /* DIVU.W opmode 011 with the observed (d16,An) source mode. */
-    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0x80e8);
+static int is_divu_word_source_to_data_register(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf1c0)) != UINT16_C(0x80c0)) return 0;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    if (mode == 0u || is_data_alterable_memory_ea(opcode) != 0) return 1;
+    /* DIVU's readable source EAs also include PC-relative and immediate.
+     * Address-register direct and reserved mode-7 encodings are excluded. */
+    return mode == 7u && reg >= 2u && reg <= 4u;
 }
 
 static uint64_t divu_word_register_cycles(uint32_t dividend,
@@ -688,7 +693,7 @@ static owned_cpu_status resolve_data_alterable_memory_ea(
     }
 }
 
-static owned_cpu_status resolve_movem_memory_to_register_ea(
+static owned_cpu_status resolve_memory_to_register_source_ea(
     owned_cpu *cpu, uint16_t opcode, uint32_t *cursor, unsigned width,
     data_alterable_memory_ea *ea) {
     const unsigned mode = (unsigned)((opcode >> 3) & 7u);
@@ -696,8 +701,8 @@ static owned_cpu_status resolve_movem_memory_to_register_ea(
     if (mode != 7u || reg < 2u)
         return resolve_data_alterable_memory_ea(cpu, opcode, cursor, width, ea);
 
-    /* MOVEM loads additionally admit d16(PC) and brief d8(PC,Xn). The PC
-     * base is the address of that extension word, per PRM §2.2.11. */
+    /* Read-only memory sources can additionally admit d16(PC) and brief
+     * d8(PC,Xn). The PC base is the extension-word address, per PRM §2.2.11. */
     memset(ea, 0, sizeof(*ea));
     const uint32_t extension_address = *cursor;
     uint16_t extension = 0u;
@@ -1591,57 +1596,85 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((product & UINT32_C(0x80000000)) != 0u)
             cpu->sr = (uint16_t)(cpu->sr | SR_N);
         *cycles = instruction_cycles;
-    } else if (is_divu_word_displacement_to_data_register(*opcode) != 0) {
-        /* DIVU.W (d16,An),Dn is the currently observed memory-source form.
-         * Resolve the extension before operand access; its word EA cost is
-         * eight clocks (MC68000 UM Rev. 9.1 Table 8-1, p. 8-2). PRM §4 DIVU
-         * pp. 4-96–4-97 defines the unsigned 32/16 result, X preservation,
-         * and overflow result/flag behavior. */
-        data_alterable_memory_ea source_ea;
-        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor, 2u,
-                                                   &source_ea);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        if ((source_ea.address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             source_ea.address, 0, 1);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-
-        uint16_t divisor = 0u;
-        status = read_word(cpu, source_ea.address, &divisor);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-
+    } else if (is_divu_word_source_to_data_register(*opcode) != 0) {
+        /* DIVU.W admits readable data EAs: Dn, the seven data-alterable
+         * memory modes, PC-relative displacement/index, and immediate.
+         * PRM §4 DIVU pp. 4-96–4-97 defines the unsigned 32/16 result, X
+         * preservation, and quotient-overflow result/flag behavior. */
+        const unsigned source_mode = (unsigned)((*opcode >> 3) & 7u);
+        const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        uint16_t divisor = 0u;
+        uint64_t source_ea_cycles = 0u;
+        int memory_source = 0;
+        data_alterable_memory_ea source_ea = {0};
+
+        if (source_mode == 0u) {
+            /* Sample the low word before reading/writing the destination so
+             * DIVU.W Dn,Dn uses the original value for both operands. */
+            divisor = (uint16_t)cpu->data_registers[source_register];
+        } else if (source_mode == 7u && source_register == 4u) {
+            /* Immediate is a fetched data word with a four-clock EA cost. */
+            status = fetch_word(cpu, &cursor, &divisor);
+            source_ea_cycles = UINT64_C(4);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        } else {
+            /* The shared memory resolver covers data-alterable EAs and the
+             * read-source resolver adds PC-relative forms. */
+            status = resolve_memory_to_register_source_ea(
+                cpu, *opcode, &cursor, 2u, &source_ea);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            memory_source = 1;
+            source_ea_cycles = source_ea.address_cycles;
+            if ((source_ea.address & UINT32_C(1)) != 0u) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                         EXCEPTION_ADDRESS_ERROR_CYCLES,
+                                         0u, 0u);
+                if (status != OWNED_CPU_OK) return status;
+                if (source_ea.has_base_update != 0u)
+                    write_address_register(cpu, source_ea.base_register,
+                                           source_ea.updated_base);
+                status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                                 source_ea.address, 0, 1);
+                if (status != OWNED_CPU_OK) return status;
+                *next_pc = cpu->pc;
+                *kind = STEP_ADDRESS_EXCEPTION;
+                *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+                return OWNED_CPU_OK;
+            }
+
+            status = read_word(cpu, source_ea.address, &divisor);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        }
+
         const uint32_t dividend = cpu->data_registers[destination_register];
         if (divisor == 0u) {
-            /* UM Table 8-14 p. 8-11 specifies 38 clocks plus the word EA
-             * calculation for divide-by-zero. This group-2 exception stacks
-             * the next PC after the displacement extension, not the opcode
-             * address. N/Z/V are undefined for zero divisor; retain their
-             * prior values deterministically while clearing defined C and
+            /* UM Table 8-14 p. 8-11 specifies 38 clocks plus the source EA
+             * calculation for divide-by-zero. The frame saves the next PC
+             * after all acquired EA extensions. N/Z/V are undefined for zero;
+             * retain them deterministically while clearing defined C and
              * preserving X. */
-            const uint64_t exception_cycles = UINT64_C(38) +
-                                                source_ea.address_cycles;
+            const uint64_t exception_cycles = UINT64_C(38) + source_ea_cycles;
             status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
                                      exception_cycles, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
+            if (memory_source != 0 && source_ea.has_base_update != 0u)
+                write_address_register(cpu, source_ea.base_register,
+                                       source_ea.updated_base);
             cpu->sr = (uint16_t)(cpu->sr & (uint16_t)~SR_C);
             status = enter_short_exception(cpu, 5u, cpu->sr, cursor, 0u);
             if (status != OWNED_CPU_OK) return status;
@@ -1655,22 +1688,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint64_t register_cycles = quotient_overflow != 0
             ? UINT64_C(10) : divu_word_register_cycles(dividend, divisor);
         const uint64_t instruction_cycles = register_cycles +
-                                             source_ea.address_cycles;
-        /* The divisor read must precede this preflight because both the
-         * normal restoring timing and overflow's early timing depend on its
-         * value. No architectural register/flag state changes before it. */
+                                             source_ea_cycles;
+        /* Memory data must be acquired before exact cycle-counter preflight
+         * because its divisor determines restoring timing. All address-
+         * register updates and result/flag writes wait until preflight passes;
+         * the vector-3 path follows the owned-core address-error update
+         * contract before exception entry (manuals do not define that partial
+         * state), while host read faults leave the source register unchanged. */
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        if (memory_source != 0 && source_ea.has_base_update != 0u)
+            write_address_register(cpu, source_ea.base_register,
+                                   source_ea.updated_base);
 
         if (quotient_overflow != 0) {
             /* The PRM describes N/Z as undefined on overflow (and contains a
              * signed-width phrase inconsistent with unsigned DIVU). The
              * result remains unchanged; keep N/Z stable as this core's
              * deterministic choice, set V, clear C, and preserve X. Timing
-             * follows the separately sourced 10-clock MC68000 overflow
-             * observation plus this EA calculation; it is differential,
-             * not a hardware claim. */
+             * follows the separately sourced MC68000 overflow observation
+             * plus this EA calculation; it is differential, not hardware
+             * proof. */
             cpu->sr = (uint16_t)((cpu->sr &
                 (uint16_t)~(SR_V | SR_C)) | SR_V);
         } else {
@@ -5594,7 +5633,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8080)) {
         /* OR.L Dm,Dn (plan 05-20, guest-observed). Register-direct byte and
-         * word sizes, the Dn-to-<ea> direction, and DIVU stay unsupported;
+         * word sizes and the Dn-to-<ea> direction remain unsupported; DIVU
+         * sources are handled by the separate word-divider family above;
          * register-direct SBCD is decoded above, while its predecrement-memory
          * form remains unsupported. Memory sources are handled by the shared
          * resolver above. PRM section 4 OR, pp. 4-150 to 4-151 (opmode 010: source OR
@@ -6496,8 +6536,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned source_mode = (unsigned)((source_ea >> 3) & 7u);
         const unsigned source_reg = (unsigned)(source_ea & 7u);
         data_alterable_memory_ea ea;
-        status = resolve_movem_memory_to_register_ea(cpu, source_ea, &cursor,
-                                                     width, &ea);
+        status = resolve_memory_to_register_source_ea(cpu, source_ea, &cursor,
+                                                      width, &ea);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
