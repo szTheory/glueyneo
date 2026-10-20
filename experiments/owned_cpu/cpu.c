@@ -579,6 +579,15 @@ static unsigned add_data_register_memory_destination_width(uint16_t opcode) {
     return opmode == 4u ? 1u : opmode == 5u ? 2u : 4u;
 }
 
+static unsigned sub_data_register_memory_destination_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x9000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode < 4u || opmode > 6u ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    return opmode == 4u ? 1u : opmode == 5u ? 2u : 4u;
+}
+
 static unsigned eor_data_register_memory_destination_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf100)) != UINT16_C(0xb100)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -8032,16 +8041,21 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(18);
-    } else if (add_data_register_memory_destination_width(*opcode) != 0u) {
-        /* ADD.B/W/L Dn,<data-alterable memory>. UM Rev. 9.1 Table 8-4 p. 8-4
-         * gives 8(1/1)+ for byte/word and 12(1/2)+ for long; Table 8-1 p. 8-2
-         * supplies the selected EA cost. Resolve extension words before the
-         * read-modify-write transfer, commit predecrement before operand access,
-         * and commit postincrement after a successful read. On odd word/long
-         * vector-3 faults both auto-update forms commit before the failed
-         * access, matching the pinned MAME ADD handlers as differential evidence
-         * only. A host callback error remains a distinct terminal failure. */
-        const unsigned width = add_data_register_memory_destination_width(*opcode);
+    } else if (add_data_register_memory_destination_width(*opcode) != 0u ||
+               sub_data_register_memory_destination_width(*opcode) != 0u) {
+        /* ADD/SUB.B/W/L Dn,<data-alterable memory> use the same read-modify-
+         * write transfer. UM Rev. 9.1 Table 8-4 p. 8-4 gives 8(1/1)+ for
+         * byte/word and 12(1/2)+ for long; Table 8-1 p. 8-2 supplies the
+         * selected EA cost. Resolve extension words before the transfer,
+         * commit predecrement before operand access, and postincrement after a
+         * successful read. For odd word/long vector-3 faults, the ADD/SUB
+         * auto-update ordering follows pinned MAME handlers as differential
+         * evidence only; host callback errors remain distinct terminal faults. */
+        const int subtract =
+            (*opcode & UINT16_C(0xf000)) == UINT16_C(0x9000);
+        const unsigned width = subtract != 0
+            ? sub_data_register_memory_destination_width(*opcode)
+            : add_data_register_memory_destination_width(*opcode);
         data_alterable_memory_ea ea;
         status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
                                                    width, &ea);
@@ -8107,7 +8121,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->data_registers[source_register] & source_mask;
         uint16_t flags = 0u;
         const uint32_t result = addsub_value(cpu->sr, destination, source,
-                                              width, 0, &flags);
+                                              width, subtract, &flags);
         if (width == 1u) {
             status = write_byte(cpu, ea.address, (uint8_t)result);
         } else if (width == 2u) {
