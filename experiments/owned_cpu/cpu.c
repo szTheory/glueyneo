@@ -259,6 +259,41 @@ static void subtract_extend_data_register(owned_cpu *cpu,
     cpu->sr = flags;
 }
 
+/* ADDX's register-direct byte/word/long operation. Keep the carry-in in the
+ * wide sum until carry-out is known, while flags and the destination result
+ * remain limited to the selected operand width. */
+static void add_extend_data_register(owned_cpu *cpu,
+                                     unsigned source_register,
+                                     unsigned destination_register,
+                                     unsigned width) {
+    const unsigned width_bits = width * 8u;
+    const uint32_t mask = width == 4u
+        ? UINT32_MAX : (UINT32_C(1) << width_bits) - UINT32_C(1);
+    const uint32_t sign_bit = UINT32_C(1) << (width_bits - 1u);
+    const uint32_t source = cpu->data_registers[source_register] & mask;
+    const uint32_t destination_before =
+        cpu->data_registers[destination_register];
+    const uint32_t destination = destination_before & mask;
+    const uint64_t extend = (cpu->sr & SR_X) != 0u ? UINT64_C(1) : UINT64_C(0);
+    const uint64_t full_sum = (uint64_t)destination + (uint64_t)source + extend;
+    const uint32_t result = (uint32_t)(full_sum & (uint64_t)mask);
+
+    uint16_t flags =
+        (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (result == 0u && (cpu->sr & SR_Z) != 0u)
+        flags = (uint16_t)(flags | SR_Z);
+    if ((result & sign_bit) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (((~(destination ^ source)) & (destination ^ result) & sign_bit) != 0u)
+        flags = (uint16_t)(flags | SR_V);
+    if (full_sum > (uint64_t)mask)
+        flags = (uint16_t)(flags | SR_C | SR_X);
+
+    cpu->data_registers[destination_register] =
+        (destination_before & ~mask) | result;
+    cpu->sr = flags;
+}
+
 static owned_cpu_status fetch_word(owned_cpu *cpu, uint32_t *cursor, uint16_t *word) {
     const uint32_t prefetch_pc = *cursor;
     owned_cpu_status status = read_word(cpu, *cursor, word);
@@ -7741,11 +7776,34 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         subtract_extend_data_register(cpu, source_register,
                                       destination_register, width);
         *cycles = instruction_cycles;
+    } else if (((*opcode & UINT16_C(0xf130)) == UINT16_C(0xd100)) &&
+               ((*opcode & UINT16_C(0x0008)) == 0u) &&
+               (((*opcode >> 6) & UINT16_C(3)) < 3u)) {
+        /* ADDX Dm,Dn register-direct byte/word/long forms. The PRM ADDX
+         * entry (pp. 4-13 to 4-15) specifies X as carry-in, C/X as carry-out,
+         * sticky Z, and N/V from the width-limited result. UM Rev. 9.1
+         * Table 8-11 (printed p. 8-9) gives 4(1/0) for byte/word and 8(1/0)
+         * for long. Bit 3 selects predecrement-memory ADDX, kept separate. */
+        const unsigned size_code = (unsigned)((*opcode >> 6) & UINT16_C(3));
+        const unsigned width = size_code == 0u ? 1u :
+            size_code == 1u ? 2u : 4u;
+        const uint64_t instruction_cycles = width == 4u
+            ? UINT64_C(8) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION,
+                                 instruction_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & 7u);
+        add_extend_data_register(cpu, source_register,
+                                 destination_register, width);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd148)) {
         /* ADDX.W -(Ay),-(Ax) is a guest-observed memory-to-memory form. The
          * MC68000 PRM ADDX operation uses X as carry-in and makes Z sticky;
          * UM Rev. 9.1 Table 8-11 (printed p. 8-9) specifies 18(3/1). Keep
-         * byte, long, and register-direct ADDX encodings unsupported. */
+         * byte/long predecrement forms separate from the register-direct
+         * family handled above. */
         const unsigned source_register = (unsigned)(*opcode & UINT16_C(7));
         const unsigned destination_register =
             (unsigned)((*opcode >> 9) & UINT16_C(7));

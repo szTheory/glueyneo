@@ -621,7 +621,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 41 | `BTST Dm,Dn` | dynamic Dn bit number and Dn destination, modulo-32 | 6 | PRM §4 BTST pp. 4-60 to 4-63; UM Rev. 9.1 Table 8-8 p. 8-7; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 42 | `Scc.B Dn` | All 16 conditions and D0–D7; writes `$ff` when true or `$00` when false to the selected low byte; upper bits and flags stay unchanged. Regression covers every C/V/Z/N combination, fetch count and unsupported memory destinations | 4 false / 6 true | PRM §4 Scc pp. 4-172 to 4-173; UM Rev. 9.1 Table 8-6 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 43 | `MOVE.W (d16,An),Dn` | signed displacement word to an A0–A7 base, then one word to D0–D7; N/Z set, V/C clear, X preserved | 12 | PRM §4 MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 and §6.3.10 p. 6-19; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
-| 44 | `ADDX.W -(Ay),-(Ax)` | word memory-to-memory add with X carry-in, sticky Z and source-first predecrement; byte, long and register-direct forms remain unsupported | 18 | PRM §4 ADDX pp. 4-13 to 4-15; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 44 | `ADDX.W -(Ay),-(Ax)` | word memory-to-memory add with X carry-in, sticky Z and source-first predecrement; byte/long predecrement forms remain unsupported; register-direct forms are listed separately | 18 | PRM §4 ADDX pp. 4-13 to 4-15; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 45 | `ADD.W Dn,(xxx).L` | exact word data-register-to-absolute-long memory read-modify-write; flags from word addition, source Dn preserved; other sizes and EAs remain unsupported | 20 | PRM §4 ADD pp. 4-4 to 4-6; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 46 | `ROL.L #n,Dn` (1–8) | full-long rotate left without X; N/Z from result, V clear, C from last rotated bit, X preserved | 8+2n | PRM §4 ROL/ROR pp. 4-161 to 4-162; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 47 | `EOR.W Dm,Dn` | low-word XOR, destination upper word preserved; N/Z from result, V/C clear, X preserved; other EOR modes remain unsupported except the separately listed absolute-short word form | 4 | PRM §4 EOR pp. 4-99 to 4-100; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
@@ -651,6 +651,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 71 | `LSL.L #1..8,Dn` | Full 32-bit register shifts left with zero fill; X/C receive the last bit shifted out, N/Z follow the result, V clears; count field zero means eight | 8+2n | PRM §4 LSL pp. 4-113 to 4-115; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 |
 | 72 | `EXG Dx,Dy / Ax,Ay / Dx,Ay` | Three register-register modes exchange full 32-bit values across all D0–D7/A0–A7 pairs; condition codes are unchanged; exchanging A7 synchronizes the active SSP/USP bank | 6 | PRM §4 EXG pp. 4-104 to 4-105; MC68000 UM Rev. 9.1 Table 8-12 p. 8-10 |
 | 73 | `SUBX.{B,W,L} Dm,Dn` | All D0–D7 source/destination pairs; subtracts Dm plus incoming X from Dn, preserves upper bits for byte/word, sets X/C on borrow, and keeps Z sticky for zero results; predecrement-memory forms remain unsupported | byte/word 4; long 8 | PRM §4 SUBX pp. 4-182 to 4-184; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 74 | `ADDX.{B,W,L} Dm,Dn` | All D0–D7 source/destination pairs; adds Dm and incoming X to Dn, preserves upper bits for byte/word, sets X/C on carry, and keeps Z sticky for zero results; predecrement-memory forms remain word-only | byte/word 4; long 8 | PRM §4 ADDX pp. 4-13 to 4-15; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 74 | `NOT.{B,W,L} <data-alterable EA>` | D0–D7 or one of seven memory EAs: `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short or absolute long; complements the selected width, preserves Dn's upper bits for byte/word, sets N/Z from the result, clears V/C and preserves X; byte accesses permit odd addresses and A7 auto-steps by two; odd word/long operands enter vector 3 | Dn: 4/4/6; memory B/W: 12/12/14/16/18/16/20; memory L: 20/20/22/24/26/24/28 | PRM §4 NOT pp. 4-148 to 4-149; MC68000 UM Rev. 9.1 Tables 8-1 and 8-6 pp. 8-2, 8-6; owned CPU tests cover all widths/EAs, flags, exact timing, odd word/long auto-update fault boundaries and unsupported An/PC/immediate modes. Auto-update on odd read faults follows pinned MAME differential evidence only; the manuals do not establish that partial fault chronology (see [`ORACLE.md`](../tests/owned_cpu/ORACLE.md)) |
 | 75 | `ADDI.{B,W,L} #imm` | all seven data-alterable memory EAs; immediate words before EA extensions; byte/word/long add with X/N/Z/V/C; odd word/long postincrement commit on vector 3 is pinned MAME differential only | byte/word 16/16/18/20/22/20/24; long 28/28/30/32/34/32/36 | PRM ADDI pp. 4-9 to 4-10; UM Rev. 9.1 Tables 8-5 p. 8-5 + 8-1 p. 8-2; pinned MAME `x0618_addi_b_pi_071234fc`, `x0658_addi_w_pi_071234fc`, `x0698_addi_l_pi_071234fc` for partial-update differential |
 | 76 | `LSR.L #n,Dn` | immediate count 1–8; logical zero fill; X/C from the last shifted bit, N clear, Z from the result and V clear; register-count, memory, arithmetic and rotate forms stay unsupported | 8+2n | PRM §4 LSL/LSR pp. 4-113 to 4-115; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; tests cover all registers/counts and neighboring encodings |
@@ -683,6 +684,19 @@ Table 8-11, p. 8-9; PRM §4 SUBX, pp. 4-182 to 4-184). Regression
 `subx_register_data_register_widths_use_sticky_zero_and_manual_cycles` covers
 all register pairs, both X inputs, sticky-Z, full-width borrow and overflow;
 the predecrement-memory forms remain unsupported.
+
+`ADDX.{B,W,L} Dm,Dn` adds the source register and incoming X to the destination
+for all D0–D7 pairs. Byte/word preserve the destination's upper bits; C and X
+report carry, N/V follow the width-limited result, and Z remains set only when
+it was already set and the result is zero. The register forms take 4 clocks
+for byte/word and 8 for long (MC68000 UM Rev. 9.1 Table 8-11, p. 8-9; PRM
+§4 ADDX, pp. 4-13 to 4-15). Regression
+`addx_register_data_register_widths_use_sticky_zero_and_manual_cycles` covers
+all register pairs and widths, X input, sticky-Z, carry/overflow, preserved
+upper bits and exact clocks; `addx_register_direct_counter_preflight_preserves_operands`
+checks budget-counter overflow before operand mutation. The word
+predecrement-memory form remains separately supported; byte/long memory forms
+remain unsupported.
 
 Boundaries kept on purpose: a different size, a different EA mode or a
 different mnemonic of the same family still ends the run as

@@ -15478,7 +15478,7 @@ static void add_word_postincrement_host_read_and_write_faults_keep_distinct_cont
     tearDown();
 }
 
-static void add_data_register_memory_non_alterable_destinations_and_addx_sizes_stay_unsupported(void) {
+static void add_data_register_memory_non_alterable_destinations_and_addx_byte_long_predecrement_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0xd1u, 0x08u}, /* ADDX.B -(A0),-(A0): unsupported ADDX size */
         {0xd1u, 0x88u}, /* ADDX.L -(A0),-(A0): unsupported ADDX size */
@@ -27185,7 +27185,7 @@ int main(void) {
     RUN_TEST(add_word_data_register_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(add_word_long_postincrement_predecrement_odd_addresses_commit_before_vector_three);
     RUN_TEST(add_word_postincrement_host_read_and_write_faults_keep_distinct_contracts);
-    RUN_TEST(add_data_register_memory_non_alterable_destinations_and_addx_sizes_stay_unsupported);
+    RUN_TEST(add_data_register_memory_non_alterable_destinations_and_addx_byte_long_predecrement_stay_unsupported);
     RUN_TEST(suba_word_immediate_to_address_register_sign_extends_in_12_cycles);
     RUN_TEST(suba_word_immediate_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
