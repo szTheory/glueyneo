@@ -4191,8 +4191,8 @@ static void cmp_word_absolute_long_odd_address_takes_vector_three_before_read(vo
 static void cmp_word_absolute_long_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[6]; size_t length; } neighbors[] = {
         {{0xb0u, 0x7au, 0x00u, 0x00u, 0x00u, 0x00u}, 4u}, /* CMP.W (d16,PC),D0 */
-        {{0xb0u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u}, 6u}, /* CMPA.W abs.l,A0 */
-        {{0xb1u, 0xf8u, 0x01u, 0xe0u, 0x00u, 0x00u}, 4u}, /* CMPA.L abs.w,A0 */
+        {{0xb0u, 0xc0u, 0x00u, 0x00u, 0x00u, 0x00u}, 2u}, /* CMPA.W D0,A0 */
+        {{0xb1u, 0xc0u, 0x00u, 0x00u, 0x00u, 0x00u}, 2u}, /* CMPA.L D0,A0 */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -5809,7 +5809,172 @@ static void cmpa_long_absolute_long_sets_negative_and_borrow(void) {
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(3u, memory.reads - reads_before);
 }
 
-/* Unobserved neighbors of CMPA.L (xxx).L,An must stay unsupported. */
+/* CMPA accepts the seven MC68000 data-alterable memory EAs for both W and L.
+ * The word source is sign-extended before the 32-bit comparison. */
+static void cmpa_word_long_data_alterable_memory_sources_use_documented_timings(void) {
+    static const struct {
+        unsigned mode;
+        unsigned absolute_register;
+        unsigned extension_words;
+    } forms[] = {
+        {5u, 0u, 1u}, /* d16(An), observed first */
+        {2u, 0u, 0u}, /* (An) */
+        {3u, 0u, 0u}, /* (An)+ */
+        {4u, 0u, 0u}, /* -(An) */
+        {6u, 0u, 1u}, /* brief d8(An,Xn) */
+        {7u, 0u, 1u}, /* absolute short */
+        {7u, 1u, 2u}, /* absolute long */
+    };
+    static const unsigned widths[] = {4u, 2u}; /* guest-observed long first */
+    static const uint64_t ea_cycles[2][7] = {
+        {12u, 8u, 8u, 10u, 14u, 12u, 16u},
+        {8u, 4u, 4u, 6u, 10u, 8u, 12u},
+    };
+    static const uint32_t samples[] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001), UINT32_C(0x00007fff),
+        UINT32_C(0x00008000), UINT32_C(0xffffffff), UINT32_C(0x80000000),
+        UINT32_C(0x7fffffff), UINT32_C(0x00010000),
+    };
+    const uint32_t target = UINT32_C(0x0180);
+    unsigned case_number = 0u;
+
+    for (size_t width_index = 0u;
+         width_index < sizeof(widths) / sizeof(widths[0]); ++width_index) {
+        const unsigned width = widths[width_index];
+        for (size_t form_index = 0u;
+             form_index < sizeof(forms) / sizeof(forms[0]); ++form_index) {
+            const unsigned base_count = forms[form_index].mode == 7u ? 1u : 8u;
+            for (unsigned base_reg = 0u; base_reg < base_count; ++base_reg) {
+                const unsigned ea_reg = forms[form_index].mode == 7u
+                    ? forms[form_index].absolute_register : base_reg;
+                for (unsigned destination_reg = 0u; destination_reg < 8u;
+                     ++destination_reg, ++case_number) {
+                    memset(&memory, 0, sizeof(memory));
+                    create_cpu();
+                    uint8_t program[8] = {0};
+                    size_t length = 0u;
+                    const uint16_t opcode_base = width == 2u
+                        ? UINT16_C(0xb0c0) : UINT16_C(0xb1c0);
+                    const uint16_t opcode = (uint16_t)(opcode_base |
+                        (uint16_t)(destination_reg << 9) |
+                        (uint16_t)(forms[form_index].mode << 3) |
+                        (uint16_t)ea_reg);
+                    emit_word(program, &length, opcode);
+                    if (forms[form_index].mode == 5u) {
+                        emit_word(program, &length, UINT16_C(0x0020));
+                    } else if (forms[form_index].mode == 6u) {
+                        emit_word(program, &length, UINT16_C(0x0001)); /* D0.W + 1 */
+                    } else if (forms[form_index].mode == 7u &&
+                               forms[form_index].absolute_register == 0u) {
+                        emit_word(program, &length, (uint16_t)target);
+                    } else if (forms[form_index].mode == 7u) {
+                        emit_word(program, &length, (uint16_t)(target >> 16));
+                        emit_word(program, &length, (uint16_t)target);
+                    }
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned reg = 0u; reg < 8u; ++reg) {
+                        before.address_registers[reg] =
+                            UINT32_C(0x0300) + reg * UINT32_C(8);
+                        before.data_registers[reg] =
+                            UINT32_C(0xaaaa0000) | samples[(case_number + reg) % 8u];
+                    }
+                    if (forms[form_index].mode < 7u) {
+                        const uint32_t step = width;
+                        switch (forms[form_index].mode) {
+                            case 2u:
+                            case 3u:
+                                before.address_registers[base_reg] = target;
+                                break;
+                            case 4u:
+                                before.address_registers[base_reg] = target + step;
+                                break;
+                            case 5u:
+                                before.address_registers[base_reg] =
+                                    target - UINT32_C(0x20);
+                                break;
+                            case 6u:
+                                before.address_registers[base_reg] = target - 1u;
+                                before.data_registers[0] = 0u;
+                                break;
+                            default:
+                                TEST_FAIL_MESSAGE("unexpected CMPA memory EA");
+                        }
+                    }
+                    before.sr = (case_number & 1u) != 0u
+                        ? UINT16_C(0x271f) : UINT16_C(0x2700);
+                    before.ssp = before.address_registers[7];
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const uint32_t source = samples[(case_number + 3u) % 8u];
+                    if (width == 2u) {
+                        memory.rom[target] = (uint8_t)(source >> 8);
+                        memory.rom[target + 1u] = (uint8_t)source;
+                    } else {
+                        memory.rom[target] = (uint8_t)(source >> 24);
+                        memory.rom[target + 1u] = (uint8_t)(source >> 16);
+                        memory.rom[target + 2u] = (uint8_t)(source >> 8);
+                        memory.rom[target + 3u] = (uint8_t)source;
+                    }
+
+                    uint32_t expected_addresses[8];
+                    memcpy(expected_addresses, before.address_registers,
+                           sizeof(expected_addresses));
+                    if (forms[form_index].mode == 3u)
+                        expected_addresses[base_reg] += width;
+                    if (forms[form_index].mode == 4u)
+                        expected_addresses[base_reg] -= width;
+                    const uint32_t compare_source = width == 2u
+                        ? expected_sign_extend_word((uint16_t)source) : source;
+                    const uint32_t destination =
+                        expected_addresses[destination_reg];
+                    const uint64_t cycles = UINT64_C(6) +
+                        ea_cycles[width_index][form_index];
+                    const size_t reads_before = memory.reads;
+                    const size_t ordered_before = memory.ordered_read_count;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result =
+                        owned_cpu_run(cpu, cycles);
+                    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                        "CMPA memory-source form must execute");
+                    TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(1u + forms[form_index].extension_words +
+                        (width == 4u ? 2u : 1u), memory.reads - reads_before);
+                    TEST_ASSERT_EQUAL_UINT(1u + forms[form_index].extension_words +
+                        (width == 4u ? 2u : 1u),
+                        memory.ordered_read_count - ordered_before);
+                    TEST_ASSERT_EQUAL_HEX32(target,
+                        memory.ordered_read_addresses[ordered_before + 1u +
+                            forms[form_index].extension_words]);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                    owned_cpu_observation after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_observe(cpu, &after));
+                    TEST_ASSERT_EQUAL_HEX16(expected_compare_long_flags(
+                        before.sr, destination, compare_source), after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                        forms[form_index].extension_words * UINT32_C(2),
+                        after.pc);
+                    for (unsigned reg = 0u; reg < 8u; ++reg)
+                        TEST_ASSERT_EQUAL_HEX32(expected_addresses[reg],
+                                                after.address_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(after.address_registers[7],
+                                            after.ssp);
+                    owned_cpu_destroy(cpu);
+                    cpu = NULL;
+                }
+            }
+        }
+    }
+}
+
 static void eor_word_data_to_absolute_short_updates_word_in_16_cycles(void) {
     static const uint16_t sources[] = {
         UINT16_C(0x0001), UINT16_C(0x8001), UINT16_C(0x8000), UINT16_C(0x0000),
@@ -5948,19 +6113,132 @@ static void eor_word_absolute_short_neighbors_stay_unsupported(void) {
     }
 }
 
-/* Unobserved neighbors of CMPA.L (xxx).L,An must stay unsupported. */
-static void cmpa_neighbors_stay_unsupported(void) {
+static void cmpa_word_long_memory_source_faults_and_preflight_keep_boundaries(void) {
+    static const unsigned widths[] = {2u, 4u};
+    static const unsigned update_modes[] = {3u, 4u}; /* postincrement, predecrement */
+    for (size_t width_index = 0u;
+         width_index < sizeof(widths) / sizeof(widths[0]); ++width_index) {
+        const unsigned width = widths[width_index];
+        for (size_t mode_index = 0u;
+             mode_index < sizeof(update_modes) / sizeof(update_modes[0]);
+             ++mode_index) {
+            const unsigned mode = update_modes[mode_index];
+            const uint16_t base = width == 2u
+                ? UINT16_C(0xb0c0) : UINT16_C(0xb1c0);
+            const uint16_t opcode = (uint16_t)(base | UINT16_C(0x0200) |
+                (uint16_t)(mode << 3)); /* destination A1, source base A0 */
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length, opcode);
+
+            /* Odd word/long source enters vector 3 before the operand read.
+             * The candidate PI/PD partial An state follows the generated EA
+             * path; manuals do not specify that exception chronology. */
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            set_vector(12u, UINT32_C(0x0140));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[0] = mode == 3u
+                ? UINT32_C(0x0181) : UINT32_C(0x0181) + width;
+            before.address_registers[1] = UINT32_C(0x00000180);
+            before.ssp = UINT32_C(0x000001f0);
+            before.address_registers[7] = before.ssp;
+            before.sr = UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            const size_t ordered_before = memory.ordered_read_count;
+            const owned_cpu_run_result odd =
+                owned_cpu_run(cpu, UINT64_C(64));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, odd.reason);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+            TEST_ASSERT_EQUAL_HEX32(mode == 3u
+                ? UINT32_C(0x0181) + width : UINT32_C(0x0181),
+                after.address_registers[0]);
+            for (size_t read_index = ordered_before;
+                 read_index < memory.ordered_read_count; ++read_index)
+                TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181),
+                    memory.ordered_read_addresses[read_index]);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+
+            /* Terminal host read failures keep the instruction context. PI
+             * follows only a successful read; PD is committed during EA
+             * resolution. This host callback contract is separate from v3. */
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[0] = mode == 3u
+                ? UINT32_C(0x0180) : UINT32_C(0x0180) + width;
+            before.address_registers[1] = UINT32_C(0x00000180);
+            before.ssp = before.address_registers[7];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.fail_read_on = memory.reads + 2u; /* operand after opcode */
+            const owned_cpu_run_result host_fault =
+                owned_cpu_run(cpu, UINT64_C(64));
+            TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, host_fault.reason);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000100), host_fault.fault_pc);
+            TEST_ASSERT_EQUAL_HEX16(opcode, host_fault.instruction_register);
+            owned_cpu_state fault_state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                owned_cpu_test_capture_faulted_state(cpu, &fault_state));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180),
+                                    fault_state.address_registers[0]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), fault_state.sr);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+
+    /* Counter preflight happens before the operand read or flag update. */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t indirect_long[] = {0xb1u, 0xd0u}; /* CMPA.L (A0),A0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(indirect_long, sizeof(indirect_long)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0180);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(14));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads); /* opcode only */
+    owned_cpu_observation observed;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observed));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observed.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), observed.address_registers[0]);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+/* These sources remain outside the owned CMPA subset. */
+static void cmpa_unimplemented_source_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        {{0xb0, 0xf9, 0x00, 0x00, 0x01, 0xe0}, "CMPA.W (xxx).L,A0"},
-        {{0xb1, 0xf8, 0x01, 0xe0, 0x00, 0x00}, "CMPA.L (xxx).W,A0"},
-        {{0xb1, 0xd5, 0x00, 0x00, 0x00, 0x00}, "CMPA.L (A5),A0"},
-        {{0xb0, 0xd5, 0x00, 0x00, 0x00, 0x00}, "CMPA.W (A5),A0"},
-        {{0xb0, 0xc8, 0x00, 0x00, 0x00, 0x00}, "CMPA.W A0,A0"},
+        {{0xb0, 0xc0, 0x00, 0x00, 0x00, 0x00}, "CMPA.W D0,A0"},
         {{0xb1, 0xc0, 0x00, 0x00, 0x00, 0x00}, "CMPA.L D0,A0"},
-        {{0xb0, 0xba, 0x00, 0x00, 0x00, 0x00}, "CMP.L (d16,PC),D0"},
+        {{0xb0, 0xc8, 0x00, 0x00, 0x00, 0x00}, "CMPA.W A0,A0"},
+        {{0xb1, 0xfa, 0x00, 0x00, 0x00, 0x00}, "CMPA.L (d16,PC),A0"},
+        {{0xb0, 0xfb, 0x00, 0x00, 0x00, 0x00}, "CMPA.W (d8,PC,Xn),A0"},
+        {{0xb1, 0xf0, 0x01, 0x00, 0x00, 0x00}, "CMPA.L full-format index extension"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -26142,7 +26420,9 @@ int main(void) {
     RUN_TEST(cmpa_long_immediate_compares_all_address_registers_in_14_cycles);
     RUN_TEST(cmpa_immediate_preflight_counts_one_instruction_at_counter_boundary);
     RUN_TEST(cmpa_long_absolute_long_sets_negative_and_borrow);
-    RUN_TEST(cmpa_neighbors_stay_unsupported);
+    RUN_TEST(cmpa_word_long_data_alterable_memory_sources_use_documented_timings);
+    RUN_TEST(cmpa_word_long_memory_source_faults_and_preflight_keep_boundaries);
+    RUN_TEST(cmpa_unimplemented_source_neighbors_stay_unsupported);
     RUN_TEST(move_word_absolute_short_to_data_register_uses_12_cycles);
     RUN_TEST(move_word_absolute_short_to_data_register_odd_source_enters_address_error);
     RUN_TEST(move_word_absolute_short_to_data_register_neighbors_stay_unsupported);
