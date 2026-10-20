@@ -374,6 +374,8 @@ static void jsr_pc_displacement_pushes_return_pc_in_18_cycles(void) {
 /* JSR resolves a legal control EA, pushes the continuation after extensions,
  * then installs the target without fetching it in the same instruction.
  * UM Rev. 9.1 Table 8-10, printed p. 8-8, supplies each timing total. */
+#define JSR_EA(mode, reg) \
+    ((uint16_t)(UINT16_C(0x4e80) | ((uint16_t)(mode) << 3) | (uint16_t)(reg)))
 static void jsr_control_ea_family_pushes_return_pc_with_table_timings(void) {
     static const struct {
         uint16_t opcode;
@@ -389,38 +391,45 @@ static void jsr_control_ea_family_pushes_return_pc_with_table_timings(void) {
         size_t explicit_reads;
         unsigned supervisor;
     } cases[] = {
-        {UINT16_C(0x4e90), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+        {JSR_EA(2u, 0u), {0u, 0u}, 0u, 0, 0, 0u, 0u,
          UINT32_C(0x2000), UINT32_C(0x0300), UINT64_C(16), 1u, 1u},
-        {UINT16_C(0x4ea8), {UINT16_C(0xfff0), 0u}, 1u, 0, 0, 0u, 0u,
+        {JSR_EA(5u, 0u), {UINT16_C(0xfff0), 0u}, 1u, 0, 0, 0u, 0u,
          UINT32_C(0x2000), UINT32_C(0x02f0), UINT64_C(18), 2u, 1u},
-        {UINT16_C(0x4eb1), {UINT16_C(0x2004), 0u}, 1u, 1, 0, 2u,
+        {JSR_EA(6u, 1u), {UINT16_C(0x2004), 0u}, 1u, 1, 0, 2u,
          UINT32_C(0x0000fffe), UINT32_C(0x2000), UINT32_C(0x0312),
          UINT64_C(22), 2u, 1u},
-        {UINT16_C(0x4eb1), {UINT16_C(0xc8fc), 0u}, 1u, 1, 1, 4u,
+        {JSR_EA(6u, 1u), {UINT16_C(0xc8fc), 0u}, 1u, 1, 1, 4u,
          UINT32_C(0x00000020), UINT32_C(0x2000), UINT32_C(0x032c),
          UINT64_C(22), 2u, 1u},
-        {UINT16_C(0x4ef8), {UINT16_C(0x8120), 0u}, 1u, 0, 0, 0u, 0u,
+        {JSR_EA(7u, 0u), {UINT16_C(0x8120), 0u}, 1u, 0, 0, 0u, 0u,
          UINT32_C(0x2000), UINT32_C(0xffff8120), UINT64_C(18), 2u, 1u},
-        {UINT16_C(0x4ef9), {UINT16_C(0x0000), UINT16_C(0x0120)}, 2u,
+        {JSR_EA(7u, 1u), {UINT16_C(0x0000), UINT16_C(0x0120)}, 2u,
          0, 0, 0u, 0u, UINT32_C(0x2000), UINT32_C(0x0120),
          UINT64_C(20), 3u, 1u},
-        {UINT16_C(0x4eba), {UINT16_C(0x0010), 0u}, 1u, 0, 0, 0u, 0u,
+        {JSR_EA(7u, 2u), {UINT16_C(0x0010), 0u}, 1u, 0, 0, 0u, 0u,
          UINT32_C(0x2000), UINT32_C(0x0112), UINT64_C(18), 2u, 1u},
-        {UINT16_C(0x4efb), {UINT16_C(0x1808), 0u}, 1u, 1, 0, 1u,
+        {JSR_EA(7u, 3u), {UINT16_C(0x1808), 0u}, 1u, 1, 0, 1u,
          UINT32_C(0x00000020), UINT32_C(0x2000), UINT32_C(0x012a),
          UINT64_C(22), 2u, 1u},
         /* Source A7 aliases the active supervisor stack: target is sampled
          * before push_long moves the stack from 0x300 to 0x2fc. */
-        {UINT16_C(0x4e97), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+        {JSR_EA(2u, 7u), {0u, 0u}, 0u, 0, 0, 0u, 0u,
          UINT32_C(0x0300), UINT32_C(0x0300), UINT64_C(16), 1u, 1u},
         /* JSR is legal in user mode and pushes through the active USP. */
-        {UINT16_C(0x4e97), {0u, 0u}, 0u, 0, 0, 0u, 0u,
+        {JSR_EA(2u, 7u), {0u, 0u}, 0u, 0, 0, 0u, 0u,
          UINT32_C(0x0300), UINT32_C(0x0300), UINT64_C(16), 1u, 0u},
     };
+    static const char *const case_names[] = {
+        "JSR (A0)", "JSR (d16,A0)", "JSR (d8,A1,D2.W)",
+        "JSR (d8,A1,A4.L)", "JSR abs.W", "JSR abs.L",
+        "JSR (d16,PC)", "JSR (d8,PC,D1.L)",
+        "JSR (A7) supervisor alias", "JSR (A7) user alias"};
 
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
         create_cpu();
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4e80),
+                                (uint16_t)(cases[index].opcode & UINT16_C(0xffc0)));
         uint8_t program[6];
         size_t length = 0u;
         emit_word(program, &length, cases[index].opcode);
@@ -459,9 +468,11 @@ static void jsr_control_ea_family_pushes_return_pc_with_table_timings(void) {
         const size_t writes_before = memory.write_attempts;
         const owned_cpu_run_result result =
             owned_cpu_run(cpu, cases[index].cycles);
-        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                  case_names[index]);
         TEST_ASSERT_EQUAL_UINT64(cases[index].cycles, result.elapsed_cycles);
-        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(1u, result.instructions,
+                                         case_names[index]);
         TEST_ASSERT_EQUAL_UINT(cases[index].explicit_reads,
                                memory.reads - reads_before);
         for (size_t read = 0u; read < cases[index].explicit_reads; ++read)
@@ -502,6 +513,39 @@ static void jsr_control_ea_family_pushes_return_pc_with_table_timings(void) {
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
+}
+
+static void jsr_odd_user_stack_enters_vector_three_before_return_push(void) {
+    const uint8_t program[] = {0x4eu, 0xbau, 0x00u, 0x10u};
+    create_cpu();
+    set_vector(12u, UINT32_C(0x0140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x001f);
+    before.ssp = UINT32_C(0x2000);
+    before.usp = UINT32_C(0x01f1);
+    before.address_registers[7] = before.usp;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts - writes_before);
+    for (size_t write = writes_before; write < memory.write_attempts; ++write)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x01ed), memory.write_addresses[write]);
+
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01f1), after.usp);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x201f), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(after.ssp, after.address_registers[7]);
 }
 
 static void jsr_control_ea_extension_fault_and_counter_preflight_leave_stack_untouched(void) {
@@ -16274,10 +16318,14 @@ static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x4e, 0x98, 0x00, 0x00}, "JSR (A0)+"},
         {{0x4e, 0xa0, 0x00, 0x00}, "JSR -(A0)"},
-        {{0x4e, 0xc0, 0x00, 0x00}, "JSR D0 (illegal mode)"},
-        {{0x4e, 0xc8, 0x00, 0x00}, "JSR A0 direct (illegal mode)"},
-        {{0x4e, 0xfc, 0x00, 0x00}, "JSR immediate (illegal mode)"},
-        {{0x4e, 0xb0, 0x07, 0x00}, "JSR full-format indexed (unsupported subset)"},
+        {{(uint8_t)(JSR_EA(0u, 0u) >> 8), (uint8_t)JSR_EA(0u, 0u), 0x00, 0x00},
+         "JSR D0 (illegal mode)"},
+        {{(uint8_t)(JSR_EA(1u, 0u) >> 8), (uint8_t)JSR_EA(1u, 0u), 0x00, 0x00},
+         "JSR A0 direct (illegal mode)"},
+        {{(uint8_t)(JSR_EA(7u, 4u) >> 8), (uint8_t)JSR_EA(7u, 4u), 0x00, 0x00},
+         "JSR immediate (illegal mode)"},
+        {{(uint8_t)(JSR_EA(6u, 0u) >> 8), (uint8_t)JSR_EA(6u, 0u), 0x07, 0x00},
+         "JSR full-format indexed (unsupported subset)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -16291,6 +16339,7 @@ static void jsr_address_register_indirect_neighbors_stay_unsupported(void) {
         cpu = NULL;
     }
 }
+#undef JSR_EA
 
 /* Guest-observed encoding (05-11): MOVE.W (An)+,Dn. */
 static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
@@ -34104,6 +34153,7 @@ int main(void) {
     RUN_TEST(jsr_pc_displacement_pushes_return_pc_in_18_cycles);
     RUN_TEST(jsr_absolute_long_pushes_return_pc_in_20_cycles);
     RUN_TEST(jsr_control_ea_family_pushes_return_pc_with_table_timings);
+    RUN_TEST(jsr_odd_user_stack_enters_vector_three_before_return_push);
     RUN_TEST(jsr_control_ea_extension_fault_and_counter_preflight_leave_stack_untouched);
     RUN_TEST(addq_byte_displacement_address_updates_one_byte_in_16_cycles);
     RUN_TEST(addq_word_displacement_updates_all_bases_and_flags_in_16_cycles);
