@@ -81,3 +81,14 @@ OSD overlays, and requests sent before the window was ready. Held input,
 raw-frame screenshots and bounded readiness polling repaired the demonstrated
 harness failures. Those observations are specific to their recorded host and
 fixture; they do not qualify other hosts or private games.
+
+## phase05-retroarch-black — Capture readiness and logger lifetime
+- **Date:** 2026-10-20
+- **Error patterns:** black frontend capture, missing frame checkpoints, logger cleared after load
+- **Root cause(s):** Host-delay screenshot request preceded useful guest video; metadata environment probes cleared the runtime logger and hid readiness/fault diagnostics.
+- **Fix:** Gate capture on bounded successful-video checkpoints; acquire logger in retro_init and retain it until deinit; read readiness logs incrementally with fault precedence.
+- **Files changed:** src/libretro/libretro_core.c, tests/libretro/retroarch_smoke.py, tests/libretro/test_retroarch_smoke.py, tests/mvs/test_mvs.c, docs/mvs-media.md
+- **Why not caught:** Callback tests omitted post-load metadata probes; screenshot tests accepted host delay without guest progress.
+- **Recurrence guard:** tests/mvs/test_mvs.c callback logger/progress/reset regressions; tests/libretro/test_retroarch_smoke.py VideoCheckpointTests for timeout, split/late markers and fault precedence.
+- **Limits:** Two changed-app captures privately recognizable; first OCR pass, second unknown retained. Original failures preserved; Plan05-04 and Phase05 remain incomplete.
+---

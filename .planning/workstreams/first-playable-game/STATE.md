@@ -5,7 +5,7 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 4 of 4
 status: Executing
-stopped_at: "Plan 05-04 checkpoint: native title succeeds; current RetroArch title capture is black; systematic callback/presentation diagnosis next"
+stopped_at: "Plan 05-04 incomplete: focused frontend capture repair closed; resume execute"
 last_updated: "2026-10-20T20:27:23.932Z"
 state_head: 2a642ed75bfdf8e6809cad14b9f0e537cbb6b401
 progress:
@@ -15,7 +15,7 @@ progress:
   completed_plans: 65
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Plan 05-04 in progress; native title passes but current actual frontend title predicate fails on an all-black capture
+last_activity_desc: Focused frontend capture repair closed; Plan 05-04 remains incomplete; repeat OCR unknown retained
 ---
 
 # Project State
@@ -31,7 +31,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 **Phase:** 05 (Selected MVS Boot) — EXECUTING
 **Current Plan:** 4 of 4
-**Status:** EXECUTING — Plans 05-01 through 05-03 complete; Plan 05-04 has an unresolved actual frontend/title checkpoint
+**Status:** EXECUTING — Plans 05-01 through 05-03 complete; Plan 05-04 remains incomplete after focused frontend capture repair
 
 Phase05 remains incomplete. Plans05-01,05-02 and05-03 are complete; plan05-04
 is in progress and stopped at the actual frontend/title checkpoint. Native
@@ -44,13 +44,15 @@ native guest run requested and completed 600 frames without a runtime failure.
 Its exact invocation/frame binding was revalidated and the frame was visually
 identified as the selected title. This is the native title-rendering
 prerequisite delivered by Plan05-03, not GAME-02 or Phase05 acceptance. The
-latest Plan05-04 RetroArch run loaded the selected content and exited cleanly,
-but its screenshot-hotkey capture was all black; the current recognizable-title
-and overall acceptance predicates are `fail`. The frontend frame boundary is
-unmeasured, and the native 600-frame result is not the same state. Private
-evidence stays local. See
+focused repair gates capture on successful video progress and preserves the
+initialized logger across frontend metadata probes. Two changed-app runs
+exited cleanly and their bound captures were privately inspected as recognizable
+selected titles. First OCR passed; second OCR remains unknown. Original black
+and crash failures remain preserved. This closes the focused repair, not the
+plan or phase. Exact screenshot frame remains unmeasured beyond the successful
+video lower bound. Private evidence stays local. See
 [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md) for the
-current route comparison and concrete next diagnostic.
+repair evidence and remaining plan continuation.
 
 Decision record and continuation:
 [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md),
@@ -85,7 +87,8 @@ first-playable-game` step.
 - The historical security record remains 156 rows (114 closed, 37 high-open,
   five medium-open); none of those historical dispositions changed. The current
   Plan05-04 assessment maps 16 applicable findings with one high blocker,
-  T-05-169, for the all-black frontend title capture.
+  T-05-169, for the earlier all-black frontend title capture. Its formal
+  disposition remains for resumed Plan05-04 execution.
 
 ## Progress
 
@@ -109,7 +112,7 @@ local diagnosis; no push, publication or release occurred.
 ## Session
 
 **Last session:** 2026-10-20T20:27:23.339Z
-**Stopped at:** Plan 05-04 checkpoint: native title succeeds; current RetroArch title capture is black; systematic callback/presentation diagnosis next
+**Stopped at:** Plan 05-04 incomplete: focused frontend capture repair closed; resume execute
 **Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-04-CHECKPOINT.md
 
 ## Performance Metrics
@@ -137,6 +140,6 @@ local diagnosis; no push, publication or release occurred.
 
 Plan05-04 remains incomplete at the actual frontend/title checkpoint in
 [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md). Resume
-the same authorized execution by separating current libretro callback pixels
-from the frontend screenshot/presentation path; do not start named verify until
-the current selected-title predicate passes.
+the same authorized execution with `$gsd-execute-phase 05 --ws first-playable-game`
+to reconcile remaining plan checks, evidence and formal security disposition.
+Do not start named verification before completing execution.

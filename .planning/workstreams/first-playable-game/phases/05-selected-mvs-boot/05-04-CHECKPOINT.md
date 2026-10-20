@@ -1,13 +1,25 @@
-# Plan 05-04 checkpoint: actual frontend title remains unproven
+# Plan 05-04 checkpoint: focused frontend capture repair closed
 
 **Status:** Plan 05-04 is incomplete. The current selected-media frontend/title
-acceptance result is false, so this checkpoint does not substitute for its
+acceptance closeout remains pending, so this checkpoint does not substitute for its
 required outcome, a completed plan summary, Phase 05 verification, or GAME-02
 acceptance.
 
 ## Current bound result
 
-The latest bounded run through the installed pinned RetroArch route reported
+The focused debug repair is closed. Capture now waits for the adapter's bounded
+720-successful-video-frame checkpoint instead of relying on host delay. Logger
+acquisition moved to `retro_init`, so post-load metadata environment probes do
+not erase readiness/fault diagnostics. Two changed-app runs emitted all six
+checkpoints and exited zero; both bound captures were privately inspected as
+recognizable selected titles. First OCR result: pass. Second OCR result:
+unknown, retained unchanged. Exact screenshot frame remains unmeasured beyond
+the successful-video lower bound. This is debug evidence, not completed plan,
+GAME-02, or phase acceptance. Raw captures and identities remain ignored locally.
+
+## Preserved pre-repair failures
+
+The pre-repair bounded run through the installed pinned RetroArch route reported
 selected import `pass`, native guest `pass`, selected identity `pass`, actual
 frontend load/frame/exit `pass`, recognizable title `fail`, and overall
 acceptance `fail`. The app log contained the expected load marker, the process
@@ -55,7 +67,26 @@ runtime/capture and neither establishes this acceptance result.
   and JUnit destinations are ignored. The three protected user-edited planning
   files remain byte-identical and unstaged.
 
-## Next debugging route
+## Debug closeout and continuation
+
+The repair passed focused CTest 3/3 and Python smoke regressions 93/93. Recorded
+earlier evidence includes ASan/UBSan callbacks 2/2, logger revert/reconfirm,
+independent rereview without remaining findings, and full CTest 67/67 begun
+before the final incremental-log-reader correction; affected checks were rerun
+after that correction. Original failures above and the second OCR unknown are
+preserved. No further machine repeat or human checkpoint is needed for this
+focused repair. See the [resolved debug session](../../../../debug/resolved/phase05-retroarch-black.md).
+
+Next user-controlled named command:
+
+`$gsd-execute-phase 05 --ws first-playable-game`
+
+Resume remaining Plan05-04 checks, evidence reconciliation and formal security
+disposition. Plan05-04 and Phase05 remain incomplete. No summary or named
+verification was produced by this debug closeout. Once execution is complete,
+pause before `$gsd-verify-work 05 --ws first-playable-game`.
+
+## Historical diagnostic route (completed by this repair)
 
 Recommended next named step, after this execution checkpoint:
 
