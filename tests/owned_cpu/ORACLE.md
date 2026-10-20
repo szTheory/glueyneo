@@ -411,12 +411,12 @@ restart guarantee.
 
 For the bounded guest arithmetic path added in Plan 04-01, PRM §4-4 to §4-6
 defines `ADD <ea>,Dn`, its operation and X/N/Z/V/C behavior. Its opmode table
-assigns word Dn-to-Dn to opmode `001` and long Dn-to-Dn to opmode `010`. The
-selected subset admits these word and long data-register-direct forms across
-all source/destination register pairs; byte size and other effective-address
-forms remain unsupported. UM Rev. 9.1 Table 8-4 gives four clocks for
-register-direct ADD.W and six plus footnote **'s two-clock register-direct
-adjustment for ADD.L, totaling eight clocks. The separate `MOVE.W D1,(abs.L)`
+assigns byte, word and long Dn-to-Dn to opmodes `000`, `001` and `010`. The
+selected subset admits these three data-register-direct forms across all
+source/destination register pairs. UM Rev. 9.1 Table 8-4 gives four clocks for
+byte/word register-direct ADD and six plus footnote **'s two-clock
+register-direct adjustment for ADD.L, totaling eight clocks. Other effective
+address forms remain bounded separately. The separate `MOVE.W D1,(abs.L)`
 fixture remains limited to its tested form.
 
 ## Current private continuation profile — Plan 01-24
@@ -468,6 +468,7 @@ current profile is 15 / 90 and does not mutate those historical counts.
 | RTE | 20 | UM Table 8-12, printed p. 8-10 |
 | STOP | 4 | UM Table 8-12, printed p. 8-10 |
 | MOVE.W absolute-long to Dn | 16 | UM Table 8-2, absolute-long source / data-register destination |
+| `ADD.B Dm,Dn` (register direct) | 4 (1 read: opcode; 0 writes) | UM Rev. 9.1 Table 8-4, printed p. 8-4, byte `ADD <ea>,Dn` register-direct column: 4(1/0); PRM ADD pp. 4-4 to 4-6 defines byte result and X/N/Z/V/C; all-pairs regression `add_byte_data_register_to_data_register_adds_all_pairs_in_4_cycles` and counter-boundary regression `add_data_register_direct_counter_preflight_preserves_operands` |
 | `ADD.W Dm,Dn` (register direct) | 4 | UM Table 8-4, register-direct `ADD/ADDA`, word; PRM ADD pp. 4-4 to 4-6; all-pairs regression `add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles` |
 | `ADD.L Dm,Dn` (register direct) | 8 (1 read: opcode; 0 writes) | UM Rev. 9.1 Table 8-4, printed p. 8-4, lists long `ADD <ea>,Dn` as 6(1/0)+ and footnote ** adds 2 clocks for register direct, yielding 8(1/0); PRM §4 ADD pp. 4-4 to 4-6 defines opmode 010, the 32-bit result, and X/N/Z/V/C; all-pairs regression `add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles` and neighbor controls `add_long_data_register_neighbors_stay_unsupported` |
 | `ADDX.W -(Ay),-(Ax)` | 18 (3 word reads: opcode and two operands; 1 word write) | MC68000 UM Rev. 9.1 Table 8-11, printed p. 8-9, gives 18(3/1); PRM section 4 ADDX pp. 4-13 to 4-15 defines X carry-in, N/V/C/X and sticky Z. Regression `addx_word_predecrement_memory_to_memory_uses_18_cycles` covers every address-register pair, same-register double predecrement, carry/overflow/zero cases and source-read/destination-read/write order. `addx_word_predecrement_odd_addresses_enter_vector_three` checks source-before-destination alignment handling; `addx_word_neighbors_stay_unsupported` holds byte, long and register-direct forms closed. Sources: [NXP M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [NXP MC68000 User's Manual Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |

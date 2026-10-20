@@ -415,6 +415,15 @@ static unsigned add_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static unsigned add_data_register_direct_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000) ||
+        ((opcode >> 3) & 7u) != 0u)
+        return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode > 2u) return 0u;
+    return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
+}
+
 static unsigned add_data_register_memory_destination_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -1053,38 +1062,26 @@ static void add_quick_byte(owned_cpu *cpu, unsigned reg, unsigned quick) {
     cpu->sr = flags;
 }
 
-static void add_long_register(owned_cpu *cpu, unsigned source_reg,
-                              unsigned destination_reg) {
-    const uint32_t source = cpu->data_registers[source_reg];
-    const uint32_t destination = cpu->data_registers[destination_reg];
+static void add_data_register_direct(owned_cpu *cpu, unsigned source_reg,
+                                     unsigned destination_reg, unsigned width) {
+    const uint32_t mask = width == 1u ? UINT32_C(0x000000ff) :
+                          width == 2u ? UINT32_C(0x0000ffff) : UINT32_MAX;
+    const uint32_t sign_bit = width == 1u ? UINT32_C(0x00000080) :
+                              width == 2u ? UINT32_C(0x00008000) :
+                                            UINT32_C(0x80000000);
+    const uint32_t source = cpu->data_registers[source_reg] & mask;
+    const uint32_t destination = cpu->data_registers[destination_reg] & mask;
     const uint64_t full_sum = (uint64_t)source + (uint64_t)destination;
-    const uint32_t result = (uint32_t)full_sum;
+    const uint32_t result = (uint32_t)(full_sum & mask);
     uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-    if ((result & UINT32_C(0x80000000)) != 0u)
-        flags = (uint16_t)(flags | SR_N);
-    if (((~(source ^ destination) & (destination ^ result)) &
-         UINT32_C(0x80000000)) != 0u)
-        flags = (uint16_t)(flags | SR_V);
-    if (full_sum > UINT32_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
-    cpu->data_registers[destination_reg] = result;
-    cpu->sr = flags;
-}
-
-static void add_word_register(owned_cpu *cpu, unsigned source_reg, unsigned destination_reg) {
-    const uint16_t source = (uint16_t)cpu->data_registers[source_reg];
-    const uint16_t destination = (uint16_t)cpu->data_registers[destination_reg];
-    const uint32_t full_sum = (uint32_t)source + (uint32_t)destination;
-    const uint16_t result = (uint16_t)full_sum;
-    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-    if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-    if (((uint16_t)(~(source ^ destination) & (destination ^ result)) & UINT16_C(0x8000)) != 0u) {
+    if ((result & sign_bit) != 0u) flags = (uint16_t)(flags | SR_N);
+    if (((~(source ^ destination) & (destination ^ result)) & sign_bit) != 0u) {
         flags = (uint16_t)(flags | SR_V);
     }
-    if (full_sum > UINT16_MAX) flags = (uint16_t)(flags | SR_C | SR_X);
+    if (full_sum > mask) flags = (uint16_t)(flags | SR_C | SR_X);
     cpu->data_registers[destination_reg] =
-        (cpu->data_registers[destination_reg] & UINT32_C(0xffff0000)) | result;
+        (cpu->data_registers[destination_reg] & ~mask) | result;
     cpu->sr = flags;
 }
 
@@ -8018,30 +8015,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (destination_full & UINT32_C(0xffffff00)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd080)) {
-        /* ADD.L Dm,Dn: opmode 010 admits only a data-register direct source
-         * and destination. PRM §4 ADD, pp. 4-4 to 4-6, defines the full-width
-         * sum and arithmetic flags; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4
-         * gives 6(1/0)+ with footnote ** adding 2 for register direct:
-         * 8(1/0). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+    } else if (add_data_register_direct_width(*opcode) != 0u) {
+        /* ADD.{B,W,L} Dm,Dn (guest demanded): opmodes 000/001/010 admit
+         * only data-register direct source and destination. The shared
+         * width-aware operation preserves unaffected Dn bits for byte/word,
+         * updates X/N/Z/V/C from the selected result width, and handles
+         * source/destination aliasing. PRM §4 ADD, pp. 4-4 to 4-6, defines
+         * the operation and flags. MC68000 UM Rev. 9.1 Table 8-4 (printed
+         * p. 8-4) gives byte/word 4(1/0); long is 6(1/0)+ with footnote **
+         * adding two clocks for register direct, totaling 8(1/0). */
+        const unsigned width = add_data_register_direct_width(*opcode);
+        const uint64_t total_cycles = width == 4u ? UINT64_C(8) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned source_reg = (unsigned)(*opcode & 7u);
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
-        add_long_register(cpu, source_reg, destination_reg);
-        *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd040)) {
-        /* ADD.W Dm,Dn (guest demanded). This admits word opmode 001 with
-         * data-register direct source/destination only. The shared helper
-         * preserves Dn's high word and updates X/N/Z/V/C from the low-word
-         * sum. PRM ADD pp. 4-4 to 4-6 defines the operation and flags; UM
-         * Rev. 9.1 Table 8-4 (printed p. 8-4) gives 4(1/0). */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned source_reg = (unsigned)(*opcode & 7u);
-        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
-        add_word_register(cpu, source_reg, destination_reg);
-        *cycles = UINT64_C(4);
+        add_data_register_direct(cpu, source_reg, destination_reg, width);
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd1c0)) {
         /* ADDA.L Dm,An (guest demanded): opmode 111, data-register direct
          * source only. The full 32-bit sum replaces An without changing SR.

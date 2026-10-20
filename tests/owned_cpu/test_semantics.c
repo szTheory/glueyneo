@@ -23159,7 +23159,8 @@ static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(v
 
 static void add_word_data_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0xd0u, 0x00u}, "ADD.B D0,D0"},
+        {{0xd0u, 0x48u}, "ADD.W A0,D0"},
+        {{0xd1u, 0x00u}, "ADDX.B D0,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -23176,6 +23177,38 @@ static void add_word_data_register_neighbors_stay_unsupported(void) {
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
+}
+
+static void add_data_register_direct_counter_preflight_preserves_operands(void) {
+    const uint8_t program[] = {0xd0u, 0x01u}; /* ADD.B D1,D0 */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x1234567f);
+    before.data_registers[1] = UINT32_C(0x87654301);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads); /* opcode only */
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0], after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[1], after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
 }
 
 /* Bounded no-input attract continuation reaches ADD.L D4,D7. Exercise the
@@ -23251,7 +23284,6 @@ static void add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles(v
 
 static void add_long_data_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0xd0u, 0x00u}, "ADD.B D0,D0"},
         {{0xd0u, 0x88u}, "ADD.L A0,D0"},
         {{0xd1u, 0x88u}, "ADDX.L -(A0),-(A0)"},
     };
@@ -26642,6 +26674,7 @@ int main(void) {
     RUN_TEST(add_byte_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles);
     RUN_TEST(add_word_data_register_neighbors_stay_unsupported);
+    RUN_TEST(add_data_register_direct_counter_preflight_preserves_operands);
     RUN_TEST(add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles);
     RUN_TEST(add_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(adda_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
