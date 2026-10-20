@@ -12716,7 +12716,6 @@ static void subi_byte_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x04, 0x80, 0x00, 0x00}, "SUBI.L #imm,D0"},
         {{0x04, 0x08, 0x00, 0x01}, "SUBI.B #1,A0 (reserved EA)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12812,10 +12811,103 @@ static void subi_word_immediate_to_data_register_subtracts_in_8_cycles(void) {
     }
 }
 
+/* SUBI.L #imm,Dn is the remaining immediate-to-register size. Expected
+ * arithmetic is computed with independent unsigned 32-bit subtraction. */
+static void subi_long_immediate_to_data_register_subtracts_in_16_cycles(void) {
+    static const uint32_t destinations[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000000),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0xffffffff), UINT32_C(0x12345678),
+        UINT32_C(0x01020304), UINT32_C(0x80000000)};
+    static const uint32_t immediates[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x00000001), UINT32_C(0xffffffff),
+        UINT32_C(0xffffffff), UINT32_C(0x87654321),
+        UINT32_C(0x00000000), UINT32_C(0x80000000)};
+
+    for (unsigned destination_register = 0u; destination_register < 8u;
+         ++destination_register) {
+        setUp();
+        create_cpu();
+        uint8_t program[6];
+        size_t length = 0u;
+        emit_word(program, &length, (uint16_t)(
+            UINT16_C(0x0480) | (uint16_t)destination_register));
+        emit_word(program, &length,
+                  (uint16_t)(immediates[destination_register] >> 16));
+        emit_word(program, &length, (uint16_t)immediates[destination_register]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            before.data_registers[reg] = UINT32_C(0xface0000) | reg;
+        before.data_registers[destination_register] =
+            destinations[destination_register];
+        const uint16_t initial_flags = (uint16_t)(
+            UINT16_C(0x2700) | (uint16_t)((destination_register * 7u) & 0x1fu));
+        before.sr = initial_flags;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const uint32_t destination = destinations[destination_register];
+        const uint32_t source = immediates[destination_register];
+        const uint32_t result = destination - source;
+        uint16_t expected_sr = (uint16_t)(initial_flags & UINT16_C(0xffe0));
+        if (result == 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+        if ((result & UINT32_C(0x80000000)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+        if (((destination ^ source) & (destination ^ result) &
+             UINT32_C(0x80000000)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+        if (destination < source)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                                  "SUBI.L immediate to Dn");
+        TEST_ASSERT_EQUAL_UINT64(16u, run.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(reg == destination_register
+                                        ? result : before.data_registers[reg],
+                                    after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        tearDown();
+    }
+}
+
 static void subi_word_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][4] = {
         {0x04u, 0x48u, 0x00u, 0x01u}, /* SUBI.W #1,A0 (reserved EA) */
-        {0x04u, 0x80u, 0x00u, 0x01u}, /* SUBI.L #1,D0 */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index],
+                                                      sizeof(neighbors[index]));
+        tearDown();
+    }
+}
+
+static void subi_long_immediate_unallocated_destinations_stay_unsupported(void) {
+    static const uint8_t neighbors[][6] = {
+        {0x04u, 0x88u, 0x00u, 0x00u, 0x00u, 0x01u}, /* SUBI.L #1,A0 */
+        {0x04u, 0xc0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* reserved size code */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -34392,6 +34484,8 @@ int main(void) {
     RUN_TEST(subi_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(subi_word_immediate_to_data_register_subtracts_in_8_cycles);
     RUN_TEST(subi_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(subi_long_immediate_to_data_register_subtracts_in_16_cycles);
+    RUN_TEST(subi_long_immediate_unallocated_destinations_stay_unsupported);
     RUN_TEST(cmpi_long_absolute_long_compares_without_writing_in_28_cycles);
     RUN_TEST(cmpi_long_absolute_short_compares_without_writing_in_24_cycles);
     RUN_TEST(cmpi_long_absolute_short_sign_extends_and_traps_before_odd_operand_read);
