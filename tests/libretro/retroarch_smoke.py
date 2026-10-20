@@ -41,7 +41,6 @@ GNMV_REGION_LENGTHS = {
     7: 0x20000,
     8: 0x20000,
 }
-GNMV_LEGACY_ROLES = frozenset(range(1, 7))
 GNMV_V2_ROLES = frozenset(range(1, 8))
 GNMV_V3_REQUIRED_ROLES = frozenset((*range(1, 7), 8))
 GNMV_MAX_REGIONS = 8
@@ -90,9 +89,7 @@ def is_normalized_mvs_bundle(content: bytes) -> bool:
         return False
     version = int.from_bytes(content[4:8], "big")
     region_count = int.from_bytes(content[12:16], "big")
-    if version == 1:
-        expected_roles = GNMV_LEGACY_ROLES
-    elif version == 2:
+    if version == 2:
         expected_roles = GNMV_V2_ROLES
     elif version == 3 and region_count in (7, 8):
         expected_roles = GNMV_V3_REQUIRED_ROLES

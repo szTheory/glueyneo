@@ -152,7 +152,7 @@ class SelectedMVSContentTests(unittest.TestCase):
     def test_synthetic_selected_bundle_is_accepted_without_publishing_content_digest(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            content = self.make_bundle(directory)
+            content = self.make_bundle(directory, version=2)
             args, executable = self.make_inputs(directory, content)
             actual_sha = smoke.sha256
             with (
