@@ -18161,8 +18161,9 @@ static void cmpm_word_neighbors_stay_unsupported(void) {
  * 8+8n(2/2n). Bus-tally reconciliation: the no-prefetch core reads the opcode
  * word and the mask word (2 reads) and writes 2n words, equal to Section 8
  * with no refill read. The manuals do not order the two word writes of one
- * register; the core writes the high word at the lower address first, as
- * JSR/BSR pushes already do. */
+ * register. The pinned MAME differential's generated x48e0 handler writes
+ * the low word at EA+2 first, then the high word at EA; this regression tracks
+ * that emulator ordering only, not hardware chronology. */
 static void movem_long_registers_to_predecrement_stores_downward_in_8_plus_8n_cycles(void) {
     static const struct {
         uint16_t mask;
@@ -18199,29 +18200,32 @@ static void movem_long_registers_to_predecrement_stores_downward_in_8_plus_8n_cy
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
         TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
         if (index == 0u) {
-            /* A7 first at 0x1bc, then A0, D1, D0 downward. */
+            /* A7 first at 0x1bc, then A0, D1, D0 downward. MAME's generated
+             * MOVEM.L predecrement handler writes low at +2 before high at EA. */
             static const uint32_t expected_address[] = {0x1bc, 0x1b8, 0x1b4, 0x1b0};
             static const uint32_t expected_value[] = {
                 0xddeeff00u, 0x99aabbccu, 0x55667788u, 0x11223344u};
             for (size_t slot = 0u; slot < 4u; ++slot) {
-                TEST_ASSERT_EQUAL_HEX32(expected_address[slot],
-                                        memory.write_addresses[2u * slot]);
                 TEST_ASSERT_EQUAL_HEX32(expected_address[slot] + 2u,
+                                        memory.write_addresses[2u * slot]);
+                TEST_ASSERT_EQUAL_HEX32(expected_address[slot],
                                         memory.write_addresses[2u * slot + 1u]);
-                TEST_ASSERT_EQUAL_HEX16((uint16_t)(expected_value[slot] >> 16),
-                                        memory.write_values[2u * slot]);
                 TEST_ASSERT_EQUAL_HEX16((uint16_t)expected_value[slot],
+                                        memory.write_values[2u * slot]);
+                TEST_ASSERT_EQUAL_HEX16((uint16_t)(expected_value[slot] >> 16),
                                         memory.write_values[2u * slot + 1u]);
             }
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1b0), after.address_registers[2]);
         } else if (index == 1u) {
             /* An in the list: the MC68000 stores the initial An. */
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1bc), memory.write_addresses[0]);
-            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[0]);
-            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01c0), memory.write_values[1]);
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1b8), memory.write_addresses[2]);
-            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1122), memory.write_values[2]);
-            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3344), memory.write_values[3]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1be), memory.write_addresses[0]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01c0), memory.write_values[0]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1bc), memory.write_addresses[1]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[1]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ba), memory.write_addresses[2]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3344), memory.write_values[2]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1b8), memory.write_addresses[3]);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1122), memory.write_values[3]);
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1b8), after.address_registers[2]);
         } else {
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), after.address_registers[2]);
@@ -18470,10 +18474,10 @@ static void movem_register_to_memory_host_write_failure_keeps_context_and_prefix
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x48e2), result.instruction_register);
     TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
     TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01bc), memory.write_addresses[0]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1122), memory.write_values[0]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01be), memory.write_addresses[1]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3344), memory.write_values[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01be), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3344), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01bc), memory.write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1122), memory.write_values[1]);
     owned_cpu_state after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_capture_faulted_state(
         cpu, &after));
@@ -18522,8 +18526,9 @@ static void movem_word_long_indirect_odd_destination_enters_vector_three(void) {
 }
 
 /* Same primary citations as the postincrement case above. The manuals do not
- * establish the order of the two word writes in a long predecrement transfer;
- * the candidate's first write is at An-4, and this is the recorded fault address. */
+ * establish split-word chronology. In the pinned MAME differential's generated
+ * predecrement handler, the low word at (An-4)+2 is attempted first; this test
+ * checks that address as the differential's odd-address fault candidate only. */
 static void movem_long_predecrement_odd_address_enters_address_error(void) {
     create_cpu();
     uint8_t program[4];
@@ -18558,12 +18563,12 @@ static void movem_long_predecrement_odd_address_enters_address_error(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff4), memory.write_addresses[4]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.write_values[4]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff6), memory.write_addresses[5]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01bd), memory.write_values[5]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x01bf), memory.write_values[5]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1ff2), memory.write_addresses[6]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x000d), memory.write_values[6]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x48e2), memory.write_values[3]);
     for (size_t i = 0u; i < memory.write_attempts; ++i)
-        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1bd), memory.write_addresses[i]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1bf), memory.write_addresses[i]);
 }
 
 /* Invalid or unadmitted MOVEM neighbors remain unsupported: register lists to
