@@ -808,6 +808,7 @@ static uint32_t addsub_value(uint16_t sr, uint32_t before, uint32_t operand,
     const uint32_t sign_bit = width == 1u ? UINT32_C(0x80) :
                               width == 2u ? UINT32_C(0x8000) : UINT32_C(0x80000000);
     before &= (uint32_t)mask;
+    operand &= (uint32_t)mask;
     const uint64_t sum = (uint64_t)before + (uint64_t)operand;
     const uint32_t after = (uint32_t)((subtract
         ? (uint64_t)((uint32_t)(before - operand)) : sum) & mask);

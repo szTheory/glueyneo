@@ -682,16 +682,22 @@ no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).
 Only Dn's low byte changes; N/Z/V/C follow the byte result and X follows borrow
 (M68000 Family PRM §4 SUB, p. 4-174). The regression
 `sub_byte_data_register_to_data_register_covers_registers_and_flags` covers all
-64 Dm/Dn pairs, flags and upper-byte preservation. `SUB.L Dm,Dn` and word
-memory/address-register forms remain unsupported.
+64 Dm/Dn pairs, flags and upper-byte preservation. The owned core also admits
+`SUB.{B,W,L} <ea>,Dn` for all seven data-alterable memory source EAs, PC-relative
+displacement and brief-indexed sources, and immediate sources; it admits
+`SUB.{W,L} Am,Dn` while byte An-direct remains illegal. The matching source
+family tests cover width masking, timing, flags, auto-update aliases and odd
+word/long address errors. Memory destinations, full-format index extensions and
+byte An-direct remain unsupported.
 
 `SUB.W Dm,Dn` performs a 4-clock data-register-direct subtraction (one opcode
 read, no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4,
 p. 8-4). Only Dn's low word changes; flags follow the word result, with X
 following borrow (M68000 Family PRM §4 SUB, pp. 4-174 to 4-175). The regression
 `sub_word_data_register_to_data_register_subtracts_all_pairs_in_4_cycles`
-covers all 64 Dm/Dn pairs, flags and upper-word preservation; SUB.L and word
-memory/address-register controls stay unsupported.
+covers all 64 Dm/Dn pairs, flags and upper-word preservation. The source-EA
+family is described above; `SUBA` and `SUBX` remain distinct encodings and
+handlers.
 
 `SUBX.{B,W,L} Dm,Dn` subtracts the source register and incoming X from the
 destination for all D0–D7 pairs. Byte/word writes preserve the destination's

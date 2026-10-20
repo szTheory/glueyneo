@@ -13516,11 +13516,12 @@ static void sub_word_long_postincrement_odd_sources_commit_before_vector_three(v
 static void sub_word_long_predecrement_odd_sources_commit_before_vector_three(void) {
     static const struct {
         uint16_t opcode;
+        unsigned width;
         uint32_t initial_base;
         uint32_t decremented_base;
     } cases[] = {
-        {UINT16_C(0x9062), UINT32_C(0x0183), UINT32_C(0x0181)},
-        {UINT16_C(0x90a2), UINT32_C(0x0185), UINT32_C(0x0181)},
+        {UINT16_C(0x9062), 2u, UINT32_C(0x0183), UINT32_C(0x0181)},
+        {UINT16_C(0x90a2), 4u, UINT32_C(0x0185), UINT32_C(0x0181)},
     };
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
         setUp();
@@ -13543,9 +13544,13 @@ static void sub_word_long_predecrement_odd_sources_commit_before_vector_three(vo
         TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
         TEST_ASSERT_EQUAL_HEX16(cases[index].opcode, result.instruction_register);
-        for (size_t read = reads_before; read < memory.reads; ++read)
+        for (size_t read = reads_before; read < memory.reads; ++read) {
             TEST_ASSERT_NOT_EQUAL(cases[index].decremented_base,
                                   memory.read_addresses[read]);
+            if (cases[index].width == 4u)
+                TEST_ASSERT_NOT_EQUAL(cases[index].decremented_base + 2u,
+                                      memory.read_addresses[read]);
+        }
         owned_cpu_observation after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
         TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
