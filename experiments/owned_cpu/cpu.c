@@ -335,6 +335,16 @@ static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
         (mode == 7u && reg <= 1u);
 }
 
+static int is_movem_memory_to_register_ea(uint16_t ea_encoding) {
+    const unsigned mode = (unsigned)((ea_encoding >> 3) & 7u);
+    const unsigned reg = (unsigned)(ea_encoding & 7u);
+    /* PRM §4 MOVEM, pp. 4-127–4-130: loads admit (An), (An)+, displacement,
+     * brief indexed, absolute, and PC-relative sources. Unlike the store
+     * direction, PC-relative sources are legal; predecrement is not. */
+    return mode == 2u || mode == 3u || mode == 5u || mode == 6u ||
+        (mode == 7u && reg <= 3u);
+}
+
 static int is_move_word_immediate_to_data_alterable_memory(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf03f)) != UINT16_C(0x303c)) return 0;
     const unsigned destination_mode = (unsigned)((opcode >> 6) & 7u);
@@ -517,6 +527,42 @@ static owned_cpu_status resolve_data_alterable_memory_ea(
         default:
             return OWNED_CPU_UNSUPPORTED_OPCODE;
     }
+}
+
+static owned_cpu_status resolve_movem_memory_to_register_ea(
+    owned_cpu *cpu, uint16_t opcode, uint32_t *cursor, unsigned width,
+    data_alterable_memory_ea *ea) {
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    if (mode != 7u || reg < 2u)
+        return resolve_data_alterable_memory_ea(cpu, opcode, cursor, width, ea);
+
+    /* MOVEM loads additionally admit d16(PC) and brief d8(PC,Xn). The PC
+     * base is the address of that extension word, per PRM §2.2.11. */
+    memset(ea, 0, sizeof(*ea));
+    const uint32_t extension_address = *cursor;
+    uint16_t extension = 0u;
+    owned_cpu_status status = fetch_word(cpu, cursor, &extension);
+    if (status != OWNED_CPU_OK) return status;
+    if (reg == 2u) {
+        ea->address = extension_address + sign_extend_word(extension);
+        ea->address_cycles = width == 4u ? UINT64_C(12) : UINT64_C(8);
+        return OWNED_CPU_OK;
+    }
+
+    /* Only the MC68000 brief index extension is in this owned subset. */
+    if ((extension & UINT16_C(0x0700)) != 0u)
+        return OWNED_CPU_UNSUPPORTED_OPCODE;
+    const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+    uint32_t index = (extension & UINT16_C(0x8000)) != 0u
+        ? cpu->address_registers[index_register]
+        : cpu->data_registers[index_register];
+    if ((extension & UINT16_C(0x0800)) == 0u)
+        index = sign_extend_word((uint16_t)index);
+    ea->address = extension_address + index +
+                  sign_extend_byte((uint8_t)extension);
+    ea->address_cycles = width == 4u ? UINT64_C(14) : UINT64_C(10);
+    return OWNED_CPU_OK;
 }
 
 static unsigned data_alterable_memory_ea_slot(uint16_t opcode) {
@@ -6269,7 +6315,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (predecrement != 0u && register_count != 0u)
             write_address_register(cpu, address_register, address);
         *cycles = instruction_cycles;
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4cd8)) {
+    } else if ((*opcode & UINT16_C(0xff80)) == UINT16_C(0x4c80) &&
+               is_movem_memory_to_register_ea(
+                   (uint16_t)(*opcode & UINT16_C(0x003f))) != 0) {
         uint16_t register_mask = 0u;
         status = fetch_word(cpu, &cursor, &register_mask);
         if (status != OWNED_CPU_OK) {
@@ -6281,9 +6329,19 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         for (unsigned bit = 0u; bit < 16u; ++bit)
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) != 0u)
                 ++register_count;
-        const unsigned address_register = (unsigned)(*opcode & 7u);
-        const uint32_t initial_value = cpu->address_registers[address_register];
-        if (register_count != 0u && (initial_value & 1u) != 0u) {
+        const unsigned width = (*opcode & UINT16_C(0x0040)) != 0u ? 4u : 2u;
+        const uint16_t source_ea = (uint16_t)(*opcode & UINT16_C(0x003f));
+        const unsigned source_mode = (unsigned)((source_ea >> 3) & 7u);
+        const unsigned source_reg = (unsigned)(source_ea & 7u);
+        data_alterable_memory_ea ea;
+        status = resolve_movem_memory_to_register_ea(cpu, source_ea, &cursor,
+                                                     width, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (register_count != 0u && (ea.address & UINT32_C(1)) != 0u) {
             /* MC68000 User's Manual Rev. 9.1 §6.3.9.1/6.3.10, Fig. 6-7,
              * Table 8-14 p. 8-11: address error, extended frame, 50 clocks. */
             cpu->fault_pc = instruction_pc;
@@ -6292,49 +6350,67 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             initial_value, 0, 1);
+                                             ea.address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        const uint64_t instruction_cycles = UINT64_C(12) +
-            (uint64_t)register_count * UINT64_C(8);
-        const uint64_t reads = UINT64_C(3) +
-            (uint64_t)register_count * UINT64_C(2);
-        if (instruction_cycles > UINT32_MAX || reads > UINT32_MAX) return OWNED_CPU_COUNTER_OVERFLOW;
+
+        /* UM Rev. 9.1 Table 8-10 p. 8-8 gives M->R W/L base terms of 12
+         * clocks for (An)/(An)+, 16 for displacement/absolute-short/PC-displacement,
+         * 18 for brief index/PC-index, and 20 for absolute-long. Each selected
+         * register adds four clocks for W or eight for L. */
+        unsigned base_cycles = 0u;
+        if (source_mode == 2u || source_mode == 3u) base_cycles = 12u;
+        else if (source_mode == 5u ||
+                 (source_mode == 7u && (source_reg == 0u || source_reg == 2u)))
+            base_cycles = 16u;
+        else if (source_mode == 6u ||
+                 (source_mode == 7u && source_reg == 3u))
+            base_cycles = 18u;
+        else if (source_mode == 7u && source_reg == 1u)
+            base_cycles = 20u;
+        const uint64_t instruction_cycles = (uint64_t)base_cycles +
+            (uint64_t)register_count * (width == 4u ? UINT64_C(8) : UINT64_C(4));
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        uint32_t address = cpu->address_registers[address_register];
+        uint32_t address = ea.address;
         for (unsigned bit = 0u; bit < 16u; ++bit) {
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) == 0u) continue;
             uint16_t high = 0u;
             uint16_t low = 0u;
-            status = read_word(cpu, address, &high);
-            if (status == OWNED_CPU_OK)
-                status = read_word(cpu, address + UINT32_C(2), &low);
+            uint32_t value = 0u;
+            if (width == 2u) {
+                status = read_word(cpu, address, &high);
+                if (status == OWNED_CPU_OK)
+                    value = sign_extend_word(high);
+            } else {
+                status = read_word(cpu, address, &high);
+                if (status == OWNED_CPU_OK)
+                    status = read_word(cpu, address + UINT32_C(2), &low);
+                if (status == OWNED_CPU_OK)
+                    value = ((uint32_t)high << 16) | (uint32_t)low;
+            }
             if (status != OWNED_CPU_OK) {
                 cpu->fault_pc = instruction_pc;
                 cpu->instruction_register = *opcode;
                 return status;
             }
-            const uint32_t value = ((uint32_t)high << 16) | (uint32_t)low;
             if (bit < 8u) {
                 cpu->data_registers[bit] = value;
-            } else if (bit - 8u != address_register) {
+            } else {
                 write_address_register(cpu, bit - 8u, value);
             }
-            address += UINT32_C(4);
+            address += (uint32_t)width;
         }
-        /* Motorola M68000 Family PRM §4 MOVEM, pp. 4-128–4-129:
-         * (An)+ loads the postincremented final address into An even if An
-         * appears in the register mask; condition codes are unaffected. */
-        write_address_register(cpu, address_register, address);
-        /* MC68000 User's Manual Table 8-10, p. 8-8: long memory-to-register
-         * MOVEM (An)+ is 12+8n clocks, (3+2n reads, 0 writes). */
-        *cycles = UINT64_C(12) + (uint64_t)register_count * UINT64_C(8);
+        if (source_mode == 3u)
+            write_address_register(cpu, source_reg, address);
+        /* PRM §4 MOVEM pp. 4-128–4-129: the final postincremented An value
+         * overwrites a loaded register-list value for that same base. */
+        *cycles = instruction_cycles;
     } else if (is_move_byte_immediate_to_data_alterable_memory(*opcode) != 0) {
         uint16_t immediate = 0u;
         status = fetch_word(cpu, &cursor, &immediate);

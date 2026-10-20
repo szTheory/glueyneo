@@ -835,13 +835,6 @@ static void movem_long_postincrement_loads_registers_and_updates_base(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x188), observation.address_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
 
-    const uint8_t unsupported_indirect[] = {
-        0x4cu, 0xd0u, 0x00u, 0x01u}; /* MOVEM.L (A0),D0 remains unsupported. */
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_indirect, sizeof(unsupported_indirect)));
-    result = owned_cpu_run(cpu, UINT64_C(30));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4cd0), result.instruction_register);
 }
 
 /* M68000 Family Programmer's Reference Manual MOVEM, pp. 4-127 to 4-130;
@@ -18840,6 +18833,7 @@ static void movem_word_long_memory_to_register_cover_legal_eas_and_masks(void) {
                     TEST_ASSERT_EQUAL_HEX32(target + masks[mask_index].count * width,
                                            after.address_registers[2]);
                 TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
                 TEST_ASSERT_EQUAL_HEX32(before.pc + (uint32_t)length, after.pc);
                 tearDown();
             }
@@ -18848,10 +18842,10 @@ static void movem_word_long_memory_to_register_cover_legal_eas_and_masks(void) {
 }
 
 static void movem_memory_to_register_postincrement_a7_and_fault_boundaries(void) {
-    /* A7 receives sign-extended W data and mirrors the active SSP. With A7
-     * selected as the postincrement base, the final cursor wins over memory. */
+    /* With A7 selected as the postincrement base, the final cursor wins over
+     * memory and the active supervisor stack bank remains synchronized. */
     create_cpu();
-    const uint8_t program[] = {0x4cu, 0x9fu, 0x80u, 0x80u}; /* L (A7)+ -> D0/A7 */
+    const uint8_t program[] = {0x4cu, 0xdfu, 0x80u, 0x01u}; /* L (A7)+ -> D0/A7 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
@@ -18871,10 +18865,74 @@ static void movem_memory_to_register_postincrement_a7_and_fault_boundaries(void)
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), state.sr);
     tearDown();
 
-    /* A terminal second-word host read failure preserves the successful first
-     * register while the postincrement base remains uncommitted. */
+    /* Odd word sources take vector 3 before any list-register operand read.
+     * Postincrement is not committed on this alignment path. */
     setUp(); create_cpu();
-    const uint8_t failed[] = {0x4cu, 0x98u, 0x00u, 0x03u}; /* L (A0)+ -> D0/D1 */
+    const uint8_t odd_word[] = {0x4c, 0x99, 0x00, 0x03}; /* W (A1)+ -> D0/D1 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(odd_word, sizeof(odd_word)));
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x181);
+    state.data_registers[0] = UINT32_C(0xaaaaaaaa);
+    state.data_registers[1] = UINT32_C(0xbbbbbbbb);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &state));
+    const size_t odd_word_reads = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(odd_word_reads + 4u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x001d), memory.write_values[6]);
+    owned_cpu_observation word_observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_observe(cpu, &word_observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, word_observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), word_observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181),
+                            word_observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaaaaaaaa),
+                            word_observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xbbbbbbbb),
+                            word_observation.data_registers[1]);
+    tearDown();
+
+    /* Odd long sources follow the same vector-3 and no-partial-update path. */
+    setUp(); create_cpu();
+    const uint8_t odd[] = {0x4c, 0xd9, 0x00, 0x03}; /* L (A1)+ -> D0/D1 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(odd, sizeof(odd)));
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[1] = UINT32_C(0x181);
+    state.data_registers[0] = UINT32_C(0xaaaaaaaa);
+    state.data_registers[1] = UINT32_C(0xbbbbbbbb);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t odd_reads = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(odd_reads + 4u, memory.reads); /* opcode/mask/vector */
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts); /* exception frame */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x001d), memory.write_values[6]); /* data-read SSW */
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaaaaaaaa), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xbbbbbbbb), observation.data_registers[1]);
+    tearDown();
+
+    /* A terminal read failure on D1's first word preserves the successful D0
+     * load while the postincrement base remains uncommitted. */
+    setUp(); create_cpu();
+    const uint8_t failed[] = {0x4cu, 0xd8u, 0x00u, 0x03u}; /* L (A0)+ -> D0/D1 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(failed, sizeof(failed)));
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
     state.address_registers[0] = UINT32_C(0x180);
@@ -18886,15 +18944,16 @@ static void movem_memory_to_register_postincrement_a7_and_fault_boundaries(void)
     memory.fail_read_on = memory.reads + 5u; /* opcode/mask + D0 + first D1 word */
     result = owned_cpu_run(cpu, UINT64_C(36));
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x11223344), result.instruction_register);
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4cd8), result.instruction_register);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_test_capture_faulted_state(cpu, &state));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x11223344), state.data_registers[0]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xbbbbbbbb), state.data_registers[1]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), state.address_registers[0]);
     tearDown();
 
-    /* A counter preflight rejects the whole multi-register transfer before
-     * any operand read or architectural register mutation. */
+    /* Counter preflight rejects the whole multi-register transfer before any
+     * operand read or architectural register mutation. */
     setUp(); create_cpu();
     const uint8_t budget[] = {0x4c, 0x90, 0x80, 0x01}; /* W (A0),D0/A7 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(budget, sizeof(budget)));
@@ -18904,15 +18963,19 @@ static void movem_memory_to_register_postincrement_a7_and_fault_boundaries(void)
     state.address_registers[7] = UINT32_C(0x600);
     state.ssp = state.address_registers[7];
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
     const size_t reads_before = memory.reads;
-    result = owned_cpu_run(cpu, UINT64_C(15)); /* needs 20 clocks */
-    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    result = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
     TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads); /* opcode + mask only */
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaaaaaaaa), state.data_registers[0]);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x600), state.address_registers[7]);
-    TEST_ASSERT_EQUAL_HEX32(state.address_registers[7], state.ssp);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaaaaaaaa), after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x600), after.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
     tearDown();
 }
 

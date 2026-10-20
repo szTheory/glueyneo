@@ -310,17 +310,22 @@ by their cited manual timing rows. JSR pushes the address after its extension
 word and computes the PC-relative target from the extension-word address
 (Motorola *M68000 Family Programmer's Reference Manual*, §4 JSR p. 4-109 and
 §2.2.11 p. 2-13). Other JSR effective-address forms remain unsupported.
-`MOVEM.L (An)+` to the selected register list is limited to memory-to-register
-postincrement: register-mask order is D0–D7 then A0–A7, the address register
-advances by four bytes per loaded register, and a listed base register receives
-the final incremented address (User's Manual Table 8-10, p. 8-8; Programmer's
-Reference Manual §4 MOVEM, pp. 4-128–4-129). `MOVEA.L (An)+,An` is also covered
+The current owned CPU subset supports MOVEM.W/L register-to-memory and
+memory-to-register transfers across the documented addressing forms listed in
+`experiments/owned_cpu/SUBSET.md`. Memory-to-register mask order is D0–D7 then
+A0–A7; word loads sign-extend, and a postincrement source advances by the
+operand width per selected register. If the source base appears in the list,
+the final postincremented address supersedes its loaded value (User's Manual
+Table 8-10, p. 8-8; Programmer's Reference Manual §4 MOVEM, pp. 4-127–4-130).
+This bounded owned-core admission is execution evidence for the selected
+profile, not a qualification of broader MVS hardware/platform behavior.
+`MOVEA.L (An)+,An` is also covered
 at 12 clocks (3 reads, no writes; User's Manual Table 8-3, p. 8-3; Programmer's
 Reference Manual §4 MOVEA, pp. 4-119–4-120): it loads the full 32-bit address
 register, increments the source by four, and leaves condition codes unchanged.
 For a source/destination register alias, the loaded value supersedes the
-postincrement. Other MOVEM widths/addressing modes and neighboring MOVEA forms
-remain unsupported. `MOVEA.L An,An` is supported for direct address-register
+postincrement. Other unlisted MOVEM forms and neighboring MOVEA forms remain
+unsupported. `MOVEA.L An,An` is supported for direct address-register
 transfers (4 clocks, 1 read, 0 writes; User's Manual Table 8-3, p. 8-3). It
 copies all 32 bits without changing flags, including the source/destination
 alias case; neighboring `MOVE.L An,Dn` remains unsupported. These are bounded
