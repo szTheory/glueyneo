@@ -1793,12 +1793,74 @@ static void tst_word_data_register_updates_flags_for_all_registers(void) {
     cpu = NULL;
 }
 
-static void tst_byte_data_register_neighbors_stay_unsupported(void) {
+/* TST.L Dn is the remaining register size in the byte/word/long family.
+ * UM Rev. 9.1 Table 8-6 gives register TST 4(1/0) for each size; PRM §4 TST
+ * defines N/Z from the selected operand width, clears V/C and preserves X. */
+static void tst_long_data_register_updates_flags_for_all_registers(void) {
+    static const uint32_t operands[] = {
+        UINT32_C(0), UINT32_C(0x80000000), UINT32_C(1),
+        UINT32_C(0x7fffffff), UINT32_C(0xffffffff), UINT32_C(0x00010000)};
+    static const uint16_t status_seeds[] = {
+        UINT16_C(0x2700), UINT16_C(0x271f)};
+
+    create_cpu();
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        for (size_t value_index = 0u;
+             value_index < sizeof(operands) / sizeof(operands[0]);
+             ++value_index) {
+            for (size_t seed_index = 0u;
+                 seed_index < sizeof(status_seeds) / sizeof(status_seeds[0]);
+                 ++seed_index) {
+                const uint8_t program[] = {
+                    UINT8_C(0x4a), (uint8_t)(UINT8_C(0x80) | reg)};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, sizeof(program)));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.data_registers[reg] = operands[value_index];
+                before.sr = status_seeds[seed_index];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                          "TST.L Dn must execute");
+                TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(operands[value_index],
+                                        after.data_registers[reg]);
+                uint16_t expected_sr =
+                    (uint16_t)(status_seeds[seed_index] & UINT16_C(0x2710));
+                if (operands[value_index] == 0u) {
+                    expected_sr |= UINT16_C(0x0004);
+                }
+                if ((operands[value_index] & UINT32_C(0x80000000)) != 0u) {
+                    expected_sr |= UINT16_C(0x0008);
+                }
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void tst_data_register_illegal_address_register_neighbor_stays_unsupported(void) {
     static const struct {
         const char *name;
         uint8_t program[2];
     } neighbors[] = {
-        {"TST.L Dn", {UINT8_C(0x4a), UINT8_C(0x80)}},
         {"TST.B An", {UINT8_C(0x4a), UINT8_C(0x08)}}};
 
     create_cpu();
@@ -33528,7 +33590,8 @@ int main(void) {
     RUN_TEST(cmp_word_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_data_register_updates_flags_for_all_registers);
     RUN_TEST(tst_word_data_register_updates_flags_for_all_registers);
-    RUN_TEST(tst_byte_data_register_neighbors_stay_unsupported);
+    RUN_TEST(tst_long_data_register_updates_flags_for_all_registers);
+    RUN_TEST(tst_data_register_illegal_address_register_neighbor_stays_unsupported);
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_odd_address_takes_vector_three_before_read);
