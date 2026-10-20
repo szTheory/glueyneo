@@ -472,6 +472,39 @@ static int is_mulu_word_immediate_to_data_register(uint16_t opcode) {
     return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xc0fc);
 }
 
+static int is_divu_word_displacement_to_data_register(uint16_t opcode) {
+    /* DIVU.W opmode 011 with the observed (d16,An) source mode. */
+    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0x80e8);
+}
+
+static uint64_t divu_word_register_cycles(uint32_t dividend,
+                                          uint16_t divisor) {
+    /* The MC68000's restoring divide works through 15 quotient stages for
+     * the register-operand portion of DIVU.W. This explicit partial-remainder
+     * model follows the published 76..136-clock MC68000 timing behavior: a
+     * stage that needs a trial subtraction costs two clocks, one that rejects
+     * it costs four, and a 17th-bit remainder correction costs none. The
+     * timing report is differential evidence with partial hardware testing,
+     * not a hardware qualification for this core. It is expressed here as a
+     * fresh remainder recurrence; no GPL implementation text is reused.
+     * Caller excludes zero divisor and quotient overflow. */
+    uint32_t partial_remainder = dividend >> 16;
+    uint64_t clocks = UINT64_C(76);
+    for (unsigned bit = 15u; bit > 0u; --bit) {
+        partial_remainder = (partial_remainder << 1) |
+            ((dividend >> bit) & UINT32_C(1));
+        if ((partial_remainder & UINT32_C(0x10000)) != 0u) {
+            partial_remainder -= (uint32_t)divisor;
+        } else if (partial_remainder >= (uint32_t)divisor) {
+            partial_remainder -= (uint32_t)divisor;
+            clocks += UINT64_C(2);
+        } else {
+            clocks += UINT64_C(4);
+        }
+    }
+    return clocks;
+}
+
 static unsigned count_set_bits_word(uint16_t value) {
     unsigned count = 0u;
     while (value != 0u) {
@@ -1557,6 +1590,100 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (product == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
         if ((product & UINT32_C(0x80000000)) != 0u)
             cpu->sr = (uint16_t)(cpu->sr | SR_N);
+        *cycles = instruction_cycles;
+    } else if (is_divu_word_displacement_to_data_register(*opcode) != 0) {
+        /* DIVU.W (d16,An),Dn is the currently observed memory-source form.
+         * Resolve the extension before operand access; its word EA cost is
+         * eight clocks (MC68000 UM Rev. 9.1 Table 8-1, p. 8-2). PRM §4 DIVU
+         * pp. 4-96–4-97 defines the unsigned 32/16 result, X preservation,
+         * and overflow result/flag behavior. */
+        data_alterable_memory_ea source_ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor, 2u,
+                                                   &source_ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((source_ea.address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+
+        uint16_t divisor = 0u;
+        status = read_word(cpu, source_ea.address, &divisor);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t dividend = cpu->data_registers[destination_register];
+        if (divisor == 0u) {
+            /* UM Table 8-14 p. 8-11 specifies 38 clocks plus the word EA
+             * calculation for divide-by-zero. This group-2 exception stacks
+             * the next PC after the displacement extension, not the opcode
+             * address. N/Z/V are undefined for zero divisor; retain their
+             * prior values deterministically while clearing defined C and
+             * preserving X. */
+            const uint64_t exception_cycles = UINT64_C(38) +
+                                                source_ea.address_cycles;
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     exception_cycles, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            cpu->sr = (uint16_t)(cpu->sr & (uint16_t)~SR_C);
+            status = enter_short_exception(cpu, 5u, cpu->sr, cursor, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = exception_cycles;
+            return OWNED_CPU_OK;
+        }
+
+        const int quotient_overflow = (dividend >> 16) >= (uint32_t)divisor;
+        const uint64_t register_cycles = quotient_overflow != 0
+            ? UINT64_C(10) : divu_word_register_cycles(dividend, divisor);
+        const uint64_t instruction_cycles = register_cycles +
+                                             source_ea.address_cycles;
+        /* The divisor read must precede this preflight because both the
+         * normal restoring timing and overflow's early timing depend on its
+         * value. No architectural register/flag state changes before it. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        if (quotient_overflow != 0) {
+            /* The PRM describes N/Z as undefined on overflow (and contains a
+             * signed-width phrase inconsistent with unsigned DIVU). The
+             * result remains unchanged; keep N/Z stable as this core's
+             * deterministic choice, set V, clear C, and preserve X. Timing
+             * follows the separately sourced 10-clock MC68000 overflow
+             * observation plus this EA calculation; it is differential,
+             * not a hardware claim. */
+            cpu->sr = (uint16_t)((cpu->sr &
+                (uint16_t)~(SR_V | SR_C)) | SR_V);
+        } else {
+            const uint32_t quotient = dividend / (uint32_t)divisor;
+            const uint32_t remainder = dividend % (uint32_t)divisor;
+            const uint32_t result = (remainder << 16) | quotient;
+            cpu->data_registers[destination_register] = result;
+            cpu->sr = (uint16_t)(cpu->sr &
+                (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+            if ((quotient & UINT32_C(0x8000)) != 0u)
+                cpu->sr = (uint16_t)(cpu->sr | SR_N);
+            if (quotient == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
+        }
         *cycles = instruction_cycles;
     } else if (move_byte_memory_source_to_data_register_cycles(*opcode) != 0u) {
         status = execute_move_byte_memory_source_to_data_register(
