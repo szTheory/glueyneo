@@ -119,7 +119,7 @@ typedef union {
  * not a public ABI, wire format, emulator snapshot, replay, or durable save. */
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
-    "06f975554e2c769c06e7947d84621476a09f3e44661fb4fa883bdafa7b6fe754"
+    "e953f5c94661ca19b41c5545aabe8807f6ab09e39090eac65755a45a719e9943"
 #define OWNED_CPU_STATE_FIELD_DATA_REGISTERS (UINT64_C(1) << 0)
 #define OWNED_CPU_STATE_FIELD_ADDRESS_REGISTERS (UINT64_C(1) << 1)
 #define OWNED_CPU_STATE_FIELD_PC_AND_PREVIOUS_PC (UINT64_C(1) << 2)
@@ -168,6 +168,10 @@ typedef struct {
 
 owned_cpu_status owned_cpu_capture_state(const owned_cpu *cpu, owned_cpu_state *out_state);
 owned_cpu_status owned_cpu_restore_state(owned_cpu *cpu, const owned_cpu_state *state);
+/* Test-only inspection of partial state after a terminal host callback fault.
+ * This does not make faulted state a resumable or public continuation. */
+owned_cpu_status owned_cpu_test_capture_faulted_state(
+    const owned_cpu *cpu, owned_cpu_state *out_state);
 
 /* Private test-only seeds for flag, stack-bank, fault-boundary, and accounting
  * cases. These declarations are absent from consumer builds. */
