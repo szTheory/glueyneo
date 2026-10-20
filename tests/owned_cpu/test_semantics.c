@@ -22,6 +22,7 @@ typedef struct {
     uint16_t write_values[MAX_WRITES];
     uint32_t byte_write_addresses[MAX_WRITES];
     uint8_t byte_write_values[MAX_WRITES];
+    size_t byte_reads_before_write[MAX_WRITES];
     uint32_t write_callback_pcs[MAX_WRITES];
     uint32_t read_addresses[ROM_SIZE];
     uint32_t ordered_read_addresses[ROM_SIZE];
@@ -133,6 +134,7 @@ static int write_guest_byte(void *userdata, uint32_t address, uint8_t value) {
     if (attempt < MAX_WRITES) {
         bus->byte_write_addresses[attempt] = address;
         bus->byte_write_values[attempt] = value;
+        bus->byte_reads_before_write[attempt] = bus->byte_reads;
         bus->write_callback_pcs[attempt] = owned_cpu_current_instruction_pc(cpu);
     }
     if (bus->fail_write_on != 0u && bus->write_attempts == bus->fail_write_on) return 0;
@@ -5467,24 +5469,249 @@ static void scc_byte_all_conditions_to_data_registers_preserves_flags(void) {
     cpu = NULL;
 }
 
+static void scc_byte_data_alterable_memory_covers_conditions_and_eas(void) {
+    static const struct {
+        uint16_t ea;
+        uint64_t address_cycles;
+        uint32_t base;
+        uint32_t target;
+        uint32_t updated_base;
+        uint16_t extension;
+        unsigned extension_words;
+        unsigned updates_base;
+    } eas[] = {
+        {0x0010u, 4u, 0x01e0u, 0x01e0u, 0x01e0u, 0u, 0u, 0u}, /* (A0) */
+        {0x0018u, 4u, 0x01e0u, 0x01e0u, 0x01e1u, 0u, 0u, 1u}, /* (A0)+ */
+        {0x0020u, 6u, 0x01e1u, 0x01e0u, 0x01e0u, 0u, 0u, 1u}, /* -(A0) */
+        {0x0028u, 8u, 0x01c0u, 0x01e0u, 0x01c0u, 0x0020u, 1u, 0u}, /* d16 */
+        {0x0030u, 10u, 0x01c0u, 0x01e0u, 0x01c0u, 0x1800u, 1u, 0u}, /* d8 */
+        {0x0038u, 8u, 0u, 0x01e0u, 0u, 0x01e0u, 1u, 0u}, /* abs.W */
+        {0x0039u, 12u, 0u, 0x01e0u, 0u, 0u, 2u, 0u}, /* abs.L */
+    };
+    create_cpu();
+    for (size_t ea_index = 0u; ea_index < sizeof(eas) / sizeof(eas[0]); ++ea_index) {
+        for (unsigned condition = 0u; condition < 16u; ++condition) {
+            for (unsigned condition_flags = 0u; condition_flags < 16u;
+                 ++condition_flags) {
+                uint8_t program[6];
+                size_t length = 0u;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x50c0) |
+                    (uint16_t)(condition << 8) | eas[ea_index].ea);
+                emit_word(program, &length, opcode);
+                if (eas[ea_index].extension_words >= 1u)
+                    emit_word(program, &length, eas[ea_index].extension);
+                if (eas[ea_index].extension_words >= 2u)
+                    emit_word(program, &length, UINT16_C(0x01e0));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.address_registers[0] = eas[ea_index].base;
+                before.data_registers[1] = UINT32_C(0x20);
+                const unsigned extend = (condition ^ (unsigned)ea_index) & 1u;
+                before.sr = (uint16_t)(UINT16_C(0x2700) |
+                    (extend != 0u ? UINT16_C(0x0010) : 0u) | condition_flags);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                memory.reads = 0u;
+                memory.ordered_read_count = 0u;
+                memory.byte_reads = 0u;
+                memory.write_attempts = 0u;
+                memory.successful_writes = 0u;
+                memory.rom[eas[ea_index].target] = UINT8_C(0x5a);
+                memory.rom[eas[ea_index].target + 1u] = UINT8_C(0xa5);
+
+                const int holds = scc_test_condition_holds(before.sr, condition);
+                const uint64_t cycles = UINT64_C(8) + eas[ea_index].address_cycles;
+                const size_t reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
+                const size_t ordered_before = memory.ordered_read_count;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "Scc memory must complete with Table 8-6 plus EA timing");
+                TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u + eas[ea_index].extension_words,
+                                       memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
+                TEST_ASSERT_EQUAL_HEX32(eas[ea_index].target,
+                    memory.byte_read_addresses[byte_reads_before]);
+                TEST_ASSERT_EQUAL_HEX32(eas[ea_index].target,
+                    memory.byte_write_addresses[writes_before]);
+                TEST_ASSERT_EQUAL_UINT(byte_reads_before + 1u,
+                    memory.byte_reads_before_write[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(holds != 0 ? 0xffu : 0u,
+                    memory.byte_write_values[writes_before]);
+                TEST_ASSERT_EQUAL_HEX8(holds != 0 ? 0xffu : 0u,
+                    memory.rom[eas[ea_index].target]);
+                TEST_ASSERT_EQUAL_HEX8(0xa5u,
+                    memory.rom[eas[ea_index].target + 1u]);
+                TEST_ASSERT_EQUAL_UINT(2u + eas[ea_index].extension_words,
+                    memory.ordered_read_count - ordered_before);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                    memory.ordered_read_addresses[ordered_before]);
+                for (unsigned extension = 0u;
+                     extension < eas[ea_index].extension_words; ++extension)
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + 2u * extension,
+                        memory.ordered_read_addresses[ordered_before + 1u + extension]);
+                TEST_ASSERT_EQUAL_HEX32(eas[ea_index].target,
+                    memory.ordered_read_addresses[ordered_before +
+                                                   1u + eas[ea_index].extension_words]);
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + length, after.pc);
+                TEST_ASSERT_EQUAL_HEX32(eas[ea_index].updates_base != 0u
+                    ? eas[ea_index].updated_base : before.address_registers[0],
+                    after.address_registers[0]);
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void scc_byte_postincrement_predecrement_preserve_a7_and_host_fault_contracts(void) {
+    for (unsigned mode = 0u; mode < 2u; ++mode) {
+        for (unsigned false_condition = 0u; false_condition < 2u; ++false_condition) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint8_t program[] = {0x56u, mode == 0u ? 0xdfu : 0xe7u};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.address_registers[7] = mode == 0u ? 0x01e0u : 0x01e2u;
+            before.ssp = before.address_registers[7];
+            before.sr = false_condition != 0u ? 0x2714u : 0x2710u;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            memory.rom[0x01e0u] = 0x5au;
+            const size_t writes = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu,
+                mode == 0u ? UINT64_C(12) : UINT64_C(14));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(mode == 0u ? 12u : 14u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT(writes + 1u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            const uint32_t expected_base = mode == 0u ? 0x01e2u : 0x01e0u;
+            TEST_ASSERT_EQUAL_HEX32(expected_base, after.address_registers[7]);
+            TEST_ASSERT_EQUAL_HEX32(expected_base, after.ssp);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX8(false_condition != 0u ? 0u : 0xffu,
+                                   memory.rom[0x01e0u]);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+
+    for (unsigned mode = 0u; mode < 2u; ++mode) {
+        for (unsigned fail_write = 0u; fail_write < 2u; ++fail_write) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint8_t program[] = {0x56u, mode == 0u ? 0xd8u : 0xe0u};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+            before.address_registers[0] = mode == 0u ? 0x01e0u : 0x01e1u;
+            before.sr = 0x2710u;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+            memory.rom[0x01e0u] = 0x5au;
+            if (fail_write != 0u)
+                memory.fail_write_on = memory.write_attempts + 1u;
+            else
+                memory.fail_byte_read_on = memory.byte_reads + 1u;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+            TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+            TEST_ASSERT_EQUAL_HEX16(mode == 0u ? UINT16_C(0x56d8) :
+                                                  UINT16_C(0x56e0),
+                                     result.instruction_register);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.successful_writes);
+            TEST_ASSERT_EQUAL_UINT(fail_write != 0u ? 1u : 0u,
+                                   memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX8(0x5au, memory.rom[0x01e0u]);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            const uint32_t expected_base = mode == 0u
+                ? (fail_write != 0u ? 0x01e1u : 0x01e0u)
+                : 0x01e0u;
+            TEST_ASSERT_EQUAL_HEX32(expected_base, after.address_registers[0]);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void scc_memory_extension_and_cycle_preflight_do_not_touch_operand(void) {
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t displacement_program[] = {0x56u, 0xe8u, 0x00u, 0x20u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(displacement_program, sizeof(displacement_program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = 0x01c0u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.fail_read_on = memory.reads + 2u;
+    const size_t reads = memory.reads;
+    const owned_cpu_run_result failed_extension = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, failed_extension.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), failed_extension.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x56e8), failed_extension.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(reads + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t indirect_program[] = {0x56u, 0xd0u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(indirect_program, sizeof(indirect_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = 0x01e0u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(11)));
+    const uint64_t counter_reads = memory.reads;
+    const owned_cpu_run_result preflight = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, preflight.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, preflight.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, preflight.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.reads - counter_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(0x01e0u, after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 static void scc_memory_neighbors_stay_unsupported(void) {
     for (unsigned condition = 0u; condition < 16u; ++condition) {
-        const uint8_t address_indirect[] = {
-            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xd0)};
-        const uint8_t absolute_short[] = {
-            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xf8),
-            UINT8_C(0x01), UINT8_C(0xe0)};
-        assert_unobserved_encoding_has_no_side_effect(address_indirect,
-                                                        sizeof(address_indirect));
-        assert_unobserved_encoding_has_no_side_effect(absolute_short,
-                                                        sizeof(absolute_short));
-        if (condition != 6u) {
-            const uint8_t absolute_long[] = {
-                (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xf9),
-                UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xe0)};
-            assert_unobserved_encoding_has_no_side_effect(absolute_long,
-                                                            sizeof(absolute_long));
-        }
+        const uint8_t pc_displacement[] = {
+            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xfa),
+            UINT8_C(0x00), UINT8_C(0x04)};
+        const uint8_t pc_indexed[] = {
+            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xfb),
+            UINT8_C(0x00), UINT8_C(0x04)};
+        const uint8_t immediate[] = {
+            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xfc),
+            UINT8_C(0x00), UINT8_C(0x01)};
+        assert_unobserved_encoding_has_no_side_effect(pc_displacement,
+                                                        sizeof(pc_displacement));
+        assert_unobserved_encoding_has_no_side_effect(pc_indexed,
+                                                        sizeof(pc_indexed));
+        assert_unobserved_encoding_has_no_side_effect(immediate,
+                                                        sizeof(immediate));
     }
 }
 
@@ -27017,6 +27244,9 @@ int main(void) {
     RUN_TEST(sne_byte_absolute_long_writes_condition_and_preserves_flags);
     RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
     RUN_TEST(scc_byte_all_conditions_to_data_registers_preserves_flags);
+    RUN_TEST(scc_byte_data_alterable_memory_covers_conditions_and_eas);
+    RUN_TEST(scc_byte_postincrement_predecrement_preserve_a7_and_host_fault_contracts);
+    RUN_TEST(scc_memory_extension_and_cycle_preflight_do_not_touch_operand);
     RUN_TEST(scc_memory_neighbors_stay_unsupported);
     RUN_TEST(ext_register_widths_sign_extend_and_set_flags_in_four_cycles);
     RUN_TEST(ext_address_register_encodings_stay_unsupported);
