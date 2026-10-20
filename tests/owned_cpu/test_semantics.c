@@ -1878,12 +1878,13 @@ static void tst_long_data_register_updates_flags_for_all_registers(void) {
     cpu = NULL;
 }
 
-static void tst_data_register_illegal_address_register_neighbor_stays_unsupported(void) {
+static void tst_register_illegal_address_and_tas_neighbors_stay_unsupported(void) {
     static const struct {
         const char *name;
         uint8_t program[2];
     } neighbors[] = {
-        {"TST.B An", {UINT8_C(0x4a), UINT8_C(0x08)}}};
+        {"TST.B An", {UINT8_C(0x4a), UINT8_C(0x08)}},
+        {"TAS D0", {UINT8_C(0x4a), UINT8_C(0xc0)}}};
 
     create_cpu();
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
@@ -33613,7 +33614,7 @@ int main(void) {
     RUN_TEST(tst_byte_data_register_updates_flags_for_all_registers);
     RUN_TEST(tst_word_data_register_updates_flags_for_all_registers);
     RUN_TEST(tst_long_data_register_updates_flags_for_all_registers);
-    RUN_TEST(tst_data_register_illegal_address_register_neighbor_stays_unsupported);
+    RUN_TEST(tst_register_illegal_address_and_tas_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_odd_address_takes_vector_three_before_read);
