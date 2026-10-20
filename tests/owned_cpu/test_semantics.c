@@ -12655,7 +12655,7 @@ static void and_word_data_register_to_postincrement_memory_neighbors_stay_unsupp
 }
 
 /* SUBI.B #<data>,Dn (guest demanded, plan 05-22 rerun 16). Semantics: M68000
- * Family Programmer's Reference Manual SUBI, pp. 4-181 to 4-182 (the
+ * Family Programmer's Reference Manual SUBI, pp. 4-179 to 4-180 (the
  * immediate byte, taken from the low byte of the extension word, is
  * subtracted from the low byte of Dn; Dn[31:8] preserved; X and C are the
  * borrow, N and Z from the byte, V on signed overflow). Timing: MC68000
@@ -12664,28 +12664,39 @@ static void and_word_data_register_to_postincrement_memory_neighbors_stay_unsupp
  * immediate word (2 reads, 0 writes), equal to Section 8 with no refill read. */
 static void subi_byte_immediate_to_data_register_subtracts_in_8_cycles(void) {
     static const struct {
-        uint8_t program[4];
         unsigned destination;
         uint32_t before;
+        uint16_t immediate;
         uint16_t sr_before;
         uint32_t after;
         uint16_t sr_after;
     } cases[] = {
-        {{0x04, 0x00, 0x00, 0x01}, 0u, UINT32_C(0x1234ab05), UINT16_C(0x2713),
+        {0u, UINT32_C(0x1234ab05), UINT16_C(0x0001), UINT16_C(0x2713),
          UINT32_C(0x1234ab04), UINT16_C(0x2700)},
-        {{0x04, 0x03, 0x12, 0x20}, 3u, UINT32_C(0xaaaa0010), UINT16_C(0x2700),
-         UINT32_C(0xaaaa00f0), UINT16_C(0x2719)},
-        {{0x04, 0x07, 0x00, 0x80}, 7u, UINT32_C(0xffffff00), UINT16_C(0x2700),
-         UINT32_C(0xffffff80), UINT16_C(0x271b)},
-        {{0x04, 0x01, 0x00, 0xff}, 1u, UINT32_C(0xdead00ff), UINT16_C(0x271f),
+        {1u, UINT32_C(0xdead00ff), UINT16_C(0x00ff), UINT16_C(0x271f),
          UINT32_C(0xdead0000), UINT16_C(0x2704)},
-        {{0x04, 0x02, 0x00, 0x7f}, 2u, UINT32_C(0x00000080), UINT16_C(0x2700),
+        {2u, UINT32_C(0x00000080), UINT16_C(0x007f), UINT16_C(0x2700),
          UINT32_C(0x00000001), UINT16_C(0x2702)},
+        {3u, UINT32_C(0xaaaa0010), UINT16_C(0x0020), UINT16_C(0x2700),
+         UINT32_C(0xaaaa00f0), UINT16_C(0x2719)},
+        {4u, UINT32_C(0x0000007f), UINT16_C(0x00ff), UINT16_C(0x2700),
+         UINT32_C(0x00000080), UINT16_C(0x271b)},
+        {5u, UINT32_C(0x12345600), UINT16_C(0x0000), UINT16_C(0x271b),
+         UINT32_C(0x12345600), UINT16_C(0x2704)},
+        {6u, UINT32_C(0x00000000), UINT16_C(0x0001), UINT16_C(0x2700),
+         UINT32_C(0x000000ff), UINT16_C(0x2719)},
+        {7u, UINT32_C(0xffffff00), UINT16_C(0x0080), UINT16_C(0x2700),
+         UINT32_C(0xffffff80), UINT16_C(0x271b)},
     };
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
         create_cpu();
-        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length, (uint16_t)(UINT16_C(0x0400) |
+                                               cases[index].destination));
+        emit_word(program, &length, cases[index].immediate);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
         owned_cpu_state state;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
         state.data_registers[cases[index].destination] = cases[index].before;
@@ -17542,7 +17553,6 @@ static void addi_long_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x06, 0x02, 0x00, 0x01}, "ADDI.B #1,D2"},
         {{0x06, 0x8a, 0x00, 0x00}, "ADDI.L #imm,A2 (illegal)"},
-        {{0x04, 0x82, 0x00, 0x00}, "SUBI.L #imm,D2"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
         memset(&memory, 0, sizeof(memory));
