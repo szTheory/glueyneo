@@ -943,14 +943,7 @@ static void movea_long_address_register_to_address_register_uses_4_cycles(void) 
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678), observation.address_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
 
-    /* A neighboring MOVE.L (An),Dn encoding is outside this MOVEA-only slice.
-     * (MOVE.L An,Dn itself was admitted in plan 05-11; this control moved to
-     * the still-unsupported (An) source.) */
-    const uint8_t wrong_destination[] = {0x24, 0x12};
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                      reset_with_program(wrong_destination, sizeof(wrong_destination)));
-    result = owned_cpu_run(cpu, UINT64_C(4));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    /* MOVE.L (An),Dn is covered by the shared memory-source family. */
 }
 
 /* Guest-observed encoding (05-11): MOVE.L An,(d16,An). The MOVEA.L An,An
@@ -2057,7 +2050,6 @@ static void move_word_address_index_odd_address_takes_vector_three_before_operan
 
 static void move_word_address_index_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
-        {{0x20, 0x30, 0x00, 0x00}, "MOVE.L (d8,An,Xn),Dn"},
         {{0x30, 0x3b, 0x00, 0x00}, "MOVE.W (d8,PC,Xn),Dn"},
         {{0x35, 0xf0, 0x00, 0x00}, "MOVE.W (d8,An,Xn),(d16,PC)"},
     };
@@ -6529,10 +6521,8 @@ static void move_long_address_register_to_data_register_neighbors_stay_unsupport
         const char *name;
     } neighbors[] = {
         {{0x18, 0x09}, "MOVE.B A1,D4"},
-        {{0x28, 0x11}, "MOVE.L (A1),D4"},
         /* The data-register source form is now admitted independently. */
         {{0x25, 0xc8}, "MOVE.L A0,(d16,PC)"},
-        {{0x28, 0x39}, "MOVE.L (xxx).L,D4"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -7284,6 +7274,38 @@ static void move_long_memory_source_preflight_preserves_base_and_operand(void) {
     }
 }
 
+static void move_long_memory_source_accepts_last_instruction_counter_slot(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x20u, 0x10u}; /* MOVE.L (A0),D0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x2710);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const uint32_t value = UINT32_C(0x12345678);
+    memory.rom[0x180] = (uint8_t)(value >> 24);
+    memory.rom[0x181] = (uint8_t)(value >> 16);
+    memory.rom[0x182] = (uint8_t)(value >> 8);
+    memory.rom[0x183] = (uint8_t)value;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, UINT64_MAX - UINT64_C(1), 0u, 0u, 0u, 0u));
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(12), result.elapsed_cycles);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT64(UINT64_MAX, after.instructions);
+    TEST_ASSERT_EQUAL_HEX32(value, after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
+    tearDown();
+}
+
 static void move_long_postincrement_and_predecrement_host_faults_keep_ea_contract(void) {
     static const struct {
         uint16_t opcode;
@@ -7333,9 +7355,9 @@ static void move_long_postincrement_and_predecrement_host_faults_keep_ea_contrac
     }
 }
 
-static void move_long_postincrement_to_data_register_neighbors_stay_unsupported(void) {
+static void move_long_data_register_source_rejects_reserved_memory_ea(void) {
     static const uint8_t neighbors[][2] = {
-        {0x20u, 0x10u}, /* MOVE.L (A0),D0 */
+        {0x20u, 0x3du}, /* MOVE.L reserved EA,D0 */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
@@ -15172,7 +15194,6 @@ static void movea_absolute_short_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x30, 0x78, 0x01, 0x80, 0x00, 0x00}, "MOVEA.W (xxx).W,A0"},
         {{0x20, 0x79, 0x00, 0x00, 0x01, 0x80}, "MOVEA.L (xxx).L,A0"},
-        {{0x20, 0x38, 0x01, 0x80, 0x00, 0x00}, "MOVE.L (xxx).W,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -15350,7 +15371,6 @@ static void movea_long_address_index_odd_address_enters_vector_three(void) {
 static void movea_long_address_index_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][4] = {
         {0x36u, 0x70u, 0x00u, 0x00u}, /* MOVEA.W (d8,A0,Xn),A3 */
-        {0x26u, 0x30u, 0x00u, 0x00u}, /* MOVE.L (d8,A0,Xn),D3 */
         {0x26u, 0x70u, 0x07u, 0x00u}, /* reserved/full-format extension bits */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i) {
@@ -15458,7 +15478,6 @@ static void movea_long_address_indirect_odd_address_enters_vector_three(void) {
 static void movea_long_address_indirect_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][2] = {
         {0x30u, 0x50u}, /* MOVEA.W (A0),A0 */
-        {0x20u, 0x10u}, /* MOVE.L (A0),D0 */
         {0x20u, 0x60u}, /* MOVEA.L -(A0),A0 */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i) {
@@ -15669,7 +15688,6 @@ static void movea_pc_index_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x36, 0x7b, 0x18, 0x20}, "MOVEA.W (d8,PC,Xn),A3"},
         {{0x26, 0x7a, 0x00, 0x20}, "MOVEA.L (d16,PC),A3"},
-        {{0x26, 0x3b, 0x18, 0x20}, "MOVE.L (d8,PC,Xn),D3"},
         {{0x26, 0x7b, 0x19, 0x20}, "MOVEA.L (bd,PC,Xn),A3 with extension bit 8 set"},
         {{0x26, 0x7b, 0x1a, 0x20}, "MOVEA.L (d8,PC,Xn*scale),A3 with scale bits set"},
     };
@@ -15780,7 +15798,6 @@ static void move_byte_pc_indexed_to_data_register_loads_in_14_cycles(void) {
 static void move_byte_pc_indexed_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
         {{0x30u, 0x3bu, 0u, 0u}, "MOVE.W (d8,PC,Xn),D0"},
-        {{0x20u, 0x3bu, 0u, 0u}, "MOVE.L (d8,PC,Xn),D0"},
         {{0x10u, 0x3bu, 0x01u, 0u}, "MOVE.B full-format (bd,PC,Xn),D0"},
         {{0x10u, 0x3bu, 0x02u, 0u}, "MOVE.B scaled (d8,PC,Xn),D0"},
     };
@@ -15947,7 +15964,6 @@ static void move_byte_address_index_rejects_nonbrief_extensions(void) {
 
 static void move_byte_address_index_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
-        {{0x20u, 0x30u, 0u, 0u}, "MOVE.L (d8,A0,Xn),D0"},
         {{0x15u, 0xf0u, 0u, 0u}, "MOVE.B (d8,A0,Xn),(d16,PC)"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
@@ -16104,8 +16120,7 @@ static void move_word_postincrement_neighbors_stay_unsupported(void) {
 static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     create_cpu();
     const uint8_t program[] = {
-        0x26, 0x3c, 0x89, 0xab, 0xcd, 0xef, /* MOVE.L #$89abcdef,D3 */
-        0x26, 0x12}; /* MOVE.L (A2),D3 remains unsupported. */
+        0x26, 0x3c, 0x89, 0xab, 0xcd, 0xef}; /* MOVE.L #$89abcdef,D3 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
@@ -16122,8 +16137,6 @@ static void move_long_immediate_to_data_register_uses_12_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x89abcdef), observation.data_registers[3]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
-    result = owned_cpu_run(cpu, UINT64_C(12));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
 /* Guest-observed encoding (05-02 task 2): MOVEA.L #<data>,An. Motorola PRM
@@ -23473,7 +23486,6 @@ static void move_absolute_short_long_and_movea_neighbors_stay_unsupported(void) 
         size_t size;
         const char *name;
     } neighbors[] = {
-        {{0x20u, 0x38u, 0x01u, 0x80u}, 4u, "MOVE.L (xxx).W,D0"},
         {{0x30u, 0x78u, 0x01u, 0x80u}, 4u, "MOVEA.W (xxx).W,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
@@ -33382,8 +33394,9 @@ int main(void) {
     RUN_TEST(move_long_brief_index_uses_original_destination_register);
     RUN_TEST(move_long_postincrement_to_a7_updates_only_the_active_bank);
     RUN_TEST(move_long_memory_source_preflight_preserves_base_and_operand);
+    RUN_TEST(move_long_memory_source_accepts_last_instruction_counter_slot);
     RUN_TEST(move_long_postincrement_and_predecrement_host_faults_keep_ea_contract);
-    RUN_TEST(move_long_postincrement_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(move_long_data_register_source_rejects_reserved_memory_ea);
     RUN_TEST(cmpi_byte_immediate_to_data_register_compares_in_8_cycles);
     RUN_TEST(cmpi_byte_immediate_to_indexed_memory_compares_register_and_index_variants);
     RUN_TEST(cmpi_byte_displacement_memory_compares_all_bases);
