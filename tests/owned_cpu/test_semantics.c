@@ -15858,7 +15858,6 @@ static void move_byte_pc_indexed_to_data_register_loads_in_14_cycles(void) {
 
 static void move_byte_pc_indexed_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[4]; const char *name; } neighbors[] = {
-        {{0x30u, 0x3bu, 0u, 0u}, "MOVE.W (d8,PC,Xn),D0"},
         {{0x10u, 0x3bu, 0x01u, 0u}, "MOVE.B full-format (bd,PC,Xn),D0"},
         {{0x10u, 0x3bu, 0x02u, 0u}, "MOVE.B scaled (d8,PC,Xn),D0"},
     };
@@ -16188,8 +16187,8 @@ static void move_word_predecrement_to_data_register_covers_all_pairs(void) {
                     owned_cpu_state before;
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_capture_state(cpu, &before));
-                    const uint32_t base_address = UINT32_C(0x300) +
-                        (uint32_t)source_register * UINT32_C(0x20);
+                    const uint32_t base_address = UINT32_C(0x160) +
+                        (uint32_t)source_register * UINT32_C(0x10);
                     for (unsigned reg = 0u; reg < 8u; ++reg)
                         before.data_registers[reg] =
                             UINT32_C(0xa5a50000) | (uint32_t)reg;
@@ -16202,6 +16201,8 @@ static void move_word_predecrement_to_data_register_covers_all_pairs(void) {
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_restore_state(cpu, &before));
                     const uint32_t source_address = base_address - UINT32_C(2);
+                    TEST_ASSERT_TRUE(source_address <=
+                                     sizeof(memory.rom) - sizeof(uint16_t));
                     memory.rom[source_address] =
                         (uint8_t)(values[value_index] >> 8);
                     memory.rom[source_address + 1u] =
@@ -21911,11 +21912,11 @@ static void move_word_address_indirect_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), observation.address_registers[4]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    /* MOVE.W (A4)+,D3 was admitted in plan 05-11; this control moved to the
-     * still-unsupported predecrement source. */
-    const uint8_t unsupported_predecrement[] = {0x36, 0x24};
+    /* Full-format indexed source remains outside the MC68000 brief-index
+     * subset; predecrement is covered by the family matrix above. */
+    const uint8_t unsupported_full_index[] = {0x36, 0x34, 0x01, 0x00};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        unsupported_predecrement, sizeof(unsupported_predecrement)));
+        unsupported_full_index, sizeof(unsupported_full_index)));
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 

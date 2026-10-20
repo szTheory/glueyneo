@@ -376,10 +376,18 @@ relative to the address after the opcode unless the result is `0xffff`
 (Motorola *M68000 Family Programmer's Reference Manual* §4 DBcc, pp. 4-90–4-91).
 The taken path costs 10 clocks/2 reads; the expired path costs 14 clocks/3 reads
 (User's Manual Table 8-9, p. 8-7). Other DBcc conditions remain unsupported.
-`MOVE.W (An),Dn` is supported for direct-indirect word loads at 8 clocks
-(2 reads, 0 writes; User's Manual Table 8-2, p. 8-2). It preserves the
-destination's upper word, updates N/Z/V/C, preserves X, and takes the address
-error path on an odd source. Other load addressing modes remain unsupported.
+`MOVE.W <readable memory>,Dn` now uses one shared word-source path for D0–D7.
+It admits `(An)`, `(An)+`, `-(An)`, `d16(An)`, MC68000 brief
+`d8(An,Xn)`, absolute short/long, and PC-relative displacement/brief-index
+sources. The source reads one aligned word, replaces Dn's low word, sets N/Z,
+clears V/C and preserves X. User's Manual Rev. 9.1 Table 8-2, p. 8-2, gives
+8/8/10/12/14/12/16 clocks for the seven memory EAs and 12/14 for PC-relative
+forms. Odd addresses take vector 3 before operand access. PI/PD updates on that
+exception follow pinned MAME as differential evidence; host callback failures
+keep their separate contract. Address extensions are fetched before fixed
+counter preflight, which leaves architectural state and the operand untouched
+on overflow. Full-format indexed extensions, Dn/An-direct or immediate sources,
+MOVEA destinations and illegal destination EAs remain outside this form.
 `MOVE.W (An),(Am)+` is supported as a bounded word memory transfer at 12
 clocks (2 reads and 1 write; User's Manual Rev. 9.1 Table 8-2, p. 8-2). It
 reads the source before writing the original destination address, then advances
@@ -629,7 +637,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 40 | `LEA` | `(An)` source, An destination | 4 | PRM §4 LEA p. 4-110; UM Rev. 9.1 Table 8-10 p. 8-8; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 41 | `BTST Dm,Dn` | dynamic Dn bit number and Dn destination, modulo-32 | 6 | PRM §4 BTST pp. 4-60 to 4-63; UM Rev. 9.1 Table 8-8 p. 8-7; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 42 | `Scc.B Dn` | All 16 conditions and D0–D7; writes `$ff` when true or `$00` when false to the selected low byte; upper bits and flags stay unchanged. Regression covers every C/V/Z/N combination and fetch count; memory destinations are listed separately | 4 false / 6 true | PRM §4 Scc pp. 4-172 to 4-173; UM Rev. 9.1 Table 8-6 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
-| 43 | `MOVE.W (d16,An),Dn` | signed displacement word to an A0–A7 base, then one word to D0–D7; N/Z set, V/C clear, X preserved | 12 | PRM §4 MOVE pp. 4-116 to 4-118; UM Rev. 9.1 Table 8-2 p. 8-2 and §6.3.10 p. 6-19; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 43 | `MOVE.W <readable memory>,Dn` | Seven data-alterable memory EAs plus PC-relative displacement and brief-index sources; word result updates N/Z/V/C and preserves X; full-format index and illegal source/destination forms remain closed | memory 8/8/10/12/14/12/16; PC 12/14 | PRM §2.2.4, §2.2.7, §2.2.10–2.2.11 and §4 MOVE pp. 2-6, 2-9, 2-14, 2-15, 4-116 to 4-118; MC68000 UM Rev. 9.1 Table 8-2 p. 8-2; pinned MAME partial PI/PD update is differential evidence only |
 | 44 | `ADDX.W -(Ay),-(Ax)` | word memory-to-memory add with X carry-in, sticky Z and source-first predecrement; byte/long predecrement forms remain unsupported; register-direct forms are listed separately | 18 | PRM §4 ADDX pp. 4-13 to 4-15; MC68000 UM Rev. 9.1 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 45 | `ADD.W Dn,(xxx).L` | exact word data-register-to-absolute-long memory read-modify-write; flags from word addition, source Dn preserved; other sizes and EAs remain unsupported | 20 | PRM §4 ADD pp. 4-4 to 4-6; MC68000 UM Rev. 9.1 Tables 8-4 and 8-1 pp. 8-4, 8-2; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 46 | `ROL/ROR.{B,W,L} #n,Dn` (1–8) | rotates within the selected width without X; byte/word preserve upper Dn bits; N/Z from result, V clear, C from the last rotated bit, X preserved | byte/word 6+2n; long 8+2n | PRM §4 ROL/ROR pp. 4-160 to 4-162; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
