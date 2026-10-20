@@ -10152,6 +10152,222 @@ static void mulu_word_immediate_counter_overflow_follows_extension_fetch(void) {
     tearDown();
 }
 
+/* DIVU.W's memory-source handler uses the unsigned divide result contract in
+ * PRM §4 pp. 4-96–4-97. This first observed family is (d16,An) only. Timing
+ * uses the published MC68000 operand-dependent divide model (GPL source is
+ * not copied), plus the UM Rev. 9.1 Table 8-1 word displacement EA cost. */
+static uint16_t divu_displacement_opcode(unsigned destination_register,
+                                         unsigned address_register) {
+    return (uint16_t)(UINT16_C(0x80c0) |
+        (uint16_t)(destination_register << 9) | UINT16_C(0x0028) |
+        (uint16_t)address_register);
+}
+
+static void divu_word_displacement_to_data_register_uses_unsigned_result_and_source_cycles(void) {
+    static const struct {
+        uint32_t dividend;
+        uint16_t divisor;
+        uint64_t cycles;
+    } cases[8] = {
+        {UINT32_C(0x00010000), UINT16_C(0x0101), UINT64_C(130)},
+        {UINT32_C(0x00008000), UINT16_C(0x0001), UINT64_C(142)},
+        {UINT32_C(0x00000001), UINT16_C(0x0002), UINT64_C(144)},
+        {UINT32_C(0x0001ffff), UINT16_C(0xffff), UINT64_C(142)},
+        {UINT32_C(0x0000ffff), UINT16_C(0xffff), UINT64_C(144)},
+        {UINT32_C(0x0002aaaa), UINT16_C(0x5555), UINT64_C(142)},
+        {UINT32_C(0x7fff0000), UINT16_C(0x8000), UINT64_C(114)},
+        {UINT32_C(0x00000000), UINT16_C(0xffff), UINT64_C(144)},
+    };
+    const uint32_t target = UINT32_C(0x0180);
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        setUp();
+        create_cpu();
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length,
+                  divu_displacement_opcode(destination, 2u));
+        emit_word(program, &length, UINT16_C(0x0010));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.address_registers[2] = UINT32_C(0x0170);
+        before.data_registers[destination] = cases[destination].dividend;
+        before.sr = (destination & 1u) != 0u
+            ? UINT16_C(0x271f) : UINT16_C(0x270f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+        memory.rom[target] = (uint8_t)(cases[destination].divisor >> 8);
+        memory.rom[target + UINT32_C(1)] =
+            (uint8_t)cases[destination].divisor;
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const uint32_t quotient = cases[destination].dividend /
+                                  cases[destination].divisor;
+        const uint32_t remainder = cases[destination].dividend %
+                                   cases[destination].divisor;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32(UINT16_MAX, quotient);
+        const uint32_t expected_result = (remainder << 16) | quotient;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, cases[destination].cycles);
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                  "DIVU.W (d16,An),Dn");
+        TEST_ASSERT_EQUAL_UINT64(cases[destination].cycles,
+                                 result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(target,
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(expected_result,
+                                after.data_registers[destination]);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            if (reg != destination)
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+        uint16_t expected_sr =
+            (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f));
+        if ((quotient & UINT32_C(0x8000)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+        if (quotient == 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), after.pc);
+        tearDown();
+    }
+}
+
+static void divu_word_displacement_overflow_preserves_dividend_and_sets_v(void) {
+    const uint8_t program[] = {0x86u, 0xeau, 0x00u, 0x10u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x0170);
+    before.data_registers[3] = UINT32_C(0x00010000);
+    before.sr = UINT16_C(0x2715); /* X=1, V/C clear, N/Z seeded. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = 0u;
+    memory.rom[UINT32_C(0x0181)] = 1u;
+    const size_t reads_before = memory.reads;
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(18));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[3],
+                            after.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(
+        (uint16_t)((before.sr & (uint16_t)~UINT16_C(0x0003)) |
+                   UINT16_C(0x0002)), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), after.pc);
+    tearDown();
+}
+
+static void divu_word_displacement_by_zero_enters_vector_five_at_next_pc(void) {
+    const uint8_t program[] = {0x86u, 0xeau, 0x00u, 0x10u};
+    setUp();
+    create_cpu();
+    set_vector(UINT32_C(5) * UINT32_C(4), UINT32_C(0x0180));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x0170);
+    before.address_registers[7] = UINT32_C(0x01c0);
+    before.ssp = UINT32_C(0x01c0);
+    before.usp = UINT32_C(0x01e0);
+    before.data_registers[3] = UINT32_C(0x12345678);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = 0u;
+    memory.rom[UINT32_C(0x0181)] = 0u;
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(46));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(46u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 5u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 3u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01bc),
+                            memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000),
+                            memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01be),
+                            memory.write_addresses[writes_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0104),
+                            memory.write_values[writes_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01ba),
+                            memory.write_addresses[writes_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271e),
+                            memory.write_values[writes_before + 2u]);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(5u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), after.previous_pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x01ba), after.ssp);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[3],
+                            after.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271e), after.sr);
+    tearDown();
+}
+
+static void divu_word_displacement_reads_divisor_before_counter_preflight(void) {
+    const uint8_t program[] = {0x86u, 0xeau, 0x00u, 0x10u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x0170);
+    before.data_registers[3] = UINT32_C(0x00010000);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x0180)] = 1u;
+    memory.rom[UINT32_C(0x0181)] = 1u;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(129)));
+    const size_t reads_before = memory.reads;
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(130));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), memory.read_addresses[reads_before + 2u]);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[3],
+                            after.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    tearDown();
+}
+
 /* The bounded no-input continuation next reaches AND.W Dn,(An)+. MC68000 PRM
  * §4 AND, pp. 4-15 to 4-17, specifies the word AND and N/Z/V/C/X behavior;
  * UM Rev. 9.1 Table 8-4 p. 8-4 gives Dn-to-memory AND 8(1/1)+, while Table
@@ -30760,6 +30976,10 @@ int main(void) {
     RUN_TEST(mulu_word_immediate_to_data_register_uses_source_timing);
     RUN_TEST(mulu_word_immediate_extension_fault_keeps_context);
     RUN_TEST(mulu_word_immediate_counter_overflow_follows_extension_fetch);
+    RUN_TEST(divu_word_displacement_to_data_register_uses_unsigned_result_and_source_cycles);
+    RUN_TEST(divu_word_displacement_overflow_preserves_dividend_and_sets_v);
+    RUN_TEST(divu_word_displacement_by_zero_enters_vector_five_at_next_pc);
+    RUN_TEST(divu_word_displacement_reads_divisor_before_counter_preflight);
     RUN_TEST(and_word_data_register_to_postincrement_memory_covers_all_pairs_in_12_cycles);
     RUN_TEST(and_word_data_register_to_postincrement_memory_odd_address_error_postincrements_before_read);
     RUN_TEST(and_word_data_register_to_postincrement_memory_neighbors_stay_unsupported);
