@@ -704,6 +704,8 @@ static int condition_true(uint16_t sr, unsigned condition) {
     const int z = (sr & SR_Z) != 0u;
     const int n = (sr & SR_N) != 0u;
     switch (condition) {
+        case 0u: return 1;               /* T */
+        case 1u: return 0;               /* F */
         case 2u: return !c && !z;       /* HI */
         case 3u: return c || z;         /* LS */
         case 4u: return !c;             /* CC */
@@ -6510,22 +6512,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | after;
         cpu->sr = flags;
         *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x56c0)) {
-        /* Guest-observed SNE.B Dn. PRM section 4 Scc, pp. 4-172 to 4-173:
-         * write $ff when NE is true and $00 otherwise; condition codes are
-         * not affected. UM Rev. 9.1 Table 8-6 (p. 8-6) gives Scc Dn
-         * 4(1/0) when false and 6(1/0) when true. Keep the admitted condition
-         * and data-register-direct effective address exact. */
+    } else if ((*opcode & UINT16_C(0xf0f8)) == UINT16_C(0x50c0)) {
+        /* Scc.B Dn for all 16 conditions. PRM section 4 Scc, pp. 4-172 to
+         * 4-173: write $ff when the encoded condition is true and $00
+         * otherwise; condition codes are not affected. UM Rev. 9.1 Table
+         * 8-6 (p. 8-6) gives register-direct Scc 4(1/0) when false and
+         * 6(1/0) when true. Keep the data-register-direct EA exact. */
         const unsigned reg = (unsigned)(*opcode & UINT16_C(0x0007));
-        const int condition = condition_true(cpu->sr, 6u);
-        const uint64_t instruction_cycles = condition != 0
+        const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
+        const int condition_holds = condition_true(cpu->sr, condition);
+        const uint64_t instruction_cycles = condition_holds != 0
             ? UINT64_C(6) : UINT64_C(4);
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cpu->data_registers[reg] =
             (cpu->data_registers[reg] & UINT32_C(0xffffff00)) |
-            (condition != 0 ? UINT32_C(0xff) : UINT32_C(0x00));
+            (condition_holds != 0 ? UINT32_C(0xff) : UINT32_C(0x00));
         *cycles = instruction_cycles;
     } else if (*opcode == UINT16_C(0x56f9)) {
         /* Guest-observed SNE.B (xxx).L. PRM section 4 Scc, pp. 4-172 to

@@ -5374,14 +5374,25 @@ static void scc_byte_all_conditions_to_data_registers_preserves_flags(void) {
     cpu = NULL;
 }
 
-static void sne_absolute_long_neighbors_stay_unsupported(void) {
-    static const uint8_t neighbors[][6] = {
-        {0x57u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u}, /* SEQ.B (xxx).L */
-        {0x56u, 0xf8u, 0x01u, 0xe0u, 0x00u, 0x00u}, /* SNE.B (xxx).W */
-        {0x56u, 0xd0u, 0x00u, 0x00u, 0x00u, 0x00u}, /* SNE.B (A0) */
-    };
-    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
-        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 6u);
+static void scc_memory_neighbors_stay_unsupported(void) {
+    for (unsigned condition = 0u; condition < 16u; ++condition) {
+        const uint8_t address_indirect[] = {
+            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xd0)};
+        const uint8_t absolute_short[] = {
+            (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xf8),
+            UINT8_C(0x01), UINT8_C(0xe0)};
+        assert_unobserved_encoding_has_no_side_effect(address_indirect,
+                                                        sizeof(address_indirect));
+        assert_unobserved_encoding_has_no_side_effect(absolute_short,
+                                                        sizeof(absolute_short));
+        if (condition != 6u) {
+            const uint8_t absolute_long[] = {
+                (uint8_t)(UINT8_C(0x50) | (uint8_t)condition), UINT8_C(0xf9),
+                UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xe0)};
+            assert_unobserved_encoding_has_no_side_effect(absolute_long,
+                                                            sizeof(absolute_long));
+        }
+    }
 }
 
 /* Guest-observed encoding (05-11): CMPA.L (xxx).L,An. */
@@ -23826,7 +23837,7 @@ int main(void) {
     RUN_TEST(sne_byte_absolute_long_writes_condition_and_preserves_flags);
     RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
     RUN_TEST(scc_byte_all_conditions_to_data_registers_preserves_flags);
-    RUN_TEST(sne_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(scc_memory_neighbors_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
     RUN_TEST(cmpa_long_immediate_compares_all_address_registers_in_14_cycles);
