@@ -9991,6 +9991,154 @@ static void and_register_data_register_memory_and_other_neighbors_stay_unsupport
     }
 }
 
+static unsigned test_popcount_u16(uint16_t value) {
+    unsigned count = 0u;
+    while (value != 0u) {
+        count += (unsigned)(value & UINT16_C(1));
+        value = (uint16_t)(value >> 1);
+    }
+    return count;
+}
+
+static uint16_t expected_mulu_word_flags(uint16_t before_sr, uint32_t product) {
+    uint16_t flags = (uint16_t)(before_sr & (uint16_t)~UINT16_C(0x000f));
+    if (product == 0u) flags = (uint16_t)(flags | UINT16_C(0x0004));
+    if ((product & UINT32_C(0x80000000)) != 0u)
+        flags = (uint16_t)(flags | UINT16_C(0x0008));
+    return flags;
+}
+
+/* MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 gives MULU 38+2n clocks, where n is
+ * the source word's population count; Table 8-1 p. 8-2 adds 4 clocks for an
+ * immediate word EA. The timing oracle must use #imm, not Dn's low word. */
+static void mulu_word_immediate_to_data_register_uses_source_timing(void) {
+    static const uint16_t immediates[8] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x0003),
+        UINT16_C(0x5555), UINT16_C(0xffff), UINT16_C(0x8000),
+        UINT16_C(0x7fff), UINT16_C(0x00f0)};
+    static const uint32_t initial[8] = {
+        UINT32_C(0xa5a5ffff), UINT32_C(0xdead0000),
+        UINT32_C(0x12345555), UINT32_C(0xffff0001),
+        UINT32_C(0x0101aaaa), UINT32_C(0x8000f0f0),
+        UINT32_C(0xabcdef01), UINT32_C(0x77770001)};
+    for (unsigned x_set = 0u; x_set < 2u; ++x_set) {
+        uint8_t program[32];
+        size_t length = 0u;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            emit_word(program, &length,
+                      (uint16_t)(UINT16_C(0xc0fc) | (uint16_t)(reg << 9)));
+            emit_word(program, &length, immediates[reg]);
+        }
+        setUp();
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        memcpy(before.data_registers, initial, sizeof(initial));
+        before.sr = x_set != 0u ? UINT16_C(0x271f) : UINT16_C(0x270f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        uint32_t expected_data[8];
+        memcpy(expected_data, initial, sizeof(expected_data));
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            const unsigned source_ones = test_popcount_u16(immediates[reg]);
+            const uint64_t cycles = UINT64_C(42) + UINT64_C(2) * source_ones;
+            const uint32_t product =
+                (uint32_t)immediates[reg] * (initial[reg] & UINT32_C(0xffff));
+            expected_data[reg] = product;
+            TEST_ASSERT_NOT_EQUAL(test_popcount_u16(immediates[reg]),
+                                  test_popcount_u16((uint16_t)initial[reg]));
+
+            const owned_cpu_run_result result = owned_cpu_run(cpu, cycles);
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                      "MULU.W #imm,Dn");
+            TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + (size_t)(reg + 1u) * 2u,
+                                   memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + reg * UINT32_C(4),
+                memory.read_addresses[reads_before + (size_t)reg * 2u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + reg * UINT32_C(4),
+                memory.read_addresses[reads_before + (size_t)reg * 2u + 1u]);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104) + reg * UINT32_C(4), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(expected_mulu_word_flags(before.sr, product),
+                                    after.sr);
+            for (unsigned index = 0u; index < 8u; ++index) {
+                TEST_ASSERT_EQUAL_HEX32(expected_data[index],
+                                        after.data_registers[index]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[index],
+                                        after.address_registers[index]);
+            }
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+static void mulu_word_immediate_extension_fault_keeps_context(void) {
+    const uint8_t program[] = {0xc4u, 0xfcu, 0xffu, 0xffu}; /* MULU.W #$ffff,D2 */
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[2] = UINT32_C(0x1234abcd);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 2u;
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(74));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xc4fc), result.instruction_register);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    tearDown();
+}
+
+static void mulu_word_immediate_counter_overflow_follows_extension_fetch(void) {
+    const uint8_t program[] = {0xc0u, 0xfcu, 0x00u, 0x03u}; /* MULU.W #3,D0 */
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x1234ffff);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(45)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(46));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0], after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    tearDown();
+}
+
 /* The bounded no-input continuation next reaches AND.W Dn,(An)+. MC68000 PRM
  * §4 AND, pp. 4-15 to 4-17, specifies the word AND and N/Z/V/C/X behavior;
  * UM Rev. 9.1 Table 8-4 p. 8-4 gives Dn-to-memory AND 8(1/1)+, while Table
@@ -30596,6 +30744,9 @@ int main(void) {
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
     RUN_TEST(and_register_data_register_memory_and_other_neighbors_stay_unsupported);
+    RUN_TEST(mulu_word_immediate_to_data_register_uses_source_timing);
+    RUN_TEST(mulu_word_immediate_extension_fault_keeps_context);
+    RUN_TEST(mulu_word_immediate_counter_overflow_follows_extension_fetch);
     RUN_TEST(and_word_data_register_to_postincrement_memory_covers_all_pairs_in_12_cycles);
     RUN_TEST(and_word_data_register_to_postincrement_memory_odd_address_error_postincrements_before_read);
     RUN_TEST(and_word_data_register_to_postincrement_memory_neighbors_stay_unsupported);
