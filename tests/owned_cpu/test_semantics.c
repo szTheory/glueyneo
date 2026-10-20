@@ -12705,7 +12705,10 @@ static void immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles(void) 
 
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
-        before.sr = (uint16_t)(UINT16_C(0x0700) | cases[index].sr_before);
+        /* Preserve non-implemented CCR bits if supplied in restored core
+         * state. The hardware manuals define the five X/N/Z/V/C bits but do
+         * not establish behavior for an impossible nonzero reserved state. */
+        before.sr = (uint16_t)(UINT16_C(0x07e0) | cases[index].sr_before);
         before.address_registers[7] = UINT32_C(0x00000700);
         before.usp = UINT32_C(0x00000700);
         before.ssp = UINT32_C(0x00000600);
@@ -12723,8 +12726,8 @@ static void immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles(void) 
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
         TEST_ASSERT_EQUAL_HEX16(
-            (uint16_t)(UINT16_C(0x0700) | cases[index].expected_flags), after.sr);
-        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000),
+            (uint16_t)(UINT16_C(0x07e0) | cases[index].expected_flags), after.sr);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x00e0),
                                 (uint16_t)(after.sr & UINT16_C(0x00e0)));
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000700),
                                 after.address_registers[7]);

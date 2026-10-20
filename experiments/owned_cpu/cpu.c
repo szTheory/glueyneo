@@ -586,6 +586,17 @@ static unsigned andi_immediate_data_alterable_memory_width(uint16_t opcode) {
     return 0u;
 }
 
+static unsigned immediate_logic_ccr_operation(uint16_t opcode) {
+    /* The MC68000 CCR forms are the size-byte special encodings with EA
+     * 111100; full-SR word encodings and all other immediate EAs stay apart. */
+    switch (opcode) {
+        case UINT16_C(0x003c): return 1u; /* ORI.B #<data>,CCR */
+        case UINT16_C(0x023c): return 2u; /* ANDI.B #<data>,CCR */
+        case UINT16_C(0x0a3c): return 3u; /* EORI.B #<data>,CCR */
+        default: return 0u;
+    }
+}
+
 static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
     uint16_t opcode) {
     static const uint8_t cycles[7][7] = {
@@ -4578,9 +4589,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = total_cycles;
+    } else if (immediate_logic_ccr_operation(*opcode) != 0u) {
+        /* ORI/ANDI/EORI.B #<data>,CCR are special MC68000 immediate forms,
+         * separate from general effective-address operations. The PRM's
+         * instruction descriptions specify the operation on implemented CCR
+         * bits only; preserve every upper SR bit. UM Rev. 9.1 Table 8-12,
+         * printed p. 8-10, gives each form 20 clocks. This no-prefetch core
+         * performs only the opcode and immediate-word callbacks. */
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        const uint16_t operation = immediate_logic_ccr_operation(*opcode);
+        const uint16_t current_flags =
+            (uint16_t)(cpu->sr & SR_ARITHMETIC_FLAGS);
+        const uint16_t source_flags =
+            (uint16_t)(immediate & SR_ARITHMETIC_FLAGS);
+        uint16_t updated_flags = 0u;
+        if (operation == 1u) {
+            updated_flags = (uint16_t)(current_flags | source_flags);
+        } else if (operation == 2u) {
+            updated_flags = (uint16_t)(current_flags & source_flags);
+        } else {
+            updated_flags = (uint16_t)(current_flags ^ source_flags);
+        }
+        cpu->sr = (uint16_t)((cpu->sr &
+                              (uint16_t)~SR_ARITHMETIC_FLAGS) |
+                             updated_flags);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0000)) {
         /* ORI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
-         * destinations and the word and long sizes stay unsupported. PRM
+         * destinations (except the separate CCR special form) and the word
+         * and long sizes stay unsupported. PRM
          * section 4 ORI, pp. 4-152 to 4-153: the low byte of Dn is ORed with
          * the low byte of the extension word, Dn[31:8] preserved, N/Z from
          * the byte, V/C cleared, X unchanged. User's Manual Rev. 9.1 Table 8-5
