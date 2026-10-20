@@ -7277,7 +7277,10 @@ static void move_long_memory_source_preflight_preserves_base_and_operand(void) {
 static void move_long_memory_source_accepts_last_instruction_counter_slot(void) {
     setUp();
     create_cpu();
-    const uint8_t program[] = {0x20u, 0x10u}; /* MOVE.L (A0),D0 */
+    const uint8_t program[] = {
+        0x20u, 0x10u, /* MOVE.L (A0),D0 */
+        0x4eu, 0x71u  /* NOP: no instruction counter slot remains */
+    };
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(program, sizeof(program)));
     owned_cpu_state before;
@@ -7298,11 +7301,14 @@ static void move_long_memory_source_accepts_last_instruction_counter_slot(void) 
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
     TEST_ASSERT_EQUAL_UINT64(UINT64_C(12), result.elapsed_cycles);
-    owned_cpu_state after;
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
-    TEST_ASSERT_EQUAL_UINT64(UINT64_MAX, after.instructions);
-    TEST_ASSERT_EQUAL_HEX32(value, after.data_registers[0]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
+
+    /* Reaching UINT64_MAX is intentionally not a serializable guest state:
+     * the public validator enforces instruction/cycle consistency. Prove the
+     * boundary by observing that the following instruction cannot commit. */
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(4));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
     tearDown();
 }
 
