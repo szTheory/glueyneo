@@ -8105,8 +8105,9 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
-/* Only immediate-count LSL to a data register is enabled; alternate count
- * sources, arithmetic shifts, and memory forms remain outside this family. */
+/* Only immediate-count LSL to a data register is enabled here; register-count
+ * LSL, ASL, and memory forms remain outside this family. ASR register-result
+ * forms are covered separately. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -8114,7 +8115,7 @@ static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe3, 0x80}, "ASL.L #1,D0"},
         {{0xe1, 0x28}, "LSL.B D0,D0"},
-        {{0xe3, 0x00}, "ASL.B #2,D0"},
+        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -8393,7 +8394,7 @@ static void lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 }
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
- * LSR.B Dm,Dn; ASR.B #n,Dn; ROXR.B #n,Dn;
+ * LSR.B Dm,Dn; ASL.B #n,Dn; ROXR.B #n,Dn;
  * LSR.W (An). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
@@ -8401,7 +8402,7 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x28}, "LSR.B D0,D0"},
-        {{0xe2, 0x00}, "ASR.B #1,D0"},
+        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe2, 0x10}, "ROXR.B #1,D0"},
         {{0xe2, 0xd0}, "LSR.W (A0)"},
     };
@@ -8915,7 +8916,7 @@ static void lsr_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x68}, "LSR.W D0,D0"},
-        {{0xe2, 0x40}, "ASR.W #1,D0"},
+        {{0xe3, 0x40}, "ASL.W #1,D0"},
         {{0xe2, 0xd0}, "LSR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -9024,8 +9025,215 @@ static void lsr_long_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0xe0u, 0xa8u}, /* LSR.L D0,D0 */
         {0xe2u, 0xd0u}, /* LSR.W (A0) */
-        {0xe2u, 0x80u}, /* ASR.L #1,D0 */
+        {0xe3u, 0x80u}, /* ASL.L #1,D0 */
         {0xe2u, 0x90u}, /* ROXR.L #1,D0 */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+        tearDown();
+    }
+}
+
+/* Independent unsigned model for arithmetic right shifts; the shift step
+ * explicitly carries the original sign bit rather than relying on C's
+ * implementation-defined right shift of a negative signed value. */
+static uint32_t asr_expected_result(uint32_t before, unsigned width,
+                                    unsigned count, unsigned *last_out) {
+    const unsigned bits = width * 8u;
+    const uint32_t mask = width == 4u
+        ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
+    const uint32_t sign_bit = UINT32_C(1) << (bits - 1u);
+    uint32_t result = before & mask;
+    *last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        *last_out = result & UINT32_C(1);
+        const uint32_t sign_fill = result & sign_bit;
+        result >>= 1;
+        if (sign_fill != 0u) result |= sign_bit;
+    }
+    return result & mask;
+}
+
+static uint16_t asr_expected_flags(uint16_t before_sr, uint32_t result,
+                                   unsigned width, unsigned count,
+                                   unsigned last_out) {
+    const uint32_t sign_bit = UINT32_C(1) << (width * 8u - 1u);
+    uint16_t flags = (uint16_t)(before_sr & UINT16_C(0xffe0));
+    if (count == 0u) flags = (uint16_t)(flags | (before_sr & UINT16_C(0x0010)));
+    else if (last_out != 0u) flags = (uint16_t)(flags | UINT16_C(0x0011));
+    if ((result & sign_bit) != 0u) flags = (uint16_t)(flags | UINT16_C(0x0008));
+    if (result == 0u) flags = (uint16_t)(flags | UINT16_C(0x0004));
+    return flags;
+}
+
+static void asr_immediate_count_register_forms_cover_widths_and_counts(void) {
+    static const unsigned widths[] = {1u, 2u, 4u};
+    static const uint32_t operands[] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001), UINT32_C(0x0000007f),
+        UINT32_C(0x00000080), UINT32_C(0x00000081), UINT32_C(0x000000ff),
+        UINT32_C(0x00007fff), UINT32_C(0x00008000), UINT32_C(0x00008001),
+        UINT32_C(0x0000ffff), UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0x80000001), UINT32_C(0xffffffff)};
+    setUp();
+    create_cpu();
+    for (unsigned size = 0u; size < 3u; ++size) {
+        const unsigned width = widths[size];
+        const uint32_t mask = width == 4u
+            ? UINT32_MAX : (UINT32_C(1) << (width * 8u)) - UINT32_C(1);
+        const uint64_t base_cycles = width == 4u ? UINT64_C(8) : UINT64_C(6);
+        for (unsigned count = 1u; count <= 8u; ++count) {
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe000) |
+                    ((count & 7u) << 9) | (size << 6) | destination);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                const uint32_t original =
+                    operands[(count + destination + size * 3u) %
+                             (sizeof(operands) / sizeof(operands[0]))];
+                before.data_registers[destination] = original;
+                before.sr = ((count + destination + size) & 1u) != 0u
+                    ? UINT16_C(0x271f) : UINT16_C(0x270f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                unsigned last_out = 0u;
+                const uint32_t result = asr_expected_result(
+                    original, width, count, &last_out);
+                const uint16_t flags = asr_expected_flags(
+                    before.sr, result, width, count, last_out);
+                const uint64_t cycles = base_cycles + 2u * count;
+                const size_t reads_before = memory.reads;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+                TEST_ASSERT_EQUAL_HEX32(
+                    (before.data_registers[destination] & ~mask) | result,
+                    after.data_registers[destination]);
+                TEST_ASSERT_EQUAL_HEX16(flags, after.sr);
+            }
+        }
+    }
+    tearDown();
+}
+
+static void asr_register_count_register_forms_cover_widths_counts_and_aliases(void) {
+    static const unsigned widths[] = {1u, 2u, 4u};
+    static const unsigned counts[] = {0u, 1u, 7u, 8u, 15u, 16u, 32u, 63u};
+    static const uint32_t operands[] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001), UINT32_C(0x0000007f),
+        UINT32_C(0x00000080), UINT32_C(0x00000081), UINT32_C(0x000000ff),
+        UINT32_C(0x00007fff), UINT32_C(0x00008000), UINT32_C(0x00008001),
+        UINT32_C(0x0000ffff), UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0x80000001), UINT32_C(0xffffffff)};
+    setUp();
+    create_cpu();
+    for (unsigned size = 0u; size < 3u; ++size) {
+        const unsigned width = widths[size];
+        const uint32_t mask = width == 4u
+            ? UINT32_MAX : (UINT32_C(1) << (width * 8u)) - UINT32_C(1);
+        const uint64_t base_cycles = width == 4u ? UINT64_C(8) : UINT64_C(6);
+        for (unsigned count_reg = 0u; count_reg < 8u; ++count_reg) {
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint32_t count_source =
+                    UINT32_C(0xa5c34000) | counts[count_reg];
+                const unsigned count = count_source & 63u;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe020) |
+                    (count_reg << 9) | (size << 6) | destination);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] =
+                        operands[(reg * 3u + size * 5u) %
+                                 (sizeof(operands) / sizeof(operands[0]))];
+                before.data_registers[count_reg] = count_source;
+                if (destination != count_reg)
+                    before.data_registers[destination] =
+                        operands[(count_reg + destination + size * 3u) %
+                                 (sizeof(operands) / sizeof(operands[0]))];
+                const uint32_t original = before.data_registers[destination];
+                before.sr = ((count_reg + destination + size) & 1u) != 0u
+                    ? UINT16_C(0x271f) : UINT16_C(0x270f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                unsigned last_out = 0u;
+                const uint32_t result = asr_expected_result(
+                    original, width, count, &last_out);
+                const uint16_t flags = asr_expected_flags(
+                    before.sr, result, width, count, last_out);
+                const uint64_t cycles = base_cycles + 2u * count;
+                size_t reads_before = memory.reads;
+                if (size == 0u && count_reg == 0u && destination == 1u) {
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                        owned_cpu_test_seed_counters(cpu, 0u, 0u, 0u, 0u,
+                            UINT64_MAX - (cycles - 1u)));
+                    const owned_cpu_run_result overflow =
+                        owned_cpu_run(cpu, cycles);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW,
+                                      overflow.reason);
+                    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+                    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                    owned_cpu_observation unchanged;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_observe(cpu, &unchanged));
+                    TEST_ASSERT_EQUAL_HEX32(
+                        before.data_registers[destination],
+                        unchanged.data_registers[destination]);
+                    TEST_ASSERT_EQUAL_HEX16(before.sr, unchanged.sr);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                        owned_cpu_test_seed_counters(cpu, 0u, 0u, 0u, 0u, 0u));
+                    reads_before = memory.reads;
+                }
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+                TEST_ASSERT_EQUAL_HEX32(
+                    (original & ~mask) | result,
+                    after.data_registers[destination]);
+                TEST_ASSERT_EQUAL_HEX16(flags, after.sr);
+            }
+        }
+    }
+    tearDown();
+}
+
+static void asr_register_result_unlisted_forms_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {0xe1u, 0x00u}, /* ASL.B #1,D0 */
+        {0xe1u, 0x20u}, /* ASL.B D0,D0 */
+        {0xe0u, 0xd0u}, /* ASR.W (A0) */
+        {0xe0u, 0xc0u}, /* reserved-size immediate shift */
+        {0xe0u, 0xe0u}, /* reserved-size register-count shift */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -32342,6 +32550,9 @@ int main(void) {
     RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
+    RUN_TEST(asr_immediate_count_register_forms_cover_widths_and_counts);
+    RUN_TEST(asr_register_count_register_forms_cover_widths_counts_and_aliases);
+    RUN_TEST(asr_register_result_unlisted_forms_stay_unsupported);
     RUN_TEST(ror_word_immediate_count_rotates_in_6_plus_2n_cycles);
     RUN_TEST(ror_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(rotate_immediate_byte_word_and_long_forms_cover_boundaries);
