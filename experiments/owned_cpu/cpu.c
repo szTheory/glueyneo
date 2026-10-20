@@ -1438,6 +1438,37 @@ static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
     cpu->sr = flags;
 }
 
+/* Arithmetic shift right for immediate or register counts. The bounded
+ * unsigned loop supplies sign fill explicitly, so no implementation-defined
+ * signed right shift is involved. The decoder preflights the selected timing
+ * before this helper commits the destination and condition codes. */
+static void arithmetic_shift_right_data_register(owned_cpu *cpu, unsigned reg,
+                                                 unsigned width,
+                                                 unsigned count) {
+    const unsigned bits = width * 8u;
+    const uint32_t mask = width == 4u
+        ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
+    const uint32_t sign_bit = UINT32_C(1) << (bits - 1u);
+    const uint32_t before = cpu->data_registers[reg];
+    uint32_t result = before & mask;
+    unsigned last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        const uint32_t sign_fill = result & sign_bit;
+        last_out = result & UINT32_C(1);
+        result >>= 1;
+        if (sign_fill != 0u) result |= sign_bit;
+    }
+    result &= mask;
+
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (count == 0u) flags = (uint16_t)(flags | (cpu->sr & SR_X));
+    else if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+    if ((result & sign_bit) != 0u) flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    cpu->data_registers[reg] = (before & ~mask) | result;
+    cpu->sr = flags;
+}
+
 /* Rotate a data register without extend at byte, word or long width. The
  * decoder preflights the instruction timing before committing either result
  * or condition codes. */
@@ -5754,6 +5785,34 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe000) ||
+               (*opcode & UINT16_C(0xf138)) == UINT16_C(0xe020)) {
+        /* ASR.{B,W,L} #<1..8>/Dn,Dn. Register results admit immediate-count
+         * (field zero means eight) and Dn-count forms (low six count bits).
+         * ASR sign-fills from the operand MSB; C/X take the last bit shifted
+         * out for nonzero counts, X is unchanged and C clears at count zero,
+         * V clears, and N/Z follow the result. PRM §4 ASL/ASR pp. 4-20–4-22;
+         * MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives 6+2n byte/word and
+         * 8+2n long clocks. Word memory shifts and non-data-register EAs
+         * remain outside this register-result path. */
+        const unsigned size = (unsigned)((*opcode >> 6) & 3u);
+        if (size == 3u) return OWNED_CPU_UNSUPPORTED_OPCODE;
+        const unsigned width = size == 0u ? 1u : size == 1u ? 2u : 4u;
+        unsigned count;
+        if ((*opcode & UINT16_C(0x0020)) != 0u) {
+            count = (unsigned)(cpu->data_registers[(*opcode >> 9) & 7u] &
+                               UINT32_C(0x3f));
+        } else {
+            count = (unsigned)((*opcode >> 9) & 7u);
+            if (count == 0u) count = 8u;
+        }
+        const uint64_t base_cycles = width == 4u ? UINT64_C(8) : UINT64_C(6);
+        const uint64_t shift_cycles = base_cycles + (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        arithmetic_shift_right_data_register(cpu, (unsigned)(*opcode & 7u),
+                                             width, count);
+        *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe008)) {
         /* LSR.{B,W,L} #<1..8>,Dn. The MC68000 immediate-count form supports
          * byte, word and long data-register operands; dynamic counts, memory

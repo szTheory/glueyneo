@@ -9036,23 +9036,26 @@ static void lsr_long_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
-/* Independent unsigned model for arithmetic right shifts; the shift step
- * explicitly carries the original sign bit rather than relying on C's
- * implementation-defined right shift of a negative signed value. */
+/* Independent closed-form unsigned oracle for arithmetic right shifts; the
+ * high-bit fill is formed from the width mask rather than by repeating the
+ * runtime's bit-by-bit shift loop or shifting a negative signed value. */
 static uint32_t asr_expected_result(uint32_t before, unsigned width,
                                     unsigned count, unsigned *last_out) {
     const unsigned bits = width * 8u;
     const uint32_t mask = width == 4u
         ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
     const uint32_t sign_bit = UINT32_C(1) << (bits - 1u);
-    uint32_t result = before & mask;
+    const uint32_t operand = before & mask;
     *last_out = 0u;
-    for (unsigned step = 0u; step < count; ++step) {
-        *last_out = result & UINT32_C(1);
-        const uint32_t sign_fill = result & sign_bit;
-        result >>= 1;
-        if (sign_fill != 0u) result |= sign_bit;
+    if (count == 0u) return operand;
+    const unsigned negative = (operand & sign_bit) != 0u;
+    if (count >= bits) {
+        *last_out = negative;
+        return negative != 0u ? mask : 0u;
     }
+    *last_out = (operand >> (count - 1u)) & UINT32_C(1);
+    uint32_t result = operand >> count;
+    if (negative != 0u) result |= mask ^ (mask >> count);
     return result & mask;
 }
 
@@ -9232,8 +9235,8 @@ static void asr_register_result_unlisted_forms_stay_unsupported(void) {
         {0xe1u, 0x00u}, /* ASL.B #1,D0 */
         {0xe1u, 0x20u}, /* ASL.B D0,D0 */
         {0xe0u, 0xd0u}, /* ASR.W (A0) */
-        {0xe0u, 0xc0u}, /* reserved-size immediate shift */
-        {0xe0u, 0xe0u}, /* reserved-size register-count shift */
+        {0xe0u, 0xc0u}, /* invalid Dn EA in word-memory shift encoding */
+        {0xe0u, 0xe0u}, /* ASR.W -(A0), unsupported memory shift */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
