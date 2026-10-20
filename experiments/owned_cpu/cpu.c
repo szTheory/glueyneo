@@ -4794,6 +4794,42 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((before & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = total_cycles;
+    } else if (*opcode == UINT16_C(0x0250)) {
+        /* First GREEN slice for the observed ANDI.W #imm,(An) form. */
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor, 2u,
+                                                   &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t total_cycles = UINT64_C(12) + ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t before = 0u;
+        status = read_word(cpu, ea.address, &before);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint16_t result = (uint16_t)(before & immediate);
+        status = write_word(cpu, ea.address, result);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, result);
+        *cycles = total_cycles;
     } else if (*opcode == UINT16_C(0x0279)) {
         /* ANDI.W #<data>,(xxx).L is the selected guest's word read-modify-
          * write form. Only this absolute-long mode is admitted here; other

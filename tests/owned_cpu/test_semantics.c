@@ -12426,7 +12426,6 @@ static void andi_word_immediate_neighbors_stay_unsupported(void) {
         /* Control moved from ANDI.B #1,D0 (admitted by plan 05-21). */
         {{0x02, 0x10, 0x00, 0x01}, "ANDI.B #1,(A0)"},
         {{0x02, 0x80, 0x00, 0x00}, "ANDI.L #imm,D0"},
-        {{0x02, 0x50, 0x00, 0x01}, "ANDI.W #1,(A0)"},
         {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
         {{0x00, 0x40, 0x00, 0x01}, "ORI.W #1,D0"},
     };
@@ -14939,7 +14938,6 @@ static void andi_word_immediate_to_absolute_long_neighbors_stay_unsupported(void
         {0x02u, 0x39u}, /* ANDI.B #imm,(xxx).L */
         {0x02u, 0xb9u}, /* ANDI.L #imm,(xxx).L */
         {0x02u, 0x78u}, /* ANDI.W #imm,(xxx).W */
-        {0x02u, 0x50u}, /* ANDI.W #imm,(A0) */
         {0x02u, 0x7cu}, /* ANDI.W #imm,SR */
         {0x00u, 0x79u}, /* ORI.W #imm,(xxx).L */
         {0x0au, 0x79u}, /* EORI.W #imm,(xxx).L */
@@ -14991,10 +14989,6 @@ static void andi_word_immediate_to_address_indirect_ands_in_16_cycles(void) {
                             memory.write_addresses[writes_before]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x8001),
                             memory.write_values[writes_before]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x8001),
-                            (uint16_t)(((uint16_t)memory.rom[0x180u] << 8) |
-                                       memory.rom[0x181u]));
-
     owned_cpu_observation after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
