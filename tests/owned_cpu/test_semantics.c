@@ -13652,7 +13652,7 @@ static void subi_long_memory_faults_preserve_subcycle_and_preflight_state(void) 
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), memory.write_addresses[0]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234), memory.write_values[0]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0182), memory.write_addresses[1]);
-    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0xff), memory.rom[0x0181u]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x35), memory.rom[0x0181u]);
     TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x00), memory.rom[0x0182u]);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
         owned_cpu_test_capture_faulted_state(cpu, &faulted));

@@ -477,8 +477,11 @@ static unsigned add_data_register_memory_destination_width(uint16_t opcode) {
     return opmode == 4u ? 1u : opmode == 5u ? 2u : 4u;
 }
 
-static unsigned addi_data_alterable_memory_width(uint16_t opcode) {
-    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x0600)) return 0u;
+static unsigned immediate_arithmetic_memory_width(uint16_t opcode) {
+    const uint16_t operation = (uint16_t)(opcode & UINT16_C(0xff00));
+    if (operation != UINT16_C(0x0400) &&
+        operation != UINT16_C(0x0600))
+        return 0u;
     const unsigned size_code = (unsigned)((opcode >> 6) & 3u);
     if (size_code == 3u || is_data_alterable_memory_ea(opcode) == 0)
         return 0u;
@@ -4322,7 +4325,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0400)) {
         /* SUBI.B #<data>,Dn (guest demanded, plan 05-22). Word and long sizes
-         * and every memory destination stay unsupported. PRM section 4 SUBI,
+         * to Dn remain unsupported; memory destinations use the shared
+         * width-aware handler below. PRM section 4 SUBI,
          * pp. 4-181 to 4-182: the low byte of the extension word is
          * subtracted from the low byte of Dn, Dn[31:8] preserved; X and C are
          * the borrow, N/Z from the byte, V on signed overflow. User's Manual
@@ -4420,7 +4424,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0640)) {
         /* ADDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
-         * SUBI and every memory or An destination stay unsupported. PRM
+         * SUBI to Dn and every An destination stay unsupported. The
+         * data-alterable memory destinations use the shared handler below. PRM
          * section 4 ADDI, pp. 4-9 to 4-10: the low word is added, Dn[31:16]
          * is preserved, X is set as C, N/Z/V/C from the word add. User's
          * Manual Rev. 9.1 Table 8-5 (p. 8-5): ADDI byte/word to Dn 8(2/0). */
@@ -4447,14 +4452,20 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
         cpu->sr = flags;
         *cycles = UINT64_C(8);
-    } else if (addi_data_alterable_memory_width(*opcode) != 0u) {
-        /* ADDI #imm,<data-alterable memory EA>. Decode the concrete byte, word
-         * and long memory family with the shared EA resolver. PRM §4 ADDI,
-         * pp. 4-9 to 4-10, defines width-limited addition and X/N/Z/V/C.
+    } else if (immediate_arithmetic_memory_width(*opcode) != 0u) {
+        /* ADDI/SUBI #imm,<data-alterable memory EA>. Share the concrete
+         * byte/word/long destination sequence and the width-limited arithmetic
+         * helper while retaining each operation's own opcode family. PRM §4
+         * ADDI pp. 4-9 to 4-10 and SUBI pp. 4-179 to 4-180 define X/N/Z/V/C.
          * UM Rev. 9.1 Table 8-5 p. 8-5 gives byte/word 12(2/1)+ and long
-         * 20(3/2)+; Table 8-1 p. 8-2 supplies EA clocks. Immediate extension
-         * words precede destination EA extension words. */
-        const unsigned width = addi_data_alterable_memory_width(*opcode);
+         * 20(3/2)+; Table 8-1 p. 8-2 supplies EA clocks. Both fetch the
+         * immediate before destination EA extensions. For odd word/long
+         * auto-update vector-3 state, the generated pinned MAME SUBI word/long
+         * PI/PD handlers evaluate EA updates before operand access; manuals do
+         * not define that partial fault chronology. Terminal host callback
+         * failures remain this core's separate read/write contract. */
+        const unsigned width = immediate_arithmetic_memory_width(*opcode);
+        const int subtract = (*opcode & UINT16_C(0xff00)) == UINT16_C(0x0400);
         uint32_t immediate = 0u;
         if (width == 4u) {
             uint16_t high = 0u;
@@ -4488,10 +4499,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            /* Pinned MAME differential: the generated ADDI handlers resolve
-             * PI/PD EA macros before the operand read, so those updates survive
-             * a guest vector-3 read fault. Manual sources define the address
-             * error but do not state this partial-update chronology. */
+            /* Pinned MAME differential: the generated ADDI and SUBI handlers
+             * resolve PI/PD EA macros before the operand read, so those
+             * updates survive a guest vector-3 read fault. Manual sources
+             * define the address error but not this partial-update chronology. */
             if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
@@ -4536,7 +4547,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
 
         uint16_t flags = 0u;
         const uint32_t after = addsub_value(cpu->sr, before, immediate, width,
-                                             0, &flags);
+                                             subtract, &flags);
         if (width == 1u) {
             status = write_byte(cpu, ea.address, (uint8_t)after);
         } else if (width == 2u) {
