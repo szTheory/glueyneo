@@ -13212,6 +13212,100 @@ static void sub_long_data_register_to_data_register_covers_all_pairs(void) {
     }
 }
 
+/* SUB.W/L An,Dn are legal source forms. SUB.B An,Dn is explicitly prohibited
+ * by the SUB source-EA table footnote. An-direct register cycles use the
+ * register-direct base; the long form takes the Table 8-4 ** adjustment. */
+static void sub_word_long_address_register_sources_cover_all_pairs(void) {
+    static const uint32_t values[] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001), UINT32_C(0x00007fff),
+        UINT32_C(0x00008000), UINT32_C(0x0000ffff), UINT32_C(0x1234fffe),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+    };
+    for (unsigned width_index = 0u; width_index < 2u; ++width_index) {
+        const unsigned width = width_index == 0u ? 2u : 4u;
+        const unsigned opmode = width_index == 0u ? 1u : 2u;
+        const uint32_t mask = width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+        const uint32_t sign = width == 2u ? UINT32_C(0x8000) :
+            UINT32_C(0x80000000);
+        const uint64_t cycles = width == 2u ? UINT64_C(4) : UINT64_C(8);
+        for (unsigned source_register = 0u; source_register < 8u;
+             ++source_register) {
+            for (unsigned destination_register = 0u; destination_register < 8u;
+                 ++destination_register) {
+                setUp();
+                create_cpu();
+                uint8_t program[2];
+                size_t program_length = 0u;
+                emit_word(program, &program_length, (uint16_t)(
+                    UINT16_C(0x9000) | (uint16_t)(destination_register << 9) |
+                    (uint16_t)(opmode << 6) | UINT16_C(0x0008) |
+                    source_register));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                    reset_with_program(program, program_length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                const uint32_t source = values[source_register];
+                const uint32_t destination = values[destination_register];
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    before.address_registers[reg] = values[reg];
+                    before.data_registers[reg] = UINT32_C(0xa5a50000) | reg;
+                }
+                before.address_registers[source_register] = source;
+                before.data_registers[destination_register] = width == 4u
+                    ? destination : UINT32_C(0xface0000) | destination;
+                before.ssp = before.address_registers[7];
+                const uint16_t initial_sr = (uint16_t)(UINT16_C(0x2700) |
+                    (((source_register + destination_register) & 1u) != 0u
+                        ? UINT16_C(0x001f) : 0u));
+                before.sr = initial_sr;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const uint32_t source_width = source & mask;
+                const uint32_t destination_width = destination & mask;
+                const uint32_t result_value =
+                    (destination_width - source_width) & mask;
+                uint16_t expected_sr = (uint16_t)(initial_sr & UINT16_C(0xffe0));
+                if (result_value == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                if ((result_value & sign) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                if (((destination_width ^ source_width) &
+                     (destination_width ^ result_value) & sign) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+                if (source_width > destination_width)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
+
+                const size_t reads_before = memory.reads;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected_data = reg == destination_register
+                        ? (width == 4u ? result_value :
+                            (UINT32_C(0xface0000) | result_value))
+                        : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                             after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                             after.address_registers[reg]);
+                }
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+                tearDown();
+            }
+        }
+    }
+}
+
 /* SUB byte/word/long data-alterable memory sources share source EA resolution
  * and subtraction semantics, but not SUB's Dn-source memory-destination
  * direction. Table 8-4's long memory-source base is six clocks; byte/word is
@@ -13633,9 +13727,9 @@ static void sub_byte_data_register_to_data_register_covers_registers_and_flags(v
     }
 }
 
-static void sub_byte_data_register_to_data_register_neighbors_stay_unsupported(void) {
+static void sub_byte_address_register_source_stays_illegal(void) {
     static const uint8_t neighbors[][2] = {
-        {0x90u, 0x80u}, /* SUB.L D0,D0 */
+        {0x90u, 0x08u}, /* SUB.B A0,D0: An direct is forbidden for byte. */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -13727,20 +13821,33 @@ static void sub_word_data_register_to_data_register_subtracts_all_pairs_in_4_cyc
     }
 }
 
-static void sub_byte_address_indirect_neighbors_stay_unsupported(void) {
+static void sub_source_to_data_register_memory_destination_stays_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x90, 0x50}, /* SUB.W (An),Dn */
-        {0x90, 0x80}, /* SUB.L (An),Dn */
-        {0x90, 0x18}, /* SUB.B (An)+,Dn */
-        {0x90, 0x20}, /* SUB.B -(An),Dn */
-        {0x90, 0x28}, /* SUB.B (d16,An),Dn */
-        {0x90, 0x30}, /* SUB.B (d8,An,Xn),Dn */
         {0x91, 0x10}, /* SUB.B Dn,(An) */
+        {0x91, 0x50}, /* SUB.W Dn,(An) */
+        {0x91, 0x90}, /* SUB.L Dn,(An) */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         setUp();
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+        tearDown();
+    }
+}
+
+static void sub_source_to_data_register_full_index_extensions_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x90, 0xb0, 0x01, 0x00}, "SUB.L (full-format An index),D0"},
+        {{0x90, 0xbb, 0x01, 0x00}, "SUB.L (full-format PC index),D0"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect_after_fetches(
+            neighbors[index].program, sizeof(neighbors[index].program), 1u);
         tearDown();
     }
 }
@@ -32167,12 +32274,14 @@ int main(void) {
     RUN_TEST(add_long_data_register_to_indexed_memory_odd_address_takes_vector_three_before_operand_read);
     RUN_TEST(add_long_data_register_to_indexed_memory_full_extension_and_neighbors_stay_unsupported);
     RUN_TEST(sub_long_data_register_to_data_register_covers_all_pairs);
+    RUN_TEST(sub_word_long_address_register_sources_cover_all_pairs);
     RUN_TEST(sub_byte_word_long_memory_sources_cover_all_data_alterable_eas);
     RUN_TEST(sub_byte_word_long_pc_and_immediate_sources_load_data_registers);
     RUN_TEST(sub_byte_address_indirect_to_data_register_covers_registers_and_odd_addresses);
-    RUN_TEST(sub_byte_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(sub_source_to_data_register_memory_destination_stays_unsupported);
+    RUN_TEST(sub_source_to_data_register_full_index_extensions_stay_unsupported);
     RUN_TEST(sub_byte_data_register_to_data_register_covers_registers_and_flags);
-    RUN_TEST(sub_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(sub_byte_address_register_source_stays_illegal);
     RUN_TEST(sub_word_data_register_to_data_register_subtracts_all_pairs_in_4_cycles);
     RUN_TEST(move_byte_pc_indexed_to_data_register_loads_in_14_cycles);
     RUN_TEST(move_byte_pc_indexed_neighbors_stay_unsupported);
