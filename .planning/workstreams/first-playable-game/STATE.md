@@ -5,9 +5,9 @@ current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 4 of 4
 status: Executing
-stopped_at: Plan 05-04 checkpoint; current actual frontend title capture is black
-last_updated: "2026-10-20T20:22:25Z"
-state_head: 07d8a44b9ee9e6723f03a6f8393f877cb5ce2d1b
+stopped_at: "Plan 05-04 checkpoint: native title succeeds; current RetroArch title capture is black; systematic callback/presentation diagnosis next"
+last_updated: "2026-10-20T20:27:23.932Z"
+state_head: 2a642ed75bfdf8e6809cad14b9f0e537cbb6b401
 progress:
   total_phases: 4
   completed_phases: 1
@@ -108,8 +108,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T20:22:25Z
-**Stopped at:** Plan05-04 actual frontend/title checkpoint; native title evidence does not resolve the all-black app capture
+**Last session:** 2026-10-20T20:27:23.339Z
+**Stopped at:** Plan 05-04 checkpoint: native title succeeds; current RetroArch title capture is black; systematic callback/presentation diagnosis next
 **Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-04-CHECKPOINT.md
 
 ## Performance Metrics

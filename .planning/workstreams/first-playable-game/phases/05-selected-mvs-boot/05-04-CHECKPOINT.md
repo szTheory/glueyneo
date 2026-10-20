@@ -57,6 +57,14 @@ runtime/capture and neither establishes this acceptance result.
 
 ## Next debugging route
 
+Recommended next named step, after this execution checkpoint:
+
+`$gsd-debug "Phase 05: native title succeeds; current RetroArch capture is black" --ws first-playable-game`
+
+This opens a focused diagnosis of the discrepancy below. It does not restart
+planning or qualification accounting. After the repair, resume the existing
+Phase05 execute step; named verification still follows completed execution.
+
 Resume Plan 05-04 within the same authorized execute step. First distinguish
 core video output from the frontend's screenshot/presentation path using the
 existing libretro callback and frontend seams on the same selected runtime:
