@@ -1684,7 +1684,6 @@ static void clr_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
-        {{0x42, 0x00, 0x00, 0x00}, "CLR.B D0"},
         {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
         {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
         {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
@@ -16098,7 +16097,6 @@ static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
         {{0x42, 0x15, 0x00, 0x00, 0x00, 0x00}, "CLR.B (A5)"},
-        {{0x42, 0x00, 0x00, 0x00, 0x00, 0x00}, "CLR.B D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -27160,6 +27158,8 @@ static void clr_byte_word_long_data_register_forms_cover_all_registers(void) {
         memcpy(before.data_registers, initial, sizeof(initial));
         before.sr = UINT16_C(0x271f);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        uint32_t expected_data[8];
+        memcpy(expected_data, initial, sizeof(expected_data));
         const size_t reads_start = memory.reads;
         const size_t writes_start = memory.write_attempts;
         for (unsigned reg = 0u; reg < 8u; ++reg) {
@@ -27177,10 +27177,10 @@ static void clr_byte_word_long_data_register_forms_cover_all_registers(void) {
             TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
             const uint32_t mask = widths[size] == 1u ? UINT32_C(0xffffff00)
                 : widths[size] == 2u ? UINT32_C(0xffff0000) : 0u;
+            expected_data[reg] &= mask;
             for (unsigned index = 0u; index < 8u; ++index) {
-                const uint32_t expected = index == reg
-                    ? initial[index] & mask : initial[index];
-                TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[index]);
+                TEST_ASSERT_EQUAL_HEX32(expected_data[index],
+                                        after.data_registers[index]);
                 TEST_ASSERT_EQUAL_HEX32(before.address_registers[index],
                                         after.address_registers[index]);
             }
@@ -27216,6 +27216,43 @@ static void clr_long_data_register_counter_overflow_is_atomic(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
     TEST_ASSERT_EQUAL_HEX32(before.data_registers[3], after.data_registers[3]);
     TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    tearDown();
+}
+
+static void clr_data_registers_preserve_clear_extend_flag_across_widths(void) {
+    const uint8_t program[] = {
+        0x42u, 0x00u, /* CLR.B D0 */
+        0x42u, 0x41u, /* CLR.W D1 */
+        0x42u, 0x82u, /* CLR.L D2 */
+    };
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x12345678);
+    before.data_registers[1] = UINT32_C(0xabcdef01);
+    before.data_registers[2] = UINT32_C(0xffffffff);
+    before.sr = UINT16_C(0x270f); /* all NZVC set, X clear */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_start = memory.reads;
+    const uint64_t cycles[3] = {UINT64_C(4), UINT64_C(4), UINT64_C(6)};
+    for (unsigned index = 0u; index < 3u; ++index) {
+        const owned_cpu_run_result result = owned_cpu_run(cpu, cycles[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cycles[index], result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2704), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(index == 0u ? UINT32_C(0x12345600)
+                                 : index == 1u ? UINT32_C(0xabcd0000)
+                                               : UINT32_C(0),
+                                after.data_registers[index]);
+    }
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_start);
     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
     tearDown();
 }
@@ -27262,7 +27299,6 @@ static void clr_long_full_index_extensions_remain_unsupported(void) {
 static void clr_word_other_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][6] = {
         {0x42u, 0x10u, 0u, 0u, 0u, 0u}, /* CLR.B (A0) */
-        {0x42u, 0x40u, 0u, 0u, 0u, 0u}, /* CLR.W D0 */
         {0x42u, 0x88u, 0u, 0u, 0u, 0u}, /* CLR.L A0 (address-register direct) */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
@@ -30280,6 +30316,7 @@ int main(void) {
     RUN_TEST(clr_word_address_index_odd_effective_address_takes_vector_three_before_operand_access);
     RUN_TEST(clr_byte_word_long_data_register_forms_cover_all_registers);
     RUN_TEST(clr_long_data_register_counter_overflow_is_atomic);
+    RUN_TEST(clr_data_registers_preserve_clear_extend_flag_across_widths);
     RUN_TEST(clr_data_register_address_register_neighbors_stay_unsupported);
     RUN_TEST(clr_non_data_alterable_clr_neighbors_stay_unsupported);
     RUN_TEST(clr_long_full_index_extensions_remain_unsupported);

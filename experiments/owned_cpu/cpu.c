@@ -461,6 +461,13 @@ static unsigned adda_register_direct_source_width(uint16_t opcode) {
     return opmode == 3u ? 2u : 4u;
 }
 
+static unsigned clr_data_register_direct_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x4200)) return 1u;
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x4240)) return 2u;
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x4280)) return 4u;
+    return 0u;
+}
+
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -2528,6 +2535,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(28);
+    } else if (clr_data_register_direct_width(*opcode) != 0u) {
+        /* CLR.{B,W,L} Dn (selected guest demand). The low operand width is
+         * zeroed while unaffected upper Dn bits remain intact. CLR sets Z,
+         * clears N/V/C and preserves X. MC68000 PRM §4 CLR pp. 4-73 to 4-74;
+         * UM Rev. 9.1 Chapter 8 Table 8-6 p. 8-6 gives register byte/word
+         * 4(1/0), long 6(1/0). This direct-register form has no operand bus
+         * access; overflow preflight follows the opcode fetch but precedes
+         * register or flag mutation. */
+        const unsigned width = clr_data_register_direct_width(*opcode);
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint64_t instruction_cycles = width == 4u
+            ? UINT64_C(6) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t preserved_mask = width == 1u
+            ? UINT32_C(0xffffff00)
+            : width == 2u ? UINT32_C(0xffff0000) : UINT32_C(0);
+        cpu->data_registers[destination_register] &= preserved_mask;
+        cpu->sr = (uint16_t)((cpu->sr & (uint16_t)~SR_MOVE_FLAGS) | SR_Z);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
         /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
          * Word size and every other mode stay unsupported. */
