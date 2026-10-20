@@ -2509,6 +2509,32 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if (((*opcode & UINT16_C(0xff00)) == UINT16_C(0x4400)) &&
+               (((*opcode >> 6) & 3u) < 3u) &&
+               (((*opcode >> 3) & 7u) == 0u)) {
+        /* NEG.B/W/L Dn. PRM §4 NEG, pp. 4-142–4-144, defines 0-Dn with X=C,
+         * N/Z from the width-limited result and V on signed overflow. UM Rev.
+         * 9.1 Table 8-6 (printed p. 8-6) gives byte/word register forms 4(1/0)
+         * and long 6(1/0). Keep memory destinations and invalid sizes outside
+         * this register-direct slice. */
+        const unsigned size_code = (unsigned)((*opcode >> 6) & 3u);
+        const unsigned width = size_code == 0u ? 1u :
+            size_code == 1u ? 2u : 4u;
+        const unsigned reg = (unsigned)(*opcode & 7u);
+        const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+            width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+        const uint64_t instruction_cycles = width == 4u
+            ? UINT64_C(6) : UINT64_C(4);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t before = cpu->data_registers[reg];
+        uint16_t flags = cpu->sr;
+        const uint32_t result = addsub_value(cpu->sr, 0u, before & mask,
+                                             width, 1, &flags);
+        cpu->data_registers[reg] = (before & ~mask) | result;
+        cpu->sr = flags;
+        *cycles = instruction_cycles;
     } else if (((*opcode & UINT16_C(0xff00)) == UINT16_C(0x4600)) &&
                (((*opcode >> 6) & 3u) < 3u) &&
                (((*opcode >> 3) & 7u) == 0u ||

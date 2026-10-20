@@ -7759,9 +7759,11 @@ static void negx_word_address_indirect_neighbors_stay_unsupported(void) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
 }
 
-/* NEG writes the width-limited two's-complement result back to Dn; the upper
- * byte/word must survive for narrow sizes. Values include zero, all-ones,
- * signed extrema, and both sign classes for every data register. */
+/* NEG writes 0-Dn back to the selected width (PRM §4 NEG, pp. 4-142–4-144);
+ * X=C, N/Z follow the result and V marks signed overflow. UM Rev. 9.1 Table
+ * 8-6 (printed p. 8-6) gives register B/W 4(1/0), L 6(1/0). The upper
+ * byte/word survives for narrow sizes. Values include zero, all-ones, signed
+ * extrema, and both sign classes for every data register. */
 static void neg_data_register_byte_word_long_covers_all_registers_and_flags(void) {
     static const uint32_t operands[3][8] = {
         {0x00u, 0x01u, 0x7fu, 0x80u, 0xffu, 0x55u, 0xaau, 0x12u},
@@ -7830,11 +7832,42 @@ static void neg_data_register_invalid_size_and_eas_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0x44u, 0xc0u}, /* NEG size-code 3,D0 */
         {0x44u, 0x48u}, /* NEG.W A0 */
+        {0x44u, 0x10u}, /* NEG.B (A0) */
+        {0x44u, 0x50u}, /* NEG.W (A0) */
+        {0x44u, 0x90u}, /* NEG.L (A0) */
         {0x44u, 0x7au}, /* NEG.W (d16,PC) */
         {0x44u, 0x7cu}, /* NEG.W #<data> */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+}
+
+static void neg_data_register_counter_preflight_preserves_registers_and_flags(void) {
+    const uint8_t program[] = {0x44u, 0x82u}; /* NEG.L D2 */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[2] = UINT32_C(0x80000000);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(6));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads); /* opcode only */
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
 }
 
 /* LSR.B #<1..8>,Dn (guest demanded, plan 05-22 rerun 11). Semantics: M68000
@@ -26555,6 +26588,7 @@ int main(void) {
     RUN_TEST(negx_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
     RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
+    RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
