@@ -857,6 +857,13 @@ static unsigned andi_immediate_data_alterable_memory_width(uint16_t opcode) {
     return 0u;
 }
 
+static unsigned andi_immediate_data_register_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) return 1u;
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0240)) return 2u;
+    if ((opcode & UINT16_C(0xfff8)) == UINT16_C(0x0280)) return 4u;
+    return 0u;
+}
+
 static unsigned immediate_logic_ccr_operation(uint16_t opcode) {
     /* The MC68000 CCR forms are the size-byte special encodings with EA
      * 111100; full-SR word encodings and all other immediate EAs stay apart. */
@@ -6185,51 +6192,42 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
         else set_move_flags(cpu, result);
         *cycles = total_cycles;
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0200)) {
-        /* ANDI.B #<data>,Dn (plan 05-21, guest-observed). Other memory and
-         * CCR destinations stay unsupported. PRM section 4 ANDI, pp. 4-18 to
-         * 4-19: the low byte of Dn is ANDed with the low byte of the extension
-         * word, Dn[31:8] preserved, N/Z from the byte, V/C cleared, X
-         * unchanged. User's Manual Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte to
-         * Dn 8(2/0). */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
+    } else if (andi_immediate_data_register_width(*opcode) != 0u) {
+        /* ANDI.B/W/L #<data>,Dn share width-limited operand, upper-bit and
+         * flag handling. Acquire both long immediate words before timing
+         * preflight, then commit the destination and CCR atomically. PRM §4
+         * ANDI pp. 4-18–4-19 defines the operation; UM Rev. 9.1 Table 8-5
+         * p. 8-5 gives byte/word 8(2/0) and long 14(3/0). */
+        const unsigned width = andi_immediate_data_register_width(*opcode);
+        uint16_t immediate_high = 0u;
+        uint16_t immediate_low = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_high);
+        if (status == OWNED_CPU_OK && width == 4u)
+            status = fetch_word(cpu, &cursor, &immediate_low);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        const uint32_t immediate = width == 4u
+            ? ((uint32_t)immediate_high << 16) | (uint32_t)immediate_low
+            : (uint32_t)immediate_high;
+        const uint64_t instruction_cycles = width == 4u
+            ? UINT64_C(14) : UINT64_C(8);
+        status = preflight_event(cpu, STEP_INSTRUCTION,
+                                 instruction_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned destination_register = (unsigned)(*opcode & 7u);
-        const uint8_t result =
-            (uint8_t)((uint8_t)cpu->data_registers[destination_register] & (uint8_t)extension);
+        const uint32_t before = cpu->data_registers[destination_register];
+        const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+            width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+        const uint32_t result = before & immediate & mask;
         cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
-        set_move_byte_flags(cpu, result);
-        *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0240)) {
-        /* ANDI.W #<data>,Dn (plan 05-20, guest-observed). Byte and long sizes,
-         * the SR/CCR forms and every memory destination stay unsupported. PRM
-         * section 4 ANDI, pp. 4-18 to 4-19: low word ANDed, Dn[31:16]
-         * preserved, N/Z from the word, V/C cleared, X unchanged. User's
-         * Manual Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte/word to Dn 8(2/0). */
-        uint16_t extension = 0u;
-        status = fetch_word(cpu, &cursor, &extension);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned destination_register = (unsigned)(*opcode & 7u);
-        const uint16_t result =
-            (uint16_t)((uint16_t)cpu->data_registers[destination_register] & extension);
-        cpu->data_registers[destination_register] =
-            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) | result;
-        set_move_word_flags(cpu, result);
-        *cycles = UINT64_C(8);
+            (before & ~mask) | result;
+        if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
+        else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
+        else set_move_flags(cpu, result);
+        *cycles = instruction_cycles;
     } else if (or_data_alterable_memory_source_width(*opcode) != 0u) {
         /* OR byte/word/long data-alterable memory source to Dn shares the
          * seven legal source EAs. UM Rev. 9.1 Table 8-4 p. 8-4 gives base
