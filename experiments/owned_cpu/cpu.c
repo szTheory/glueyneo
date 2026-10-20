@@ -3611,27 +3611,24 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             else set_move_flags(cpu, result);
             *cycles = instruction_cycles;
         }
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a00)) {
-        /* TST.B Dn (guest-demanded, plan 05-02 task 2). The register is read
-         * without modification; PRM §4 TST, pp. 4-192 to 4-193, sets N/Z
-         * from the byte, clears V/C, and preserves X. UM Rev. 9.1 Table 8-6
-         * p. 8-6 gives register timing 4(1/0). Other sizes and EAs remain
-         * unsupported. */
+    } else if ((*opcode & UINT16_C(0xff38)) == UINT16_C(0x4a00) &&
+               (((*opcode >> 6) & 3u) < 3u)) {
+        /* TST.B/W/L Dn shares the register-only path. PRM §4 TST,
+         * pp. 4-192 to 4-193, specifies N/Z from the selected width, clears
+         * V/C and preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0)
+         * for each register size. Memory TST forms retain their separate
+         * width- and EA-specific paths below. */
+        const unsigned size_code = (unsigned)((*opcode >> 6) & 3u);
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned reg = (unsigned)(*opcode & 7u);
-        set_move_byte_flags(cpu, (uint8_t)cpu->data_registers[reg]);
-        *cycles = UINT64_C(4);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a40)) {
-        /* TST.W Dn (bounded no-input continuation after the BIOS predicate).
-         * Test only the low word without changing Dn; PRM §4 TST,
-         * pp. 4-192 to 4-193, specifies N/Z from that word, V/C clear and X
-         * preserved. MC68000 UM Rev. 9.1 Table 8-6 p. 8-6 gives register
-         * timing 4(1/0); neighboring sizes and EAs remain unsupported. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned reg = (unsigned)(*opcode & 7u);
-        set_move_word_flags(cpu, (uint16_t)cpu->data_registers[reg]);
+        if (size_code == 0u) {
+            set_move_byte_flags(cpu, (uint8_t)cpu->data_registers[reg]);
+        } else if (size_code == 1u) {
+            set_move_word_flags(cpu, (uint16_t)cpu->data_registers[reg]);
+        } else {
+            set_move_flags(cpu, cpu->data_registers[reg]);
+        }
         *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a10)) {
         /* TST.B (An) (guest-observed during plan 05-02 continuation). Byte

@@ -1701,45 +1701,56 @@ static void clr_neighbors_stay_unsupported(void) {
 /* Guest-observed encoding (05-02 task 2): TST.B Dn. */
 static void tst_byte_data_register_updates_flags_for_all_registers(void) {
     static const uint8_t operand_bytes[3] = {0u, UINT8_C(0x80), 1u};
-    static const uint16_t expected_sr[3] = {
-        UINT16_C(0x2714), UINT16_C(0x2718), UINT16_C(0x2710)};
+    static const uint16_t status_seeds[2] = {
+        UINT16_C(0x2700), UINT16_C(0x271f)};
 
     create_cpu();
     for (unsigned data_register = 0u; data_register < 8u; ++data_register) {
         for (size_t case_index = 0u;
              case_index < sizeof(operand_bytes) / sizeof(operand_bytes[0]);
              ++case_index) {
-            const uint8_t program[] = {UINT8_C(0x4a), (uint8_t)data_register};
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              reset_with_program(program, sizeof(program)));
+            for (size_t seed_index = 0u;
+                 seed_index < sizeof(status_seeds) / sizeof(status_seeds[0]);
+                 ++seed_index) {
+                const uint8_t program[] = {
+                    UINT8_C(0x4a), (uint8_t)data_register};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, sizeof(program)));
 
-            owned_cpu_state before;
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_capture_state(cpu, &before));
-            const uint32_t original = UINT32_C(0x12345600) |
-                                      (uint32_t)operand_bytes[case_index];
-            before.data_registers[data_register] = original;
-            before.sr = UINT16_C(0x2717); /* X/N/Z/V/C begin set. */
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_restore_state(cpu, &before));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                const uint32_t original = UINT32_C(0x12345600) |
+                                          (uint32_t)operand_bytes[case_index];
+                before.data_registers[data_register] = original;
+                before.sr = status_seeds[seed_index];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
 
-            const size_t reads_before = memory.reads;
-            const size_t writes_before = memory.write_attempts;
-            const owned_cpu_run_result result =
-                owned_cpu_run(cpu, UINT64_C(4));
-            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-            TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
-            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
-            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
 
-            owned_cpu_state after;
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_capture_state(cpu, &after));
-            TEST_ASSERT_EQUAL_HEX32(original,
-                                    after.data_registers[data_register]);
-            TEST_ASSERT_EQUAL_HEX16(expected_sr[case_index], after.sr);
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(original,
+                                        after.data_registers[data_register]);
+                uint16_t expected_sr =
+                    (uint16_t)(status_seeds[seed_index] & UINT16_C(0x2710));
+                if (operand_bytes[case_index] == 0u)
+                    expected_sr |= UINT16_C(0x0004);
+                if ((operand_bytes[case_index] & UINT8_C(0x80)) != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            }
         }
     }
     owned_cpu_destroy(cpu);
@@ -1750,43 +1761,54 @@ static void tst_byte_data_register_updates_flags_for_all_registers(void) {
 static void tst_word_data_register_updates_flags_for_all_registers(void) {
     static const uint16_t operands[3] = {
         UINT16_C(0x0000), UINT16_C(0x8000), UINT16_C(0x0001)};
-    static const uint16_t expected_sr[3] = {
-        UINT16_C(0x2714), UINT16_C(0x2718), UINT16_C(0x2710)};
+    static const uint16_t status_seeds[2] = {
+        UINT16_C(0x2700), UINT16_C(0x271f)};
 
     create_cpu();
     for (unsigned reg = 0u; reg < 8u; ++reg) {
         for (size_t case_index = 0u;
              case_index < sizeof(operands) / sizeof(operands[0]);
              ++case_index) {
-            const uint8_t program[] = {
-                UINT8_C(0x4a), (uint8_t)(UINT8_C(0x40) | reg)};
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              reset_with_program(program, sizeof(program)));
-            owned_cpu_state before;
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_capture_state(cpu, &before));
-            const uint32_t original = UINT32_C(0xa5a50000) | operands[case_index];
-            before.data_registers[reg] = original;
-            before.sr = UINT16_C(0x271f);
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_restore_state(cpu, &before));
+            for (size_t seed_index = 0u;
+                 seed_index < sizeof(status_seeds) / sizeof(status_seeds[0]);
+                 ++seed_index) {
+                const uint8_t program[] = {
+                    UINT8_C(0x4a), (uint8_t)(UINT8_C(0x40) | reg)};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, sizeof(program)));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                const uint32_t original =
+                    UINT32_C(0xa5a50000) | operands[case_index];
+                before.data_registers[reg] = original;
+                before.sr = status_seeds[seed_index];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
 
-            const size_t reads_before = memory.reads;
-            const size_t writes_before = memory.write_attempts;
-            const owned_cpu_run_result result =
-                owned_cpu_run(cpu, UINT64_C(4));
-            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-            TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
-            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
-            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(4));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
 
-            owned_cpu_state after;
-            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
-                              owned_cpu_capture_state(cpu, &after));
-            TEST_ASSERT_EQUAL_HEX32(original, after.data_registers[reg]);
-            TEST_ASSERT_EQUAL_HEX16(expected_sr[case_index], after.sr);
-            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(original, after.data_registers[reg]);
+                uint16_t expected_sr =
+                    (uint16_t)(status_seeds[seed_index] & UINT16_C(0x2710));
+                if (operands[case_index] == 0u)
+                    expected_sr |= UINT16_C(0x0004);
+                if ((operands[case_index] & UINT16_C(0x8000)) != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            }
         }
     }
     owned_cpu_destroy(cpu);
