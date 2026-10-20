@@ -152,7 +152,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "b4ae69b9c30579672b046d48df0d47ed37f008dce481ec2b43aec43c85ac30f0",
+      "sha256": "fe40334db73ee3fb262d7bde62fc50e57b866fbca3c0f09abf1ee09cc3c89bca",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -344,7 +344,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/test_semantics.c",
-      "sha256": "6868e9eef836816ba82b715d20fc5f4193ac96a1fa5ee3190fc3109b60d92875",
+      "sha256": "75151a4269fb87cabcd612aeb272eb5139c6b34d786654e430d4f61afa4c3572",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },

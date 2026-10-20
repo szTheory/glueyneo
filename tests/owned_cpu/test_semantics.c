@@ -23011,7 +23011,7 @@ static void move_status_register_postincrement_neighbors_stay_unsupported(void) 
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
 }
 
-/* Guest-observed encoding (05-02): ADD.W Dm,Dn. */
+/* Guest-observed encoding from the bounded 05-03 continuation: ADD.B Dm,Dn. */
 static void add_byte_data_register_to_data_register_adds_all_pairs_in_4_cycles(void) {
     static const uint8_t values[8] = {
         UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0x7f), UINT8_C(0x80),
@@ -23086,6 +23086,7 @@ static void add_byte_data_register_to_data_register_adds_all_pairs_in_4_cycles(v
     }
 }
 
+/* Guest-observed encoding (05-02): ADD.W Dm,Dn. */
 static void add_word_data_register_to_data_register_adds_all_pairs_in_4_cycles(void) {
     static const uint16_t values[8] = {
         UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x7fff), UINT16_C(0x8000),
