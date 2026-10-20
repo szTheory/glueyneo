@@ -1304,6 +1304,96 @@ static owned_cpu_status execute_move_byte_memory_source_to_data_register(
     return OWNED_CPU_OK;
 }
 
+static uint64_t move_long_memory_source_to_data_register_cycles(
+    uint16_t opcode) {
+    /* MOVE.L readable memory source to Dn. Table 8-3 gives full instruction
+     * totals; adding generic EA costs here would double-count predecrement. */
+    if ((opcode & UINT16_C(0xf1c0)) != UINT16_C(0x2000)) return 0u;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    switch (mode) {
+        case 2u:
+        case 3u: return UINT64_C(12);
+        case 4u: return UINT64_C(14);
+        case 5u: return UINT64_C(16);
+        case 6u: return UINT64_C(18);
+        case 7u:
+            if (reg == 0u || reg == 2u) return UINT64_C(16);
+            if (reg == 1u) return UINT64_C(20);
+            if (reg == 3u) return UINT64_C(18);
+            return 0u;
+        default: return 0u;
+    }
+}
+
+static owned_cpu_status execute_move_long_memory_source_to_data_register(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const uint64_t instruction_cycles =
+        move_long_memory_source_to_data_register_cycles(opcode);
+    data_alterable_memory_ea source;
+    owned_cpu_status status = resolve_memory_to_register_source_ea(
+        cpu, opcode, cursor, 4u, &source);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+
+    if ((source.address & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        /* Pinned MAME's EA_AY_PI_32 / EA_AY_PD_32 updates An before its
+         * attempted long read detects an odd address. The PRM specifies the
+         * address exception but not this partial-update chronology. */
+        if (source.has_base_update != 0u)
+            write_address_register(cpu, source.base_register,
+                                   source.updated_base);
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         source.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    /* Resolve extensions before exact counter preflight, matching the prior
+     * individually admitted MOVE.L source forms. Do not commit PI/PD or read
+     * operand data until that preflight succeeds. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                             1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    if (source.has_base_update != 0u && source.update_after_access == 0u)
+        write_address_register(cpu, source.base_register,
+                               source.updated_base);
+
+    uint16_t high = 0u;
+    uint16_t low = 0u;
+    status = read_word(cpu, source.address, &high);
+    if (status == OWNED_CPU_OK)
+        status = read_word(cpu, source.address + UINT32_C(2), &low);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+
+    if (source.has_base_update != 0u && source.update_after_access != 0u)
+        write_address_register(cpu, source.base_register,
+                               source.updated_base);
+    const uint32_t value = ((uint32_t)high << 16) | (uint32_t)low;
+    const unsigned destination_register = (unsigned)((opcode >> 9) & 7u);
+    cpu->data_registers[destination_register] = value;
+    set_move_flags(cpu, value);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
 static uint64_t move_long_address_register_to_memory_cycles(
     uint16_t destination_ea) {
     const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
@@ -6346,48 +6436,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)value;
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(8);
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2018)) {
-        /* MOVE.L (An)+,Dn (guest-observed, plan 05-02 task 2). Only this
-         * source mode and Dn destination are admitted; other source modes
-         * stay unsupported. PRM section 2.2.4 p. 2-6 defines four-byte
-         * postincrement (including A7); section 4 MOVE, pp. 4-116 to 4-118,
-         * copies the full longword, sets N/Z from it, clears V/C, and
-         * preserves X. UM Rev. 9.1 Table 8-3 p. 8-3 gives (An)+ source to Dn
-         * 12(3/0). */
-        const unsigned source_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[source_register];
-        if ((address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
-                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
-            if (status != OWNED_CPU_OK) return status;
-            status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             address, 0, 1);
-            if (status != OWNED_CPU_OK) return status;
-            *next_pc = cpu->pc;
-            *kind = STEP_ADDRESS_EXCEPTION;
-            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
-            return OWNED_CPU_OK;
-        }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 2u, 0u);
+    } else if (move_long_memory_source_to_data_register_cycles(*opcode) != 0u) {
+        status = execute_move_long_memory_source_to_data_register(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
-        uint16_t value_high = 0u;
-        uint16_t value_low = 0u;
-        status = read_word(cpu, address, &value_high);
-        if (status == OWNED_CPU_OK)
-            status = read_word(cpu, address + UINT32_C(2), &value_low);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
-        const uint32_t value = ((uint32_t)value_high << 16) | value_low;
-        write_address_register(cpu, source_register, address + UINT32_C(4));
-        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        cpu->data_registers[destination_register] = value;
-        set_move_flags(cpu, value);
-        *cycles = UINT64_C(12);
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2058)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
