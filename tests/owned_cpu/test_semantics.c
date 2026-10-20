@@ -6168,9 +6168,10 @@ static void cmpa_word_long_memory_source_faults_and_preflight_keep_boundaries(vo
             owned_cpu_destroy(cpu);
             cpu = NULL;
 
-            /* Terminal host read failures keep the instruction context. PI
-             * follows only a successful read; PD is committed during EA
-             * resolution. This host callback contract is separate from v3. */
+            /* A terminal operand callback failure keeps instruction context.
+             * For long operands, fail the low half after a successful high
+             * half. PI follows only a fully successful read; PD is committed
+             * during EA resolution. This host contract is separate from v3. */
             memset(&memory, 0, sizeof(memory));
             create_cpu();
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
@@ -6183,7 +6184,7 @@ static void cmpa_word_long_memory_source_faults_and_preflight_keep_boundaries(vo
             before.ssp = before.address_registers[7];
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_restore_state(cpu, &before));
-            memory.fail_read_on = memory.reads + 2u; /* operand after opcode */
+            memory.fail_read_on = memory.reads + (width == 4u ? 3u : 2u);
             const owned_cpu_run_result host_fault =
                 owned_cpu_run(cpu, UINT64_C(64));
             TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, host_fault.reason);
