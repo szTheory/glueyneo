@@ -325,6 +325,16 @@ static int is_data_alterable_memory_ea(uint16_t opcode) {
         (mode < 7u || (mode == 7u && reg <= 1u));
 }
 
+static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
+    const unsigned mode = (unsigned)((ea_encoding >> 3) & 7u);
+    const unsigned reg = (unsigned)(ea_encoding & 7u);
+    /* MC68000 MOVEM register-to-memory admits (An), -(An), d16(An), brief
+     * indexed, and absolute short/long. In particular, (An)+ is not a store
+     * destination even though it is a data-alterable EA for other opcodes. */
+    return mode == 2u || mode == 4u || mode == 5u || mode == 6u ||
+        (mode == 7u && reg <= 1u);
+}
+
 static int is_move_word_immediate_to_data_alterable_memory(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf03f)) != UINT16_C(0x303c)) return 0;
     const unsigned destination_mode = (unsigned)((opcode >> 6) & 7u);
@@ -6142,7 +6152,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(18);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x48e0)) {
+    } else if ((*opcode & UINT16_C(0xff80)) == UINT16_C(0x4880) &&
+               is_movem_register_to_memory_ea(
+                   (uint16_t)(*opcode & UINT16_C(0x003f))) != 0) {
         uint16_t register_mask = 0u;
         status = fetch_word(cpu, &cursor, &register_mask);
         if (status != OWNED_CPU_OK) {
@@ -6154,14 +6166,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         for (unsigned bit = 0u; bit < 16u; ++bit)
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) != 0u)
                 ++register_count;
-        const unsigned address_register = (unsigned)(*opcode & 7u);
-        const uint32_t initial_value = cpu->address_registers[address_register];
-        if (register_count != 0u && ((initial_value - UINT32_C(4)) & 1u) != 0u) {
+        const unsigned width = (*opcode & UINT16_C(0x0040)) != 0u ? 4u : 2u;
+        const unsigned predecrement =
+            ((*opcode >> 3) & UINT16_C(7)) == UINT16_C(4);
+        const unsigned address_register = (unsigned)(*opcode & UINT16_C(7));
+        const uint32_t initial_base = cpu->address_registers[address_register];
+        const uint16_t destination_ea = (uint16_t)(*opcode & UINT16_C(0x003f));
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, destination_ea, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (register_count != 0u && (ea.address & UINT32_C(1)) != 0u) {
             /* MC68000 User's Manual Rev. 9.1 §6.3.9.1/6.3.10, Fig. 6-7,
              * Table 8-14 p. 8-11: address error, extended frame, 50 clocks.
-             * The manuals do not order the two word writes of a long transfer;
-             * record this implementation's first candidate write at An-4. */
-            const uint32_t fault_address = initial_value - UINT32_C(4);
+             * Pinned MAME's generated x48e0 handler attempts the low word at
+             * EA+2 before the high word at EA for a predecrement long store;
+             * the manuals do not establish split-word chronology. */
+            const uint32_t fault_address = ea.address +
+                (predecrement != 0u && width == 4u ? UINT32_C(2) : UINT32_C(0));
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
@@ -6175,39 +6201,73 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        /* MOVEM.L <list>,-(An) (plan 05-21, guest-observed). Word size and
-         * every other destination mode stay unsupported. M68000 Family PRM
-         * MOVEM, pp. 4-127 to 4-130: in predecrement mode mask bit 0 is A7 and
-         * bit 15 is D0; registers are stored A7 down to A0 then D7 down to D0,
-         * An is decremented by four before each long store and ends at the
-         * last address written; the MC68000 stores the initial An if it is in
-         * the list; condition codes are unaffected. User's Manual Rev. 9.1
-         * Table 8-10 (printed p. 8-8): MOVEM R->M long -(An) is 8+8n(2/2n).
-         * The manuals do not order the two word writes of one register; the
-         * high word goes to the lower address first, as push_long does. */
-        const uint64_t instruction_cycles = UINT64_C(8) +
-            (uint64_t)register_count * UINT64_C(8);
+        /* MOVEM register-to-memory W/L. PRM §4 MOVEM pp. 4-127–4-130 defines
+         * normal mask order D0..D7,A0..A7, reversed predecrement mask order
+         * A7..A0,D7..D0, word truncation, initial-An transfer for a listed
+         * predecrement base, and unchanged condition codes. UM Rev. 9.1
+         * Table 8-10 p. 8-8 gives direct R->M totals; the split longword order
+         * below is a local word-bus contract except for predecrement, which
+         * follows the pinned generated x48e0 MAME differential only. */
+        const unsigned mode = (unsigned)((destination_ea >> 3) & 7u);
+        unsigned base_cycles = 0u;
+        if (mode == 2u || mode == 4u) base_cycles = 8u;
+        else if (mode == 5u) base_cycles = 12u;
+        else if (mode == 6u) base_cycles = 14u;
+        else if (mode == 7u)
+            base_cycles = (destination_ea & 7u) == 0u ? 12u : 16u;
+        const uint64_t instruction_cycles = (uint64_t)base_cycles +
+            (uint64_t)register_count * (width == 4u ? UINT64_C(8) : UINT64_C(4));
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        uint32_t address = initial_value;
+        uint32_t address = predecrement != 0u ? initial_base : ea.address;
         for (unsigned bit = 0u; bit < 16u; ++bit) {
             if ((register_mask & (uint16_t)(UINT16_C(1) << bit)) == 0u) continue;
-            const uint32_t value =
-                bit < 8u ? (bit == 7u - address_register ? initial_value
-                                                         : cpu->address_registers[7u - bit])
-                         : cpu->data_registers[15u - bit];
-            address -= UINT32_C(4);
-            status = write_word(cpu, address, (uint16_t)(value >> 16));
-            if (status == OWNED_CPU_OK)
+            if (predecrement != 0u) address -= (uint32_t)width;
+            unsigned register_index = 0u;
+            unsigned address_source = 0u;
+            if (predecrement != 0u) {
+                if (bit < 8u) {
+                    address_source = 1u;
+                    register_index = 7u - bit;
+                } else {
+                    register_index = 15u - bit;
+                }
+            } else if (bit < 8u) {
+                register_index = bit;
+            } else {
+                address_source = 1u;
+                register_index = bit - 8u;
+            }
+            const uint32_t value = address_source != 0u
+                ? (predecrement != 0u && register_index == address_register
+                       ? initial_base : cpu->address_registers[register_index])
+                : cpu->data_registers[register_index];
+            if (width == 2u) {
+                status = write_word(cpu, address, (uint16_t)value);
+            } else if (predecrement != 0u) {
+                /* Pinned MAME x48e0_movem_l_071234fc emits the low half at
+                 * address+2 first, then the high half at address. */
                 status = write_word(cpu, address + UINT32_C(2), (uint16_t)value);
+                if (status == OWNED_CPU_OK)
+                    status = write_word(cpu, address, (uint16_t)(value >> 16));
+            } else {
+                /* The manual specifies the final long value, not callback
+                 * chronology; retain the core's conventional high/low word
+                 * decomposition without assigning it to hardware. */
+                status = write_word(cpu, address, (uint16_t)(value >> 16));
+                if (status == OWNED_CPU_OK)
+                    status = write_word(cpu, address + UINT32_C(2), (uint16_t)value);
+            }
             if (status != OWNED_CPU_OK) {
                 cpu->fault_pc = instruction_pc;
                 cpu->instruction_register = *opcode;
                 return status;
             }
+            if (predecrement == 0u) address += (uint32_t)width;
         }
-        write_address_register(cpu, address_register, address);
+        if (predecrement != 0u && register_count != 0u)
+            write_address_register(cpu, address_register, address);
         *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4cd8)) {
         uint16_t register_mask = 0u;
