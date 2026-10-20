@@ -844,8 +844,12 @@ static unsigned data_alterable_memory_ea_slot(uint16_t opcode) {
     return 7u;
 }
 
-static unsigned andi_immediate_data_alterable_memory_width(uint16_t opcode) {
-    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x0200)) return 0u;
+static unsigned logical_immediate_data_alterable_memory_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != 0u) return 0u;
+    const uint16_t operation = (uint16_t)(opcode & UINT16_C(0x0f00));
+    if (operation != UINT16_C(0x0000) && operation != UINT16_C(0x0200) &&
+        operation != UINT16_C(0x0a00))
+        return 0u;
     const unsigned size = (unsigned)((opcode >> 6) & 3u);
     const unsigned mode = (unsigned)((opcode >> 3) & 7u);
     const unsigned reg = (unsigned)(opcode & 7u);
@@ -6084,15 +6088,15 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((before & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = total_cycles;
-    } else if (andi_immediate_data_alterable_memory_width(*opcode) != 0u) {
-        /* Immediate ANDI to the seven documented data-alterable memory EAs.
-         * The immediate extension precedes EA extensions. UM Rev. 9.1 Table
-         * 8-5 p. 8-5 supplies the 12-cycle byte/word and 20-cycle long bases;
-         * Table 8-1 p. 8-2 supplies the width-specific EA time. CCR/SR,
-         * Dn, PC-relative, immediate and address-register forms are decoded
-         * separately or remain unsupported. */
+    } else if (logical_immediate_data_alterable_memory_width(*opcode) != 0u) {
+        /* ORI/ANDI/EORI immediate operations share the seven documented
+         * data-alterable memory EAs. The immediate extension precedes EA
+         * extensions. UM Rev. 9.1 Table 8-5 p. 8-5 supplies the 12-cycle
+         * byte/word and 20-cycle long bases; Table 8-1 p. 8-2 supplies the
+         * width-specific EA time. CCR/SR special encodings, Dn, PC-relative,
+         * immediate and address-register forms stay outside this decoder. */
         const unsigned width =
-            andi_immediate_data_alterable_memory_width(*opcode);
+            logical_immediate_data_alterable_memory_width(*opcode);
         uint16_t immediate_high = 0u;
         uint16_t immediate_low = 0u;
         status = fetch_word(cpu, &cursor, &immediate_high);
@@ -6172,7 +6176,12 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
 
         const uint32_t mask = width == 4u ? UINT32_MAX :
             (UINT32_C(1) << (width * 8u)) - UINT32_C(1);
-        const uint32_t result = before & immediate & mask;
+        const uint16_t operation = (uint16_t)(*opcode & UINT16_C(0x0f00));
+        const uint32_t logical_result = operation == UINT16_C(0x0000)
+            ? before | immediate
+            : operation == UINT16_C(0x0200) ? before & immediate
+            : before ^ immediate;
+        const uint32_t result = logical_result & mask;
         if (width == 1u) {
             status = write_byte(cpu, ea.address, (uint8_t)result);
         } else if (width == 2u) {

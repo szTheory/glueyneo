@@ -22181,11 +22181,9 @@ static void andi_word_immediate_to_absolute_long_odd_target_takes_vector_three(v
     tearDown();
 }
 
-static void andi_word_immediate_to_absolute_long_neighbors_stay_unsupported(void) {
+static void andi_word_immediate_to_absolute_long_nonalterable_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0x02u, 0x7cu}, /* ANDI.W #imm,SR */
-        {0x00u, 0x79u}, /* ORI.W #imm,(xxx).L */
-        {0x0au, 0x79u}, /* EORI.W #imm,(xxx).L */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -22830,6 +22828,101 @@ static void logical_immediate_memory_preflight_and_host_faults_keep_boundaries(v
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x002d),
                             after_write_fault.instruction_register);
     tearDown();
+}
+
+/* The brief index may name the same An that supplies the base; resolve the
+ * effective address from that original register value and use the A-index
+ * encoding rather than the D-index decoy. */
+static void logical_immediate_memory_index_may_alias_address_base(void) {
+    static const struct {
+        uint16_t opcode;
+        uint16_t immediate[2];
+        uint16_t index_extension;
+        unsigned address_register;
+        uint32_t base;
+        uint32_t target;
+        uint32_t data_index_decoy;
+        uint32_t initial;
+        uint32_t expected;
+        unsigned width;
+        unsigned immediate_words;
+        uint64_t cycles;
+    } cases[] = {
+        {UINT16_C(0x0072), {UINT16_C(0x000f), 0u}, UINT16_C(0xa004),
+         2u, UINT32_C(0x0060), UINT32_C(0x00c4), UINT32_C(0x0001),
+         UINT32_C(0x8001), UINT32_C(0x800f), 2u, 1u, UINT64_C(22)},
+        {UINT16_C(0x0ab5), {UINT16_C(0x8000), 0u}, UINT16_C(0xd004),
+         5u, UINT32_C(0x0040), UINT32_C(0x0084), UINT32_C(0x0003),
+         UINT32_C(0x80000001), UINT32_C(0x00000001), 4u, 2u, UINT64_C(34)},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[10] = {0};
+        size_t length = 0u;
+        emit_word(program, &length, cases[index].opcode);
+        for (unsigned word = 0u; word < cases[index].immediate_words; ++word)
+            emit_word(program, &length, cases[index].immediate[word]);
+        emit_word(program, &length, cases[index].index_extension);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.address_registers[cases[index].address_register] =
+            cases[index].base;
+        before.data_registers[cases[index].address_register] =
+            cases[index].data_index_decoy;
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+        for (unsigned byte = 0u; byte < cases[index].width; ++byte)
+            memory.rom[cases[index].target + byte] = (uint8_t)(
+                cases[index].initial >>
+                ((cases[index].width - 1u - byte) * 8u));
+        memory.rom[cases[index].base + cases[index].data_index_decoy + 4u] =
+            UINT8_C(0x5a);
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, cases[index].cycles);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cases[index].cycles, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        const size_t program_words = 1u + cases[index].immediate_words + 1u;
+        const unsigned operand_words = cases[index].width == 4u ? 2u : 1u;
+        TEST_ASSERT_EQUAL_UINT(reads_before + program_words + operand_words,
+                               memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].target,
+            memory.ordered_read_addresses[memory.ordered_read_count -
+                                           operand_words]);
+        TEST_ASSERT_EQUAL_UINT(writes_before + operand_words,
+                               memory.write_attempts);
+        for (unsigned word = 0u; word < operand_words; ++word) {
+            const uint16_t expected_word = cases[index].width == 4u
+                ? (uint16_t)(cases[index].expected >>
+                             (word == 0u ? 16u : 0u))
+                : (uint16_t)cases[index].expected;
+            TEST_ASSERT_EQUAL_HEX32(cases[index].target + word * 2u,
+                memory.write_addresses[writes_before + word]);
+            TEST_ASSERT_EQUAL_HEX16(expected_word,
+                memory.write_values[writes_before + word]);
+        }
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(index == 0u ? UINT16_C(0x2718)
+                                           : UINT16_C(0x2710), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].base,
+            after.address_registers[cases[index].address_register]);
+        TEST_ASSERT_EQUAL_HEX32(cases[index].data_index_decoy,
+            after.data_registers[cases[index].address_register]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + (uint32_t)length,
+                                after.pc);
+        tearDown();
+    }
 }
 
 static void andi_word_long_auto_update_commits_before_odd_vector_three(void) {
@@ -36081,11 +36174,12 @@ int main(void) {
     RUN_TEST(suba_word_immediate_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
     RUN_TEST(andi_word_immediate_to_absolute_long_odd_target_takes_vector_three);
-    RUN_TEST(andi_word_immediate_to_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(andi_word_immediate_to_absolute_long_nonalterable_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_address_indirect_ands_in_16_cycles);
     RUN_TEST(andi_byte_word_long_immediate_covers_data_alterable_memory_eas);
     RUN_TEST(ori_eori_byte_word_long_immediate_cover_all_data_alterable_memory_eas);
     RUN_TEST(logical_immediate_memory_preflight_and_host_faults_keep_boundaries);
+    RUN_TEST(logical_immediate_memory_index_may_alias_address_base);
     RUN_TEST(andi_word_long_auto_update_commits_before_odd_vector_three);
     RUN_TEST(andi_host_operand_faults_keep_postincrement_contract_and_context);
     RUN_TEST(clr_word_address_indirect_reads_then_clears_all_bases_in_12_cycles);
