@@ -2993,6 +2993,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[(*opcode >> 9) & 7u] = value;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x307c)) {
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* MOVEA.W #<data>,An sign-extends the immediate into the full
+         * address register and leaves CCR unchanged. PRM §4 MOVEA,
+         * pp. 4-119–4-120; UM Rev. 9.1 Table 8-3 p. 8-3: 8(2/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, (unsigned)((*opcode >> 9) & 7u),
+                               sign_extend_word(immediate));
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x207c)) {
         uint16_t high = 0u;
         uint16_t low = 0u;

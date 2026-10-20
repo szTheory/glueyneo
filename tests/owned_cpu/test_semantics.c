@@ -17770,9 +17770,7 @@ static void addq_word_to_data_register_updates_word_flags_in_4_cycles(void) {
 
 static void movea_long_data_register_to_address_register_uses_4_cycles(void) {
     create_cpu();
-    const uint8_t program[] = {
-        0x26, 0x42, /* MOVEA.L D2,A3 */
-        0x36, 0x7c, 0, 0, 0, 1}; /* MOVEA.W #1,A3 remains unsupported. */
+    const uint8_t program[] = {0x26, 0x42}; /* MOVEA.L D2,A3 */
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
@@ -17790,8 +17788,6 @@ static void movea_long_data_register_to_address_register_uses_4_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x89abcdef), observation.address_registers[3]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x89abcdef), observation.data_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
-    result = owned_cpu_run(cpu, UINT64_C(4));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
 static void move_word_data_register_to_data_register_uses_4_cycles(void) {
@@ -24253,14 +24249,6 @@ static void move_word_immediate_to_data_register_uses_8_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xffff8001), observation.data_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10a), observation.pc);
-
-    const uint8_t address_register_control[] = {
-        0x30u, 0x7cu, 0x12u, 0x34u}; /* MOVEA.W #$1234,A0 is unsupported. */
-    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
-        address_register_control, sizeof(address_register_control)));
-    result = owned_cpu_run(cpu, UINT64_C(20));
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x307c), result.instruction_register);
 
     const uint8_t selected_register[] = {
         0x72u, 0xffu,             /* MOVEQ #-1,D1 */
