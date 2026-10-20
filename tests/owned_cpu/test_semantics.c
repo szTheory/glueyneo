@@ -23340,6 +23340,54 @@ static void adda_word_immediate_to_address_register_sign_extends_in_12_cycles(vo
     cpu = NULL;
 }
 
+/* ADDA.W d16(An),An must sign-extend the fetched operand before the 32-bit
+ * address-register sum, preserve the condition codes, and fetch the
+ * displacement before the memory source. UM Rev. 9.1 Table 8-4 (printed p.
+ * 8-4) gives the word op<ea>,An base as 8(1/0)+; Table 8-1 (p. 8-2) adds
+ * 8(2/0) for d16(An), totaling 16(3/0). */
+static void adda_word_displacement_memory_source_sign_extends_and_preserves_ccr(void) {
+    const uint8_t program[] = {0xd0u, 0xe8u, 0x00u, 0x10u}; /* ADDA.W 16(A0),A0 */
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x1f0u] = UINT8_C(0x80);
+    memory.rom[0x1f1u] = UINT8_C(0x01);
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x271f);
+    before.address_registers[0] = UINT32_C(0x1e0);
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1f0), memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xffff81e1), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(before.address_registers[7], after.ssp);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+        if (reg != 0u)
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* The bounded no-input continuation reaches SUBA.W #imm,An. The immediate is
  * sign-extended to the full 32-bit address register; SUBA leaves every
  * condition code unchanged. */
@@ -27432,6 +27480,7 @@ int main(void) {
     RUN_TEST(add_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(adda_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
     RUN_TEST(adda_word_immediate_to_address_register_sign_extends_in_12_cycles);
+    RUN_TEST(adda_word_displacement_memory_source_sign_extends_and_preserves_ccr);
     RUN_TEST(adda_long_data_register_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(move_status_register_predecrement_stores_for_all_address_registers);
     RUN_TEST(move_status_register_predecrement_odd_destination_enters_address_error);
