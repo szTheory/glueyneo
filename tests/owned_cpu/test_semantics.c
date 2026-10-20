@@ -16703,6 +16703,92 @@ static void jmp_address_indirect_uses_8_cycles_without_target_fetch(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* JMP brief-indexed control EAs resolve d8 + signed word/long index from
+ * either An or the extension-word PC base. The target is not fetched until a
+ * later CPU step. */
+static void jmp_brief_indexed_address_and_pc_control_eas_set_pc_in_14_cycles(void) {
+    static const struct {
+        uint8_t opcode_low;
+        uint16_t extension;
+        unsigned index_address_register;
+        unsigned index_register;
+        unsigned base_register;
+        uint32_t index_value;
+        uint32_t expected_pc;
+    } cases[] = {
+        /* D0.W = -2, d8 = -4; vary every An base. */
+        {0xf0u, 0x00fcu, 0u, 0u, 0u, UINT32_C(0x0000fffe), UINT32_C(0x000002fa)},
+        {0xf1u, 0x00fcu, 0u, 0u, 1u, UINT32_C(0x0000fffe), UINT32_C(0x0000030a)},
+        {0xf2u, 0x00fcu, 0u, 0u, 2u, UINT32_C(0x0000fffe), UINT32_C(0x0000031a)},
+        {0xf3u, 0x00fcu, 0u, 0u, 3u, UINT32_C(0x0000fffe), UINT32_C(0x0000032a)},
+        {0xf4u, 0x00fcu, 0u, 0u, 4u, UINT32_C(0x0000fffe), UINT32_C(0x0000033a)},
+        {0xf5u, 0x00fcu, 0u, 0u, 5u, UINT32_C(0x0000fffe), UINT32_C(0x0000034a)},
+        {0xf6u, 0x00fcu, 0u, 0u, 6u, UINT32_C(0x0000fffe), UINT32_C(0x0000035a)},
+        /* A7 is both base and full-long index; restoration keeps SSP paired. */
+        {0xf7u, 0xf8feu, 1u, 7u, 7u, UINT32_C(0x00000300), UINT32_C(0x000005fe)},
+        /* PC base is the extension word at 0x102; D2.L is positive. */
+        {0xfbu, 0x28fcu, 0u, 2u, 0u, UINT32_C(0x00010000), UINT32_C(0x000100fe)},
+        /* A6.W = -2, d8 = +127, from the PC extension-word base. */
+        {0xfbu, 0xe07fu, 1u, 6u, 0u, UINT32_C(0x0000fffe), UINT32_C(0x0000017f)},
+    };
+
+    for (size_t item = 0u; item < sizeof(cases) / sizeof(cases[0]); ++item) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            0x4eu, cases[item].opcode_low,
+            (uint8_t)(cases[item].extension >> 8),
+            (uint8_t)cases[item].extension};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0x51000000) + reg;
+            before.address_registers[reg] = UINT32_C(0x00000300) + reg * 16u;
+        }
+        if (cases[item].index_address_register != 0u) {
+            before.address_registers[cases[item].index_register] =
+                cases[item].index_value;
+        } else {
+            before.data_registers[cases[item].index_register] =
+                cases[item].index_value;
+        }
+        if ((cases[item].opcode_low & 0xf8u) == 0xf0u) {
+            TEST_ASSERT_EQUAL_UINT(cases[item].base_register,
+                                   (unsigned)(cases[item].opcode_low & 7u));
+        }
+        /* Every matrix case assigns all An registers, so keep active SSP in
+         * sync even when A7 is not the selected EA base. */
+        before.ssp = before.address_registers[7];
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(cases[item].expected_pc, after.pc);
+        TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void jmp_absolute_short_sign_extends_target_in_10_cycles(void) {
     create_cpu();
     const uint8_t program[] = {0x4eu, 0xf8u, 0x80u, 0x20u}; /* JMP (xxx).W */
@@ -26394,6 +26480,7 @@ int main(void) {
     RUN_TEST(move_status_register_postincrement_neighbors_stay_unsupported);
     RUN_TEST(jmp_address_displacement_sets_pc_for_all_bases_in_10_cycles);
     RUN_TEST(jmp_address_displacement_defers_odd_target_error_to_next_fetch);
+    RUN_TEST(jmp_brief_indexed_address_and_pc_control_eas_set_pc_in_14_cycles);
     RUN_TEST(move_word_data_register_to_absolute_long_covers_all_registers);
     RUN_TEST(move_word_data_register_to_absolute_long_odd_destination_traps_before_write);
     RUN_TEST(move_word_data_register_to_absolute_long_neighbors_stay_unsupported);
