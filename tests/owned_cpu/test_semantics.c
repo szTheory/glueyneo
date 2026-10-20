@@ -25209,9 +25209,9 @@ static void adda_address_register_direct_to_a7_updates_only_the_active_bank(void
         uint32_t usp;
         uint32_t expected;
     } cases[] = {
-        {UINT16_C(0xd0cf), UINT16_C(0x271f), UINT32_C(0x12348001),
+        {UINT16_C(0xdecf), UINT16_C(0x271f), UINT32_C(0x12348001),
          UINT32_C(0x00002000), UINT32_C(0x00003000), UINT32_C(0x12340002)},
-        {UINT16_C(0xd1cf), UINT16_C(0x001f), UINT32_C(0x12348001),
+        {UINT16_C(0xdfcf), UINT16_C(0x001f), UINT32_C(0x12348001),
          UINT32_C(0x00002000), UINT32_C(0x00003000), UINT32_C(0x24690002)},
     };
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
@@ -25871,6 +25871,8 @@ static void suba_word_immediate_to_address_register_neighbors_stay_unsupported(v
 static void adda_direct_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
+        {{0xd0u, 0xfau}, "ADDA.W (d16,PC),A0"},
+        {{0xd1u, 0xfcu}, "ADDA.L #imm,A0"},
         {{0xd1u, 0xfau}, "ADDA.L (d16,PC),A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {

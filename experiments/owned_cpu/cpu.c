@@ -453,6 +453,14 @@ static unsigned adda_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 3u ? 2u : 4u;
 }
 
+static unsigned adda_register_direct_source_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000)) return 0u;
+    const unsigned source_mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (source_mode > 1u || (opmode != 3u && opmode != 7u)) return 0u;
+    return opmode == 3u ? 2u : 4u;
+}
+
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -7947,18 +7955,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_register,
             cpu->address_registers[destination_register] + source);
         *cycles = total_cycles;
-    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd1c0)) {
-        /* ADDA.L Dm,An (guest demanded): opmode 111, data-register direct
-         * source only. The full 32-bit sum replaces An without changing SR.
-         * PRM section 4 ADDA, pp. 4-7 to 4-8; UM Rev. 9.1 Table 8-4
-         * (printed p. 8-4), footnote **, gives register-direct 8(1/0). */
+    } else if (adda_register_direct_source_width(*opcode) != 0u) {
+        /* ADDA.{W,L} Dm/Am,An (selected-guest demand): opmodes 011/111 and
+         * direct Dn/An source only. Word sources sign-extend before the
+         * full-width sum; long sources use all bits. Sample the source before
+         * writing An so source/destination aliases use the original value.
+         * SR is unchanged. PRM §4 ADDA, pp. 4-7 to 4-8. UM Rev. 9.1
+         * Table 8-4 p. 8-4 gives the word row 8(1/0)+ and long row 6(1/0)+**;
+         * the register-direct footnote raises long to 8(1/0), so all direct
+         * source forms here take eight clocks. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned source_reg = (unsigned)(*opcode & 7u);
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned source_mode = (unsigned)((*opcode >> 3) & 7u);
+        const unsigned width = adda_register_direct_source_width(*opcode);
+        uint32_t source = source_mode == 0u
+            ? cpu->data_registers[source_reg]
+            : cpu->address_registers[source_reg];
+        if (width == 2u) source = sign_extend_word((uint16_t)source);
         write_address_register(cpu, destination_reg,
-            cpu->address_registers[destination_reg] +
-            cpu->data_registers[source_reg]);
+            cpu->address_registers[destination_reg] + source);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0xd0fc)) {
         /* ADDA.W #<data>,An for the word-immediate source only. The source
