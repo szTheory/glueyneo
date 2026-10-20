@@ -1182,6 +1182,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             : (uint32_t)encoded_displacement;
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(10);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4ef0) ||
+               *opcode == UINT16_C(0x4efb)) {
+        const uint32_t extension_address = cursor;
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* JMP (d8,An,Xn)/(d8,PC,Xn) admits only the MC68000 brief index
+         * extension. PRM §2.2.7/§2.2.12 defines a signed d8 plus a signed
+         * word or full-long index; §4 JMP pp. 4-108 to 4-109 restricts the
+         * destination to control EAs and preserves condition codes. The
+         * MC68000 UM Rev. 9.1 Table 8-10 (printed p. 8-8) gives 14(3/0).
+         * This no-prefetch core reads the opcode and extension only and does
+         * not fetch the target; the third table read is not a callback. */
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const uint32_t full_index = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? full_index
+            : sign_extend_word((uint16_t)full_index);
+        const uint32_t base = *opcode == UINT16_C(0x4efb)
+            ? extension_address
+            : cpu->address_registers[(unsigned)(*opcode & 7u)];
+        const uint32_t target = base + sign_extend_byte(extension) + index;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cursor = target;
+        *cycles = UINT64_C(14);
     } else if (*opcode == UINT16_C(0x4ef8)) {
         uint16_t encoded_address = 0u;
         status = fetch_word(cpu, &cursor, &encoded_address);
@@ -1212,10 +1249,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        /* Motorola M68000 Family Programmer's Reference Manual, JMP,
-         * section 4, p. 4-108: destination effective address becomes PC.
-         * The MC68000 User's Manual timing table 9-16 gives 12 clocks for
-         * absolute long. Differential semantics; hardware timing may vary. */
+        /* PRM §4 JMP p. 4-108 defines destination address -> PC. MC68000 UM
+         * Rev. 9.1 Table 8-10 (printed p. 8-8) gives absolute-long JMP as
+         * 12(3/0). This no-prefetch core reads the opcode and two address
+         * extension words; target refill is not a callback. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         cursor = ((uint32_t)high << 16) | (uint32_t)low;
