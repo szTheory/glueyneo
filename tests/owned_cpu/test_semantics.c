@@ -13565,6 +13565,162 @@ static void or_byte_data_register_to_data_register_neighbors_stay_unsupported(vo
     TEST_ASSERT_EQUAL_HEX32(before.data_registers[2], after.data_registers[2]);
 }
 
+static uint8_t sbcd_test_encode_decimal(unsigned value) {
+    return (uint8_t)(((value / 10u) << 4) | (value % 10u));
+}
+
+static unsigned sbcd_test_decode_decimal(uint8_t value) {
+    return (unsigned)(value >> 4) * 10u + (unsigned)(value & UINT8_C(0x0f));
+}
+
+/* Register-direct SBCD is the 68000 packed-decimal byte form only. The PRM
+ * defines C/X borrow and sticky Z; N/V are undefined and deliberately have no
+ * arithmetic oracle here. Valid BCD inputs are checked against decimal
+ * subtraction rather than a copied nibble implementation. Timing is UM Rev.
+ * 9.1 Chapter 8 Table 8-11 (printed p. 8-8): 6(1/0). */
+static void sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero(void) {
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            const unsigned case_index = source_register * 8u + destination_register;
+            unsigned destination_decimal =
+                (destination_register * 17u + source_register * 3u + 27u) % 100u;
+            const unsigned source_decimal =
+                (source_register * 19u + destination_register * 7u + 11u) % 100u;
+            if (source_register == destination_register) {
+                /* Aliasing reads one pre-instruction register value twice. */
+                destination_decimal = (source_register * 13u + 37u) % 100u;
+            }
+            const unsigned actual_source_decimal =
+                source_register == destination_register
+                    ? destination_decimal : source_decimal;
+            const unsigned extend_in = case_index & 1u;
+            const unsigned zero_in = (case_index >> 1) & 1u;
+            const int decimal_difference = (int)destination_decimal -
+                (int)actual_source_decimal - (int)extend_in;
+            const unsigned decimal_borrow = decimal_difference < 0 ? 1u : 0u;
+            const unsigned decimal_result = decimal_borrow != 0u
+                ? (unsigned)(decimal_difference + 100)
+                : (unsigned)decimal_difference;
+            const uint8_t expected_byte = sbcd_test_encode_decimal(decimal_result);
+            const unsigned expected_zero = zero_in != 0u && decimal_result == 0u;
+
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x8100) |
+                (uint16_t)(source_register << 9) |
+                (uint16_t)destination_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode
+            };
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &state));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                state.data_registers[reg] =
+                    UINT32_C(0x5a000000) | (uint32_t)sbcd_test_encode_decimal(
+                        (reg * 9u + case_index) % 100u);
+            }
+            state.data_registers[destination_register] =
+                UINT32_C(0xa1b2c300) |
+                (uint32_t)sbcd_test_encode_decimal(destination_decimal);
+            if (source_register != destination_register) {
+                state.data_registers[source_register] =
+                    UINT32_C(0xd4e5f600) |
+                    (uint32_t)sbcd_test_encode_decimal(source_decimal);
+            }
+            state.sr = (uint16_t)(UINT16_C(0x270a) |
+                (extend_in != 0u ? UINT16_C(0x0010) : 0u) |
+                (zero_in != 0u ? UINT16_C(0x0004) : 0u));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+            const uint32_t source_before = state.data_registers[source_register];
+            const uint32_t destination_before =
+                state.data_registers[destination_register];
+            const uint16_t sr_before = state.sr;
+            const size_t reads_before = memory.reads;
+
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(6));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+            if (source_register != destination_register) {
+                TEST_ASSERT_EQUAL_HEX32(source_before,
+                                        observation.data_registers[source_register]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(
+                (destination_before & UINT32_C(0xffffff00)) | expected_byte,
+                observation.data_registers[destination_register]);
+            TEST_ASSERT_EQUAL_HEX16(
+                (uint16_t)(sr_before & UINT16_C(0xffe0)),
+                (uint16_t)(observation.sr & UINT16_C(0xffe0)));
+            TEST_ASSERT_EQUAL_UINT(decimal_borrow,
+                (observation.sr & UINT16_C(0x0010)) != 0u ? 1u : 0u);
+            TEST_ASSERT_EQUAL_UINT(decimal_borrow,
+                (observation.sr & UINT16_C(0x0001)) != 0u ? 1u : 0u);
+            TEST_ASSERT_EQUAL_UINT(expected_zero,
+                (observation.sr & UINT16_C(0x0004)) != 0u ? 1u : 0u);
+            TEST_ASSERT_EQUAL_UINT(destination_decimal,
+                                   sbcd_test_decode_decimal(
+                                       (uint8_t)destination_before));
+            TEST_ASSERT_EQUAL_UINT(actual_source_decimal,
+                                   sbcd_test_decode_decimal((uint8_t)source_before));
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void sbcd_register_counter_preflight_preserves_operands(void) {
+    const uint8_t register_program[] = {0x81u, 0x01u}; /* SBCD.B D0,D1 */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(register_program, sizeof(register_program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x11223307);
+    state.data_registers[1] = UINT32_C(0x44556615);
+    state.sr = UINT16_C(0x2714);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, UINT64_C(0), 0u, 0u, UINT64_MAX - UINT64_C(5)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(6));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(state.data_registers[0], after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(state.data_registers[1], after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(state.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    tearDown();
+}
+
+static void sbcd_predecrement_memory_form_stays_unsupported(void) {
+    const uint8_t memory_program[] = {0x81u, 0x08u}; /* SBCD.B -(A0),-(A0) */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(memory_program, sizeof(memory_program)));
+    const owned_cpu_run_result unsupported = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, unsupported.reason);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    tearDown();
+}
+
 /* Guest-observed encoding (plan 05-21 rerun 3): MOVE.L Dm,Dn. Semantics: PRM
  * section 4 MOVE, pp. 4-116 to 4-118 (all 32 bits copied, N/Z from the long,
  * V/C cleared, X unaffected). Timing: MC68000 User's Manual Rev. 9.1 Table
@@ -30169,6 +30325,9 @@ int main(void) {
     RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(or_byte_data_register_to_data_register_neighbors_stay_unsupported);
+    RUN_TEST(sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero);
+    RUN_TEST(sbcd_register_counter_preflight_preserves_operands);
+    RUN_TEST(sbcd_predecrement_memory_form_stays_unsupported);
     RUN_TEST(or_long_data_register_to_data_register_uses_8_cycles);
     RUN_TEST(or_byte_displacement_memory_source_to_data_register_uses_12_cycles);
     RUN_TEST(or_byte_word_long_memory_sources_cover_all_data_alterable_eas);
