@@ -100,6 +100,7 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
 | 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
+| 13 | `zoom_incompatible` | Optional `000-lo.lo` board zoom data has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 
 Matching is by content and identity, never by file name alone. A BIOS archive
 is checked before the game archive, so a missing or wrong BIOS is reported as
@@ -132,7 +133,7 @@ behave the same and stay silent.
 
 | Log line | Cause |
 | --- | --- |
-| `glueyneo: MVS bundle loaded` | The bundle was accepted by `gn_load_mvs` |
+| `glueyneo: MVS bundle loaded` | The bundle was accepted by the compatible v1/v2 or v3 native loader |
 | `glueyneo: MVS bundle rejected: malformed` | Truncated bundle, a region descriptor outside the content, or an unrepresentable length |
 | `glueyneo: MVS bundle rejected: unsupported profile` | Bundle version, profile, region count or total size outside the selected profile |
 | `glueyneo: MVS bundle rejected: missing audio BIOS` | Legacy v1 lacks the reset-selected audio source; rejection occurs before instance creation |
@@ -142,9 +143,10 @@ behave the same and stay silent.
 The native MVS v1 prefix remains loadable for compatibility; execution cannot
 fetch missing audio BIOS bytes. The local qualifier reports
 `missing_audio_region` without guest execution for such a bundle. Version 2
-carries an explicit audio BIOS region and retains the existing size, ownership
-and transactional-load validation. A failed Libretro legacy load leaves the
-adapter ready to accept a valid v2 bundle.
+carries an explicit audio BIOS region. Version 3 adds the required Y-zoom
+lookup role and keeps audio BIOS optional. Both use exact size, ownership and
+transactional-load validation. A failed Libretro legacy load leaves the
+adapter ready to accept a valid v2 or v3 bundle.
 
 ## Private MVS execution diagnostics
 

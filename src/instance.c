@@ -105,7 +105,7 @@ typedef struct {
     uint16_t frame_input;
     uint32_t mvs_inputs;
     uint8_t marker_tile[GN_FIXTURE_TILE_SIZE];
-    gn_mvs_owned_region mvs_regions[GN_MVS_MAX_REGIONS];
+    gn_mvs_owned_region mvs_regions[GN_MVS_V3_MAX_REGIONS];
     size_t mvs_region_count;
     uint8_t *mvs_work_ram;
     size_t mvs_work_ram_size;
@@ -2133,27 +2133,37 @@ GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
     return GN_STATUS_OK;
 }
 
-GN_API gn_status gn_load_mvs(gn_instance *instance,
-                             const gn_mvs_manifest *manifest) {
-    if (instance == NULL || manifest == NULL) return GN_STATUS_INVALID_ARGUMENT;
-    if ((manifest->version != GN_MVS_MANIFEST_VERSION &&
-         manifest->version != GN_MVS_MANIFEST_VERSION_LEGACY) ||
-        manifest->profile != GN_MVS_PROFILE_MSX) {
+static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
+                                     uint32_t profile, size_t region_count,
+                                     const gn_mvs_region *regions,
+                                     size_t region_capacity) {
+    if (instance == NULL || regions == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM &&
+                      region_capacity == GN_MVS_V3_MAX_REGIONS;
+    if ((!is_v3 && version != GN_MVS_MANIFEST_VERSION &&
+         version != GN_MVS_MANIFEST_VERSION_LEGACY) ||
+        profile != GN_MVS_PROFILE_MSX) {
         return GN_STATUS_UNSUPPORTED_PROFILE;
     }
-    const size_t required_regions = manifest->version == GN_MVS_MANIFEST_VERSION_LEGACY
+    const size_t required_regions = version == GN_MVS_MANIFEST_VERSION_LEGACY
         ? GN_MVS_LEGACY_REGIONS : GN_MVS_MAX_REGIONS;
-    if (manifest->region_count != required_regions) return GN_STATUS_INVALID_MEDIA;
+    if ((is_v3 && region_count != GN_MVS_V3_MAX_REGIONS - 1u &&
+         region_count != GN_MVS_V3_MAX_REGIONS) ||
+        (!is_v3 && region_count != required_regions) ||
+        region_count > region_capacity) return GN_STATUS_INVALID_MEDIA;
     uint32_t roles = 0u;
     size_t total = 0u;
-    static const size_t expected_sizes[GN_MVS_MAX_REGIONS] = {
+    static const size_t expected_sizes[GN_MVS_V3_MAX_REGIONS] = {
         GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
         GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_SAMPLES_BYTES,
-        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES};
-    for (size_t index = 0u; index < manifest->region_count; ++index) {
-        const gn_mvs_region *region = &manifest->regions[index];
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES,
+        GN_MVS_Y_ZOOM_BYTES};
+    const unsigned max_role = is_v3 ? GN_MVS_V3_MAX_REGIONS :
+        (unsigned)required_regions;
+    for (size_t index = 0u; index < region_count; ++index) {
+        const gn_mvs_region *region = &regions[index];
         if (region->role < GN_MVS_REGION_BIOS ||
-            (unsigned)region->role > required_regions ||
+            (unsigned)region->role > max_role ||
             region->source == NULL || region->source_size == 0u ||
             region->source_size != region->mapped_size ||
             region->source_size != expected_sizes[(unsigned)region->role - 1u] ||
@@ -2171,11 +2181,23 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
         total += region->source_size;
     }
     uint32_t expected_roles = 0u;
-    for (unsigned role = GN_MVS_REGION_BIOS;
-         role <= required_regions; ++role) {
-        expected_roles |= UINT32_C(1) << role;
+    if (is_v3) {
+        for (unsigned role = GN_MVS_REGION_BIOS;
+             role <= GN_MVS_REGION_SPRITES; ++role)
+            expected_roles |= UINT32_C(1) << role;
+        expected_roles |= UINT32_C(1) << GN_MVS_REGION_Y_ZOOM;
+        const uint32_t optional_audio_bios =
+            UINT32_C(1) << GN_MVS_REGION_AUDIO_BIOS;
+        if (roles != expected_roles &&
+            roles != (expected_roles | optional_audio_bios))
+            return GN_STATUS_INVALID_MEDIA;
+    } else {
+        for (unsigned role = GN_MVS_REGION_BIOS;
+             role <= required_regions; ++role) {
+            expected_roles |= UINT32_C(1) << role;
+        }
+        if (roles != expected_roles) return GN_STATUS_INVALID_MEDIA;
     }
-    if (roles != expected_roles) return GN_STATUS_INVALID_MEDIA;
 
     const gn_allocator allocator = instance->allocator;
     gn_image *candidate = (gn_image *)gn_allocate(&allocator, sizeof(*candidate));
@@ -2183,7 +2205,7 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
     memset(candidate, 0, sizeof(*candidate));
     candidate->allocator = allocator;
     candidate->profile = GN_MVS_PROFILE_MSX;
-    candidate->mvs_region_count = manifest->region_count;
+    candidate->mvs_region_count = region_count;
     candidate->mvs_work_ram_size = (size_t)0x10000u;
     candidate->mvs_work_ram = (uint8_t *)gn_allocate(
         &allocator, candidate->mvs_work_ram_size);
@@ -2205,8 +2227,8 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
     memset(candidate->mvs_video_ram, 0,
            candidate->mvs_video_ram_words * sizeof(*candidate->mvs_video_ram));
     memset(candidate->mvs_palette_ram, 0, candidate->mvs_palette_ram_size);
-    for (size_t index = 0u; index < manifest->region_count; ++index) {
-        const gn_mvs_region *source = &manifest->regions[index];
+    for (size_t index = 0u; index < region_count; ++index) {
+        const gn_mvs_region *source = &regions[index];
         gn_mvs_owned_region *destination = &candidate->mvs_regions[index];
         destination->bytes = (uint8_t *)gn_allocate(&allocator,
                                                     source->source_size);
@@ -2271,6 +2293,24 @@ GN_API gn_status gn_load_mvs(gn_instance *instance,
     instance->image = candidate;
     gn_free_image(previous);
     return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_load_mvs(gn_instance *instance,
+                             const gn_mvs_manifest *manifest) {
+    if (manifest == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    return gn_load_mvs_regions(instance, manifest->version, manifest->profile,
+                               manifest->region_count, manifest->regions,
+                               GN_MVS_MAX_REGIONS);
+}
+
+GN_API gn_status gn_load_mvs_v3(gn_instance *instance,
+                                const gn_mvs_manifest_v3 *manifest) {
+    if (manifest == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (manifest->version != GN_MVS_MANIFEST_VERSION_ZOOM)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    return gn_load_mvs_regions(instance, manifest->version, manifest->profile,
+                               manifest->region_count, manifest->regions,
+                               GN_MVS_V3_MAX_REGIONS);
 }
 
 GN_API gn_status gn_reset(gn_instance *instance) {
@@ -2951,7 +2991,21 @@ static size_t gn_mvs_collect_sprite_line(const gn_image *image,
     return count;
 }
 
-static int gn_mvs_sprite_zoom_supported(const gn_image *image) {
+static const gn_mvs_owned_region *gn_mvs_y_zoom_region(
+    const gn_image *image) {
+    for (size_t index = 0u;
+         index < image->mvs_region_count &&
+         index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        if (image->mvs_regions[index].role == GN_MVS_REGION_Y_ZOOM)
+            return &image->mvs_regions[index];
+    }
+    return NULL;
+}
+
+static int gn_mvs_sprite_zoom_supported(
+    const gn_image *image, const gn_mvs_owned_region *y_zoom) {
+    if (y_zoom != NULL && (y_zoom->bytes == NULL ||
+                           y_zoom->size != GN_MVS_Y_ZOOM_BYTES)) return 0;
     uint16_t active[96];
     for (uint32_t y = 0u; y < UINT32_C(224); ++y) {
         const uint32_t scanline = UINT32_C(0x10) + y;
@@ -2975,11 +3029,9 @@ static int gn_mvs_sprite_zoom_supported(const gn_image *image) {
                 zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
             }
             if (x >= UINT32_C(0x140) && x <= UINT32_C(0x1f0)) continue;
-            /* The board's 000-lo Y-zoom ROM is separate from the selected
-             * cartridge bundle. Its full-scale entry is identity; other rows
-             * remain unsupported until an independently sourced algorithm is
-             * available, rather than silently drawing the wrong shape. */
-            if (zoom_y != UINT32_C(0xff)) return 0;
+            if (zoom_y != UINT32_C(0xff) &&
+                (y_zoom == NULL || y_zoom->bytes == NULL ||
+                 y_zoom->size != GN_MVS_Y_ZOOM_BYTES)) return 0;
         }
     }
     return 1;
@@ -3098,6 +3150,7 @@ static uint8_t gn_mvs_sprite_pen(const gn_mvs_owned_region *sprites,
 
 static void gn_mvs_draw_sprite_line(const gn_image *image,
                                     const gn_mvs_owned_region *sprites,
+                                    const gn_mvs_owned_region *y_zoom,
                                     size_t decoded_size, size_t address_mask,
                                     uint32_t scanline, uint8_t *row) {
     uint16_t active[96];
@@ -3138,12 +3191,26 @@ static void gn_mvs_draw_sprite_line(const gn_image *image,
                 invert = !invert;
             }
         }
-        uint32_t source_y = zoom_line;
-        if (invert != 0) source_y = UINT32_C(0x1ff) - source_y;
-
         const uint32_t sprite_x = x;
-        const uint32_t tile = source_y >> 4;
-        uint32_t sprite_y = source_y & UINT32_C(0x0f);
+        uint32_t tile;
+        uint32_t sprite_y;
+        if (y_zoom != NULL) {
+            const size_t lookup_index =
+                ((size_t)zoom_y << 8) | (size_t)zoom_line;
+            if (lookup_index >= y_zoom->size) continue;
+            const uint8_t row_and_tile = y_zoom->bytes[lookup_index];
+            tile = (uint32_t)row_and_tile >> 4;
+            sprite_y = (uint32_t)row_and_tile & UINT32_C(0x0f);
+            if (invert != 0) {
+                sprite_y ^= UINT32_C(0x0f);
+                tile ^= UINT32_C(0x1f);
+            }
+        } else {
+            uint32_t source_y = zoom_line;
+            if (invert != 0) source_y = UINT32_C(0x1ff) - source_y;
+            tile = source_y >> 4;
+            sprite_y = source_y & UINT32_C(0x0f);
+        }
         const size_t attr_offset =
             ((size_t)sprite << 6) | ((size_t)tile << 1);
         const uint16_t attr = image->mvs_video_ram[attr_offset + 1u];
@@ -3232,8 +3299,10 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
 
     const gn_mvs_owned_region *fixed = NULL;
     const gn_mvs_owned_region *sprites = NULL;
+    const gn_mvs_owned_region *y_zoom = gn_mvs_y_zoom_region(image);
     for (size_t index = 0u;
-         index < image->mvs_region_count && index < GN_MVS_MAX_REGIONS;
+         index < image->mvs_region_count &&
+         index < GN_MVS_V3_MAX_REGIONS;
          ++index) {
         if (image->mvs_regions[index].role == GN_MVS_REGION_FIXED) {
             fixed = &image->mvs_regions[index];
@@ -3271,7 +3340,8 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
         decoded_capacity *= (size_t)2u;
     }
     const size_t sprite_address_mask = decoded_capacity - 1u;
-    if (decoded_capacity == 0u || !gn_mvs_sprite_zoom_supported(image))
+    if (decoded_capacity == 0u ||
+        !gn_mvs_sprite_zoom_supported(image, y_zoom))
         return GN_STATUS_UNSUPPORTED_PROFILE;
 
     static const uint8_t fixed_pixel_offsets[4] = {
@@ -3286,7 +3356,7 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
                    sizeof(backdrop));
         }
 
-        gn_mvs_draw_sprite_line(image, sprites, decoded_size,
+        gn_mvs_draw_sprite_line(image, sprites, y_zoom, decoded_size,
                                 sprite_address_mask, scanline, row);
 
         const size_t map_row = (size_t)(UINT32_C(0x7000) |

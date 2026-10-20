@@ -109,12 +109,20 @@ class SelectedMVSContentTests(unittest.TestCase):
     REGION_LENGTHS = (0x80000, 0x500000, 0x20000, 0x20000, 0xA00000, 0x3000000)
     PROFILE_MSX = 0x4D53584D
 
-    def make_bundle(self, directory: Path, *, malformed: bool = False) -> Path:
-        roles = (1, 2, 3, 4, 5, 6)
-        bundle = bytearray(b"GNMV" + (1).to_bytes(4, "big") +
+    def make_bundle(self, directory: Path, *, malformed: bool = False,
+                    version: int = 1, roles: tuple[int, ...] | None = None) -> Path:
+        if roles is None:
+            roles = ((1, 2, 3, 4, 5, 6) if version == 1 else
+                     (1, 2, 3, 4, 5, 6, 7) if version == 2 else
+                     (1, 2, 3, 4, 5, 6, 8))
+        lengths_by_role = dict(zip(range(1, 7), self.REGION_LENGTHS)) | {
+            7: 0x20000, 8: 0x20000,
+        }
+        bundle = bytearray(b"GNMV" + version.to_bytes(4, "big") +
                            self.PROFILE_MSX.to_bytes(4, "big") +
-                           (6).to_bytes(4, "big"))
-        for role, length in zip(roles, self.REGION_LENGTHS):
+                           len(roles).to_bytes(4, "big"))
+        for role in roles:
+            length = lengths_by_role[role]
             if malformed and role == 1:
                 length -= 1
             bundle.extend(role.to_bytes(4, "big"))
@@ -163,6 +171,33 @@ class SelectedMVSContentTests(unittest.TestCase):
         self.assertNotIn("content_sha256", identity)
         self.assertNotIn(str(content), serialized)
         self.assertNotIn(content_digest, serialized)
+
+    def test_legacy_and_versioned_zoom_bundles_are_structurally_accepted(self) -> None:
+        for version, roles in (
+            (1, (1, 2, 3, 4, 5, 6)),
+            (2, (1, 2, 3, 4, 5, 6, 7)),
+            (3, (1, 2, 3, 4, 5, 6, 8)),
+            (3, (1, 2, 3, 4, 5, 6, 7, 8)),
+        ):
+            with self.subTest(version=version, roles=roles), \
+                    tempfile.TemporaryDirectory() as temporary:
+                content = self.make_bundle(Path(temporary), version=version,
+                                           roles=roles)
+                self.assertTrue(smoke.is_normalized_mvs_bundle(content.read_bytes()))
+
+    def test_wrong_zoom_version_role_sets_are_rejected(self) -> None:
+        invalid = (
+            (2, (1, 2, 3, 4, 5, 6, 8)),
+            (3, (1, 2, 3, 4, 5, 6, 7)),
+            (3, (1, 2, 3, 4, 5, 6, 7, 7)),
+            (4, (1, 2, 3, 4, 5, 6)),
+        )
+        for version, roles in invalid:
+            with self.subTest(version=version, roles=roles), \
+                    tempfile.TemporaryDirectory() as temporary:
+                content = self.make_bundle(Path(temporary), version=version,
+                                           roles=roles)
+                self.assertFalse(smoke.is_normalized_mvs_bundle(content.read_bytes()))
 
     def test_malformed_selected_bundle_is_rejected_before_frontend_launch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

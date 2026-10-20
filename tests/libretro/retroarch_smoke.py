@@ -38,8 +38,14 @@ GNMV_REGION_LENGTHS = {
     4: 0x20000,
     5: 0xA00000,
     6: 0x3000000,
+    7: 0x20000,
+    8: 0x20000,
 }
-GNMV_MAX_BYTES = 64 * 1024 * 1024
+GNMV_LEGACY_ROLES = frozenset(range(1, 7))
+GNMV_V2_ROLES = frozenset(range(1, 8))
+GNMV_V3_REQUIRED_ROLES = frozenset((*range(1, 7), 8))
+GNMV_MAX_REGIONS = 8
+GNMV_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
 WIDTH = 320
 HEIGHT = 224
 RIGHT_KEY_CODE = 124
@@ -79,14 +85,26 @@ def sha256(path: Path) -> str:
 
 def is_normalized_mvs_bundle(content: bytes) -> bool:
     if (len(content) < 16 or content[:4] != b"GNMV" or
-            int.from_bytes(content[4:8], "big") != 1 or
             int.from_bytes(content[8:12], "big") != GNMV_PROFILE_MSX or
-            int.from_bytes(content[12:16], "big") != len(GNMV_REGION_LENGTHS) or
             len(content) > GNMV_MAX_BYTES):
+        return False
+    version = int.from_bytes(content[4:8], "big")
+    region_count = int.from_bytes(content[12:16], "big")
+    if version == 1:
+        expected_roles = GNMV_LEGACY_ROLES
+    elif version == 2:
+        expected_roles = GNMV_V2_ROLES
+    elif version == 3 and region_count in (7, 8):
+        expected_roles = GNMV_V3_REQUIRED_ROLES
+        if region_count == 8:
+            expected_roles = expected_roles | {7}
+    else:
+        return False
+    if region_count != len(expected_roles) or region_count > GNMV_MAX_REGIONS:
         return False
     cursor = 16
     found: set[int] = set()
-    for _ in range(len(GNMV_REGION_LENGTHS)):
+    for _ in range(region_count):
         if len(content) - cursor < 12:
             return False
         role = int.from_bytes(content[cursor:cursor + 4], "big")
@@ -98,7 +116,7 @@ def is_normalized_mvs_bundle(content: bytes) -> bool:
             return False
         cursor += size
         found.add(role)
-    return cursor == len(content) and found == set(GNMV_REGION_LENGTHS)
+    return cursor == len(content) and found == expected_roles
 
 
 def sanitize_diagnostic_text(text: str, *, temporary_root: Path | None = None) -> str:

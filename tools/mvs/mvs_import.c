@@ -27,18 +27,21 @@
 enum { IMPORT_OK, IMPORT_MALFORMED, IMPORT_UNSUPPORTED, IMPORT_LIMIT,
        IMPORT_PROFILE, IMPORT_DECOMPRESS, IMPORT_MEMORY, IMPORT_AMBIGUOUS,
        IMPORT_MISSING_INPUT, IMPORT_UNSUPPORTED_SET, IMPORT_BIOS_MISSING,
-       IMPORT_BIOS_INCOMPATIBLE, IMPORT_OUTPUT };
+       IMPORT_BIOS_INCOMPATIBLE, IMPORT_OUTPUT, IMPORT_ZOOM_INCOMPATIBLE };
 
 #define ZIP_LEGACY_ENTRIES 6u
 #define ZIP_ENTRIES_MAX 7u
+#define SELECTED_ROLE_MAX 8u
 #define AUDIO_BIOS_ROLE 7u
+#define Y_ZOOM_ROLE 8u
 #define GNMV_VERSION_LEGACY 1u
 #define GNMV_VERSION_AUDIO_BIOS 2u
+#define GNMV_VERSION_Y_ZOOM 3u
 #define SOURCE_ENTRIES_MAX 64u
 #define SOURCE_ZIP_MAX (96u * 1024u * 1024u)
 #define ZIP_INPUT_MAX (64u * 1024u * 1024u)
 #define REGION_MAX (48u * 1024u * 1024u)
-#define OUTPUT_MAX (64u * 1024u * 1024u)
+#define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define BUNDLE_HEADER 16u
 #define BUNDLE_ENTRY_HEADER 12u
 
@@ -92,6 +95,12 @@ static const source_member selected_bios = {
 static const source_member selected_audio_bios = {
     "sm1.sm1", 0x20000u, AUDIO_BIOS_ROLE, 0u, TRANSFORM_COPY,
     0x94416d67u, "42f9d7ddd6c0931fd64226a60dc73602b2819dcf"
+};
+
+/* The exact board lookup ROM in the pinned MAME neogeo.cpp source register. */
+static const source_member selected_y_zoom = {
+    "000-lo.lo", 0x20000u, Y_ZOOM_ROLE, 0u, TRANSFORM_COPY,
+    0x5a86cff2u, "5992277debadeb64d1c1c64b0a92d9293eaf7e4a"
 };
 
 typedef struct {
@@ -185,10 +194,10 @@ static uint32_t role_for_name(const uint8_t *name, size_t length) {
 }
 
 static uint32_t expected_size(uint32_t role) {
-    static const uint32_t sizes[ZIP_ENTRIES_MAX] = {
+    static const uint32_t sizes[SELECTED_ROLE_MAX] = {
         0x80000u, 0x500000u, 0x20000u, 0x20000u, 0xa00000u, 0x3000000u,
-        0x20000u};
-    return role == 0u || role > ZIP_ENTRIES_MAX ? 0u : sizes[role - 1u];
+        0x20000u, 0x20000u};
+    return role == 0u || role > SELECTED_ROLE_MAX ? 0u : sizes[role - 1u];
 }
 
 static int safe_name(const uint8_t *name, size_t length) {
@@ -539,14 +548,19 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
     if (game_count != sizeof(selected_sources) / sizeof(selected_sources[0])) return IMPORT_UNSUPPORTED_SET;
     size_t selected_bios_count = 0u;
     size_t selected_audio_bios_count = 0u;
+    size_t selected_y_zoom_count = 0u;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_bios.name) == 0) ++selected_bios_count;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_audio_bios.name) == 0)
             ++selected_audio_bios_count;
+    for (size_t i = 0u; i < bios_count; ++i)
+        if (strcmp(bios[i].name, selected_y_zoom.name) == 0)
+            ++selected_y_zoom_count;
     if (selected_bios_count == 0u) return IMPORT_BIOS_MISSING;
     if (selected_bios_count != 1u) return IMPORT_AMBIGUOUS;
     if (selected_audio_bios_count > 1u) return IMPORT_AMBIGUOUS;
+    if (selected_y_zoom_count > 1u) return IMPORT_AMBIGUOUS;
     for (size_t i = 0u; i < bios_count; ++i)
         if (strcmp(bios[i].name, selected_bios.name) == 0 && bios[i].expanded != selected_bios.size)
             return IMPORT_BIOS_INCOMPATIBLE;
@@ -554,17 +568,27 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
         if (strcmp(bios[i].name, selected_audio_bios.name) == 0 &&
             bios[i].expanded != selected_audio_bios.size)
             return IMPORT_BIOS_INCOMPATIBLE;
+    for (size_t i = 0u; i < bios_count; ++i)
+        if (strcmp(bios[i].name, selected_y_zoom.name) == 0 &&
+            bios[i].expanded != selected_y_zoom.size)
+            return IMPORT_ZOOM_INCOMPATIBLE;
     size_t expanded_total = 0u;
     for (size_t i = 0u; i < game_count; ++i) expanded_total += game[i].expanded;
     for (size_t i = 0u; i < bios_count; ++i) {
         if (bios[i].expanded > 128u * 1024u * 1024u - expanded_total) return IMPORT_LIMIT;
         expanded_total += bios[i].expanded;
     }
-    const uint32_t output_count = ZIP_LEGACY_ENTRIES +
-        (uint32_t)(selected_audio_bios_count != 0u);
+    uint32_t output_roles[SELECTED_ROLE_MAX] = {0u};
+    uint32_t output_count = ZIP_LEGACY_ENTRIES;
+    for (uint32_t role = 1u; role <= ZIP_LEGACY_ENTRIES; ++role)
+        output_roles[role - 1u] = role;
+    if (selected_audio_bios_count != 0u)
+        output_roles[output_count++] = AUDIO_BIOS_ROLE;
+    if (selected_y_zoom_count != 0u)
+        output_roles[output_count++] = Y_ZOOM_ROLE;
     size_t output_size = BUNDLE_HEADER + (size_t)output_count * BUNDLE_ENTRY_HEADER;
-    for (uint32_t role = 1u; role <= output_count; ++role)
-        output_size += expected_size(role);
+    for (uint32_t index = 0u; index < output_count; ++index)
+        output_size += expected_size(output_roles[index]);
     if (output_size > OUTPUT_MAX) return IMPORT_LIMIT;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     /* Test-only allocation-failure seam, absent from the shipping importer. */
@@ -576,12 +600,15 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
 #endif
     if (bundle == NULL) return IMPORT_MEMORY;
     memcpy(bundle, "GNMV", 4u);
-    put32(bundle + 4u, selected_audio_bios_count != 0u
-        ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
+    put32(bundle + 4u, selected_y_zoom_count != 0u
+        ? GNMV_VERSION_Y_ZOOM
+        : selected_audio_bios_count != 0u
+            ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
     put32(bundle + 8u, UINT32_C(0x4d53584d));
     put32(bundle + 12u, output_count);
-    uint8_t *regions[ZIP_ENTRIES_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
-    for (uint32_t role = 1u; role <= output_count; ++role) {
+    uint8_t *regions[SELECTED_ROLE_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
+    for (uint32_t index = 0u; index < output_count; ++index) {
+        const uint32_t role = output_roles[index];
         put32(bundle + cursor, role); put64(bundle + cursor + 4u, expected_size(role)); cursor += BUNDLE_ENTRY_HEADER;
         regions[role] = bundle + cursor; cursor += expected_size(role);
     }
@@ -597,18 +624,23 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
             status = source_expand(zip, &entries[i], temporary);
             if (status != IMPORT_OK) { free(temporary); goto selected_fail; }
             if (z == 1u && strcmp(entries[i].name, selected_bios.name) != 0 &&
-                strcmp(entries[i].name, selected_audio_bios.name) != 0)
+                strcmp(entries[i].name, selected_audio_bios.name) != 0 &&
+                strcmp(entries[i].name, selected_y_zoom.name) != 0)
                 continue;
             const source_member *member = z == 1u ? NULL : find_source(entries[i].name);
             if (z == 1u) {
                 const source_member *bios_member =
                     strcmp(entries[i].name, selected_bios.name) == 0
-                        ? &selected_bios : &selected_audio_bios;
+                        ? &selected_bios
+                        : strcmp(entries[i].name, selected_audio_bios.name) == 0
+                            ? &selected_audio_bios : &selected_y_zoom;
 #if !defined(MVS_IMPORT_TEST_IDENTITIES)
                 char digest[41]; sha1_hex(temporary, entries[i].expanded, digest);
                 if (entries[i].crc != bios_member->crc ||
                     strcmp(digest, bios_member->sha1) != 0) {
-                    free(temporary); status = IMPORT_BIOS_INCOMPATIBLE;
+                    free(temporary);
+                    status = bios_member == &selected_y_zoom
+                        ? IMPORT_ZOOM_INCOMPATIBLE : IMPORT_BIOS_INCOMPATIBLE;
                     goto selected_fail;
                 }
 #endif
@@ -617,9 +649,12 @@ int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
                         regions[selected_bios.role][j] = temporary[j + 1u];
                         regions[selected_bios.role][j + 1u] = temporary[j];
                     }
-                } else {
+                } else if (bios_member == &selected_audio_bios) {
                     memcpy(regions[selected_audio_bios.role], temporary,
                            selected_audio_bios.size);
+                } else {
+                    memcpy(regions[selected_y_zoom.role], temporary,
+                           selected_y_zoom.size);
                 }
                 continue;
             }
@@ -661,6 +696,7 @@ static const char *status_message(int status) {
         case IMPORT_BIOS_MISSING: return "BIOS archive lacks the required BIOS member; supply the Europe MVS v2 BIOS archive";
         case IMPORT_BIOS_INCOMPATIBLE: return "BIOS member does not match the required BIOS; supply the Europe MVS v2 BIOS archive";
         case IMPORT_OUTPUT: return "normalized media could not be published atomically";
+        case IMPORT_ZOOM_INCOMPATIBLE: return "board zoom lookup does not match the required MVS data";
         default: return "MVS media import failed";
     }
 }

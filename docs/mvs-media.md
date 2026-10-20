@@ -1,7 +1,8 @@
 # Selected MVS media contract
 
-This document describes the current, bounded `GNMV` version-2 role-bundle (with explicit version-1 compatibility)
-contract and the exact public MAME metadata used for the selected Metal Slug X
+This document describes the current bounded `GNMV` version-3 zoom-table
+role-bundle, with explicit version-1/version-2 compatibility, and the public
+MAME metadata used for the selected Metal Slug X
 profile. It does not claim that the private archive or BIOS has been accepted,
 that the title boots, or that MAME describes original hardware perfectly.
 
@@ -20,8 +21,11 @@ The public `ROM_START(mslugx)` declaration specifies these mapped regions:
 | Samples | `cslot1:ymsnd:adpcma` | `0xa00000` | Three contiguous sample loads: 4 MiB, 4 MiB, 2 MiB |
 | Sprites | `cslot1:sprites` | `0x3000000` | Six 8 MiB `ROM_LOAD16_BYTE` lanes, interleaved in pairs |
 | Audio BIOS (v2) | `audiobios` | `0x20000` | Separate SM1 source in `NEO_BIOS_AUDIO_128K`; S25t |
+| Y-zoom lookup (v3) | `spritegen:zoomy` | `0x20000` | Separate `000-lo.lo` board-data region; S38/S38a/S38b |
 
-The v2 normalized region payload is `0x3fe0000` bytes (63.875 MiB); legacy v1 remains `0x3fc0000` bytes (63.75 MiB). These
+The v1 normalized region payload is `0x3fc0000` bytes (63.75 MiB); v2 with
+audio BIOS is `0x3fe0000` bytes (63.875 MiB); v3 without/with audio BIOS is
+`0x3fe0000`/`0x4000000` bytes (63.875/64 MiB). These
 sizes and transforms come from MAME source metadata. They are not observations
 of physical silicon. The MAME source comment at the Metal Slug X protection
 selector still asks how a selector should be calculated; that path remains an
@@ -35,13 +39,15 @@ The shared BIOS region is declared in
 
 ## Native API and bundle
 
-`GN_MVS_MANIFEST_VERSION` is 2; the diagnostic manifest-v1 ABI remains
-unchanged. The MVS region array appends role 7 without renumbering roles 1-6.
-`gn_load_mvs` accepts v2/count7 or legacy v1/count6, never reads a seventh
-legacy entry, and requires their
-profile-specific sizes, validates the aggregate limit and byte-lane descriptor,
-then owns its copies. A candidate image is initialized before it replaces the
-previous image. A rejected candidate leaves the current image intact.
+`GN_MVS_MANIFEST_VERSION` and `gn_mvs_manifest` retain the v1/v2 contract and
+seven-entry layout. `gn_load_mvs` accepts v2/count7 or legacy v1/count6 and
+keeps those paths unchanged. The additive `gn_mvs_manifest_v3` and
+`gn_load_mvs_v3` use an eight-entry descriptor array for GNMV v3. V3 requires
+roles 1-6 and role 8 (Y-zoom lookup); role 7 (audio BIOS) is optional. Both
+loaders validate role uniqueness, exact role sizes, resource limits and byte
+layout, then own their copies. A candidate image is initialized before it
+replaces the previous image. A rejected candidate leaves the current image
+intact.
 
 The native v1 prefix remains loadable, but its absent audio BIOS cannot supply
 the reset-selected source. The Libretro loader rejects a structurally valid v1
@@ -59,8 +65,8 @@ the function signature and prefix are now fixed for size-aware evolution, while
 the observation `version` identifies the full set of fields the library knows.
 
 `GNMV` contains a 16-byte big-endian header (`GNMV`, bundle version, profile
-identifier, role count), followed by seven (v2) or six (v1) 12-byte role/64-bit-length descriptors
-and the region bytes. The native API consumes only this normalized in-memory
+identifier, role count), followed by eight (v3), seven (v2) or six (v1)
+12-byte role/64-bit-length descriptors and the region bytes. The native API consumes only this normalized in-memory
 representation. The Libretro adapter recognizes the bundle magic, bounds each
 descriptor against the supplied content span, copies the media via the native
 API, and does not link the archive decoder.
@@ -78,14 +84,17 @@ the cause and the user action in
 the Libretro adapter's load and rejection log lines are documented there too.
 
 The selected mode accepts exactly one `mslugx` game archive and a separate
-BIOS archive. Its fixed member table pins all 13 game members and the selected
-Europe MVS v2 BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source
+board/BIOS archive. Its fixed member table pins all 13 game members and the
+selected Europe MVS BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source
 revision above. The game archive cannot contain extra members. The BIOS archive
 must contain exactly one `sp-s2.sp1` member. Optional `sm1.sm1` is admitted only
-at the exact public length/CRC/SHA-1 below and becomes role 7 in v2. If absent,
-the importer emits legacy v1/count6; native source fetch remains unsupported and
-the qualifier stops with `missing_audio_region`. A mismatched optional member
-is rejected, never ignored or replaced. Other entries may have flat safe
+at the exact public length/CRC/SHA-1 below and becomes role 7 in v2/v3. The
+optional `000-lo.lo` board zoom table is accepted only at its pinned exact
+length/CRC/SHA-1 and becomes role 8 in v3. If that table is absent, the importer
+preserves the legacy v2 format when audio BIOS is present or v1 otherwise; it
+never synthesizes a lookup table. Fractional-Y rendering is unavailable for
+those legacy bundles. A mismatched optional member is rejected, never ignored
+or replaced. Other entries may have flat safe
 names and are ignored only after ZIP32 metadata/extents, bounded decompression,
 and CRC validation. The BIOS archive remains limited to 64 entries, 8 MiB per
 entry, 128 MiB combined expanded data, and the existing source archive limits.
@@ -107,12 +116,16 @@ compatible with physical hardware.
 | `250-c1.c1` through `250-c6.c6` | Sprites | Three 8 MiB pairs interleaved into even/odd byte lanes |
 | `sp-s2.sp1` | BIOS | Adjacent byte swap into a zero-filled `0x80000` region |
 | `sm1.sm1` (optional) | Audio BIOS, role 7 | Exact `0x20000` copy; never synthesized |
+| `000-lo.lo` (optional) | Y-zoom lookup, role 8 | Exact `0x20000` copy; never synthesized |
 
 The selected source identities are:
 
 The optional audio BIOS pin is transcribed from the immutable
 [`NEO_BIOS_AUDIO_128K` declaration](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp).
 It is public metadata, not a locally derived identity or a redistribution grant.
+The optional zoom-table pin comes from `ROM_Y_ZOOM` at the same immutable
+source revision. The role is board data used by the video renderer, not a
+title-owned asset. The table contents are not copied into tests or source.
 
 | Member | Length | CRC-32 | SHA-1 |
 |---|---:|---|---|
@@ -1190,6 +1203,7 @@ Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/cou
 | S37a | Sprite attribute bits select horizontal/vertical flip, four code-animation bits, and a palette group | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, code, flips and line palette | `attr >> 8 << m_bppshift` | reference emulator, differential (D-02) |
 | S38 | MAME sources the vertical zoom lookup as a distinct `000-lo.lo` 0x20000-byte region | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `ROM_Y_ZOOM` | `ROM_REGION(0x20000, "spritegen:zoomy", 0); ROM_LOAD("000-lo.lo", ...)` | reference emulator, differential (D-02) |
 | S38a | MAME indexes vertical zoom with the zoom byte and source scanline, then uses the result for tile/row selection | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo_spr.cpp | 2026-10-19 | 1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668 | `draw_sprites`, vertical zoom lookup | `m_region_zoomy[(zoom_y << 8) | zoom_line]` | reference emulator, differential (D-02) |
+| S38b | MAME pins the board lookup source identity | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-20 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `ROM_Y_ZOOM` | `000-lo.lo`, `0x20000`, CRC `5a86cff2`, SHA-1 `5992277debadeb64d1c1c64b0a92d9293eaf7e4a` | reference emulator, differential (D-02); public metadata validates input but is not hardware truth |
 | S40 | Selected MSLUGX slot case installs its protection device | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | `install_banks` MSLUGX case | case NEOGEO_MSLUGX: | reference emulator, differential (D-02) |
 | S40a | MSLUGX slot installs its 16-bit protection read handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | MSLUGX protection read map | space.install_read_handler(0x2fffe0, 0x2fffef, read16m_delegate(*m_slots[m_curr_slot], FUNC(neogeo_cart_slot_device::protection_r))); | reference emulator, differential (D-02) |
 | S40b | MSLUGX slot installs its 16-bit protection write handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-19 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | MSLUGX protection write map | space.install_write_handler(0x2fffe0, 0x2fffef, write16s_delegate(*m_slots[m_curr_slot], FUNC(neogeo_cart_slot_device::protection_w))); | reference emulator, differential (D-02) |
@@ -1213,18 +1227,23 @@ through 1991. Claims in it are treated as primary documentation, with scan/OCR
 uncertainty retained. No page image or ROM data is copied into this repository.
 
 The fixed-tile byte order, palette bit extraction, sprite-strip decode,
-scanline list bounds, horizontal zoom, composition order, and raw visible origin
-are cross-checked against pinned MAME revision
-`31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S38a). These are
+scanline list bounds, horizontal zoom, vertical lookup index, composition order,
+and raw visible origin are cross-checked against pinned MAME revision
+`31e52312c59e4d60d70235118bcbccd220f5232e` (S32-S38b). These are
 reference-emulator differential evidence, not measured physical-board behavior.
 
 The SNK specification calls `$ff` the maximum 8-bit vertical-reduction value
-(Hardware p.4) and describes vertical reduction as 256 levels from 100% to 0%
-(Software Development p.5). The renderer treats that full-scale setting as
-one source row per output row. This is an inference from the primary manual's
-full-scale definition; the scan does not print the contents of the separate
-L0 lookup ROM, so other reduction values remain unsupported and no ROM bytes
-or private selected frames are used as test oracles.
+(Hardware p.4) and describes 256 levels from 100% to 0% (Software Development
+p.5), but does not specify the lookup algorithm. GNMV v3 carries the exact
+0x20000-byte role-8 board table and the renderer indexes it as
+`(zoom_y << 8) | zoom_line`, based on differential MAME evidence S38a. V1/v2
+remain supported: they render full-scale Y zoom and return
+`GN_STATUS_UNSUPPORTED_PROFILE` when a visible sprite requests fractional
+Y-zoom because those versions carry no lookup table. Both index components are
+8-bit, so the current lookup index is bounded by `0xffff`; the full 0x20000-byte
+source region and identity are still validated. Synthetic table tests use
+independently authored values; neither MAME/GPL implementation code nor private
+ROM bytes are used as runtime or test oracle.
 
 The native renderer expands each five-bit palette component with
 `(value * 255 + 15) / 31`. The palette dark bit and system-latch shadow select
@@ -1239,11 +1258,10 @@ calculated from the documented fixed-nibble and sprite-bitplane layouts, the
 pinned horizontal zoom table, and independent palette values. Sprite rows are
 drawn before the fixed layer, and MAME's dark palette and system-latch shadow
 selections are represented by the documented fixed-point host scaling. The
-renderer supports only the `0xff` Y-zoom
-setting; an active sprite requesting another value returns
-`GN_STATUS_UNSUPPORTED_PROFILE`, because the normalized media contract does not
-carry the separate board `000-lo.lo` region. The current media loader admits
-only the documented 128-KiB fixed-layer region; the renderer also rejects
+For v3 media the renderer uses the owned role-8 table for visible sprite rows;
+for v1/v2 media an active sprite requesting Y zoom other than `0xff` returns
+`GN_STATUS_UNSUPPORTED_PROFILE`. The current media loader admits only the
+documented 128-KiB fixed-layer region; the renderer also rejects
 other sizes because title-specific fixed-layer banking is not implemented.
 These are explicit implementation limits, not a claim about the selected
 title. Selected-screen behavior must be checked at the real guest boundary

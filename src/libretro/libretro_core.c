@@ -152,19 +152,31 @@ bool retro_load_game(const struct retro_game_info *game) {
         const uint32_t version = read_u32_be(content + 4u);
         const uint32_t profile = read_u32_be(content + 8u);
         const uint32_t count = read_u32_be(content + 12u);
+        const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM;
         if (profile != GN_MVS_PROFILE_MSX ||
             !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
                count == GN_MVS_LEGACY_REGIONS) ||
               (version == GN_MVS_MANIFEST_VERSION &&
-               count == GN_MVS_MAX_REGIONS)) ||
+               count == GN_MVS_MAX_REGIONS) ||
+              (is_v3 && (count == GN_MVS_V3_MAX_REGIONS - 1u ||
+                         count == GN_MVS_V3_MAX_REGIONS))) ||
             game->size > GN_MVS_MAX_MEDIA_BYTES + 16u +
-                         GN_MVS_MAX_REGIONS * 12u)
+                         GN_MVS_V3_MAX_REGIONS * 12u)
             return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
         gn_mvs_manifest manifest;
+        gn_mvs_manifest_v3 manifest_v3;
         memset(&manifest, 0, sizeof(manifest));
-        manifest.version = version;
-        manifest.profile = profile;
-        manifest.region_count = count;
+        memset(&manifest_v3, 0, sizeof(manifest_v3));
+        gn_mvs_region *regions = is_v3 ? manifest_v3.regions : manifest.regions;
+        if (is_v3) {
+            manifest_v3.version = version;
+            manifest_v3.profile = profile;
+            manifest_v3.region_count = count;
+        } else {
+            manifest.version = version;
+            manifest.profile = profile;
+            manifest.region_count = count;
+        }
         size_t cursor = 16u;
         for (size_t index = 0u; index < count; ++index) {
             if (cursor > game->size || game->size - cursor < 12u)
@@ -178,7 +190,7 @@ bool retro_load_game(const struct retro_game_info *game) {
             cursor += 12u;
             if (region_size == 0u || region_size > game->size - cursor)
                 return reject_mvs("glueyneo: MVS bundle rejected: malformed");
-            manifest.regions[index] = (gn_mvs_region){
+            regions[index] = (gn_mvs_region){
                 (gn_mvs_region_role)role, content + cursor, region_size,
                 region_size, GN_MVS_LAYOUT_LINEAR};
             cursor += region_size;
@@ -196,7 +208,9 @@ bool retro_load_game(const struct retro_game_info *game) {
             instance = NULL;
             return reject_mvs("glueyneo: MVS bundle rejected: allocation failed");
         }
-        const gn_status loaded = gn_load_mvs(instance, &manifest);
+        const gn_status loaded = is_v3
+            ? gn_load_mvs_v3(instance, &manifest_v3)
+            : gn_load_mvs(instance, &manifest);
         if (loaded != GN_STATUS_OK) {
             unload_instance();
             return reject_mvs(loaded == GN_STATUS_OUT_OF_MEMORY

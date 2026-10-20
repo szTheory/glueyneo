@@ -15,7 +15,7 @@
 #define HEADER_BYTES 16u
 #define REGION_HEADER_BYTES 12u
 #define MAX_BUNDLE_BYTES (GN_MVS_MAX_MEDIA_BYTES + HEADER_BYTES + \
-                          GN_MVS_MAX_REGIONS * REGION_HEADER_BYTES)
+                          GN_MVS_V3_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
 #define MAX_INPUT_SCRIPT_FRAMES 64u
 #define MVS_FRAME_CYCLES UINT64_C(202752)
@@ -898,6 +898,36 @@ int gn_mvs_qualify_parse_bundle(const uint8_t *bytes, size_t size,
     return cursor == size;
 }
 
+#if !defined(GN_MVS_QUALIFY_NO_MAIN)
+static int gn_mvs_qualify_parse_bundle_v3(
+    const uint8_t *bytes, size_t size, gn_mvs_manifest_v3 *manifest) {
+    if (bytes == NULL || manifest == NULL || size < HEADER_BYTES ||
+        memcmp(bytes, "GNMV", 4u) != 0 ||
+        read32be(bytes + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
+        read32be(bytes + 8u) != GN_MVS_PROFILE_MSX) return 0;
+    const uint32_t region_count = read32be(bytes + 12u);
+    if (region_count != GN_MVS_V3_MAX_REGIONS - 1u &&
+        region_count != GN_MVS_V3_MAX_REGIONS) return 0;
+    memset(manifest, 0, sizeof(*manifest));
+    manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest->profile = GN_MVS_PROFILE_MSX;
+    manifest->region_count = region_count;
+    size_t cursor = HEADER_BYTES;
+    for (size_t index = 0u; index < region_count; ++index) {
+        if (cursor > size || size - cursor < REGION_HEADER_BYTES) return 0;
+        const uint32_t role = read32be(bytes + cursor);
+        const uint64_t length = read64be(bytes + cursor + 4u);
+        cursor += REGION_HEADER_BYTES;
+        if (length > SIZE_MAX || length > size - cursor) return 0;
+        manifest->regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, bytes + cursor, (size_t)length,
+            (size_t)length, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)length;
+    }
+    return cursor == size;
+}
+#endif
+
 static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
                                                const input_script *script,
                                                const char *frame_output_path,
@@ -1066,19 +1096,28 @@ int main(int argc, char **argv) {
     }
     fclose(file);
     gn_mvs_manifest manifest;
-    if (!gn_mvs_qualify_parse_bundle(bytes, (size_t)length, &manifest)) {
+    gn_mvs_manifest_v3 manifest_v3;
+    const uint32_t bundle_version = (size_t)length >= HEADER_BYTES
+        ? read32be(bytes + 4u) : 0u;
+    const int is_v3 = bundle_version == GN_MVS_MANIFEST_VERSION_ZOOM;
+    if ((is_v3 && !gn_mvs_qualify_parse_bundle_v3(
+                       bytes, (size_t)length, &manifest_v3)) ||
+        (!is_v3 && !gn_mvs_qualify_parse_bundle(
+                        bytes, (size_t)length, &manifest))) {
         free(bytes); puts("{\"status\":\"normalized_bundle_malformed\"}"); return 1;
     }
     gn_instance *instance = NULL;
     if (gn_create(&instance) != GN_STATUS_OK || instance == NULL) {
         free(bytes); puts("{\"status\":\"native_instance_unavailable\"}"); return 1;
     }
-    const gn_status load_status = gn_load_mvs(instance, &manifest);
+    const gn_status load_status = is_v3
+        ? gn_load_mvs_v3(instance, &manifest_v3)
+        : gn_load_mvs(instance, &manifest);
     free(bytes);
     if (load_status != GN_STATUS_OK) {
         gn_destroy(instance); puts("{\"status\":\"normalized_profile_rejected\"}"); return 1;
     }
-    if (manifest.version == GN_MVS_MANIFEST_VERSION_LEGACY) {
+    if (bundle_version == GN_MVS_MANIFEST_VERSION_LEGACY) {
         /* Legacy bundles can load safely, but the board resets to the audio
          * BIOS source and that sixth-region contract has no audio-BIOS bytes.
          * Report the missing source before guest execution instead of

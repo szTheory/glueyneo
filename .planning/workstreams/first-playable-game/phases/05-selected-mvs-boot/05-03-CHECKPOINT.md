@@ -1,6 +1,6 @@
-# Plan 05-03 architecture checkpoint
+# Plan 05-03 architecture decision
 
-Date: 2026-10-20. Decision pending; no media-format change is selected.
+Date: 2026-10-20. Decision approved by the user: “yes i approve — recommended versioned GNMV v3 zoom-table role and versioned native loading path, preserving v1/v2 behavior”.
 
 ## Execution position
 
@@ -10,7 +10,14 @@ Date: 2026-10-20. Decision pending; no media-format change is selected.
 - Current task: 05-03-02, native sprite behavior needed to render the selected
   guest state. Fixed-tile rendering and shared native consumer/capture paths
   are implemented, but selected-title and frontend acceptance remain pending.
-- Runtime checkpoint: `536333be6b66ccca4ca64507015501c8a38ae4dc` on
+- The architecture decision authorizes additive GNMV v3 media carrying the
+  exact 0x20000-byte board Y-zoom role and an additive native loading path.
+  Existing GNMV v1/v2 parsing and `gn_load_mvs` behavior stay compatible;
+  missing or malformed v3 data fails closed. The implementation remains in C,
+  adds no dependency, synthesizes no lookup table, and copies data into each
+  instance. Plan 05-04 assertions are being aligned with this format while
+  retaining its actual selected-title/frontend acceptance requirements.
+- Runtime checkpoint: `f82c0106d67517f524c8616f3c9c8ee2dc2660c9` on
   `docs/first-playable-game-milestone`. CPU repairs through SUBI immediate
   register widths are committed and independently reviewed.
 
@@ -33,12 +40,38 @@ The actual title screen's exact zoom requirements remain unknown: no image
 was produced from the current sprite state. The narrower established fact is
 that the current rendering path cannot render that state.
 
+## Fresh v3-path development result
+
+After the approved v3 extension, the maintained no-input route was run again
+and its invocation-matched frame was revalidated with
+`phase05-03-extract.py --inspect-capture`. The guest executed and produced a
+320x224 frame with visible graphics; the coarse diagnostic still reports
+fractional-Y sprites. Visual inspection shows a partial scene, not a
+recognizable selected attract/title screen. The run ended at an unsupported
+main-CPU `SUB.W Dn,(d16,An)` form. This new frame supersedes the former
+no-frame outcome for the v3 runtime only; it does not establish GAME-02 or
+frontend acceptance. The private report, capture, media identities and exact
+instruction location remain local.
+
+The v3 path now has focused coverage for native/importer validation, reset and
+owned-copy behavior, v1/v2 compatibility, the Libretro C-core v3
+`retro_load_game` dispatch, malformed count rejection and successful recovery.
+The independent reviewer found no remaining v3 format, bounds, ownership or
+security defect; its Libretro integration-coverage warning was addressed by
+the new C-core load test. See the fresh bounded results below.
+
 ## Evidence and verification
 
 - Fresh `cmake --build --preset owned-debug`: exit 0.
 - Fresh `ctest --preset owned-debug -R
   '^(mvs_board_behavior|mvs_media_contract)$' --output-on-failure
   --no-tests=error`: 2/2 passed, including the fractional-Y rejection test.
+- Fresh v3-path checks: `mvs_media_contract`, `mvs_import_contract`,
+  `mvs_failure_diagnostics`, `mvs_callback_contract` and
+  `mvs_board_behavior` passed 5/5; Libretro smoke tests passed 80/80.
+- Fresh maintained guest run plus exact sidecar revalidation produced a
+  partial, guest-derived frame, but stopped at an unsupported CPU instruction;
+  selected attract/title acceptance remains open.
 - Independent read-only review confirmed the renderer and media-contract seam.
 - [Media source register](../../../../../docs/mvs-media.md), S38/S38a:
   MAME revision `31e52312c59e4d60d70235118bcbccd220f5232e` declares a
@@ -51,33 +84,22 @@ that the current rendering path cannot render that state.
 - Exact invocation identities, failed outputs, asset checks and prior captures
   remain ignored and private. No commercial data is added to Git or public CI.
 
-## Decision required
+## Approved implementation boundary
 
-Recommended: extend the media contract with a versioned GNMV v3 vertical-zoom
-role for the existing 0x20000-byte board data, plus a versioned native loading
-path. Preserve existing v1/v2 behavior and explicit unsupported outcomes when
-required data is absent. Keep the owned renderer and both consumers on the
-same native semantics; add no runtime dependency or synthesized table.
-
-The implementation would include importer and loader validation, explicit
+Implementation evidence includes importer and loader validation, explicit
 ownership and resource bounds, independent original lookup/pixel fixtures,
-index boundaries, short/missing/malformed/duplicate-role inputs, legacy
+index boundaries, short/missing/malformed/duplicate-role inputs, v1/v2
 compatibility, and instance/reset isolation. Private data remains a local
-input; public tests use original synthetic data.
-
-Alternative: retain the current rejection and leave 05-03 incomplete. Repeating
-the unchanged invocation cannot resolve this contract gap.
-
-This changes the plan's current assumption that no public ABI/bundle-format
-change is selected. [AGENTS.md](../../../../../AGENTS.md) and
-[DEVELOPMENT.md](../../DEVELOPMENT.md) require architecture/scope decisions
-to be escalated. No schema or runtime extension has been made.
+input; public tests use original synthetic data. The selected archive's table
+identity is verified against the pinned MAME source register, while that
+reference remains differential implementation evidence rather than hardware
+truth. No MAME/GPL implementation code or private table bytes are copied.
 
 ## Continuation
 
-Await the user's media-contract decision. After approval, continue the
-existing execute step from task 05-03-02 with a fresh executor carrying this
-checkpoint and the decision. Resume command:
+Continue the existing execute step from task 05-03-02 with the approved
+decision. Reconcile commits first and do not replay completed CPU repairs or
+plans 05-01/05-02. Resume command:
 
 `$gsd-execute-phase 05 --ws first-playable-game`
 

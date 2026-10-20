@@ -33,6 +33,8 @@ NAMES = (
 SIZES = (0x80000, 0x500000, 0x20000, 0x20000, 0xA00000, 0x3000000)
 AUDIO_BIOS_NAME = "audio-bios.bin"
 AUDIO_BIOS_SIZE = 0x20000
+Y_ZOOM_NAME = "000-lo.lo"
+Y_ZOOM_SIZE = 0x20000
 
 # Test-only member names mirror the pinned MAME mslugx declaration.  These
 # fixture identities are intentionally synthetic and never compile into the
@@ -56,6 +58,7 @@ IMPORT_EXIT = {
     "decompress_failed": 5, "memory": 6, "ambiguous": 7,
     "missing_input": 8, "unsupported_set": 9, "bios_missing": 10,
     "bios_incompatible": 11, "output_failed": 12,
+    "zoom_incompatible": 13,
 }
 IMPORT_MESSAGE = {
     "malformed": "malformed ZIP32 media archive",
@@ -69,6 +72,7 @@ IMPORT_MESSAGE = {
     "bios_missing": "BIOS archive lacks the required BIOS member; supply the Europe MVS v2 BIOS archive",
     "bios_incompatible": "BIOS member does not match the required BIOS; supply the Europe MVS v2 BIOS archive",
     "output_failed": "normalized media could not be published atomically",
+    "zoom_incompatible": "board zoom lookup does not match the required MVS data",
 }
 
 
@@ -1721,6 +1725,99 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(execution.returncode, 0, execution.stdout)
         self.assertNotIn('"status":"normalized_bundle_unavailable"', execution.stdout)
         self.assertIn('"guest_executed":true', execution.stdout)
+
+    def test_selected_zoom_table_emits_v3_with_optional_audio_role_and_loads(self) -> None:
+        zoom_table = bytes((index * 13 + 7) & 0xff for index in range(Y_ZOOM_SIZE))
+        audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
+        runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+        for extras, expected_roles in (
+            (((Y_ZOOM_NAME, zoom_table),), (1, 2, 3, 4, 5, 6, 8)),
+            ((("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom_table)),
+             (1, 2, 3, 4, 5, 6, 7, 8)),
+        ):
+            with self.subTest(role_count=len(expected_roles)), \
+                 tempfile.TemporaryDirectory(prefix="mvs-selected-v3-") as directory:
+                game, bios = make_split_archives(
+                    attract_guest=True, bios_extras=extras)
+                game_path = os.path.join(directory, "game.zip")
+                bios_path = os.path.join(directory, "bios.zip")
+                output_path = os.path.join(directory, "selected.gnmv")
+                for path, payload in ((game_path, game), (bios_path, bios)):
+                    with open(path, "wb") as handle:
+                        handle.write(payload)
+                checked = subprocess.run(
+                    [self.importer, "--selected", game_path, bios_path,
+                     output_path], capture_output=True, text=True, check=False)
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                bundle = Path(output_path).read_bytes()
+                execution = subprocess.run(
+                    [runner, output_path], capture_output=True,
+                    text=True, check=False)
+            self.assertEqual(struct.unpack_from(">III", bundle, 4),
+                             (3, 0x4D53584D, len(expected_roles)))
+            cursor = 16
+            regions: dict[int, bytes] = {}
+            for role in expected_roles:
+                actual_role, actual_size = struct.unpack_from(">IQ", bundle, cursor)
+                self.assertEqual(actual_role, role)
+                cursor += 12
+                self.assertEqual(actual_size, Y_ZOOM_SIZE if role == 8 else
+                                 AUDIO_BIOS_SIZE if role == 7 else SIZES[role - 1])
+                regions[role] = bundle[cursor:cursor + actual_size]
+                cursor += actual_size
+            self.assertEqual(cursor, len(bundle))
+            self.assertEqual(regions[8], zoom_table)
+            if 7 in regions:
+                self.assertEqual(regions[7], audio_bios)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            self.assertIn('"guest_executed":true', execution.stdout)
+
+    def test_selected_zoom_table_wrong_size_and_duplicate_reject(self) -> None:
+        cases = (
+            ("zoom_size", ((Y_ZOOM_NAME, bytes(Y_ZOOM_SIZE + 1)),), 13),
+            ("zoom_duplicate", ((Y_ZOOM_NAME, bytes(Y_ZOOM_SIZE)),
+                                 (Y_ZOOM_NAME, bytes(Y_ZOOM_SIZE))), 7),
+        )
+        for label, extras, expected in cases:
+            with self.subTest(label=label), \
+                 tempfile.TemporaryDirectory(prefix="mvs-selected-v3-invalid-") as directory:
+                game, bios = make_split_archives(bios_extras=extras)
+                game_path = os.path.join(directory, "game.zip")
+                bios_path = os.path.join(directory, "bios.zip")
+                output_path = os.path.join(directory, "selected.gnmv")
+                for path, payload in ((game_path, game), (bios_path, bios)):
+                    with open(path, "wb") as handle:
+                        handle.write(payload)
+                checked = subprocess.run(
+                    [self.importer, "--selected", game_path, bios_path,
+                     output_path], capture_output=True, text=True, check=False)
+            self.assertEqual(checked.returncode, expected, checked.stderr)
+            self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE[
+                "zoom_incompatible" if expected == 13 else "ambiguous"])
+
+    def test_production_importer_rejects_wrong_zoom_table_identity(self) -> None:
+        game, _ = make_split_archives()
+        # Put the optional board source first so this control reaches its
+        # production CRC/SHA check before the synthetic main-BIOS identity.
+        bios_stream = io.BytesIO()
+        with zipfile.ZipFile(bios_stream, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            archive.writestr(Y_ZOOM_NAME, bytes(Y_ZOOM_SIZE))
+            archive.writestr(BIOS_MEMBER, bytes(0x20000))
+        with tempfile.TemporaryDirectory(prefix="mvs-wrong-zoom-id-") as directory:
+            game_path = os.path.join(directory, "game.zip")
+            bios_path = os.path.join(directory, "bios.zip")
+            output_path = os.path.join(directory, "selected.gnmv")
+            for path, payload in ((game_path, game),
+                                  (bios_path, bios_stream.getvalue())):
+                with open(path, "wb") as handle:
+                    handle.write(payload)
+            checked = subprocess.run(
+                [self.production_importer, "--selected", game_path,
+                 bios_path, output_path], capture_output=True, text=True,
+                check=False)
+        self.assertEqual(checked.returncode, IMPORT_EXIT["zoom_incompatible"])
+        self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE["zoom_incompatible"])
 
     def test_selected_bios_ignores_flat_bounded_extras_after_crc_validation(self) -> None:
         extras = (("synthetic-extra-a.bin", b"extra-a" * 64),

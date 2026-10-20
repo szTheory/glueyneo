@@ -190,6 +190,25 @@ static gn_mvs_manifest bundle_manifest(const uint8_t *bundle, size_t size,
     return manifest;
 }
 
+static gn_mvs_manifest_v3 bundle_manifest_v3(const uint8_t *bundle, size_t size,
+                                             uint8_t *zoom,
+                                             int include_audio_bios) {
+    const gn_mvs_manifest legacy = bundle_manifest(bundle, size, NULL);
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    for (size_t index = 0u; index < legacy.region_count; ++index) {
+        if (include_audio_bios == 0 &&
+            legacy.regions[index].role == GN_MVS_REGION_AUDIO_BIOS) continue;
+        manifest.regions[manifest.region_count++] = legacy.regions[index];
+    }
+    manifest.regions[manifest.region_count++] = (gn_mvs_region){
+        GN_MVS_REGION_Y_ZOOM, zoom, GN_MVS_Y_ZOOM_BYTES,
+        GN_MVS_Y_ZOOM_BYTES, GN_MVS_LAYOUT_LINEAR};
+    return manifest;
+}
+
 static void check_high_bios_mirror(const uint8_t *bundle, size_t size);
 
 static void check_media_contract(const uint8_t *bundle, size_t size) {
@@ -209,9 +228,11 @@ static void check_media_contract(const uint8_t *bundle, size_t size) {
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x200000), &program_word) ==
            GN_STATUS_OK);
     assert(program_word == UINT16_C(0x1234));
-    memset((void *)manifest.regions[0].source, 0, manifest.regions[0].source_size);
+    uint8_t *original_bios = (uint8_t *)manifest.regions[0].source;
+    memset(original_bios, 0, manifest.regions[0].source_size);
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x200000), &program_word) ==
            GN_STATUS_OK && program_word == UINT16_C(0x1234));
+    memcpy(original_bios, recovery_regions[0], manifest.regions[0].source_size);
     gn_mvs_manifest invalid = manifest;
     invalid.region_count = REGION_COUNT - 1u;
     assert(gn_load_mvs(instance, &invalid) == GN_STATUS_INVALID_MEDIA);
@@ -223,6 +244,52 @@ static void check_media_contract(const uint8_t *bundle, size_t size) {
     gn_destroy(instance);
     assert(allocator.live_allocations == 0u);
     for (size_t i = 0u; i < REGION_COUNT; ++i) free(recovery_regions[i]);
+}
+
+static void check_zoom_manifest_contract(const uint8_t *bundle, size_t size) {
+    uint8_t *zoom = (uint8_t *)malloc(GN_MVS_Y_ZOOM_BYTES);
+    assert(zoom != NULL);
+    for (size_t index = 0u; index < GN_MVS_Y_ZOOM_BYTES; ++index)
+        zoom[index] = (uint8_t)index;
+    gn_mvs_manifest_v3 with_audio = bundle_manifest_v3(bundle, size, zoom, 1);
+    gn_mvs_manifest_v3 without_audio = bundle_manifest_v3(bundle, size, zoom, 0);
+    assert(with_audio.region_count == GN_MVS_V3_MAX_REGIONS);
+    assert(without_audio.region_count == GN_MVS_V3_MAX_REGIONS - 1u);
+
+    gn_instance *first = NULL;
+    gn_instance *second = NULL;
+    assert(gn_create(&first) == GN_STATUS_OK);
+    assert(gn_create(&second) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(first, &with_audio) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(second, &without_audio) == GN_STATUS_OK);
+    memset(zoom, 0, GN_MVS_Y_ZOOM_BYTES);
+    assert(gn_reset(first) == GN_STATUS_OK);
+    assert(gn_reset(second) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(first, 1000u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+
+    gn_mvs_manifest_v3 invalid = with_audio;
+    invalid.region_count = GN_MVS_MAX_REGIONS;
+    assert(gn_load_mvs_v3(first, &invalid) == GN_STATUS_INVALID_MEDIA);
+    invalid = with_audio;
+    invalid.regions[invalid.region_count - 1u].role = GN_MVS_REGION_SPRITES;
+    assert(gn_load_mvs_v3(first, &invalid) == GN_STATUS_INVALID_MEDIA);
+    invalid = with_audio;
+    invalid.regions[invalid.region_count - 1u].source_size--;
+    assert(gn_load_mvs_v3(first, &invalid) == GN_STATUS_INVALID_MEDIA);
+    invalid = with_audio;
+    invalid.version = GN_MVS_MANIFEST_VERSION;
+    assert(gn_load_mvs_v3(first, &invalid) == GN_STATUS_UNSUPPORTED_PROFILE);
+    gn_mvs_manifest legacy = {0};
+    legacy.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    legacy.profile = GN_MVS_PROFILE_MSX;
+    legacy.region_count = GN_MVS_V3_MAX_REGIONS;
+    assert(gn_load_mvs(first, &legacy) == GN_STATUS_UNSUPPORTED_PROFILE);
+
+    gn_destroy(first);
+    gn_destroy(second);
+    free(zoom);
 }
 
 static void check_boot_checkpoint(const uint8_t *bundle, size_t size) {
@@ -316,6 +383,7 @@ typedef struct {
     uint8_t *audio_bios;
     uint8_t *fixed;
     uint8_t *sprites;
+    uint8_t *zoom;
 } guest_media;
 
 static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *media) {
@@ -329,6 +397,7 @@ static void open_guest_media(const uint8_t *bundle, size_t size, guest_media *me
     media->audio_bios = NULL;
     media->fixed = NULL;
     media->sprites = NULL;
+    media->zoom = NULL;
     for (size_t index = 0u; index < media->manifest.region_count; ++index) {
         if (media->manifest.regions[index].role == GN_MVS_REGION_BIOS)
             media->bios = (uint8_t *)media->manifest.regions[index].source;
@@ -1898,6 +1967,28 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
     return copy;
 }
 
+static uint8_t *make_adapter_zoom_bundle(const uint8_t *bundle, size_t size,
+                                         size_t *out_size) {
+    assert(size >= 16u && get32be(bundle + 4u) == GN_MVS_MANIFEST_VERSION &&
+           get32be(bundle + 12u) == GN_MVS_MAX_REGIONS);
+    const size_t zoom_size = GN_MVS_Y_ZOOM_BYTES;
+    assert(size <= SIZE_MAX - 12u - zoom_size);
+    *out_size = size + 12u + zoom_size;
+    uint8_t *copy = (uint8_t *)calloc(*out_size, 1u);
+    assert(copy != NULL);
+    memcpy(copy, bundle, size);
+    /* The core test uses a synthetic table solely to exercise native loading. */
+    copy[7] = (uint8_t)GN_MVS_MANIFEST_VERSION_ZOOM;
+    copy[15] = (uint8_t)GN_MVS_V3_MAX_REGIONS;
+    uint8_t *descriptor = copy + size;
+    descriptor[3] = (uint8_t)GN_MVS_REGION_Y_ZOOM;
+    descriptor[8] = (uint8_t)(zoom_size >> 24);
+    descriptor[9] = (uint8_t)(zoom_size >> 16);
+    descriptor[10] = (uint8_t)(zoom_size >> 8);
+    descriptor[11] = (uint8_t)zoom_size;
+    return copy;
+}
+
 static void check_mvs_adapter_start_response(const uint8_t *bundle,
                                              size_t bundle_size) {
     uint8_t *adapter_bundle = make_adapter_input_bundle(bundle, bundle_size,
@@ -2070,7 +2161,7 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     assert(log_line_count == 0u);
 
     memcpy(mutated, bundle, bundle_size);
-    mutated[7] = (uint8_t)(GN_MVS_MANIFEST_VERSION + 1u);
+    mutated[7] = (uint8_t)(GN_MVS_MANIFEST_VERSION_ZOOM + 1u);
     struct retro_game_info wrong_version = {NULL, mutated, bundle_size, NULL};
     assert(!retro_load_game(&wrong_version));
     expect_one_log_line("glueyneo: MVS bundle rejected: unsupported profile");
@@ -2102,6 +2193,38 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     assert(!retro_load_game(&truncated));
     assert(log_line_count == 0u);
     retro_unload_game();
+
+    size_t zoom_bundle_size = 0u;
+    uint8_t *zoom_bundle = make_adapter_zoom_bundle(bundle, bundle_size,
+                                                     &zoom_bundle_size);
+    struct retro_game_info zoom_game = {
+        NULL, zoom_bundle, zoom_bundle_size, NULL};
+    assert(retro_load_game(&zoom_game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+
+    uint8_t *malformed_zoom = (uint8_t *)malloc(zoom_bundle_size);
+    assert(malformed_zoom != NULL);
+    memcpy(malformed_zoom, zoom_bundle, zoom_bundle_size);
+    malformed_zoom[15] = (uint8_t)(GN_MVS_V3_MAX_REGIONS + 1u);
+    struct retro_game_info malformed_zoom_game = {
+        NULL, malformed_zoom, zoom_bundle_size, NULL};
+    assert(!retro_load_game(&malformed_zoom_game));
+    expect_one_log_line("glueyneo: MVS bundle rejected: unsupported profile");
+    assert(retro_load_game(&zoom_game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+
+    memcpy(malformed_zoom, zoom_bundle, zoom_bundle_size);
+    malformed_zoom[15] = (uint8_t)(GN_MVS_V3_MAX_REGIONS - 1u);
+    assert(!retro_load_game(&malformed_zoom_game));
+    expect_one_log_line("glueyneo: MVS bundle rejected: malformed");
+    assert(retro_load_game(&zoom_game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_unload_game();
+
+    free(malformed_zoom);
+    free(zoom_bundle);
     check_mvs_adapter_start_response(bundle, bundle_size);
     retro_deinit();
     free(mutated);
@@ -3811,7 +3934,6 @@ static void render_fixed_guest(const uint8_t *bundle, size_t bundle_size,
     gn_run_result run;
     assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED);
-
     gn_mvs_private_video_activity activity;
     assert(gn_private_mvs_video_activity(instance, &activity) == GN_STATUS_OK);
     assert(activity.nonzero_vram_words == 1u);
@@ -3943,13 +4065,15 @@ static uint8_t *emit_video_ram_word(uint8_t *code, uint16_t offset,
     return emit_move_w_imm(code, value, UINT32_C(0x3c0002));
 }
 
-static gn_status render_sprite_guest(const uint8_t *bundle, size_t size,
+static gn_status render_sprite_guest_format(const uint8_t *bundle, size_t size,
                                      uint16_t zoom_control,
                                      uint16_t y_control,
                                      uint16_t x_position,
                                      uint16_t sprite_code,
                                      uint16_t sprite_attr,
-                                     int chained, int effects,
+                                     int chained, int effects, int with_zoom_table,
+                                     size_t zoom_override_index,
+                                     uint8_t zoom_override_value,
                                      uint8_t *pixels, size_t capacity,
                                      size_t pitch, size_t *produced) {
     guest_media media;
@@ -3963,6 +4087,28 @@ static gn_status render_sprite_guest(const uint8_t *bundle, size_t size,
     media.sprites[0x42u] = UINT8_C(0x02);
     media.sprites[0x41u] = UINT8_C(0x04);
     media.sprites[0x43u] = UINT8_C(0x08);
+    gn_mvs_manifest_v3 manifest_v3;
+    memset(&manifest_v3, 0, sizeof(manifest_v3));
+    if (with_zoom_table != 0) {
+        media.zoom = (uint8_t *)calloc(GN_MVS_Y_ZOOM_BYTES, 1u);
+        assert(media.zoom != NULL);
+        for (size_t index = 0u; index < GN_MVS_Y_ZOOM_BYTES; ++index)
+            media.zoom[index] = (uint8_t)index;
+        if (zoom_override_index < GN_MVS_Y_ZOOM_BYTES) {
+            memset(media.zoom, 0, GN_MVS_Y_ZOOM_BYTES);
+            media.zoom[zoom_override_index] = zoom_override_value;
+            memset(media.sprites, 0, (size_t)0x100u);
+            media.sprites[0x44u] = UINT8_C(0x01);
+        }
+        manifest_v3.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+        manifest_v3.profile = GN_MVS_PROFILE_MSX;
+        manifest_v3.region_count = media.manifest.region_count + 1u;
+        for (size_t index = 0u; index < media.manifest.region_count; ++index)
+            manifest_v3.regions[index] = media.manifest.regions[index];
+        manifest_v3.regions[media.manifest.region_count] = (gn_mvs_region){
+            GN_MVS_REGION_Y_ZOOM, media.zoom, GN_MVS_Y_ZOOM_BYTES,
+            GN_MVS_Y_ZOOM_BYTES, GN_MVS_LAYOUT_LINEAR};
+    }
     if ((effects & 1) != 0) media.fixed[0x20u + 0x10u] = UINT8_C(0x20);
 
     uint8_t *code = media.bios + 0x100u;
@@ -3999,7 +4145,10 @@ static gn_status render_sprite_guest(const uint8_t *bundle, size_t size,
 
     gn_instance *instance = NULL;
     assert(gn_create(&instance) == GN_STATUS_OK);
-    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    assert((with_zoom_table != 0
+        ? gn_load_mvs_v3(instance, &manifest_v3)
+        : gn_load_mvs(instance, &media.manifest)) == GN_STATUS_OK);
+    if (with_zoom_table != 0) memset(media.zoom, 0, GN_MVS_Y_ZOOM_BYTES);
     gn_run_result run;
     assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED);
@@ -4013,8 +4162,39 @@ static gn_status render_sprite_guest(const uint8_t *bundle, size_t size,
            GN_STATUS_OK);
     assert(raster_after == raster_before);
     gn_destroy(instance);
+    free(media.zoom);
     free(media.copy);
     return status;
+}
+
+static gn_status render_sprite_guest(const uint8_t *bundle, size_t size,
+                                     uint16_t zoom_control,
+                                     uint16_t y_control,
+                                     uint16_t x_position,
+                                     uint16_t sprite_code,
+                                     uint16_t sprite_attr,
+                                     int chained, int effects,
+                                     uint8_t *pixels, size_t capacity,
+                                     size_t pitch, size_t *produced) {
+    return render_sprite_guest_format(bundle, size, zoom_control, y_control,
+        x_position, sprite_code, sprite_attr, chained, effects, 0,
+        GN_MVS_Y_ZOOM_BYTES, 0u, pixels, capacity, pitch, produced);
+}
+
+static gn_status render_sprite_guest_zoom(const uint8_t *bundle, size_t size,
+                                          uint16_t zoom_control,
+                                          uint16_t y_control,
+                                          uint16_t x_position,
+                                          uint16_t sprite_code,
+                                          uint16_t sprite_attr,
+                                          size_t zoom_override_index,
+                                          uint8_t zoom_override_value,
+                                          uint8_t *pixels, size_t capacity,
+                                          size_t pitch, size_t *produced) {
+    return render_sprite_guest_format(bundle, size, zoom_control, y_control,
+        x_position, sprite_code, sprite_attr, 0, 0, 1,
+        zoom_override_index, zoom_override_value, pixels, capacity, pitch,
+        produced);
 }
 
 static uint32_t sprite_frame_pixel(const uint8_t *pixels, size_t pitch,
@@ -4243,6 +4423,24 @@ static void check_mvs_sprite_renderer(const uint8_t *bundle, size_t size) {
     assert(produced == 0u);
     for (size_t index = 0u; index < output_allocation + guard * 2u; ++index)
         assert(storage[index] == 0xa5u);
+
+    memset(storage, 0xa5, output_allocation + guard * 2u);
+    produced = 0u;
+    assert(render_sprite_guest_zoom(bundle, size, UINT16_C(0xffff),
+        UINT16_C(0x77a0), UINT16_C(0x0400), 0u, UINT16_C(0x0100),
+        (size_t)0x0ffffu, UINT8_C(0x01), storage + guard, required, pitch,
+        &produced) == GN_STATUS_OK);
+    assert(produced == (size_t)320u * (size_t)224u);
+    assert(sprite_frame_pixel(storage + guard, pitch, 8u, 0u) != 0u);
+    assert(sprite_frame_pixel(storage + guard, pitch, 8u, 1u) == 0u);
+
+    memset(storage, 0xa5, output_allocation + guard * 2u);
+    produced = 0u;
+    assert(render_sprite_guest_zoom(bundle, size, UINT16_C(0xffff),
+        UINT16_C(0x77a0), UINT16_C(0x0400), 0u, UINT16_C(0x0100),
+        (size_t)0x0fffeu, UINT8_C(0x01), storage + guard, required, pitch,
+        &produced) == GN_STATUS_OK);
+    assert(sprite_frame_pixel(storage + guard, pitch, 8u, 0u) == 0u);
     free(storage);
 }
 
@@ -4458,6 +4656,7 @@ int main(int argc, char **argv) {
          * aggregate's unchanged 60-second TSan budget. No checks are lost. */
         check_mvs_bus_fault_observation(bundle, bundle_size);
         check_media_contract(bundle, bundle_size);
+        check_zoom_manifest_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--sound-boundary") == 0) {
         check_sound_bus_boundary(bundle, bundle_size);
     } else if (strcmp(argv[1], "--sound-sources") == 0) {
@@ -4466,6 +4665,7 @@ int main(int argc, char **argv) {
         check_sound_selector_reset(bundle, bundle_size);
     } else if (strcmp(argv[1], "--media-contract") == 0) {
         check_media_contract(bundle, bundle_size);
+        check_zoom_manifest_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--boot-checkpoint") == 0) {
         check_boot_checkpoint(bundle, bundle_size);
         check_cartridge_p1_window(bundle, bundle_size);

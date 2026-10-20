@@ -4,10 +4,10 @@ milestone: first-playable-game
 current_phase: 05
 current_phase_name: Selected MVS Boot
 current_plan: 3 of 4
-status: Blocked on zoom-table media-contract decision
-stopped_at: "05-03 architecture checkpoint: zoom-table media decision pending"
-last_updated: "2026-10-20T08:25:17.572Z"
-state_head: 536333be6b66ccca4ca64507015501c8a38ae4dc
+status: Executing
+stopped_at: "05-03 architecture decision approved; resumed task 05-03-02"
+last_updated: "2026-10-20T15:47:42Z"
+state_head: f82c0106d67517f524c8616f3c9c8ee2dc2660c9
 progress:
   total_phases: 4
   completed_phases: 1
@@ -15,7 +15,7 @@ progress:
   completed_plans: 64
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Plan 05-03 reached visible fractional-Y sprites; versioned zoom-table media decision pending; title unproven
+last_activity_desc: GNMV v3 approval implemented and tested; guest produces a partial frame then stops at unsupported CPU form; selected title unproven
 ---
 
 # Project State
@@ -31,21 +31,22 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 **Phase:** 05 (Selected MVS Boot) — EXECUTING
 **Current Plan:** 3 of 4
-**Status:** Blocked on zoom-table media-contract decision
+**Status:** EXECUTING — the zoom-table media-contract decision is approved
 
 Phase05 remains incomplete. Plans05-01 and05-02 are complete; plan05-03 is
 executing and05-04 has not started. Native fixed-tile rendering, shared video
 consumers and source-backed CPU continuation repairs are committed.
 
-The latest guest state has visible sprites using fractional vertical zoom.
-Rendering fails explicitly and produces no frame because GNMV v2 cannot carry
-the separate zoom lookup table. The table is already present in private local
-inputs; a versioned media-contract extension needs an architecture decision.
-Selected-title, frontend and GAME-02 acceptance remain unproven.
+The user approved additive GNMV v3 with the exact Y-zoom table and a versioned
+native loading path, preserving v1/v2 behavior. A fresh v3-path guest invocation
+now produces a partial guest-derived frame and reports fractional-Y sprites,
+then stops at an unsupported main-CPU `SUB.W Dn,(d16,An)` form. The partial frame
+is not a recognizable selected attract/title screen; selected-title, frontend
+and GAME-02 acceptance remain unproven. Private evidence remains local.
 
-Pending decision and continuation:
+Decision record and continuation:
 [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
-After that decision, resume `$gsd-execute-phase 05 --ws first-playable-game`.
+Execution resumed at task 05-03-02 under `$gsd-execute-phase 05 --ws first-playable-game`.
 Old plans and sessions remain historical evidence, not run permissions.
 
 ## Established Results and Open Work
@@ -90,8 +91,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T08:25:17.350Z
-**Stopped at:** 05-03 architecture checkpoint: zoom-table media decision pending
+**Last session:** 2026-10-20T15:47:42Z
+**Stopped at:** 05-03 architecture decision approved; resumed task 05-03-02
 **Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-03-CHECKPOINT.md
 
 ## Performance Metrics
@@ -110,8 +111,9 @@ local diagnosis; no push, publication or release occurred.
 - [Phase 05]: Map MVS slot-select writes according to the pinned board handler; in the one-loaded-slot profile, selecting an empty slot preserves the current mapping.
 - [Phase 05]: Keep the BIOS request/entry predicate distinct from selected-title, rendered-video and frontend acceptance.
 - [Phase 05]: Treat the new BIOS request/entry checkpoint as bounded progress; it does not identify the earlier exact bus access or establish GAME-02.
+- [Phase 05]: Add GNMV v3 with the exact Y-zoom role and an additive native loading path; preserve v1/v2 behavior and keep private table bytes out of Git. — The user approved this extension after the current guest exposed visible sprites with fractional Y zoom; no synthesized lookup data is justified.
 
 ### Blockers
 
-Plan05-03 awaits the media-contract architecture decision recorded in
-[05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).
+Plan05-03 continues from task05-03-02 under the approved media-contract
+extension recorded in [05-03-CHECKPOINT.md](phases/05-selected-mvs-boot/05-03-CHECKPOINT.md).

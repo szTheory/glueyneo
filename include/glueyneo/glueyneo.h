@@ -26,6 +26,7 @@ extern "C" {
 #define GN_PROFILE_PUBLIC_FIXTURE UINT32_C(0x50554246)
 #define GN_MVS_MANIFEST_VERSION_LEGACY UINT32_C(1)
 #define GN_MVS_MANIFEST_VERSION UINT32_C(2)
+#define GN_MVS_MANIFEST_VERSION_ZOOM UINT32_C(3)
 #define GN_MVS_PROFILE_MSX UINT32_C(0x4d53584d)
 #define GN_MVS_INPUT_COIN1 UINT32_C(0x00000001)
 #define GN_MVS_INPUT_P1_START UINT32_C(0x00000002)
@@ -33,6 +34,7 @@ extern "C" {
     (GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START)
 #define GN_MVS_LEGACY_REGIONS 6u
 #define GN_MVS_MAX_REGIONS 7u
+#define GN_MVS_V3_MAX_REGIONS 8u
 #define GN_MVS_MAX_REGION_BYTES ((size_t)48u * 1024u * 1024u)
 #define GN_MVS_MAX_MEDIA_BYTES ((size_t)64u * 1024u * 1024u)
 #define GN_MVS_BIOS_BYTES ((size_t)0x80000u)
@@ -40,6 +42,7 @@ extern "C" {
 #define GN_MVS_FIXED_BYTES ((size_t)0x20000u)
 #define GN_MVS_AUDIO_PROGRAM_BYTES ((size_t)0x20000u)
 #define GN_MVS_AUDIO_BIOS_BYTES ((size_t)0x20000u)
+#define GN_MVS_Y_ZOOM_BYTES ((size_t)0x20000u)
 #define GN_MVS_SAMPLES_BYTES ((size_t)0xa00000u)
 #define GN_MVS_SPRITES_BYTES ((size_t)0x3000000u)
 #define GN_MAX_REGIONS 2u
@@ -79,8 +82,10 @@ typedef struct {
 } gn_manifest;
 
 /* Versioned MVS media contract. Region bytes are immutable ROM data in
- * byte-addressed, post-transform order. gn_load_mvs copies all data before
- * returning and leaves the current image intact when validation fails. */
+ * byte-addressed, post-transform order. gn_load_mvs copies v1/v2 data before
+ * returning and keeps that manifest layout stable; GNMV v3 uses the additive
+ * gn_mvs_manifest_v3/gn_load_mvs_v3 path. Failed validation leaves the current
+ * image intact. */
 typedef enum {
     GN_MVS_REGION_BIOS = 1,
     GN_MVS_REGION_PROGRAM,
@@ -88,7 +93,8 @@ typedef enum {
     GN_MVS_REGION_AUDIO_PROGRAM,
     GN_MVS_REGION_SAMPLES,
     GN_MVS_REGION_SPRITES,
-    GN_MVS_REGION_AUDIO_BIOS
+    GN_MVS_REGION_AUDIO_BIOS,
+    GN_MVS_REGION_Y_ZOOM
 } gn_mvs_region_role;
 
 typedef enum {
@@ -148,6 +154,14 @@ typedef struct {
     size_t region_count;
     gn_mvs_region regions[GN_MVS_MAX_REGIONS];
 } gn_mvs_manifest;
+
+/* GNMV v3 is additive: its separate type preserves the v1/v2 manifest ABI. */
+typedef struct {
+    uint32_t version;
+    uint32_t profile;
+    size_t region_count;
+    gn_mvs_region regions[GN_MVS_V3_MAX_REGIONS];
+} gn_mvs_manifest_v3;
 
 typedef enum {
     GN_RUN_BUDGET = 0,
@@ -225,6 +239,8 @@ GN_API gn_status gn_create(gn_instance **out_instance);
 GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest);
 GN_API gn_status gn_load_mvs(gn_instance *instance,
                              const gn_mvs_manifest *manifest);
+GN_API gn_status gn_load_mvs_v3(gn_instance *instance,
+                                const gn_mvs_manifest_v3 *manifest);
 GN_API gn_status gn_reset(gn_instance *instance);
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result);
