@@ -14269,6 +14269,50 @@ static void subx_predecrement_memory_neighbors_stay_unsupported(void) {
 
 /* MC68000 UM Rev. 9.1 Table 8-4 gives Dn-to-memory word ADD 8(1/1)+;
  * Table 8-1 adds 12(3/0) for an absolute-long word effective address. */
+static void add_word_data_register_to_displacement_memory_adds_in_16_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {
+        UINT8_C(0xd1), UINT8_C(0x68), /* ADD.W D0,d16(A0) */
+        UINT8_C(0x00), UINT8_C(0x10),
+    };
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    memory.rom[UINT32_C(0x180)] = UINT8_C(0x7f);
+    memory.rom[UINT32_C(0x181)] = UINT8_C(0xff);
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x170);
+    before.data_registers[0] = UINT32_C(0xface0001);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x8000), memory.write_values[0]);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xface0001), after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x270a), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x170), after.address_registers[0]);
+    tearDown();
+}
+
 static void add_word_data_register_to_absolute_long_updates_memory_in_20_cycles(void) {
     static const struct {
         uint16_t source;
@@ -24397,6 +24441,7 @@ int main(void) {
     RUN_TEST(addx_word_neighbors_stay_unsupported);
     RUN_TEST(subx_register_data_register_widths_use_sticky_zero_and_manual_cycles);
     RUN_TEST(subx_predecrement_memory_neighbors_stay_unsupported);
+    RUN_TEST(add_word_data_register_to_displacement_memory_adds_in_16_cycles);
     RUN_TEST(add_word_data_register_to_absolute_long_updates_memory_in_20_cycles);
     RUN_TEST(add_word_data_register_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(add_word_data_register_to_absolute_long_neighbors_stay_unsupported);
