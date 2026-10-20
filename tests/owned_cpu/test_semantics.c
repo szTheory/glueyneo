@@ -5287,6 +5287,93 @@ static void sne_byte_data_register_sets_low_byte_and_preserves_flags(void) {
     }
 }
 
+static int scc_test_condition_holds(uint16_t sr, unsigned condition) {
+    const int carry = (sr & UINT16_C(0x0001)) != 0u;
+    const int overflow = (sr & UINT16_C(0x0002)) != 0u;
+    const int zero = (sr & UINT16_C(0x0004)) != 0u;
+    const int negative = (sr & UINT16_C(0x0008)) != 0u;
+    switch (condition) {
+        case 0u: return 1;
+        case 1u: return 0;
+        case 2u: return !carry && !zero;
+        case 3u: return carry || zero;
+        case 4u: return !carry;
+        case 5u: return carry;
+        case 6u: return !zero;
+        case 7u: return zero;
+        case 8u: return !overflow;
+        case 9u: return overflow;
+        case 10u: return !negative;
+        case 11u: return negative;
+        case 12u: return negative == overflow;
+        case 13u: return negative != overflow;
+        case 14u: return !zero && negative == overflow;
+        case 15u: return zero || negative != overflow;
+        default: return 0;
+    }
+}
+
+static void scc_byte_all_conditions_to_data_registers_preserves_flags(void) {
+    create_cpu();
+    for (unsigned condition = 0u; condition < 16u; ++condition) {
+        for (unsigned condition_flags = 0u; condition_flags < 16u;
+             ++condition_flags) {
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                const uint8_t program[] = {
+                    (uint8_t)(UINT8_C(0x50) | (uint8_t)condition),
+                    (uint8_t)(UINT8_C(0xc0) | (uint8_t)reg)};
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                    reset_with_program(program, sizeof(program)));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.sr = (uint16_t)(UINT16_C(0x2710) | condition_flags);
+                for (unsigned data = 0u; data < 8u; ++data)
+                    before.data_registers[data] = UINT32_C(0x12345670) + data;
+                for (unsigned address = 0u; address < 8u; ++address)
+                    before.address_registers[address] =
+                        UINT32_C(0x2000) + UINT32_C(4) * address;
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const int holds = scc_test_condition_holds(
+                    before.sr, condition);
+                const uint64_t cycles = holds != 0 ? UINT64_C(6) : UINT64_C(4);
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "Scc Dn must be admitted with the Table 8-6 outcome");
+                TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                for (unsigned data = 0u; data < 8u; ++data) {
+                    uint32_t expected = before.data_registers[data];
+                    if (data == reg)
+                        expected = (expected & UINT32_C(0xffffff00)) |
+                            (holds != 0 ? UINT32_C(0xff) : UINT32_C(0x00));
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[data]);
+                }
+                for (unsigned address = 0u; address < 8u; ++address)
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[address],
+                                            after.address_registers[address]);
+                TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 static void sne_absolute_long_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][6] = {
         {0x57u, 0xf9u, 0x00u, 0x00u, 0x01u, 0xe0u}, /* SEQ.B (xxx).L */
@@ -23738,6 +23825,7 @@ int main(void) {
     RUN_TEST(quick_memory_invalid_eas_stay_unsupported);
     RUN_TEST(sne_byte_absolute_long_writes_condition_and_preserves_flags);
     RUN_TEST(sne_byte_data_register_sets_low_byte_and_preserves_flags);
+    RUN_TEST(scc_byte_all_conditions_to_data_registers_preserves_flags);
     RUN_TEST(sne_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
