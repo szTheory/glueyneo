@@ -19187,13 +19187,127 @@ static void andi_word_immediate_to_data_register_ands_in_8_cycles(void) {
     }
 }
 
-static void andi_word_immediate_neighbors_stay_unsupported(void) {
+/* ANDI.L #imm,Dn uses the long immediate and Dn value in the same
+ * width-limited logical path as the byte and word forms. Table 8-5 gives
+ * 14 clocks and three instruction-word reads (opcode plus both extension
+ * words); N/Z follow all 32 result bits, V/C clear, and X is preserved. */
+static void andi_long_immediate_to_data_register_ands_all_destinations_in_14_cycles(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x87654321),
+        UINT32_C(0x01020304), UINT32_C(0xf0f00f0f)};
+    static const uint32_t immediates[8] = {
+        UINT32_MAX, UINT32_C(0x00000000), UINT32_C(0x80000000),
+        UINT32_MAX, UINT32_C(0x0f0f0f0f), UINT32_C(0x7fffffff),
+        UINT32_C(0xff00ff00), UINT32_C(0x0ff00ff0)};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        setUp();
+        create_cpu();
+        const uint8_t program[] = {
+            0x02u, (uint8_t)(0x80u | reg),
+            (uint8_t)(immediates[reg] >> 24),
+            (uint8_t)(immediates[reg] >> 16),
+            (uint8_t)(immediates[reg] >> 8),
+            (uint8_t)immediates[reg]};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg)
+            before.data_registers[data_reg] = values[data_reg];
+        before.sr = (reg & 1u) != 0u ? UINT16_C(0x271f)
+                                     : UINT16_C(0x2700);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const uint32_t expected_result = values[reg] & immediates[reg];
+        uint16_t expected_sr =
+            (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f));
+        if (expected_result == 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+        if ((expected_result & UINT32_C(0x80000000)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg) {
+            const uint32_t expected = data_reg == reg
+                ? expected_result : before.data_registers[data_reg];
+            TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[data_reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[data_reg],
+                                    after.address_registers[data_reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        tearDown();
+    }
+}
+
+static void andi_long_immediate_counter_overflow_follows_both_extension_words(void) {
+    const uint8_t program[] = {
+        0x02u, 0x80u, 0x0fu, 0xf0u, 0x0fu, 0xf0u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x87654321);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const uint64_t prior_cycles = UINT64_MAX - UINT64_C(13);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, prior_cycles));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_UINT64(prior_cycles, after.total_cycles);
+    tearDown();
+}
+
+static void andi_immediate_unimplemented_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
         /* Control moved from ANDI.B #1,D0 (admitted by plan 05-21). */
-        {{0x02, 0x80, 0x00, 0x00}, "ANDI.L #imm,D0"},
+        {{0x02, 0x88, 0x00, 0x00}, "ANDI.L #imm,A0 (invalid destination)"},
         {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
         {{0x00, 0x40, 0x00, 0x01}, "ORI.W #1,D0"},
     };
@@ -35663,7 +35777,9 @@ int main(void) {
     RUN_TEST(subi_long_memory_faults_preserve_subcycle_and_preflight_state);
     RUN_TEST(subi_memory_destinations_keep_unadmitted_eas_closed);
     RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
-    RUN_TEST(andi_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(andi_long_immediate_to_data_register_ands_all_destinations_in_14_cycles);
+    RUN_TEST(andi_long_immediate_counter_overflow_follows_both_extension_words);
+    RUN_TEST(andi_immediate_unimplemented_neighbors_stay_unsupported);
     RUN_TEST(andi_byte_immediate_to_data_register_ands_in_8_cycles);
     RUN_TEST(andi_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(andi_byte_immediate_to_displacement_memory_ands_all_bases_in_20_cycles);
