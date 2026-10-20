@@ -16149,10 +16149,53 @@ static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
     state.address_registers[1] = UINT32_C(0x1e1);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
     set_vector(12u, UINT32_C(0x140));
+    const size_t odd_reads_before = memory.reads;
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e3), observation.address_registers[1]);
+    for (size_t read = odd_reads_before;
+         read < memory.reads && read < ROM_SIZE; ++read)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[read]);
+}
+
+static void move_word_postincrement_host_read_failure_keeps_state_and_fault_context(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x3cu, 0x19u}; /* MOVE.W (A1)+,D6 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[1] = UINT32_C(0x180);
+    before.data_registers[6] = UINT32_C(0xaabb7654);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 2u; /* opcode then failed operand */
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3c19), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    owned_cpu_state faulted;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_capture_faulted_state(cpu, &faulted));
+    TEST_ASSERT_EQUAL_HEX32(before.address_registers[1],
+                            faulted.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[6],
+                            faulted.data_registers[6]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, faulted.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), faulted.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x3c19), faulted.instruction_register);
+    tearDown();
 }
 
 /* Bounded selected continuation: the shared MOVE.W readable-memory source
@@ -34176,6 +34219,7 @@ int main(void) {
     RUN_TEST(jsr_address_register_indirect_pushes_return_pc_in_16_cycles);
     RUN_TEST(jsr_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(move_word_postincrement_to_data_register_uses_8_cycles);
+    RUN_TEST(move_word_postincrement_host_read_failure_keeps_state_and_fault_context);
     RUN_TEST(move_word_predecrement_to_data_register_covers_all_pairs);
     RUN_TEST(move_word_pc_relative_sources_to_data_register_use_table_timings);
     RUN_TEST(move_word_pc_index_source_uses_old_destination_index);
