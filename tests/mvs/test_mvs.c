@@ -1878,7 +1878,7 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
     emit_stop(code);
     emit_rts(program + GN_MVS_USER_ENTRY);
     uint8_t *player = program + GN_MVS_PLAYER_START_ENTRY;
-    if (draw_video != 0) {
+    if (draw_video == 1) {
         player = emit_video_ram_word(player, UINT16_C(0x7002),
                                      UINT16_C(0x1001));
         for (uint16_t pen = 1u; pen <= 8u; ++pen) {
@@ -1886,6 +1886,13 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
                 (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
             player = emit_move_w_imm(player, UINT16_C(0x7fff), address);
         }
+    } else if (draw_video == 2) {
+        player = emit_video_ram_word(player, UINT16_C(0x8000),
+                                     UINT16_C(0x00fe));
+        player = emit_video_ram_word(player, UINT16_C(0x8200),
+                                     UINT16_C(0xf801));
+        player = emit_video_ram_word(player, UINT16_C(0x8400),
+                                     UINT16_C(0x0400));
     }
     emit_rts(player);
     return copy;
@@ -1973,10 +1980,49 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
     retro_unload_game();
     gn_destroy(native);
     free(native_pixels);
+
+    /* Unload and a rejected load submit no frame. A new valid instance follows. */
+    memset(adapter_video_data, 0, sizeof(adapter_video_data));
+    memset(adapter_video_pixels, 0xa5, sizeof(adapter_video_pixels));
+    adapter_video_calls = 0u;
+    retro_run();
+    assert(adapter_video_calls == 0u);
+    struct retro_game_info rejected = game;
+    rejected.size = bundle_size - 100u;
+    assert(!retro_load_game(&rejected));
+    expect_one_log_line("glueyneo: MVS bundle rejected: malformed");
+    retro_run();
+    assert(adapter_video_calls == 0u);
+    free(adapter_bundle);
+
+    adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 0, 2);
+    game.data = adapter_bundle;
+    game.size = bundle_size;
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    adapter_joypad_state = 0u;
+    retro_run();
+    adapter_joypad_state = UINT16_C(0x0001);
+    retro_run();
+    adapter_joypad_state = UINT16_C(0x0003);
+    retro_run();
+    assert(adapter_video_calls == 3u);
+    for (size_t frame = 0u; frame < 3u; ++frame) {
+        assert(adapter_video_data[frame] != NULL);
+        assert(adapter_video_width[frame] == 320u);
+        assert(adapter_video_height[frame] == 224u);
+        const uint32_t *pixels = adapter_video_pixels[frame];
+        for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
+            assert(pixels[pixel] == 0u);
+    }
+    retro_unload_game();
     free(adapter_bundle);
 
     adapter_bundle = make_adapter_input_bundle(bundle, bundle_size, 1, 0);
     game.data = adapter_bundle;
+    adapter_video_calls = 0u;
+    memset(adapter_video_data, 0, sizeof(adapter_video_data));
+    memset(adapter_video_pixels, 0xa5, sizeof(adapter_video_pixels));
     adapter_joypad_state = 0u;
     assert(retro_load_game(&game));
     expect_one_log_line("glueyneo: MVS bundle loaded");
@@ -1985,6 +2031,12 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
                               frame == 2u ? UINT16_C(2) : UINT16_C(0);
         retro_run();
         assert(log_line_count == 0u);
+    }
+    assert(adapter_video_calls == 9u);
+    for (size_t frame = 0u; frame < 4u; ++frame) {
+        assert(adapter_video_data[frame] != NULL);
+        for (size_t pixel = 0u; pixel < 320u * 224u; ++pixel)
+            assert(adapter_video_pixels[frame][pixel] == 0u);
     }
     retro_unload_game();
     free(adapter_bundle);
@@ -4263,6 +4315,12 @@ static void check_mslugx_protection_guest(const uint8_t *bundle, size_t size) {
     code = emit32(code, UINT32_C(0x002fffe0));
     code = emit16(code, UINT16_C(0x33c0));
     code = emit32(code, UINT32_C(0x00100104));
+    code = emit_move_w_imm(code, 0u, UINT32_C(0x002fffea));
+    code = emit_move_w_imm(code, UINT16_C(1), UINT32_C(0x002fffe2));
+    code = emit16(code, UINT16_C(0x3039));
+    code = emit32(code, UINT32_C(0x002fffe0));
+    code = emit16(code, UINT16_C(0x33c0));
+    code = emit32(code, UINT32_C(0x00100106));
     emit_stop(code);
 
     gn_instance *instance = NULL;
@@ -4279,10 +4337,55 @@ static void check_mslugx_protection_guest(const uint8_t *bundle, size_t size) {
            GN_STATUS_OK && value == 0u);
     assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100104), &value) ==
            GN_STATUS_OK && value == UINT16_C(1));
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100106), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
     gn_mvs_bus_fault_observation observation;
     assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
            GN_STATUS_OK && observation.valid == 0u);
+    assert(gn_reset(instance) == GN_STATUS_OK);
+    assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100100), &value) ==
+           GN_STATUS_OK && value == 0u);
+    assert(gn_test_mvs_read_work_ram(instance, UINT32_C(0x00100106), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
     gn_destroy(instance);
+    free(guest.copy);
+}
+
+static void check_mslugx_protection_instance_isolation(const uint8_t *bundle,
+                                                       size_t size) {
+    guest_media guest;
+    open_guest_media(bundle, size, &guest);
+    guest.program[UINT32_C(0x0dedd2)] = 0x80u;
+    uint8_t *code = guest.bios + 0x100u;
+    code = emit_move_w_imm(code, 0u, UINT32_C(0x002fffe0));
+    code = emit_move_w_imm(code, UINT16_C(1), UINT32_C(0x002fffe2));
+    code = emit16(code, UINT16_C(0x3039)); /* MOVE.W (xxx).L,D0 */
+    code = emit32(code, UINT32_C(0x002fffe0));
+    code = emit16(code, UINT16_C(0x33c0)); /* MOVE.W D0,(xxx).L */
+    code = emit32(code, UINT32_C(0x00100100));
+    emit_stop(code);
+
+    gn_instance *first = NULL;
+    gn_instance *second = NULL;
+    assert(gn_create(&first) == GN_STATUS_OK);
+    assert(gn_create(&second) == GN_STATUS_OK);
+    assert(gn_load_mvs(first, &guest.manifest) == GN_STATUS_OK);
+    assert(gn_load_mvs(second, &guest.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(first, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    assert(gn_run_mvs(second, UINT64_C(100000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+
+    uint16_t value = 0u;
+    assert(gn_test_mvs_read_work_ram(first, UINT32_C(0x00100100), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
+    assert(gn_test_mvs_read_work_ram(second, UINT32_C(0x00100100), &value) ==
+           GN_STATUS_OK && value == UINT16_C(1));
+    gn_destroy(first);
+    gn_destroy(second);
     free(guest.copy);
 }
 
@@ -4310,6 +4413,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
     check_p2_banking_guest_byte_lanes(bundle, size);
     check_mslugx_protection_guest(bundle, size);
+    check_mslugx_protection_instance_isolation(bundle, size);
     check_mvs_fixed_renderer(bundle, size);
     check_mvs_sprite_renderer(bundle, size);
     check_mvs_sprite_instance_isolation(bundle, size);

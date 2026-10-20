@@ -115,6 +115,8 @@ typedef struct {
     size_t mvs_palette_ram_size;
     uint16_t *mvs_video_ram;
     size_t mvs_video_ram_words;
+    uint16_t mvs_mslugx_command;
+    uint16_t mvs_mslugx_counter;
     uint32_t mvs_bus_fault_address;
     gn_mvs_bus_access mvs_bus_fault_access;
     uint8_t mvs_bus_fault_width;
@@ -545,7 +547,7 @@ static void gn_mvs_note_guest_write(gn_image *image, uint32_t address,
 #define GN_MVS_REG_P1_CONTROL_DECODE_MASK UINT32_C(0x01ff7e)
 #define GN_MVS_REG_P1_CONTROL_IDLE UINT8_C(0xff)
 
-/* MVS P2 controller read (MAME 31e52312 neogeo.cpp machine_start and
+/* MVS P2 controller input latch (MAME 31e52312 neogeo.cpp machine_start and
  * in1_edge_joy_r, plus joystick.cpp): the byte port is mirrored by A1-A16.
  * The empty host-input state returns 0xff on both byte lanes. */
 #define GN_MVS_REG_P2_CONTROL_ADDRESS UINT32_C(0x340000)
@@ -853,6 +855,81 @@ static int gn_mvs_p1_control_decode(uint32_t address) {
            GN_MVS_REG_P1_CONTROL_ADDRESS;
 }
 
+static int gn_mvs_mslugx_protection_decode(uint32_t address) {
+    return address >= UINT32_C(0x2fffe0) &&
+           address <= UINT32_C(0x2fffef);
+}
+
+static int gn_mvs_mslugx_table_bit(gn_image *image, uint16_t select,
+                                   uint8_t *bit) {
+    const uint32_t table_address = UINT32_C(0x0dedd2) +
+        (uint32_t)((select >> 3) & UINT16_C(0x0fff));
+    uint8_t table_byte = 0u;
+    if (!gn_mvs_bus_read8(image->mvs_regions, image->mvs_region_count,
+                          image->mvs_work_ram, image->mvs_work_ram_size,
+                          image->mvs_save_ram, image->mvs_save_ram_size,
+                          image->mvs_program_bank, table_address, &table_byte)) {
+        return 0;
+    }
+    *bit = (uint8_t)((table_byte >> ((uint16_t)~select & UINT16_C(7))) & 1u);
+    return 1;
+}
+
+static int gn_mvs_mslugx_protection_read(gn_image *image, uint32_t address,
+                                         uint16_t *value) {
+    (void)address;
+    if (image->mvs_mslugx_command == UINT16_C(1)) {
+        uint8_t bit = 0u;
+        if (!gn_mvs_mslugx_table_bit(image, image->mvs_mslugx_counter, &bit)) {
+            return 0;
+        }
+        ++image->mvs_mslugx_counter;
+        *value = bit;
+        return 1;
+    }
+    if (image->mvs_mslugx_command == UINT16_C(0x0fff)) {
+        uint16_t selected_word = 0u;
+        if (!gn_mvs_bus_read16(image->mvs_regions, image->mvs_region_count,
+                               image->mvs_work_ram, image->mvs_work_ram_size,
+                               image->mvs_save_ram, image->mvs_save_ram_size,
+                               image->mvs_program_bank, UINT32_C(0x10f00a),
+                               &selected_word)) {
+            return 0;
+        }
+        /* MAME subtracts one into int32_t then right-shifts. Truncating the
+         * subtraction to 16 bits reproduces the mapped low 16-bit index,
+         * including select=0 -> 0xffff, without signed-shift behavior. */
+        const uint16_t select = (uint16_t)(selected_word - UINT16_C(1));
+        uint8_t bit = 0u;
+        if (!gn_mvs_mslugx_table_bit(image, select, &bit)) return 0;
+        *value = bit;
+        return 1;
+    }
+    *value = 0u;
+    return 1;
+}
+
+static int gn_mvs_mslugx_protection_write(gn_image *image, uint32_t address,
+                                          uint16_t value) {
+    switch (address - UINT32_C(0x2fffe0)) {
+    case UINT32_C(0x0):
+        image->mvs_mslugx_command = 0u;
+        break;
+    case UINT32_C(0x2):
+    case UINT32_C(0x4):
+        image->mvs_mslugx_command |= value;
+        break;
+    case UINT32_C(0xa):
+        image->mvs_mslugx_command = 0u;
+        image->mvs_mslugx_counter = 0u;
+        break;
+    default:
+        /* The pinned MAME handler ignores offsets 0x6 and other writes. */
+        break;
+    }
+    return 1;
+}
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -860,6 +937,13 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     }
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_mslugx_protection_decode(address)) {
+            if (!gn_mvs_mslugx_protection_read(image, address, value)) {
+                gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
+                return 0;
+            }
+            return 1;
+        }
         if (gn_mvs_p1_control_decode(address)) {
             /* MAME ngarcade_base_state::in0_edge_joy_r combines the P1
              * controls in the high byte with REG_DIPSW in the low byte.
@@ -1173,6 +1257,9 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
         return 0;
     }
     if (image->mvs_region_count != 0u) {
+        if (gn_mvs_mslugx_protection_decode(address)) {
+            return gn_mvs_mslugx_protection_write(image, address, value);
+        }
         if (address >= UINT32_C(0x2ffff0) &&
             address <= UINT32_C(0x2ffffe)) {
             return gn_mvs_write_program_bank(image, address, value);
@@ -3067,8 +3154,8 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
             sprites = &image->mvs_regions[index];
         }
     }
-    if (fixed == NULL || fixed->bytes == NULL || fixed->size < 0x20000u ||
-        (fixed->size & (fixed->size - 1u)) != 0u ||
+    if (fixed == NULL || fixed->bytes == NULL ||
+        fixed->size != GN_MVS_FIXED_BYTES ||
         sprites == NULL || sprites->bytes == NULL || sprites->size < 0x80u ||
         sprites->size > SIZE_MAX / (size_t)2u ||
         sprites->size % (size_t)0x80u != 0u ||

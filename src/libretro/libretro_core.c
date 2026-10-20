@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/glueyneo.h"
 #include "libretro.h"
+#include "../sdk_private.h"
 
 #include <string.h>
 
@@ -31,6 +32,11 @@ static bool instance_is_mvs;
 static bool mvs_start_indication_logged;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
+
+static void submit_blank_video_frame(void) {
+    memset(pixels, 0, sizeof(pixels));
+    video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+}
 
 static uint32_t read_u32_be(const uint8_t *bytes) {
     return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
@@ -267,11 +273,18 @@ void retro_run(void) {
         if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK ||
             gn_run_mvs(instance, GN_MVS_FRAME_CYCLES, &run) != GN_STATUS_OK ||
             run.reason == GN_RUN_ERROR || run.reason == GN_RUN_FAULT) {
-            video_cb(NULL, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+            submit_blank_video_frame();
             return;
         }
-        /* Phase 06 owns rendering; never show stale GNFX pixels as MVS video. */
-        memset(pixels, 0, sizeof(pixels));
+        size_t video_pixels_produced = 0u;
+        if (gn_private_mvs_render_frame(
+                instance, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH,
+                (uint8_t *)pixels, sizeof(pixels), &video_pixels_produced) !=
+                GN_STATUS_OK ||
+            video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
+            submit_blank_video_frame();
+            return;
+        }
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
         gn_mvs_progress_observation progress;
         if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) ==
@@ -299,8 +312,7 @@ void retro_run(void) {
     if (gn_advance_frame(instance, &request, &result) != GN_STATUS_OK ||
         result.reason != GN_RUN_STOPPED ||
         result.video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
-        /* Libretro permits a NULL frame to repeat the previous valid image. */
-        video_cb(NULL, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+        submit_blank_video_frame();
         return;
     }
 
