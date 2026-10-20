@@ -6512,6 +6512,32 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | after;
         cpu->sr = flags;
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4880)) {
+        /* EXT.W Dn. PRM §4 EXT, printed p. 4-106: sign-extend Dn's low byte
+         * into its low word; N/Z follow that word, V/C clear, X unchanged.
+         * MC68000 UM Rev. 9.1 Table 8-12, printed p. 8-10, gives 4(1/0). */
+        const unsigned reg = (unsigned)(*opcode & UINT16_C(0x0007));
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint16_t result = (uint16_t)sign_extend_byte(
+            (uint8_t)cpu->data_registers[reg]);
+        cpu->data_registers[reg] =
+            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | result;
+        set_move_word_flags(cpu, result);
+        *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x48c0)) {
+        /* EXT.L Dn. PRM §4 EXT, printed p. 4-106: sign-extend Dn's low word
+         * into the full register; N/Z follow the long result, V/C clear and X
+         * is unchanged. MC68000 UM Rev. 9.1 Table 8-12, printed p. 8-10,
+         * gives 4(1/0). */
+        const unsigned reg = (unsigned)(*opcode & UINT16_C(0x0007));
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t result = sign_extend_word(
+            (uint16_t)cpu->data_registers[reg]);
+        cpu->data_registers[reg] = result;
+        set_move_flags(cpu, result);
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf0f8)) == UINT16_C(0x50c0)) {
         /* Scc.B Dn for all 16 conditions. PRM section 4 Scc, pp. 4-172 to
          * 4-173: write $ff when the encoded condition is true and $00

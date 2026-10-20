@@ -5430,7 +5430,9 @@ static void ext_register_widths_sign_extend_and_set_flags_in_four_cycles(void) {
                     before.data_registers[reg] =
                         (before.data_registers[reg] & UINT32_C(0xffff0000)) |
                         source;
-                before.sr = UINT16_C(0x271f); /* supervisor, X and NZVC set */
+                before.sr = (uint16_t)(UINT16_C(0x270f) |
+                    (((width + value_index + reg) & 1u) != 0u
+                        ? UINT16_C(0x0010) : UINT16_C(0x0000)) | UINT16_C(0x000f));
                 for (unsigned address = 0u; address < 8u; ++address)
                     before.address_registers[address] =
                         UINT32_C(0x2000) + UINT32_C(4) * address;
@@ -5456,6 +5458,7 @@ static void ext_register_widths_sign_extend_and_set_flags_in_four_cycles(void) {
                     expected_sr |= UINT16_C(0x0008);
 
                 const size_t reads_before = memory.reads;
+                const size_t byte_reads_before = memory.byte_reads;
                 const size_t writes_before = memory.write_attempts;
                 const owned_cpu_run_result result =
                     owned_cpu_run(cpu, UINT64_C(4));
@@ -5464,6 +5467,7 @@ static void ext_register_widths_sign_extend_and_set_flags_in_four_cycles(void) {
                 TEST_ASSERT_EQUAL_UINT64(UINT64_C(4), result.elapsed_cycles);
                 TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
                 TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(byte_reads_before, memory.byte_reads);
                 TEST_ASSERT_EQUAL(writes_before, memory.write_attempts);
 
                 owned_cpu_state after;
@@ -5485,6 +5489,15 @@ static void ext_register_widths_sign_extend_and_set_flags_in_four_cycles(void) {
     }
     owned_cpu_destroy(cpu);
     cpu = NULL;
+}
+
+static void ext_address_register_encodings_stay_unsupported(void) {
+    const uint8_t ext_word_address_register[] = {0x48u, 0x88u};
+    const uint8_t ext_long_address_register[] = {0x48u, 0xc8u};
+    assert_unobserved_encoding_has_no_side_effect(ext_word_address_register,
+                                                   sizeof(ext_word_address_register));
+    assert_unobserved_encoding_has_no_side_effect(ext_long_address_register,
+                                                   sizeof(ext_long_address_register));
 }
 
 /* Guest-observed encoding (05-11): CMPA.L (xxx).L,An. */
@@ -23931,6 +23944,7 @@ int main(void) {
     RUN_TEST(scc_byte_all_conditions_to_data_registers_preserves_flags);
     RUN_TEST(scc_memory_neighbors_stay_unsupported);
     RUN_TEST(ext_register_widths_sign_extend_and_set_flags_in_four_cycles);
+    RUN_TEST(ext_address_register_encodings_stay_unsupported);
     RUN_TEST(cmpa_long_absolute_long_compares_without_writing_in_22_cycles);
     RUN_TEST(cmpa_word_immediate_sign_extends_and_compares_all_address_registers_in_10_cycles);
     RUN_TEST(cmpa_long_immediate_compares_all_address_registers_in_14_cycles);
