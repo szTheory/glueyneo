@@ -11902,6 +11902,67 @@ static void addi_word_postincrement_odd_destination_commits_before_vector_three(
     cpu = NULL;
 }
 
+static void addi_long_postincrement_odd_destination_commits_before_vector_three(void) {
+    static const uint8_t program[] = {
+        0x06u, 0x9bu, 0x00u, 0x00u, 0x00u, 0x01u
+    };
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x0140));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[3] = UINT32_C(0x0181);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x069b), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 5u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x000c), memory.read_addresses[reads_before + 3u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x000e), memory.read_addresses[reads_before + 4u]);
+    TEST_ASSERT_EQUAL_UINT(7u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0185), observation.address_registers[3]);
+}
+
+static void addi_memory_counter_preflight_keeps_postincrement_base_and_operand_untouched(void) {
+    static const uint8_t program[] = {0x06u, 0x58u, 0x00u, 0x01u};
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[UINT32_C(0x0180)] = 0x12u;
+    memory.rom[UINT32_C(0x0181)] = 0x34u;
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x0180);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(64));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180), observation.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x12), memory.rom[0x0180u]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x34), memory.rom[0x0181u]);
+}
+
 /* Guest-observed encoding (05-20): ANDI.W #<data>,Dn. PRM section 4 ANDI,
  * pp. 4-18 to 4-19 (low word ANDed, Dn[31:16] preserved; N/Z from the word,
  * V/C clear, X preserved); UM Rev. 9.1 Table 8-5 (p. 8-5): ANDI byte/word to
@@ -23631,6 +23692,8 @@ int main(void) {
     RUN_TEST(addi_byte_word_long_memory_forms_cover_all_seven_data_alterable_eas);
     RUN_TEST(addi_byte_memory_postincrement_and_predecrement_step_a7_by_two);
     RUN_TEST(addi_word_postincrement_odd_destination_commits_before_vector_three);
+    RUN_TEST(addi_long_postincrement_odd_destination_commits_before_vector_three);
+    RUN_TEST(addi_memory_counter_preflight_keeps_postincrement_base_and_operand_untouched);
     RUN_TEST(andi_word_immediate_to_data_register_ands_in_8_cycles);
     RUN_TEST(andi_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(andi_byte_immediate_to_data_register_ands_in_8_cycles);
