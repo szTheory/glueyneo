@@ -13751,6 +13751,34 @@ static void sub_byte_word_long_pc_and_immediate_sources_load_data_registers(void
     }
 }
 
+static void sub_byte_immediate_uses_only_low_extension_byte_for_borrow(void) {
+    const uint8_t program[] = {UINT8_C(0x90), UINT8_C(0x3c),
+                               UINT8_C(0x12), UINT8_C(0x05)};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0xabcd0040);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, run.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd003b), after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    tearDown();
+}
+
 /* SUB.B Dm,Dn is the Dn-destination form with data-register direct source.
  * MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 gives 4(1/0)+; Dn source EA adds no
  * clocks. PRM §4 SUB p. 4-174 defines destination minus source and flags. */
@@ -32391,6 +32419,7 @@ int main(void) {
     RUN_TEST(sub_word_long_predecrement_odd_sources_commit_before_vector_three);
     RUN_TEST(sub_word_postincrement_host_fault_and_counter_preflight_keep_base);
     RUN_TEST(sub_byte_word_long_pc_and_immediate_sources_load_data_registers);
+    RUN_TEST(sub_byte_immediate_uses_only_low_extension_byte_for_borrow);
     RUN_TEST(sub_byte_address_indirect_to_data_register_covers_registers_and_odd_addresses);
     RUN_TEST(sub_source_to_data_register_memory_destination_stays_unsupported);
     RUN_TEST(sub_source_to_data_register_full_index_extensions_stay_unsupported);
