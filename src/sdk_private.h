@@ -17,6 +17,30 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
                                       size_t pixel_capacity_bytes,
                                       size_t *out_pixels_produced);
 
+/* Read-only, private snapshot of guest-produced video activity for local
+ * qualification diagnostics. Counts and modeled controls only; no guest bytes
+ * are copied and emulated time is not advanced. */
+typedef struct {
+    uint32_t nonzero_vram_words;
+    uint32_t nonzero_fixed_tilemap_words;
+    uint32_t nonzero_sprite_words;
+    uint32_t nonzero_palette_entries;
+    uint32_t visible_sprites;
+    uint32_t visible_nonfull_y_zoom_samples;
+    uint32_t frame_count;
+    uint8_t backdrop_palette_nonzero;
+    uint16_t video_ram_offset;
+    uint16_t video_ram_modulo;
+    uint8_t palette_bank_selected;
+    uint8_t screen_shadow;
+    uint8_t video_auto_animation_speed;
+    uint8_t video_auto_animation_disabled;
+    uint8_t display_position_interrupt_control;
+} gn_mvs_private_video_activity;
+
+gn_status gn_private_mvs_video_activity(
+    const gn_instance *instance, gn_mvs_private_video_activity *out_activity);
+
 gn_status gn_private_mvs_fetch_trace(
     const gn_instance *instance, owned_cpu_fetch_trace_event *events,
     size_t capacity, size_t *out_count);

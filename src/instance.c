@@ -2985,6 +2985,93 @@ static int gn_mvs_sprite_zoom_supported(const gn_image *image) {
     return 1;
 }
 
+gn_status gn_private_mvs_video_activity(
+    const gn_instance *instance,
+    gn_mvs_private_video_activity *out_activity) {
+    if (out_activity == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_activity, 0, sizeof(*out_activity));
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    const gn_image *image = instance->image;
+    if (image->mvs_region_count == 0u || image->mvs_video_ram == NULL ||
+        image->mvs_video_ram_words < (size_t)0x8800u ||
+        image->mvs_palette_ram == NULL ||
+        image->mvs_palette_ram_size < (size_t)0x4000u) {
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    }
+
+    gn_mvs_private_video_activity activity;
+    memset(&activity, 0, sizeof(activity));
+    for (size_t index = 0u; index < image->mvs_video_ram_words; ++index) {
+        if (image->mvs_video_ram[index] != 0u)
+            ++activity.nonzero_vram_words;
+    }
+    for (size_t index = (size_t)0x7000u; index < (size_t)0x8000u; ++index) {
+        if (image->mvs_video_ram[index] != 0u)
+            ++activity.nonzero_fixed_tilemap_words;
+    }
+    for (size_t index = (size_t)0x8000u; index < (size_t)0x8800u; ++index) {
+        if (image->mvs_video_ram[index] != 0u)
+            ++activity.nonzero_sprite_words;
+    }
+    for (size_t index = 0u; index + 1u < image->mvs_palette_ram_size;
+         index += 2u) {
+        if (image->mvs_palette_ram[index] != 0u ||
+            image->mvs_palette_ram[index + 1u] != 0u) {
+            ++activity.nonzero_palette_entries;
+        }
+    }
+
+    uint8_t visible[381] = {0u};
+    uint16_t active[96];
+    for (uint32_t line = 0u; line < UINT32_C(224); ++line) {
+        const uint32_t scanline = UINT32_C(0x10) + line;
+        const size_t count = gn_mvs_collect_sprite_line(image, scanline, active);
+        uint32_t x = 0u;
+        uint32_t zoom_x = 0u;
+        uint32_t zoom_y = 0u;
+        for (size_t index = 0u; index < count; ++index) {
+            const uint32_t sprite = active[index];
+            const uint16_t y_control =
+                image->mvs_video_ram[0x8200u | (size_t)sprite];
+            const uint16_t zoom_control =
+                image->mvs_video_ram[0x8000u | (size_t)sprite];
+            if ((y_control & UINT16_C(0x0040)) != 0u) {
+                x = (x + zoom_x + 1u) & UINT32_C(0x1ff);
+                zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+            } else {
+                x = image->mvs_video_ram[0x8400u | (size_t)sprite] >> 7;
+                zoom_y = zoom_control & UINT16_C(0x00ff);
+                zoom_x = (zoom_control >> 8) & UINT16_C(0x000f);
+            }
+            if (x >= UINT32_C(0x140) && x <= UINT32_C(0x1f0)) continue;
+            visible[sprite] = 1u;
+            if (zoom_y != UINT32_C(0x00ff))
+                ++activity.visible_nonfull_y_zoom_samples;
+        }
+    }
+    for (size_t sprite = 0u; sprite < sizeof(visible); ++sprite)
+        activity.visible_sprites += visible[sprite];
+
+    const size_t backdrop_offset =
+        (image->mvs_palette_bank_selected != 0u ? (size_t)0x2000u : 0u) +
+        (size_t)0x0fffu * (size_t)2u;
+    activity.backdrop_palette_nonzero =
+        (image->mvs_palette_ram[backdrop_offset] != 0u ||
+         image->mvs_palette_ram[backdrop_offset + 1u] != 0u) ? 1u : 0u;
+    activity.video_ram_offset = image->mvs_video_ram_offset;
+    activity.video_ram_modulo = image->mvs_video_ram_modulo;
+    activity.frame_count = image->mvs_frame_count;
+    activity.palette_bank_selected = image->mvs_palette_bank_selected;
+    activity.screen_shadow = image->mvs_screen_shadow;
+    activity.video_auto_animation_speed = image->mvs_video_auto_animation_speed;
+    activity.video_auto_animation_disabled = image->mvs_video_auto_animation_disabled;
+    activity.display_position_interrupt_control =
+        image->mvs_display_position_interrupt_control;
+    *out_activity = activity;
+    return GN_STATUS_OK;
+}
+
 static uint8_t gn_mvs_sprite_pen(const gn_mvs_owned_region *sprites,
                                  size_t decoded_size,
                                  size_t decoded_offset) {

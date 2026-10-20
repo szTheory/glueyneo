@@ -1908,11 +1908,16 @@ class ImporterTests(unittest.TestCase):
             frame_directory.mkdir(parents=True)
             frame_name = "local/qualification/phase05-" + "d" * 32 + ".ppm"
             with_frame = subprocess.run(
-                [runner, str(bundle_path), "--frame-output", frame_name],
+                [runner, str(bundle_path), "--frame-output", frame_name,
+                 "--video-state-diagnostic"],
                 cwd=frame_root, capture_output=True, text=True, check=False)
             self.assertEqual(with_frame.returncode, 1, with_frame.stdout)
             self.assertEqual(json.loads(with_frame.stdout)["status"],
                              "native_video_unavailable")
+            activity = json.loads(with_frame.stderr)["private_video_activity"]
+            self.assertGreater(activity["nonzero_vram_words"], 0)
+            self.assertGreater(activity["sprite_words"], 0)
+            self.assertGreater(activity["visible_nonfull_y_zoom_samples"], 0)
             self.assertFalse((frame_directory / Path(frame_name).name).exists())
 
     def test_scripted_start_preserves_native_fault_diagnostics(self) -> None:

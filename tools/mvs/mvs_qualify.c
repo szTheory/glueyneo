@@ -206,6 +206,41 @@ static int render_local_frame(const gn_instance *instance,
     return rendered;
 }
 
+#if !defined(GN_MVS_QUALIFY_NO_MAIN)
+static void print_private_video_activity(const gn_instance *instance) {
+    gn_mvs_private_video_activity activity;
+    if (gn_private_mvs_video_activity(instance, &activity) != GN_STATUS_OK) {
+        fputs("{\"private_video_activity\":\"unavailable\"}\n", stderr);
+        return;
+    }
+    fprintf(stderr,
+            "{\"private_video_activity\":{\"nonzero_vram_words\":%u,"
+            "\"fixed_tilemap_words\":%u,\"sprite_words\":%u,"
+            "\"palette_entries\":%u,\"visible_sprites\":%u,"
+            "\"visible_nonfull_y_zoom_samples\":%u,\"frame_count\":%u,"
+            "\"backdrop_palette_nonzero\":%u,\"video_ram_offset\":%u,"
+            "\"video_ram_modulo\":%u,\"palette_bank_selected\":%u,"
+            "\"screen_shadow\":%u,\"video_auto_animation_speed\":%u,"
+            "\"video_auto_animation_disabled\":%u,"
+            "\"display_position_interrupt_control\":%u}}\n",
+            (unsigned)activity.nonzero_vram_words,
+            (unsigned)activity.nonzero_fixed_tilemap_words,
+            (unsigned)activity.nonzero_sprite_words,
+            (unsigned)activity.nonzero_palette_entries,
+            (unsigned)activity.visible_sprites,
+            (unsigned)activity.visible_nonfull_y_zoom_samples,
+            (unsigned)activity.frame_count,
+            (unsigned)activity.backdrop_palette_nonzero,
+            (unsigned)activity.video_ram_offset,
+            (unsigned)activity.video_ram_modulo,
+            (unsigned)activity.palette_bank_selected,
+            (unsigned)activity.screen_shadow,
+            (unsigned)activity.video_auto_animation_speed,
+            (unsigned)activity.video_auto_animation_disabled,
+            (unsigned)activity.display_position_interrupt_control);
+}
+#endif
+
 static int print_native_execution_error(const gn_instance *instance);
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
@@ -989,6 +1024,7 @@ int main(int argc, char **argv) {
     const char *frame_output_path = NULL;
     uint32_t video_advance_frames = 0u;
     int video_advance_frames_set = 0;
+    int video_state_diagnostic = 0;
     for (int index = 2; index < argc; ++index) {
         if (strcmp(argv[index], "--input-script") == 0 &&
             index + 1 < argc && script_pointer == NULL) {
@@ -1003,11 +1039,15 @@ int main(int argc, char **argv) {
             if (!parse_video_advance_frames(argv[++index],
                                             &video_advance_frames)) return 2;
             video_advance_frames_set = 1;
+        } else if (strcmp(argv[index], "--video-state-diagnostic") == 0 &&
+                   video_state_diagnostic == 0) {
+            video_state_diagnostic = 1;
         } else {
             return 2;
         }
     }
-    if (script_pointer != NULL && video_advance_frames_set != 0) return 2;
+    if ((script_pointer != NULL && video_advance_frames_set != 0) ||
+        (video_state_diagnostic != 0 && frame_output_path == NULL)) return 2;
     FILE *file = fopen(argv[1], "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
         if (file != NULL) fclose(file);
@@ -1049,6 +1089,8 @@ int main(int argc, char **argv) {
     }
     const int result = gn_mvs_qualify_execute_with_script(
         instance, script_pointer, frame_output_path, video_advance_frames);
+    if (video_state_diagnostic != 0)
+        print_private_video_activity(instance);
     gn_destroy(instance);
     return result;
 }

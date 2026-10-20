@@ -209,6 +209,13 @@ establishes a rendered title. GNFX continues using its existing 200,000-cycle
 fixture frame path. Selected RetroArch content selection and presentation,
 title response, and physical-board input behavior remain unqualified.
 
+For a focused local video diagnosis, invoke `mvs_qualify` directly with
+`--video-state-diagnostic` alongside `--frame-output`. It writes aggregate
+guest-written VRAM/palette counts, visible sprite/zoom counts, and currently
+modeled video registers to standard error; the private getter returns no guest
+bytes or pixels and does not advance emulated time. The diagnostic is not
+included in qualification reports or the public ABI.
+
 The local `mvs_qualify` command can accept the bounded diagnostic option
 `--input-script coin@<frame>,start@<frame>` after the normalized bundle path.
 Frames are counted from the accepted attract/start checkpoint, must be between

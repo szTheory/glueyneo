@@ -3812,6 +3812,20 @@ static void render_fixed_guest(const uint8_t *bundle, size_t bundle_size,
     assert(gn_run_mvs(instance, UINT64_C(100000), &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED);
 
+    gn_mvs_private_video_activity activity;
+    assert(gn_private_mvs_video_activity(instance, &activity) == GN_STATUS_OK);
+    assert(activity.nonzero_vram_words == 1u);
+    assert(activity.nonzero_fixed_tilemap_words == 1u);
+    assert(activity.nonzero_sprite_words == 0u);
+    assert(activity.nonzero_palette_entries ==
+           (((tile_and_palette >> 12) & 0x0fu) == 1u ? 8u : 0u));
+    assert(activity.visible_sprites == 0u);
+    assert(activity.visible_nonfull_y_zoom_samples == 0u);
+    assert(activity.backdrop_palette_nonzero == 0u);
+    gn_mvs_private_video_activity activity_again;
+    assert(gn_private_mvs_video_activity(instance, &activity_again) == GN_STATUS_OK);
+    assert(memcmp(&activity, &activity_again, sizeof(activity)) == 0);
+
     uint16_t raster_before = 0u;
     assert(gn_test_mvs_read_bus(instance, UINT32_C(0x3c0006), &raster_before) ==
            GN_STATUS_OK);
