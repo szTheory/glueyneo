@@ -22742,7 +22742,7 @@ static void btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing(
             if (forms[form].mode == 5u) {
                 emit_word(program, &length, UINT16_C(0x0010));
             } else if (forms[form].mode == 6u) {
-                emit_word(program, &length, UINT16_C(0x2008)); /* D2.W + 8 */
+                emit_word(program, &length, UINT16_C(0x1008)); /* D1.W + 8 */
             } else if (forms[form].mode == 7u && ea_register == 0u) {
                 emit_word(program, &length, (uint16_t)target);
             } else if (forms[form].mode == 7u) {
@@ -22768,7 +22768,8 @@ static void btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing(
             else if (forms[form].mode == 5u)
                 before.address_registers[address_register] = target - 16u;
             else if (forms[form].mode == 6u)
-                before.address_registers[address_register] = target - 12u;
+                before.address_registers[address_register] = target - 8u -
+                    (before.data_registers[1] & UINT32_C(0xffff));
             before.sr = UINT16_C(0x271b);
             before.ssp = before.address_registers[7];
             TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
@@ -22796,6 +22797,10 @@ static void btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing(
                 memory.byte_read_addresses[byte_reads_before]);
             TEST_ASSERT_EQUAL_UINT(forms[form].extension_words + 2u,
                                    memory.ordered_read_count - order_before);
+            for (unsigned extension = 0u;
+                 extension <= forms[form].extension_words; ++extension)
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100) + extension * 2u,
+                    memory.ordered_read_addresses[order_before + extension]);
             TEST_ASSERT_EQUAL_HEX32(target,
                 memory.ordered_read_addresses[order_before +
                     forms[form].extension_words + 1u]);
@@ -23407,16 +23412,18 @@ static void static_bit_modify_immediate_data_alterable_memory_eas_use_documented
     }
 }
 
-static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
+static void btst_unimplemented_ea_and_dynamic_modify_neighbors_stay_unsupported(void) {
     static const struct {
-        uint8_t program[4];
+        uint8_t program[6];
         size_t length;
         const char *name;
     } neighbors[] = {
         {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
-        {{0x03u, 0x10u, 0x00u, 0x00u}, 2u, "BTST D1,(A0)"},
+        {{0x03u, 0x50u, 0x00u, 0x00u}, 2u, "BCHG D1,(A0)"},
+        {{0x03u, 0x90u, 0x00u, 0x00u}, 2u, "BCLR D1,(A0)"},
+        {{0x03u, 0xd0u, 0x00u, 0x00u}, 2u, "BSET D1,(A0)"},
         {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
-        {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
+        {{0x01u, 0x08u, 0x00u, 0x00u}, 4u, "MOVEP.W d16(A0),D0"},
     };
 
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -23426,9 +23433,13 @@ static void btst_static_data_register_slice_neighbors_stay_unsupported(void) {
                           reset_with_program(neighbors[index].program, neighbors[index].length));
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        const size_t reads_before = memory.reads;
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
         TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
                                   neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
@@ -24028,6 +24039,6 @@ int main(void) {
     RUN_TEST(static_bit_modify_unimplemented_eas_stay_unsupported);
     RUN_TEST(bclr_static_immediate_absolute_long_clears_byte_and_uses_24_cycles);
     RUN_TEST(static_bit_modify_immediate_data_alterable_memory_eas_use_documented_timing);
-    RUN_TEST(btst_static_data_register_slice_neighbors_stay_unsupported);
+    RUN_TEST(btst_unimplemented_ea_and_dynamic_modify_neighbors_stay_unsupported);
     return UNITY_END();
 }
