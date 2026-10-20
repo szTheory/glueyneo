@@ -252,6 +252,37 @@ SAFE_RUNNER_STATUSES = frozenset({
     "unsupported_guest_event", "guest_stopped",
     "guest_instruction_budget_exhausted", "attract_start",
 })
+PRIVATE_VIDEO_ACTIVITY_FIELDS = frozenset({
+    "nonzero_vram_words", "fixed_tilemap_words", "sprite_words",
+    "palette_entries", "visible_sprites", "visible_nonfull_y_zoom_samples",
+    "frame_count", "backdrop_palette_nonzero", "video_ram_offset",
+    "video_ram_modulo", "palette_bank_selected", "screen_shadow",
+    "video_auto_animation_speed", "video_auto_animation_disabled",
+    "display_position_interrupt_control",
+})
+
+
+def validated_private_video_activity(value: object) -> dict[str, int] | None:
+    """Validate the exact native private-video activity schema and integer bounds."""
+    if not isinstance(value, dict) or set(value) != PRIVATE_VIDEO_ACTIVITY_FIELDS:
+        return None
+    if any(type(field_value) is not int or not 0 <= field_value <= 0xFFFFFFFF
+           for field_value in value.values()):
+        return None
+    return value
+
+
+def _private_video_activity(stderr: str) -> dict[str, int] | None:
+    """Accept only the native qualifier's bounded, private diagnostic object."""
+    try:
+        decoded = json.loads(stderr)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(decoded, dict) or set(decoded) != {"private_video_activity"}:
+        return None
+    return validated_private_video_activity(decoded["private_video_activity"])
+
+
 SCRIPTED_START_INPUT_SCRIPT = "coin@1,start@2"
 
 def safe_flat_member(name: str) -> bool:
@@ -960,12 +991,15 @@ def run_selected_qualification(input_root: Path,
                                synthetic_identity: dict[str, object] | None = None,
                                scripted_start: bool = False,
                                frame_output_path: Path | None = None,
-                               video_advance_frames: int = 0) -> dict[str, object]:
+                               video_advance_frames: int = 0,
+                               video_state_diagnostic: bool = False) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
     if (isinstance(video_advance_frames, bool) or
             not isinstance(video_advance_frames, int) or
             not 0 <= video_advance_frames <= 60 or
-            (scripted_start and video_advance_frames != 0)):
+            (scripted_start and video_advance_frames != 0) or
+            type(video_state_diagnostic) is not bool or
+            (video_state_diagnostic and frame_output_path is None)):
         return {"qualifier_build": "not_started",
                 "retroarch_observation": "manual-only-unknown",
                 "private_identity_recorded": False,
@@ -1069,6 +1103,8 @@ def run_selected_qualification(input_root: Path,
                 if video_advance_frames != 0:
                     native_command.extend(("--video-advance-frames",
                                            str(video_advance_frames)))
+                if video_state_diagnostic:
+                    native_command.append("--video-state-diagnostic")
                 execution = execute(
                     native_command, capture_output=True, text=True, check=False,
                     timeout=NATIVE_QUALIFICATION_TIMEOUT_SECONDS,
@@ -1100,13 +1136,21 @@ def run_selected_qualification(input_root: Path,
                           isinstance(decoded.get("native_failure"), dict)))):
                     return {**base, "status": "native_qualification_failed"}
                 safe = safe_result(decoded)
+                private_activity = None
+                if video_state_diagnostic:
+                    private_activity = _private_video_activity(stderr_output)
+                    if private_activity is None:
+                        return {**base, "status": "native_qualification_failed"}
                 frame_reported = safe.get("frame_output_written") is True
                 if frame_output_path is None:
                     if frame_reported:
                         return {**base, "status": "native_qualification_failed"}
                 elif not frame_reported or not private_frame_is_valid(frame_output_path):
                     return {**base, "status": "native_qualification_failed"}
-                return {**safe, **base}
+                result = {**safe, **base}
+                if private_activity is not None:
+                    result["private_video_activity"] = private_activity
+                return result
             except UnicodeError:
                 base["qualification_invocation_state"] = "uncertain"
                 return {**base, "status": "native_qualification_failed"}
@@ -1373,10 +1417,15 @@ def main() -> int:
     parser.add_argument("--video-advance-frames", type=int, default=0,
                         help="advance at most 60 idle frames after the BIOS entry predicate "
                              "before saving the private local image")
+    parser.add_argument("--video-state-diagnostic", action="store_true",
+                        help="retain the native guest-video activity diagnostic in the "
+                             "ignored local report")
     args = parser.parse_args()
     if (args.video_advance_frames < 0 or args.video_advance_frames > 60 or
             (args.scripted_start and args.video_advance_frames != 0)):
         parser.error("video frame advance must be 0-60 and cannot combine with --scripted-start")
+    if args.video_state_diagnostic and (args.check_fresh or args.negative_controls):
+        parser.error("video state diagnostic applies only to selected qualification")
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)
@@ -1421,11 +1470,13 @@ def main() -> int:
     if args.scripted_start:
         result = run_selected_qualification(input_root, args.importer,
                                             scripted_start=True,
-                                            frame_output_path=frame_output_path)
+                                            frame_output_path=frame_output_path,
+                                            video_state_diagnostic=args.video_state_diagnostic)
     else:
         result = run_selected_qualification(input_root, args.importer,
                                             frame_output_path=frame_output_path,
-                                            video_advance_frames=args.video_advance_frames)
+                                            video_advance_frames=args.video_advance_frames,
+                                            video_state_diagnostic=args.video_state_diagnostic)
 
     if not write_report(report_path, result):
         return 1
