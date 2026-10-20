@@ -14952,6 +14952,57 @@ static void andi_word_immediate_to_absolute_long_neighbors_stay_unsupported(void
     }
 }
 
+/* ANDI.W #imm,(An), required by the matched no-input guest continuation.
+ * Table 8-5's 12-cycle memory base plus the word (An) EA cost of four clocks
+ * gives 16 clocks; the operation clears N/Z/V/C as appropriate and preserves
+ * X. */
+static void andi_word_immediate_to_address_indirect_ands_in_16_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x02u, 0x50u, 0x80u, 0x01u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    memory.rom[UINT32_C(0x180)] = UINT8_C(0x80);
+    memory.rom[UINT32_C(0x181)] = UINT8_C(0x03);
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x2717);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x8001),
+                            memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x8001),
+                            (uint16_t)(((uint16_t)memory.rom[0x180u] << 8) |
+                                       memory.rom[0x181u]));
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), after.address_registers[0]);
+    tearDown();
+}
+
 /* Guest-observed CLR.W (An). MC68000 PRM CLR pp. 4-73 to 4-74 explicitly
  * requires a memory read before clearing. UM Rev. 9.1 Table 8-6 p. 8-6 gives
  * memory CLR word 8(1/1)+; Table 8-1 p. 8-2 adds 4(1/0) for (An), totaling
@@ -24803,6 +24854,7 @@ int main(void) {
     RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
     RUN_TEST(andi_word_immediate_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(andi_word_immediate_to_absolute_long_neighbors_stay_unsupported);
+    RUN_TEST(andi_word_immediate_to_address_indirect_ands_in_16_cycles);
     RUN_TEST(clr_word_address_indirect_reads_then_clears_all_bases_in_12_cycles);
     RUN_TEST(clr_word_address_indirect_odd_address_enters_vector_three_before_operand_access);
     RUN_TEST(clr_word_address_indirect_neighbors_stay_unsupported);
