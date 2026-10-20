@@ -3555,6 +3555,67 @@ static void or_long_postincrement_odd_source_commits_before_vector_three(void) {
         UINT16_C(0x809a), 4u); /* OR.L (A2)+,D0 */
 }
 
+static void add_word_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0xd05a), 2u); /* ADD.W (A2)+,D0 */
+}
+
+static void add_long_postincrement_odd_source_commits_before_vector_three(void) {
+    assert_memory_source_odd_postincrement_commits_before_vector_three(
+        UINT16_C(0xd09a), 4u); /* ADD.L (A2)+,D0 */
+}
+
+static void add_word_predecrement_odd_source_commits_before_vector_three(void) {
+    const uint8_t program[] = {UINT8_C(0xd0), UINT8_C(0x62)};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    set_vector(12u, UINT32_C(0x140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[2] = UINT32_C(0x183);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xd062), result.instruction_register);
+    for (size_t read = reads_before; read < memory.reads; ++read)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.read_addresses[read]);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), after.address_registers[2]);
+}
+
+static void add_word_postincrement_host_read_failure_keeps_fault_context(void) {
+    const uint8_t program[] = {UINT8_C(0xd0), UINT8_C(0x58)};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.data_registers[0] = UINT32_C(0x12344000);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.fail_read_on = memory.reads + 2u;
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(100));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xd058), result.instruction_register);
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT,
+                      owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+}
+
 /* CMP.B/W/L memory sources use the documented data-alterable EAs. Start with
  * CMP.W d16(An),Dn, the selected guest's current fault, then cover the same
  * source-EA path for byte and long and all admitted forms. */
@@ -9664,20 +9725,18 @@ static void add_byte_postincrement_to_data_register_adds_in_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of ADD.B (An)+,Dn stay unsupported with no side
- * effect: ADD.W (An)+,Dn; ADD.L (An)+,Dn; ADD.B (An),Dn; ADD.B -(An),Dn;
- * ADD.B Dn,(An)+; ADDA.W (An)+,An. */
-static void add_byte_postincrement_neighbors_stay_unsupported(void) {
+/* Source modes outside the shared ADD memory-source slice and the separate
+ * memory-destination/ADDA directions remain closed. */
+static void add_memory_source_unimplemented_boundaries_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xd0, 0x58}, "ADD.W (A0)+,D0"},
-        {{0xd0, 0x98}, "ADD.L (A0)+,D0"},
-        {{0xd0, 0x10}, "ADD.B (A0),D0"},
-        {{0xd0, 0x20}, "ADD.B -(A0),D0"},
         {{0xd1, 0x18}, "ADD.B D0,(A0)+"},
         {{0xd0, 0xd8}, "ADDA.W (A0)+,A0"},
+        {{0xd0, 0x08}, "ADD.B A0,D0"},
+        {{0xd0, 0x3a}, "ADD.B (PC),D0"},
+        {{0xd0, 0x3c}, "ADD.B #imm,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -12934,9 +12993,11 @@ static void add_byte_word_long_memory_sources_cover_all_data_alterable_eas(void)
                      ++destination_register, ++case_number) {
                     const unsigned ea_register = ea_index < 5u
                         ? source_register : (unsigned)(ea_codes[ea_index] & 7u);
+                    const uint16_t source_ea = (uint16_t)(ea_codes[ea_index] |
+                        (ea_index < 5u ? source_register : 0u));
                     const uint16_t opcode = (uint16_t)(UINT16_C(0xd000) |
                         (uint16_t)(destination_register << 9) |
-                        (uint16_t)(opmode << 6) | ea_codes[ea_index]);
+                        (uint16_t)(opmode << 6) | source_ea);
                     uint8_t program[8] = {0};
                     size_t program_length = 0u;
                     emit_word(program, &program_length, opcode);
@@ -13009,7 +13070,9 @@ static void add_byte_word_long_memory_sources_cover_all_data_alterable_eas(void)
                     if (ea_index == 0u || ea_index == 1u) {
                         state.address_registers[ea_register] = target;
                     } else if (ea_index == 2u) {
-                        state.address_registers[ea_register] = target + width;
+                        const uint32_t step = width == 1u && ea_register == 7u
+                            ? UINT32_C(2) : width;
+                        state.address_registers[ea_register] = target + step;
                     } else if (ea_index == 3u) {
                         state.address_registers[ea_register] =
                             target - UINT32_C(0x10);
@@ -13022,8 +13085,9 @@ static void add_byte_word_long_memory_sources_cover_all_data_alterable_eas(void)
                         state.address_registers[ea_register] =
                             (uint32_t)((int64_t)target - INT64_C(4) - index_value);
                     }
-                    if (ea_register == 7u && ea_index < 5u)
-                        state.ssp = state.address_registers[7];
+                    /* Keep the captured active supervisor stack bank in sync
+                     * with A7 even when another An is this instruction's EA. */
+                    state.ssp = state.address_registers[7];
                     state.sr = UINT16_C(0x271f);
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_restore_state(cpu, &state));
@@ -13051,14 +13115,23 @@ static void add_byte_word_long_memory_sources_cover_all_data_alterable_eas(void)
                         memory.ordered_read_count - ordered_before);
                     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
                         memory.ordered_read_addresses[ordered_before]);
-                    for (unsigned ext = 0u; ext < extension_words; ++ext)
+                    for (unsigned ext = 0u; ext < extension_words; ++ext) {
                         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + ext * 2u,
                             memory.ordered_read_addresses[ordered_before + 1u + ext]);
+                        TEST_ASSERT_EQUAL_UINT8(2u,
+                            memory.ordered_read_widths[ordered_before + 1u + ext]);
+                    }
                     const size_t operand_event = ordered_before + 1u + extension_words;
                     TEST_ASSERT_EQUAL_HEX32(target,
                         memory.ordered_read_addresses[operand_event]);
                     TEST_ASSERT_EQUAL_UINT8(width == 1u ? 1u : 2u,
                         memory.ordered_read_widths[operand_event]);
+                    if (width == 4u) {
+                        TEST_ASSERT_EQUAL_HEX32(target + UINT32_C(2),
+                            memory.ordered_read_addresses[operand_event + 1u]);
+                        TEST_ASSERT_EQUAL_UINT8(2u,
+                            memory.ordered_read_widths[operand_event + 1u]);
+                    }
                     TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
 
                     owned_cpu_observation observation;
@@ -20849,7 +20922,7 @@ static void add_long_data_register_to_data_register_adds_all_pairs_in_8_cycles(v
 static void add_long_data_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0xd0u, 0x00u}, "ADD.B D0,D0"},
-        {{0xd0u, 0x90u}, "ADD.L (A0),D0"},
+        {{0xd0u, 0x88u}, "ADD.L A0,D0"},
         {{0xd1u, 0x90u}, "ADD.L D0,(A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
@@ -24236,7 +24309,7 @@ int main(void) {
     RUN_TEST(lea_address_register_indirect_to_register_uses_4_cycles);
     RUN_TEST(lea_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
-    RUN_TEST(add_byte_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(add_memory_source_unimplemented_boundaries_stay_unsupported);
     RUN_TEST(add_byte_data_register_to_indexed_memory_covers_all_registers_and_index_forms);
     RUN_TEST(add_byte_data_register_to_indexed_memory_rejects_full_extension);
     RUN_TEST(add_byte_data_register_to_indexed_memory_neighbors_stay_unsupported);
@@ -24345,6 +24418,10 @@ int main(void) {
     RUN_TEST(or_byte_displacement_memory_source_to_data_register_uses_12_cycles);
     RUN_TEST(or_byte_word_long_memory_sources_cover_all_data_alterable_eas);
     RUN_TEST(add_byte_word_long_memory_sources_cover_all_data_alterable_eas);
+    RUN_TEST(add_word_postincrement_odd_source_commits_before_vector_three);
+    RUN_TEST(add_long_postincrement_odd_source_commits_before_vector_three);
+    RUN_TEST(add_word_predecrement_odd_source_commits_before_vector_three);
+    RUN_TEST(add_word_postincrement_host_read_failure_keeps_fault_context);
     RUN_TEST(or_word_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(or_long_postincrement_odd_source_commits_before_vector_three);
     RUN_TEST(or_byte_odd_address_indirect_source_does_not_take_vector_three);
