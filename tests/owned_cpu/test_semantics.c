@@ -25,6 +25,8 @@ typedef struct {
     size_t byte_reads_before_write[MAX_WRITES];
     uint32_t write_callback_pcs[MAX_WRITES];
     uint32_t read_addresses[ROM_SIZE];
+    uint32_t read_call_addresses[ROM_SIZE];
+    size_t read_calls;
     uint32_t ordered_read_addresses[ROM_SIZE];
     uint8_t ordered_read_widths[ROM_SIZE];
     size_t ordered_read_count;
@@ -71,9 +73,12 @@ static void *fail_allocate(void *userdata, size_t bytes) {
 
 static int read_guest_word(void *userdata, uint32_t address, uint16_t *value) {
     memory_bus *bus = userdata;
-    if (bus == NULL || value == NULL || (address & 1u) != 0u) {
+    if (bus == NULL) {
         return 0;
     }
+    size_t call = bus->read_calls++;
+    if (call < ROM_SIZE) bus->read_call_addresses[call] = address;
+    if (value == NULL || (address & 1u) != 0u) return 0;
     size_t attempt = bus->reads++;
     if (attempt < ROM_SIZE) bus->read_addresses[attempt] = address;
     size_t order = bus->ordered_read_count++;
@@ -16149,14 +16154,15 @@ static void move_word_postincrement_to_data_register_uses_8_cycles(void) {
     state.address_registers[1] = UINT32_C(0x1e1);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
     set_vector(12u, UINT32_C(0x140));
-    const size_t odd_reads_before = memory.reads;
+    const size_t odd_calls_before = memory.read_calls;
     result = owned_cpu_run(cpu, UINT64_C(8));
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1e3), observation.address_registers[1]);
-    for (size_t read = odd_reads_before;
-         read < memory.reads && read < ROM_SIZE; ++read)
-        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1), memory.read_addresses[read]);
+    for (size_t call = odd_calls_before;
+         call < memory.read_calls && call < ROM_SIZE; ++call)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x1e1),
+                              memory.read_call_addresses[call]);
 }
 
 static void move_word_postincrement_host_read_failure_keeps_state_and_fault_context(void) {
