@@ -755,8 +755,7 @@ static owned_cpu_status execute_move_byte_word_memory_to_memory(
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                  EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        if (source.has_base_update != 0u &&
-            source.update_after_access == 0u)
+        if (source.has_base_update != 0u)
             write_address_register(cpu, source.base_register,
                                    source.updated_base);
         status = enter_address_exception(cpu, instruction_pc, opcode,
@@ -798,8 +797,7 @@ static owned_cpu_status execute_move_byte_word_memory_to_memory(
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                  EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        if (destination.has_base_update != 0u &&
-            destination.update_after_access == 0u)
+        if (destination.has_base_update != 0u)
             write_address_register(cpu, destination.base_register,
                                    destination.updated_base);
         status = enter_address_exception(cpu, instruction_pc, opcode,
@@ -2080,8 +2078,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * read-before-write and flags cannot drift between forms. The PRM does
          * not specify partial address-register state after a failed bus cycle;
          * this core commits predecrement after EA calculation and accounting
-         * preflight, before operand access or address-error entry, and commits
-         * postincrement after the successful operand read. Table 8-6 p. 8-6 gives 8(1/1)+;
+         * preflight, before operand access or address-error entry. Postincrement
+         * normally follows a successful operand read; an odd address-error
+         * commits it before vector 3 per the pinned MAME differential. Table
+         * 8-6 p. 8-6 gives 8(1/1)+;
          * Table 8-1 p. 8-2 adds (An)/(An)+ 4, -(An) 6, d16/abs.w 8,
          * brief-index 10, or abs.l 12 clocks. */
         const unsigned mode = (unsigned)((*opcode >> 3) & 7u);
@@ -2187,6 +2187,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             if (status != OWNED_CPU_OK) return status;
             if (predecrement != 0)
                 write_address_register(cpu, ea_register, destination);
+            else if (postincrement != 0)
+                write_address_register(cpu, ea_register,
+                                       destination + UINT32_C(2));
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              destination, 0, 1);
             if (status != OWNED_CPU_OK) return status;
@@ -2228,8 +2231,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * (printed p. 8-2) supplies long EA time, for totals 20/20/22/24/26/
          * 24/28 clocks in indirect, postincrement, predecrement, displacement,
          * brief-index, absolute-short, and absolute-long order. The read pair
-         * precedes either clear write; postincrement commits after both reads,
-         * while predecrement commits after timing preflight and before access. */
+         * precedes either clear write; postincrement commits after both reads
+         * on success, and before vector 3 for an odd EA per the pinned MAME
+         * differential. Predecrement commits after timing preflight and before
+         * access. */
         data_alterable_memory_ea ea;
         status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
                                                    4u, &ea);
@@ -2243,7 +2248,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -2365,19 +2370,124 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4600)) {
-        /* NOT.B Dn (guest-observed, plan 05-02). Complement only the low byte
-         * of Dn. PRM §4 NOT, p. 4-148: X is unchanged, N/Z follow the result,
-         * and V/C clear. UM Rev. 9.1 Table 8-6 p. 8-6 gives register byte
-         * timing 4(1/0). Other sizes and EAs remain unsupported. */
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
-        if (status != OWNED_CPU_OK) return status;
-        const unsigned reg = (unsigned)(*opcode & 7u);
-        const uint8_t result = (uint8_t)~(uint8_t)cpu->data_registers[reg];
-        cpu->data_registers[reg] =
-            (cpu->data_registers[reg] & UINT32_C(0xffffff00)) | (uint32_t)result;
-        set_move_byte_flags(cpu, result);
-        *cycles = UINT64_C(4);
+    } else if (((*opcode & UINT16_C(0xff00)) == UINT16_C(0x4600)) &&
+               (((*opcode >> 6) & 3u) < 3u) &&
+               (((*opcode >> 3) & 7u) == 0u ||
+                is_data_alterable_memory_ea(*opcode) != 0)) {
+        /* NOT has one operation for byte/word/long data registers and all
+         * seven data-alterable memory EAs. PRM §4 NOT, pp. 4-148 to 4-149,
+         * defines ones complement, N/Z from the result, V/C clear and X
+         * preserved. UM Rev. 9.1 Table 8-6 p. 8-6 gives register 4/4/6 and
+         * memory 8/8/12 clocks before adding the Table 8-1 EA time. */
+        const unsigned size_code = (unsigned)((*opcode >> 6) & 3u);
+        const unsigned width = size_code == 0u ? 1u :
+            size_code == 1u ? 2u : 4u;
+        const unsigned mode = (unsigned)((*opcode >> 3) & 7u);
+        if (mode == 0u) {
+            const uint64_t instruction_cycles = width == 4u
+                ? UINT64_C(6) : UINT64_C(4);
+            status = preflight_event(cpu, STEP_INSTRUCTION,
+                                     instruction_cycles, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            const unsigned reg = (unsigned)(*opcode & 7u);
+            const uint32_t mask = width == 4u ? UINT32_MAX :
+                (UINT32_C(1) << (width * 8u)) - UINT32_C(1);
+            const uint32_t result = ~cpu->data_registers[reg] & mask;
+            cpu->data_registers[reg] =
+                (cpu->data_registers[reg] & ~mask) | result;
+            if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
+            else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
+            else set_move_flags(cpu, result);
+            *cycles = instruction_cycles;
+        } else {
+            data_alterable_memory_ea ea;
+            status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                       width, &ea);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            const uint64_t instruction_cycles =
+                (width == 4u ? UINT64_C(12) : UINT64_C(8)) +
+                ea.address_cycles;
+            if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+                status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                         EXCEPTION_ADDRESS_ERROR_CYCLES,
+                                         0u, 0u);
+                if (status != OWNED_CPU_OK) return status;
+                /* At pinned MAME 31e52312, x4658_not_w_pi_071234fc and
+                 * x4698_not_l_pi_071234fc call EA_AY_PI_16/32 before the
+                 * operand read; an odd word/long read retains the update in
+                 * that differential. The manuals specify vector 3 but not
+                 * this partial state. */
+                if (ea.has_base_update != 0u)
+                    write_address_register(cpu, ea.base_register,
+                                           ea.updated_base);
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                                 ea.address, 0, 1);
+                if (status != OWNED_CPU_OK) return status;
+                *next_pc = cpu->pc;
+                *kind = STEP_ADDRESS_EXCEPTION;
+                *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+                return OWNED_CPU_OK;
+            }
+            status = preflight_event(cpu, STEP_INSTRUCTION,
+                                     instruction_cycles, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+
+            uint32_t operand = 0u;
+            if (width == 1u) {
+                uint8_t byte = 0u;
+                status = read_byte(cpu, ea.address, &byte);
+                operand = byte;
+            } else if (width == 2u) {
+                uint16_t word = 0u;
+                status = read_word(cpu, ea.address, &word);
+                operand = word;
+            } else {
+                uint16_t high = 0u;
+                uint16_t low = 0u;
+                status = read_word(cpu, ea.address, &high);
+                if (status == OWNED_CPU_OK)
+                    status = read_word(cpu, ea.address + UINT32_C(2), &low);
+                operand = ((uint32_t)high << 16) | (uint32_t)low;
+            }
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+
+            const uint32_t mask = width == 4u ? UINT32_MAX :
+                (UINT32_C(1) << (width * 8u)) - UINT32_C(1);
+            const uint32_t result = ~operand & mask;
+            if (width == 1u)
+                status = write_byte(cpu, ea.address, (uint8_t)result);
+            else if (width == 2u)
+                status = write_word(cpu, ea.address, (uint16_t)result);
+            else {
+                status = write_word(cpu, ea.address, (uint16_t)(result >> 16));
+                if (status == OWNED_CPU_OK)
+                    status = write_word(cpu, ea.address + UINT32_C(2),
+                                        (uint16_t)result);
+            }
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
+            else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
+            else set_move_flags(cpu, result);
+            *cycles = instruction_cycles;
+        }
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a00)) {
         /* TST.B Dn (guest-demanded, plan 05-02 task 2). The register is read
          * without modification; PRM §4 TST, pp. 4-192 to 4-193, sets N/Z
@@ -2741,7 +2851,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -2829,7 +2939,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -3146,7 +3256,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -3754,11 +3864,12 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * pp. 4-116–4-118, defines the long transfer and its N/Z, V/C and X
          * behavior; §2.2.4 p. 2-6 defines four-byte postincrement. UM Rev.
          * 9.1 Table 8-3 p. 8-3 gives 20(3/2). The manual does not state the
-         * same-An alias sequence. Match only that corner to pinned MAME
-         * 31e52312's x2098_move_l_pi_071234fc (source postincrement before
-         * indirect destination EA); this is differential evidence, not a
-         * hardware bus-order claim. The table does not establish partial
-         * store chronology on host faults. */
+         * same-An alias or odd-read partial-update sequence. Match those
+         * corners to pinned MAME 31e52312's x2098_move_l_pi_071234fc
+         * (source postincrement before destination EA and attempted source
+         * read); this is differential evidence, not a hardware bus-order
+         * claim. Normal host read errors still defer the update until both
+         * source words have been read. */
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t source_address = cpu->address_registers[source_register];
@@ -3768,6 +3879,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, source_register,
+                                   source_address + UINT32_C(4));
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              source_address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
@@ -4610,7 +4723,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
@@ -5540,6 +5653,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION, EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, source_register, address + UINT32_C(2));
             status = enter_address_exception(cpu, instruction_pc, *opcode, address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
@@ -6737,7 +6851,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            if (ea.has_base_update != 0u)
                 write_address_register(cpu, ea.base_register, ea.updated_base);
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
