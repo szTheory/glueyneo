@@ -1,16 +1,18 @@
 ---
 phase: "05"
 slug: selected-mvs-boot
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-10-16"
 ---
 
 # Phase 05 — Validation Strategy
 
-Planning contract finalized against 05-01 through 05-04 (11 tasks, four dependent
-waves); no new emulator, private-media or frontend evidence is claimed.
+Execution coverage audited against 05-01 through 05-04 (11 tasks, four dependent
+waves). All four requirements have automated checks and current execution
+evidence. This coverage audit does not substitute for phase-goal verification
+or the separate named UAT step.
 
 ## Test Infrastructure
 
@@ -22,7 +24,7 @@ waves); no new emulator, private-media or frontend evidence is claimed.
 | Quick run | `ctest --preset owned-debug -R 'mvs_failure_diagnostics|mvs_callback_contract|mvs_media_contract' --output-on-failure --no-tests=error` |
 | Integration run | `ctest --preset owned-debug -R 'mvs_|qualification_frontend_smoke|owned_cpu_semantics|owned_cpu_faults|public_guest_|libretro_callback' --output-on-failure --no-tests=error` |
 | Full suite | `ctest --preset owned-debug --output-on-failure --no-tests=error` |
-| Runtime | Unmeasured for the revised scope; measure focused and boundary checks during execution |
+| Runtime | Current full suite passed 67/67; SDK ASan/UBSan MVS/public/callback filter passed 15/15 in Plan 05-04 closeout |
 
 ## Sampling Rate
 
@@ -76,10 +78,38 @@ Retain the historical assessment; reconcile still-applicable findings against
 the changed identity and run installed supported security/register validators.
 No new full historical preflight applies to each development rerun.
 
-Spec-less probe accounting: all seven items are mapped in 05-04's audit. Six
-have explicit planned predicates; MEDIA-02/unclassified remains flagged and
-unresolved for manual classification review. Two descriptor-less prohibitions
-remain flagged-unverified; neither has a fabricated wired-check descriptor.
+Spec-less probe accounting: all seven items are mapped in 05-04's audit. The
+planning-time MEDIA-02/unclassified item is classified here as the existing
+resource ownership/lifetime contract, not a new feature or missing test.
+`check_media_contract` in `tests/mvs/test_mvs.c` overwrites the caller's source
+after loading and checks the owned bytes, checks failed-load preservation and
+valid retry, and verifies that destruction releases allocations.
+`check_zoom_manifest_contract` covers additive v3 loading and invalid role,
+count, version and source-size boundaries. These run in `mvs_media_contract`;
+the current full and focused suites pass. No ownership acceptance criterion
+was relaxed and the original plan remains unchanged as provenance.
+
+The two descriptor-less privacy/provenance prohibitions remain explicitly
+flagged-unverified at the schema level; neither has a fabricated wired-check
+descriptor. Bounded content scans, exact staged-file review, private-only
+evidence storage, and independent claim review inform them but cannot prove
+universal absence or original-hardware correctness. They are limitations of
+automated prohibition coverage, not missing tests for MEDIA-02/03/04 or GAME-02.
+
+## Current Requirement Coverage
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| MEDIA-02 | COVERED | `mvs_media_contract`, v3/legacy loading and copy-lifetime controls; 67/67 full public suite and 15/15 sanitizer filter |
+| MEDIA-03 | COVERED | Importer-produced v2/v3 frontend validation, immutable/interrupted/parallel import tests; current actual pinned-app acceptance passed |
+| MEDIA-04 | COVERED | Import contract/mutation/fuzz and callback recovery tests; distinct errors and safe retry/destroy |
+| GAME-02 | COVERED | Owned CPU/board/render controls, native and callback consumers, current actual selected-title acceptance; no active-play or audible claim |
+
+The current private `--acceptance --frontend` invocation passed all five
+independent predicates and derived overall acceptance. Initial sandbox process
+enumeration failure, earlier black/crash outcomes and the second debug OCR
+unknown remain retained. Exact input/app/core/capture identities stay local;
+the screenshot frame is known only to be at or beyond 720 successful callbacks.
 
 ## Wave 0 Requirements
 
@@ -108,9 +138,19 @@ firing and scrolling; Phase07 retains audible qualification.
 - [x] Sampling continuity: no three consecutive tasks lack automated verification.
 - [x] Plans create new tests and command paths before their dependent checks.
 - [x] No watch mode; plans require finite invocation and output limits.
-- [ ] Relevant public, private, frontend, review and security outcomes stay distinct.
-- [ ] Execution evidence supports any later compliant/complete status.
+- [x] Relevant public, private, frontend, review and security outcomes stay distinct.
+- [x] Execution evidence supports the automated requirement coverage above.
 
-Approval: independent plan check passed 2026-10-16, including the corrected public
-guest test selector. Runtime sampling, execution evidence and validation audit
-remain pending; draft/compliance flags above intentionally remain unset.
+Independent plan check passed 2026-10-16, including the corrected public guest
+test selector. Execution coverage was audited 2026-10-20 after the Plan 05-04
+closeout. Current security has 16 applicable rows closed; historical findings
+retain their prior dispositions. Phase-goal verification and named UAT are
+separate from Nyquist coverage compliance.
+
+## Validation Audit 2026-10-20
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

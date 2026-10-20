@@ -218,23 +218,25 @@ fault keeps its status and records the completed count separately. It marks
 `frame_output_written` only after the invocation-matched PPM is fully saved.
 Neither the BIOS protocol predicate nor a nonblack frame alone establishes a
 rendered title. GNFX continues using its existing 200,000-cycle fixture frame
-path. The latest local run through pinned RetroArch 1.22.2 loaded the requested
-core and selected-media content, recorded the expected load marker, returned a
-320x224 software-video frame, and exited cleanly. Its screenshot-hotkey capture
-was all black, however, so the current recognizable-title predicate is `fail`
-and overall selected-media frontend acceptance is false. The capture route does
-not measure an emulated-frame boundary. A separate native qualification run
-produced a recognizable selected-title frame, but that does not establish what
-the frontend displayed or captured. An earlier app observation of the title is
-historical evidence only because it is not bound to the latest runtime and
-capture. The maintained local review validator resolves only residual
+path. The current local acceptance run through pinned RetroArch 1.22.2 passed
+selected import, native guest execution, actual frontend loading and orderly
+exit, recognizable title, and exact local identity checks. The software frame
+is 320x224. Capture waits for the 720-successful-video-callback checkpoint;
+the exact screenshot frame remains unmeasured beyond that lower bound.
+The earlier all-black captures, screenshot conversion crash, and the second
+debug run's OCR `unknown` remain preserved as historical outcomes. They are
+distinct from this current, invocation-bound acceptance result. A separate
+native qualification produced a recognizable selected-title frame; native and
+frontend observations establish separate claims. The maintained local review
+validator resolves only residual
 `recognizable_title=unknown` when every other machine predicate passes; it
 cannot override an explicit black-frame/title failure. Captures and the bound
 local reports remain under ignored `local/qualification`. This evidence does
 not establish active gameplay, later stability, or sound output. The native
 qualifier's 600-frame boundary includes its BIOS checkpoint prelude; the
-frontend screenshot path has no measured frame boundary, so the two are not
-claimed as the same emulated state.
+frontend screenshot has only the successful-video lower bound, so the two are
+not claimed as the same emulated state. Plan 05-04 execution is complete;
+the separate named Phase 05 verification/UAT step remains pending.
 
 For a focused local video diagnosis, invoke `mvs_qualify` directly with
 `--video-state-diagnostic` alongside `--frame-output`. It writes aggregate
@@ -301,8 +303,8 @@ bank-select tests; selected-title compatibility remains unqualified.
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering, source-selection and partition regressions | Repair candidate under automated review: sound catches up before latch transfers using sequential four-clock MOVE bus slots, then consumes remaining instruction clocks once. The 3:1 main/audio ratio derives from S9/S9b/S25q. This bounded model does not qualify prefetch, internal-idle placement, wait states or physical bus timing. S25n-S25t connect the fixed-window selector and qualify reset output zero (BIOS); init_audio entry 1 is slot initialization, not reset evidence. Version 2 carries the separate immutable audio BIOS explicitly. Legacy v1 has no such bytes and stops when the reset-selected source is fetched; no BIOS bytes are fabricated and no cartridge fallback is applied. Public tests use original synthetic audio BIOS programs. The retained C47 halt remains unaccepted and its exact access is unknown. The 2026-10-15 synthetic repair connects real per-instance YM2610 register/timer/IRQ state (S25x-S25z/S26); chip samples remain internal and discarded, with no selected rerun or audible-output acceptance |
 | Banked P2 window | Pinned MAME source (S16-S16h) plus original synthetic guest byte/word writes, bank boundaries, reset and isolation tests | Passed at the current revision as emulator-differential behavior; physical-board behavior and selected-title compatibility remain unqualified |
 | Display-position timer interrupt and `$3c0008/$3c000a` counter, power-on IRQ3, PAL timer pause | Pinned MAME source only | Not implemented; the video-control line/counter word at `$3c0006` is implemented as a separate read path; no selected-title or physical-board claim follows |
-| Guest reaches the selected title | Native guest execution plus invocation-bound actual frontend capture | A native run produced a recognizable title frame; the latest frontend capture was all black and its title predicate failed, so current end-to-end title acceptance remains incomplete |
-| Actual pinned RetroArch selected-media route | Direct app observation plus local process/capture evidence | The latest run loaded and exited cleanly with expected geometry, but the screenshot-hotkey capture was all black; the frame boundary is unmeasured and frontend title acceptance fails. Private identities and capture are not published |
+| Guest reaches the selected title | Native guest execution plus invocation-bound actual frontend capture | Current selected import/native/frontend/title/identity acceptance predicates passed; earlier black failures and OCR unknown remain retained. Phase 05 named verification/UAT remains pending |
+| Actual pinned RetroArch selected-media route | Direct app observation plus local process/capture evidence | Current pinned RetroArch 1.22.2 run passed with 320x224 software video and orderly exit; exact capture frame remains unmeasured beyond 720 successful video callbacks. Private identities and capture are not published |
 | Physical MVS/AES behavior | Hardware observation | Not established |
 
 The local wrapper identifies the game and BIOS archives by exact public member
