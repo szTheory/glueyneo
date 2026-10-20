@@ -431,6 +431,92 @@ class ImporterTests(unittest.TestCase):
             video_advance_frames=61)
         self.assertEqual(invalid["status"], "video_advance_out_of_bounds")
 
+    def test_private_video_activity_is_forwarded_and_retained_locally(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        calls: list[list[str]] = []
+        activity = {
+            "nonzero_vram_words": 10, "fixed_tilemap_words": 2,
+            "sprite_words": 4, "palette_entries": 1, "visible_sprites": 1,
+            "visible_nonfull_y_zoom_samples": 0, "frame_count": 60,
+            "backdrop_palette_nonzero": 1, "video_ram_offset": 0,
+            "video_ram_modulo": 0, "palette_bank_selected": 0,
+            "screen_shadow": 0, "video_auto_animation_speed": 0,
+            "video_auto_animation_disabled": 0,
+            "display_position_interrupt_control": 0,
+        }
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        class Result:
+            def __init__(self, returncode: int, stdout: str = "",
+                         stderr: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+                self.stderr = stderr
+
+        native = {
+            "status": "attract_start", "guest_executed": True,
+            "checkpoint": {"user_request": "demo", "chunk": 1,
+                           "user_mode_corroborated": True},
+            "frame_output_written": True,
+        }
+        stderr_output = [json.dumps({"private_video_activity": activity})]
+
+        def execute(command: list[str], **_kwargs: object) -> Result:
+            calls.append(command)
+            if command[0] == "fixture-importer":
+                return Result(0)
+            return Result(0, json.dumps(native),
+                          stderr_output[0])
+
+        with tempfile.TemporaryDirectory(prefix="mvs-video-activity-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "checked_qualifier_command",
+                               return_value="fixture-runner"), \
+             mock.patch.object(qualification, "find_pairs", return_value=[(
+                 Path("synthetic-game.zip"), Path("synthetic-bios.zip"))]), \
+             mock.patch.object(qualification, "private_frame_path_is_safe",
+                               return_value=True), \
+             mock.patch.object(qualification, "private_frame_is_valid",
+                               return_value=True):
+            result = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=Path(directory) / "frame.ppm",
+                video_state_diagnostic=True)
+
+        self.assertEqual(result["status"], "attract_start")
+        self.assertIn("--video-state-diagnostic", calls[1])
+        self.assertEqual(result["private_video_activity"], activity)
+
+        stderr_output[0] = json.dumps({"private_video_activity": {
+            **activity, "visible_sprites": True,
+        }})
+        with tempfile.TemporaryDirectory(prefix="mvs-video-activity-invalid-") as directory, \
+             mock.patch.object(qualification, "checked_importer_command",
+                               return_value="fixture-importer"), \
+             mock.patch.object(qualification, "checked_qualifier_command",
+                               return_value="fixture-runner"), \
+             mock.patch.object(qualification, "find_pairs", return_value=[(
+                 Path("synthetic-game.zip"), Path("synthetic-bios.zip"))]), \
+             mock.patch.object(qualification, "private_frame_path_is_safe",
+                               return_value=True), \
+             mock.patch.object(qualification, "private_frame_is_valid",
+                               return_value=True):
+            malformed = qualification.run_selected_qualification(
+                Path(directory), "fixture-importer", freshness=Freshness,
+                execute=execute, frame_output_path=Path(directory) / "frame.ppm",
+                video_state_diagnostic=True)
+        self.assertEqual(malformed["status"], "native_qualification_failed")
+        self.assertNotIn("private_video_activity", malformed)
+
     def test_requested_frame_requires_matching_native_completion_marker(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         native_report: dict[str, object] = {
