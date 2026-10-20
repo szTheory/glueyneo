@@ -436,6 +436,15 @@ static unsigned cmpa_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 3u ? 2u : 4u;
 }
 
+static unsigned adda_data_alterable_memory_source_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if ((opmode != 3u && opmode != 7u) ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    return opmode == 3u ? 2u : 4u;
+}
+
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x8000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -7722,6 +7731,78 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned source_reg = (unsigned)(*opcode & 7u);
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
         add_data_register_direct(cpu, source_reg, destination_reg, width);
+        *cycles = total_cycles;
+    } else if (adda_data_alterable_memory_source_width(*opcode) != 0u) {
+        /* ADDA.W/L reads one of the seven data-alterable memory EAs, adds the
+         * sign-extended word or full long source to An, and leaves SR
+         * unchanged. MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 gives the word
+         * op<ea>,An base as 8(1/0)+ and the long base as 6(1/0)+; Table 8-1
+         * p. 8-2 supplies the width-specific memory EA cost. The long `**`
+         * adjustment is only for register-direct or immediate EAs, which
+         * this admission excludes. The source EA update is applied before
+         * the sum, including when source base and destination An alias; this
+         * ordering follows the pinned generated ADDA handlers as differential
+         * evidence. Odd word/long auto-update at vector 3 follows that same
+         * differential; host callback failures remain a separate owned-core
+         * contract. */
+        const unsigned width =
+            adda_data_alterable_memory_source_width(*opcode);
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t base_cycles = width == 2u
+            ? UINT64_C(8) : UINT64_C(6);
+        const uint64_t total_cycles = base_cycles + ea.address_cycles;
+        if ((ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t source = 0u;
+        if (width == 2u) {
+            uint16_t word = 0u;
+            status = read_word(cpu, ea.address, &word);
+            source = sign_extend_word(word);
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            source = ((uint32_t)high << 16) | (uint32_t)low;
+        }
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        write_address_register(cpu, destination_register,
+            cpu->address_registers[destination_register] + source);
         *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd1c0)) {
         /* ADDA.L Dm,An (guest demanded): opmode 111, data-register direct
