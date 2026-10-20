@@ -12491,18 +12491,18 @@ static void andi_byte_immediate_to_data_register_ands_in_8_cycles(void) {
     }
 }
 
-/* CCR and neighboring ORI/EORI memory operations stay unsupported; the
- * ANDI memory destination family is covered separately. */
+/* Full-SR and neighboring ORI/EORI memory operations stay unsupported; byte
+ * CCR forms are covered by the shared immediate-logic test. */
 static void andi_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x02, 0x3c, 0x00, 0x01}, "ANDI.B #1,CCR"},
         /* Control moved from ORI.B #1,D0 (admitted by plan 05-21). */
         {{0x00, 0x50, 0x00, 0x01}, "ORI.W #1,(A0)"},
         /* Control moved from EORI.B #1,D0 (admitted by plan 05-22 rerun 10). */
         {{0x0a, 0x50, 0x00, 0x01}, "EORI.W #1,(A0)"},
+        {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR remains outside CCR family"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -12653,16 +12653,16 @@ static void ori_byte_immediate_to_data_register_ors_in_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of ORI.B #imm,Dn stay unsupported with no side effect:
- * ORI.B #imm,(An); ORI.B #imm,CCR; ORI.L #imm,Dn; EORI.B #imm,Dn. */
+/* Unobserved ORI neighbors stay unsupported with no side effect: memory,
+ * long-to-Dn and full-SR forms. */
 static void ori_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
         {{0x00, 0x10, 0x00, 0x01}, "ORI.B #1,(A0)"},
-        {{0x00, 0x3c, 0x00, 0x01}, "ORI.B #1,CCR"},
         {{0x00, 0x80, 0x00, 0x01}, "ORI.L #imm,D0"},
+        {{0x00, 0x7c, 0x00, 0x01}, "ORI.W #1,SR remains outside CCR family"},
         /* Control moved from EORI.B #1,D0 (admitted by plan 05-22 rerun 10). */
         {{0x0a, 0x50, 0x00, 0x01}, "EORI.W #1,(A0)"},
     };
@@ -12677,6 +12677,122 @@ static void ori_byte_immediate_neighbors_stay_unsupported(void) {
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
+}
+
+/* ORI/ANDI/EORI to CCR are distinct byte-immediate control operations, not
+ * general immediate-to-EA forms. The PRM specifies operations on implemented
+ * CCR bits; UM Rev. 9.1 Table 8-12 (printed p. 8-10) gives 20 clocks. */
+static void immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles(void) {
+    static const struct {
+        uint16_t opcode;
+        uint16_t sr_before;
+        uint16_t immediate;
+        uint16_t expected_flags;
+    } cases[] = {
+        {UINT16_C(0x003c), UINT16_C(0x0005), UINT16_C(0x00f8), UINT16_C(0x001d)},
+        {UINT16_C(0x023c), UINT16_C(0x001f), UINT16_C(0x00e7), UINT16_C(0x0007)},
+        {UINT16_C(0x0a3c), UINT16_C(0x0015), UINT16_C(0x00f8), UINT16_C(0x000d)},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        uint8_t program[4];
+        size_t length = 0u;
+        emit_word(program, &length, cases[index].opcode);
+        emit_word(program, &length, cases[index].immediate);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.sr = (uint16_t)(UINT16_C(0x0700) | cases[index].sr_before);
+        before.address_registers[7] = UINT32_C(0x00000700);
+        before.usp = UINT32_C(0x00000700);
+        before.ssp = UINT32_C(0x00000600);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                  "byte immediate CCR form is legal in user mode");
+        TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(
+            (uint16_t)(UINT16_C(0x0700) | cases[index].expected_flags), after.sr);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000),
+                                (uint16_t)(after.sr & UINT16_C(0x00e0)));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000700),
+                                after.address_registers[7]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000700), after.usp);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000600), after.ssp);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000104), after.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+
+    /* A failed immediate extension read leaves the user CCR and stack banks
+     * untouched while retaining the current instruction context. */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t read_fault_program[] = {0x00u, 0x3cu, 0xffu, 0xf8u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        read_fault_program, sizeof(read_fault_program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x0715);
+    state.address_registers[7] = UINT32_C(0x00000700);
+    state.usp = UINT32_C(0x00000700);
+    state.ssp = UINT32_C(0x00000600);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    memory.fail_read_on = memory.reads + 2u;
+    const owned_cpu_run_result read_fault = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, read_fault.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000100), read_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x003c), read_fault.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_test_capture_faulted_state(cpu, &state));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0715), state.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000700),
+                            state.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000700), state.usp);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000600), state.ssp);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+
+    /* Counter overflow occurs after the two instruction-stream reads but
+     * before any status-register update. */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    const uint8_t counter_program[] = {0x0au, 0x3cu, 0xffu, 0xf8u};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        counter_program, sizeof(counter_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x0715);
+    state.address_registers[7] = UINT32_C(0x00000700);
+    state.usp = UINT32_C(0x00000700);
+    state.ssp = UINT32_C(0x00000600);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t counter_reads = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(counter_reads + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0715), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000100), observation.pc);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
 }
 
 /* EORI.B #<data>,Dn (guest demanded, plan 05-22 rerun 10). Semantics: M68000
@@ -12733,9 +12849,8 @@ static void eori_byte_immediate_to_data_register_xors_in_8_cycles(void) {
     }
 }
 
-/* Unobserved neighbors of EORI.B #imm,Dn stay unsupported with no side effect:
- * EORI.B #imm,(An); EORI.B #imm,(An)+; EORI.B #imm,CCR; EORI.W #imm,Dn;
- * EORI.L #imm,Dn. */
+/* Unobserved EORI neighbors stay unsupported: memory, word/long-to-Dn, and
+ * full-SR forms. */
 static void eori_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
@@ -12743,9 +12858,9 @@ static void eori_byte_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x0a, 0x10, 0x00, 0x01}, "EORI.B #1,(A0)"},
         {{0x0a, 0x18, 0x00, 0x01}, "EORI.B #1,(A0)+"},
-        {{0x0a, 0x3c, 0x00, 0x01}, "EORI.B #1,CCR"},
         {{0x0a, 0x40, 0x00, 0x01}, "EORI.W #1,D0"},
         {{0x0a, 0x80, 0x00, 0x00}, "EORI.L #imm,D0"},
+        {{0x0a, 0x7c, 0x00, 0x01}, "EORI.W #1,SR remains outside CCR family"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -26227,6 +26342,7 @@ int main(void) {
     RUN_TEST(andi_byte_immediate_to_displacement_memory_ands_all_bases_in_20_cycles);
     RUN_TEST(ori_byte_immediate_to_data_register_ors_in_8_cycles);
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles);
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
     RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
