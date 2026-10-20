@@ -10152,10 +10152,211 @@ static void mulu_word_immediate_counter_overflow_follows_extension_fetch(void) {
     tearDown();
 }
 
-/* DIVU.W's memory-source handler uses the unsigned divide result contract in
- * PRM §4 pp. 4-96–4-97. This first observed family is (d16,An) only. Timing
- * uses the published MC68000 operand-dependent divide model (GPL source is
- * not copied), plus the UM Rev. 9.1 Table 8-1 word displacement EA cost. */
+/* DIVU.W source forms use the unsigned divide result contract in PRM §4
+ * pp. 4-96–4-97. Timing uses the published MC68000 operand-dependent divide
+ * model (GPL source is not copied), plus the UM Rev. 9.1 Table 8-1 EA cost. */
+static uint16_t divu_word_ea_opcode(unsigned destination_register,
+                                     unsigned source_ea) {
+    return (uint16_t)(UINT16_C(0x80c0) |
+        (uint16_t)(destination_register << 9) | (uint16_t)source_ea);
+}
+
+static void divu_word_register_sources_cover_all_data_register_pairs(void) {
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (unsigned source = 0u; source < 8u; ++source) {
+            setUp();
+            create_cpu();
+            uint8_t program[2];
+            size_t length = 0u;
+            emit_word(program, &length,
+                      divu_word_ea_opcode(destination, source));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            const int aliases = destination == source;
+            const uint32_t dividend = aliases
+                ? UINT32_C(0x00008000) : UINT32_C(0x00010000);
+            const uint16_t divisor = aliases
+                ? UINT16_C(0x8000) : UINT16_C(0x0101);
+            const uint64_t expected_cycles = aliases
+                ? UINT64_C(136) : UINT64_C(122);
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.data_registers[reg] = UINT32_C(0xa5a50000) + reg;
+            before.data_registers[destination] = dividend;
+            if (!aliases)
+                before.data_registers[source] = divisor;
+            before.sr = ((destination + source) & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint32_t quotient = dividend / divisor;
+            const uint32_t remainder = dividend % divisor;
+            const uint32_t expected_result = (remainder << 16) | quotient;
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, expected_cycles);
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                      "DIVU.W Dm,Dn");
+            TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                    memory.read_addresses[reads_before]);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(expected_result,
+                                    after.data_registers[destination]);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                if (reg != destination)
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                            after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(
+                (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f)),
+                after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+            tearDown();
+        }
+    }
+}
+
+static void divu_word_all_readable_ea_sources_resolve_before_destination_write(void) {
+    static const struct {
+        uint16_t ea;
+        uint16_t extension[2];
+        size_t extension_words;
+        uint64_t ea_cycles;
+        uint32_t address_register_zero;
+        uint32_t expected_address_register_zero;
+        uint32_t operand_address;
+        unsigned immediate;
+        const char *name;
+    } cases[] = {
+        {UINT16_C(0x0010), {0u, 0u}, 0u, 4u, 0x180u, 0x180u, 0x180u, 0u,
+         "(An)"},
+        {UINT16_C(0x0018), {0u, 0u}, 0u, 4u, 0x180u, 0x182u, 0x180u, 0u,
+         "(An)+"},
+        {UINT16_C(0x0020), {0u, 0u}, 0u, 6u, 0x182u, 0x180u, 0x180u, 0u,
+         "-(An)"},
+        {UINT16_C(0x0028), {0x0010u, 0u}, 1u, 8u, 0x170u, 0x170u, 0x180u, 0u,
+         "d16(An)"},
+        {UINT16_C(0x0030), {0x9010u, 0u}, 1u, 10u, 0x170u, 0x170u, 0x180u, 0u,
+         "d8(An,A1.w)"},
+        {UINT16_C(0x0038), {0x0180u, 0u}, 1u, 8u, 0u, 0u, 0x180u, 0u,
+         "absolute short"},
+        {UINT16_C(0x0039), {0x0000u, 0x0180u}, 2u, 12u, 0u, 0u, 0x180u, 0u,
+         "absolute long"},
+        {UINT16_C(0x003a), {0x007eu, 0u}, 1u, 8u, 0u, 0u, 0x180u, 0u,
+         "d16(PC)"},
+        {UINT16_C(0x003b), {0x907eu, 0u}, 1u, 10u, 0u, 0u, 0x180u, 0u,
+         "d8(PC,A1.w)"},
+        {UINT16_C(0x003c), {0x0101u, 0u}, 1u, 4u, 0u, 0u, 0u, 1u,
+         "#<data>"},
+    };
+
+    for (size_t form = 0u; form < sizeof(cases) / sizeof(cases[0]); ++form) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            setUp();
+            create_cpu();
+            uint8_t program[6];
+            size_t length = 0u;
+            emit_word(program, &length,
+                      divu_word_ea_opcode(destination, cases[form].ea));
+            for (size_t word = 0u; word < cases[form].extension_words; ++word)
+                emit_word(program, &length, cases[form].extension[word]);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.data_registers[destination] = UINT32_C(0x00010000);
+            before.address_registers[0] =
+                cases[form].address_register_zero;
+            before.address_registers[1] = 0u;
+            before.sr = (destination & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            if (cases[form].immediate == 0u) {
+                memory.rom[cases[form].operand_address] = 0x01u;
+                memory.rom[cases[form].operand_address + 1u] = 0x01u;
+            }
+
+            const uint64_t expected_cycles = UINT64_C(122) +
+                                              cases[form].ea_cycles;
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, expected_cycles);
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                      cases[form].name);
+            TEST_ASSERT_EQUAL_UINT64(expected_cycles, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(
+                reads_before + 1u + cases[form].extension_words +
+                    (cases[form].immediate == 0u ? 1u : 0u),
+                memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                    memory.read_addresses[reads_before]);
+            for (size_t word = 0u; word < cases[form].extension_words; ++word)
+                TEST_ASSERT_EQUAL_HEX32(
+                    UINT32_C(0x0102) + (uint32_t)word * UINT32_C(2),
+                    memory.read_addresses[reads_before + 1u + word]);
+            if (cases[form].immediate == 0u)
+                TEST_ASSERT_EQUAL_HEX32(
+                    cases[form].operand_address,
+                    memory.read_addresses[reads_before + 1u +
+                                          cases[form].extension_words]);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x000100ff),
+                                    after.data_registers[destination]);
+            TEST_ASSERT_EQUAL_HEX32(
+                cases[form].expected_address_register_zero,
+                after.address_registers[0]);
+            TEST_ASSERT_EQUAL_HEX32(0u, after.address_registers[1]);
+            TEST_ASSERT_EQUAL_HEX16(
+                (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f)),
+                after.sr);
+            TEST_ASSERT_EQUAL_HEX32(
+                UINT32_C(0x0100) + (uint32_t)length, after.pc);
+            tearDown();
+        }
+    }
+}
+
+static void divu_word_address_register_direct_source_stays_unsupported(void) {
+    static const uint16_t neighbors[] = {
+        UINT16_C(0x80c8), /* DIVU.W A0,D0 is not a data source EA. */
+        UINT16_C(0x80fd), /* reserved mode-7 source. */
+        UINT16_C(0x85c1), /* DIVS.W D1,D2 remains outside this DIVU slice. */
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length, neighbors[index]);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(200));
+        TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        tearDown();
+    }
+}
+
 static uint16_t divu_displacement_opcode(unsigned destination_register,
                                          unsigned address_register) {
     return (uint16_t)(UINT16_C(0x80c0) |
@@ -16491,7 +16692,7 @@ static void or_long_data_register_neighbors_stay_unsupported(void) {
         {{0x84, 0x41}, "OR.W D1,D2"},
         {{0x84, 0xba}, "OR.L (PC),D2 (PC-relative source outside this slice)"},
         {{0x85, 0x91}, "OR.L D2,(A1)"},
-        {{0x84, 0xc1}, "DIVU D1,D2"},
+        {{0x85, 0xc1}, "DIVS.W D1,D2 (outside this DIVU slice)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -31132,6 +31333,9 @@ int main(void) {
     RUN_TEST(mulu_word_immediate_extension_fault_keeps_context);
     RUN_TEST(mulu_word_immediate_counter_overflow_follows_extension_fetch);
     RUN_TEST(divu_word_displacement_to_data_register_uses_unsigned_result_and_source_cycles);
+    RUN_TEST(divu_word_register_sources_cover_all_data_register_pairs);
+    RUN_TEST(divu_word_all_readable_ea_sources_resolve_before_destination_write);
+    RUN_TEST(divu_word_address_register_direct_source_stays_unsupported);
     RUN_TEST(divu_word_displacement_overflow_preserves_dividend_and_sets_v);
     RUN_TEST(divu_word_displacement_by_zero_enters_vector_five_at_next_pc);
     RUN_TEST(divu_word_displacement_reads_divisor_before_counter_preflight);
