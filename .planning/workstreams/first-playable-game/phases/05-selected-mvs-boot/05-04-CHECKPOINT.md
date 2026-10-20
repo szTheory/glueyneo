@@ -1,9 +1,8 @@
-# Plan 05-04 checkpoint: focused frontend capture repair closed
+# Plan 05-04 checkpoint: execution complete; phase verification pending
 
-**Status:** Plan 05-04 is incomplete. The current selected-media frontend/title
-acceptance closeout remains pending, so this checkpoint does not substitute for its
-required outcome, a completed plan summary, Phase 05 verification, or GAME-02
-acceptance.
+**Status:** Plan 05-04 execution is complete. The current selected-media
+acceptance command passed every predicate. Phase 05 verification remains a
+separate named step.
 
 ## Current bound result
 
@@ -14,8 +13,13 @@ not erase readiness/fault diagnostics. Two changed-app runs emitted all six
 checkpoints and exited zero; both bound captures were privately inspected as
 recognizable selected titles. First OCR result: pass. Second OCR result:
 unknown, retained unchanged. Exact screenshot frame remains unmeasured beyond
-the successful-video lower bound. This is debug evidence, not completed plan,
-GAME-02, or phase acceptance. Raw captures and identities remain ignored locally.
+the successful-video lower bound. A current-revision
+`python3 tools/mvs/qualify_local_boot.py --acceptance --frontend` run then passed
+all five predicates and the derived overall acceptance, including selected
+import, guest execution, actual frontend, recognizable title and exact identity. Its capture and identity
+record remain ignored locally. The earlier black capture and second debug OCR
+`unknown` remain preserved. This is completed Plan 05-04 execution evidence,
+not Phase 05 acceptance.
 
 ## Preserved pre-repair failures
 
@@ -56,9 +60,9 @@ runtime/capture and neither establishes this acceptance result.
 - Independent review found no actionable implementation findings and confirmed
   that manual visual review cannot override a black frame, fault, or identity
   failure.
-- The current security register reconciles 16 rows with one blocking high
-  finding, T-05-169. Its normal validator passes; `--require-closed` correctly
-  remains blocked by that single open finding.
+- The current security register reconciles all 16 rows as closed. Both its
+  normal validator and `--require-closed` pass after the current acceptance
+  result closed T-05-169.
 - The public-content scanner passed on changed public files and task history
   since the plan base with zero findings; the private-path sink regressions
   passed 32/32.
@@ -73,43 +77,24 @@ The repair passed focused CTest 3/3 and Python smoke regressions 93/93. Recorded
 earlier evidence includes ASan/UBSan callbacks 2/2, logger revert/reconfirm,
 independent rereview without remaining findings, and full CTest 67/67 begun
 before the final incremental-log-reader correction; affected checks were rerun
-after that correction. Original failures above and the second OCR unknown are
-preserved. No further machine repeat or human checkpoint is needed for this
-focused repair. See the [resolved debug session](../../../../debug/resolved/phase05-retroarch-black.md).
+after that correction. This execution then passed current full CTest 67/67,
+SDK ASan/UBSan 15/15 and all five selected-acceptance predicates with overall
+acceptance `pass`. The earlier
+failures and second debug OCR unknown remain preserved. See the
+[resolved debug session](../../../../debug/resolved/phase05-retroarch-black.md).
 
 Next user-controlled named command:
 
-`$gsd-execute-phase 05 --ws first-playable-game`
+`$gsd-verify-work 05 --ws first-playable-game`
 
-Resume remaining Plan05-04 checks, evidence reconciliation and formal security
-disposition. Plan05-04 and Phase05 remain incomplete. No summary or named
-verification was produced by this debug closeout. Once execution is complete,
-pause before `$gsd-verify-work 05 --ws first-playable-game`.
+Plan05-04 is complete. Phase05 remains incomplete until the separate named
+verification step; no Phase06 work or shipping is included here.
 
-## Historical diagnostic route (completed by this repair)
+## Historical diagnostic route (completed)
 
-Recommended next named step, after this execution checkpoint:
+The focused repair used this named step and it is resolved:
 
 `$gsd-debug "Phase 05: native title succeeds; current RetroArch capture is black" --ws first-playable-game`
 
-This opens a focused diagnosis of the discrepancy below. It does not restart
-planning or qualification accounting. After the repair, resume the existing
-Phase05 execute step; named verification still follows completed execution.
-
-Resume Plan 05-04 within the same authorized execute step. First distinguish
-core video output from the frontend's screenshot/presentation path using the
-existing libretro callback and frontend seams on the same selected runtime:
-measure a bounded private pixel summary at `retro_video_refresh` and compare it
-with the already-retained black screenshot, without publishing pixel data. If
-the callback frame is nonblack, investigate RetroArch's software presentation
-and screenshot conversion path; if the callback itself is black, compare its
-MVS renderer state and start/frame schedule with the passing native title
-boundary. Preserve the present black result and fault/load checks. Make a
-specific code or test change before another actual app run, then bind any new
-capture to that exact invocation. Do not mark the title predicate as unknown or
-resolve it manually while the current explicit black-frame failure remains.
-
-After this plan actually meets its title criterion and remaining plan checks,
-the next named GSD step is
-`$gsd-verify-work 05 --ws first-playable-game`. Phase 06 and shipping remain
-unstarted.
+The historical debug report records its original discrepancy and resolution.
+The next step is Phase05 verification, not another execution or debug session.

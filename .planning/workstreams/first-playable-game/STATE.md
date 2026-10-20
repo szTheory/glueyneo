@@ -2,20 +2,19 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 current_phase: 05
-current_phase_name: Selected MVS Boot
 current_plan: 4 of 4
-status: Executing
-stopped_at: "Plan 05-04 incomplete: focused frontend capture repair closed; resume execute"
-last_updated: "2026-10-20T20:27:23.932Z"
-state_head: 2a642ed75bfdf8e6809cad14b9f0e537cbb6b401
+status: verifying
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-10-20T21:57:07.998Z"
+state_head: c358075a3b6259ffa2e6a2774d31284c859fe533
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 66
-  completed_plans: 65
+  completed_plans: 66
 milestone_name: First Playable Game
 last_activity: 2026-10-20
-last_activity_desc: Focused frontend capture repair closed; Plan 05-04 remains incomplete; repeat OCR unknown retained
+last_activity_desc: Plan 05-04 execution complete; current selected-title acceptance passed, with Phase 05 verification pending.
 ---
 
 # Project State
@@ -29,9 +28,9 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 ## Current Position
 
-**Phase:** 05 (Selected MVS Boot) — EXECUTING
+**Phase:** 05
 **Current Plan:** 4 of 4
-**Status:** EXECUTING — Plans 05-01 through 05-03 complete; Plan 05-04 remains incomplete after focused frontend capture repair
+**Status:** Phase complete — ready for verification
 
 Phase05 remains incomplete. Plans05-01,05-02 and05-03 are complete; plan05-04
 is in progress and stopped at the actual frontend/title checkpoint. Native
@@ -111,9 +110,9 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-20T20:27:23.339Z
-**Stopped at:** Plan 05-04 incomplete: focused frontend capture repair closed; resume execute
-**Resume file:** .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-04-CHECKPOINT.md
+**Last session:** 2026-10-20T21:56:13.673Z
+**Stopped at:** Completed 05-04-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -123,6 +122,7 @@ local diagnosis; no push, publication or release occurred.
 | Phase 05 P02 | 19m | 1 tasks | 4 files |
 | Phase 05 P02 | 6h 51m | 2 tasks | 12 files |
 | Phase 05 P03 | 34h 42m elapsed across sessions | 3 tasks | 390 files |
+| Phase 05 P04 | 210min | 3 tasks | 27 files |
 
 ## Decisions
 
@@ -135,6 +135,9 @@ local diagnosis; no push, publication or release occurred.
 - [Phase 05]: Add GNMV v3 with the exact Y-zoom role and an additive native loading path; preserve v1/v2 behavior and keep private table bytes out of Git. — The user approved this extension after the current guest exposed visible sprites with fractional Y zoom; no synthesized lookup data is justified.
 - [Phase 05]: Additive GNMV v3 carries the exact Y-zoom table through a versioned loader while v1/v2 behavior remains compatible; the invocation-bound 600-frame native guest title is separately visually qualified.
 - [Phase 05]: Keep the current actual frontend title predicate failed while its bound capture is black; native title evidence and older frontend observations do not substitute for the current app result.
+- [Phase 05]: Keep Phase 05 acceptance and MEDIA-03, MEDIA-04, and GAME-02 requirement closure for the named verify-work step, even though current plan evidence passes.
+- [Phase 05]: Preserve the earlier black capture and second debug OCR unknown as historical outcomes; the current-revision acceptance result is independently bound to current local identities.
+- [Phase 05]: Keep exact media, app, and capture identities plus derived evidence in ignored local storage; publish only finite generic outcomes.
 
 ### Blockers
 

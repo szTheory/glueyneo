@@ -54,19 +54,20 @@ observations or all historical gates. Never weaken expected results to get green
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
-- Phase05 plans 05-01 and 05-02 are complete. The maintained runner now records
-  bounded first-main-or-sound diagnostics locally and exposes a finite generic
-  public projection. Plan05-02 added source-qualified CPU/board behavior and
-  guest-generated regressions, with an independent clean review.
+- Phase05 plans 05-01 through 05-04 are complete for execution. The maintained
+  runner records bounded first-main-or-sound diagnostics locally and exposes a
+  finite generic public projection. Plan05-02 added source-qualified CPU/board
+  behavior and guest-generated regressions, with an independent clean review.
 - Plan05-03 is complete with the reviewed GNMV v3 path, shared native renderer,
   and a bounded 600-frame native run that visibly reached the selected title.
-  This native evidence is distinct from frontend acceptance. Plan05-04 is in
-  progress: the latest actual pinned RetroArch run loaded selected content and
-  exited cleanly with expected geometry, but its bound screenshot-hotkey
-  capture was all black. Its title predicate and overall acceptance are `fail`,
-  and its frame boundary is unmeasured. The native 600-frame boundary includes
-  the BIOS prelude and is not equivalent. The current disposition, route
-  comparison, and next diagnostic are recorded in
+  This native evidence is distinct from frontend acceptance. The current-revision
+  `python3 tools/mvs/qualify_local_boot.py --acceptance --frontend` run passed
+  all five predicates and overall acceptance: selected archive import, guest execution, actual pinned
+  frontend, recognizable title and exact identities. The bound capture and
+  identity record remain local. Earlier black-frame failure and the second
+  debug OCR `unknown` remain preserved; the exact screenshot frame is known
+  only to be at or beyond the 720-successful-video-frame lower bound. This is
+  execution evidence, not named Phase05 verification or phase acceptance. See
   [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
 - The earlier private main-bus event's exact access and cause remain unknown.
   The earlier title-independent BIOS request/entry predicate (`attract_start`)
@@ -75,22 +76,15 @@ observations or all historical gates. Never weaken expected results to get green
 - Exact older sound-fault and archive-failure causes remain unknown. They are
   historical evidence gaps, not permission prerequisites for new development.
 - Historical security findings and prior verification verdicts remain unchanged.
-  The current Plan05-04 register reconciles 16 applicable findings, with the
-  all-black title predicate retained as the only blocking high finding. The
-  plan and Phase05 remain incomplete.
+  The current Plan05-04 register reconciles all 16 applicable findings as
+  closed against the current acceptance and independent review evidence. Plan
+  execution is complete; Phase05 remains pending the named verification step.
 
 ## Next GSD step
 
-Plans05-01 through 05-03 are complete. Plan05-04 remains incomplete at its
-current actual frontend/title result: the app loaded and exited cleanly, but the
-bound capture was all black, so title acceptance fails. Continue
-`$gsd-execute-phase 05 --ws first-playable-game` within the same authorized
-execution after isolating callback pixels from the frontend screenshot path as
-specified in [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
-Do not retry the unchanged app route or infer frontend success from the native
-title frame. Once Plan05-04 is actually complete, pause and use the separate
-named command `$gsd-verify-work 05 --ws first-playable-game`; do not advance to
-Phase06 automatically.
+Plans05-01 through05-04 are complete. Phase05 remains incomplete until the
+separate named command `$gsd-verify-work 05 --ws first-playable-game`. Do not
+advance to Phase06 automatically.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific

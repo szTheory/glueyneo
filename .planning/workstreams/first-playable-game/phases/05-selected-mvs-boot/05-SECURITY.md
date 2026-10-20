@@ -1,8 +1,8 @@
 ---
 phase: "05"
 slug: "selected-mvs-boot"
-status: draft
-threats_open: 1
+status: verified
+threats_open: 0
 asvs_level: 1
 created: "2026-10-20"
 ---
@@ -38,8 +38,8 @@ created: "2026-10-20"
 | T-05-166 | 05-04 | Tampering | ZIP and bundle parsing | high | mitigate | Current SDK ASan/UBSan importer contract, mutation, failure-diagnostic and fuzz-corpus tests passed, covering roles, sizes, extents, duplicates, CRC and full consumption. | closed |
 | T-05-167 | 05-04 | Denial of service | Decompression/render/frontend execution | high | mitigate | Current SDK ASan/UBSan renderer/import-fuzz tests passed; established resource caps and bounded timeout/output remain active. | closed |
 | T-05-168 | 05-04 | Information disclosure | Errors/evidence | high | mitigate | Public outcome projection tests passed; current docs and staged scope contain no private identities, raw logs or capture bytes. | closed |
-| T-05-169 | 05-04 | Tampering | Acceptance predicates | high | mitigate | Separate import, native guest and frontend-load predicates pass, but the latest actual frontend capture is all black; recognizable-title and overall acceptance remain `fail` until current title output is established. | open |
-| T-05-170 | 05-04 | Repudiation | Current security/review scope | high | mitigate | Historical findings were reconciled in this current register; independent review found no actionable implementation findings, and unresolved T-05-169 remains explicitly open. | closed |
+| T-05-169 | 05-04 | Tampering | Acceptance predicates | high | mitigate | Current bounded `--acceptance --frontend` run passed selected import, guest execution, actual pinned frontend, recognizable title and exact identity predicates; its bound evidence remains local. The earlier black capture and intermediate OCR-unknown result remain preserved. | closed |
+| T-05-170 | 05-04 | Repudiation | Current security/review scope | high | mitigate | Historical findings were reconciled in this current register; independent review found no actionable implementation findings, and the current 05-04 acceptance result is bound to exact local identities. | closed |
 | T-05-SC | 05-03/05-04 | Tampering | Dependency installation | high | mitigate | No dependency was installed or added in this plan; existing pinned components and the established decompressor remain unchanged. | closed |
 
 ## Accepted Risks Log
@@ -50,13 +50,13 @@ No accepted risks.
 
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
-| 2026-10-20 | 16 | 15 | 1 | GSD Plan 05-04 executor; independent implementation review |
+| 2026-10-20 | 16 | 16 | 0 | GSD Plan 05-04 executor; independent implementation review |
 
 ## Sign-Off
 
-- [ ] All threats have a disposition (mitigate / accept / transfer)
-- [ ] Accepted risks documented in Accepted Risks Log
-- [ ] `threats_open: 0` confirmed
-- [ ] `status: verified` set in frontmatter
+- [x] All threats have a disposition (mitigate / accept / transfer)
+- [x] Accepted risks documented in Accepted Risks Log
+- [x] `threats_open: 0` confirmed
+- [x] `status: verified` set in frontmatter
 
-**Approval:** pending
+**Approval:** Plan execution evidence verified; Phase 05 acceptance remains pending named verification.
