@@ -10332,6 +10332,72 @@ static void muls_mulu_word_register_sources_cover_register_pairs(void) {
     }
 }
 
+static void muls_word_signed_products_match_independent_known_answers(void) {
+    static const struct {
+        uint16_t source;
+        uint16_t destination;
+        uint32_t product;
+        uint64_t cycles;
+        uint16_t expected_sr;
+    } cases[] = {
+        /* -32768 * -1 = 32768; source has one Booth transition. */
+        {UINT16_C(0x8000), UINT16_C(0xffff), UINT32_C(0x00008000),
+         UINT64_C(40), UINT16_C(0x2710)},
+        /* -32768 * 1 = -32768; same source-dependent timing. */
+        {UINT16_C(0x8000), UINT16_C(0x0001), UINT32_C(0xffff8000),
+         UINT64_C(40), UINT16_C(0x2718)},
+        /* 0 * -32768 = 0; zero source has no Booth transitions. */
+        {UINT16_C(0x0000), UINT16_C(0x8000), UINT32_C(0x00000000),
+         UINT64_C(38), UINT16_C(0x2714)},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]);
+         ++index) {
+        setUp();
+        create_cpu();
+        uint8_t program[2];
+        size_t length = 0u;
+        emit_word(program, &length,
+                  multiply_word_source_opcode(1u, 0u, UINT16_C(1)));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.data_registers[0] = UINT32_C(0x12340000) |
+                                   cases[index].destination;
+        before.data_registers[1] = UINT32_C(0xabcd0000) |
+                                   cases[index].source;
+        before.sr = UINT16_C(0x271f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, cases[index].cycles);
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(cases[index].cycles,
+                                 result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].product,
+                                after.data_registers[0]);
+        TEST_ASSERT_EQUAL_HEX32(before.data_registers[1],
+                                after.data_registers[1]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].expected_sr, after.sr);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void muls_mulu_word_all_legal_readable_eas_resolve_before_result(void) {
     static const struct {
         uint16_t ea;
@@ -10577,6 +10643,80 @@ static void muls_mulu_word_source_faults_preflight_and_address_errors(void) {
                             overflow_after.data_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(overflow_before.sr, overflow_after.sr);
     tearDown();
+}
+
+static void muls_mulu_word_brief_index_uses_original_destination_register(void) {
+    const uint16_t source_word = UINT16_C(0x8001);
+    const uint16_t destination_word = UINT16_C(0xfffe);
+    const uint32_t initial_base = UINT32_C(0x172);
+    const uint32_t source_address = UINT32_C(0x180);
+
+    for (unsigned is_signed = 0u; is_signed < 2u; ++is_signed) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            setUp();
+            create_cpu();
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length, multiply_word_source_opcode(
+                is_signed, destination, UINT16_C(0x0030))); /* d8(An,Xn) */
+            /* Dn.w=-2 plus displacement 16 addresses 0x180 from A0=0x172.
+             * Index and destination alias: the EA must use the old Dn value. */
+            emit_word(program, &length,
+                      (uint16_t)((uint16_t)(destination << 12) |
+                                 UINT16_C(0x0010)));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[0] = initial_base;
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.data_registers[reg] = UINT32_C(0x13570000) +
+                    (uint32_t)reg * UINT32_C(0x10000) + UINT32_C(0x1234);
+            before.data_registers[destination] = UINT32_C(0x1234fffe);
+            before.sr = ((destination + is_signed) & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x270f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[source_address] = 0x80u;
+            memory.rom[source_address + 1u] = 0x01u;
+
+            const uint32_t product = test_multiply_word_product(
+                is_signed, source_word, destination_word);
+            const uint64_t cycles = test_multiply_word_cycles(
+                is_signed, source_word, UINT64_C(10));
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, cycles);
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(source_address,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), after.pc);
+            TEST_ASSERT_EQUAL_HEX32(initial_base,
+                                    after.address_registers[0]);
+            TEST_ASSERT_EQUAL_HEX32(product,
+                                    after.data_registers[destination]);
+            TEST_ASSERT_EQUAL_HEX16(
+                expected_mulu_word_flags(before.sr, product), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                if (reg != destination)
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                            after.data_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
 }
 
 static void muls_mulu_word_address_register_and_reserved_sources_stay_unsupported(void) {
@@ -32963,7 +33103,9 @@ int main(void) {
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
     RUN_TEST(and_register_data_register_memory_and_other_neighbors_stay_unsupported);
     RUN_TEST(muls_mulu_word_register_sources_cover_register_pairs);
+    RUN_TEST(muls_word_signed_products_match_independent_known_answers);
     RUN_TEST(muls_mulu_word_all_legal_readable_eas_resolve_before_result);
+    RUN_TEST(muls_mulu_word_brief_index_uses_original_destination_register);
     RUN_TEST(muls_mulu_word_source_faults_preflight_and_address_errors);
     RUN_TEST(muls_mulu_word_address_register_and_reserved_sources_stay_unsupported);
     RUN_TEST(mulu_word_immediate_to_data_register_uses_source_timing);

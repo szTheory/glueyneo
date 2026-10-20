@@ -468,8 +468,32 @@ static unsigned clr_data_register_direct_width(uint16_t opcode) {
     return 0u;
 }
 
-static int is_mulu_word_immediate_to_data_register(uint16_t opcode) {
-    return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xc0fc);
+static unsigned count_set_bits_word(uint16_t value) {
+    unsigned count = 0u;
+    while (value != 0u) {
+        count += (unsigned)(value & UINT16_C(1));
+        value = (uint16_t)(value >> 1);
+    }
+    return count;
+}
+
+static int is_multiply_word_source_to_data_register(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf0c0)) != UINT16_C(0xc0c0)) return 0;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    if (mode == 0u || is_data_alterable_memory_ea(opcode) != 0) return 1;
+    /* MULS/MULU word sources permit the two PC-relative forms and immediate,
+     * but not An-direct or reserved mode-7 EAs (PRM §4 MULS/MULU). */
+    return mode == 7u && reg >= 2u && reg <= 4u;
+}
+
+static unsigned muls_word_transition_count(uint16_t source) {
+    /* UM Rev. 9.1 Chapter 8 Table 8-4 p. 8-4 counts adjacent 10/01 pairs
+     * after appending a zero LSB to the 16-bit multiplier. XOR with the
+     * one-bit shift marks each transition, including source bit zero vs 0. */
+    const uint16_t transitions = (uint16_t)(source ^
+        (uint16_t)(source << 1));
+    return count_set_bits_word(transitions);
 }
 
 static int is_divu_word_source_to_data_register(uint16_t opcode) {
@@ -508,15 +532,6 @@ static uint64_t divu_word_register_cycles(uint32_t dividend,
         }
     }
     return clocks;
-}
-
-static unsigned count_set_bits_word(uint16_t value) {
-    unsigned count = 0u;
-    while (value != 0u) {
-        count += (unsigned)(value & UINT16_C(1));
-        value = (uint16_t)(value >> 1);
-    }
-    return count;
 }
 
 static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
@@ -1609,33 +1624,107 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     }
     cpu->instruction_register = *opcode;
 
-    if (is_mulu_word_immediate_to_data_register(*opcode) != 0) {
-        /* MULU.W #<data>,Dn (observed legal source form). The immediate word
-         * is the multiplier; Dn[15:0] is the multiplicand and the full
-         * unsigned product replaces Dn. X is unaffected; N/Z describe the
-         * 32-bit result and V/C clear (PRM §4 MULU pp. 4-137 to 4-139).
-         * UM Rev. 9.1 Chapter 8 Table 8-4 p. 8-4 gives 38+2n, with n the
-         * number of one bits in the source; Table 8-1 p. 8-2 adds 4 clocks
-         * for the immediate-word EA. Fetch the required source extension
-         * before exact-cycle counter preflight because its value determines
-         * n; architectural PC/register/flag changes still wait for preflight. */
-        uint16_t source = 0u;
-        status = fetch_word(cpu, &cursor, &source);
-        if (status != OWNED_CPU_OK) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
-            return status;
-        }
+    if (is_multiply_word_source_to_data_register(*opcode) != 0) {
+        /* MC68000 MULS.W/MULU.W admit data-register, data-alterable memory,
+         * PC-relative and immediate word sources (PRM §4 MULS pp. 4-135–4-136,
+         * MULU pp. 4-138–4-139). Address-register direct is not a legal source.
+         * The destination's low word is sampled before any result write so
+         * source/destination Dn aliases use the original operands. */
+        const unsigned source_mode = (unsigned)((*opcode >> 3) & 7u);
+        const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
-        const uint32_t multiplicand =
-            cpu->data_registers[destination_register] & UINT32_C(0xffff);
-        const uint32_t product = (uint32_t)source * multiplicand;
-        const uint64_t instruction_cycles = UINT64_C(42) +
-            UINT64_C(2) * count_set_bits_word(source);
+        const int signed_operation = (*opcode & UINT16_C(0x0100)) != 0u;
+        uint16_t source = 0u;
+        uint64_t source_ea_cycles = 0u;
+        int memory_source = 0;
+        data_alterable_memory_ea source_ea = {0};
+
+        if (source_mode == 0u) {
+            source = (uint16_t)cpu->data_registers[source_register];
+        } else if (source_mode == 7u && source_register == 4u) {
+            status = fetch_word(cpu, &cursor, &source);
+            source_ea_cycles = UINT64_C(4);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        } else {
+            status = resolve_memory_to_register_source_ea(
+                cpu, *opcode, &cursor, 2u, &source_ea);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            memory_source = 1;
+            source_ea_cycles = source_ea.address_cycles;
+            if ((source_ea.address & UINT32_C(1)) != 0u) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                         EXCEPTION_ADDRESS_ERROR_CYCLES,
+                                         0u, 0u);
+                if (status != OWNED_CPU_OK) return status;
+                if (source_ea.has_base_update != 0u)
+                    write_address_register(cpu, source_ea.base_register,
+                                           source_ea.updated_base);
+                status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                                 source_ea.address, 0, 1);
+                if (status != OWNED_CPU_OK) return status;
+                *next_pc = cpu->pc;
+                *kind = STEP_ADDRESS_EXCEPTION;
+                *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+                return OWNED_CPU_OK;
+            }
+
+            status = read_word(cpu, source_ea.address, &source);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+        }
+
+        const uint16_t destination =
+            (uint16_t)cpu->data_registers[destination_register];
+        uint32_t product = 0u;
+        unsigned iterations = 0u;
+        if (signed_operation != 0) {
+            /* Both signed 16-bit operands convert into int32_t by explicit
+             * subtraction, avoiding implementation-defined uint16_t-to-int16_t
+             * conversion. Their product always fits signed 32-bit. */
+            const int32_t signed_source = (source & UINT16_C(0x8000)) != 0u
+                ? (int32_t)source - INT32_C(0x10000) : (int32_t)source;
+            const int32_t signed_destination =
+                (destination & UINT16_C(0x8000)) != 0u
+                    ? (int32_t)destination - INT32_C(0x10000)
+                    : (int32_t)destination;
+            product = (uint32_t)(signed_source * signed_destination);
+            iterations = muls_word_transition_count(source);
+        } else {
+            product = (uint32_t)source * (uint32_t)destination;
+            iterations = count_set_bits_word(source);
+        }
+
+        /* UM Rev. 9.1 MC68000 Chapter 8 Table 8-4 p. 8-4 specifies 38+2n
+         * multiply clocks: MULU n is source popcount; MULS n counts adjacent
+         * transitions in the source with a zero LSB. Table 8-1 p. 8-2 adds
+         * the selected word source EA clocks. Acquire the dynamic source
+         * before exact counter preflight; no result/flags or successful EA
+         * update commits unless the complete timing fits the counters. */
+        const uint64_t instruction_cycles = UINT64_C(38) +
+            UINT64_C(2) * (uint64_t)iterations + source_ea_cycles;
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
+        if (memory_source != 0 && source_ea.has_base_update != 0u)
+            write_address_register(cpu, source_ea.base_register,
+                                   source_ea.updated_base);
+
         cpu->data_registers[destination_register] = product;
+        /* PRM specifies X unchanged and C clear for both word multiply forms;
+         * N/Z follow the full 32-bit result and V is clear for word products. */
         cpu->sr = (uint16_t)(cpu->sr & (uint16_t)~SR_MOVE_FLAGS);
         if (product == 0u) cpu->sr = (uint16_t)(cpu->sr | SR_Z);
         if ((product & UINT32_C(0x80000000)) != 0u)
