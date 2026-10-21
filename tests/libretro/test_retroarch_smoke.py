@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import signal
+import struct
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +19,128 @@ import zlib
 from unittest import mock
 
 import retroarch_smoke as smoke
+
+
+def active_png_fixture(marker=b"", *, compressed=None, width=320, height=224):
+    def chunk(kind,body):
+        return struct.pack(">I",len(body))+kind+body+struct.pack(">I",zlib.crc32(kind+body)&0xffffffff)
+    if compressed is None:
+        compressed=zlib.compress(bytes(height*(width*3+1)))
+    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+
+            (chunk(b"tEXt",b"fixture\x00"+marker) if marker else b"")+chunk(b"IDAT",compressed)+chunk(b"IEND",b""))
+
+
+class ActivePNGSnapshotTests(unittest.TestCase):
+    def test_complete_active_png_snapshot_is_unique_and_immutable(self):
+        snapshot=getattr(smoke,"snapshot_active_scene_png",None)
+        self.assertTrue(callable(snapshot),"active capture requires immutable validated owned bytes")
+        with tempfile.TemporaryDirectory() as temporary:
+            producer=Path(temporary)/"producer.png"
+            original=active_png_fixture(b"first")
+            producer.write_bytes(original)
+            first,digest=snapshot(producer,{})
+            producer.write_bytes(active_png_fixture(b"second"))
+            second,_=snapshot(producer,{})
+            self.assertNotEqual(first,producer)
+            self.assertNotEqual(first,second)
+            self.assertEqual(first.read_bytes(),original)
+            self.assertEqual(smoke.sha256(first),digest)
+            self.assertTrue(producer.exists())
+
+    def test_active_snapshot_rejects_partial_bad_crc_and_trailing_png_bytes(self):
+        valid=active_png_fixture()
+        idat=valid.index(b"IDAT")
+        size=int.from_bytes(valid[idat-4:idat],"big")
+        crc=idat+4+size
+        bad_crc=valid[:crc]+bytes([valid[crc]^1])+valid[crc+1:]
+        without_idat=valid[:idat-4]+valid[crc+4:]
+        iend_body=b"IENDx"
+        bad_iend=valid[:-12]+struct.pack(">I",1)+iend_body+struct.pack(">I",zlib.crc32(iend_body)&0xffffffff)
+        mutations=(valid[:-12],valid[:-1],bad_crc,valid+b"trailing PNG bytes",
+                   without_idat,bad_iend,valid[:33]+valid[8:33]+valid[33:],active_png_fixture(width=321))
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"candidate.png"
+            for data in mutations:
+                path.write_bytes(data)
+                self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+            self.assertEqual(list(Path(temporary).glob("active-capture-*.png")),[])
+
+    def test_active_snapshot_rejects_stale_symlink_oversized_and_changing_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory=Path(temporary)
+            path=directory/"candidate.png"
+            path.write_bytes(active_png_fixture())
+            self.assertIsNone(smoke.snapshot_active_scene_png(path,{path:path.stat().st_mtime_ns}))
+            link=directory/"link.png"
+            link.symlink_to(path)
+            self.assertIsNone(smoke.snapshot_active_scene_png(link,{}))
+            with path.open("ab") as stream:
+                stream.truncate(smoke.TITLE_CAPTURE_MAX_BYTES+1)
+            with mock.patch.object(smoke.os,"open") as opened:
+                self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+                opened.assert_not_called()
+            path.write_bytes(active_png_fixture())
+            before=path.stat()
+            changed=mock.Mock(**{key:getattr(before,key) for key in
+                ("st_dev","st_ino","st_size","st_mtime_ns","st_ctime_ns","st_mode")})
+            changed.st_ctime_ns+=1
+            with mock.patch.object(smoke.os,"fstat",side_effect=[before,changed]):
+                self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+            replacement=directory/"replacement.png"
+            replacement.write_bytes(active_png_fixture(b"replacement"))
+            fstat=smoke.os.fstat
+            calls=[0]
+            def swapped(descriptor):
+                value=fstat(descriptor)
+                calls[0]+=1
+                if calls[0]==2:
+                    replacement.replace(path)
+                return value
+            with mock.patch.object(smoke.os,"fstat",side_effect=swapped):
+                self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+            self.assertEqual(list(directory.glob("active-capture-*.png")),[])
+
+    def test_active_snapshot_rejects_unknown_critical_chunk(self):
+        valid=active_png_fixture()
+        kind=b"ABCD"
+        unknown=struct.pack(">I",0)+kind+struct.pack(">I",zlib.crc32(kind)&0xffffffff)
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"critical.png"
+            path.write_bytes(valid[:33]+unknown+valid[33:])
+            self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+
+    def test_active_snapshot_rejects_nonconsecutive_idat(self):
+        valid=active_png_fixture()
+        start=valid.index(b"IDAT")
+        size=int.from_bytes(valid[start-4:start],"big")
+        stream=valid[start+4:start+4+size]
+        def chunk(kind,body):
+            return struct.pack(">I",len(body))+kind+body+struct.pack(">I",zlib.crc32(kind+body)&0xffffffff)
+        split=(chunk(b"IDAT",stream[:len(stream)//2])+chunk(b"tEXt",b"fixture\x00gap")+
+               chunk(b"IDAT",stream[len(stream)//2:]))
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"split.png"
+            path.write_bytes(valid[:start-4]+split+valid[start+size+8:])
+            self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+
+    def test_active_snapshot_bounds_chunk_count(self):
+        valid=active_png_fixture()
+        chunk=b"tEXt"
+        empty_chunk=struct.pack(">I",0)+chunk+struct.pack(">I",zlib.crc32(chunk)&0xffffffff)
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"many.png"
+            path.write_bytes(valid[:33]+empty_chunk*4096+valid[33:])
+            self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
+
+    def test_full_decoder_rejects_incomplete_or_trailing_deflate_stream(self):
+        raw=bytes(224*(320*3+1))
+        stream=zlib.compress(raw)
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"stream.png"
+            for bad in (stream[:-4],stream+b"trailing deflate bytes"):
+                path.write_bytes(active_png_fixture(compressed=bad))
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.decode_png(path)
 
 
 class ActiveSceneObservationTests(unittest.TestCase):
@@ -203,16 +326,16 @@ class ActiveSceneObservationTests(unittest.TestCase):
         collector.wait_for_video.return_value = after
         with tempfile.TemporaryDirectory() as temporary:
             capture = Path(temporary) / "fresh.png"
-            capture.write_bytes(b"synthetic")
+            capture.write_bytes(active_png_fixture(b"synthetic"))
             with mock.patch.object(smoke, "screenshot_snapshot", return_value={}), \
-                 mock.patch.object(smoke, "select_fresh_screenshot", return_value=capture), \
+                 mock.patch.object(smoke, "select_active_scene_png", side_effect=lambda *args: smoke.snapshot_active_scene_png(capture, {})), \
                  mock.patch.object(smoke, "decode_png", return_value=(320,224,3,b"")) as decode, \
                  mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)), \
                  mock.patch.object(smoke, "post_key_transition") as post, \
                  mock.patch.object(smoke, "focus_frontend") as focus:
                 path, binding = smoke.request_active_scene_screenshot(collector, Path(temporary), 32)
             self.assertNotEqual(path, capture)
-            self.assertEqual(path.read_bytes(), b"synthetic")
+            self.assertEqual(path.read_bytes(), active_png_fixture(b"synthetic"))
         self.assertEqual(binding["successful_video_interval"], [40,44])
         focus.assert_not_called()
         decode.assert_not_called()
@@ -240,19 +363,19 @@ class ActiveSceneObservationTests(unittest.TestCase):
             directory = Path(temporary)
             # RetroArch's filename has only second resolution and overwrites.
             producer_path = directory / "content-2026-10-21-120000.png"
-            payloads = iter((b"first synthetic PNG", b"second synthetic PNG"))
+            payloads = iter((active_png_fixture(b"first synthetic PNG"), active_png_fixture(b"second synthetic PNG")))
             def post(key, down):
                 transitions.append(("down" if down else "up", key))
                 if down:
                     producer_path.write_bytes(next(payloads))
             with mock.patch.object(smoke, "post_key_transition", side_effect=post), \
-                 mock.patch.object(smoke, "select_fresh_screenshot", return_value=producer_path), \
+                 mock.patch.object(smoke, "select_active_scene_png", side_effect=lambda *args: smoke.snapshot_active_scene_png(producer_path, {})), \
                  mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)):
                 first, first_binding = smoke.request_active_scene_screenshot(collector, directory, 32)
                 second, second_binding = smoke.request_active_scene_screenshot(collector, directory, 32)
             self.assertNotEqual(first, second, "successive capture records must never share an overwritten file")
-            self.assertEqual(first.read_bytes(), b"first synthetic PNG")
-            self.assertEqual(second.read_bytes(), b"second synthetic PNG")
+            self.assertEqual(first.read_bytes(), active_png_fixture(b"first synthetic PNG"))
+            self.assertEqual(second.read_bytes(), active_png_fixture(b"second synthetic PNG"))
             self.assertEqual(smoke.sha256(first), first_binding["capture_sha256"])
             self.assertEqual(smoke.sha256(second), second_binding["capture_sha256"])
             first_up = transitions.index(("up",100))
@@ -298,18 +421,18 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 if down:
                     presses[0] += 1
                     if presses[0] == 2:
-                        producer.write_bytes(b"fresh second attempt")
+                        producer.write_bytes(active_png_fixture(b"fresh second attempt"))
             def sleep(seconds):
                 clock[0] += seconds
                 collector.wait_for_video(collector.sequence + 1,32,1)
             with mock.patch.object(smoke, "post_key_transition", side_effect=post), \
-                 mock.patch.object(smoke, "select_fresh_screenshot", side_effect=lambda *args: producer if producer.exists() else None), \
+                 mock.patch.object(smoke, "select_active_scene_png", side_effect=lambda *args: smoke.snapshot_active_scene_png(producer,{}) if producer.exists() else None), \
                  mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)), \
                  mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
                  mock.patch.object(smoke.time, "sleep", side_effect=sleep):
                 try:
                     stored, _ = smoke.request_active_scene_screenshot(collector,directory,32,timeout=1)
-                    succeeded = stored.read_bytes() == b"fresh second attempt"
+                    succeeded = stored.read_bytes() == active_png_fixture(b"fresh second attempt")
                 except smoke.SmokeBlocked:
                     succeeded = False
             self.assertTrue(succeeded, "dropped F8 must retry within the bounded capture invocation")
@@ -358,13 +481,13 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             fresh = directory / "fresh.png"
-            fresh.write_bytes(b"complete stable PNG")
+            fresh.write_bytes(active_png_fixture(b"complete stable PNG"))
             with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
-                 mock.patch.object(smoke,"select_fresh_screenshot",return_value=fresh), \
+                 mock.patch.object(smoke,"select_active_scene_png",side_effect=lambda *args: smoke.snapshot_active_scene_png(fresh, {})), \
                  mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
                  mock.patch.object(smoke,"post_key_transition",side_effect=lambda key,down:actions.append(("down" if down else "up",key))):
                 stored,binding=smoke.request_active_scene_screenshot(collector,directory,32)
-                self.assertEqual(stored.read_bytes(),b"complete stable PNG")
+                self.assertEqual(stored.read_bytes(),active_png_fixture(b"complete stable PNG"))
         upper=binding["successful_video_interval"][1]
         self.assertLess(upper,collector.sequence,
                         "post-completion keyup callbacks belong to cleanup, not the capture interval")
@@ -394,9 +517,9 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary)
             fresh=directory/"late.png"
-            fresh.write_bytes(b"late complete PNG")
+            fresh.write_bytes(active_png_fixture(b"late complete PNG"))
             with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
-                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=lambda *args: None if held[0] else fresh), \
+                 mock.patch.object(smoke,"select_active_scene_png",side_effect=lambda *args: None if held[0] else smoke.snapshot_active_scene_png(fresh,{})), \
                  mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
                  mock.patch.object(smoke,"post_key_transition",side_effect=lambda key,down:held.__setitem__(0,down)):
                 _,binding=smoke.request_active_scene_screenshot(collector,directory,32)
@@ -421,15 +544,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with self.assertRaises(smoke.SmokeBlocked):
                 smoke.read_png_capture_geometry(path)
             path.write_bytes(header)
-            collector=mock.Mock(invocation_id="fresh",records=self.parse())
-            collector.drain.return_value=self.parse()
-            collector.wait_for_video.return_value=self.parse(self.CHAIN+"glueyneo: mvs V 44 32 44 8921088\n")
-            with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
-                 mock.patch.object(smoke,"select_fresh_screenshot",return_value=path), \
-                 mock.patch.object(smoke,"read_png_capture_geometry",return_value=(321,224)), \
-                 mock.patch.object(smoke,"post_key_transition"):
-                with self.assertRaisesRegex(smoke.SmokeBlocked,"geometry"):
-                    smoke.request_active_scene_screenshot(collector,Path(temporary),32)
+            path.write_bytes(active_png_fixture(width=321))
+            self.assertIsNone(smoke.snapshot_active_scene_png(path,{}))
 
     def test_active_completion_requires_full_png_validation_after_clean_quit(self):
         order=[]
@@ -493,18 +609,18 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary)
             fresh=directory/"async.png"
-            fresh.write_bytes(b"complete asynchronous PNG")
+            fresh.write_bytes(active_png_fixture(b"complete asynchronous PNG"))
             def select(*args):
                 checked.append(held[0])
-                return fresh if len(checked)>=3 else None
+                return smoke.snapshot_active_scene_png(fresh,{}) if len(checked)>=3 else None
             def post(key,down):
                 held[0]=down
             with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
-                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=select), \
+                 mock.patch.object(smoke,"select_active_scene_png",side_effect=select), \
                  mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
                  mock.patch.object(smoke,"post_key_transition",side_effect=post):
                 path,binding=smoke.request_active_scene_screenshot(collector,directory,32)
-                self.assertEqual(path.read_bytes(),b"complete asynchronous PNG")
+                self.assertEqual(path.read_bytes(),active_png_fixture(b"complete asynchronous PNG"))
         self.assertEqual(checked[:3],[True,True,True],
                          "asynchronous PNG needs another availability poll before keyup cleanup")
         self.assertEqual(binding["exact_frame"],"unknown")

@@ -12,6 +12,7 @@ import plistlib
 import platform
 import re
 import signal
+import stat as stat_module
 import shutil
 import struct
 import subprocess
@@ -798,7 +799,8 @@ def _decode_png(path: Path) -> tuple[int, int, int, bytes]:
     expected = height * (stride + 1)
     inflater = zlib.decompressobj()
     raw = inflater.decompress(bytes(compressed), expected + 1)  # bounded: never inflate past expected
-    if len(raw) != expected or inflater.unconsumed_tail:
+    if (len(raw) != expected or inflater.unconsumed_tail
+            or not inflater.eof or inflater.unused_data):
         raise SmokeBlocked("video", "PNG has an unexpected decoded byte count")
     pixels = bytearray(height * stride)
     source = 0
@@ -1037,6 +1039,101 @@ def read_png_capture_geometry(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", header[16:24])
 
 
+def _active_png_framing_is_valid(data: bytes) -> bool:
+    """Validate bounded PNG framing/CRCs, leaving RGB inflation until exit."""
+    if len(data) > TITLE_CAPTURE_MAX_BYTES or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False
+    offset, chunks, idat, idat_ended = 8, 0, False, False
+    while offset < len(data) and chunks < 4096:
+        if len(data) - offset < 12:
+            return False
+        size = int.from_bytes(data[offset:offset + 4], "big")
+        kind = data[offset + 4:offset + 8]
+        if (size > len(data) - offset - 12
+                or any(not (65 <= value <= 90 or 97 <= value <= 122) for value in kind)):
+            return False
+        if not kind[0] & 0x20 and kind not in (b"IHDR", b"PLTE", b"IDAT", b"IEND"):
+            return False
+        end = offset + 8 + size
+        if zlib.crc32(memoryview(data)[offset + 4:end]) & 0xffffffff != int.from_bytes(data[end:end + 4], "big"):
+            return False
+        if chunks == 0:
+            if kind != b"IHDR" or size != 13:
+                return False
+            fields = struct.unpack(">IIBBBBB", data[offset + 8:end])
+            if fields not in ((WIDTH, HEIGHT, 8, 2, 0, 0, 0),
+                              (WIDTH, HEIGHT, 8, 6, 0, 0, 0)):
+                return False
+        elif kind == b"IHDR":
+            return False
+        if kind == b"IDAT":
+            if idat_ended:
+                return False
+            idat = True
+        elif idat:
+            idat_ended = True
+        offset = end + 4
+        chunks += 1
+        if kind == b"IEND":
+            return size == 0 and idat and offset == len(data)
+    return False
+
+
+def snapshot_active_scene_png(path: Path, prior: dict[Path, int]) -> tuple[Path, str] | None:
+    """Own one consistent complete PNG byte snapshot without a pacing sleep.
+
+    Producer completion is not asserted: one no-follow regular-file read must
+    have stable descriptor/path identity and metadata and valid chunk framing.
+    The copied bytes, never the producer inode, own the evidence identity.
+    """
+    def identity(value):
+        return (value.st_dev, value.st_ino, value.st_size,
+                value.st_mtime_ns, value.st_ctime_ns)
+    try:
+        initial = path.lstat()
+        if (not stat_module.S_ISREG(initial.st_mode) or initial.st_size > TITLE_CAPTURE_MAX_BYTES
+                or (path in prior and initial.st_mtime_ns <= prior[path])):
+            return None
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb", buffering=0) as producer:
+            before = os.fstat(producer.fileno())
+            if not stat_module.S_ISREG(before.st_mode) or identity(before) != identity(initial):
+                return None
+            data = producer.read(TITLE_CAPTURE_MAX_BYTES + 1)
+            after = os.fstat(producer.fileno())
+        current = path.lstat()
+        if (identity(before) != identity(after) or identity(after) != identity(current)
+                or not stat_module.S_ISREG(current.st_mode) or len(data) != after.st_size
+                or not _active_png_framing_is_valid(data)):
+            return None
+    except OSError:
+        return None
+    descriptor, name = tempfile.mkstemp(prefix="active-capture-", suffix=".png", dir=path.parent)
+    stored = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as owned:
+            owned.write(data)
+    except OSError as error:
+        stored.unlink(missing_ok=True)
+        raise SmokeBlocked("video", "active scene snapshot could not be retained") from error
+    return stored, hashlib.sha256(data).hexdigest()
+
+
+def select_active_scene_png(directory: Path, prior: dict[Path, int]) -> tuple[Path, str] | None:
+    """Try bounded fresh producer candidates; ordinary screenshot policy stays separate."""
+    candidates = []
+    for path in directory.glob("*.png"):
+        try:
+            candidates.append((path.lstat().st_mtime_ns, path))
+        except OSError:
+            continue
+    for _, path in sorted(candidates, reverse=True):
+        snapshot = snapshot_active_scene_png(path, prior)
+        if snapshot is not None:
+            return snapshot
+    return None
+
+
 def request_active_scene_screenshot(collector: MVSObservationCollector, directory: Path,
                                     expected_mask: int, timeout: float = 10.0):
     """Pulse/retry F8 on observed callbacks and retain an immutable fresh PNG."""
@@ -1064,14 +1161,14 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
             progress()
             # RA's screenshot hotkey queues a threaded write. Poll availability
             # before spending callback progress on keyUp cleanup. Keep the same
-            # complete-IEND and 50ms stable-file selector, never narrow late PNGs.
+            # complete framing/CRC and stable-read snapshot, never narrow late PNGs.
             # RA 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576:
             # retroarch.c:3386-3391; tasks/task_screenshot.c:385-410.
             # Holding F8 does not enqueue another screenshot each callback:
             # runloop.c:5916 uses the rising-edge HOTKEY_CHECK at5084-5092.
             while True:
                 collector.drain()
-                fresh = select_fresh_screenshot(directory, prior)
+                fresh = select_active_scene_png(directory, prior)
                 if fresh is not None:
                     break
                 records = collector.drain()
@@ -1083,8 +1180,6 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
                     raise SmokeBlocked("video", "active scene screenshot timed out")
                 time.sleep(min(0.005, remaining))
             if fresh is not None:
-                if read_png_capture_geometry(fresh) != (WIDTH, HEIGHT):
-                    raise SmokeBlocked("video", "unexpected active scene capture geometry")
                 # Bind the first fully drained callback after PNG completion,
                 # before unrelated keyUp cleanup callbacks widen the interval.
                 after = progress()
@@ -1093,25 +1188,16 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
             progress()
             progress()
         if fresh is None:
-            fresh = select_fresh_screenshot(directory, prior)
+            fresh = select_active_scene_png(directory, prior)
         if fresh is None:
             # Every retry follows two complete progressing release callbacks.
             continue
         if after is None:
             # A file first noticed after release retains the wider interval.
-            if read_png_capture_geometry(fresh) != (WIDTH, HEIGHT):
-                raise SmokeBlocked("video", "unexpected active scene capture geometry")
             after = progress()
-        descriptor, stored_name = tempfile.mkstemp(prefix="active-capture-", suffix=".png", dir=directory)
-        os.close(descriptor)
-        stored = Path(stored_name)
-        try:
-            fresh.replace(stored)
-        except OSError:
-            stored.unlink(missing_ok=True)
-            raise
+        stored, capture_digest = fresh
         binding = bind_active_scene_capture(before, after, invocation_id=collector.invocation_id,
-                                             expected_mask=expected_mask, capture_sha256=sha256(stored))
+                                             expected_mask=expected_mask, capture_sha256=capture_digest)
         return stored, binding
 
 
@@ -1715,7 +1801,7 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
                     raise SmokeBlocked("identity", "active scene launch configuration unavailable") from error
                 if not unchanged:
                     raise SmokeBlocked("identity", "active scene launch configuration changed")
-                # Full decompression/CRC/pixel validation happens after the owned
+                # Full decompression/pixel validation happens after the owned
                 # frontend exits, preserving the already bound capture intervals.
                 for capture in result["captures"]:
                     path = Path(capture["path"])
