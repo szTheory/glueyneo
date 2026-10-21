@@ -9348,6 +9348,50 @@ static void neg_data_register_counter_preflight_preserves_registers_and_flags(vo
     cpu = NULL;
 }
 
+/* Guest-observed LSR.W (An)+. PRM §4 LSL/LSR pp. 4-113–4-115 defines the
+ * one-bit zero-fill operation, X/C from the outgoing low bit, N/Z from the
+ * word result, V clear and Dn unaffected. MC68000 UM Rev. 9.1 Table 8-7
+ * p. 8-6 gives word-memory LSR 8(1/1)+; Table 8-1 p. 8-2 adds four cycles
+ * for (An). The manuals do not specify the exact postincrement-on-fault
+ * chronology, which this success-path regression does not assert. */
+static void lsr_word_postincrement_memory_shifts_in_12_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {0xe2u, 0xd8u}; /* LSR.W (A0)+ */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[0x180u] = 0x00u;
+    memory.rom[0x181u] = 0x03u;
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.data_registers[3] = UINT32_C(0x89abcdef);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(12), result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0001), memory.write_values[writes_before]);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[3], after.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2711), after.sr);
+    tearDown();
+}
+
 /* LSR.B #<1..8>,Dn (guest demanded, plan 05-22 rerun 11). Semantics: M68000
  * Family Programmer's Reference Manual LSL/LSR, pp. 4-113 to 4-115 (the low
  * byte of Dn is shifted right with zero fill, Dn[31:8] preserved; X and C
@@ -36496,6 +36540,7 @@ int main(void) {
     RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
     RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
+    RUN_TEST(lsr_word_postincrement_memory_shifts_in_12_cycles);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
