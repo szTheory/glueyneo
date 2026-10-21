@@ -2695,9 +2695,9 @@ class ImporterTests(unittest.TestCase):
         frames = PHASE06_CALIBRATION_FRAMES
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[0], 2399)
+        self.assertEqual(frames[0], 2523)
         self.assertEqual(MAX_ACTIVE_FRAMES, 3600)
-        self.assertEqual(frames[-1], 3599)
+        self.assertEqual(frames[-1], 2700)
         self.assertTrue(_active_schedule_valid(MAX_ACTIVE_FRAMES,
                                                f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                None, None))
@@ -2705,9 +2705,9 @@ class ImporterTests(unittest.TestCase):
                                                 f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                 None, None))
 
-    def test_phase06_calibration_captures_t0_transition_bracket(self) -> None:
+    def test_phase06_calibration_captures_common_t0_and_pair_window(self) -> None:
         self.assertEqual(PHASE06_CALIBRATION_FRAMES,
-                         (2399, 2410, 2440, 2500, 2700, 3599))
+                         (2523, 2550, 2560, 2580, 2620, 2700))
 
     def test_phase06_native_contract_requires_frozen_complete_causal_schema(self) -> None:
         capture_frames = [600, 605, 610, 620, 660, 720]
