@@ -2674,6 +2674,7 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
         self.assertEqual(frames[0], 0)
+        self.assertEqual(MAX_ACTIVE_FRAMES, 2400)
         self.assertEqual(frames[-1], MAX_ACTIVE_FRAMES - 1)
 
     def test_phase06_calibration_forwards_bounded_active_input_schedule(self) -> None:
