@@ -4294,6 +4294,12 @@ class ImporterTests(unittest.TestCase):
                     self.assertEqual(native["native_failure"]["site"], "main_observe")
                 if "partial" in case:
                     self.assertEqual(native["native_failure"]["address"], 0x900000)
+                safe = safe_result(native)
+                self.assertEqual(safe["status"], status)
+                self.assertEqual(safe.get("active_frames_requested"), 3)
+                self.assertEqual(safe.get("active_frames_completed"), completed)
+                self.assertEqual(safe.get("capture_frames_requested"), [0, 1])
+                self.assertEqual(safe.get("capture_frames"), captures)
 
     def assert_native_failure(self, case: str, expected: dict[str, str],
                               guest_executed: bool) -> None:
