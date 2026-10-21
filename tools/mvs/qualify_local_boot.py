@@ -2050,7 +2050,7 @@ def _active_scene_schedule_masks(
         if ((start_mask, control_mask) != expected or start_frame != control_frame or
                 start_frame <= 0 or not isinstance(captures, list) or
                 len(captures) != MAX_ACTIVE_CAPTURE_FRAMES or
-                any(type(frame) is not int or not start_frame - 1 <= frame < active_frames
+                any(type(frame) is not int or not 0 <= frame < active_frames
                     for frame in captures) or
                 captures != sorted(set(captures))):
             return None
