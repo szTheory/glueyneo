@@ -891,6 +891,27 @@ static int gn_mvs_p1_control_decode(uint32_t address) {
            GN_MVS_REG_P1_CONTROL_ADDRESS;
 }
 
+static uint8_t gn_mvs_p1_control_value(const gn_image *image) {
+    uint8_t value = GN_MVS_REG_P1_CONTROL_IDLE;
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_UP) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x01));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_DOWN) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x02));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_LEFT) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x04));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_RIGHT) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x08));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_A) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x10));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_B) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x20));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_C) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x40));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P1_D) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x80));
+    return value;
+}
+
 static int gn_mvs_mslugx_protection_decode(uint32_t address) {
     return address >= UINT32_C(0x2fffe0) &&
            address <= UINT32_C(0x2fffef);
@@ -981,11 +1002,9 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
             return 1;
         }
         if (gn_mvs_p1_control_decode(address)) {
-            /* MAME ngarcade_base_state::in0_edge_joy_r combines the P1
-             * controls in the high byte with REG_DIPSW in the low byte.
-             * Both are all ones with controls released and the switches at
-             * their selected default positions. */
-            *value = (uint16_t)(((uint16_t)GN_MVS_REG_P1_CONTROL_IDLE << 8) |
+            /* MAME ngarcade_base_state::in0_edge_joy_r combines P1's
+             * active-low control byte with REG_DIPSW in the low byte. */
+            *value = (uint16_t)(((uint16_t)gn_mvs_p1_control_value(image) << 8) |
                                 GN_MVS_REG_DIPSW_DEFAULT);
             return 1;
         }
@@ -1108,7 +1127,9 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
         if (gn_mvs_p1_control_decode(address)) {
-            *value = GN_MVS_REG_P1_CONTROL_IDLE;
+            *value = (address & UINT32_C(1)) == 0u
+                ? gn_mvs_p1_control_value(image)
+                : GN_MVS_REG_DIPSW_DEFAULT;
             return 1;
         }
         if (gn_mvs_p2_control_decode(address)) {

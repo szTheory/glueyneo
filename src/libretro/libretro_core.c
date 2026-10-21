@@ -35,6 +35,25 @@ static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 
+/* RetroPad Classic mapping; descriptions name the emulated Neo Geo lines. */
+static const struct retro_input_descriptor mvs_input_descriptors[] = {
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_UP, "P1 Up"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_DOWN, "P1 Down"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_LEFT, "P1 Left"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_RIGHT, "P1 Right"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_B, "P1 Button A"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_A, "P1 Button B"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_Y, "P1 Button C"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_X, "P1 Button D"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_SELECT, "Coin1"},
+    {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_START, "P1 Start"},
+    {0u, 0u, 0u, 0u, NULL}
+};
+
+static bool retro_joypad_pressed(unsigned id) {
+    return input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u, id) != 0;
+}
+
 static void submit_blank_video_frame(void) {
     memset(pixels, 0, sizeof(pixels));
     video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
@@ -233,6 +252,8 @@ bool retro_load_game(const struct retro_game_info *game) {
                 : "glueyneo: MVS bundle rejected: native load rejected");
         }
         instance_is_mvs = true;
+        (void)environment_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
+                             (void *)mvs_input_descriptors);
         mvs_start_indication_logged = false;
         mvs_runtime_failure_logged = false;
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
@@ -292,14 +313,28 @@ void retro_run(void) {
     input_poll_cb();
     if (instance_is_mvs) {
         uint32_t input_mask = 0u;
-        if (input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u,
-                           RETRO_DEVICE_ID_JOYPAD_SELECT) != 0) {
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_SELECT)) {
             input_mask |= GN_MVS_INPUT_COIN1;
         }
-        if (input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u,
-                           RETRO_DEVICE_ID_JOYPAD_START) != 0) {
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_START)) {
             input_mask |= GN_MVS_INPUT_P1_START;
         }
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_UP))
+            input_mask |= GN_MVS_INPUT_P1_UP;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_DOWN))
+            input_mask |= GN_MVS_INPUT_P1_DOWN;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_LEFT))
+            input_mask |= GN_MVS_INPUT_P1_LEFT;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_RIGHT))
+            input_mask |= GN_MVS_INPUT_P1_RIGHT;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_B))
+            input_mask |= GN_MVS_INPUT_P1_A;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_A))
+            input_mask |= GN_MVS_INPUT_P1_B;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_Y))
+            input_mask |= GN_MVS_INPUT_P1_C;
+        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_X))
+            input_mask |= GN_MVS_INPUT_P1_D;
         if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK) {
             log_mvs_runtime_failure(
                 "glueyneo: MVS input update failed");

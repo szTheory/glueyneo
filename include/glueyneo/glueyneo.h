@@ -30,8 +30,19 @@ extern "C" {
 #define GN_MVS_PROFILE_MSX UINT32_C(0x4d53584d)
 #define GN_MVS_INPUT_COIN1 UINT32_C(0x00000001)
 #define GN_MVS_INPUT_P1_START UINT32_C(0x00000002)
+#define GN_MVS_INPUT_P1_UP UINT32_C(0x00000004)
+#define GN_MVS_INPUT_P1_DOWN UINT32_C(0x00000008)
+#define GN_MVS_INPUT_P1_LEFT UINT32_C(0x00000010)
+#define GN_MVS_INPUT_P1_RIGHT UINT32_C(0x00000020)
+#define GN_MVS_INPUT_P1_A UINT32_C(0x00000040)
+#define GN_MVS_INPUT_P1_B UINT32_C(0x00000080)
+#define GN_MVS_INPUT_P1_C UINT32_C(0x00000100)
+#define GN_MVS_INPUT_P1_D UINT32_C(0x00000200)
 #define GN_MVS_INPUT_SUPPORTED_MASK \
-    (GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START)
+    (GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START | GN_MVS_INPUT_P1_UP | \
+     GN_MVS_INPUT_P1_DOWN | GN_MVS_INPUT_P1_LEFT | GN_MVS_INPUT_P1_RIGHT | \
+     GN_MVS_INPUT_P1_A | GN_MVS_INPUT_P1_B | GN_MVS_INPUT_P1_C | \
+     GN_MVS_INPUT_P1_D)
 #define GN_MVS_LEGACY_REGIONS 6u
 #define GN_MVS_MAX_REGIONS 7u
 #define GN_MVS_V3_MAX_REGIONS 8u
@@ -247,8 +258,10 @@ GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
 /* MVS inputs belong to one instance, remain held until changed and clear on
- * successful MVS load or gn_reset. Bits follow the cited active-low status
- * registers. A diagnostic-profile image does not accept MVS inputs. */
+ * successful MVS load or gn_reset. Coin1 and P1 Start keep their original bit
+ * values; P1 direction and A-D bits are additive. All eight P1 lines are
+ * active-low at the $300000 control byte (UP/DOWN/LEFT/RIGHT/A/B/C/D bits
+ * 0-7). A diagnostic-profile image does not accept MVS inputs. */
 GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask);
 /* Reports only guest-observed protocol events. The caller owns the output
  * buffer; buffers shorter than the stable prefix through
