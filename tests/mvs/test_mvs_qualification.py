@@ -2676,6 +2676,23 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(frames[0], 0)
         self.assertEqual(frames[-1], MAX_ACTIVE_FRAMES - 1)
 
+    def test_phase06_calibration_forwards_bounded_active_input_schedule(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        schedule = "0:0x2,60:0x0"
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "calibrate",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--active-frame-inputs", schedule,
+        ]
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "calibrate_active_scene", return_value={
+                 "status": "active_scene_calibration_recorded",
+                 "calibration_outcome": "captures_ready",
+             }) as calibrate, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(qualification.main(), 0)
+        self.assertEqual(calibrate.call_args.kwargs, {"frame_inputs": schedule})
+
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, unsupported_zoom_guest=True,
