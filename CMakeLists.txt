@@ -589,7 +589,8 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
   target_compile_features(mvs_test PRIVATE c_std_17)
-  target_compile_definitions(mvs_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS)
+  target_compile_definitions(mvs_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS
+    $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
   set_target_properties(mvs_test PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(mvs_test PRIVATE
@@ -1008,6 +1009,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME qualification_frontend_smoke
     COMMAND ${Python3_EXECUTABLE} -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_retroarch_smoke.py)
+  set_property(TEST qualification_frontend_smoke APPEND PROPERTY ENVIRONMENT
+    "GLUEYNEO_MVS_OBSERVATION_TEST=$<TARGET_FILE:mvs_observations_test>")
   # The register consistency check reads planning state, which a source archive
   # may not carry. An empty GLUEYNEO_PLANNING_WORKSTREAM means auto: the default
   # workstream is checked when its directory exists and silently skipped when it

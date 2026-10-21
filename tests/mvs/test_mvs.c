@@ -35,6 +35,8 @@ static size_t log_line_count;
 #define OBSERVATION_RECORDS_MAX 256u
 static char observation_lines[OBSERVATION_RECORDS_MAX][128];
 static size_t observation_line_count;
+static size_t observation_video_callbacks;
+static size_t observation_callback_at_log[OBSERVATION_RECORDS_MAX];
 #define ADAPTER_INPUT_DESCRIPTORS_MAX 16u
 static struct retro_input_descriptor
     adapter_input_descriptors[ADAPTER_INPUT_DESCRIPTORS_MAX];
@@ -75,6 +77,7 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     if (length != 0u && formatted[length - 1u] == '\n') formatted[length - 1u] = '\0';
     if (strncmp(formatted, "glueyneo: mvs ", 13u) == 0) {
         assert(observation_line_count < OBSERVATION_RECORDS_MAX);
+        observation_callback_at_log[observation_line_count] = observation_video_callbacks;
         strcpy(observation_lines[observation_line_count++], formatted);
     } else {
         if (log_line_count < LOG_LINES_MAX)
@@ -1904,6 +1907,7 @@ static void expect_one_log_line(const char *expected) {
 
 static uint16_t adapter_joypad_state;
 static uint16_t adapter_p1_joypad_state;
+static size_t adapter_l3_queries;
 static size_t adapter_input_polls;
 static size_t adapter_video_calls;
 static const void *adapter_video_data[4];
@@ -1935,6 +1939,7 @@ static int16_t RETRO_CALLCONV adapter_p1_input_state(unsigned port,
                                                      unsigned id) {
     (void)index;
     if (port != 0u || device != RETRO_DEVICE_JOYPAD || id >= 16u) return 0;
+    if (id == RETRO_DEVICE_ID_JOYPAD_L3) ++adapter_l3_queries;
     return (adapter_p1_joypad_state & (uint16_t)(UINT16_C(1) << id)) != 0u;
 }
 
@@ -1960,6 +1965,7 @@ static void RETRO_CALLCONV adapter_video_refresh(const void *data,
         }
     }
     ++adapter_video_calls;
+    ++observation_video_callbacks;
 }
 
 static uint8_t *emit_video_ram_word(uint8_t *code, uint16_t offset,
@@ -2403,10 +2409,37 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
     free(adapter_bundle);
 }
 
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+typedef struct {
+    char kind;
+    unsigned long long sample, mask, video, cycles;
+} input_observation;
+
+static input_observation read_input_observation(size_t index) {
+    assert(index < observation_line_count);
+    input_observation record;
+    int consumed = 0;
+    assert(sscanf(observation_lines[index], "glueyneo: mvs %c %llu %llu %llu %llu%n",
+        &record.kind, &record.sample, &record.mask, &record.video,
+        &record.cycles, &consumed) == 5);
+    assert(observation_lines[index][consumed] == '\0');
+    return record;
+}
+
+static size_t count_observation_kind(char kind) {
+    size_t count = 0u;
+    for (size_t index = 0u; index < observation_line_count; ++index)
+        if (read_input_observation(index).kind == kind) ++count;
+    return count;
+}
+#endif
+
 static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     log_interface_offered = true;
     log_line_count = 0u;
     observation_line_count = 0u;
+    observation_video_callbacks = 0u;
+    adapter_l3_queries = 0u;
     retro_set_environment(environment);
     retro_init();
     retro_set_input_poll(adapter_input_poll);
@@ -2435,11 +2468,193 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
     assert(observation_line_count > 0u);
     assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
+    const unsigned long long samples[] = {1u, 3u, 4u, 5u, 6u, 7u};
+    const unsigned long long complete_masks[] = {35u, 3u, 19u, 99u, 67u, 3u};
+    size_t transitions = 0u;
+    size_t successful = 0u;
+    unsigned long long last_sample = 0u, last_video = 0u, last_cycles = 0u;
+    input_observation last_success = {0};
+    for (size_t index = 0u; index < observation_line_count; ++index) {
+        const input_observation record = read_input_observation(index);
+        assert(record.sample >= last_sample && record.video >= last_video &&
+               record.cycles >= last_cycles);
+        last_sample = record.sample;
+        last_video = record.video;
+        last_cycles = record.cycles;
+        if (record.kind == 'S') {
+            assert(transitions < 6u);
+            assert(record.sample == samples[transitions]);
+            assert(record.mask == complete_masks[transitions]);
+            assert(record.video == record.sample - 1u);
+            assert((record.sample == 1u) == (record.cycles == 0u));
+            assert(observation_callback_at_log[index] == record.video);
+            ++transitions;
+        } else if (record.kind == 'V') {
+            assert(successful < 6u);
+            assert(record.sample == samples[successful]);
+            assert(record.mask == complete_masks[successful]);
+            assert(record.video == record.sample && record.cycles > 0u);
+            assert(observation_callback_at_log[index] == record.video);
+            ++successful;
+            last_success = record;
+        } else if (record.kind == 'R' || record.kind == 'P') {
+            assert(last_success.kind == 'V' && record.sample == last_success.sample &&
+                   record.video == last_success.video && record.cycles == last_success.cycles);
+        }
+        /* An executable public original-guest trace for the host parser. */
+        puts(observation_lines[index]);
+    }
+    assert(transitions == 6u && successful == 6u);
+    assert(count_observation_kind('B') == 1u);
+    /* This palette guest does not draw the P1 indication. Protocol entry
+     * alone must not invent that visible readiness claim. */
+    assert(count_observation_kind('P') == 0u);
+    assert(count_observation_kind('R') == 1u);
+
+    /* Hold creates bounded frame checkpoints, with no invented new sample
+     * transition. Callback sequence, rather than host time, advances them. */
+    const size_t previous_lines = observation_line_count;
+    for (unsigned frame = 0u; frame < 64u; ++frame) retro_run();
+    assert(count_observation_kind('S') == 6u);
+    bool found32 = false, found64 = false, found10 = false, found30 = false;
+    for (size_t index = previous_lines; index < observation_line_count; ++index) {
+        const input_observation record = read_input_observation(index);
+        if (record.kind != 'V') continue;
+        assert(record.sample == record.video && record.cycles > 0u);
+        assert(observation_callback_at_log[index] == record.video);
+        found32 |= record.video == 32u;
+        found64 |= record.video == 64u;
+        found10 |= record.video == 10u; /* fourth frame after sample seven */
+        found30 |= record.video == 30u; /* 24th frame in transition burst */
+        assert(record.video <= 30u || record.video % 32u == 0u);
+    }
+    assert(found32 && found64 && found10 && found30);
+
+    /* L3 is an opt-in host observation request, never an emulated Neo Geo
+     * input. It adds four-frame successful-video checkpoints while held. */
+    const size_t before_request = observation_line_count;
+    adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
+    for (unsigned frame = 0u; frame < 9u; ++frame) {
+        adapter_video_calls = 0u;
+        retro_run();
+        assert(adapter_video_calls == 1u && adapter_video_pixels[0][1] == 0xffu);
+    }
+    assert(observation_line_count == before_request + 3u);
+    for (size_t index = 0u; index < 3u; ++index) {
+        const input_observation record = read_input_observation(before_request + index);
+        assert(record.kind == 'V' && record.video == 72u + index * 4u);
+        assert(record.sample == record.video && record.mask == 3u);
+        const unsigned long long horizon = record.video * 202752u;
+        assert(record.cycles >= horizon && record.cycles < horizon + 64u);
+        assert(observation_callback_at_log[before_request + index] == record.video);
+    }
+    const size_t after_request = observation_line_count;
+    adapter_p1_joypad_state &= (uint16_t)~(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
+    for (unsigned frame = 0u; frame < 17u; ++frame) retro_run();
+    assert(observation_line_count == after_request + 1u);
+    const input_observation released_request = read_input_observation(after_request);
+    assert(released_request.kind == 'V' && released_request.video == 96u &&
+           released_request.mask == 3u);
+    assert(count_observation_kind('S') == 6u);
+    assert(adapter_l3_queries == 97u);
+
+    /* More than enough changes exhaust exactly 256 total records, with one
+     * explicit terminal marker. A held request cannot bypass that cap, and
+     * guest video still runs after diagnostics stop. */
+    adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
+    for (unsigned frame = 0u; frame < 150u; ++frame) {
+        adapter_p1_joypad_state ^= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+        retro_run();
+    }
+    assert(observation_line_count == OBSERVATION_RECORDS_MAX);
+    assert(count_observation_kind('X') == 1u);
+    assert(read_input_observation(255u).kind == 'X');
+    size_t bytes = 0u;
+    for (size_t index = 0u; index < observation_line_count; ++index)
+        bytes += strlen(observation_lines[index]) + 1u;
+    assert(bytes < 12u * 1024u);
+    const size_t callbacks_before = observation_video_callbacks;
+    for (unsigned frame = 0u; frame < 4u; ++frame) retro_run();
+    assert(observation_line_count == 256u &&
+           observation_video_callbacks == callbacks_before + 4u);
+
+    /* Successful reset and a fresh load both restart counters and allowance. */
+    retro_reset();
+    observation_line_count = 0u;
+    observation_video_callbacks = 0u;
+    retro_run();
+    assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
+    assert(read_input_observation(1u).sample == 1u);
+    assert(read_input_observation(2u).video == 1u);
 #else
+    adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
+    adapter_video_calls = 0u;
+    retro_run();
+    assert(adapter_video_calls == 1u && adapter_video_pixels[0][1] == 0xffu);
     assert(observation_line_count == 0u);
+    assert(adapter_l3_queries == 0u);
 #endif
     retro_unload_game();
+    const size_t unloaded_lines = observation_line_count;
+    retro_run();
+    assert(observation_line_count == unloaded_lines);
     free(copy);
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    observation_line_count = 0u;
+    observation_video_callbacks = 0u;
+    copy = make_adapter_input_bundle(bundle, size, 0, 1);
+    game.data = copy;
+    log_line_count = 0u;
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    adapter_p1_joypad_state = 0u;
+    retro_run();
+    adapter_p1_joypad_state = (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT);
+    retro_run();
+    adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START);
+    retro_run();
+    expect_one_log_line("glueyneo: MVS P1 start indication observed");
+    for (unsigned frame = 0u; frame < 4u; ++frame) retro_run();
+    assert(count_observation_kind('P') == 1u && count_observation_kind('R') == 1u);
+    retro_unload_game();
+    free(copy);
+
+    observation_line_count = 0u;
+    observation_video_callbacks = 0u;
+    copy = make_adapter_input_bundle(bundle, size, 0, 2);
+    game.data = copy;
+    log_line_count = 0u;
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    adapter_p1_joypad_state = (uint16_t)(
+        (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+        (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START));
+    retro_run();
+    expect_one_log_line("glueyneo: MVS video rendering failed");
+    assert(count_observation_kind('B') == 1u && count_observation_kind('S') == 1u);
+    assert(count_observation_kind('V') == 0u && count_observation_kind('P') == 0u &&
+           count_observation_kind('R') == 0u);
+    retro_unload_game();
+    free(copy);
+
+    observation_line_count = 0u;
+    observation_video_callbacks = 0u;
+    copy = make_adapter_input_bundle(bundle, size, 0, 1);
+    const gn_mvs_manifest fault_manifest = bundle_manifest(copy, size, NULL);
+    uint8_t *fault_code = (uint8_t *)fault_manifest.regions[0].source + 0x100u;
+    fault_code[0] = 0x4eu; fault_code[1] = 0x71u; /* NOP */
+    fault_code[2] = 0xffu; fault_code[3] = 0xffu; /* unsupported */
+    game.data = copy;
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_run();
+    expect_one_log_line("glueyneo: MVS guest run fault");
+    assert(count_observation_kind('B') == 1u && count_observation_kind('S') == 1u);
+    assert(count_observation_kind('V') == 0u && count_observation_kind('P') == 0u &&
+           count_observation_kind('R') == 0u);
+    retro_unload_game();
+    free(copy);
+#endif
     retro_deinit();
     log_line_count = 0u;
     log_interface_offered = false;

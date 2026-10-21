@@ -4,6 +4,9 @@
 #include "../sdk_private.h"
 
 #include <string.h>
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+#include <inttypes.h>
+#endif
 
 #define GNFX_HEADER_SIZE 16u
 #define GNFX_ROM_SIZE 512u
@@ -32,6 +35,89 @@ static bool mvs_runtime_failure_logged;
 static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
+
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+/* Local frontend evidence only. The host owns the invocation/log binding.
+ * No host clock, guest bytes, paths or addresses enter these fixed records. */
+static struct {
+    uint64_t sample_sequence;
+    uint64_t successful_video_sequence;
+    uint64_t executed_cycles;
+    uint32_t sampled_mask;
+    unsigned records;
+    unsigned frames_since_change;
+    bool begun;
+    bool sampled;
+    bool pending_video;
+    bool attract_ready;
+    bool player_start;
+    bool exhausted;
+} mvs_observations;
+
+static void reset_mvs_observations(void) {
+    memset(&mvs_observations, 0, sizeof(mvs_observations));
+}
+
+static void emit_mvs_observation(char kind, uint64_t cycles) {
+    if (log_cb == NULL || mvs_observations.exhausted) return;
+    /* Reserve the final slot for an explicit incomplete-evidence marker. */
+    if (mvs_observations.records == 255u) {
+        kind = 'X';
+        cycles = mvs_observations.executed_cycles;
+        mvs_observations.exhausted = true;
+    }
+    ++mvs_observations.records;
+    log_cb(RETRO_LOG_INFO, "glueyneo: mvs %c %" PRIu64 " %" PRIu32
+           " %" PRIu64 " %" PRIu64 "\n", kind,
+           mvs_observations.sample_sequence, mvs_observations.sampled_mask,
+           mvs_observations.successful_video_sequence, cycles);
+}
+
+static void note_mvs_sample(uint32_t mask) {
+    if (mvs_observations.sample_sequence != UINT64_MAX)
+        ++mvs_observations.sample_sequence;
+    if (!mvs_observations.sampled || mask != mvs_observations.sampled_mask) {
+        mvs_observations.sampled = true;
+        mvs_observations.sampled_mask = mask;
+        mvs_observations.pending_video = true;
+        mvs_observations.frames_since_change = 0u;
+        emit_mvs_observation('S', mvs_observations.executed_cycles);
+    }
+}
+
+static void note_mvs_successful_video(bool observation_burst_requested) {
+    gn_mvs_attract_verdict verdict;
+    gn_mvs_progress_observation progress;
+    const bool ready = !mvs_observations.attract_ready &&
+        gn_private_mvs_attract_verdict(instance, &verdict) == GN_STATUS_OK &&
+        verdict.accepted != 0u;
+    const bool started = !mvs_observations.player_start &&
+        gn_observe_mvs_progress(instance, &progress, sizeof(progress)) == GN_STATUS_OK &&
+        progress.player_start_with_p1_indication != 0u;
+    if (mvs_observations.successful_video_sequence != UINT64_MAX)
+        ++mvs_observations.successful_video_sequence;
+    if (mvs_observations.frames_since_change < 25u)
+        ++mvs_observations.frames_since_change;
+    if (mvs_observations.pending_video || ready || started ||
+        (observation_burst_requested &&
+         mvs_observations.successful_video_sequence % 4u == 0u) ||
+        (mvs_observations.frames_since_change <= 24u &&
+         mvs_observations.frames_since_change % 4u == 0u) ||
+        mvs_observations.successful_video_sequence % 32u == 0u) {
+        emit_mvs_observation('V', mvs_observations.executed_cycles);
+        mvs_observations.pending_video = false;
+    }
+    if (ready) {
+        emit_mvs_observation('R', mvs_observations.executed_cycles);
+        mvs_observations.attract_ready = true;
+    }
+    if (started) {
+        emit_mvs_observation('P', mvs_observations.executed_cycles);
+        mvs_observations.player_start = true;
+    }
+}
+
+#endif
 
 /* RetroPad Classic mapping; descriptions name the emulated Neo Geo lines. */
 static const struct retro_input_descriptor mvs_input_descriptors[] = {
@@ -90,6 +176,9 @@ static void unload_instance(void) {
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
     mvs_video_frames = 0u;
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    reset_mvs_observations();
+#endif
 }
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -175,6 +264,9 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
 void retro_reset(void) {
     if (instance != NULL && gn_reset(instance) == GN_STATUS_OK) {
         mvs_video_frames = 0u;
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        reset_mvs_observations();
+#endif
     }
 }
 
@@ -326,6 +418,12 @@ void retro_run(void) {
             !environment_cb(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &av))
             log_mvs_outcome(RETRO_LOG_WARN, "glueyneo: AV timing update unsupported");
     }
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    if (instance_is_mvs && !mvs_observations.begun) {
+        emit_mvs_observation('B', 0u);
+        mvs_observations.begun = true;
+    }
+#endif
     input_poll_cb();
     if (instance_is_mvs) {
         uint32_t input_mask = 0u;
@@ -357,9 +455,24 @@ void retro_run(void) {
             submit_blank_video_frame();
             return;
         }
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        /* L3 requests denser host observations only in this opt-in build.
+         * It never enters the complete emulated Neo Geo input mask. */
+        const bool observation_burst_requested =
+            retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_L3);
+        note_mvs_sample(input_mask);
+#endif
         gn_run_result run = {0};
         const gn_status run_status =
             gn_mvs_run_frame_budget(instance, &run);
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        /* Preserve actual executed clocks, including any failed run prefix.
+         * Saturation is defined even for a host that runs indefinitely. */
+        if (UINT64_MAX - mvs_observations.executed_cycles < run.elapsed_cycles)
+            mvs_observations.executed_cycles = UINT64_MAX;
+        else
+            mvs_observations.executed_cycles += run.elapsed_cycles;
+#endif
         if (run_status != GN_STATUS_OK || run.reason == GN_RUN_ERROR ||
             run.reason == GN_RUN_FAULT) {
             log_mvs_runtime_failure(run.reason == GN_RUN_FAULT
@@ -379,6 +492,9 @@ void retro_run(void) {
             return;
         }
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        note_mvs_successful_video(observation_burst_requested);
+#endif
         /* A bounded diagnostic checkpoint, not a title/compatibility claim.
          * The frontend smoke uses this lower bound instead of host sleeps. */
         if (mvs_video_frames < 720u && ++mvs_video_frames % 120u == 0u) {
