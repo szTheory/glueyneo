@@ -1,6 +1,6 @@
 # Phase 06 Plan 02 recovery repair review
 
-Status: in progress. This record covers independent review inside the authorized
+Status: recovery repairs complete and independently reviewed. This record covers independent review inside the authorized
 execute step; it is not a named whole-phase review or acceptance verdict.
 
 ## CPU repair
@@ -67,8 +67,9 @@ retained pre-change source and classified RED_EVIDENCE_OK. That replay followed
 the implementation draft; it does not retroactively establish chronological
 TDD. Both reports remain retained. The focused post-change checks passed.
 
-Native acceptance, Plan 02 completion, Plans 03/04 and named verification remain
-pending. No requirement is closed by these observations.
+Those calibration observations did not close acceptance. The final current-identity
+acceptance recorded below completes Plan 02; Plans 03/04 and named verification
+remain pending. No requirement is closed by Plan 02 alone.
 
 
 ## Release-absence repair regression
@@ -84,3 +85,55 @@ independent diff-only re-review reran the registered import-contract CTest
 successfully (1/1), with no remaining issue in this repair. This guard changes
 acceptance logic only; the native runtime is unchanged. The evaluator identity
 is rebound before freezing any acceptance contract.
+
+## Recovered earlier implementation review
+
+A second independent CPU review covered the retained pre-NEG Plan 02 additions:
+ORI.W, MOVEA and predecrement MOVE forms, DIVS register/immediate sources and
+the coherent scene-blocker families. It found no confirmed runtime defect in
+that bounded scope. It identified stale DIVS immediate and ASR.W memory
+documentation. The guide and subset cross-references were corrected and the
+source manifest refreshed; independent re-review verified generated manifest
+equality, no inventory errors and clean whitespace. This does not qualify the
+full CPU or establish physical-board timing.
+
+Independent review of the retained C runner and coin-counter continuation
+found no parser, buffer, held-state or coin-counter defect. It identified
+omitted requested/completed frame and capture counts on native-error paths
+with an active schedule, including errors before start. That repair is committed in `893c5cae` after independent review. Public
+original-guest and test-hook cases exercise errors before start, during the
+scripted prelude, before the first active frame and after a completed capture;
+pre-start guest faults also retain zero active progress. Python projection
+preserves well-formed partial diagnostics under failure statuses and requires a
+requested capture prefix. Success still requires every requested frame and
+capture. The test driver rejects unknown four-argument cases before loading or
+executing input. Three chronological assertion RED records were classified
+RED_EVIDENCE_OK (`acb56d1d`, `90047768`, `1c1df716`). Final focused regression
+passed 1/1 and the two registered import/failure CTests passed 2/2 in 33.50
+seconds. Independent re-review found no remaining defect in the C, driver or
+projection scope.
+
+The current evaluator completed one frozen fresh native acceptance: ten
+invocations completed and all eight scene predicates plus the aggregate
+passed. The runner error-report repair changes the executable and evaluator
+identities, so this result is retained as historical evidence and is being
+refreshed before closing Plan 02. The most recent complete public suite
+passed 72/72 in 118.41 seconds before that runner repair.
+
+## Final recovery acceptance
+
+The final rebuilt runner and evaluator completed a new calibration with every
+requested frame and six captures. T0 and all four reviewed visual-region
+references are unchanged from direct inspection. The newly frozen contract
+validates against current executable, evaluator, media and configuration
+identities. Ten fresh action/control invocations completed; all eight scene
+predicates and the aggregate passed. The final local verifier independently
+checked the ten unique pair/role records, full frame/capture completion and
+current identities. Total native host time was 295.534 seconds, maximum 33.571
+seconds per invocation, within the retained per-invocation timeout. Exact run
+and media identities remain local.
+
+The final full owned-debug suite passed 72/72 in 135.58 seconds after the
+runner/projection repair. This closes the Plan 02 native segment only. Actual
+frontend evidence and expanded composition/cadence accounting remain Plans
+03/04; phase acceptance remains the separate named verification step.
