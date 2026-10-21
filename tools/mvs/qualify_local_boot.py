@@ -30,7 +30,7 @@ IMPORT_TIMEOUT_SECONDS = 30
 NATIVE_QUALIFICATION_TIMEOUT_SECONDS = 120
 FRONTEND_CORE_BUILD_TIMEOUT_SECONDS = 180
 QUALIFICATION_REPORT_MAX_BYTES = 1024 * 1024
-MAX_ACTIVE_FRAMES = 2400
+MAX_ACTIVE_FRAMES = 3600
 MAX_ACTIVE_INPUT_EVENTS = 64
 MAX_ACTIVE_SCHEDULE_BYTES = 4096
 MAX_ACTIVE_CAPTURE_FRAMES = 6
@@ -1955,7 +1955,7 @@ def run_selected_qualification(input_root: Path,
 
 PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
 PHASE06_RUN_ROOT = Path("local/qualification/phase06")
-PHASE06_CALIBRATION_FRAMES = (1115, 1116, 1117, 1118, 1119, 1120)
+PHASE06_CALIBRATION_FRAMES = (2399, 2410, 2440, 2500, 2700, 3599)
 
 
 def active_scene_contract_is_valid(contract: object) -> bool:
@@ -2540,6 +2540,9 @@ def calibrate_active_scene(input_root: Path,
                 "file": image_path.name,
                 "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
             })
+    native_report = result.get("native_report_local")
+    sampled_inputs = (native_report.get("sampled_inputs")
+                      if isinstance(native_report, dict) else [])
     private_report = {
         **result,
         "code_identity": {
@@ -2577,11 +2580,12 @@ def calibrate_active_scene(input_root: Path,
             "report_bytes_limit": QUALIFICATION_REPORT_MAX_BYTES,
         },
         "frozen": False,
-        "sampled_inputs": [],
+        "sampled_inputs": sampled_inputs,
         "requested_frames": MAX_ACTIVE_FRAMES,
         "completed_frames": result.get("active_frames_completed"),
         "observations": {
             "status": result.get("status", "unknown"),
+            "calibration_configuration_identity": configuration_identity,
             "capture_frames_requested": list(PHASE06_CALIBRATION_FRAMES),
             "capture_frames_completed": result.get("capture_frames", []),
             "images": captured_images,
