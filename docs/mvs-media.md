@@ -240,7 +240,7 @@ the separate named Phase 05 verification/UAT step remains pending.
 
 Phase 06 adds a bounded active-scene calibration path. After the existing
 ordinary coin/start prelude observes the BIOS P1-start indication, frame zero
-is the first requested active frame. `mvs_qualify` accepts up to 1,200 active
+is the first requested active frame. `mvs_qualify` accepts up to 3,600 active
 frames, 64 ordered full-mask input events in `FRAME:0xMASK` form, and six
 strictly ordered capture indices. Requested and completed frames/captures are
 reported separately; captures are written only after successful frame
@@ -250,7 +250,24 @@ The maintained wrapper's `--active-scene calibrate --scene-contract
 local/qualification/phase06-contract.json` command records bounded exploratory
 images and exact local identities. Calibration leaves `frozen` false and T0
 unresolved; native/frontend acceptance requires a separately frozen contract.
+Use `--active-capture-frames F0,F1,F2,F3,F4,F5` to select six ascending
+checkpoints within that horizon without changing runtime code. The wrapper
+binds the selected indices to the configuration, native report and saved
+images, and rejects malformed or out-of-range windows before guest execution.
 A BIOS start indication or calibration capture does not establish active play.
+The native acceptance contract binds the evaluator source as well as the
+importer, native qualifier, media and configuration. All fresh action/control
+pairs must share the same starting pixels and recorded entry inputs. Movement
+uses tracked actor features, allowing a facing reflection; the reserved firing
+region cannot supply the actor component. Projectile travel must be separated
+from that actor, differ from the matched omitted-fire control and disappear in
+post-release observations. Scrolling requires coherent horizontal translation
+of a textured region disjoint from the actor, rather than changed-pixel counts.
+Palette and overlap checks use cropped RGB references selected and reviewed
+during calibration, before fresh acceptance. These private scene regression
+references do not establish original-hardware truth. Missing or ambiguous
+evidence remains a non-pass, and native evidence does not establish actual
+frontend control.
 The owned 68000 subset also contains the source-qualified register-direct
 `ABCD.B Dm,Dn` form for valid packed-BCD operands; its overlapping predecrement
 memory form remains unsupported. This CPU coverage does not qualify the selected
@@ -643,7 +660,7 @@ frames, mask-7 control (zero entries), never-acknowledged and wrong-bit
 acknowledge controls (storm), reset restarts the frame phase, and three
 interleaved instances in different slice sizes keep independent counts.
 
-## Owned 68000 encodings added for the selected boot
+## Owned 68000 encodings added for selected boot and active-scene diagnosis
 
 Plan 05-11 admits owned-CPU encodings only when a selected-run rerun stopped at
 them (D-07, P05-C-08). Each row names the mnemonic, size and effective-address
@@ -755,6 +772,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 90 | `MOVE.L <readable memory>,Dn` | All seven data-alterable memory sources plus PC-relative d16/brief index to D0–D7; Dn/An direct and immediate sources are separately admitted. Two ordered word reads replace Dn; N/Z follow the longword, V/C clear, X preserved. EA extensions precede counter preflight. A7 updates synchronize the active stack bank. Odd PI/PD vector-3 base updates follow exact pinned MAME handlers `x2018`/`x2020` as differential behavior only; on host read-callback failure PD is committed and PI waits for both successful words | `(An)/(An)+/-(An)/d16/index/abs.W/abs.L`: 12/12/14/16/18/16/20; PC d16/index: 16/18 | PRM §§2.2.4, 2.2.7, 2.2.12 and §4 MOVE pp. 2-6, 2-9, 2-14, 4-116 to 4-118; MC68000 UM Rev. 9.1 Table 8-3 p. 8-3; pinned MAME revision `31e52312c59e4d60d70235118bcbccd220f5232e`, differential chronology only |
 | 91 | `PEA <control EA>` | `(An)`, `d16(An)`, brief `d8(An,Xn)`, abs.W/abs.L, PC displacement and brief PC index calculate the full effective address without reading operand memory, then push it as a longword; flags are unchanged. PC-relative forms use the extension-word address. The source A7 value is sampled before the stack decrement and active SSP/USP is synchronized. Extensions precede timing/counter preflight; the stack is unchanged on preflight failure. Odd post-push SP takes vector 3. On host push failure the current helper has already decremented A7, then attempts high word before low; this is an owned callback contract, not an inferred hardware bus order. Postincrement, predecrement, immediate, full-format index and unlisted forms remain unsupported | `(An)` 12; d16/index/abs.W/PC d16/PC index 16–20; abs.L 20 | PRM §§2.2.4, 2.2.7, 2.2.11–2.2.12 and §4 PEA p. 4-159; MC68000 UM Rev. 9.1 Table 8-10 p. 8-8; regressions cover the seven legal control EAs, no operand reads, A7 alias/bank, fault/preflight order and exact read/write totals |
 | 92 | `NEGX.{B,W,L} <data-alterable memory>` | All three memory sizes across `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief index, absolute short and absolute long; `0-destination-X` writes the width-limited result, X=C on borrow, N from result, V on signed overflow and Z remains set only if it was already set and the result is zero. A7 byte auto-update steps by two; odd bytes are valid and odd word/long addresses enter vector 3 before operand access. Dn/An-direct, PC-relative, immediate and invalid-size forms remain outside this family | Byte/word 12/12/14/16/18/16/20; long 20/20/22/24/26/24/28 clocks | PRM §4 NEGX p. 4-146; MC68000 UM Rev. 9.1 Tables 8-1 p. 8-2 and 8-6 p. 8-6; `negx_long_displacement_memory_uses_24_cycles_and_long_flags` and `negx_memory_byte_word_long_cover_all_data_alterable_eas` cover the observed long displacement form and all seven EAs/three widths; word odd-address vector entry remains a separately tested owned-core boundary |
+| 98 | `NEG.{B,W,L} <data-alterable memory>` | Supports all seven data-alterable memory EAs for each width; computes 0 minus the width-limited operand, sets X=C when nonzero, N/Z from the result and V on signed overflow. Odd byte access is valid, A7 byte auto-update is two, and odd word/long operands enter vector 3 before operand access. Dn-direct is separate; An-direct, PC-relative, immediate and reserved sizes remain unsupported | B/W: 12/12/14/16/18/16/20; L: 20/20/22/24/26/24/28 | PRM §4 NEG pp. 4-142–4-144; MC68000 UM Rev. 9.1 Tables 8-1 and 8-6 pp. 8-2, 8-6; regressions cover the observed long displacement form, all widths/EAs, flags, ordered accesses and odd-word boundary |
 | 93 | `TST.L d16(An)` | A0–A7 with a signed displacement; one aligned long operand read as two words; N/Z follow the long value, V/C clear, X preserved, and An/memory unchanged. Odd word alignment enters vector 3 before operand access; brief-indexed mode is listed separately and other long EAs remain outside the subset | 16 | PRM §4 TST pp. 4-192 to 4-193; MC68000 UM Rev. 9.1 Tables 8-6 p. 8-6 and 8-1 p. 8-2; test `tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_address_registers`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 94 | `CLR.B (An)` | A0–A7; reads one byte before writing zero, sets Z, clears N/V/C and preserves X. Odd byte addresses are valid; An is unchanged. This row is limited to the observed address-indirect mode | 12 | PRM §4 CLR pp. 4-73 to 4-74; MC68000 UM Rev. 9.1 Tables 8-6 p. 8-6 and 8-1 p. 8-2; test `clr_byte_address_indirect_reads_then_clears_for_all_registers`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 95 | `ORI.W #imm,Dn` | D0–D7; immediate word ORs into Dn[15:0], preserves Dn[31:16] and X, sets N/Z from result, clears V/C | 8 | PRM §4 ORI pp. 4-153 to 4-154; MC68000 UM Rev. 9.1 Table 8-5 p. 8-5 (8(2/0)); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
