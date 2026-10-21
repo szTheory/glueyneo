@@ -47,6 +47,7 @@ set_target_properties(glueyneo_mvs_zlib PROPERTIES C_STANDARD 17
 
 option(GLUEYNEO_BUILD_TESTS "Build SDK tests and the headless diagnostic" ${BUILD_TESTING})
 option(GLUEYNEO_YM2610_ADMISSION "Build the separate private ymfm YM2610 admission tests" ${GLUEYNEO_BUILD_TESTS})
+option(GLUEYNEO_MVS_INPUT_OBSERVATIONS "Enable bounded local libretro input/video observations" OFF)
 option(GLUEYNEO_CPU_EXPERIMENT "Build the private CPU acceptance experiment" OFF)
 option(GLUEYNEO_OWNED_CPU_EXPERIMENT "Build the private owned MC68000 experiment" OFF)
 option(GLUEYNEO_PRE_SHIP_HISTORY_CHECK "Register the pre-ship history allowlist CTest (needs full branch history)" OFF)
@@ -235,6 +236,8 @@ endif()
 # statically so the installed core is a single self-contained module.
 add_library(glueyneo_libretro SHARED src/libretro/libretro_core.c)
 target_compile_features(glueyneo_libretro PRIVATE c_std_17)
+target_compile_definitions(glueyneo_libretro PRIVATE
+  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
 set_target_properties(glueyneo_libretro PROPERTIES
   C_STANDARD 17
   C_STANDARD_REQUIRED YES
@@ -598,6 +601,28 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(mvs_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_test)
+  # Compile an instrumented adapter directly with the private test runtime;
+  # the ordinary installed core retains the default-OFF diagnostic contract.
+  add_executable(mvs_observations_test tests/mvs/test_mvs.c
+    tests/fixture/public_guest.c src/libretro/libretro_core.c)
+  target_include_directories(mvs_observations_test PRIVATE
+    src third_party/libretro third_party/zlib third_party/chips)
+  target_compile_features(mvs_observations_test PRIVATE c_std_17)
+  target_compile_definitions(mvs_observations_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS GLUEYNEO_MVS_INPUT_OBSERVATIONS)
+  set_target_properties(mvs_observations_test PROPERTIES C_STANDARD 17
+    C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(mvs_observations_test PRIVATE
+    glueyneo_test glueyneo_unity mvs_import_lib ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(mvs_observations_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(mvs_observations_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(mvs_observations_test)
+  add_test(NAME mvs_input_observations
+    COMMAND mvs_observations_test --input-observations)
+  set_tests_properties(mvs_input_observations PROPERTIES LABELS "mvs;libretro" TIMEOUT 180)
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)

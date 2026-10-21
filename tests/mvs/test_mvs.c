@@ -32,6 +32,9 @@ static uint8_t io_status_byte(const gn_instance *instance, uint32_t address);
 static bool log_interface_offered;
 static char log_lines[LOG_LINES_MAX][128];
 static size_t log_line_count;
+#define OBSERVATION_RECORDS_MAX 256u
+static char observation_lines[OBSERVATION_RECORDS_MAX][128];
+static size_t observation_line_count;
 #define ADAPTER_INPUT_DESCRIPTORS_MAX 16u
 static struct retro_input_descriptor
     adapter_input_descriptors[ADAPTER_INPUT_DESCRIPTORS_MAX];
@@ -65,13 +68,19 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     (void)level;
     va_list arguments;
     va_start(arguments, fmt);
-    if (log_line_count < LOG_LINES_MAX) {
-        char *line = log_lines[log_line_count];
-        (void)vsnprintf(line, sizeof(log_lines[0]), fmt, arguments);
-        const size_t length = strlen(line);
-        if (length != 0u && line[length - 1u] == '\n') line[length - 1u] = '\0';
+    char formatted[128];
+    const int written = vsnprintf(formatted, sizeof(formatted), fmt, arguments);
+    assert(written >= 0 && (size_t)written < sizeof(formatted));
+    const size_t length = strlen(formatted);
+    if (length != 0u && formatted[length - 1u] == '\n') formatted[length - 1u] = '\0';
+    if (strncmp(formatted, "glueyneo: mvs ", 13u) == 0) {
+        assert(observation_line_count < OBSERVATION_RECORDS_MAX);
+        strcpy(observation_lines[observation_line_count++], formatted);
+    } else {
+        if (log_line_count < LOG_LINES_MAX)
+            strcpy(log_lines[log_line_count], formatted);
+        ++log_line_count;
     }
-    ++log_line_count;
     va_end(arguments);
 }
 static bool environment(unsigned command, void *data) {
@@ -1996,7 +2005,7 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
         code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
     }
     code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
-    if (draw_video == 4) emit_jmp(code, UINT32_C(0xc00100));
+    if (draw_video == 4 || draw_video == 5) emit_jmp(code, UINT32_C(0xc00100));
     else emit_stop(code);
     emit_rts(program + GN_MVS_USER_ENTRY);
     uint8_t *player = program + GN_MVS_PLAYER_START_ENTRY;
@@ -2032,6 +2041,24 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
         const ptrdiff_t displacement = player - (skip_video + 2u);
         assert(displacement >= -128 && displacement <= 127);
         skip_video[1] = (uint8_t)displacement;
+    } else if (draw_video == 5) {
+        /* Original guest polls the complete active-low P1 byte and writes an
+         * independently specified palette for each exact held control. */
+        player = emit_video_ram_word(player, UINT16_C(0x7002), UINT16_C(0x1001));
+        static const uint16_t values[] = {0xffu, 0xf7u, 0xfbu, 0xefu, 0xe7u};
+        static const uint16_t colors[] = {0x100fu, 0x7fffu, 0x4f00u, 0x20f0u, 0x6ff0u};
+        for (size_t index = 0u; index < 5u; ++index) {
+            player = emit_move_b_from(player, UINT32_C(0x00300000));
+            player = emit16(emit16(player, UINT16_C(0x0c00)), values[index]);
+            uint8_t *skip = player;
+            player = emit16(player, UINT16_C(0x6600));
+            for (uint16_t pen = 1u; pen <= 8u; ++pen)
+                player = emit_move_w_imm(player, colors[index],
+                    UINT32_C(0x400020) + (uint32_t)pen * 2u);
+            const ptrdiff_t displacement = player - (skip + 2u);
+            assert(displacement > 0 && displacement <= 127);
+            skip[1] = (uint8_t)displacement;
+        }
     } else if (draw_video == 4) {
         /* Guest-selected scenery positions scroll beneath stationary player
          * and projectile strips; transparent pens expose lower-priority
@@ -2374,6 +2401,48 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
     free(native_pixels);
     free(neutral_pixels);
     free(adapter_bundle);
+}
+
+static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
+    log_interface_offered = true;
+    log_line_count = 0u;
+    observation_line_count = 0u;
+    retro_set_environment(environment);
+    retro_init();
+    retro_set_input_poll(adapter_input_poll);
+    retro_set_input_state(adapter_p1_input_state);
+    retro_set_video_refresh(adapter_video_refresh);
+    uint8_t *copy = make_adapter_input_bundle(bundle, size, 0, 5);
+    struct retro_game_info game = {NULL, copy, size, NULL};
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    const unsigned masks[] = {RETRO_DEVICE_ID_JOYPAD_RIGHT,
+        RETRO_DEVICE_ID_JOYPAD_RIGHT, 16u, RETRO_DEVICE_ID_JOYPAD_LEFT,
+        RETRO_DEVICE_ID_JOYPAD_RIGHT, RETRO_DEVICE_ID_JOYPAD_B, 16u};
+    const uint32_t expected[] = {0xffffffu, 0xffffffu, 0xffu,
+        0xff0000u, 0xffff00u, 0xff00u, 0xffu};
+    for (size_t frame = 0u; frame < 7u; ++frame) {
+        adapter_video_calls = 0u;
+        adapter_p1_joypad_state = (uint16_t)(
+            (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+            (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+            (masks[frame] == 16u ? 0u : (UINT16_C(1) << masks[frame])) |
+            (frame == 4u ? (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B) : 0u));
+        retro_run();
+        assert(adapter_video_calls == 1u);
+        assert(adapter_video_pixels[0][1] == expected[frame]);
+    }
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    assert(observation_line_count > 0u);
+    assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
+#else
+    assert(observation_line_count == 0u);
+#endif
+    retro_unload_game();
+    free(copy);
+    retro_deinit();
+    log_line_count = 0u;
+    log_interface_offered = false;
 }
 
 static void check_mvs_adapter_composition(const uint8_t *bundle,
@@ -5329,6 +5398,9 @@ int main(int argc, char **argv) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
         check_callbacks(bundle, bundle_size);
+        check_mvs_input_observations(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--input-observations") == 0) {
+        check_mvs_input_observations(bundle, bundle_size);
     } else if (strcmp(argv[1], "--bus-fault-observation") == 0) {
         check_mvs_bus_fault_observation(bundle, bundle_size);
     } else if (strcmp(argv[1], "--high-bios-mirror") == 0) {
@@ -5343,6 +5415,7 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--frame-budget") == 0 ||
            strcmp(argv[1], "--frame-prefix") == 0 ||
+           strcmp(argv[1], "--input-observations") == 0 ||
            strcmp(argv[1], "--callback-contract") == 0 ||
            strcmp(argv[1], "--bus-fault-observation") == 0 ||
            strcmp(argv[1], "--high-bios-mirror") == 0);
