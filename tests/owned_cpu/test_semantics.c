@@ -16968,6 +16968,53 @@ static void movea_long_absolute_short_loads_all_address_registers(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, owned_cpu_observe(cpu, &observation));
 }
 
+static void movea_long_absolute_long_loads_all_address_registers(void) {
+    create_cpu();
+    uint8_t program[48];
+    size_t program_size = 0u;
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        emit_word(program, &program_size,
+                  (uint16_t)(UINT16_C(0x2079) | (uint16_t)(reg << 9)));
+        emit_word(program, &program_size, UINT16_C(0x0000));
+        emit_word(program, &program_size, UINT16_C(0x0180));
+    }
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, program_size));
+    const uint32_t value = UINT32_C(0x89abcdef);
+    memcpy(memory.rom + 0x180, (const uint8_t[]){0x89, 0xab, 0xcd, 0xef}, 4u);
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(160));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(160u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(40u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        const size_t first_read = reads_before + reg * 5u;
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100) + reg * 6u,
+                                memory.read_addresses[first_read]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102) + reg * 6u,
+                                memory.read_addresses[first_read + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104) + reg * 6u,
+                                memory.read_addresses[first_read + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0180),
+                                memory.read_addresses[first_read + 3u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0182),
+                                memory.read_addresses[first_read + 4u]);
+    }
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    for (unsigned reg = 0u; reg < 8u; ++reg)
+        TEST_ASSERT_EQUAL_HEX32(value, observation.address_registers[reg]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0130), observation.pc);
+}
+
 static void movea_absolute_short_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[6];
@@ -37428,6 +37475,7 @@ int main(void) {
     RUN_TEST(move_byte_address_index_rejects_nonbrief_extensions);
     RUN_TEST(move_byte_address_index_neighbors_stay_unsupported);
     RUN_TEST(movea_long_absolute_short_loads_all_address_registers);
+    RUN_TEST(movea_long_absolute_long_loads_all_address_registers);
     RUN_TEST(movea_absolute_short_neighbors_stay_unsupported);
     RUN_TEST(movea_long_address_indirect_loads_all_registers);
     RUN_TEST(movea_long_address_indirect_odd_address_enters_vector_three);
