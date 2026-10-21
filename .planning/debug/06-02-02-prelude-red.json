@@ -5,6 +5,6 @@
   "targetTest": "tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll",
   "targetFile": "tests/mvs/test_mvs_qualification.py",
   "expected": "A start pressed at frame 2 remains held until a delayed BIOS poll observes it, then the runner completes two active frames.",
-  "actual": "The delayed test reported start_input_not_observed, but its guest did not pet the board watchdog before the multi-frame wait, so the run reset and did not isolate the scheduled button pulse.",
-  "semanticAssessment": "The target test executed and failed the planned status assertion, but post-run diagnosis found repeated watchdog resets and only coin-register polls. The synthetic fixture had not serviced the board watchdog during its deliberate delay, so this first RED is semantically invalid and does not authorize GREEN. Preserve it as the original failed attempt; use the corrected fixture with an explicit watchdog pet for the qualifying RED."
+  "actual": "The test returned no start indication, but its synthetic wait guest had incorrect DBRA displacements and looped indefinitely instead of reaching the delayed poll.",
+  "semanticAssessment": "The named test executed and the classifier accepted its unittest report, but post-run analysis found the synthetic DBRA branches reinitialized their loop counters because the displacement base was encoded incorrectly. The guest never reached its delayed Start poll and watchdog resets invalidated the intended causal comparison. This record is preserved as a non-qualifying test-fixture failure; the corrected target offsets must produce the qualifying RED."
 }
