@@ -110,6 +110,7 @@ def make_split_archives(*, replace_program: bool = False,
                         attract_loop: bool = False,
                         attract_timeout: bool = False,
                         unsupported_player_start: bool = False,
+                        active_input_guest: bool = False,
                         unsupported_zoom_guest: bool = False,
                         spin_guest: bool = False,
                         drop_member: str | None = None,
@@ -136,14 +137,53 @@ def make_split_archives(*, replace_program: bool = False,
                     attract_cart = (ATTRACT_CART_UNSUPPORTED_ZOOM
                                     if unsupported_zoom_guest else ATTRACT_CART)
                     payload[0x122:0x122 + len(attract_cart)] = swap_pairs(attract_cart)
+                if active_input_guest:
+                    # A rights-clear P1 guest observes active-low P1 lines,
+                    # draws one fixed tile while any line is held, and loops.
+                    # Its exact pixels make native schedule/capture checks
+                    # independent of commercial media and frontend behavior.
+                    active = bytearray.fromhex(
+                        "33fc7002003c0000"  # VRAM address = fixed map word 2
+                        "33fc1001003c0002")  # tile 1, palette group 1
+                    for pen in range(1, 9):
+                        address = 0x400000 + (0x10 + pen) * 2
+                        active.extend(bytes.fromhex("33fc7fff"))
+                        active.extend(struct.pack(">I", address))
+                    active.extend(bytes.fromhex("4ef900000160"))  # loop at player entry
+                    neutral = bytearray.fromhex(
+                        "33fc7002003c0000"  # same fixed map word
+                        "33fc0000003c0002"  # clear tile on release
+                        "4ef900000160")
+                    prefix = bytearray.fromhex(
+                        "103900300000"  # MOVE.B ($300000).L,D0
+                        "0c0000f7"      # CMPI.B #$f7,D0 (RIGHT asserted)
+                        "6600")         # BNE.S neutral
+                    prefix[-1] = len(active)
+                    entry = prefix + active + neutral
+                    if attract_loop:
+                        payload[0x128:0x12E] = swap_pairs(
+                            bytes.fromhex("4ef900000160"))
+                        payload[0x160:0x160 + len(entry)] = swap_pairs(entry)
+                    else:
+                        payload[0x128:0x128 + len(entry)] = swap_pairs(entry)
                 if attract_loop:
                     # Keep the attract handoff entry distinct from the public
                     # PLAYER_START entry at 0x128 used by the progress observer.
                     player_start_entry = bytes.fromhex("4ef900000140")
                     payload[0x122:0x128] = swap_pairs(player_start_entry)
-                    player_start = bytes.fromhex("ffff") if unsupported_player_start else bytes.fromhex("4e75")
-                    payload[0x128:0x12A] = swap_pairs(player_start)
-                    payload[0x140:0x140 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
+                    if active_input_guest:
+                        payload[0x140:0x140 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
+                    else:
+                        player_start = (bytes.fromhex("ffff") if unsupported_player_start
+                                        else bytes.fromhex("4e75"))
+                        payload[0x128:0x12A] = swap_pairs(player_start)
+                        payload[0x140:0x140 + len(ATTRACT_CART)] = swap_pairs(ATTRACT_CART)
+            if name == "250-s1.s1" and active_input_guest:
+                payload[:] = bytes(len(payload))
+                payload[0x20 + 0x10] = 0x20
+                payload[0x20 + 0x18] = 0x03
+                payload[0x20 + 0x00] = 0x05
+                payload[0x20 + 0x08] = 0x07
             if name == zip64_member or name == malformed_zip64_member:
                 info = zipfile.ZipInfo(name)
                 info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
@@ -2415,6 +2455,78 @@ class ImporterTests(unittest.TestCase):
         scripted_safe = safe_result(json.loads(scripted.stdout))
         self.assertEqual(scripted_safe["input_response"], "observed")
 
+    def test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, active_input_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-active-script-") as directory:
+            root = Path(directory)
+            game_path = root / "game.zip"
+            bios_path = root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+            capture_root = root / "capture-root"
+            capture_dir = (capture_root / "local" / "qualification" /
+                           "phase06" / ("run-" + "a" * 32))
+            capture_dir.mkdir(parents=True)
+            capture_arg = capture_dir.relative_to(capture_root).as_posix()
+            command = [runner, str(bundle_path), "--input-script", "coin@1,start@2",
+                       "--frame-inputs", "0:0x20,1:0x0",
+                       "--active-frames", "2", "--capture-frames", "0,1",
+                       "--capture-directory", capture_arg]
+            execution = subprocess.run(
+                command, cwd=capture_root, capture_output=True, text=True,
+                check=False)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            report = json.loads(execution.stdout)
+            self.assertEqual(report["status"], "active_frames_completed")
+            self.assertIs(report["guest_executed"], True)
+            self.assertEqual(report["active_frames_requested"], 2)
+            self.assertEqual(report["active_frames_completed"], 2)
+            self.assertEqual(report["capture_frames"], [0, 1])
+            self.assertEqual(report["sampled_inputs"], [
+                {"frame": 0, "mask": 0x20},
+                {"frame": 1, "mask": 0},
+            ])
+            header = b"P6\n320 224\n255\n"
+            frames = [(capture_dir / f"frame-{frame:04d}.ppm").read_bytes()
+                      for frame in range(2)]
+            self.assertTrue(all(frame.startswith(header) for frame in frames))
+            self.assertEqual(frames[0][len(header) + 3:len(header) + 6],
+                             b"\xff\xff\xff")
+            self.assertEqual(frames[1][len(header):len(header) + 24], bytes(24))
+
+            invalid_commands = (
+                ["--active-frames", "0"],
+                ["--active-frames", "1201"],
+                ["--active-frames", "4294967296"],
+                ["--active-frames", "3", "--frame-inputs", "1:0x20,1:0"],
+                ["--active-frames", "3", "--frame-inputs", "2:0x20,1:0"],
+                ["--active-frames", "3", "--frame-inputs", "0:0x80000000"],
+                ["--active-frames", "3", "--frame-inputs", "0:0x20x"],
+                ["--active-frames", "3", "--capture-frames", "0,0"],
+                ["--active-frames", "3", "--capture-frames", "2,1"],
+                ["--active-frames", "3", "--capture-frames", "3"],
+                ["--active-frames", "3", "--capture-frames", "0,1,2,3,4,5,6"],
+                ["--active-frames", "3", "--capture-frames", "0x1"],
+                ["--active-frames", "3", "--capture-frames", "0",
+                 "--capture-directory", "../outside"],
+            )
+            for options in invalid_commands:
+                with self.subTest(options=options):
+                    rejected = subprocess.run(
+                        [runner, str(bundle_path), *options], cwd=capture_root,
+                        capture_output=True, text=True, check=False)
+                    self.assertEqual(rejected.returncode, 2, rejected.stdout)
+                    self.assertEqual(rejected.stdout, "")
+
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, unsupported_zoom_guest=True,
@@ -3546,6 +3658,7 @@ def main() -> int:
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
+            ImporterTests("test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts"),
             ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
             ImporterTests("test_requested_fault_boundary_frame_failure_is_not_swallowed"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
