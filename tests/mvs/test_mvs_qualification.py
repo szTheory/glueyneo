@@ -3018,6 +3018,8 @@ class ImporterTests(unittest.TestCase):
 
         contract = {
             "schema_version": 1, "mode": "calibrate", "code_identity": {},
+            "evaluator_identity": {"path": "/local/evaluator.py",
+                                   "scope": "production", "sha256": "9" * 64},
             "media_identity": [], "configuration_identity": "a" * 64,
             "schedule": {}, "t0_frame": None, "endpoint_frame": None,
             "checkpoints": [], "regions": [], "predicates": [], "limits": {},
@@ -3088,6 +3090,8 @@ class ImporterTests(unittest.TestCase):
                 "qualifier": {"path": "/local/qualifier", "scope": "production",
                               "sha256": "b" * 64},
             },
+            "evaluator_identity": {"path": "/local/evaluator.py",
+                                   "scope": "production", "sha256": "9" * 64},
             "media_identity": [{"size": 1, "sha256": "c" * 64},
                                {"size": 2, "sha256": "f" * 64}],
             "configuration_identity": "d" * 64,
@@ -3103,20 +3107,38 @@ class ImporterTests(unittest.TestCase):
             "checkpoints": [{"frame": frame, "file": f"frame-{frame:04}.ppm",
                              "sha256": "e" * 64} for frame in capture_frames],
             "regions": {"actor": [70, 135, 96, 45], "projectile": [145, 95, 165, 65],
-                        "background": [0, 95, 92, 85], "composition": [60, 120, 110, 70],
+                        "background": [0, 50, 92, 70], "composition": [60, 120, 110, 70],
                         "hud": [0, 0, 320, 50],
                         "playfield": [0, 50, 320, 174]},
             "predicates": {
-                "scene": {"min_actor_pixels": 1, "min_hud_pixels": 1,
+                "scene": {"min_actor_pixels": 8, "min_hud_pixels": 1,
                           "min_playfield_colors": 2},
-                "actor": {"min_red": 150, "min_green": 80, "max_blue": 120},
+                "actor": {"min_red": 150, "min_green": 80, "max_blue": 30},
                 "projectile": {"min_red": 180, "min_green": 85,
-                               "max_blue": 135, "min_pixels": 1},
-                "movement": {"min_actor_dx": 2},
-                "background": {"min_changed_fraction": 0.1,
-                                "min_observations": 3},
-                "combined": {"max_actor_dx_error": 2, "min_projectile_pixels": 1},
-                "composition": {"min_unique_colors": 6, "min_observations": 3},
+                               "max_blue": 30, "min_pixels": 3,
+                               "min_player_separation_px": 8, "min_outward_dx": 2,
+                               "min_track_overlap": 0.25},
+                "movement": {"min_actor_dx": 2, "min_observations": 2,
+                             "min_actor_pixels": 8, "min_track_overlap": 0.25},
+                "background": {"min_horizontal_shift_px": 2,
+                                "min_feature_overlap": 0.6,
+                                "min_observations": 2, "min_unique_colors": 3},
+                "combined": {"max_actor_dx_error": 1, "min_projectile_pixels": 3},
+                "composition": {"min_unique_colors": 2, "min_observations": 2,
+                                "references": [
+                                    {"pair": "right", "role": "action", "frame": 605,
+                                     "box": [60, 120, 8, 8], "sha256": "8" * 64,
+                                     "claim": "palette"},
+                                    {"pair": "right", "role": "action", "frame": 610,
+                                     "box": [60, 120, 8, 8], "sha256": "7" * 64,
+                                     "claim": "palette"},
+                                    {"pair": "left", "role": "action", "frame": 605,
+                                     "box": [72, 120, 8, 8], "sha256": "6" * 64,
+                                     "claim": "layer"},
+                                    {"pair": "left", "role": "action", "frame": 610,
+                                     "box": [72, 120, 8, 8], "sha256": "5" * 64,
+                                     "claim": "layer"},
+                                ]},
             },
             "limits": {"active_frames": 730, "capture_count": 6,
                        "host_timeout_seconds": 120, "report_bytes_limit": 1048576},
@@ -3171,8 +3193,8 @@ class ImporterTests(unittest.TestCase):
                           "schedule": {**contract["schedule"], "pairs": {
                               **contract["schedule"]["pairs"], "right": {
                                   **contract["schedule"]["pairs"]["right"],
-                                  "action": "620:0x20,650:0x0",
-                                  "control": "620:0x0,650:0x0"}}}}
+                                  "action": "604:0x20,631:0x0",
+                                  "control": "604:0x0,631:0x0"}}}}
         delayed_action["configuration_identity"] = active_scene_configuration_identity(
             delayed_action["schedule"])
         delayed_action["contract_identity"] = hashlib.sha256(
@@ -3185,11 +3207,21 @@ class ImporterTests(unittest.TestCase):
             {"frozen": False},
             {"endpoint_frame": 1200},
             {"regions": {**contract["regions"], "actor": [0, 0, 0, 45]}},
+            {"regions": {**contract["regions"],
+                          "background": [70, 135, 92, 45]}},
             {"schedule": {**contract["schedule"], "pairs": {
                 **contract["schedule"]["pairs"], "left": {
                     "action": "601:0x40,631:0x0", "control": "601:0x0,631:0x0"}}}},
             {"checkpoints": contract["checkpoints"][:-1]},
             {"predicates": {"whole_frame_hash": True}},
+            {"predicates": {
+                **contract["predicates"], "composition": {
+                    **contract["predicates"]["composition"],
+                    "references": contract["predicates"]["composition"]["references"][:2] + [
+                        {**reference, "claim": "layer"}
+                        for reference in contract["predicates"]["composition"]["references"][:2]],
+                },
+            }},
             {"outcomes": None},
             {"observations": {**contract["observations"],
                               "calibration_configuration_identity": "stale"}},
@@ -3210,6 +3242,24 @@ class ImporterTests(unittest.TestCase):
                 "scene": {**contract["predicates"]["scene"],
                           "min_actor_pixels": 0},
             }},
+            {"predicates": {
+                **contract["predicates"],
+                "actor": {**contract["predicates"]["actor"], "min_red": 0},
+            }},
+            {"predicates": {
+                **contract["predicates"],
+                "projectile": {**contract["predicates"]["projectile"],
+                               "max_blue": 85},
+            }},
+            {"predicates": {
+                **contract["predicates"],
+                "background": {
+                    **contract["predicates"]["background"],
+                    "min_horizontal_shift_px": 31,
+                },
+            }},
+            {"evaluator_identity": {"path": "/local/evaluator.py",
+                                    "scope": "fixture", "sha256": "0" * 64}},
             {"schedule": {**contract["schedule"], "pairs": {
                 **contract["schedule"]["pairs"], "right": {
                     **contract["schedule"]["pairs"]["right"],
@@ -3235,6 +3285,7 @@ class ImporterTests(unittest.TestCase):
         report = {
             "status": "active_frames_completed",
             "code_identity": contract["code_identity"],
+            "evaluator_identity": contract["evaluator_identity"],
             "media_identity": contract["media_identity"],
             "media_identity_after": contract["media_identity"],
             "media_identity_unchanged": True,
@@ -3264,6 +3315,8 @@ class ImporterTests(unittest.TestCase):
         }
         for changes in (
             {"code_identity": {**contract["code_identity"], "qualifier": {}}},
+            {"evaluator_identity": {**contract["evaluator_identity"],
+                                    "sha256": "0" * 64}},
             {"media_identity": []},
             {"configuration_identity": "stale"},
             {"capture_frames": capture_frames[:-1]},
@@ -3290,13 +3343,13 @@ class ImporterTests(unittest.TestCase):
             return bytes(pixels)
 
         pairs = {
-            "right": {"action": "1:0x20,5:0x0", "control": "1:0x0,5:0x0",
+            "right": {"action": "1:0x20,4:0x0", "control": "1:0x0,4:0x0",
                       "capture_frames": captures},
-            "left": {"action": "1:0x10,5:0x0", "control": "1:0x0,5:0x0",
+            "left": {"action": "1:0x10,4:0x0", "control": "1:0x0,4:0x0",
                      "capture_frames": captures},
             "fire": {"action": "1:0x40,3:0x0", "control": "1:0x0,3:0x0",
                      "capture_frames": captures},
-            "combined": {"action": "1:0x60,5:0x0", "control": "1:0x20,5:0x0",
+            "combined": {"action": "1:0x60,4:0x0", "control": "1:0x20,4:0x0",
                          "capture_frames": captures},
             "scroll": {"action": "1:0x20,6:0x0", "control": "1:0x0,6:0x0",
                        "capture_frames": captures},
@@ -3314,14 +3367,19 @@ class ImporterTests(unittest.TestCase):
             "predicates": {
                 "scene": {"min_actor_pixels": 4, "min_hud_pixels": 1,
                           "min_playfield_colors": 2},
-                "actor": {"min_red": 150, "min_green": 80, "max_blue": 120},
+                "actor": {"min_red": 150, "min_green": 80, "max_blue": 30},
                 "projectile": {"min_red": 180, "min_green": 85,
-                               "max_blue": 135, "min_pixels": 3},
-                "movement": {"min_actor_dx": 2},
-                "background": {"min_changed_fraction": 0.001,
-                                "min_observations": 3},
+                               "max_blue": 30, "min_pixels": 3,
+                               "min_player_separation_px": 8, "min_outward_dx": 2,
+                               "min_track_overlap": 0.25},
+                "movement": {"min_actor_dx": 2, "min_observations": 2,
+                             "min_actor_pixels": 4, "min_track_overlap": 0.25},
+                "background": {"min_horizontal_shift_px": 2,
+                                "min_feature_overlap": 0.6,
+                                "min_observations": 2, "min_unique_colors": 3},
                 "combined": {"max_actor_dx_error": 1, "min_projectile_pixels": 3},
-                "composition": {"min_unique_colors": 2, "min_observations": 3},
+                "composition": {"min_unique_colors": 2, "min_observations": 2,
+                                "references": []},
             },
         }
         baseline = frame(((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
@@ -3347,25 +3405,87 @@ class ImporterTests(unittest.TestCase):
 
         # Recoloring a fixed background feature must not count as translation.
         recolored = copy.deepcopy(runs)
+        actor = ((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
+                 (2, 3, (220, 120, 20)), (3, 3, (220, 120, 20)))
+
+        def textured(recolor: int | None = None) -> bytes:
+            pixels = bytearray(frame(actor))
+            for y in range(64, 80):
+                for x in range(64, 80):
+                    color = ((x * 37 + y * 17) % 251,
+                             (x * 67 + y * 29) % 253,
+                             (x * 97 + y * 41) % 255)
+                    if recolor is not None and (x, y) == (70, 70):
+                        color = (recolor, 200 - recolor, 35)
+                    offset = (y * 320 + x) * 3
+                    pixels[offset:offset + 3] = bytes(color)
+            return bytes(pixels)
+
         recolored["scroll"] = {
-            "action": [frame()] + [frame(((65, 65, (30 + index, 20, 20)),))
-                                    for index in range(1, 6)],
-            "control": [frame()] + [frame(((65, 65, (20, 20, 20)),))
-                                    for _ in range(5)],
+            "action": [frame(actor)] + [textured(20 + index) for index in range(1, 6)],
+            "control": [frame(actor)] + [textured() for _ in range(5)],
         }
         self.assertNotEqual(evaluate_active_scene_pairs(contract, recolored)["scroll"],
                             "pass")
 
+        # The search bound must cover large coherent pans in a wide feature strip.
+        from tools.mvs import qualify_local_boot as qualification
+        contract["regions"]["background"] = [64, 64, 144, 16]
+
+        def translated_features(world_dx: int) -> bytes:
+            pixels = bytearray(frame(actor))
+            for y in range(64, 80):
+                for x in range(64, 208):
+                    feature = hashlib.sha256(
+                        f"{x + world_dx}:{y}".encode("ascii")).digest()[:3]
+                    offset = (y * 320 + x) * 3
+                    pixels[offset:offset + 3] = feature
+            return bytes(pixels)
+
+        translation = qualification._scene_horizontal_translation(
+            contract, translated_features(0), translated_features(40))
+        self.assertIsNotNone(translation)
+        self.assertEqual(abs(translation[0]), 40)
+
+    def test_phase06_actor_track_preserves_anchor_across_facing_flip(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        contract, _, frame = self._phase06_pair_evidence_fixture()
+        contract["regions"]["actor"] = [0, 0, 48, 16]
+        contract["regions"]["projectile"] = [20, 0, 28, 16]
+        shape = {(2, 2), (2, 3), (2, 4), (2, 5), (3, 5),
+                 (4, 5), (5, 5), (5, 4), (6, 5)}
+        def actor_image(points, flash=False):
+            colors = tuple((x, y, (220, 120, 20)) for x, y in points)
+            if flash:
+                colors += tuple((x, y, (250, 120, 10))
+                                for y in range(2, 8) for x in range(24, 30))
+            return frame(colors)
+        baseline = actor_image(shape)
+        reflected = {(8 - x, y) for x, y in shape}
+        translated = {(x + 8, y) for x, y in reflected}
+        self.assertEqual(qualification._scene_actor_translation(
+            contract, baseline, actor_image(translated)), (8, 0))
+        # Facing alone changes shape, but must preserve the position anchor.
+        self.assertEqual(qualification._scene_actor_translation(
+            contract, baseline, actor_image(reflected)), (0, 0))
+        # The larger firing effect in its reserved ROI must not become the actor.
+        self.assertEqual(qualification._scene_actor_translation(
+            contract, baseline, actor_image(translated, flash=True)), (8, 0))
+
     def test_phase06_combined_requires_projectile_contrast_against_movement_control(self) -> None:
         contract, runs, frame = self._phase06_pair_evidence_fixture()
-        actor = ((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
-                 (2, 3, (220, 120, 20)), (3, 3, (220, 120, 20)))
-        projectile = ((20, 4, (250, 120, 10)), (21, 4, (250, 120, 10)),
-                      (22, 4, (250, 120, 10)))
-        combo = [frame(actor)] + [frame(actor + projectile)] * 5
-        right = [frame(actor)] * 6
-        runs["right"] = {"action": right, "control": right}
-        runs["combined"] = {"action": combo, "control": combo.copy()}
+        def tracked(actor_dx: int, projectile_x: int | None) -> bytes:
+            points = tuple((x + actor_dx, y, (220, 120, 20))
+                           for y in (2, 3) for x in (2, 3))
+            if projectile_x is not None:
+                points += tuple((x, 4, (250, 120, 10))
+                                for x in range(projectile_x, projectile_x + 3))
+            return frame(points)
+
+        matched_track = [tracked(0, None), tracked(2, 20), tracked(4, 26),
+                         tracked(6, 32), tracked(6, None), tracked(6, None)]
+        runs["combined"] = {"action": matched_track,
+                            "control": matched_track.copy()}
         self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["combined"],
                             "pass")
 
@@ -3383,107 +3503,163 @@ class ImporterTests(unittest.TestCase):
                             "pass")
 
         # A one-pixel animation point cannot stand in for a tracked actor.
-        runs["right"] = {"action": [frame(((3, 2, (220, 120, 20)),))] * 6,
-                         "control": [frame(((1, 2, (220, 120, 20)),))] * 6}
+        baseline = ((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
+                    (2, 3, (220, 120, 20)), (3, 3, (220, 120, 20)))
+        runs["right"] = {"action": [frame(baseline)] +
+                                    [frame(((3, 2, (220, 120, 20)),))] * 5,
+                         "control": [frame(baseline)] * 6}
         self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["right"],
                             "pass")
 
     def test_phase06_pixel_predicates_require_complete_distinct_pair_captures(self) -> None:
-        def frame(*points: tuple[int, tuple[int, int, int]]) -> bytes:
-            pixels = bytearray(320 * 224 * 3)
-            for index, color in points:
-                offset = index * 3
-                pixels[offset:offset + 3] = bytes(color)
-            return bytes(pixels)
+        contract, runs, frame = self._phase06_pair_evidence_fixture()
+        runs["scene"] = {"status": "complete", "t0": runs["right"]["control"][0],
+                          "endpoint": runs["right"]["control"][-1]}
+        result = evaluate_active_scene_pairs(contract, runs)
+        self.assertEqual(result["composition"], "unknown")
+        self.assertNotEqual(result["overall"], "pass")
 
-        empty = frame()
-        actor_left = frame((0, (220, 120, 20)))
-        actor_mid = frame((1, (220, 120, 20)))
-        actor_right = frame((2, (220, 120, 20)))
-        scene_frame = frame((0, (220, 120, 20)), (1, (20, 30, 40)),
-                            (2, (40, 50, 60)), (4, (220, 220, 220)))
-        fired = frame((4, (250, 120, 10)))
-        scrolled = frame((1, (10, 10, 10)))
-        contract = {
-            "regions": {"actor": [0, 0, 4, 4], "projectile": [4, 0, 4, 4],
-                        "background": [0, 0, 4, 4], "composition": [0, 0, 4, 4],
-                        "hud": [4, 0, 4, 4],
-                        "playfield": [0, 0, 4, 4]},
-            "predicates": {
-                "scene": {"min_actor_pixels": 1, "min_hud_pixels": 1,
-                          "min_playfield_colors": 2},
-                "actor": {"min_red": 150, "min_green": 80, "max_blue": 120},
-                "projectile": {"min_red": 180, "min_green": 85,
-                               "max_blue": 135, "min_pixels": 1},
-                "movement": {"min_actor_dx": 1},
-                "background": {"min_changed_fraction": 0.05,
-                                "min_observations": 3},
-                "combined": {"max_actor_dx_error": 0, "min_projectile_pixels": 1},
-                "composition": {"min_unique_colors": 2, "min_observations": 2},
-            },
-            "schedule": {"setup": "scripted_start", "entry_inputs": "",
-                         "active_frames": 8,
-                         "frame_cycles": 202752, "pairs": {
-                "right": {"action": "1:0x20,7:0x0", "control": "1:0x0,7:0x0",
-                          "capture_frames": [0, 1, 2, 3, 5, 6]},
-                "left": {"action": "1:0x10,7:0x0", "control": "1:0x0,7:0x0",
-                         "capture_frames": [0, 1, 2, 3, 5, 6]},
-                "fire": {"action": "1:0x40,2:0x0", "control": "1:0x0,2:0x0",
-                         "capture_frames": [0, 1, 2, 3, 5, 6]},
-                "combined": {"action": "1:0x60,7:0x0", "control": "1:0x20,7:0x0",
-                             "capture_frames": [0, 1, 2, 3, 5, 6]},
-                "scroll": {"action": "1:0x20,7:0x0", "control": "1:0x0,7:0x0",
-                           "capture_frames": [0, 1, 2, 3, 5, 6]},
-            }},
-        }
-        base = {
-            "scene": {"status": "complete", "t0": scene_frame,
-                      "endpoint": scene_frame},
-            "right": {"action": [actor_right] * 6, "control": [actor_mid] * 6},
-            "left": {"action": [actor_left] * 6, "control": [actor_mid] * 6},
-            "fire": {"action": [empty, fired, empty, empty, empty, empty],
-                     "control": [empty] * 6},
-            "combined": {"action": [frame((2, (220, 120, 20)),
-                                               (4, (250, 120, 10)))] * 6,
-                         "control": [actor_right] * 6},
-            "scroll": {"action": [scrolled] * 6, "control": [empty] * 6},
-        }
-        result = evaluate_active_scene_pairs(contract, base)
-        self.assertEqual(set(result), {
-            "scene", "composition", "right", "left", "projectile", "release",
-            "combined", "scroll", "overall"})
-        self.assertEqual(result["overall"], "pass", result)
-
-        scene_without_hud = frame((0, (220, 120, 20)), (1, (20, 30, 40)),
-                                  (2, (40, 50, 60)), (4, (40, 50, 60)))
-        no_hud_runs = copy.deepcopy(base)
-        no_hud_runs["scene"] = {"status": "complete", "t0": scene_without_hud,
-                                "endpoint": scene_without_hud}
-        self.assertEqual(evaluate_active_scene_pairs(contract, no_hud_runs)["scene"],
+        # A complete but mismatched T0 must invalidate every paired claim.
+        altered = copy.deepcopy(runs)
+        altered["left"]["action"][0] = frame(((0, 0, (1, 2, 3)),))
+        self.assertEqual(evaluate_active_scene_pairs(contract, altered)["overall"],
                          "fail")
 
-        for mutate in (
-            lambda value: value["right"]["action"].pop(),
-            lambda value: value["fire"]["action"].__setitem__(5, None),
-            lambda value: value["scroll"]["action"].__setitem__(2, None),
-        ):
-            altered = copy.deepcopy(base)
-            mutate(altered)
-            self.assertNotEqual(evaluate_active_scene_pairs(contract, altered)["overall"],
-                                "pass")
+        # Missing or partial captures remain unknown and cannot become a pass.
+        partial = copy.deepcopy(runs)
+        partial["fire"]["action"].pop()
+        result = evaluate_active_scene_pairs(contract, partial)
+        self.assertEqual(result["projectile"], "unknown")
+        self.assertNotEqual(result["overall"], "pass")
 
-        prepress_only_projectile = copy.deepcopy(base)
-        prepress_only_projectile["fire"]["action"][0] = fired
-        prepress_only_projectile["fire"]["action"][1] = empty
-        prepress_result = evaluate_active_scene_pairs(contract, prepress_only_projectile)
-        self.assertEqual(prepress_result["projectile"], "fail")
-        self.assertEqual(prepress_result["release"], "fail")
+    def test_phase06_causal_evidence_accepts_coherent_matched_native_tracks(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        contract, _runs, _unused_frame = self._phase06_pair_evidence_fixture()
+        contract["regions"]["actor"] = [0, 0, 24, 16]
+        contract["regions"]["projectile"] = [24, 0, 32, 16]
+        contract["regions"]["composition"] = [0, 0, 56, 16]
 
-        projectile_after_release = copy.deepcopy(base)
-        projectile_after_release["fire"]["action"][3] = fired
-        release_result = evaluate_active_scene_pairs(contract, projectile_after_release)
-        self.assertEqual(release_result["projectile"], "pass")
-        self.assertEqual(release_result["release"], "fail")
+        def frame(*, actor_present: bool = True, actor_dx: int = 0, background_dx: int = 0,
+                  projectile_x: int | None = None) -> bytes:
+            pixels = bytearray(320 * 224 * 3)
+
+            def put(x: int, y: int, color: tuple[int, int, int]) -> None:
+                offset = (y * 320 + x) * 3
+                pixels[offset:offset + 3] = bytes(color)
+
+            if actor_present:
+                for y in range(2, 4):
+                    for x in range(8 + actor_dx, 10 + actor_dx):
+                        put(x, y, (220, 120, 20))
+            put(40, 4, (255, 255, 255))
+            for y in range(4, 12):
+                for x in range(27, 35):
+                    put(x, y, ((x * 11) % 255, (y * 19) % 255, 70))
+            for y in range(64, 80):
+                for x in range(64, 80):
+                    world_x = x + background_dx
+                    put(x, y, ((world_x * 37 + y * 17) % 251,
+                               (world_x * 67 + y * 29) % 253,
+                               (world_x * 97 + y * 41) % 255))
+            if projectile_x is not None:
+                for x in range(projectile_x, projectile_x + 3):
+                    put(x, 8, (250, 120, 10))
+            return bytes(pixels)
+
+        baseline = frame()
+        no_movement = [baseline] * 6
+        right_action = [frame(actor_dx=min(2 * index, 8)) for index in range(6)]
+        left_action = [frame(actor_dx=-min(2 * index, 6)) for index in range(6)]
+        runs: dict[str, object] = {
+            "right": {"action": right_action, "control": no_movement},
+            "left": {"action": left_action, "control": no_movement},
+            "fire": {"action": [baseline, frame(projectile_x=27),
+                                  frame(projectile_x=35), baseline, baseline, baseline],
+                     "control": no_movement},
+            "combined": {
+                "action": [frame(actor_dx=min(2 * index, 8),
+                                 projectile_x=(None if index == 0 else 26 + index * 5))
+                           for index in range(6)],
+                "control": right_action,
+            },
+            "scroll": {
+                "action": [frame(background_dx=index * 2) for index in range(6)],
+                "control": no_movement,
+            },
+        }
+        scene = {"status": "complete", "t0": baseline, "endpoint": baseline}
+        runs["scene"] = scene
+        composition = contract["predicates"]["composition"]
+        composition["min_unique_colors"] = 2
+        composition["min_observations"] = 2
+        composition["references"] = []
+        for claim, pair, box in (
+                ("palette", "right", [0, 0, 16, 16]),
+                ("layer", "left", [24, 0, 16, 16])):
+            for index in (1, 2):
+                capture = runs[pair]["action"][index]
+                patch = qualification._scene_region_bytes(capture, box)
+                composition["references"].append({
+                    "pair": pair, "role": "action", "frame": index,
+                    "box": box, "sha256": hashlib.sha256(patch).hexdigest(),
+                    "claim": claim,
+                })
+        result = evaluate_active_scene_pairs(contract, runs)
+        self.assertEqual(result["right"], "pass", result)
+        self.assertEqual(result["left"], "pass", result)
+        self.assertEqual(result["projectile"], "pass", result)
+        self.assertEqual(result["release"], "pass", result)
+        self.assertEqual(result["combined"], "pass", result)
+        self.assertEqual(result["scroll"], "pass", result)
+        self.assertEqual(result["composition"], "pass", result)
+        self.assertEqual(result["overall"], "pass", result)
+
+        # Combined fire must satisfy its own component minimum, not only the
+        # lower standalone projectile threshold.
+        contract["predicates"]["combined"]["min_projectile_pixels"] = 4
+        self.assertEqual(evaluate_active_scene_pairs(contract, runs)["combined"],
+                         "fail")
+        contract["predicates"]["combined"]["min_projectile_pixels"] = 3
+
+        stationary_projectile = copy.deepcopy(runs)
+        stationary_projectile["fire"]["action"][1] = frame(projectile_x=27)
+        stationary_projectile["fire"]["action"][2] = frame(projectile_x=27)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, stationary_projectile)["projectile"], "fail")
+
+        matched_omitted_fire = copy.deepcopy(runs)
+        matched_omitted_fire["fire"]["control"] = \
+            matched_omitted_fire["fire"]["action"].copy()
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, matched_omitted_fire)["projectile"], "fail")
+
+        playerless_projectile = copy.deepcopy(runs)
+        playerless_projectile["fire"]["action"][1] = frame(
+            actor_present=False, projectile_x=27)
+        playerless_projectile["fire"]["action"][2] = frame(
+            actor_present=False, projectile_x=35)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, playerless_projectile)["projectile"], "fail")
+
+        too_close = copy.deepcopy(runs)
+        contract["predicates"]["projectile"]["min_player_separation_px"] = 21
+        self.assertEqual(evaluate_active_scene_pairs(contract, too_close)["projectile"],
+                         "fail")
+        contract["predicates"]["projectile"]["min_player_separation_px"] = 8
+
+        projectile_after_release = copy.deepcopy(runs)
+        projectile_after_release["fire"]["action"][4] = frame(projectile_x=35)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, projectile_after_release)["release"], "fail")
+
+        # The frozen palette/layer references are exact local evidence; changing
+        # a referenced patch cannot be excused by retaining its color count.
+        changed = copy.deepcopy(runs)
+        changed_patch = bytearray(changed["right"]["action"][1])
+        changed_patch[(2 * 320 + 10) * 3] ^= 1
+        changed["right"]["action"][1] = bytes(changed_patch)
+        self.assertEqual(evaluate_active_scene_pairs(contract, changed)["composition"],
+                         "fail")
 
     def test_phase06_calibration_forwards_bounded_active_input_schedule(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -3512,6 +3688,19 @@ class ImporterTests(unittest.TestCase):
                     "status": "active_scene_schedule_rejected",
                     "private_identity_recorded": False,
                 })
+
+    def test_phase06_evaluator_identity_tracks_acceptance_source_bytes(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        with tempfile.TemporaryDirectory(prefix="phase06-evaluator-identity-") as directory:
+            source = Path(directory) / "qualifier.py"
+            source.write_bytes(b"acceptance = 'first'\n")
+            with mock.patch.object(qualification, "__file__", str(source)):
+                first = qualification._production_evaluator_identity()
+                source.write_bytes(b"acceptance = 'changed'\n")
+                second = qualification._production_evaluator_identity()
+            self.assertIsNotNone(first)
+            self.assertIsNotNone(second)
+            self.assertNotEqual(first["sha256"], second["sha256"])
 
     def test_phase06_calibration_binds_native_samples_and_configuration(self) -> None:
         import shutil
@@ -3609,12 +3798,22 @@ class ImporterTests(unittest.TestCase):
                                  custom_captures)
                 report_path = Path("local/qualification") / contract["run_report"]
                 report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertEqual(report["evaluator_identity"],
+                                 contract["evaluator_identity"])
                 self.assertEqual(contract["sampled_inputs"], sampled_inputs)
                 self.assertEqual(
                     contract["observations"]["calibration_configuration_identity"],
                     report["configuration_identity"])
                 self.assertTrue(qualification.active_scene_calibration_evidence_is_valid(
                     contract, report))
+                stale_evaluator_report = {
+                    **report,
+                    "evaluator_identity": {
+                        **report["evaluator_identity"], "sha256": "0" * 64,
+                    },
+                }
+                self.assertFalse(qualification.active_scene_calibration_evidence_is_valid(
+                    contract, stale_evaluator_report))
                 include_samples[0] = False
                 missing_samples = qualification.calibrate_active_scene(
                     input_root, None, contract_path, frame_inputs=frame_inputs)
@@ -4779,6 +4978,14 @@ def main() -> int:
             ImporterTests("test_video_frame_advance_is_bounded_and_forwarded"),
             ImporterTests("test_phase06_calibration_binds_native_samples_and_configuration"),
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
+            ImporterTests("test_phase06_native_contract_requires_frozen_complete_causal_schema"),
+            ImporterTests("test_phase06_scroll_requires_coherent_horizontal_translation"),
+            ImporterTests("test_phase06_actor_track_preserves_anchor_across_facing_flip"),
+            ImporterTests("test_phase06_combined_requires_projectile_contrast_against_movement_control"),
+            ImporterTests("test_phase06_movement_requires_matched_t0_and_nontrivial_actor_track"),
+            ImporterTests("test_phase06_pixel_predicates_require_complete_distinct_pair_captures"),
+            ImporterTests("test_phase06_causal_evidence_accepts_coherent_matched_native_tracks"),
+            ImporterTests("test_phase06_evaluator_identity_tracks_acceptance_source_bytes"),
             ImporterTests("test_scripted_start_keeps_qualifier_freshness"),
             ImporterTests("test_selected_qualification_rejects_qualifier_substitution"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
