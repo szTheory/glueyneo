@@ -55,6 +55,8 @@ DIAGNOSTIC_PROBE_SECONDS = 1.0
 CRASH_REPORT_WAIT_SECONDS = 8.0
 APPLICATION_SERVICES = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
 CG_HID_EVENT_TAP = 0
+OWNED_FOCUS_READBACK_TIMEOUT_SECONDS = 2.0
+OWNED_FOCUS_READBACK_POLL_SECONDS = 0.01
 # RetroArch samples keyboard state once per frame (~16.7 ms at 60 Hz); hold
 # each injected key for several frames so the poll observes the press.
 KEY_HOLD_SECONDS = 0.1
@@ -1062,8 +1064,23 @@ def focus_owned_frontend(process) -> None:
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
     except (OSError, subprocess.SubprocessError) as error:
         raise SmokeBlocked("input", "macOS could not inject frontend focus input") from error
-    if frontmost_pid() != process.pid:
-        raise SmokeBlocked("input", "owned frontend did not acquire foreground input")
+    deadline = time.monotonic() + OWNED_FOCUS_READBACK_TIMEOUT_SECONDS
+    readback_error = None
+    while True:
+        if frontend_exited(process):
+            raise SmokeBlocked("input", "frontend exited before owned focus")
+        try:
+            if frontmost_pid() == process.pid:
+                return
+            readback_error = None
+        except SmokeBlocked as error:
+            readback_error = error
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if readback_error is not None:
+                raise readback_error
+            raise SmokeBlocked("input", "owned frontend did not acquire foreground input")
+        time.sleep(min(OWNED_FOCUS_READBACK_POLL_SECONDS, remaining))
 
 
 def read_png_capture_geometry(path: Path) -> tuple[int, int]:

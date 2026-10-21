@@ -284,9 +284,20 @@ class ActiveSceneObservationTests(unittest.TestCase):
             post.assert_not_called()
 
     def test_owned_focus_rejects_unsuccessful_acquisition(self):
+        now = [0.0]
+
+        def clock():
+            return now[0]
+
+        def sleep(duration):
+            now[0] += duration
+
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
              mock.patch.object(smoke, "frontmost_pid", return_value=999), \
-             mock.patch.object(smoke.subprocess, "run"):
+             mock.patch.object(smoke.subprocess, "run"), \
+             mock.patch.object(smoke, "OWNED_FOCUS_READBACK_TIMEOUT_SECONDS", 0.02), \
+             mock.patch.object(smoke.time, "monotonic", side_effect=clock), \
+             mock.patch.object(smoke.time, "sleep", side_effect=sleep):
             with self.assertRaisesRegex(smoke.SmokeBlocked,"did not acquire"):
                 smoke.focus_owned_frontend(mock.Mock(pid=4321))
 
