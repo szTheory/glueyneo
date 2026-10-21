@@ -19857,7 +19857,7 @@ static void andi_immediate_unimplemented_neighbors_stay_unsupported(void) {
         /* Control moved from ANDI.B #1,D0 (admitted by plan 05-21). */
         {{0x02, 0x88, 0x00, 0x00}, "ANDI.L #imm,A0 (invalid destination)"},
         {{0x02, 0x7c, 0x00, 0x01}, "ANDI.W #1,SR"},
-        {{0x00, 0x40, 0x00, 0x01}, "ORI.W #1,D0"},
+        {{0x02, 0x48, 0x00, 0x01}, "ANDI.W #1,A0 (invalid destination)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));

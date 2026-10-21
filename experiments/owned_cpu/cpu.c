@@ -5774,10 +5774,31 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                               (uint16_t)~SR_ARITHMETIC_FLAGS) |
                              updated_flags);
         *cycles = UINT64_C(20);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0040)) {
+        /* ORI.W #<data>,Dn. PRM §4 ORI pp. 4-153 to 4-154 defines the
+         * word-width inclusive OR and N/Z/V/C result; X is unaffected. UM
+         * Rev. 9.1 Table 8-5 p. 8-5 specifies 8 clocks, 2 reads, no writes. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint16_t result =
+            (uint16_t)((uint16_t)cpu->data_registers[destination_register] | extension);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+            (uint32_t)result;
+        set_move_word_flags(cpu, result);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0000)) {
         /* ORI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
-         * destinations (except the separate CCR special form) and the word
-         * and long sizes stay unsupported. PRM
+         * destinations (except the separate CCR special form) and the long
+         * size stays unsupported; ORI.W Dn is decoded separately. PRM
          * section 4 ORI, pp. 4-152 to 4-153: the low byte of Dn is ORed with
          * the low byte of the extension word, Dn[31:8] preserved, N/Z from
          * the byte, V/C cleared, X unchanged. User's Manual Rev. 9.1 Table 8-5
