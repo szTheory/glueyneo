@@ -883,7 +883,13 @@ With no host input asserted, P1 control reads at `$300000` and their
 word reads combine the released P1 controls with that DSW. P2 control reads at
 `$340000` and their `0x01fffe` mirrors return `0xff` on either byte lane and
 `0xffff` as a word. This records only the no-host-input idle values, not a
-general input-device response. Unsupported neighbors including `$300080`
+general input-device response. The public held mask now drives P1 UP, DOWN,
+LEFT, RIGHT, A, B, C and D as active-low bits 0-7 of the high byte at
+`$300000`; the odd-byte lane at `$300001` and the low byte of word reads remain
+the default DSW value. The line assignment follows pinned MAME
+`neogeo_joy_ac` P1 port definitions (S41) and its edge input to word mapping
+(S20). This is reference-emulator differential evidence, not a physical-board
+measurement. Unsupported neighbors including `$300080`
 (the unserved high-byte lane of the separate TEST decode, S20c) and `$380001`
 (system-status low byte) still fault with a recorded address, access and
 width; word reads of system status also remain unsupported. The
@@ -894,15 +900,25 @@ unqualified candidate; YM2610 audible output remains Phase 07.
 
 ### Host input and PLAYER_START observation (plan 05-14)
 
-`gn_set_mvs_inputs` accepts only coin 1 and P1 Start for this bounded profile.
-Inputs are owned by one instance, remain held until the next setter call, and
-clear after a successful MVS load or `gn_reset`. Coin 1 drives active-low bit 0
-of REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start drives active-low bit 0
+`gn_set_mvs_inputs` accepts coin 1, P1 Start and all eight P1 direction/button
+lines for this bounded profile. The mask is the complete per-instance held
+state: a subsequent mask replaces it, zero releases every line, and unsupported
+bits are rejected without changing the prior state. Inputs clear after a
+successful MVS load or `gn_reset`. Coin 1 drives active-low bit 0 of
+REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start drives active-low bit 0
 of the REG_STATUS_B high byte at `$380000` (S28, S28b, S30b, S30c). The other
 bits keep their prior idle or calendar-derived values. MAME's `SYSTEM` start
 bits are callbacks (S30b), so the bit mapping is supported here by the fetched
 memory-register definition and joystick START declaration (S28, S28b, S30c),
 not by a claim of hardware equivalence.
+
+For the adapter's Classic RetroPad mapping, Up/Down/Left/Right map directly to
+the P1 directions; RetroPad B/A/Y/X map to Neo Geo P1 buttons A/B/C/D; Select
+maps to Coin1 and Start maps to P1 Start. Input descriptors name the emulated
+hardware lines. RetroArch owns physical-device bindings and remapping. These
+line names do not assert title-specific action meanings; selected-title action
+labels and gameplay response remain unverified pending the later Phase 06
+plans.
 
 The progress observer latches an accepted BIOS request followed by the
 cartridge USER entry, any instruction start at the documented cartridge
@@ -1228,6 +1244,7 @@ Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/cou
 | S40f | MSLUGX protection counter initializes to zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | constructor counter initialization | m_counter(0), | reference emulator, differential (D-02) |
 | S40g | MSLUGX protection command initializes to zero | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | constructor command initialization | m_command(0) | reference emulator, differential (D-02) |
 | S40h | MAME's MSLUGX device reset leaves command and counter unchanged | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo/prot_mslugx.cpp | 2026-10-19 | e54094e80e58c517b8d4bb55be479ddf3424ff974b44858613d159553aa1f9d4 | `device_reset` | void mslugx_prot_device::device_reset() | reference emulator, differential (D-02) |
+| S41 | MAME defines P1 joystick directions and buttons A-D as active-low bits 0-7 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-20 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS_START(neogeo_joy_ac), JOY1 | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_JOYSTICK_UP ) PORT_PLAYER(1) PORT_BIT( 0x02, IP_ACTIVE_LOW, IPT_JOYSTICK_DOWN ) PORT_PLAYER(1) PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_JOYSTICK_LEFT ) PORT_PLAYER(1) PORT_BIT( 0x08, IP_ACTIVE_LOW, IPT_JOYSTICK_RIGHT ) PORT_PLAYER(1) PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_BUTTON1 ) PORT_PLAYER(1) PORT_NAME("%p A") PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_BUTTON2 ) PORT_PLAYER(1) PORT_NAME("%p B") PORT_BIT( 0x40, IP_ACTIVE_LOW, IPT_BUTTON3 ) PORT_PLAYER(1) PORT_NAME("%p C") PORT_BIT( 0x80, IP_ACTIVE_LOW, IPT_BUTTON4 ) PORT_PLAYER(1) PORT_NAME("%p D") | reference emulator, differential (D6-03/D6-05); not physical-board truth |
 
 ## Video rendering references (fetched)
 
