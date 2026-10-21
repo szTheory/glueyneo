@@ -1354,15 +1354,16 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
     assert(gn_observe_mvs_bus_fault(vectors, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 0u && observation.mvs_coin_lockout_mask == 0u);
 
-    const uint8_t unsupported_coin_counter[] = {
-        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x38u, 0x00u, 0x63u};
-    memcpy(vector_bios + 0x100u, unsupported_coin_counter,
-           sizeof(unsupported_coin_counter));
+    const uint8_t coin_counter_output[] = {
+        0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x38u, 0x00u, 0xe1u};
+    memcpy(vector_bios + 0x100u, coin_counter_output,
+           sizeof(coin_counter_output));
     assert(gn_load_mvs(vectors, &vector_manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(vectors, 1u, &run) == GN_STATUS_OK);
-    assert(gn_run_mvs(vectors, 20u, &run) == GN_STATUS_CPU_FAILURE);
+    assert(gn_run_mvs(vectors, 20u, &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
     assert(gn_observe_mvs_bus_fault(vectors, &observation, sizeof(observation)) == GN_STATUS_OK);
-    assert(observation.mvs_coin_lockout_mask == 0u);
+    assert(observation.valid == 0u && observation.mvs_coin_lockout_mask == 0u);
 
     const uint8_t unlock_saveram[] = {
         0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x3au, 0x00u, 0x1du};
