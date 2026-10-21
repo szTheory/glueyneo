@@ -2707,7 +2707,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_phase06_calibration_captures_t0_transition_bracket(self) -> None:
         self.assertEqual(PHASE06_CALIBRATION_FRAMES,
-                         (1187, 1188, 1189, 1190, 1191, 1192))
+                         (1115, 1116, 1117, 1118, 1119, 1120))
 
     def test_phase06_native_contract_requires_frozen_complete_causal_schema(self) -> None:
         capture_frames = [600, 605, 610, 620, 660, 720]
@@ -2768,6 +2768,19 @@ class ImporterTests(unittest.TestCase):
             json.dumps(contract, sort_keys=True, separators=(",", ":"))
             .encode("utf-8")).hexdigest()
         self.assertTrue(active_scene_native_contract_is_valid(contract))
+
+        release_at_t0 = {**contract,
+                         "schedule": {**contract["schedule"],
+                                      "entry_inputs": "30:0x2,600:0x0"},
+                         "sampled_inputs": [{"frame": 30, "mask": 0x2},
+                                            {"frame": 600, "mask": 0}]}
+        release_at_t0["configuration_identity"] = active_scene_configuration_identity(
+            release_at_t0["schedule"])
+        release_at_t0["contract_identity"] = hashlib.sha256(
+            json.dumps({key: value for key, value in release_at_t0.items()
+                        if key != "contract_identity"}, sort_keys=True,
+                       separators=(",", ":")).encode("utf-8")).hexdigest()
+        self.assertTrue(active_scene_native_contract_is_valid(release_at_t0))
 
         for changes in (
             {"frozen": False},
