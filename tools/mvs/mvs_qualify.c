@@ -332,6 +332,10 @@ static void print_private_video_activity(const gn_instance *instance) {
 #endif
 
 static int print_native_execution_error(const gn_instance *instance);
+static int print_active_execution_error(const gn_instance *instance,
+                                        const active_schedule *schedule,
+                                        int start_observed, uint32_t completed,
+                                        const uint32_t *captures, size_t count);
 static void print_unsupported_guest_event(const gn_instance *instance,
                                          const gn_run_result *result,
                                          int fallback_guest_executed,
@@ -499,6 +503,7 @@ static int active_capture_path(const active_schedule *schedule, uint32_t frame,
 
 static void print_active_guest_fault(const gn_instance *instance,
                                      const gn_run_result *result,
+                                     int start_observed,
                                      uint32_t requested, uint32_t completed,
                                      const uint32_t *requested_captures,
                                      size_t requested_capture_count,
@@ -515,10 +520,11 @@ static void print_active_guest_fault(const gn_instance *instance,
     memset(&observation, 0, sizeof(observation));
     (void)gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation));
     printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":%s,"
-           "\"start_observed\":true,"
+           "\"start_observed\":%s,"
            "\"active_frames_requested\":%u,\"active_frames_completed\":%u,"
            "\"capture_frames_requested\":",
-           guest_executed != 0 ? "true" : "false", requested, completed);
+           guest_executed != 0 ? "true" : "false",
+           start_observed != 0 ? "true" : "false", requested, completed);
     print_active_capture_frames(requested_captures, requested_capture_count);
     printf(",\"capture_frames\":");
     print_active_capture_frames(completed_captures, completed_capture_count);
@@ -545,7 +551,9 @@ static int run_active_frames(gn_instance *instance,
     uint32_t completed_captures[MAX_CAPTURE_FRAMES] = {0u};
     uint32_t completed = 0u;
     if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
-        return print_native_execution_error(instance);
+        return print_active_execution_error(instance, schedule, start_observed,
+                                             completed, completed_captures,
+                                             next_capture);
     for (uint32_t frame = 0u; frame < schedule->active_frames; ++frame) {
         if (next_input < schedule->input_count &&
             schedule->inputs[next_input].frame == frame) {
@@ -553,14 +561,19 @@ static int run_active_frames(gn_instance *instance,
             ++next_input;
         }
         if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
-            return print_native_execution_error(instance);
+            return print_active_execution_error(instance, schedule, start_observed,
+                                                 completed, completed_captures,
+                                                 next_capture);
         gn_run_result result;
         const gn_status status =
             gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
-            return print_native_execution_error(instance);
+            return print_active_execution_error(instance, schedule, start_observed,
+                                                 completed, completed_captures,
+                                                 next_capture);
         if (result.reason == GN_RUN_FAULT) {
-            print_active_guest_fault(instance, &result, schedule->active_frames,
+            print_active_guest_fault(instance, &result, start_observed,
+                                     schedule->active_frames,
                                      completed, schedule->captures,
                                      schedule->capture_count,
                                      completed_captures, next_capture);
@@ -633,11 +646,25 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             inputs |= GN_MVS_INPUT_COIN1;
         if (frame >= script->start_frame) inputs |= GN_MVS_INPUT_P1_START;
         if (gn_set_mvs_inputs(instance, inputs) != GN_STATUS_OK) {
+            if (active != NULL)
+                return print_active_execution_error(instance, active, 0, 0u,
+                                                     NULL, 0u);
             (void)print_native_execution_error(instance);
             return 1;
         }
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
+        if (active != NULL) {
+            if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
+                return print_active_execution_error(instance, active, 0, 0u,
+                                                     NULL, 0u);
+            if (result.reason == GN_RUN_FAULT) {
+                print_active_guest_fault(instance, &result, 0,
+                    active->active_frames, 0u, active->captures,
+                    active->capture_count, NULL, 0u);
+                return 0;
+            }
+        }
         int failure_exit_code = 0;
         if (scripted_frame_failure(instance, status, &result, frame_output_path,
                                    &failure_exit_code)) return failure_exit_code;
@@ -645,6 +672,9 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
         memset(&progress, 0, sizeof(progress));
         if (gn_observe_mvs_progress(instance, &progress, sizeof(progress)) !=
             GN_STATUS_OK) {
+            if (active != NULL)
+                return print_active_execution_error(instance, active, 0, 0u,
+                                                     NULL, 0u);
             (void)print_native_execution_error(instance);
             return 1;
         }
@@ -1107,11 +1137,18 @@ static int print_native_failure_object(const gn_mvs_failure *failure) {
     return 0;
 }
 
-static int print_native_execution_error(const gn_instance *instance) {
+static int print_active_execution_error(const gn_instance *instance,
+                                        const active_schedule *schedule,
+                                        int start_observed, uint32_t completed,
+                                        const uint32_t *captures, size_t count) {
     gn_mvs_failure failure;
+    memset(&failure, 0, sizeof(failure));
     if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
-        puts("{\"status\":\"native_execution_error\"}");
-        return 1;
+        /* Preserve the legacy no-active observation when detail is unavailable. */
+        if (schedule == NULL) {
+            puts("{\"status\":\"native_execution_error\"}");
+            return 1;
+        }
     }
     const int guest_bus_fault = failure.valid == 1u &&
         failure.component == GN_MVS_FAILURE_COMPONENT_MAIN_CPU &&
@@ -1121,9 +1158,22 @@ static int print_native_execution_error(const gn_instance *instance) {
         ? "unsupported_guest_event" : "native_execution_error";
     printf("{\"status\":\"%s\",\"guest_executed\":%s", status,
            failure.guest_executed != 0u ? "true" : "false");
+    if (schedule != NULL) {
+        printf(",\"start_observed\":%s,\"active_frames_requested\":%u,"
+               "\"active_frames_completed\":%u,\"capture_frames_requested\":",
+               start_observed != 0 ? "true" : "false",
+               schedule->active_frames, completed);
+        print_active_capture_frames(schedule->captures, schedule->capture_count);
+        printf(",\"capture_frames\":");
+        print_active_capture_frames(captures, count);
+    }
     (void)print_native_failure_object(&failure);
     puts("}");
     return 1;
+}
+
+static int print_native_execution_error(const gn_instance *instance) {
+    return print_active_execution_error(instance, NULL, 0, 0u, NULL, 0u);
 }
 
 static void print_unsupported_guest_event(const gn_instance *instance,
@@ -1256,6 +1306,9 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
         gn_run_result result;
         const gn_status status = gn_run_mvs(instance, GN_MAX_CYCLE_BUDGET, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
+            if (active != NULL)
+                return print_active_execution_error(instance, active, 0, 0u,
+                                                     NULL, 0u);
             return print_native_execution_error(instance);
         }
         last_pc = result.boundary_pc;
@@ -1286,6 +1339,12 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
             if (attract_status > 0) return 0;
         }
         if (result.reason == GN_RUN_FAULT) {
+            if (active != NULL) {
+                print_active_guest_fault(instance, &result, 0,
+                    active->active_frames, 0u, active->captures,
+                    active->capture_count, NULL, 0u);
+                return 0;
+            }
             print_unsupported_guest_event(instance, &result,
                                           total_instructions != 0u, 0, 0u, 0u);
             return 0;

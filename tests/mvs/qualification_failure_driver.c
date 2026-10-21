@@ -202,6 +202,12 @@ static int run_competing_failure(gn_instance *instance) {
 
 int main(int argc, char **argv) {
     if (argc != 3 && argc != 4) return 2;
+    if (argc == 4 &&
+        strcmp(argv[2], "active_prelude_error") != 0 &&
+        strcmp(argv[2], "active_scripted_error") != 0 &&
+        strcmp(argv[2], "active_immediate_error") != 0 &&
+        strcmp(argv[2], "active_scripted_fault") != 0 &&
+        strcmp(argv[2], "active_partial_bus_error") != 0) return 2;
     uint8_t *bytes = NULL;
     size_t size = 0u;
     if (!load_bytes(argv[1], &bytes, &size)) {

@@ -1215,7 +1215,7 @@ def _safe_active_frame_fields(report: dict[str, object], status: str,
         report.get("capture_frames"),
         maximum_count=MAX_ACTIVE_CAPTURE_FRAMES, horizon=requested)
     if (requested_captures is None or completed_captures is None or
-            any(frame not in requested_captures for frame in completed_captures) or
+            completed_captures != requested_captures[:len(completed_captures)] or
             any(frame >= completed for frame in completed_captures)):
         return False
     if status == "active_frames_completed":
@@ -1228,9 +1228,19 @@ def _safe_active_frame_fields(report: dict[str, object], status: str,
                 report.get("start_observed") is not False or completed != 0 or
                 completed_captures):
             return False
-    elif status in {"guest_stopped", "unsupported_guest_event"}:
+    elif status == "guest_stopped":
         if (report.get("guest_executed") is not True or
                 report.get("start_observed") is not True or completed >= requested):
+            return False
+    elif status in {"native_execution_error", "unsupported_guest_event"}:
+        # A failure can precede the Start observation or the first active
+        # frame. Retain its bounded progress without turning it into success.
+        if (type(report.get("guest_executed")) is not bool or
+                type(report.get("start_observed")) is not bool or
+                completed >= requested or
+                (report["start_observed"] is False and
+                 (completed != 0 or completed_captures)) or
+                (completed != 0 and report["guest_executed"] is not True)):
             return False
     else:
         return False
