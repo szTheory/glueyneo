@@ -2703,6 +2703,10 @@ class ImporterTests(unittest.TestCase):
                                                 f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                 None, None))
 
+    def test_phase06_calibration_captures_t0_transition_bracket(self) -> None:
+        self.assertEqual(PHASE06_CALIBRATION_FRAMES,
+                         (1187, 1188, 1189, 1190, 1191, 1192))
+
     def test_phase06_calibration_forwards_bounded_active_input_schedule(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         schedule = "0:0x2,60:0x0"
