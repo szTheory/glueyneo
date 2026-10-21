@@ -2980,6 +2980,9 @@ def evaluate_active_scene_pairs(contract: dict[str, object],
             contract, fire["action"], fire["control"], held_indices)
         projectile_minimum = contract["predicates"]["projectile"]["min_pixels"]
         released_absent = all(
+            _scene_actor_component(
+                contract, fire["action"][index],
+                contract["predicates"]["movement"]["min_actor_pixels"]) is not None and
             not _scene_projectile_components(
                 contract, fire["action"][index], projectile_minimum)
             for index in release_indices)

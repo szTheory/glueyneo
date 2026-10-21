@@ -69,3 +69,18 @@ TDD. Both reports remain retained. The focused post-change checks passed.
 
 Native acceptance, Plan 02 completion, Plans 03/04 and named verification remain
 pending. No requirement is closed by these observations.
+
+
+## Release-absence repair regression
+
+Requiring an actor before classifying projectile components exposed a concrete
+release regression: a missing actor could suppress a still-present projectile
+and falsely pass absence. A public mutation reproduced the false pass with a
+projectile remaining in both post-release samples; its RED evidence was
+classified RED_EVIDENCE_OK and committed in `ef06f6fa`. The predicate now
+requires tracked actor presence in every post-release observation before it
+can establish absence. All twelve focused Phase06 Python methods pass, and an
+independent diff-only re-review reran the registered import-contract CTest
+successfully (1/1), with no remaining issue in this repair. This guard changes
+acceptance logic only; the native runtime is unchanged. The evaluator identity
+is rebound before freezing any acceptance contract.
