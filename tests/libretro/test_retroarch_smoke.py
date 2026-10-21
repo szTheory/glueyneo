@@ -20,6 +20,19 @@ from unittest import mock
 import retroarch_smoke as smoke
 
 
+class ActiveSceneObservationTests(unittest.TestCase):
+    def test_complete_sampled_video_chain_has_strict_host_binding(self):
+        parser = getattr(smoke, "parse_mvs_input_observations", None)
+        self.assertTrue(callable(parser), "active-scene input observations require a strict parser")
+        records = parser("glueyneo: mvs B 0 0 0 0\n"
+                         "glueyneo: mvs S 1 32 0 0\n"
+                         "glueyneo: mvs V 1 32 1 202752\n",
+                         invocation_id="fresh")
+        self.assertEqual(records[-1]["sampled_mask"], 32)
+        self.assertEqual(records[-1]["successful_video_sequence"], 1)
+        self.assertEqual(records[-1]["invocation_id"], "fresh")
+
+
 class VideoCheckpointTests(unittest.TestCase):
     def test_waits_for_emulated_checkpoint_not_load_or_wall_time(self):
         with tempfile.TemporaryDirectory() as temporary:
