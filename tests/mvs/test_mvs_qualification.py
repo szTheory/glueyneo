@@ -2693,6 +2693,17 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(qualification.main(), 0)
         self.assertEqual(calibrate.call_args.kwargs, {"frame_inputs": schedule})
 
+        for invalid in ("0:0x2,0:0x0", "1200:0x2", "0:0x400", "0:0x2x"):
+            with self.subTest(schedule=invalid):
+                rejected = qualification.calibrate_active_scene(
+                    Path("missing-private-media"), None,
+                    qualification.PHASE06_CONTRACT_PATH,
+                    frame_inputs=invalid)
+                self.assertEqual(rejected, {
+                    "status": "active_scene_schedule_rejected",
+                    "private_identity_recorded": False,
+                })
+
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, unsupported_zoom_guest=True,

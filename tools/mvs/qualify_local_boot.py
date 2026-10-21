@@ -1990,7 +1990,11 @@ def _write_active_scene_contract(path: Path, contract: dict[str, object],
 
 def calibrate_active_scene(input_root: Path,
                            importer: str | Path | list[str] | None,
-                           contract_path: Path) -> dict[str, object]:
+                           contract_path: Path, *,
+                           frame_inputs: str | None = None) -> dict[str, object]:
+    if not _active_schedule_valid(MAX_ACTIVE_FRAMES, frame_inputs, None, None):
+        return {"status": "active_scene_schedule_rejected",
+                "private_identity_recorded": False}
     if contract_path != PHASE06_CONTRACT_PATH:
         return {"status": "active_scene_contract_path_rejected",
                 "private_identity_recorded": False}
@@ -2022,7 +2026,7 @@ def calibrate_active_scene(input_root: Path,
         "input_root": input_root.as_posix(),
         "prelude": SCRIPTED_START_INPUT_SCRIPT,
         "active_frames": MAX_ACTIVE_FRAMES,
-        "frame_inputs": [],
+        "frame_inputs": frame_inputs if frame_inputs is not None else [],
         "capture_frames": list(PHASE06_CALIBRATION_FRAMES),
         "frame_cycles": 202752,
     }
@@ -2032,7 +2036,7 @@ def calibrate_active_scene(input_root: Path,
     started = time.monotonic()
     result = run_selected_qualification(
         input_root, importer, scripted_start=True,
-        active_frames=MAX_ACTIVE_FRAMES, frame_inputs=None,
+        active_frames=MAX_ACTIVE_FRAMES, frame_inputs=frame_inputs,
         capture_frames=PHASE06_CALIBRATION_FRAMES,
         capture_directory=run_directory)
     duration_seconds = time.monotonic() - started
@@ -2610,6 +2614,8 @@ def main() -> int:
                              "ignored local report")
     parser.add_argument("--active-scene", choices=("calibrate", "native", "frontend"),
                         help="calibrate local active-scene captures or validate a frozen contract")
+    parser.add_argument("--active-frame-inputs",
+                        help="bounded comma-separated active frame input schedule used during calibration")
     parser.add_argument("--scene-contract",
                         help="canonical ignored local Phase 06 contract path")
     parser.add_argument("--acceptance", action="store_true",
@@ -2626,6 +2632,8 @@ def main() -> int:
     args = parser.parse_args()
     if (args.active_scene is None) != (args.scene_contract is None):
         parser.error("--active-scene and --scene-contract must be used together")
+    if args.active_scene is None and args.active_frame_inputs is not None:
+        parser.error("--active-frame-inputs requires --active-scene calibrate")
     if (args.video_advance_frames < 0 or
             args.video_advance_frames > MAX_VIDEO_ADVANCE_FRAMES or
             (args.scripted_start and args.video_advance_frames != 0)):
@@ -2654,6 +2662,8 @@ def main() -> int:
         if (args.check_fresh or args.negative_controls or args.acceptance or
                 args.frontend or args.scripted_start or args.video_advance_frames or
                 args.video_state_diagnostic or review_requested or
+                (args.active_frame_inputs is not None and
+                 args.active_scene != "calibrate") or
                 args.input_root != "local/roms" or
                 args.scene_contract != PHASE06_CONTRACT_PATH.as_posix()):
             parser.error("active-scene mode accepts only the private default input root "
@@ -2661,7 +2671,7 @@ def main() -> int:
         if args.active_scene == "calibrate":
             result = calibrate_active_scene(
                 Path(args.input_root), args.importer,
-                Path(args.scene_contract))
+                Path(args.scene_contract), frame_inputs=args.active_frame_inputs)
             print(json.dumps(result, sort_keys=True))
             return (0 if result.get("status") == "active_scene_calibration_recorded" and
                     result.get("calibration_outcome") == "captures_ready" else 1)
