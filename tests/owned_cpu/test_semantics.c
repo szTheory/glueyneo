@@ -11183,6 +11183,47 @@ static void and_data_register_direct_sizes_cover_all_pairs_with_manual_timing(vo
     }
 }
 
+/* Original guest execution reached a long memory-source AND on the way into
+ * the selected Mission1 scene. This single instruction checks its register,
+ * flag, auto-increment, bus and MC68000 timing contract. PRM §4 AND,
+ * pp. 4-15 to 4-17, defines the operation and preserved X; UM Rev. 9.1
+ * Table 8-4 p. 8-4 gives 6 clocks plus the long (An)+ EA cost of 8. */
+static void and_long_postincrement_memory_source_to_data_register_is_14_cycles(void) {
+    static const uint8_t program[] = {UINT8_C(0xc0), UINT8_C(0x99)};
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    memory.rom[UINT32_C(0x180)] = UINT8_C(0x0f);
+    memory.rom[UINT32_C(0x181)] = UINT8_C(0xf0);
+    memory.rom[UINT32_C(0x182)] = UINT8_C(0x0f);
+    memory.rom[UINT32_C(0x183)] = UINT8_C(0xf0);
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0xf0f0f0f0);
+    before.address_registers[1] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                              "AND.L (A1)+,D0");
+    TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0ff00ff0), after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x184), after.address_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* Unimplemented AND memory-source/destination neighbors remain closed while
  * the data-register-direct AND sizes and guest-observed ABCD register form
  * are admitted. */
@@ -36443,6 +36484,7 @@ int main(void) {
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
+    RUN_TEST(and_long_postincrement_memory_source_to_data_register_is_14_cycles);
     RUN_TEST(and_register_data_register_memory_and_other_neighbors_stay_unsupported);
     RUN_TEST(muls_mulu_word_register_sources_cover_register_pairs);
     RUN_TEST(muls_word_signed_products_match_independent_known_answers);
