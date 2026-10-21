@@ -582,6 +582,7 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(mvs_importer)
 
   add_executable(mvs_test tests/mvs/test_mvs.c)
+  target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
   target_compile_features(mvs_test PRIVATE c_std_17)

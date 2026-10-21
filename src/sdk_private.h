@@ -8,6 +8,12 @@
 typedef struct z80_candidate z80_candidate;
 typedef struct ym2610_candidate ym2610_candidate;
 
+/* Logical MVS frame budget: 264 lines * 768 main-CPU clocks. Raw gn_run_mvs
+ * remains a minimum-cycle-budget API; this private consumer seam accounts for
+ * instruction overshoot between successive logical frames. */
+#define GN_MVS_FRAME_BUDGET_CYCLES UINT64_C(202752)
+gn_status gn_mvs_run_frame_budget(gn_instance *instance, gn_run_result *out_result);
+
 /* Render the current private MVS video state into caller-owned XRGB8888
  * storage. This is a pure observation of the loaded instance: it does not run
  * the guest or advance emulated time. */
@@ -28,6 +34,9 @@ typedef struct {
     uint32_t visible_sprites;
     uint32_t visible_nonfull_y_zoom_samples;
     uint32_t frame_count;
+    uint32_t frame_cycle;
+    uint64_t frame_cycle_carry;
+    uint8_t auto_animation_counter;
     uint8_t backdrop_palette_nonzero;
     uint16_t video_ram_offset;
     uint16_t video_ram_modulo;

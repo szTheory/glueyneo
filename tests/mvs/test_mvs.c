@@ -17,7 +17,13 @@
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
                       uint8_t **out_bundle, size_t *out_size);
 
+void public_guest_build(uint8_t out[602]);
 enum { REGION_COUNT = 7 };
+static bool av_update_allowed = true;
+static bool av_test_active;
+static bool av_test_in_run;
+static unsigned av_update_calls;
+static double av_updated_fps;
 #define MAME_MVS_WATCHDOG_CPU_CYCLES UINT64_C(1622015)
 static unsigned pixel_requests;
 static uint8_t io_status_byte(const gn_instance *instance, uint32_t address);
@@ -69,6 +75,12 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     va_end(arguments);
 }
 static bool environment(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO && data != NULL) {
+        if (av_test_active) assert(av_test_in_run);
+        ++av_update_calls;
+        av_updated_fps = ((struct retro_system_av_info *)data)->timing.fps;
+        return av_update_allowed;
+    }
     if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE && data != NULL &&
         log_interface_offered) {
         ((struct retro_log_callback *)data)->log = capture_log;
@@ -2437,6 +2449,56 @@ static void check_mvs_adapter_composition(const uint8_t *bundle,
     free(adapter_bundle);
 }
 
+static void check_content_cadence(const uint8_t *bundle, size_t size) {
+    struct retro_system_av_info av;
+    av_test_active = true;
+    av_update_calls = 0u;
+    retro_get_system_av_info(&av);
+    assert(av.timing.fps == 60.0);
+    struct retro_game_info mvs = {NULL, bundle, size, NULL};
+    assert(retro_load_game(&mvs));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    retro_get_system_av_info(&av);
+    assert(av.timing.fps == 12000000.0 / 202752.0);
+    assert(av_update_calls == 0u); /* API permits updates only in retro_run. */
+    av_test_in_run = true;
+    retro_run();
+    av_test_in_run = false;
+    assert(av_update_calls == 1u && av_updated_fps == av.timing.fps);
+    av_test_in_run = true;
+    retro_run();
+    av_test_in_run = false;
+    assert(av_update_calls == 1u);
+    retro_unload_game();
+    retro_get_system_av_info(&av);
+    assert(av.timing.fps == 60.0);
+    uint8_t fixture[602];
+    public_guest_build(fixture);
+    struct retro_game_info gnfx = {NULL, fixture, sizeof(fixture), NULL};
+    assert(retro_load_game(&gnfx));
+    retro_get_system_av_info(&av);
+    assert(av.timing.fps == 60.0);
+    av_test_in_run = true;
+    retro_run();
+    av_test_in_run = false;
+    assert(av_update_calls == 2u && av_updated_fps == 60.0);
+    retro_unload_game();
+    av_update_allowed = false;
+    assert(retro_load_game(&mvs));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+    av_test_in_run = true;
+    retro_run();
+    retro_run();
+    av_test_in_run = false;
+    assert(av_update_calls == 3u);
+    expect_one_log_line("glueyneo: AV timing update unsupported");
+    retro_get_system_av_info(&av);
+    assert(av.timing.fps == 12000000.0 / 202752.0);
+    retro_unload_game();
+    av_update_allowed = true;
+    av_test_active = false;
+}
+
 static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     retro_set_environment(environment);
     retro_init();
@@ -2541,6 +2603,7 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     check_mvs_adapter_start_response(bundle, bundle_size);
     check_mvs_adapter_right_guest_pixels(bundle, bundle_size);
     check_mvs_adapter_composition(bundle, bundle_size);
+    check_content_cadence(bundle, bundle_size);
     retro_deinit();
     free(mutated);
     log_interface_offered = false;
@@ -5085,9 +5148,70 @@ static void check_mslugx_protection_instance_isolation(const uint8_t *bundle,
     free(guest.copy);
 }
 
+/* Source-derived clocks/events use the independent BB constants above. A
+ * 14-clock NOP/BRA loop does not divide a frame, so raw per-frame budgets
+ * accumulate instruction excess instead of preserving the logical horizon. */
+static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = emit16(media.bios + 0x100u, 0x4e71u); /* NOP */
+    emit16(code, 0x60fcu); /* BRA.s back to NOP */
+    gn_instance *a = bb_start(&media);
+    gn_instance *b = bb_start(&media);
+    uint64_t total = 0u;
+    uint64_t first_elapsed = 0u;
+    for (uint64_t frame = 1u; frame <= 64u; ++frame) {
+        gn_run_result run;
+        assert(gn_mvs_run_frame_budget(a, &run) == GN_STATUS_OK);
+        assert(run.reason == GN_RUN_BUDGET);
+        assert(run.elapsed_cycles >= run.requested_cycles);
+        assert(run.overshoot_cycles == run.elapsed_cycles - run.requested_cycles);
+        total += run.elapsed_cycles;
+        if (frame == 1u) first_elapsed = run.elapsed_cycles;
+        const uint64_t target = frame * BB_FRAME_CYCLES;
+        assert(total >= target && total < target + UINT64_C(64));
+        gn_mvs_private_video_activity activity;
+        assert(gn_private_mvs_video_activity(a, &activity) == GN_STATUS_OK);
+        assert(activity.frame_cycle == total % BB_FRAME_CYCLES);
+        if (frame == 64u) assert(activity.frame_cycle_carry == total - target);
+        const uint64_t events = (total + BB_FRAME_CYCLES - BB_FIRST_VBLANK) /
+                                BB_FRAME_CYCLES;
+        assert(activity.frame_count == events);
+        assert(activity.auto_animation_counter ==
+               (uint8_t)((total + BB_FRAME_CYCLES - UINT64_C(256) * BB_LINE_CYCLES) /
+                         BB_FRAME_CYCLES));
+        if (frame == 16u) {
+            gn_run_result other;
+            assert(gn_mvs_run_frame_budget(b, &other) == GN_STATUS_OK);
+            assert(other.elapsed_cycles == first_elapsed);
+        }
+    }
+    gn_run_result run;
+    assert(gn_run_mvs(a, UINT64_C(999999), &run) == GN_STATUS_OK);
+    total += run.elapsed_cycles;
+    gn_mvs_private_video_activity activity;
+    assert(gn_private_mvs_video_activity(a, &activity) == GN_STATUS_OK);
+    assert(activity.frame_cycle == total % BB_FRAME_CYCLES);
+    assert(activity.frame_count ==
+           (total + BB_FRAME_CYCLES - BB_FIRST_VBLANK) / BB_FRAME_CYCLES);
+    assert(gn_reset(a) == GN_STATUS_OK);
+    assert(gn_private_mvs_video_activity(a, &activity) == GN_STATUS_OK);
+    assert(activity.frame_cycle == 0u && activity.frame_cycle_carry == 0u &&
+           activity.frame_count == 0u && activity.auto_animation_counter == 0u);
+    assert(gn_mvs_run_frame_budget(a, &run) == GN_STATUS_OK);
+    assert(run.elapsed_cycles == first_elapsed);
+    assert(gn_unload(a) == GN_STATUS_OK);
+    assert(gn_mvs_run_frame_budget(a, &run) == GN_STATUS_INVALID_STATE);
+    assert(run.elapsed_cycles == 0u);
+    gn_destroy(b);
+    gn_destroy(a);
+    free(media.copy);
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
+    check_logical_frame_budget(bundle, size);
     check_io_status(bundle, size);
     check_mvs_controls_guest(bundle, size);
     check_calendar(bundle, size);
@@ -5157,6 +5281,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "--attract-predicate") == 0) {
         check_attract_predicate(bundle, bundle_size);
         check_stall_diagnosis(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--frame-budget") == 0) {
+        check_logical_frame_budget(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
@@ -5173,6 +5299,7 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--boot-checkpoint") == 0 ||
            strcmp(argv[1], "--attract-predicate") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||
+           strcmp(argv[1], "--frame-budget") == 0 ||
            strcmp(argv[1], "--callback-contract") == 0 ||
            strcmp(argv[1], "--bus-fault-observation") == 0 ||
            strcmp(argv[1], "--high-bios-mirror") == 0);

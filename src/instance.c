@@ -2872,6 +2872,12 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
     return GN_STATUS_OK;
 }
 
+/* Initial thin seam preserves raw budget behavior for the fail-first frame
+ * accounting regression; overshoot correction follows that regression. */
+gn_status gn_mvs_run_frame_budget(gn_instance *instance, gn_run_result *out_result) {
+    return gn_run_mvs(instance, GN_MVS_FRAME_BUDGET_CYCLES, out_result);
+}
+
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result) {
     if (instance != NULL && instance->image != NULL &&
@@ -3181,6 +3187,8 @@ gn_status gn_private_mvs_video_activity(
     activity.video_ram_offset = image->mvs_video_ram_offset;
     activity.video_ram_modulo = image->mvs_video_ram_modulo;
     activity.frame_count = image->mvs_frame_count;
+    activity.frame_cycle = image->mvs_frame_cycle;
+    activity.auto_animation_counter = image->mvs_video_auto_animation_counter;
     activity.palette_bank_selected = image->mvs_palette_bank_selected;
     activity.screen_shadow = image->mvs_screen_shadow;
     activity.video_auto_animation_speed = image->mvs_video_auto_animation_speed;
