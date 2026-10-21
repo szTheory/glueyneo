@@ -11120,6 +11120,85 @@ static void eor_memory_host_half_faults_and_counter_preflight_keep_boundaries(vo
 
 /* EOR.W Dm,Dn: the low word is XORed, Dn's upper word and all of Dm are
  * preserved; N/Z follow the word, V/C clear and X remains unchanged. */
+/* EOR.L Dm,Dn is the long register-direct form. PRM §4 EOR defines the
+ * full-width XOR, N/Z, cleared V/C and preserved X; UM Rev. 9.1 Table 8-4
+ * lists 8(1/0) and footnote *** limits this direction to Dn direct. */
+static void eor_long_data_register_to_data_register_xors_in_8_cycles(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0xffffffff),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0xaaaaaaaa), UINT32_C(0x55555555),
+        UINT32_C(0x12345678), UINT32_C(0xedcba987)};
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            for (unsigned case_index = 0u; case_index < 4u; ++case_index) {
+                setUp();
+                create_cpu();
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xb180) |
+                    (uint16_t)(source_register << 9) |
+                    (uint16_t)destination_register);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] =
+                        UINT32_C(0xa5a50000) | (uint32_t)(reg * 0x101u);
+                const uint32_t source = values[(source_register +
+                    destination_register + case_index) & 7u];
+                const uint32_t destination = source_register == destination_register
+                    ? source
+                    : values[(2u * source_register + destination_register +
+                              3u * case_index) & 7u];
+                before.data_registers[source_register] = source;
+                before.data_registers[destination_register] = destination;
+                before.sr = (uint16_t)(UINT16_C(0x2710) |
+                    (uint16_t)((source_register + destination_register +
+                                case_index) & 0x0fu));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                const uint32_t result_value = source ^ destination;
+                uint16_t expected_sr = (uint16_t)(before.sr &
+                    (uint16_t)~UINT16_C(0x000f));
+                if (result_value == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                if ((result_value & UINT32_C(0x80000000)) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                const size_t reads_before = memory.ordered_read_count;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(8));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                TEST_ASSERT_EQUAL_UINT64(8u, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(1u,
+                    memory.ordered_read_count - reads_before);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                    memory.ordered_read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected_value = reg == destination_register
+                        ? result_value : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected_value,
+                                            after.data_registers[reg]);
+                }
+                tearDown();
+            }
+        }
+    }
+}
+
 static void eor_word_data_register_to_data_register_xors_in_4_cycles(void) {
     static const struct {
         uint16_t source;
@@ -36767,6 +36846,7 @@ int main(void) {
     RUN_TEST(eor_byte_word_long_data_register_to_memory_eas_use_table_cycles);
     RUN_TEST(eor_word_long_memory_auto_odd_faults_keep_update_and_no_operand_access);
     RUN_TEST(eor_memory_host_half_faults_and_counter_preflight_keep_boundaries);
+    RUN_TEST(eor_long_data_register_to_data_register_xors_in_8_cycles);
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
     RUN_TEST(or_word_data_register_to_address_indirect_updates_memory_in_12_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
