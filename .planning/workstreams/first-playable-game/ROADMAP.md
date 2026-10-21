@@ -22,7 +22,7 @@ they do not supply current executable instructions.
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
-- [ ] **Phase 6: Active Title Control** — in progress; Plan 06-01 complete, three plans remain.
+- [ ] **Phase 6: Active Title Control** — in progress; Plans06-01–03 complete, Plan04 remains.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
@@ -38,9 +38,10 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Next: `$gsd-execute-phase 06 --ws first-playable-game`. Phase06 planning is
-complete: four plans, ten tasks, four dependent waves; implementation and
-named verification remain pending. All Phase05 plans are summarized; do not restart execution or
+Next: `$gsd-debug Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game`.
+Phase06 has three completed plans; Plan04 remains incomplete after a complete
+failed calibration and later foreground-acquisition failures. Named verification
+remains pending. All Phase05 plans are summarized; do not restart execution or
 generate gap plans for historical routing.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board

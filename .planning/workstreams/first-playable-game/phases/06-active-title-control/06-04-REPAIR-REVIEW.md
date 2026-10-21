@@ -75,3 +75,17 @@ deliberately slow startup, a real timeout and no surviving frontend. Removing th
 readiness barrier fails; the repaired case passes. Independent review accepted
 the readiness design. The final fresh affected CTest passed4/4 in32.56 seconds;
 the failure remains preserved separately. Host diagnostic source is unchanged.
+
+
+## Execute continuation focused review
+
+The bounded foreground-readback poll and deferred initial activation have
+independent source review. No confirmed runtime defect was found in
+`03dbafdf..23c1d836`. Review identified a stale `HeldMVSKeys` docstring that still
+claimed context entry activated the frontend; closeout corrected it to describe
+preflight and post-readiness first-key activation. Missing direct tests of
+child exit during polling and persistent readback failure were noted as
+nonblocking coverage gaps. These reviews do not establish actual focus success:
+the latest current-source frontend calibration still failed input acquisition
+after READY. See the current checkpoint; no acceptance or security disposition
+is closed by source review alone.

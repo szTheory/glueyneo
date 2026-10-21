@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: host-debug-complete-resume-execution
-source_head: 9f4bce03
+checkpoint: owned-foreground-unavailable-after-ready
+source_head: 23c1d836
 requirements_completed: []
 ---
 
@@ -85,25 +85,69 @@ Removing readiness fails its regression. The final fresh affected CTest passed4/
 in32.56 seconds, separately from the retained failed result. This test-only change
 does not alter the source-bound actual frontend diagnostic.
 
-No actual frontend calibration has completed all ten cases, no frontend contract
-is frozen, and no fresh frontend aggregate has passed. Final native pairs must
+At the preceding debug boundary no frontend calibration had completed ten cases.
+The continuation below records the later complete calibration and its failed
+projectile predicates. The frontend contract remains unfrozen, and no fresh
+frontend aggregate has passed. Final native pairs must
 run again after the final canonical contract is frozen. Prior native acceptance
 remains its recorded point-in-time evidence.
 
+## Execute continuation after the host debug step
+
+The user resumed the execute step. Current native source identity was rebound
+without changing the frozen scene origin or native schedule. One actual frontend
+calibration completed ten invocations and sixty valid capture intervals; sampled
+input traces and temporal alignment passed. Scene, left, right and scroll
+predicates passed. Projectile, combined and release predicates failed;
+composition remained unknown, and the overall verdict failed. This is a complete
+failed calibration, not frozen acceptance. The report remains private.
+
+Only capture windows were retimed within the existing schedule compatibility
+bound to observe short projectile flight; controls and pixel thresholds stayed
+unchanged. The next attempt stopped on its third invocation at input acquisition.
+Subsequent attempts retained incomplete reports and unknown predicates.
+
+The continuation added bounded foreground PID readback polling and deferred
+initial activation until the first guest key after READY. RED/GREEN commits are
+`541287c1`/`82165a1b` and `4fc99825`/`23c1d836`. The standalone frontend suite
+reported132 tests with one existing callback-executable skip. Independent focused
+review found no confirmed runtime defect; a stale context-entry docstring was
+corrected at closeout. Direct child-exit and persistent Carbon-error polling
+coverage were noted as nonblocking review gaps, not proven defects.
+
+The latest actual attempt still failed foreground acquisition after READY.
+Controlled checks reported an alive owned process, successful activation request
+acknowledgment and a nonmatching foreground PID. System Events, AppKit and
+LaunchServices attempts did not establish foreground ownership. The cause is
+unresolved: a locked desktop or missing authorization has not been established.
+A later read-only desktop accessibility check succeeded and the app inventory
+showed RetroArch stopped; that does not prove that a newly launched owned window
+can become foreground. No input/capture assertion is approved by this check.
+
+Fresh registered affected CTest passed4/4 in31.55 seconds at the final behavioral
+source. Earlier full public and sanitizer receipts remain point-in-time evidence;
+whole-phase hooks, security closure and goal verification have not run for this
+incomplete plan. No SUMMARY is created. All failed reports and exact local
+identities remain private and retained.
+
 ## Recovery route
 
-The focused debug repair is complete for the measured host defects. Its public
-regressions, actual pinned-frontend diagnostic and independent review are
-recorded in the debug session and [repair review](06-04-REPAIR-REVIEW.md).
-Do not relax mask, temporal, identity, pixel or aggregate acceptance gates.
+Plan06-04 and Phase06 remain incomplete, with Plans01–03 complete. The executor
+returned a blocking-human precondition checkpoint because the owned frontend
+could not acquire foreground input. Its suggested unlocked-desktop explanation
+remains a hypothesis; do not present it as a measured cause or ask for a blanket
+approval to override failed PID readback. The installed execute-phase checkpoint
+contract requires surfacing this gate rather than auto-approving it.
 
-Next named command:
+After repeated focus repairs did not restore the actual path, the concrete next
+named step is bounded diagnosis:
 
-`$gsd-execute-phase 06 --ws first-playable-game`
+`$gsd-debug Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game`
 
-Resume Plan04 by completing/freezing frontend calibration, then run ten fresh
-native plus ten fresh actual frontend cases at the final identity and finish
-the remaining execution gates. Failed diagnostics remain preserved; the host
-repair does not substitute for these acceptance cases. This command is proposed,
-not started by the debug step. Only after Plan04 execution completes propose the separate named
-`$gsd-verify-work 06 --ws first-playable-game`.
+Distinguish the current host/session condition from an automation defect using
+one bounded owned launch before repeating a full calibration. Preserve the
+foreground check, all causal/pixel/identity/temporal criteria and failed results.
+When focus is established, resume execute-phase to finish frontend calibration,
+freeze exact reviewed references, run fresh native and actual frontend pairs at
+the final canonical identity, and finish execution gates. Named verify-work,
+Phase07 and shipping remain unstarted.

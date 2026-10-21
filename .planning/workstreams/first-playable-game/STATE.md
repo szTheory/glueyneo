@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase 06 Plan 04 incomplete; measured host debug repair complete; resume execution
-last_updated: "2026-10-21T20:17:03Z"
-state_head: 9f4bce03530aff9d1b92bff167f4cf9438e4a307
+stopped_at: Phase 06 Plan 04 incomplete; foreground acquisition fails after READY; focused debug next
+last_updated: "2026-10-21T22:10:58Z"
+state_head: 23c1d836
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Plans 06-01/02/03 complete; Plan04 host focus/configuration defects repaired with actual bounded diagnostics and independent review. Frontend calibration and fresh paired acceptance remain incomplete; resume execute-phase.
+last_activity_desc: Plans01–03 complete; Plan04 continuation retained one complete failed frontend calibration and later input-acquisition failures. Two focused repairs passed public tests and source review but actual foreground remains unavailable; focused debug next.
 ---
 
 # Project State
@@ -68,10 +68,19 @@ or aggregate acceptance. See the current
 [Plan04 checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 GAME-03/GAME-04 and named verification remain pending.
 
+The execute continuation completed one ten-case frontend calibration with valid
+input/temporal evidence but failed projectile/combined/release predicates. After
+capture retiming, subsequent calibrations failed owned foreground acquisition,
+including after READY. Bounded readback polling and deferred initial activation
+were committed and independently reviewed; affected CTest passed4/4 in31.55s.
+The frontend contract remains unfrozen; fresh paired acceptance has not passed.
+Desktop locking or absent authorization is not an established cause.
+
 The concrete next named step is
-`$gsd-execute-phase 06 --ws first-playable-game` to finish Plan04 calibration,
-fresh paired acceptance and remaining execution gates. The debug step stops at
-this workflow boundary; do not run execute-phase or verify-work automatically.
+`$gsd-debug Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game`.
+Repeated in-scope focus repairs did not restore actual foreground ownership.
+Preserve the current checkpoint and diagnose one bounded owned launch before
+another full calibration. No named verify-work or later phase started.
 
 ## Established Results and Open Work
 
@@ -119,8 +128,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-21T20:17:03Z
-**Stopped at:** Phase 06 Plan 04 incomplete; host debug repair complete; resume execution
+**Last session:** 2026-10-21T22:10:58Z
+**Stopped at:** Phase06 Plan04 incomplete; foreground acquisition fails after READY; focused debug next
 **Resume file:** None
 
 ## Performance Metrics
@@ -155,9 +164,11 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-Plan06-04 lacks complete frozen fresh actual frontend acceptance. Measured
-foreground/configuration host defects are repaired and independently reviewed;
-no current high-level gameplay pass or user visual signoff is inferred. Native prior evidence is retained,
-and final native pairs must match the final canonical contract. See
-[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
-Audible sound remains Phase07. No workflow step or phase advanced.
+Plan06-04 lacks frozen fresh actual frontend acceptance. One complete calibration
+failed projectile/combined/release predicates; later attempts failed owned
+foreground acquisition, including after READY. The latest two repairs passed
+public regressions and independent source review but did not restore actual
+focus. Host/session cause remains unresolved; successful desktop accessibility
+does not establish owned frontend input. No user visual signoff or acceptance is
+inferred. Final native pairs must match the final canonical contract after
+frontend freeze. See [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

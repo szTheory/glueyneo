@@ -952,9 +952,10 @@ def post_held_key(key_code: int, hold: float) -> None:
 class HeldMVSKeys:
     """Hold complete Classic masks while the caller polls sampled video.
 
-    Use inside the owned frontend invocation. Enter preflights posting and focuses
-    its PID; every press rechecks foreground ownership and targets that PID. Exit
-    releases every key, including after polling/capture errors.
+    Use inside the owned frontend invocation. Enter preflights posting; the first
+    guest key after readiness acquires foreground ownership. Every press rechecks
+    ownership and targets that PID. Exit releases every key, including after
+    polling/capture errors.
     """
     def __init__(self, process):
         self.process = process
