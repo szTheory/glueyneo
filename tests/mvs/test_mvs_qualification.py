@@ -2669,13 +2669,12 @@ class ImporterTests(unittest.TestCase):
         stale = {**contract, "t0_frame": 1}
         self.assertFalse(active_scene_contract_is_valid(stale))
 
-    def test_phase06_calibration_captures_deferred_start_and_horizon(self) -> None:
+    def test_phase06_calibration_captures_full_active_horizon(self) -> None:
         frames = PHASE06_CALIBRATION_FRAMES
         self.assertEqual(tuple(sorted(set(frames))), frames)
-        self.assertGreaterEqual(len(frames), 6)
-        self.assertIn(600, frames)
-        self.assertIn(MAX_ACTIVE_FRAMES - 1, frames)
-        self.assertTrue(any(frame < 600 for frame in frames))
+        self.assertEqual(len(frames), 6)
+        self.assertEqual(frames[0], 0)
+        self.assertEqual(frames[-1], MAX_ACTIVE_FRAMES - 1)
 
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
