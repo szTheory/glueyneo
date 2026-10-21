@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "libretro"))
 from tools.mvs.qualify_local_boot import (
     IMPORT_ERROR_CLASSES, NEGATIVE_EXPECTED, NATIVE_FAILURE_KEYS, _archive_structure_valid,
+    active_scene_contract_is_valid,
     _central_directory_matches, import_error_class, pair_fits_import_limits,
     public_result, run_negative_controls, safe_result,
 )
@@ -2509,7 +2510,9 @@ class ImporterTests(unittest.TestCase):
                 ["--active-frames", "4294967296"],
                 ["--active-frames", "3", "--frame-inputs", "1:0x20,1:0"],
                 ["--active-frames", "3", "--frame-inputs", "2:0x20,1:0"],
+                ["--active-frames", "3", "--frame-inputs", "3:0x20"],
                 ["--active-frames", "3", "--frame-inputs", "0:0x80000000"],
+                ["--active-frames", "3", "--frame-inputs", "0:0x400"],
                 ["--active-frames", "3", "--frame-inputs", "0:0x20x"],
                 ["--active-frames", "3", "--capture-frames", "0,0"],
                 ["--active-frames", "3", "--capture-frames", "2,1"],
@@ -2518,6 +2521,13 @@ class ImporterTests(unittest.TestCase):
                 ["--active-frames", "3", "--capture-frames", "0x1"],
                 ["--active-frames", "3", "--capture-frames", "0",
                  "--capture-directory", "../outside"],
+                ["--active-frames", "3", "--capture-frames", "0",
+                 "--capture-directory",
+                 "local/qualification/phase06/run-" + "b" * 32],
+                ["--active-frames", "1200", "--frame-inputs", ",".join(
+                    f"{frame}:0x20" for frame in range(65))],
+                ["--active-frames", "1200", "--frame-inputs",
+                 "0:0x" + "0" * 4094],
             )
             for options in invalid_commands:
                 with self.subTest(options=options):
@@ -2526,6 +2536,62 @@ class ImporterTests(unittest.TestCase):
                         capture_output=True, text=True, check=False)
                     self.assertEqual(rejected.returncode, 2, rejected.stdout)
                     self.assertEqual(rejected.stdout, "")
+
+            if os.name != "nt":
+                symlink_root = root / "symlink-root"
+                symlink_root.mkdir()
+                outside = root / "symlink-outside"
+                outside.mkdir()
+                (symlink_root / "local").symlink_to(outside, target_is_directory=True)
+                rejected_link = subprocess.run(
+                    [runner, str(bundle_path), "--active-frames", "1",
+                     "--capture-frames", "0", "--capture-directory",
+                     "local/qualification/phase06/run-" + "c" * 32],
+                    cwd=symlink_root, capture_output=True, text=True, check=False)
+                self.assertEqual(rejected_link.returncode, 2)
+                self.assertEqual(rejected_link.stdout, "")
+
+    def test_active_frame_and_scene_contract_projection_is_strict(self) -> None:
+        native = {
+            "status": "active_frames_completed", "guest_executed": True,
+            "start_observed": True,
+            "active_frames_requested": 3, "active_frames_completed": 3,
+            "capture_frames_requested": [0, 2], "capture_frames": [0, 2],
+            "sampled_inputs": [
+                {"frame": 0, "mask": 0x20}, {"frame": 1, "mask": 0},
+            ],
+        }
+        projected = safe_result(native)
+        self.assertEqual(projected["status"], "active_frames_completed")
+        self.assertEqual(projected["active_frames_completed"], 3)
+        self.assertEqual(projected["capture_frames"], [0, 2])
+        self.assertEqual(projected["sampled_input_count"], 2)
+
+        for changes in (
+            {"active_frames_completed": 2},
+            {"capture_frames": [0]},
+            {"capture_frames_requested": [2, 0]},
+            {"sampled_inputs": [{"frame": 0, "mask": 0x400}]},
+            {"sampled_inputs": [{"frame": True, "mask": 0}]},
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(safe_result({**native, **changes})["status"],
+                                 "native_qualification_failed")
+
+        contract = {
+            "schema_version": 1, "mode": "calibrate", "code_identity": {},
+            "media_identity": [], "configuration_identity": "a" * 64,
+            "schedule": {}, "t0_frame": None, "endpoint_frame": None,
+            "checkpoints": [], "regions": [], "predicates": [], "limits": {},
+            "frozen": False, "sampled_inputs": [], "requested_frames": 1,
+            "completed_frames": 1, "observations": {}, "outcomes": {},
+        }
+        contract["contract_identity"] = hashlib.sha256(
+            json.dumps(contract, sort_keys=True, separators=(",", ":"))
+            .encode("utf-8")).hexdigest()
+        self.assertTrue(active_scene_contract_is_valid(contract))
+        stale = {**contract, "t0_frame": 1}
+        self.assertFalse(active_scene_contract_is_valid(stale))
 
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
@@ -3659,6 +3725,7 @@ def main() -> int:
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts"),
+            ImporterTests("test_active_frame_and_scene_contract_projection_is_strict"),
             ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
             ImporterTests("test_requested_fault_boundary_frame_failure_is_not_swallowed"),
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),

@@ -14,6 +14,7 @@ import subprocess
 import struct
 import sys
 import tempfile
+import time
 import uuid
 import zipfile
 
@@ -28,6 +29,11 @@ IMPORT_TIMEOUT_SECONDS = 30
 NATIVE_QUALIFICATION_TIMEOUT_SECONDS = 120
 FRONTEND_CORE_BUILD_TIMEOUT_SECONDS = 180
 QUALIFICATION_REPORT_MAX_BYTES = 1024 * 1024
+MAX_ACTIVE_FRAMES = 1200
+MAX_ACTIVE_INPUT_EVENTS = 64
+MAX_ACTIVE_SCHEDULE_BYTES = 4096
+MAX_ACTIVE_CAPTURE_FRAMES = 6
+ACTIVE_INPUT_MASK = 0x3FF
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
 QUALIFIER_PRESET = "owned-debug"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -328,6 +334,7 @@ SAFE_RUNNER_STATUSES = frozenset({
     "missing_audio_region", "mvs_bus_access_fault", "native_execution_error",
     "unsupported_guest_event", "guest_stopped",
     "guest_instruction_budget_exhausted", "attract_start",
+    "active_frames_completed", "start_input_not_observed",
 })
 MAX_VIDEO_ADVANCE_FRAMES = 600
 PRIVATE_VIDEO_ACTIVITY_FIELDS = frozenset({
@@ -1162,6 +1169,82 @@ def safe_result(report: dict[str, object], *,
     return clean
 
 
+def _strict_frame_indices(value: object, *, maximum_count: int,
+                          horizon: int) -> list[int] | None:
+    if not isinstance(value, list) or len(value) > maximum_count:
+        return None
+    frames: list[int] = []
+    for frame in value:
+        if (type(frame) is not int or frame < 0 or frame >= horizon or
+                (frames and frame <= frames[-1])):
+            return None
+        frames.append(frame)
+    return frames
+
+
+def _safe_active_frame_fields(report: dict[str, object], status: str,
+                              clean: dict[str, object]) -> bool:
+    fields = {
+        "active_frames_requested", "active_frames_completed",
+        "capture_frames_requested", "capture_frames",
+    }
+    if not fields.intersection(report):
+        return status not in {"active_frames_completed", "start_input_not_observed"}
+    requested = report.get("active_frames_requested")
+    completed = report.get("active_frames_completed")
+    if (type(requested) is not int or not 1 <= requested <= MAX_ACTIVE_FRAMES or
+            type(completed) is not int or not 0 <= completed <= requested):
+        return False
+    requested_captures = _strict_frame_indices(
+        report.get("capture_frames_requested"),
+        maximum_count=MAX_ACTIVE_CAPTURE_FRAMES, horizon=requested)
+    completed_captures = _strict_frame_indices(
+        report.get("capture_frames"),
+        maximum_count=MAX_ACTIVE_CAPTURE_FRAMES, horizon=requested)
+    if (requested_captures is None or completed_captures is None or
+            any(frame not in requested_captures for frame in completed_captures) or
+            any(frame >= completed for frame in completed_captures)):
+        return False
+    if status == "active_frames_completed":
+        if (report.get("guest_executed") is not True or
+                report.get("start_observed") is not True or
+                completed != requested or completed_captures != requested_captures):
+            return False
+    elif status == "start_input_not_observed":
+        if (report.get("guest_executed") is not True or
+                report.get("start_observed") is not False or completed != 0 or
+                completed_captures):
+            return False
+    elif status in {"guest_stopped", "unsupported_guest_event"}:
+        if (report.get("guest_executed") is not True or
+                report.get("start_observed") is not True or completed >= requested):
+            return False
+    else:
+        return False
+    sampled = report.get("sampled_inputs")
+    if sampled is not None:
+        if not isinstance(sampled, list) or len(sampled) > MAX_ACTIVE_INPUT_EVENTS:
+            return False
+        previous = -1
+        for event in sampled:
+            if (not isinstance(event, dict) or
+                    set(event) != {"frame", "mask"} or
+                    type(event.get("frame")) is not int or
+                    type(event.get("mask")) is not int or
+                    not previous < event["frame"] < requested or
+                    event["mask"] < 0 or
+                    event["mask"] & ~ACTIVE_INPUT_MASK):
+                return False
+            previous = event["frame"]
+    clean["active_frames_requested"] = requested
+    clean["active_frames_completed"] = completed
+    clean["capture_frames_requested"] = requested_captures
+    clean["capture_frames"] = completed_captures
+    if isinstance(sampled, list):
+        clean["sampled_input_count"] = len(sampled)
+    return True
+
+
 def _safe_native_result(report: dict[str, object]) -> dict[str, object]:
     if not isinstance(report, dict):
         return {"status": "native_qualification_failed",
@@ -1241,6 +1324,10 @@ def _safe_native_result(report: dict[str, object]) -> dict[str, object]:
         "retroarch_observation": "manual-only-unknown",
         "private_identity_recorded": False,
     }
+    if not _safe_active_frame_fields(report, status, clean):
+        return {"status": "native_qualification_failed",
+                "retroarch_observation": "manual-only-unknown",
+                "private_identity_recorded": False}
     if "frame_output_written" in report:
         clean["frame_output_written"] = True
     if "video_advance_frames" in report:
@@ -1380,6 +1467,43 @@ def private_frame_path_is_safe(path: Path) -> bool:
                          frame_name) is not None and
             not Path("local").is_symlink() and
             not Path("local/qualification").is_symlink() and ignored(path))
+
+
+def private_active_capture_directory_is_safe(path: Path, *,
+                                             require_existing: bool = True) -> bool:
+    if (re.fullmatch(
+            r"local/qualification/phase06/run-[0-9a-f]{32}",
+            path.as_posix()) is None or
+            any(parent.is_symlink() for parent in (
+                Path("local"), Path("local/qualification"),
+                Path("local/qualification/phase06"))) or
+            path.is_symlink() or not ignored(path)):
+        return False
+    if require_existing:
+        return path.is_dir()
+    return not path.exists()
+
+
+def private_active_capture_frame_path(directory: Path, frame: int) -> Path:
+    return directory / f"frame-{frame:04d}.ppm"
+
+
+def private_active_capture_frame_is_valid(path: Path) -> bool:
+    if (re.fullmatch(
+            r"local/qualification/phase06/run-[0-9a-f]{32}/frame-[0-9]{4}\.ppm",
+            path.as_posix()) is None or
+            any(parent.is_symlink() for parent in (
+                Path("local"), Path("local/qualification"),
+                Path("local/qualification/phase06"), path.parent)) or
+            path.is_symlink() or not ignored(path)):
+        return False
+    try:
+        if path.stat().st_size != 15 + 320 * 224 * 3:
+            return False
+        with path.open("rb") as frame:
+            return frame.read(15) == b"P6\n320 224\n255\n"
+    except OSError:
+        return False
 
 
 def private_capture_directory(report_path: Path) -> Path:
@@ -1536,6 +1660,52 @@ def ensure_fresh_qualifier(run=None) -> QualifierFreshness:
     return QualifierFreshness("fresh", identity, qualifier_identity)
 
 
+def _active_schedule_valid(active_frames: int | None,
+                           frame_inputs: str | None,
+                           capture_frames: list[int] | tuple[int, ...] | None,
+                           capture_directory: Path | None) -> bool:
+    fields_present = any(value is not None for value in (
+        active_frames, frame_inputs, capture_frames, capture_directory))
+    if not fields_present:
+        return True
+    if (type(active_frames) is not int or
+            not 1 <= active_frames <= MAX_ACTIVE_FRAMES):
+        return False
+    if frame_inputs is not None:
+        try:
+            if not frame_inputs or len(frame_inputs.encode("ascii")) > MAX_ACTIVE_SCHEDULE_BYTES:
+                return False
+        except UnicodeEncodeError:
+            return False
+        events = frame_inputs.split(",")
+        if len(events) > MAX_ACTIVE_INPUT_EVENTS:
+            return False
+        previous = -1
+        for event in events:
+            match = re.fullmatch(r"([0-9]+):0x([0-9a-fA-F]+)", event)
+            if match is None:
+                return False
+            frame = int(match.group(1), 10)
+            mask = int(match.group(2), 16)
+            if (not previous < frame < active_frames or mask > 0xFFFFFFFF or
+                    mask & ~ACTIVE_INPUT_MASK):
+                return False
+            previous = frame
+    if capture_frames is None:
+        return capture_directory is None
+    if (not isinstance(capture_frames, (list, tuple)) or
+            not 1 <= len(capture_frames) <= MAX_ACTIVE_CAPTURE_FRAMES or
+            capture_directory is None):
+        return False
+    previous_capture = -1
+    for frame in capture_frames:
+        if (type(frame) is not int or
+                not previous_capture < frame < active_frames):
+            return False
+        previous_capture = frame
+    return private_active_capture_directory_is_safe(capture_directory)
+
+
 def run_selected_qualification(input_root: Path,
                                importer: str | Path | list[str] | None = None,
                                freshness=ensure_fresh_qualifier,
@@ -1545,6 +1715,10 @@ def run_selected_qualification(input_root: Path,
                                frame_output_path: Path | None = None,
                                video_advance_frames: int = 0,
                                video_state_diagnostic: bool = False,
+                               active_frames: int | None = None,
+                               frame_inputs: str | None = None,
+                               capture_frames: list[int] | tuple[int, ...] | None = None,
+                               capture_directory: Path | None = None,
                                import_callback=None,
                                frontend_callback=None) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
@@ -1552,6 +1726,11 @@ def run_selected_qualification(input_root: Path,
             not isinstance(video_advance_frames, int) or
             not 0 <= video_advance_frames <= MAX_VIDEO_ADVANCE_FRAMES or
             (scripted_start and video_advance_frames != 0) or
+            not _active_schedule_valid(active_frames, frame_inputs,
+                                       capture_frames, capture_directory) or
+            (active_frames is not None and
+             (not scripted_start or frame_output_path is not None or
+              video_advance_frames != 0 or video_state_diagnostic)) or
             type(video_state_diagnostic) is not bool or
             (video_state_diagnostic and frame_output_path is None)):
         return {"qualifier_build": "not_started",
@@ -1654,6 +1833,15 @@ def run_selected_qualification(input_root: Path,
                 native_command = [qualifier_command, str(normalized)]
                 if scripted_start:
                     native_command.extend(("--input-script", SCRIPTED_START_INPUT_SCRIPT))
+                if active_frames is not None:
+                    native_command.extend(("--active-frames", str(active_frames)))
+                    if frame_inputs is not None:
+                        native_command.extend(("--frame-inputs", frame_inputs))
+                    if capture_frames is not None and capture_directory is not None:
+                        native_command.extend((
+                            "--capture-frames",
+                            ",".join(str(frame) for frame in capture_frames),
+                            "--capture-directory", capture_directory.as_posix()))
                 if frame_output_path is not None:
                     native_command.extend(("--frame-output",
                                            frame_output_path.as_posix()))
@@ -1671,7 +1859,11 @@ def run_selected_qualification(input_root: Path,
                 return {**base, "status": "native_qualification_interrupted"}
             except (OSError, subprocess.TimeoutExpired, UnicodeError):
                 base["qualification_invocation_state"] = "uncertain"
-                return {**base, "status": "native_qualification_failed"}
+                failure = {**base, "status": "native_qualification_failed"}
+                if active_frames is not None:
+                    failure["active_frames_requested"] = active_frames
+                    failure["active_frames_completed"] = None
+                return failure
             try:
                 output = execution.stdout
                 stderr_output = getattr(execution, "stderr", "")
@@ -1693,6 +1885,19 @@ def run_selected_qualification(input_root: Path,
                           isinstance(decoded.get("native_failure"), dict)))):
                     return {**base, "status": "native_qualification_failed"}
                 safe = safe_result(decoded)
+                if active_frames is not None:
+                    if (safe.get("active_frames_requested") != active_frames or
+                            safe.get("capture_frames_requested") !=
+                            list(capture_frames or ())):
+                        return {**base, "status": "native_qualification_failed"}
+                    reported_captures = safe.get("capture_frames")
+                    if not isinstance(reported_captures, list):
+                        return {**base, "status": "native_qualification_failed"}
+                    if (capture_directory is not None and
+                            any(not private_active_capture_frame_is_valid(
+                                private_active_capture_frame_path(capture_directory, frame))
+                                for frame in reported_captures)):
+                        return {**base, "status": "native_qualification_failed"}
                 private_activity = None
                 if video_state_diagnostic:
                     private_activity = _private_video_activity(stderr_output)
@@ -1719,6 +1924,226 @@ def run_selected_qualification(input_root: Path,
                 return {**base, "status": "native_qualification_failed"}
     except OSError:
         return {**base, "status": "native_qualification_failed"}
+
+
+PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
+PHASE06_RUN_ROOT = Path("local/qualification/phase06")
+PHASE06_CALIBRATION_FRAMES = (0, 29, 59, 119, 239, 599)
+
+
+def active_scene_contract_is_valid(contract: object) -> bool:
+    required = {
+        "schema_version", "mode", "code_identity", "media_identity",
+        "configuration_identity", "schedule", "t0_frame", "endpoint_frame",
+        "checkpoints", "regions", "predicates", "limits", "frozen",
+        "contract_identity", "sampled_inputs", "requested_frames",
+        "completed_frames", "observations", "outcomes",
+    }
+    if (not isinstance(contract, dict) or not required.issubset(contract) or
+            type(contract.get("schema_version")) is not int or
+            contract["schema_version"] != 1 or
+            type(contract.get("frozen")) is not bool or
+            not isinstance(contract.get("contract_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", contract["contract_identity"]) is None):
+        return False
+    payload = {key: value for key, value in contract.items()
+               if key != "contract_identity"}
+    try:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=True).encode("utf-8")
+    except (TypeError, ValueError):
+        return False
+    return hashlib.sha256(encoded).hexdigest() == contract["contract_identity"]
+
+
+def _write_active_scene_contract(path: Path, contract: dict[str, object],
+                                 run_directory: Path) -> bool:
+    if (path != PHASE06_CONTRACT_PATH or path.is_symlink() or
+            not ignored(path) or not private_active_capture_directory_is_safe(
+                run_directory)):
+        return False
+    payload = (json.dumps(contract, sort_keys=True, separators=(",", ":")) +
+               "\n").encode("utf-8")
+    if len(payload) > QUALIFICATION_REPORT_MAX_BYTES:
+        return False
+    if path.exists():
+        try:
+            (run_directory / "previous-contract.json").write_bytes(path.read_bytes())
+        except OSError:
+            return False
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="wb", dir=path.parent, prefix=".phase06-contract-",
+                suffix=".tmp", delete=False) as handle:
+            temporary_path = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+        return True
+    except OSError:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        return False
+
+
+def calibrate_active_scene(input_root: Path,
+                           importer: str | Path | list[str] | None,
+                           contract_path: Path) -> dict[str, object]:
+    if contract_path != PHASE06_CONTRACT_PATH:
+        return {"status": "active_scene_contract_path_rejected",
+                "private_identity_recorded": False}
+    if (any(path.is_symlink() for path in (
+            Path("local"), Path("local/qualification"), PHASE06_RUN_ROOT)) or
+            not ignored(PHASE06_RUN_ROOT / ("run-" + "0" * 32))):
+        return {"status": "private_capture_path_rejected",
+                "private_identity_recorded": False}
+    run_id = uuid.uuid4().hex
+    run_directory = PHASE06_RUN_ROOT / f"run-{run_id}"
+    try:
+        run_directory.mkdir(parents=True, exist_ok=False)
+    except OSError:
+        return {"status": "private_capture_path_unavailable",
+                "private_identity_recorded": False}
+    if not private_active_capture_directory_is_safe(run_directory):
+        return {"status": "private_capture_path_rejected",
+                "private_identity_recorded": False}
+
+    try:
+        pairs = find_pairs(input_root) if input_root.is_dir() else []
+    except OSError:
+        pairs = []
+    media_identity = ([_file_identity(path) for path in pairs[0]]
+                      if len(pairs) == 1 else None)
+    importer_identity = _production_importer_identity()
+    qualifier_identity = _production_qualifier_identity()
+    configuration = {
+        "input_root": input_root.as_posix(),
+        "prelude": SCRIPTED_START_INPUT_SCRIPT,
+        "active_frames": MAX_ACTIVE_FRAMES,
+        "frame_inputs": [],
+        "capture_frames": list(PHASE06_CALIBRATION_FRAMES),
+        "frame_cycles": 202752,
+    }
+    configuration_identity = hashlib.sha256(
+        json.dumps(configuration, sort_keys=True, separators=(",", ":"))
+        .encode("utf-8")).hexdigest()
+    started = time.monotonic()
+    result = run_selected_qualification(
+        input_root, importer, scripted_start=True,
+        active_frames=MAX_ACTIVE_FRAMES, frame_inputs=None,
+        capture_frames=PHASE06_CALIBRATION_FRAMES,
+        capture_directory=run_directory)
+    duration_seconds = time.monotonic() - started
+    post_importer_identity = _production_importer_identity()
+    post_qualifier_identity = _production_qualifier_identity()
+    identity_unchanged = (
+        importer_identity is not None and qualifier_identity is not None and
+        importer_identity == post_importer_identity and
+        qualifier_identity == post_qualifier_identity)
+    if not identity_unchanged:
+        result = {**result, "status": "importer_identity_rejected"}
+
+    captures = result.get("capture_frames", [])
+    captured_images: list[dict[str, object]] = []
+    if isinstance(captures, list):
+        for frame in captures:
+            image_path = private_active_capture_frame_path(run_directory, frame)
+            if not private_active_capture_frame_is_valid(image_path):
+                continue
+            captured_images.append({
+                "frame": frame,
+                "file": image_path.name,
+                "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+            })
+    private_report = {
+        **result,
+        "code_identity": {
+            "importer": importer_identity,
+            "qualifier": qualifier_identity,
+        },
+        "media_identity": media_identity,
+        "configuration_identity": configuration_identity,
+        "host_duration_seconds": round(duration_seconds, 6),
+        "capture_observations": captured_images,
+    }
+    report_path = run_directory / "report.json"
+    if not write_report(report_path, private_report):
+        return {"status": "active_scene_report_write_failed",
+                "private_identity_recorded": False}
+
+    frozen_payload: dict[str, object] = {
+        "schema_version": 1,
+        "mode": "calibrate",
+        "code_identity": private_report["code_identity"],
+        "media_identity": media_identity,
+        "configuration_identity": configuration_identity,
+        "schedule": configuration,
+        "t0_frame": None,
+        "endpoint_frame": None,
+        "checkpoints": captured_images,
+        "regions": [],
+        "predicates": [],
+        "limits": {
+            "active_frames_requested": MAX_ACTIVE_FRAMES,
+            "active_frames_completed": result.get("active_frames_completed"),
+            "capture_limit": MAX_ACTIVE_CAPTURE_FRAMES,
+            "host_timeout_seconds": NATIVE_QUALIFICATION_TIMEOUT_SECONDS,
+            "host_duration_seconds": round(duration_seconds, 6),
+            "report_bytes_limit": QUALIFICATION_REPORT_MAX_BYTES,
+        },
+        "frozen": False,
+        "sampled_inputs": [],
+        "requested_frames": MAX_ACTIVE_FRAMES,
+        "completed_frames": result.get("active_frames_completed"),
+        "observations": {
+            "status": result.get("status", "unknown"),
+            "capture_frames_requested": list(PHASE06_CALIBRATION_FRAMES),
+            "capture_frames_completed": result.get("capture_frames", []),
+            "images": captured_images,
+        },
+        "outcomes": {
+            "calibration": ("captures_ready" if len(captured_images) > 0
+                            else "incomplete"),
+            "semantic_t0": "unresolved",
+        },
+        "run_report": report_path.relative_to(Path("local/qualification")).as_posix(),
+    }
+    frozen_payload["contract_identity"] = hashlib.sha256(
+        json.dumps(frozen_payload, sort_keys=True, separators=(",", ":"))
+        .encode("utf-8")).hexdigest()
+    if not active_scene_contract_is_valid(frozen_payload) or not _write_active_scene_contract(
+            contract_path, frozen_payload, run_directory):
+        return {"status": "active_scene_contract_write_failed",
+                "private_identity_recorded": False}
+    return {
+        "status": "active_scene_calibration_recorded",
+        "private_identity_recorded": True,
+        "active_frames_requested": MAX_ACTIVE_FRAMES,
+        "active_frames_completed": result.get("active_frames_completed"),
+        "capture_frames_completed": len(captured_images),
+        "calibration_outcome": frozen_payload["outcomes"]["calibration"],
+        "semantic_t0": "unresolved",
+    }
+
+
+def active_scene_contract_status(path: Path, *, require_frozen: bool) -> str:
+    if path != PHASE06_CONTRACT_PATH:
+        return "active_scene_contract_path_rejected"
+    if (path.is_symlink() or not path.is_file() or not ignored(path) or
+            any(parent.is_symlink() for parent in (
+                Path("local"), Path("local/qualification")))):
+        return "active_scene_contract_unavailable"
+    try:
+        contract = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "active_scene_contract_invalid"
+    if not active_scene_contract_is_valid(contract):
+        return "active_scene_contract_invalid"
+    if require_frozen and contract.get("frozen") is not True:
+        return "active_scene_contract_unfrozen"
+    return "active_scene_contract_valid"
 def run_selected_acceptance(input_root: Path,
                             importer: str | Path | list[str] | None,
                             *,
@@ -2183,6 +2608,10 @@ def main() -> int:
     parser.add_argument("--video-state-diagnostic", action="store_true",
                         help="retain the native guest-video activity diagnostic in the "
                              "ignored local report")
+    parser.add_argument("--active-scene", choices=("calibrate", "native", "frontend"),
+                        help="calibrate local active-scene captures or validate a frozen contract")
+    parser.add_argument("--scene-contract",
+                        help="canonical ignored local Phase 06 contract path")
     parser.add_argument("--acceptance", action="store_true",
                         help="require independent selected import, guest, frontend and title outcomes")
     parser.add_argument("--frontend", action="store_true",
@@ -2195,6 +2624,8 @@ def main() -> int:
     parser.add_argument("--user-live-corroboration", action="store_true",
                         help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if (args.active_scene is None) != (args.scene_contract is None):
+        parser.error("--active-scene and --scene-contract must be used together")
     if (args.video_advance_frames < 0 or
             args.video_advance_frames > MAX_VIDEO_ADVANCE_FRAMES or
             (args.scripted_start and args.video_advance_frames != 0)):
@@ -2218,6 +2649,34 @@ def main() -> int:
             args.frontend or args.scripted_start or args.video_advance_frames or
             args.video_state_diagnostic):
         parser.error("title review operates only on a completed private acceptance report")
+
+    if args.active_scene is not None:
+        if (args.check_fresh or args.negative_controls or args.acceptance or
+                args.frontend or args.scripted_start or args.video_advance_frames or
+                args.video_state_diagnostic or review_requested or
+                args.input_root != "local/roms" or
+                args.scene_contract != PHASE06_CONTRACT_PATH.as_posix()):
+            parser.error("active-scene mode accepts only the private default input root "
+                         "and canonical Phase 06 contract path")
+        if args.active_scene == "calibrate":
+            result = calibrate_active_scene(
+                Path(args.input_root), args.importer,
+                Path(args.scene_contract))
+            print(json.dumps(result, sort_keys=True))
+            return (0 if result.get("status") == "active_scene_calibration_recorded" and
+                    result.get("calibration_outcome") == "captures_ready" else 1)
+        contract_status = active_scene_contract_status(
+            Path(args.scene_contract), require_frozen=True)
+        if contract_status != "active_scene_contract_valid":
+            print(json.dumps({"status": contract_status,
+                              "private_identity_recorded": False}, sort_keys=True))
+            return 1
+        not_ready = ("active_scene_native_not_implemented"
+                     if args.active_scene == "native" else
+                     "active_scene_frontend_not_implemented")
+        print(json.dumps({"status": not_ready,
+                          "private_identity_recorded": False}, sort_keys=True))
+        return 1
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)

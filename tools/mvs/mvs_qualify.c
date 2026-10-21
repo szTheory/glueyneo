@@ -18,6 +18,10 @@
                           GN_MVS_V3_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
 #define MAX_INPUT_SCRIPT_FRAMES 64u
+#define MAX_ACTIVE_INPUT_EVENTS 64u
+#define MAX_ACTIVE_FRAMES 1200u
+#define MAX_CAPTURE_FRAMES 6u
+#define MAX_ACTIVE_SCHEDULE_BYTES 4096u
 #define MVS_FRAME_CYCLES UINT64_C(202752)
 #define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(600)
 
@@ -25,6 +29,20 @@ typedef struct {
     uint32_t coin_frame;
     uint32_t start_frame;
 } input_script;
+
+typedef struct {
+    uint32_t frame;
+    uint32_t mask;
+} active_input_event;
+
+typedef struct {
+    uint32_t active_frames;
+    size_t input_count;
+    active_input_event inputs[MAX_ACTIVE_INPUT_EVENTS];
+    size_t capture_count;
+    uint32_t captures[MAX_CAPTURE_FRAMES];
+    const char *capture_directory;
+} active_schedule;
 
 typedef struct {
     uint32_t chunks;
@@ -167,12 +185,77 @@ static int valid_frame_output_path(const char *path) {
     return 1;
 }
 
+static int valid_active_capture_directory(const char *path) {
+    static const char prefix[] = "local/qualification/phase06/run-";
+    const size_t prefix_size = sizeof(prefix) - 1u;
+    if (path == NULL || strlen(path) != prefix_size + 32u ||
+        memcmp(path, prefix, prefix_size) != 0) return 0;
+    for (size_t index = prefix_size; index < prefix_size + 32u; ++index) {
+        const char value = path[index];
+        if (!((value >= '0' && value <= '9') ||
+              (value >= 'a' && value <= 'f'))) return 0;
+    }
+#if defined(_WIN32)
+    const char *components[] = {
+        "local", "local\\qualification", "local\\qualification\\phase06",
+        path
+    };
+    for (size_t index = 0u; index < sizeof(components) / sizeof(components[0]);
+         ++index) {
+        const DWORD attributes = GetFileAttributesA(components[index]);
+        if (attributes == INVALID_FILE_ATTRIBUTES ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u ||
+            (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u) return 0;
+    }
+#else
+    struct stat status;
+    const char *components[] = {
+        "local", "local/qualification", "local/qualification/phase06", path
+    };
+    for (size_t index = 0u; index < sizeof(components) / sizeof(components[0]);
+         ++index) {
+        if (lstat(components[index], &status) != 0 ||
+            !S_ISDIR(status.st_mode) || S_ISLNK(status.st_mode)) return 0;
+    }
+#endif
+    return 1;
+}
+
+static int valid_active_capture_path(const char *path) {
+    static const char prefix[] = "local/qualification/phase06/run-";
+    static const char frame_marker[] = "/frame-";
+    static const char suffix[] = ".ppm";
+    const size_t prefix_size = sizeof(prefix) - 1u;
+    const size_t marker_size = sizeof(frame_marker) - 1u;
+    const size_t suffix_size = sizeof(suffix) - 1u;
+    if (path == NULL || strlen(path) != prefix_size + 32u + marker_size +
+                                      4u + suffix_size ||
+        memcmp(path, prefix, prefix_size) != 0 ||
+        memcmp(path + prefix_size + 32u, frame_marker, marker_size) != 0 ||
+        memcmp(path + prefix_size + 32u + marker_size + 4u,
+               suffix, suffix_size) != 0) return 0;
+    for (size_t index = prefix_size; index < prefix_size + 32u; ++index) {
+        const char value = path[index];
+        if (!((value >= '0' && value <= '9') ||
+              (value >= 'a' && value <= 'f'))) return 0;
+    }
+    for (size_t index = prefix_size + 32u + marker_size;
+         index < prefix_size + 32u + marker_size + 4u; ++index) {
+        if (path[index] < '0' || path[index] > '9') return 0;
+    }
+    char directory[sizeof(prefix) + 32u];
+    memcpy(directory, path, prefix_size + 32u);
+    directory[prefix_size + 32u] = '\0';
+    return valid_active_capture_directory(directory);
+}
+
 static int write_private_ppm(const char *path, const uint32_t *pixels,
                              size_t pixel_count) {
     if (path == NULL) return 1;
     static const char header[] = "P6\n320 224\n255\n";
     if (pixel_count != (size_t)320u * (size_t)224u ||
-        !valid_frame_output_path(path)) return 0;
+        (!valid_frame_output_path(path) &&
+         !valid_active_capture_path(path))) return 0;
     FILE *file = fopen(path, "wbx");
     if (file == NULL) return 0;
     int ok = fwrite(header, 1u, sizeof(header) - 1u, file) ==
@@ -383,10 +466,161 @@ static int scripted_frame_failure(const gn_instance *instance,
     return 0;
 }
 
+static void print_active_capture_frames(const uint32_t *frames, size_t count) {
+    putchar('[');
+    for (size_t index = 0u; index < count; ++index)
+        printf("%s%u", index == 0u ? "" : ",", frames[index]);
+    putchar(']');
+}
+
+static void print_active_input_events(const active_schedule *schedule) {
+    putchar('[');
+    for (size_t index = 0u; index < schedule->input_count; ++index)
+        printf("%s{\"frame\":%u,\"mask\":%u}",
+               index == 0u ? "" : ",", schedule->inputs[index].frame,
+               schedule->inputs[index].mask);
+    putchar(']');
+}
+
+static int print_native_failure_object(const gn_mvs_failure *failure);
+
+static int active_capture_path(const active_schedule *schedule, uint32_t frame,
+                               char *out_path, size_t capacity) {
+    if (schedule == NULL || schedule->capture_directory == NULL ||
+        out_path == NULL || capacity == 0u) return 0;
+    const int length = snprintf(out_path, capacity, "%s/frame-%04u.ppm",
+                                schedule->capture_directory, frame);
+    return length > 0 && (size_t)length < capacity &&
+           valid_active_capture_path(out_path);
+}
+
+static void print_active_guest_fault(const gn_instance *instance,
+                                     const gn_run_result *result,
+                                     uint32_t requested, uint32_t completed,
+                                     const uint32_t *requested_captures,
+                                     size_t requested_capture_count,
+                                     const uint32_t *completed_captures,
+                                     size_t completed_capture_count) {
+    gn_mvs_failure failure;
+    memset(&failure, 0, sizeof(failure));
+    const int have_failure =
+        gn_private_mvs_failure(instance, &failure) == GN_STATUS_OK &&
+        failure.valid == 1u;
+    const int guest_executed = have_failure != 0
+        ? failure.guest_executed != 0u : 1;
+    gn_mvs_bus_fault_observation observation;
+    memset(&observation, 0, sizeof(observation));
+    (void)gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation));
+    printf("{\"status\":\"unsupported_guest_event\",\"guest_executed\":%s,"
+           "\"start_observed\":true,"
+           "\"active_frames_requested\":%u,\"active_frames_completed\":%u,"
+           "\"capture_frames_requested\":",
+           guest_executed != 0 ? "true" : "false", requested, completed);
+    print_active_capture_frames(requested_captures, requested_capture_count);
+    printf(",\"capture_frames\":");
+    print_active_capture_frames(completed_captures, completed_capture_count);
+    if (result != NULL)
+        printf(",\"first_unsupported_event\":{\"pc\":%u,\"opcode\":%u,"
+               "\"mame_unmapped_write_count\":%u,"
+               "\"mame_watchdog_pet_count\":%u,"
+               "\"mame_watchdog_reset_count\":%u}",
+               result->fault_pc, (unsigned)result->instruction_register,
+               observation.mame_unmapped_write_count,
+               observation.mame_watchdog_pet_count,
+               observation.mame_watchdog_reset_count);
+    if (have_failure != 0) (void)print_native_failure_object(&failure);
+    puts("}");
+}
+
+static int run_active_frames(gn_instance *instance,
+                             const active_schedule *schedule,
+                             int start_observed) {
+    if (instance == NULL || schedule == NULL) return 1;
+    uint32_t held_mask = 0u;
+    size_t next_input = 0u;
+    size_t next_capture = 0u;
+    uint32_t completed_captures[MAX_CAPTURE_FRAMES] = {0u};
+    uint32_t completed = 0u;
+    if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
+        return print_native_execution_error(instance);
+    for (uint32_t frame = 0u; frame < schedule->active_frames; ++frame) {
+        if (next_input < schedule->input_count &&
+            schedule->inputs[next_input].frame == frame) {
+            held_mask = schedule->inputs[next_input].mask;
+            ++next_input;
+        }
+        if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
+            return print_native_execution_error(instance);
+        gn_run_result result;
+        const gn_status status =
+            gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
+        if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
+            return print_native_execution_error(instance);
+        if (result.reason == GN_RUN_FAULT) {
+            print_active_guest_fault(instance, &result, schedule->active_frames,
+                                     completed, schedule->captures,
+                                     schedule->capture_count,
+                                     completed_captures, next_capture);
+            return 0;
+        }
+        if (result.reason == GN_RUN_STOPPED) {
+            printf("{\"status\":\"guest_stopped\",\"guest_executed\":true,"
+                   "\"start_observed\":%s,\"active_frames_requested\":%u,"
+                   "\"active_frames_completed\":%u,"
+                   "\"capture_frames_requested\":",
+                   start_observed != 0 ? "true" : "false",
+                   schedule->active_frames, completed);
+            print_active_capture_frames(schedule->captures,
+                                        schedule->capture_count);
+            printf(",\"capture_frames\":");
+            print_active_capture_frames(completed_captures, next_capture);
+            puts("}");
+            return 0;
+        }
+        ++completed;
+        if (next_capture < schedule->capture_count &&
+            schedule->captures[next_capture] == frame) {
+            char path[160];
+            if (!active_capture_path(schedule, frame, path, sizeof(path)) ||
+                !render_local_frame(instance, path)) {
+                printf("{\"status\":\"native_video_unavailable\","
+                       "\"guest_executed\":true,\"start_observed\":%s,"
+                       "\"active_frames_requested\":%u,"
+                       "\"active_frames_completed\":%u,"
+                       "\"capture_frames_requested\":",
+                       start_observed != 0 ? "true" : "false",
+                       schedule->active_frames, completed);
+                print_active_capture_frames(schedule->captures,
+                                            schedule->capture_count);
+                printf(",\"capture_frames\":");
+                print_active_capture_frames(completed_captures, next_capture);
+                puts("}");
+                return 1;
+            }
+            completed_captures[next_capture] = frame;
+            ++next_capture;
+        }
+    }
+    printf("{\"status\":\"active_frames_completed\","
+           "\"guest_executed\":true,\"start_observed\":%s,"
+           "\"active_frames_requested\":%u,"
+           "\"active_frames_completed\":%u,\"capture_frames_requested\":",
+           start_observed != 0 ? "true" : "false",
+           schedule->active_frames, completed);
+    print_active_capture_frames(schedule->captures, schedule->capture_count);
+    printf(",\"capture_frames\":");
+    print_active_capture_frames(completed_captures, next_capture);
+    printf(",\"sampled_inputs\":");
+    print_active_input_events(schedule);
+    puts("}");
+    return 0;
+}
+
 static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
                               const gn_mvs_attract_verdict *verdict,
                               const input_script *script,
-                              const char *frame_output_path) {
+                              const char *frame_output_path,
+                              const active_schedule *active) {
     for (uint32_t frame = 1u; frame <= MAX_INPUT_SCRIPT_FRAMES; ++frame) {
         uint32_t inputs = 0u;
         if (frame == script->coin_frame) inputs |= GN_MVS_INPUT_COIN1;
@@ -408,6 +642,8 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             return 1;
         }
         if (progress.player_start_with_p1_indication != 0u) {
+            if (active != NULL)
+                return run_active_frames(instance, active, 1);
             if (!render_local_frame(instance, frame_output_path)) {
                 puts("{\"status\":\"native_video_unavailable\"}");
                 return 1;
@@ -417,6 +653,17 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) break;
+    }
+    if (active != NULL) {
+        printf("{\"status\":\"start_input_not_observed\","
+               "\"guest_executed\":true,\"start_observed\":false,"
+               "\"active_frames_requested\":%u,"
+               "\"active_frames_completed\":0,"
+               "\"capture_frames_requested\":",
+               active->active_frames);
+        print_active_capture_frames(active->captures, active->capture_count);
+        puts(",\"capture_frames\":[]}");
+        return 0;
     }
     if (!render_local_frame(instance, frame_output_path)) {
         puts("{\"status\":\"native_video_unavailable\"}");
@@ -964,6 +1211,7 @@ static int gn_mvs_qualify_parse_bundle_v3(
 
 static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
                                                const input_script *script,
+                                               const active_schedule *active,
                                                const char *frame_output_path,
                                                uint32_t video_advance_frames) {
     if (instance == NULL) return 1;
@@ -1003,7 +1251,7 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
             gn_mvs_attract_verdict verdict;
             if (get_attract_start(instance, &verdict))
                 return run_scripted_start(instance, profile.chunks, &verdict,
-                                          script, frame_output_path);
+                                          script, frame_output_path, active);
         } else {
             const int attract_status = report_attract_start(
                 instance, profile.chunks, frame_output_path,
@@ -1063,10 +1311,92 @@ static int gn_mvs_qualify_execute_with_script(gn_instance *instance,
 }
 
 int gn_mvs_qualify_execute(gn_instance *instance) {
-    return gn_mvs_qualify_execute_with_script(instance, NULL, NULL, 0u);
+    return gn_mvs_qualify_execute_with_script(instance, NULL, NULL, NULL, 0u);
 }
 
 #ifndef GN_MVS_QUALIFY_NO_MAIN
+static int parse_decimal_u32(const char **cursor, uint32_t *out_value) {
+    if (cursor == NULL || *cursor == NULL || out_value == NULL ||
+        **cursor < '0' || **cursor > '9') return 0;
+    uint32_t value = 0u;
+    do {
+        const uint32_t digit = (uint32_t)(**cursor - '0');
+        if (value > (UINT32_MAX - digit) / 10u) return 0;
+        value = value * 10u + digit;
+        ++*cursor;
+    } while (**cursor >= '0' && **cursor <= '9');
+    *out_value = value;
+    return 1;
+}
+
+static int parse_active_inputs(const char *text, active_schedule *schedule) {
+    if (text == NULL || schedule == NULL || *text == '\0' ||
+        strlen(text) > MAX_ACTIVE_SCHEDULE_BYTES) return 0;
+    const char *cursor = text;
+    uint32_t previous_frame = 0u;
+    int have_previous = 0;
+    while (*cursor != '\0') {
+        if (schedule->input_count == MAX_ACTIVE_INPUT_EVENTS) return 0;
+        uint32_t frame = 0u;
+        if (!parse_decimal_u32(&cursor, &frame) || *cursor != ':') return 0;
+        ++cursor;
+        if (frame >= schedule->active_frames ||
+            (have_previous != 0 && frame <= previous_frame) ||
+            cursor[0] != '0' || cursor[1] != 'x') return 0;
+        cursor += 2;
+        if (*cursor == '\0') return 0;
+        uint32_t mask = 0u;
+        size_t digits = 0u;
+        while (*cursor != '\0' && *cursor != ',') {
+            uint32_t digit;
+            if (*cursor >= '0' && *cursor <= '9') digit = (uint32_t)(*cursor - '0');
+            else if (*cursor >= 'a' && *cursor <= 'f') digit = (uint32_t)(*cursor - 'a') + 10u;
+            else if (*cursor >= 'A' && *cursor <= 'F') digit = (uint32_t)(*cursor - 'A') + 10u;
+            else return 0;
+            if (mask > (UINT32_MAX - digit) / 16u) return 0;
+            mask = mask * 16u + digit;
+            ++cursor;
+            ++digits;
+        }
+        if (digits == 0u || (mask & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u)
+            return 0;
+        schedule->inputs[schedule->input_count++] =
+            (active_input_event){frame, mask};
+        previous_frame = frame;
+        have_previous = 1;
+        if (*cursor == ',') {
+            ++cursor;
+            if (*cursor == '\0') return 0;
+        }
+    }
+    return schedule->input_count != 0u;
+}
+
+static int parse_capture_frames(const char *text, active_schedule *schedule) {
+    if (text == NULL || schedule == NULL || *text == '\0' ||
+        strlen(text) > MAX_ACTIVE_SCHEDULE_BYTES) return 0;
+    const char *cursor = text;
+    uint32_t previous_frame = 0u;
+    int have_previous = 0;
+    while (*cursor != '\0') {
+        if (schedule->capture_count == MAX_CAPTURE_FRAMES) return 0;
+        uint32_t frame = 0u;
+        if (!parse_decimal_u32(&cursor, &frame) ||
+            frame >= schedule->active_frames ||
+            (have_previous != 0 && frame <= previous_frame)) return 0;
+        schedule->captures[schedule->capture_count++] = frame;
+        previous_frame = frame;
+        have_previous = 1;
+        if (*cursor == ',') {
+            ++cursor;
+            if (*cursor == '\0') return 0;
+        } else if (*cursor != '\0') {
+            return 0;
+        }
+    }
+    return schedule->capture_count != 0u;
+}
+
 static int parse_video_advance_frames(const char *text, uint32_t *out_frames) {
     if (text == NULL || out_frames == NULL || *text == '\0') return 0;
     uint32_t value = 0u;
@@ -1086,6 +1416,11 @@ int main(int argc, char **argv) {
     if (argc < 2 || argv[1] == NULL || argv[1][0] == '\0') return 2;
     input_script script;
     const input_script *script_pointer = NULL;
+    active_schedule active;
+    memset(&active, 0, sizeof(active));
+    const active_schedule *active_pointer = NULL;
+    const char *frame_inputs_text = NULL;
+    const char *capture_frames_text = NULL;
     const char *frame_output_path = NULL;
     uint32_t video_advance_frames = 0u;
     int video_advance_frames_set = 0;
@@ -1104,6 +1439,22 @@ int main(int argc, char **argv) {
             if (!parse_video_advance_frames(argv[++index],
                                             &video_advance_frames)) return 2;
             video_advance_frames_set = 1;
+        } else if (strcmp(argv[index], "--active-frames") == 0 &&
+                   index + 1 < argc && active.active_frames == 0u) {
+            const char *text = argv[++index];
+            if (!parse_decimal_u32(&text, &active.active_frames) ||
+                *text != '\0' || active.active_frames == 0u ||
+                active.active_frames > MAX_ACTIVE_FRAMES) return 2;
+            active_pointer = &active;
+        } else if (strcmp(argv[index], "--frame-inputs") == 0 &&
+                   index + 1 < argc && frame_inputs_text == NULL) {
+            frame_inputs_text = argv[++index];
+        } else if (strcmp(argv[index], "--capture-frames") == 0 &&
+                   index + 1 < argc && capture_frames_text == NULL) {
+            capture_frames_text = argv[++index];
+        } else if (strcmp(argv[index], "--capture-directory") == 0 &&
+                   index + 1 < argc && active.capture_directory == NULL) {
+            active.capture_directory = argv[++index];
         } else if (strcmp(argv[index], "--video-state-diagnostic") == 0 &&
                    video_state_diagnostic == 0) {
             video_state_diagnostic = 1;
@@ -1111,7 +1462,21 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    if ((frame_inputs_text != NULL || capture_frames_text != NULL ||
+         active.capture_directory != NULL) && active_pointer == NULL) return 2;
+    if (active_pointer != NULL) {
+        if (frame_inputs_text != NULL &&
+            !parse_active_inputs(frame_inputs_text, &active)) return 2;
+        if ((capture_frames_text == NULL) !=
+            (active.capture_directory == NULL)) return 2;
+        if (capture_frames_text != NULL &&
+            (!parse_capture_frames(capture_frames_text, &active) ||
+             !valid_active_capture_directory(active.capture_directory))) return 2;
+    }
     if ((script_pointer != NULL && video_advance_frames_set != 0) ||
+        (active_pointer != NULL &&
+         (script_pointer == NULL || video_advance_frames_set != 0 ||
+          frame_output_path != NULL || video_state_diagnostic != 0)) ||
         (video_state_diagnostic != 0 && frame_output_path == NULL)) return 2;
     FILE *file = fopen(argv[1], "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
@@ -1162,7 +1527,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     const int result = gn_mvs_qualify_execute_with_script(
-        instance, script_pointer, frame_output_path, video_advance_frames);
+        instance, script_pointer, active_pointer, frame_output_path,
+        video_advance_frames);
     if (video_state_diagnostic != 0)
         print_private_video_activity(instance);
     gn_destroy(instance);

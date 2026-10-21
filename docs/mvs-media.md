@@ -238,6 +238,20 @@ frontend screenshot has only the successful-video lower bound, so the two are
 not claimed as the same emulated state. Plan 05-04 execution is complete;
 the separate named Phase 05 verification/UAT step remains pending.
 
+Phase 06 adds a bounded active-scene calibration path. After the existing
+ordinary coin/start prelude observes the BIOS P1-start indication, frame zero
+is the first requested active frame. `mvs_qualify` accepts up to 1,200 active
+frames, 64 ordered full-mask input events in `FRAME:0xMASK` form, and six
+strictly ordered capture indices. Requested and completed frames/captures are
+reported separately; captures are written only after successful frame
+execution to the validated ignored
+`local/qualification/phase06/run-<32 lowercase hex>/frame-NNNN.ppm` directory.
+The maintained wrapper's `--active-scene calibrate --scene-contract
+local/qualification/phase06-contract.json` command records bounded exploratory
+images and exact local identities. Calibration leaves `frozen` false and T0
+unresolved; native/frontend acceptance requires a separately frozen contract.
+A BIOS start indication or calibration capture does not establish active play.
+
 For a focused local video diagnosis, invoke `mvs_qualify` directly with
 `--video-state-diagnostic` alongside `--frame-output`. It writes aggregate
 guest-written VRAM/palette counts, visible sprite/zoom counts, and currently
