@@ -21809,6 +21809,38 @@ static void move_long_immediate_to_address_indirect_neighbors_stay_unsupported(v
     }
 }
 
+static void move_long_immediate_to_predecrement_writes_longword_and_updates_base(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0x2f, 0x3c, 0x12, 0x34, 0x56, 0x78}; /* MOVE.L #$12345678,-(A7) */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[7] = UINT32_C(0x1c4);
+    state.ssp = UINT32_C(0x1c4);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    const size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c2), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x5678), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), memory.write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234), memory.write_values[1]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), observation.ssp);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+}
+
 /* Guest-observed encoding (05-20): CLR.B (xxx).L. PRM section 4 CLR, pp. 4-73
  * to 4-74 (the MC68000 reads the byte before clearing it; N=0, Z=1, V=0, C=0,
  * X unchanged); UM Rev. 9.1 Table 8-6 (p. 8-6) CLR byte memory 8(1/1) plus
@@ -37496,6 +37528,7 @@ int main(void) {
     RUN_TEST(or_word_predecrement_odd_source_commits_before_vector_three);
     RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_address_indirect_writes_two_words_in_20_cycles);
+    RUN_TEST(move_long_immediate_to_predecrement_writes_longword_and_updates_base);
     RUN_TEST(move_long_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
     RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);
