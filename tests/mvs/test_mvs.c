@@ -891,6 +891,8 @@ static void check_start_input(const uint8_t *bundle, size_t size) {
     assert(gn_load(instance, &fixture) == GN_STATUS_OK);
     assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_COIN1) ==
            GN_STATUS_UNSUPPORTED_PROFILE);
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_A) ==
+           GN_STATUS_UNSUPPORTED_PROFILE);
     gn_destroy(instance);
 }
 
@@ -2570,6 +2572,163 @@ static uint8_t io_status_byte(const gn_instance *instance, uint32_t address) {
     return value;
 }
 
+static void assert_p1_control_bus(const gn_instance *instance,
+                                  uint8_t expected_control) {
+    const uint16_t expected_word = (uint16_t)(
+        ((uint16_t)expected_control << 8) | UINT16_C(0x00ff));
+    const uint32_t byte_addresses[] = {
+        UINT32_C(0x00300000), UINT32_C(0x0031ff7e),
+        UINT32_C(0x00300001), UINT32_C(0x0031ff7f)};
+    const uint8_t expected_bytes[] = {
+        expected_control, expected_control, UINT8_C(0xff), UINT8_C(0xff)};
+    for (size_t index = 0u; index < sizeof(byte_addresses) / sizeof(byte_addresses[0]);
+         ++index) {
+        assert(io_status_byte(instance, byte_addresses[index]) ==
+               expected_bytes[index]);
+    }
+    uint16_t value = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00300000), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0031ff7e), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+}
+
+static void check_mvs_p1_guest_held_case(const uint8_t *bundle, size_t size,
+                                         uint32_t input_mask,
+                                         uint8_t expected_control) {
+    static const uint32_t byte_addresses[] = {
+        UINT32_C(0x00300000), UINT32_C(0x0031ff7e)};
+    static const uint32_t word_addresses[] = {
+        UINT32_C(0x00300000), UINT32_C(0x0031ff7e)};
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    const uint16_t expected_word = (uint16_t)(
+        ((uint16_t)expected_control << 8) | UINT16_C(0x00ff));
+    uint8_t *code = emit_move_b_imm(media.bios + 0x100u, UINT8_C(0x5a),
+                                    UINT32_C(0x00100000));
+    code = emit16(emit16(code, UINT16_C(0x46fc)), UINT16_C(0x2700));
+    uint8_t *loop = code;
+    uint8_t *failure_branches[4];
+    size_t branch_index = 0u;
+    for (size_t index = 0u;
+         index < sizeof(byte_addresses) / sizeof(byte_addresses[0]); ++index) {
+        code = emit_move_b_from(code, byte_addresses[index]);
+        code = emit16(emit16(code, UINT16_C(0x0c00)), expected_control);
+        failure_branches[branch_index++] = code;
+        code = emit16(code, UINT16_C(0x6600));
+    }
+    for (size_t index = 0u;
+         index < sizeof(word_addresses) / sizeof(word_addresses[0]); ++index) {
+        code = emit_move_w_from(code, word_addresses[index]);
+        code = emit16(emit16(code, UINT16_C(0x0c40)), expected_word);
+        failure_branches[branch_index++] = code;
+        code = emit16(code, UINT16_C(0x6600));
+    }
+    uint8_t *loop_branch = code;
+    code = emit16(code, UINT16_C(0x6000));
+    uint8_t *failure = code;
+    code = emit_move_b_imm(code, 0u, UINT32_C(0x00100000));
+    emit_stop(code);
+    for (size_t index = 0u; index < branch_index; ++index) {
+        const ptrdiff_t displacement = failure - (failure_branches[index] + 2u);
+        assert(displacement >= -128 && displacement <= 127);
+        failure_branches[index][1] = (uint8_t)displacement;
+    }
+    const ptrdiff_t loop_displacement = loop - (loop_branch + 2u);
+    assert(loop_displacement >= -128 && loop_displacement <= 127);
+    loop_branch[1] = (uint8_t)loop_displacement;
+
+    gn_instance *instance = bb_start(&media);
+    assert(gn_set_mvs_inputs(instance, input_mask) == GN_STATUS_OK);
+    for (unsigned frame = 0u; frame < 3u; ++frame) {
+        gn_run_result run;
+        assert(gn_run_mvs(instance, UINT64_C(202752), &run) == GN_STATUS_OK);
+        assert(run.reason == GN_RUN_BUDGET);
+    }
+    uint8_t marker = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x00100000), &marker) ==
+           GN_STATUS_OK);
+    assert(marker == UINT8_C(0x5a));
+    assert_p1_control_bus(instance, expected_control);
+    assert(io_status_byte(instance, UINT32_C(0x00320001)) == UINT8_C(0x1f));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xff));
+    gn_destroy(instance);
+    free(media.copy);
+}
+
+static void check_mvs_p1_control_boundaries(const uint8_t *bundle, size_t size) {
+    static const struct {
+        uint32_t mask;
+        uint8_t control;
+    } cases[] = {
+        {GN_MVS_INPUT_P1_UP, UINT8_C(0xfe)},
+        {GN_MVS_INPUT_P1_DOWN, UINT8_C(0xfd)},
+        {GN_MVS_INPUT_P1_LEFT, UINT8_C(0xfb)},
+        {GN_MVS_INPUT_P1_RIGHT, UINT8_C(0xf7)},
+        {GN_MVS_INPUT_P1_A, UINT8_C(0xef)},
+        {GN_MVS_INPUT_P1_B, UINT8_C(0xdf)},
+        {GN_MVS_INPUT_P1_C, UINT8_C(0xbf)},
+        {GN_MVS_INPUT_P1_D, UINT8_C(0x7f)},
+        {GN_MVS_INPUT_P1_UP | GN_MVS_INPUT_P1_A | GN_MVS_INPUT_P1_D,
+         UINT8_C(0x6e)},
+        {GN_MVS_INPUT_P1_LEFT | GN_MVS_INPUT_P1_RIGHT, UINT8_C(0xf3)},
+        {GN_MVS_INPUT_P1_UP | GN_MVS_INPUT_P1_DOWN |
+             GN_MVS_INPUT_P1_LEFT | GN_MVS_INPUT_P1_RIGHT,
+         UINT8_C(0xf0)},
+        {GN_MVS_INPUT_P1_UP | GN_MVS_INPUT_P1_DOWN |
+             GN_MVS_INPUT_P1_LEFT | GN_MVS_INPUT_P1_RIGHT |
+             GN_MVS_INPUT_P1_A | GN_MVS_INPUT_P1_B |
+             GN_MVS_INPUT_P1_C | GN_MVS_INPUT_P1_D,
+         UINT8_C(0x00)}
+    };
+    assert(GN_MVS_INPUT_COIN1 == UINT32_C(0x00000001));
+    assert(GN_MVS_INPUT_P1_START == UINT32_C(0x00000002));
+    assert(GN_MVS_INPUT_SUPPORTED_MASK == UINT32_C(0x000003ff));
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index)
+        check_mvs_p1_guest_held_case(bundle, size, cases[index].mask,
+                                     cases[index].control);
+
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *first = bb_start(&media);
+    gn_instance *second = bb_start(&media);
+    assert(gn_set_mvs_inputs(first,
+        GN_MVS_INPUT_P1_UP | GN_MVS_INPUT_P1_B) == GN_STATUS_OK);
+    assert(gn_set_mvs_inputs(second,
+        GN_MVS_INPUT_P1_RIGHT | GN_MVS_INPUT_P1_A) == GN_STATUS_OK);
+    assert_p1_control_bus(first, UINT8_C(0xde));
+    assert_p1_control_bus(second, UINT8_C(0xe7));
+    assert(gn_set_mvs_inputs(first, UINT32_C(0x80000000)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert_p1_control_bus(first, UINT8_C(0xde));
+    assert(gn_set_mvs_inputs(first, 0u) == GN_STATUS_OK);
+    assert_p1_control_bus(first, UINT8_C(0xff));
+
+    /* A successful reset, load and unload/reload each begin with released P1.
+     * An invalid candidate load leaves the live instance and its held state. */
+    assert(gn_reset(first) == GN_STATUS_OK);
+    assert_p1_control_bus(first, UINT8_C(0xff));
+    assert(gn_set_mvs_inputs(first, GN_MVS_INPUT_P1_LEFT) == GN_STATUS_OK);
+    gn_mvs_manifest invalid_manifest = media.manifest;
+    invalid_manifest.region_count = 0u;
+    assert(gn_load_mvs(first, &invalid_manifest) == GN_STATUS_INVALID_MEDIA);
+    assert_p1_control_bus(first, UINT8_C(0xfb));
+    assert(gn_load_mvs(first, &media.manifest) == GN_STATUS_OK);
+    assert_p1_control_bus(first, UINT8_C(0xff));
+    assert_p1_control_bus(second, UINT8_C(0xe7));
+    assert(gn_set_mvs_inputs(first, GN_MVS_INPUT_P1_C) == GN_STATUS_OK);
+    assert(gn_unload(first) == GN_STATUS_OK);
+    assert(gn_set_mvs_inputs(first, 0u) == GN_STATUS_INVALID_STATE);
+    assert(gn_load_mvs(first, &media.manifest) == GN_STATUS_OK);
+    assert_p1_control_bus(first, UINT8_C(0xff));
+    assert_p1_control_bus(second, UINT8_C(0xe7));
+    gn_destroy(first);
+    gn_destroy(second);
+    free(media.copy);
+}
+
 static void check_io_status(const uint8_t *bundle, size_t size) {
     guest_media media;
     open_guest_media(bundle, size, &media);
@@ -2706,6 +2865,8 @@ static void check_mvs_controls_guest(const uint8_t *bundle, size_t size) {
            fault.access == GN_MVS_BUS_ACCESS_READ && fault.width == 1u);
     gn_destroy(rejected);
     free(unmapped.copy);
+
+    check_mvs_p1_control_boundaries(bundle, size);
 }
 
 /* uPD4990A calendar (plan 05-21 rerun 8, D-07). The selected boot writes the
