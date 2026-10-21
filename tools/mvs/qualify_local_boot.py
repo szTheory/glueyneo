@@ -1928,7 +1928,7 @@ def run_selected_qualification(input_root: Path,
 
 PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
 PHASE06_RUN_ROOT = Path("local/qualification/phase06")
-PHASE06_CALIBRATION_FRAMES = (0, 29, 59, 119, 239, 599)
+PHASE06_CALIBRATION_FRAMES = (0, 29, 59, 119, 239, MAX_ACTIVE_FRAMES - 1)
 
 
 def active_scene_contract_is_valid(contract: object) -> bool:
