@@ -9653,6 +9653,141 @@ static void neg_data_register_counter_preflight_preserves_registers_and_flags(vo
     cpu = NULL;
 }
 
+/* Guest-observed ASR.W memory shift, including d16(A6). PRM §4 ASL/ASR
+ * pp. 4-20–4-22 defines sign fill, X/C from the shifted-out low bit, N/Z,
+ * and cleared V. UM Rev. 9.1 Table 8-7 p. 8-6 gives 8(1/1)+; Table 8-1
+ * p. 8-2 supplies each word-sized data-alterable EA surcharge. */
+static void asr_word_memory_eas_cover_table_cycles_and_flags(void) {
+    static const struct {
+        unsigned mode;
+        unsigned absolute_register;
+        unsigned extension_words;
+        uint16_t extension[2];
+        uint64_t ea_cycles;
+    } forms[] = {
+        {2u, 0u, 0u, {0u, 0u}, UINT64_C(4)},
+        {3u, 0u, 0u, {0u, 0u}, UINT64_C(4)},
+        {4u, 0u, 0u, {0u, 0u}, UINT64_C(6)},
+        {5u, 0u, 1u, {UINT16_C(0x0010), 0u}, UINT64_C(8)},
+        {6u, 0u, 1u, {UINT16_C(0x0000), 0u}, UINT64_C(10)},
+        {7u, 0u, 1u, {UINT16_C(0x0180), 0u}, UINT64_C(8)},
+        {7u, 1u, 2u, {0u, UINT16_C(0x0180)}, UINT64_C(12)},
+    };
+    static const uint16_t operands[] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x0002),
+        UINT16_C(0x7fff), UINT16_C(0x8000), UINT16_C(0x8001),
+        UINT16_C(0xffff),
+    };
+
+    for (size_t form_index = 0u;
+         form_index < sizeof(forms) / sizeof(forms[0]); ++form_index) {
+        const unsigned base_count = forms[form_index].mode == 7u ? 1u : 8u;
+        const uint64_t cycles = UINT64_C(8) + forms[form_index].ea_cycles;
+        for (unsigned base_index = 0u; base_index < base_count; ++base_index) {
+            for (size_t sample = 0u;
+                 sample < sizeof(operands) / sizeof(operands[0]); ++sample) {
+                setUp();
+                create_cpu();
+                const unsigned ea_register = forms[form_index].mode == 7u
+                    ? forms[form_index].absolute_register : base_index;
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe0c0) |
+                    (uint16_t)(forms[form_index].mode << 3) |
+                    (uint16_t)ea_register);
+                uint8_t program[6];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                for (unsigned word = 0u;
+                     word < forms[form_index].extension_words; ++word)
+                    emit_word(program, &length,
+                              forms[form_index].extension[word]);
+                TEST_ASSERT_TRUE(length <= sizeof(program));
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    before.data_registers[reg] =
+                        UINT32_C(0xa5a50000) | (uint32_t)(reg * 0x101u);
+                    before.address_registers[reg] =
+                        UINT32_C(0x240) + (uint32_t)(reg * 0x10u);
+                }
+                before.data_registers[0] = 0u;
+                if (forms[form_index].mode != 7u) {
+                    uint32_t base = UINT32_C(0x180);
+                    if (forms[form_index].mode == 4u)
+                        base += UINT32_C(2);
+                    else if (forms[form_index].mode == 5u)
+                        base -= UINT32_C(0x10);
+                    before.address_registers[ea_register] = base;
+                }
+                before.ssp = before.address_registers[7];
+                before.sr = UINT16_C(0x271f);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                memory.rom[0x180u] = (uint8_t)(operands[sample] >> 8);
+                memory.rom[0x181u] = (uint8_t)operands[sample];
+
+                const size_t read_start = memory.ordered_read_count;
+                const size_t write_start = memory.write_attempts;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(2u + forms[form_index].extension_words,
+                    memory.ordered_read_count - read_start);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                    memory.ordered_read_addresses[read_start]);
+                for (unsigned word = 0u;
+                     word < forms[form_index].extension_words; ++word)
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + word * 2u,
+                        memory.ordered_read_addresses[read_start + 1u + word]);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                    memory.ordered_read_addresses[read_start + 1u +
+                        forms[form_index].extension_words]);
+                TEST_ASSERT_EQUAL_UINT(write_start + 1u, memory.write_attempts);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                    memory.write_addresses[write_start]);
+                uint16_t expected_result = (uint16_t)(operands[sample] >> 1);
+                if ((operands[sample] & UINT16_C(0x8000)) != 0u)
+                    expected_result = (uint16_t)(expected_result |
+                                                 UINT16_C(0x8000));
+                TEST_ASSERT_EQUAL_HEX16(expected_result,
+                    memory.write_values[write_start]);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) +
+                    forms[form_index].extension_words * UINT32_C(2), after.pc);
+                uint16_t expected_sr = (uint16_t)(before.sr & UINT16_C(0xffe0));
+                if ((expected_result & UINT16_C(0x8000)) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                if (expected_result == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                if ((operands[sample] & UINT16_C(1)) != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                            after.data_registers[reg]);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    uint32_t expected_address = before.address_registers[reg];
+                    if (reg == ea_register && forms[form_index].mode == 3u)
+                        expected_address += UINT32_C(2);
+                    else if (reg == ea_register &&
+                             forms[form_index].mode == 4u)
+                        expected_address -= UINT32_C(2);
+                    TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                            after.address_registers[reg]);
+                }
+                tearDown();
+            }
+        }
+    }
+}
+
 /* Guest-observed LSR.W (An)+. PRM §4 LSL/LSR pp. 4-113–4-115 defines the
  * one-bit zero-fill operation, X/C from the outgoing low bit, N/Z from the
  * word result, V clear and Dn unaffected. MC68000 UM Rev. 9.1 Table 8-7
@@ -37040,6 +37175,7 @@ int main(void) {
     RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
     RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
+    RUN_TEST(asr_word_memory_eas_cover_table_cycles_and_flags);
     RUN_TEST(lsr_word_postincrement_memory_shifts_in_12_cycles);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
