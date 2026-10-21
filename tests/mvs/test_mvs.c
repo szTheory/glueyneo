@@ -1943,6 +1943,8 @@ static void RETRO_CALLCONV adapter_video_refresh(const void *data,
 
 static uint8_t *emit_video_ram_word(uint8_t *code, uint16_t offset,
                                     uint16_t value);
+static uint32_t sprite_frame_pixel(const uint8_t *pixels, size_t pitch,
+                                   size_t x, size_t y);
 
 static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
                                          int timeout_only, int draw_video) {
@@ -1953,11 +1955,14 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
     uint8_t *bios = (uint8_t *)manifest.regions[0].source;
     uint8_t *program = (uint8_t *)manifest.regions[1].source;
     uint8_t *fixed = NULL;
+    uint8_t *sprites = NULL;
     for (size_t index = 0u; index < manifest.region_count; ++index) {
         if (manifest.regions[index].role == GN_MVS_REGION_FIXED)
             fixed = (uint8_t *)manifest.regions[index].source;
+        if (manifest.regions[index].role == GN_MVS_REGION_SPRITES)
+            sprites = (uint8_t *)manifest.regions[index].source;
     }
-    assert(fixed != NULL);
+    assert(fixed != NULL && (draw_video != 4 || sprites != NULL));
     memset(fixed, 0, (size_t)0x20000u);
     fixed[0x20u + 0x10u] = UINT8_C(0x20);
     fixed[0x20u + 0x18u] = UINT8_C(0x03);
@@ -1979,7 +1984,8 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
         code = emit_move_b_imm(code, 1u, GN_MVS_BIOS_START_FLAG);
     }
     code = emit_jsr(code, GN_MVS_PLAYER_START_ENTRY);
-    emit_stop(code);
+    if (draw_video == 4) emit_jmp(code, UINT32_C(0xc00100));
+    else emit_stop(code);
     emit_rts(program + GN_MVS_USER_ENTRY);
     uint8_t *player = program + GN_MVS_PLAYER_START_ENTRY;
     if (draw_video == 1) {
@@ -2014,6 +2020,70 @@ static uint8_t *make_adapter_input_bundle(const uint8_t *bundle, size_t size,
         const ptrdiff_t displacement = player - (skip_video + 2u);
         assert(displacement >= -128 && displacement <= 127);
         skip_video[1] = (uint8_t)displacement;
+    } else if (draw_video == 4) {
+        /* Guest-selected scenery positions scroll beneath stationary player
+         * and projectile strips; transparent pens expose lower-priority
+         * scenery and FIX stays in front. Layout ancestry: SNK Hardware
+         * pp.4,15-21 and pinned MAME S32-S38b in docs/mvs-media.md. */
+        memset(sprites, 0, (size_t)0x180u);
+        fixed[0x38u] = 0u;
+        fixed[0x20u] = 0u;
+        fixed[0x28u] = 0u;
+        sprites[0x40u] = UINT8_C(0x81);
+        sprites[0x00u] = UINT8_C(0xf1);
+        sprites[0x42u] = UINT8_C(0x02);
+        sprites[0x41u] = UINT8_C(0x04);
+        sprites[0x43u] = UINT8_C(0x08);
+        sprites[0xc0u] = UINT8_C(0x01); /* tile 1: player pen at x=0 */
+        sprites[0x140u] = UINT8_C(0x02); /* tile 2: projectile at x=1 */
+        player = emit_video_ram_word(player, UINT16_C(0x7022),
+                                     UINT16_C(0x2001));
+        player = emit_video_ram_word(player, UINT16_C(0x8000),
+                                     UINT16_C(0xffff));
+        player = emit_video_ram_word(player, UINT16_C(0x8200),
+                                     UINT16_C(0xf801));
+        player = emit_video_ram_word(player, UINT16_C(0x0000), 0u);
+        player = emit_video_ram_word(player, UINT16_C(0x0001),
+                                     UINT16_C(0x0100));
+        for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+            const uint32_t sprite_palette = UINT32_C(0x400000) +
+                (uint32_t)(UINT16_C(0x10) + pen) * UINT32_C(2);
+            const uint32_t fixed_palette = UINT32_C(0x400000) +
+                (uint32_t)(UINT16_C(0x20) + pen) * UINT32_C(2);
+            player = emit_move_w_imm(player, UINT16_C(0x20f0), sprite_palette);
+            player = emit_move_w_imm(player, UINT16_C(0x4f00), fixed_palette);
+        }
+        /* Later sprite strips overlay scenery; each uses a distinct palette. */
+        for (uint16_t strip = 1u; strip <= 2u; ++strip) {
+            player = emit_video_ram_word(player, (uint16_t)(0x8000u + strip), 0xffffu);
+            player = emit_video_ram_word(player, (uint16_t)(0x8200u + strip), 0xf801u);
+            player = emit_video_ram_word(player, (uint16_t)(0x8400u + strip),
+                                         strip == 1u ? 0x0400u : 0x0c00u);
+            player = emit_video_ram_word(player, (uint16_t)(strip * 0x40u), strip);
+            player = emit_video_ram_word(player, (uint16_t)(strip * 0x40u + 1u),
+                                         strip == 1u ? 0x0300u : 0x0400u);
+        }
+        player = emit_move_w_imm(player, 0x7fffu, UINT32_C(0x400062));
+        player = emit_move_w_imm(player, 0x6ff0u, UINT32_C(0x400082));
+        player = emit_move_w_imm(player, UINT16_C(0x100f),
+                                 UINT32_C(0x401ffe));
+        player = emit_move_b_from(player, UINT32_C(0x00300000));
+        player = emit16(emit16(player, UINT16_C(0x0c00)), UINT16_C(0x00f7));
+        uint8_t *right_branch = player;
+        player = emit16(player, UINT16_C(0x6700)); /* BEQ.s, patched below. */
+        player = emit_video_ram_word(player, UINT16_C(0x8400),
+                                     UINT16_C(0x0400));
+        uint8_t *skip_right = player;
+        player = emit16(player, UINT16_C(0x6000)); /* BRA.s, patched below. */
+        uint8_t *right_position = player;
+        player = emit_video_ram_word(player, UINT16_C(0x8400),
+                                     UINT16_C(0x0c00));
+        ptrdiff_t displacement = right_position - (right_branch + 2u);
+        assert(displacement >= -128 && displacement <= 127);
+        right_branch[1] = (uint8_t)displacement;
+        displacement = player - (skip_right + 2u);
+        assert(displacement >= -128 && displacement <= 127);
+        skip_right[1] = (uint8_t)displacement;
     }
     emit_rts(player);
     return copy;
@@ -2294,6 +2364,79 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
     free(adapter_bundle);
 }
 
+static void check_mvs_adapter_composition(const uint8_t *bundle,
+                                          size_t bundle_size) {
+    uint8_t *adapter_bundle = make_adapter_input_bundle(
+        bundle, bundle_size, 0, 4);
+    struct retro_game_info game = {NULL, adapter_bundle, bundle_size, NULL};
+    const gn_mvs_manifest manifest = bundle_manifest(adapter_bundle,
+                                                       bundle_size, NULL);
+    const size_t frame_bytes = (size_t)320u * 224u * sizeof(uint32_t);
+    uint8_t *native_pixels = (uint8_t *)malloc(frame_bytes);
+    assert(native_pixels != NULL);
+    memset(adapter_video_data, 0, sizeof(adapter_video_data));
+    memset(adapter_video_pixels, 0xa5, sizeof(adapter_video_pixels));
+    adapter_video_calls = 0u;
+    adapter_input_polls = 0u;
+    adapter_p1_joypad_state = 0u;
+    retro_set_environment(environment);
+    retro_set_input_poll(adapter_input_poll);
+    retro_set_input_state(adapter_p1_input_state);
+    retro_set_video_refresh(adapter_video_refresh);
+    assert(retro_load_game(&game));
+    expect_one_log_line("glueyneo: MVS bundle loaded");
+
+    gn_instance *native = NULL;
+    assert(gn_create(&native) == GN_STATUS_OK);
+    assert(gn_load_mvs(native, &manifest) == GN_STATUS_OK);
+    for (unsigned frame = 0u; frame < 3u; ++frame) {
+        const int moved = frame == 1u;
+        adapter_p1_joypad_state = (uint16_t)(
+            (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+            (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+            (moved ? (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT) : 0u));
+        retro_run();
+        assert(adapter_video_calls == (size_t)frame + 1u);
+        assert(adapter_video_data[frame] != NULL &&
+               adapter_video_width[frame] == 320u &&
+               adapter_video_height[frame] == 224u &&
+               adapter_video_pitch[frame] == 320u * sizeof(uint32_t));
+
+        const uint32_t inputs = GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START |
+            (moved ? GN_MVS_INPUT_P1_RIGHT : 0u);
+        assert(gn_set_mvs_inputs(native, inputs) == GN_STATUS_OK);
+        gn_run_result run;
+        assert(gn_run_mvs(native, UINT64_C(202752), &run) == GN_STATUS_OK);
+        assert(run.reason == GN_RUN_BUDGET);
+        size_t produced = 0u;
+        assert(gn_private_mvs_render_frame(native, 320u, 224u, 320u * 4u,
+            native_pixels, frame_bytes, &produced) == GN_STATUS_OK);
+        assert(produced == (size_t)320u * 224u);
+        assert(memcmp(adapter_video_pixels[frame], native_pixels,
+                      frame_bytes) == 0);
+
+        /* Player/projectile remain fixed as the scenery moves under them.
+         * FIX red at x=9 covers scenery; its hole at x=8 reveals the player. */
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  9u, 0u) == UINT32_C(0x00ff0000));
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  8u, 0u) == UINT32_C(0x00ffffff));
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  25u, 0u) == UINT32_C(0x00ffff00));
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  moved ? 26u : 10u, 0u) == UINT32_C(0x0000ff00));
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  moved ? 10u : 26u, 0u) == UINT32_C(0x000000ff));
+        assert(sprite_frame_pixel((const uint8_t *)adapter_video_pixels[frame], 320u * 4u,
+                                  300u, 0u) == UINT32_C(0x000000ff));
+    }
+    assert(adapter_input_polls == 3u);
+    gn_destroy(native);
+    retro_unload_game();
+    free(native_pixels);
+    free(adapter_bundle);
+}
+
 static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     retro_set_environment(environment);
     retro_init();
@@ -2397,6 +2540,7 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     free(zoom_bundle);
     check_mvs_adapter_start_response(bundle, bundle_size);
     check_mvs_adapter_right_guest_pixels(bundle, bundle_size);
+    check_mvs_adapter_composition(bundle, bundle_size);
     retro_deinit();
     free(mutated);
     log_interface_offered = false;
@@ -4358,6 +4502,16 @@ static void check_mvs_fixed_renderer(const uint8_t *bundle, size_t size) {
     produced = 77u;
     assert(gn_private_mvs_render_frame(instance, 320u, 224u, SIZE_MAX,
                                        pixels, SIZE_MAX, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u && pixels[0] == 0xa5u);
+    produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 0u, 224u, 0u,
+                                       pixels, 0u, &produced) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert(produced == 0u && pixels[0] == 0xa5u);
+    produced = 77u;
+    assert(gn_private_mvs_render_frame(instance, 320u, 0u, 320u * 4u,
+                                       pixels, 0u, &produced) ==
            GN_STATUS_INVALID_ARGUMENT);
     assert(produced == 0u && pixels[0] == 0xa5u);
     assert(gn_private_mvs_render_frame(instance, 320u, 224u, 320u * 4u,

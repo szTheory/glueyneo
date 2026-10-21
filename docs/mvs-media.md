@@ -1361,6 +1361,15 @@ These are explicit implementation limits, not a claim about the selected
 title. Selected-screen behavior must be checked at the real guest boundary
 before claiming attract/title coverage.
 
+Plan 06-03 adds a synthetic guest composition check that writes the sprite,
+FIX map and scenery/player/projectile palette groups through the emulated bus.
+Across three input observations the guest moves scenery beneath stationary
+player and projectile strips, while an opaque FIX pixel stays in front and a
+transparent FIX pixel leaves the player visible. Native and libretro callback output must match pixel-for-pixel. This
+qualifies the shared composition seam and its input-driven movement; it does
+not stand in for the separately recorded selected-media scene observations or
+establish complete title, analog-color or physical-board fidelity.
+
 ## Attract/start predicate
 
 This is the contract plan 05-08 implements; it uses only addresses and values
