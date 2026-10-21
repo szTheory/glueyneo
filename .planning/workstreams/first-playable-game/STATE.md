@@ -3,19 +3,19 @@ gsd_state_version: "1.0"
 milestone: first-playable-game
 current_phase: 06
 current_phase_name: Active Title Control
-current_plan: 3 of 4
+current_plan: 4 of 4
 status: executing
-stopped_at: Completed Phase 06 Plan 02; continuing authorized execute step with Plan 03
-last_updated: "2026-10-21T17:50:34.953Z"
-state_head: b75dfd1efc530408daa4d7bf317c345b631b768e
+stopped_at: Completed Phase 06 Plan 03; continuing authorized execute step inline with Plan 04
+last_updated: "2026-10-21T18:27:57.764Z"
+state_head: f4334ce56a9ebe8a62cdf2b8257e089aa23563f5
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 70
-  completed_plans: 68
+  completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Phase 06 Plans 01/02 complete; native scene pairs passed; Plan 03 is next. GAME-03/GAME-04 await remaining execution and named verification.
+last_activity_desc: Phase 06 Plans 01/02/03 complete; current native pairs and timing checks passed; Plan 04 is next. GAME-03/GAME-04 await remaining execution and named verification.
 ---
 
 # Project State
@@ -30,7 +30,7 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 ## Current Position
 
 **Phase:** 06 (Active Title Control) — EXECUTING
-Current Plan: 3 of 4
+Current Plan: 4 of 4
 **Status:** Executing Phase 06
 
 Phase05 was accepted on 2026-10-20 with all four plans complete, 18/18
@@ -41,7 +41,7 @@ security dispositions remain retained. Current acceptance is owned by
 [05-UAT.md](phases/05-selected-mvs-boot/05-UAT.md) and
 [05-VERIFICATION.md](phases/05-selected-mvs-boot/05-VERIFICATION.md).
 
-Phase06 has four dependent plans and ten tasks. Plans06-01 and06-02 are complete.
+Phase06 has four dependent plans and ten tasks. Plans06-01,06-02 and06-03 are complete.
 Plan06-01 proves the original synthetic input seam. The recovered
 [Plan06-02 summary](phases/06-active-title-control/06-02-SUMMARY.md) establishes
 the ordinary first-character opening Mission 1 on-foot native segment: ten
@@ -50,9 +50,11 @@ the aggregate passed on current identities. The final public suite passed72/72;
 CPU semantics passed ASan/UBSan1/1. Runtime/harness findings were repaired and
 independently re-reviewed. Exact private evidence and failed outcomes remain local.
 
-The current target is Plan06-03, expanding independent composition evidence and
-repeated-frame/cadence accounting. Plan06-04 still owns actual pinned RetroArch
-controlled-scene evidence. GAME-03/GAME-04 and named verification remain pending.
+Plan06-03 added independent composition and actual-clock frame accounting,
+including error prefixes and MVS-specific frontend cadence. Final public checks
+passed72/72 and SDK sanitizers2/2; ten refreshed native invocations and all eight
+scene predicates plus aggregate passed. The current target is Plan06-04: actual
+pinned RetroArch controlled-scene evidence and security/validation integration. GAME-03/GAME-04 and named verification remain pending.
 Continue the authorized execute step with `$gsd-execute-phase 06 --ws first-playable-game`.
 
 ## Established Results and Open Work
@@ -60,7 +62,7 @@ Continue the authorized execute step with `$gsd-execute-phase 06 --ws first-play
 - Phase04 accepted 2026-10-12 for its original public fixture, frontend scenario
   and bounded Z80/YM2610 candidate workloads. Its62 live completed plans remain.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 Complete after named UAT.
-- Phase06 Active Title Control is in progress with 2/4 plans executed; Phase07 Sound and Scenario Qualification is unstarted.
+- Phase06 Active Title Control is in progress with 3/4 plans executed; Phase07 Sound and Scenario Qualification is unstarted.
 - The source-qualified unmapped sound-write discard repair is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`, with retained synthetic evidence.
 - The maintained runner records bounded first-main-or-sound diagnostics and
@@ -84,7 +86,7 @@ Continue the authorized execute step with `$gsd-execute-phase 06 --ws first-play
 
 Progress:[█████░░░░░] 50%; two of four phases accepted.
 The active plan count includes62 completed Phase04 plans, four completed Phase05
-plans, two completed Phase06 plans and two pending Phase06 plans. The38 retired Phase05 plans and33
+plans, three completed Phase06 plans and one pending Phase06 plan. The38 retired Phase05 plans and33
 execution summaries are retained as history; they did not establish boot acceptance.
 
 ## Decisions and Continuity
@@ -101,8 +103,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-21T17:50:34.678Z
-**Stopped at:** Completed Phase 06 Plan 02; continuing authorized execute step with Plan 03
+**Last session:** 2026-10-21T18:27:57.538Z
+**Stopped at:** Completed Phase 06 Plan 03; continuing authorized execute step inline with Plan 04
 **Resume file:** None
 
 ## Performance Metrics
@@ -137,7 +139,7 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-No Phase05 acceptance blocker remains. Phase06 is in progress; Plan06-03 is
+No Phase05 acceptance blocker remains. Phase06 is in progress; Plan06-04 is
 the next execution target via `$gsd-execute-phase 06 --ws first-playable-game`.
 Native active control and scrolling passed in Plan06-02. Actual frontend scene
 evidence remains Plan06-04; audible sound remains Phase07.

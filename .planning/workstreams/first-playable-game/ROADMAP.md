@@ -105,7 +105,7 @@ Plans:
   1. A user can enter the selected active scene in RetroArch and use the documented mapping to move and fire; the effects come from guest execution and emulated input, not title-specific canned output.
   2. A user can see the scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing behavior stated precisely and original slowdown preserved where modeled.
 
-**Plans**: 2/4 plans executed; ten tasks in four dependent waves. Execution is in progress; named verification remains pending.
+**Plans**: 3/4 plans executed; ten tasks in four dependent waves. Execution is in progress; named verification remains pending.
 
 Plans:
 
@@ -119,7 +119,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 06-03-PLAN.md — Independent composition regressions and coherent MVS frame/event cadence; preserve the 60Hz public fixture.
+- [x] 06-03-PLAN.md — Independent composition regressions and coherent MVS frame/event cadence; preserve the 60Hz public fixture.
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -163,7 +163,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
-|6. Active Title Control| 2/4 | In Progress; two plans remain |—|
+|6. Active Title Control| 3/4 | In Progress; one plan remains |—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
