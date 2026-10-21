@@ -130,6 +130,11 @@ add_test(NAME owned_cpu_semantics COMMAND owned_cpu_semantics)
 set_tests_properties(owned_cpu_semantics PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_neg_word_displacement
+  COMMAND owned_cpu_semantics --test neg_word_displacement_a6_uses_16_cycles)
+set_tests_properties(owned_cpu_neg_word_displacement PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 set_tests_properties(owned_cpu_negative PROPERTIES
   LABELS "owned-cpu;owned-diagnostic-control"
   TIMEOUT 30)
