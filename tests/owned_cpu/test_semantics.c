@@ -18075,9 +18075,15 @@ static void abcd_register_data_register_pairs_use_decimal_carry_and_sticky_zero(
             if (source_register == destination_register) {
                 /* Aliasing reads one pre-instruction register value twice. */
                 source_decimal = destination_decimal;
+                if (source_register == 0u) {
+                    /* Include 00 + 00 with Z already set to exercise stickiness. */
+                    destination_decimal = 0u;
+                    source_decimal = 0u;
+                }
             }
             const unsigned extend_in = case_index & 1u;
-            const unsigned zero_in = (case_index >> 1) & 1u;
+            const unsigned zero_in = source_register == 0u &&
+                destination_register == 0u ? 1u : (case_index >> 1) & 1u;
             const unsigned decimal_sum = destination_decimal + source_decimal +
                 extend_in;
             const unsigned decimal_carry = decimal_sum >= 100u ? 1u : 0u;
