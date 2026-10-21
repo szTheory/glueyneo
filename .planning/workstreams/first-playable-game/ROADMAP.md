@@ -22,7 +22,7 @@ they do not supply current executable instructions.
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
-- [ ] **Phase 6: Active Title Control** — planned; execution pending.
+- [ ] **Phase 6: Active Title Control** — in progress; Plan 06-01 complete, three plans remain.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
@@ -105,15 +105,15 @@ Plans:
   1. A user can enter the selected active scene in RetroArch and use the documented mapping to move and fire; the effects come from guest execution and emulated input, not title-specific canned output.
   2. A user can see the scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing behavior stated precisely and original slowdown preserved where modeled.
 
-**Plans**: 4 plans; ten tasks in four dependent waves. Execution and named verification remain pending.
+**Plans**: 1/4 plans executed; ten tasks in four dependent waves. Execution is in progress; named verification remains pending.
 
 Plans:
 
 **Wave 1**
 
-- [ ] 06-01-PLAN.md — Additive P1 held controls through native guest and libretro pixels, with lifecycle/isolation controls.
+- [x] 06-01-PLAN.md — Additive P1 held controls through native guest and libretro pixels, with lifecycle/isolation controls.
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2**
 
 - [ ] 06-02-PLAN.md — Bounded native schedules, ordinary first-character Mission1 entry and frozen movement/fire/scroll causal pairs.
 
@@ -163,7 +163,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
-|6. Active Title Control|0/4|Planned; execution pending|—|
+|6. Active Title Control| 1/4 | In Progress; three plans remain |—|
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
