@@ -1472,7 +1472,10 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
                                       (uint8_t)~channel_bit);
                     return 1;
                 }
-                break;
+                /* MAME routes offsets 0x30/0x70 with bit 1 clear to its
+                 * bookkeeping coin counters. These outputs are not guest-
+                 * visible and this core does not model physical counters. */
+                return 1;
             default:
                 break;
             }

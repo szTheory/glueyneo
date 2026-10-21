@@ -366,6 +366,14 @@ static int is_data_alterable_memory_ea(uint16_t opcode) {
         (mode < 7u || (mode == 7u && reg <= 1u));
 }
 
+static int is_word_memory_shift_destination(uint16_t opcode) {
+    /* The size field 3 selects the one-bit word memory form. The EA must be
+     * memory-alterable; register-result shifts use a separate encoding. */
+    const uint16_t family = (uint16_t)(opcode & UINT16_C(0xffc0));
+    return (family == UINT16_C(0xe0c0) || family == UINT16_C(0xe2c0)) &&
+        is_data_alterable_memory_ea(opcode) != 0;
+}
+
 static int is_move_long_address_register_to_memory(uint16_t opcode) {
     const uint16_t destination_ea = (uint16_t)(
         (((opcode >> 6) & UINT16_C(0x0007)) << 3) |
@@ -415,8 +423,18 @@ static int is_move_byte_immediate_to_data_alterable_memory(uint16_t opcode) {
 static int is_static_bit_modify_data_alterable_memory(uint16_t opcode) {
     if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x0800)) return 0;
     const unsigned operation = (unsigned)((opcode >> 6) & 3u);
-    if (operation != 2u && operation != 3u) return 0; /* BCLR/BSET only */
+    if (operation != 1u && operation != 2u && operation != 3u)
+        return 0; /* BCHG/BCLR/BSET; BTST has its own read-only path. */
     return is_data_alterable_memory_ea(opcode);
+}
+
+static unsigned negx_data_alterable_memory_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x4000) ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    const unsigned size = (unsigned)((opcode >> 6) & 3u);
+    if (size > 2u) return 0u;
+    return size == 0u ? 1u : size == 1u ? 2u : 4u;
 }
 
 static int dynamic_bit_operation_data_alterable_memory(uint16_t opcode) {
@@ -512,9 +530,13 @@ static int is_divu_word_source_to_data_register(uint16_t opcode) {
     return mode == 7u && reg >= 2u && reg <= 4u;
 }
 
-static int is_divs_word_data_register_source(uint16_t opcode) {
-    /* This slice admits only DIVS.W Dm,Dn; other source EAs remain closed. */
-    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0x81c0);
+static int is_divs_word_source_to_data_register(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf1c0)) != UINT16_C(0x81c0)) return 0;
+    const unsigned mode = (unsigned)((opcode >> 3) & 7u);
+    const unsigned reg = (unsigned)(opcode & 7u);
+    /* Admit Dn and the immediate data-word source observed in the selected
+     * guest. Keep An-direct, memory and PC-relative forms explicitly closed. */
+    return mode == 0u || (mode == 7u && reg == 4u);
 }
 
 static uint64_t divs_word_register_cycles(int64_t dividend,
@@ -590,6 +612,22 @@ static unsigned or_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static unsigned and_data_alterable_memory_source_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xc000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode > 2u || is_data_alterable_memory_ea(opcode) == 0) return 0u;
+    return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
+}
+
+static unsigned and_data_register_memory_destination_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xc000)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode < 4u || opmode > 6u ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    return opmode == 4u ? 1u : opmode == 5u ? 2u : 4u;
+}
+
 static unsigned or_data_register_width(uint16_t opcode) {
     /* This is OR <Dn>,Dn: direction=EA-to-Dn, source mode=Dn direct. The
      * opmode selects byte/word/long; opmode 011 remains DIVU.W. */
@@ -651,6 +689,15 @@ static unsigned sub_data_register_memory_destination_width(uint16_t opcode) {
 
 static unsigned eor_data_register_memory_destination_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf100)) != UINT16_C(0xb100)) return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode < 4u || opmode > 6u ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    return opmode == 4u ? 1u : opmode == 5u ? 2u : 4u;
+}
+
+static unsigned or_data_register_memory_destination_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xf100)) != UINT16_C(0x8100)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
     if (opmode < 4u || opmode > 6u ||
         is_data_alterable_memory_ea(opcode) == 0)
@@ -1250,6 +1297,280 @@ static owned_cpu_status execute_eor_data_register_to_memory(
     if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
     else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
     else set_move_flags(cpu, result);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
+static owned_cpu_status execute_and_data_register_to_memory(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const unsigned width = and_data_register_memory_destination_width(opcode);
+    data_alterable_memory_ea ea;
+    owned_cpu_status status = resolve_data_alterable_memory_ea(
+        cpu, opcode, cursor, width, &ea);
+    if (status != OWNED_CPU_OK) {
+        if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = opcode;
+        }
+        return status;
+    }
+
+    /* NXP MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 gives AND Dn,<M> 8(1/1)+
+     * for byte/word and 12(1/2)+ for long. Table 8-1 p. 8-2 adds the
+     * destination effective-address cost. PRM §4 AND pp. 4-15 to 4-17
+     * defines source AND destination -> destination, N/Z from the result,
+     * cleared V/C and preserved X. These are MC68000 model timings; the
+     * owned bus callback order is not an independent silicon trace. */
+    const uint64_t instruction_cycles =
+        (width == 4u ? UINT64_C(12) : UINT64_C(8)) + ea.address_cycles;
+    if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        /* The manual establishes vector 3 for the odd access, not this
+         * partial auto-update chronology. Preserve the existing AND.W
+         * (An)+ boundary and keep the detail as owned-core behavior. */
+        if (ea.has_base_update != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         ea.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    uint32_t operand = 0u;
+    if (width == 1u) {
+        uint8_t byte = 0u;
+        status = read_byte(cpu, ea.address, &byte);
+        operand = byte;
+    } else if (width == 2u) {
+        uint16_t word = 0u;
+        status = read_word(cpu, ea.address, &word);
+        operand = word;
+    } else {
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = read_word(cpu, ea.address, &high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, ea.address + UINT32_C(2), &low);
+        operand = ((uint32_t)high << 16) | (uint32_t)low;
+    }
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    const unsigned source_register = (unsigned)((opcode >> 9) & 7u);
+    const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+                          width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+    const uint32_t result =
+        (operand & cpu->data_registers[source_register]) & mask;
+    if (width == 1u) {
+        status = write_byte(cpu, ea.address, (uint8_t)result);
+    } else if (width == 2u) {
+        status = write_word(cpu, ea.address, (uint16_t)result);
+    } else {
+        status = write_word(cpu, ea.address, (uint16_t)(result >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, ea.address + UINT32_C(2),
+                                (uint16_t)result);
+    }
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
+    else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
+    else set_move_flags(cpu, result);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
+static owned_cpu_status execute_or_data_register_to_memory(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const unsigned width = or_data_register_memory_destination_width(opcode);
+    data_alterable_memory_ea ea;
+    owned_cpu_status status = resolve_data_alterable_memory_ea(
+        cpu, opcode, cursor, width, &ea);
+    if (status != OWNED_CPU_OK) {
+        if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = opcode;
+        }
+        return status;
+    }
+
+    /* NXP MC68000 UM Rev. 9.1 Table 8-4 gives OR Dn,<M> 8(1/1)+ for
+     * byte/word and 12(1/2)+ for long. Table 8-1 adds destination-EA cost. */
+    const uint64_t instruction_cycles =
+        (width == 4u ? UINT64_C(12) : UINT64_C(8)) + ea.address_cycles;
+    if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        /* The manuals establish vector 3 for an odd word/long access but do
+         * not specify auto-update chronology. Match the shared data-alterable
+         * resolver's already-qualified EOR RMW exception boundary. */
+        if (ea.has_base_update != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         ea.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    uint32_t operand = 0u;
+    if (width == 1u) {
+        uint8_t byte = 0u;
+        status = read_byte(cpu, ea.address, &byte);
+        operand = byte;
+    } else if (width == 2u) {
+        uint16_t word = 0u;
+        status = read_word(cpu, ea.address, &word);
+        operand = word;
+    } else {
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = read_word(cpu, ea.address, &high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, ea.address + UINT32_C(2), &low);
+        operand = ((uint32_t)high << 16) | (uint32_t)low;
+    }
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    const unsigned source_register = (unsigned)((opcode >> 9) & 7u);
+    const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+                          width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+    const uint32_t result =
+        (operand | cpu->data_registers[source_register]) & mask;
+    if (width == 1u) {
+        status = write_byte(cpu, ea.address, (uint8_t)result);
+    } else if (width == 2u) {
+        status = write_word(cpu, ea.address, (uint16_t)result);
+    } else {
+        status = write_word(cpu, ea.address, (uint16_t)(result >> 16));
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, ea.address + UINT32_C(2),
+                                (uint16_t)result);
+    }
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (width == 1u) set_move_byte_flags(cpu, (uint8_t)result);
+    else if (width == 2u) set_move_word_flags(cpu, (uint16_t)result);
+    else set_move_flags(cpu, result);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
+static owned_cpu_status execute_word_memory_shift(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    data_alterable_memory_ea ea;
+    owned_cpu_status status = resolve_data_alterable_memory_ea(
+        cpu, opcode, cursor, 2u, &ea);
+    if (status != OWNED_CPU_OK) {
+        if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = opcode;
+        }
+        return status;
+    }
+
+    const int arithmetic_right = (opcode & UINT16_C(0x0200)) == 0u;
+    /* MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives word-memory ASR/LSR
+     * 8(1/1)+; Table 8-1 p. 8-2 supplies the destination EA time. */
+    const uint64_t instruction_cycles = UINT64_C(8) + ea.address_cycles;
+    if ((ea.address & UINT32_C(1)) != 0u) {
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        /* The manual establishes vector 3 for an odd word access, but not
+         * this partial base-update chronology. Match the existing owned RMW
+         * contract and keep it distinct from a hardware claim. */
+        if (ea.has_base_update != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         ea.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    uint16_t operand = 0u;
+    status = read_word(cpu, ea.address, &operand);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+        write_address_register(cpu, ea.base_register, ea.updated_base);
+
+    uint16_t result = (uint16_t)(operand >> 1);
+    if (arithmetic_right != 0 && (operand & UINT16_C(0x8000)) != 0u)
+        result = (uint16_t)(result | UINT16_C(0x8000));
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~(SR_X | SR_N | SR_Z | SR_V | SR_C));
+    if (arithmetic_right != 0 && (result & UINT16_C(0x8000)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if ((operand & UINT16_C(1)) != 0u)
+        flags = (uint16_t)(flags | SR_X | SR_C);
+
+    status = write_word(cpu, ea.address, result);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    cpu->sr = flags;
     *cycles = instruction_cycles;
     return OWNED_CPU_OK;
 }
@@ -2312,23 +2633,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((product & UINT32_C(0x80000000)) != 0u)
             cpu->sr = (uint16_t)(cpu->sr | SR_N);
         *cycles = instruction_cycles;
-    } else if (is_divs_word_data_register_source(*opcode) != 0) {
-        /* This diagnosed slice accepts the register-direct source encoding
-         * only. PRM §4 DIVS pp. 4-92–4-95 defines signed 32/16 division,
-         * packed signed remainder/quotient, flags and overflow behavior. */
+    } else if (is_divs_word_source_to_data_register(*opcode) != 0) {
+        /* The diagnosed slice accepts Dn and immediate word sources. PRM §4
+         * DIVS pp. 4-92–4-95 defines signed 32/16 division, packed signed
+         * remainder/quotient, flags and overflow behavior. */
+        const unsigned source_mode = (unsigned)((*opcode >> 3) & 7u);
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        uint16_t source_word = 0u;
+        uint64_t source_ea_cycles = 0u;
+        if (source_mode == 0u) {
+            source_word = (uint16_t)cpu->data_registers[source_register];
+        } else {
+            /* Immediate DIVS.W consumes one extension word and adds the
+             * four-clock immediate EA cost from UM Table 8-1. */
+            status = fetch_word(cpu, &cursor, &source_word);
+            if (status != OWNED_CPU_OK) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+                return status;
+            }
+            source_ea_cycles = UINT64_C(4);
+        }
         const int64_t dividend = sign_extend_long_signed(
             cpu->data_registers[destination_register]);
         const int32_t divisor = sign_extend_word_signed(
-            (uint16_t)cpu->data_registers[source_register]);
+            source_word);
 
         if (divisor == 0) {
             /* UM Rev. 9.1 Table 8-14 p. 8-11 specifies 38 clocks for the
-             * divide-by-zero exception. The frame saves PC after the opcode;
-             * N/Z/V are undefined, so retain them, clear defined C, and keep
-             * X unchanged. */
-            const uint64_t exception_cycles = UINT64_C(38);
+             * divide-by-zero exception, plus source EA time. The frame saves
+             * PC after acquired extensions; undefined flags stay deterministic. */
+            const uint64_t exception_cycles =
+                UINT64_C(38) + source_ea_cycles;
             status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
                                      exception_cycles, 1u, 0u);
             if (status != OWNED_CPU_OK) return status;
@@ -2342,7 +2679,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
 
         const uint64_t instruction_cycles =
-            divs_word_register_cycles(dividend, divisor);
+            divs_word_register_cycles(dividend, divisor) + source_ea_cycles;
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
                                  1u, 0u);
         if (status != OWNED_CPU_OK) return status;
@@ -2646,7 +2983,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (status != OWNED_CPU_OK) return status;
         cursor = ((uint32_t)high << 16) | (uint32_t)low;
         *cycles = UINT64_C(12);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x51c8)) {
+    } else if ((*opcode & UINT16_C(0xf0f8)) == UINT16_C(0x50c8)) {
         uint16_t encoded_displacement = 0u;
         status = fetch_word(cpu, &cursor, &encoded_displacement);
         if (status != OWNED_CPU_OK) {
@@ -2655,20 +2992,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         const unsigned reg = (unsigned)(*opcode & 7u);
+        const unsigned condition = (unsigned)((*opcode >> 8) & 15u);
+        const int condition_holds = condition_true(cpu->sr, condition);
         const uint16_t count = (uint16_t)cpu->data_registers[reg];
         const uint16_t decremented = (uint16_t)(count - UINT16_C(1));
-        const int expired = decremented == UINT16_MAX;
-        const uint64_t instruction_cycles = expired ? UINT64_C(14) : UINT64_C(10);
-        /* Motorola M68000 Family PRM §4 DBcc, pp. 4-90–4-91: DBF always
-         * decrements Dn[15:0], preserves the upper word and flags, and branches
-         * from opcode address+2 unless the result is -1. User's Manual
-         * Table 8-9, p. 8-7: cc false and count not expired 10(2/0), counter
-         * expired 14(3/0). (Section 9 is the MC68010.) */
+        const int expired = condition_holds == 0 && decremented == UINT16_MAX;
+        const uint64_t instruction_cycles = condition_holds != 0
+            ? UINT64_C(12) : expired ? UINT64_C(14) : UINT64_C(10);
+        /* Motorola M68000 Family PRM §4 DBcc, pp. 4-90–4-91: a true
+         * condition leaves Dn untouched; otherwise Dn[15:0] decrements and
+         * branches from opcode address+2 unless the result is -1. The upper
+         * word and condition codes never change. User's Manual Rev. 9.1
+         * Table 8-9, p. 8-7: cc true 12(2/0), cc false/count-not-expired
+         * 10(2/0), and cc false/counter-expired 14(3/0). */
         status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        cpu->data_registers[reg] =
-            (cpu->data_registers[reg] & UINT32_C(0xffff0000)) | (uint32_t)decremented;
-        if (!expired) {
+        if (condition_holds == 0) {
+            cpu->data_registers[reg] =
+                (cpu->data_registers[reg] & UINT32_C(0xffff0000)) |
+                (uint32_t)decremented;
+        }
+        if (condition_holds == 0 && !expired) {
             uint32_t displacement = (uint32_t)encoded_displacement;
             if ((displacement & UINT32_C(0x8000)) != 0u)
                 displacement |= UINT32_C(0xffff0000);
@@ -3617,6 +3961,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->data_registers[destination_register] &= preserved_mask;
         cpu->sr = (uint16_t)((cpu->sr & (uint16_t)~SR_MOVE_FLAGS) | SR_Z);
         *cycles = instruction_cycles;
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4210)) {
+        /* CLR.B (An), observed on the ordinary selected-guest path in 06-02.
+         * PRM §4 CLR pp. 4-73 to 4-74 requires the destination read before the
+         * byte write, N/V/C clear, Z set and X preserved. UM Rev. 9.1 Table
+         * 8-6 p. 8-6 gives byte-memory base 8(1/1); Table 8-1 p. 8-2 adds
+         * 4(1/0) for (An), totaling 12 clocks. Byte addressing permits an odd
+         * address, and this mode leaves its address register unchanged. */
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t destination = cpu->address_registers[base_register];
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t discarded = 0u;
+        status = read_byte(cpu, destination, &discarded);
+        if (status == OWNED_CPU_OK) status = write_byte(cpu, destination, 0u);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_byte_flags(cpu, 0u);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4228)) {
         /* CLR.B (d16,An): size byte, mode 101 (guest demanded, plan 05-11).
          * Word size and every other mode stay unsupported. */
@@ -3937,58 +4302,110 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_byte_flags(cpu, 0u);
         *cycles = UINT64_C(20);
-    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4050)) {
-        /* NEGX.W (An) (guest demanded, plan 05-02 task 2). Only the word-size
-         * address-indirect form is enabled. PRM section 4 NEGX, p. 4-145:
-         * result is 0-destination-X; X=C, N follows the result, V reports
-         * signed overflow, and Z is sticky when the result is zero. UM Rev.
-         * 9.1 Table 8-6 (printed p. 8-6) gives memory word 8(1/1)+; Table 8-1
-         * (printed p. 8-2) adds (An) word 4(1/0), totaling 12 clocks here. */
-        const unsigned address_register = (unsigned)(*opcode & 7u);
-        const uint32_t address = cpu->address_registers[address_register];
-        if ((address & UINT32_C(1)) != 0u) {
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
+    } else if (negx_data_alterable_memory_width(*opcode) != 0u) {
+        /* NEGX.B/W/L to data-alterable memory. PRM §4 NEGX defines
+         * 0-destination-X, X=C, N from the width-limited result, V on signed
+         * overflow and sticky Z. UM Rev. 9.1 Table 8-6 p. 8-6 gives byte/word
+         * memory 8(1/1)+ and long memory 12(1/2)+; Table 8-1 p. 8-2 adds EA
+         * time. RMW update/fault chronology below is the owned-core contract. */
+        const unsigned width = negx_data_alterable_memory_width(*opcode);
+        const unsigned bits = width * 8u;
+        const uint32_t mask = width == 1u ? UINT32_C(0xff) :
+            width == 2u ? UINT32_C(0xffff) : UINT32_MAX;
+        const uint32_t sign_bit = UINT32_C(1) << (bits - 1u);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        const uint64_t instruction_cycles =
+            (width == 4u ? UINT64_C(12) : UINT64_C(8)) + ea.address_cycles;
+        if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
-                                             address, 0, 1);
+                                             ea.address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
             *next_pc = cpu->pc;
             *kind = STEP_ADDRESS_EXCEPTION;
             *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
             return OWNED_CPU_OK;
         }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
-        uint16_t operand = 0u;
-        status = read_word(cpu, address, &operand);
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t operand = 0u;
+        if (width == 1u) {
+            uint8_t byte = 0u;
+            status = read_byte(cpu, ea.address, &byte);
+            operand = byte;
+        } else if (width == 2u) {
+            uint16_t word = 0u;
+            status = read_word(cpu, ea.address, &word);
+            operand = word;
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            operand = ((uint32_t)high << 16) | (uint32_t)low;
+        }
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
         const unsigned extend = (cpu->sr & SR_X) != 0u ? 1u : 0u;
-        const int32_t signed_result = -sign_extend_word_signed(operand) - (int32_t)extend;
-        const uint16_t result = (uint16_t)(UINT32_C(0) - (uint32_t)operand -
-                                           (uint32_t)extend);
+        const int64_t modulus = INT64_C(1) << bits;
+        const int64_t signed_operand = (operand & sign_bit) != 0u
+            ? (int64_t)operand - modulus : (int64_t)operand;
+        const int64_t signed_result = -signed_operand - (int64_t)extend;
+        const int64_t signed_min = -(INT64_C(1) << (bits - 1u));
+        const int64_t signed_max = -signed_min - INT64_C(1);
+        const uint32_t result = (UINT32_C(0) - operand - extend) & mask;
         uint16_t flags = (uint16_t)(cpu->sr &
             (uint16_t)~(SR_X | SR_N | SR_V | SR_C));
         if (result != 0u) flags = (uint16_t)(flags & (uint16_t)~SR_Z);
-        if ((result & UINT16_C(0x8000)) != 0u) flags = (uint16_t)(flags | SR_N);
-        if (signed_result < INT16_MIN || signed_result > INT16_MAX)
+        if ((result & sign_bit) != 0u) flags = (uint16_t)(flags | SR_N);
+        if (signed_result < signed_min || signed_result > signed_max)
             flags = (uint16_t)(flags | SR_V);
         if (operand != 0u || extend != 0u)
             flags = (uint16_t)(flags | SR_X | SR_C);
-        status = write_word(cpu, address, result);
+
+        if (width == 1u) {
+            status = write_byte(cpu, ea.address, (uint8_t)result);
+        } else if (width == 2u) {
+            status = write_word(cpu, ea.address, (uint16_t)result);
+        } else {
+            status = write_word(cpu, ea.address, (uint16_t)(result >> 16));
+            if (status == OWNED_CPU_OK)
+                status = write_word(cpu, ea.address + UINT32_C(2),
+                                    (uint16_t)result);
+        }
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
             cpu->instruction_register = *opcode;
             return status;
         }
         cpu->sr = flags;
-        *cycles = UINT64_C(12);
+        *cycles = instruction_cycles;
     } else if (((*opcode & UINT16_C(0xff00)) == UINT16_C(0x4400)) &&
                (((*opcode >> 6) & 3u) < 3u) &&
                (((*opcode >> 3) & 7u) == 0u)) {
@@ -4152,6 +4569,107 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             set_move_flags(cpu, cpu->data_registers[reg]);
         }
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4aa8)) {
+        /* TST.L d16(An), reached by the bounded ordinary guest path. PRM §4
+         * TST pp. 4-192 to 4-193 defines N/Z from the operand, clears V/C and
+         * preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives a four-cycle base;
+         * Table 8-1 p. 8-2 adds 12(3/0) for long d16(An), totaling 16 clocks. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const uint32_t source = cpu->address_registers[base_register] +
+                                sign_extend_word(extension);
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = read_word(cpu, source, &high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source + UINT32_C(2), &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, ((uint32_t)high << 16) | (uint32_t)low);
+        *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4ab0)) {
+        /* TST.L (d8,An,Xn), reached by the bounded ordinary guest path. Only
+         * MC68000 brief indexed extensions are admitted; bits 10-8 remain
+         * unsupported. PRM §2.2.7 defines signed d8 plus a signed word or full
+         * long index. PRM §4 TST pp. 4-192 to 4-193 defines N/Z from the
+         * long operand, cleared V/C and preserved X. UM Rev. 9.1 Table 8-6
+         * p. 8-6 gives a 4(1/0) base; Table 8-1 p. 8-2 adds 14(3/0) for the
+         * long indexed EA, totaling 18 clocks and four word reads. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((extension & UINT16_C(0x0700)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return OWNED_CPU_UNSUPPORTED_OPCODE;
+        }
+        const unsigned base_register = (unsigned)(*opcode & 7u);
+        const unsigned index_register = (unsigned)((extension >> 12) & 7u);
+        const uint32_t index_full = (extension & UINT16_C(0x8000)) != 0u
+            ? cpu->address_registers[index_register]
+            : cpu->data_registers[index_register];
+        const uint32_t index = (extension & UINT16_C(0x0800)) != 0u
+            ? index_full
+            : sign_extend_word(index_full);
+        const uint32_t source = cpu->address_registers[base_register] +
+            sign_extend_byte(extension) + index;
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = read_word(cpu, source, &high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source + UINT32_C(2), &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, ((uint32_t)high << 16) | (uint32_t)low);
+        *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a10)) {
         /* TST.B (An) (guest-observed during plan 05-02 continuation). Byte
          * addressing permits an odd An value. PRM §4 TST pp. 4-192 to 4-193
@@ -5005,6 +5523,98 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             write_address_register(cpu, second, data_value);
         }
         *cycles = UINT64_C(6);
+    } else if (and_data_alterable_memory_source_width(*opcode) != 0u) {
+        /* AND byte/word/long data-alterable memory source to Dn. PRM §4 AND,
+         * pp. 4-15 to 4-17, defines width-limited results, N/Z, cleared V/C
+         * and preserved X. UM Rev. 9.1 Table 8-4 p. 8-4 gives base 4(1/0)+
+         * for byte/word and 6(1/0)+ for long; Table 8-1 p. 8-2 supplies the
+         * EA cost. PC-relative and immediate sources remain outside this
+         * memory-subset handler. Odd word/long addresses take vector 3 before
+         * operand access; pre/post update chronology follows the common EA
+         * contract, and host read faults remain terminal without false flags.
+         */
+        const unsigned width = and_data_alterable_memory_source_width(*opcode);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        const uint64_t base_cycles = width == 4u ? UINT64_C(6) : UINT64_C(4);
+        const uint64_t total_cycles = base_cycles + ea.address_cycles;
+        if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t source = 0u;
+        if (width == 1u) {
+            uint8_t value = 0u;
+            status = read_byte(cpu, ea.address, &value);
+            source = value;
+        } else if (width == 2u) {
+            uint16_t value = 0u;
+            status = read_word(cpu, ea.address, &value);
+            source = value;
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            source = ((uint32_t)high << 16) | (uint32_t)low;
+        }
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        if (width == 1u) {
+            const uint8_t result = (uint8_t)cpu->data_registers[destination_register] &
+                                   (uint8_t)source;
+            cpu->data_registers[destination_register] =
+                (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) |
+                (uint32_t)result;
+            set_move_byte_flags(cpu, result);
+        } else if (width == 2u) {
+            const uint16_t result =
+                (uint16_t)cpu->data_registers[destination_register] &
+                (uint16_t)source;
+            cpu->data_registers[destination_register] =
+                (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+                (uint32_t)result;
+            set_move_word_flags(cpu, result);
+        } else {
+            const uint32_t result = cpu->data_registers[destination_register] & source;
+            cpu->data_registers[destination_register] = result;
+            set_move_flags(cpu, result);
+        }
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc000) ||
                (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc040) ||
                (*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc080)) {
@@ -5094,15 +5704,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (result == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if (and_data_register_memory_destination_width(*opcode) != 0u) {
+        status = execute_and_data_register_to_memory(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
+    } else if (or_data_register_memory_destination_width(*opcode) != 0u) {
+        status = execute_or_data_register_to_memory(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if (eor_data_register_memory_destination_width(*opcode) != 0u) {
         status = execute_eor_data_register_to_memory(
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
         if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb180)) {
+        /* EOR.L Dm,Dn (guest-observed register-direct continuation). PRM §4
+         * EOR, pp. 4-99 to 4-101, defines full-width XOR, N/Z, cleared V/C
+         * and preserved X. UM Rev. 9.1 Table 8-4 p. 8-4 gives 8(1/0) for
+         * long EOR to Dn; footnote *** limits that row to Dn direct. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t result = cpu->data_registers[source_register] ^
+                                cpu->data_registers[destination_register];
+        cpu->data_registers[destination_register] = result;
+        uint16_t flags = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+        if ((result & UINT32_C(0x80000000)) != 0u)
+            flags = (uint16_t)(flags | SR_N);
+        if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb100)) {
-        /* EOR.B Dm,Dn (guest demanded, plan 05-22). Word and long register
-         * direct sizes remain unsupported; data-alterable memory destinations
-         * are handled by the separate family above. PRM section 4 EOR,
+        /* EOR.B Dm,Dn (guest demanded, plan 05-22). Word register-direct
+         * size is handled below; long is above. Data-alterable memory
+         * destinations are handled by the separate family. PRM §4 EOR,
          * pp. 4-99 to 4-100: the low byte of the destination Dn (mode 000) is
          * exclusive-ORed with the low byte of Dm (bits 11-9), Dn[31:8]
          * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
@@ -5478,6 +6117,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(
             cpu, address_register,
             destination + (address_register == 7u ? UINT32_C(2) : UINT32_C(1)));
+        set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x1100)) {
+        /* MOVE.B Dn,-(An): UM Rev. 9.1 Table 8-2 p. 8-2 gives 8(1/1);
+         * PRM §4 MOVE defines N/Z from the byte, V/C clear, X preserved.
+         * Predecrement A7 by two for stack alignment (§2.2.4). */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned address_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t decrement = address_register == 7u
+            ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t destination =
+            cpu->address_registers[address_register] - decrement;
+        const uint8_t value = (uint8_t)cpu->data_registers[source_register];
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, address_register, destination);
+        status = write_byte(cpu, destination, value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
         set_move_byte_flags(cpu, value);
         *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2080)) {
@@ -5861,7 +6522,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0000)) {
         /* ORI.B #<data>,Dn (plan 05-21, guest-observed). Memory and CCR
          * destinations (except the separate CCR special form) and the long
-         * size stays unsupported; ORI.W Dn is decoded separately. PRM
+         * size stay unsupported; ORI.W Dn is decoded separately. PRM
          * section 4 ORI, pp. 4-152 to 4-153: the low byte of Dn is ORed with
          * the low byte of the extension word, Dn[31:8] preserved, N/Z from
          * the byte, V/C cleared, X unchanged. User's Manual Rev. 9.1 Table 8-5
@@ -5924,6 +6585,25 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(6);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x01c0)) {
+        /* BSET Dm,Dn uses a long data-register destination and modulo-32 bit
+         * numbering. Z reflects the old selected bit; X/N/V/C are preserved.
+         * PRM §4 BSET, pp. 4-56 to 4-57, defines the operation and flags;
+         * MC68000 UM Rev. 9.1 Table 8-8, printed p. 8-7, gives 8(1/0)* as a
+         * maximum. This owned model charges that fixed eight-cycle bound. */
+        const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t source = cpu->data_registers[bit_register];
+        const uint32_t destination = cpu->data_registers[destination_register];
+        const unsigned bit_number = (unsigned)(source & UINT32_C(0x1f));
+        const uint32_t bit_mask = UINT32_C(1) << bit_number;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[destination_register] = destination | bit_mask;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((destination & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if (dynamic_bit_operation_data_alterable_memory(*opcode) >= 0) {
         /* Dynamic BTST/BCHG/BCLR/BSET to a data-alterable memory byte use the
          * same EA and RMW path. PRM §4 defines the register bit number modulo
@@ -6107,8 +6787,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->sr = flags;
         *cycles = UINT64_C(20);
     } else if (is_static_bit_modify_data_alterable_memory(*opcode) != 0) {
-        /* Static BCLR/BSET to a data-alterable memory byte. The NXP/Motorola
-         * PRM §4 BCLR/BSET entries define modulo-eight bit selection, Z from
+        /* Static BCHG/BCLR/BSET to a data-alterable memory byte. NXP/Motorola
+         * PRM §4 defines modulo-eight bit selection, Z from the old bit and
          * the old bit, and preserve X/N/V/C; bit number and EA extensions are
          * fetched in that order. UM Rev. 9.1 Table 8-8 p. 8-7 gives a static
          * memory base of 12(2/1)+; Table 8-1 p. 8-2 supplies byte EA timing.
@@ -6150,9 +6830,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint8_t bit_mask =
             (uint8_t)(UINT8_C(1) << (unsigned)(bit_extension & UINT16_C(7)));
         const unsigned operation = (unsigned)((*opcode >> 6) & 3u);
-        const uint8_t after = operation == 2u
-            ? (uint8_t)(before & (uint8_t)~bit_mask)
-            : (uint8_t)(before | bit_mask);
+        const uint8_t after = operation == 1u
+            ? (uint8_t)(before ^ bit_mask)
+            : operation == 2u
+                ? (uint8_t)(before & (uint8_t)~bit_mask)
+                : (uint8_t)(before | bit_mask);
         status = write_byte(cpu, ea.address, after);
         if (status != OWNED_CPU_OK) {
             cpu->fault_pc = instruction_pc;
@@ -6398,6 +7080,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             set_move_flags(cpu, result);
         }
         *cycles = total_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc100)) {
+        /* ABCD.B Dm,Dn (guest observed, plan 06-02). The exact register-direct
+         * mask leaves the overlapping predecrement-memory form unsupported.
+         * The M68000 Family PRM §4 ABCD, pp. 4-2 to 4-3, defines packed-BCD
+         * destination + source + X, decimal C/X carry and sticky Z; N/V are
+         * undefined. This deterministic subset preserves those undefined
+         * incoming bits without claiming their hardware values, and qualifies
+         * only valid packed-BCD digits. MC68000 UM Rev. 9.1 §8.10 Table 8-11
+         * (printed p. 8-9) gives the register form as 6(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & UINT16_C(7));
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & UINT16_C(7));
+        const uint8_t source = (uint8_t)cpu->data_registers[source_register];
+        const uint32_t original_destination =
+            cpu->data_registers[destination_register];
+        const uint8_t destination = (uint8_t)original_destination;
+        const int extend_in = (cpu->sr & SR_X) != 0u ? 1 : 0;
+        const int low_sum = (int)(destination & UINT8_C(0x0f)) +
+            (int)(source & UINT8_C(0x0f)) + extend_in;
+        const int low_carry = low_sum > 9 ? 1 : 0;
+        const int corrected_low = low_sum + (low_carry != 0 ? 6 : 0);
+        const int high_sum = (int)(destination >> 4) + (int)(source >> 4) +
+            low_carry;
+        const int decimal_carry = high_sum > 9 ? 1 : 0;
+        const int corrected_high = high_sum + (decimal_carry != 0 ? 6 : 0);
+        const uint8_t result = (uint8_t)(
+            ((unsigned)corrected_high & 15u) << 4 |
+            ((unsigned)corrected_low & 15u));
+        cpu->data_registers[destination_register] =
+            (original_destination & UINT32_C(0xffffff00)) | (uint32_t)result;
+        uint16_t new_sr = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_X | SR_Z | SR_C));
+        if (decimal_carry != 0) new_sr = (uint16_t)(new_sr | SR_X | SR_C);
+        if ((cpu->sr & SR_Z) != 0u && result == 0u)
+            new_sr = (uint16_t)(new_sr | SR_Z);
+        cpu->sr = new_sr;
+        *cycles = UINT64_C(6);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x8100)) {
         /* SBCD.B Dm,Dn (guest demanded, bounded register form). The exact
          * mask excludes the overlapping -(Ay),-(Ax) form (bit 3 set), which
@@ -6566,6 +7286,14 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(8);
+    } else if (is_word_memory_shift_destination(*opcode) != 0) {
+        /* ASR.W and LSR.W <data-alterable memory> shift one bit. Other memory
+         * shifts/rotates stay unsupported; register results use separate
+         * width/count decoders below. */
+        status = execute_word_memory_shift(cpu, instruction_pc, *opcode,
+                                           &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe000) ||
                (*opcode & UINT16_C(0xf138)) == UINT16_C(0xe020)) {
         /* ASR.{B,W,L} #<1..8>/Dn,Dn. Register results admit immediate-count
@@ -6739,6 +7467,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_register,
                                ((uint32_t)high << 16) | (uint32_t)low);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2060)) {
+        /* MOVEA.L -(An),An: the PRM defines long predecrement as An-4 before
+         * the operand EA is used and MOVEA as a full-width load that preserves
+         * condition codes (§2.2.5 and §4, pp. 2-7 and 4-119–4-120). UM Rev. 9.1
+         * Table 8-3 p. 8-3 gives 14(3/0). Compute from the original base so
+         * source/destination aliasing reads the predecremented memory value;
+         * commit the source update before operand access, including an odd-EA
+         * vector-3 path, while counter preflight remains atomic. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t address =
+            cpu->address_registers[source_register] - UINT32_C(4);
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            write_address_register(cpu, source_register, address);
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, source_register, address);
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, address, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, address + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, destination_register,
+                               ((uint32_t)value_high << 16) | value_low);
+        *cycles = UINT64_C(14);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2050)) {
         /* MOVEA.L (An),An (guest demanded, plan 05-02). PRM §4 MOVEA,
          * pp. 4-119 to 4-120 loads the full longword without changing flags.

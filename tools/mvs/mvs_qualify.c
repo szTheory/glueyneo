@@ -17,7 +17,8 @@
 #define MAX_BUNDLE_BYTES (GN_MVS_MAX_MEDIA_BYTES + HEADER_BYTES + \
                           GN_MVS_V3_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
-#define MAX_INPUT_SCRIPT_FRAMES 64u
+#define MAX_INPUT_SCRIPT_FRAMES 1200u
+#define SCRIPTED_COIN_HOLD_FRAMES 8u
 #define MAX_ACTIVE_INPUT_EVENTS 64u
 #define MAX_ACTIVE_FRAMES 2400u
 #define MAX_CAPTURE_FRAMES 6u
@@ -43,6 +44,8 @@ typedef struct {
     uint32_t captures[MAX_CAPTURE_FRAMES];
     const char *capture_directory;
 } active_schedule;
+
+static void print_diagnosis(const gn_instance *instance);
 
 typedef struct {
     uint32_t chunks;
@@ -623,8 +626,12 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
                               const active_schedule *active) {
     for (uint32_t frame = 1u; frame <= MAX_INPUT_SCRIPT_FRAMES; ++frame) {
         uint32_t inputs = 0u;
-        if (frame == script->coin_frame) inputs |= GN_MVS_INPUT_COIN1;
-        if (frame == script->start_frame) inputs |= GN_MVS_INPUT_P1_START;
+        /* Keep Coin available for a delayed BIOS poll, then release it so
+         * guest credit/debounce logic can progress while Start remains held. */
+        if (frame >= script->coin_frame &&
+            frame - script->coin_frame < SCRIPTED_COIN_HOLD_FRAMES)
+            inputs |= GN_MVS_INPUT_COIN1;
+        if (frame >= script->start_frame) inputs |= GN_MVS_INPUT_P1_START;
         if (gn_set_mvs_inputs(instance, inputs) != GN_STATUS_OK) {
             (void)print_native_execution_error(instance);
             return 1;
@@ -655,14 +662,33 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
         if (result.reason == GN_RUN_STOPPED) break;
     }
     if (active != NULL) {
+        gn_mvs_bus_fault_observation final_observation;
+        memset(&final_observation, 0, sizeof(final_observation));
+        (void)gn_observe_mvs_bus_fault(instance, &final_observation,
+                                       sizeof(final_observation));
+        gn_mvs_progress_observation final_progress;
+        memset(&final_progress, 0, sizeof(final_progress));
+        (void)gn_observe_mvs_progress(instance, &final_progress,
+                                      sizeof(final_progress));
         printf("{\"status\":\"start_input_not_observed\","
                "\"guest_executed\":true,\"start_observed\":false,"
+               "\"player_start_entered\":%s,"
+               "\"p1_start_indication\":%s,"
+               "\"watchdog_pets\":%u,"
+               "\"watchdog_resets\":%u,"
                "\"active_frames_requested\":%u,"
                "\"active_frames_completed\":0,"
                "\"capture_frames_requested\":",
+               final_progress.player_start_entered != 0u ? "true" : "false",
+               final_progress.player_start_with_p1_indication != 0u ?
+                   "true" : "false",
+               final_observation.mame_watchdog_pet_count,
+               final_observation.mame_watchdog_reset_count,
                active->active_frames);
         print_active_capture_frames(active->captures, active->capture_count);
-        puts(",\"capture_frames\":[]}");
+        printf(",\"capture_frames\":[],");
+        print_diagnosis(instance);
+        puts("}");
         return 0;
     }
     if (!render_local_frame(instance, frame_output_path)) {

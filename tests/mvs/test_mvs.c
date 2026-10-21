@@ -1358,9 +1358,10 @@ static void check_mvs_bus_fault_observation(uint8_t *bundle, size_t size) {
         0x13u, 0xfcu, 0x00u, 0xffu, 0x00u, 0x38u, 0x00u, 0xe1u};
     memcpy(vector_bios + 0x100u, coin_counter_output,
            sizeof(coin_counter_output));
+    emit_stop(vector_bios + 0x108u);
     assert(gn_load_mvs(vectors, &vector_manifest) == GN_STATUS_OK);
     assert(gn_run_mvs(vectors, 1u, &run) == GN_STATUS_OK);
-    assert(gn_run_mvs(vectors, 20u, &run) == GN_STATUS_OK);
+    assert(gn_run_mvs(vectors, 100u, &run) == GN_STATUS_OK);
     assert(run.reason == GN_RUN_STOPPED);
     assert(gn_observe_mvs_bus_fault(vectors, &observation, sizeof(observation)) == GN_STATUS_OK);
     assert(observation.valid == 0u && observation.mvs_coin_lockout_mask == 0u);
