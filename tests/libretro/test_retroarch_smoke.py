@@ -299,11 +299,14 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     presses[0] += 1
                     if presses[0] == 2:
                         producer.write_bytes(b"fresh second attempt")
+            def sleep(seconds):
+                clock[0] += seconds
+                collector.wait_for_video(collector.sequence + 1,32,1)
             with mock.patch.object(smoke, "post_key_transition", side_effect=post), \
                  mock.patch.object(smoke, "select_fresh_screenshot", side_effect=lambda *args: producer if producer.exists() else None), \
                  mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)), \
                  mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
-                 mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: clock.__setitem__(0,clock[0]+seconds)):
+                 mock.patch.object(smoke.time, "sleep", side_effect=sleep):
                 try:
                     stored, _ = smoke.request_active_scene_screenshot(collector,directory,32,timeout=1)
                     succeeded = stored.read_bytes() == b"fresh second attempt"
@@ -371,6 +374,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_png_first_seen_after_release_keeps_wider_interval(self):
         test=self
+        held=[False]
         class Collector:
             invocation_id="fresh"
             def __init__(self):
@@ -378,6 +382,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 self.records=test.parse(self.text)
                 self.sequence=40
             def drain(self):
+                if held[0]:
+                    self.wait_for_video(self.sequence+1,32,1)
                 return list(self.records)
             def wait_for_video(self,target,mask,timeout):
                 self.sequence=max(self.sequence+1,target)
@@ -390,11 +396,12 @@ class ActiveSceneObservationTests(unittest.TestCase):
             fresh=directory/"late.png"
             fresh.write_bytes(b"late complete PNG")
             with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
-                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=[None,None,fresh]), \
+                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=lambda *args: None if held[0] else fresh), \
                  mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
-                 mock.patch.object(smoke,"post_key_transition"):
+                 mock.patch.object(smoke,"post_key_transition",side_effect=lambda key,down:held.__setitem__(0,down)):
                 _,binding=smoke.request_active_scene_screenshot(collector,directory,32)
-        self.assertEqual(binding["successful_video_interval"],[40,45])
+        self.assertEqual(binding["successful_video_interval"][0],40)
+        self.assertGreater(binding["successful_video_interval"][1],48)
         self.assertEqual(binding["successful_video_interval"][1],collector.sequence)
         self.assertEqual(binding["exact_frame"],"unknown")
 
@@ -464,6 +471,43 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"invalid pixel stream"):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
         self.assertEqual(order,["quit","full-decode"])
+
+    def test_async_png_is_polled_while_hotkey_held_before_release_cleanup(self):
+        test=self
+        held=[False]
+        checked=[]
+        class Collector:
+            invocation_id="fresh"
+            def __init__(self):
+                self.text=test.CHAIN
+                self.records=test.parse(self.text)
+                self.sequence=40
+            def drain(self):
+                return list(self.records)
+            def wait_for_video(self,target,mask,timeout):
+                self.sequence=max(self.sequence+1,target)
+                self.text+=f"glueyneo: mvs V {self.sequence} 32 {self.sequence} {self.sequence*202752}\n"
+                self.records=test.parse(self.text)
+                return list(self.records)
+        collector=Collector()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory=Path(temporary)
+            fresh=directory/"async.png"
+            fresh.write_bytes(b"complete asynchronous PNG")
+            def select(*args):
+                checked.append(held[0])
+                return fresh if len(checked)>=3 else None
+            def post(key,down):
+                held[0]=down
+            with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
+                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=select), \
+                 mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
+                 mock.patch.object(smoke,"post_key_transition",side_effect=post):
+                path,binding=smoke.request_active_scene_screenshot(collector,directory,32)
+                self.assertEqual(path.read_bytes(),b"complete asynchronous PNG")
+        self.assertEqual(checked[:3],[True,True,True],
+                         "asynchronous PNG needs another availability poll before keyup cleanup")
+        self.assertEqual(binding["exact_frame"],"unknown")
 
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:

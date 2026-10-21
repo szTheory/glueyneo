@@ -1056,15 +1056,32 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
     while True:
         fresh = None
         after = None
+        records = collector.drain()
+        videos = [record for record in records if record["event_kind"] == "V"]
+        attempt_start = videos[-1]["successful_video_sequence"] if videos else 0
         post_key_transition(SCREENSHOT_KEY_CODE, True)
         try:
-            # RA can process its frontend hotkey after retro_run/video returns.
-            # A second successful callback crosses that outer-loop boundary.
             progress()
-            fresh = select_fresh_screenshot(directory, prior)
-            if fresh is None:
-                progress()
+            # RA's screenshot hotkey queues a threaded write. Poll availability
+            # before spending callback progress on keyUp cleanup. Keep the same
+            # complete-IEND and 50ms stable-file selector, never narrow late PNGs.
+            # RA 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576:
+            # retroarch.c:3386-3391; tasks/task_screenshot.c:385-410.
+            # Holding F8 does not enqueue another screenshot each callback:
+            # runloop.c:5916 uses the rising-edge HOTKEY_CHECK at5084-5092.
+            while True:
+                collector.drain()
                 fresh = select_fresh_screenshot(directory, prior)
+                if fresh is not None:
+                    break
+                records = collector.drain()
+                videos = [record for record in records if record["event_kind"] == "V"]
+                if videos and videos[-1]["successful_video_sequence"] - attempt_start >= 8:
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise SmokeBlocked("video", "active scene screenshot timed out")
+                time.sleep(min(0.005, remaining))
             if fresh is not None:
                 if read_png_capture_geometry(fresh) != (WIDTH, HEIGHT):
                     raise SmokeBlocked("video", "unexpected active scene capture geometry")
