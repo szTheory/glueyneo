@@ -9905,11 +9905,11 @@ static void neg_data_register_invalid_size_and_eas_stay_unsupported(void) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
 }
 
-/* The selected scene reaches this exact NEG.W d16(A6) encoding. PRM §4 NEG,
+/* The selected scene reaches this exact NEG.L d16(A6) encoding. PRM §4 NEG,
  * pp. 4-143–4-144 defines 0-destination and X=C; UM Rev. 9.1 Table 8-6
- * gives the word-memory base as 8(1/1), and Table 8-1 adds 8 clocks for
- * d16(An), for 16 total clocks on this no-prefetch core. */
-static void neg_word_displacement_a6_uses_16_cycles(void) {
+ * gives the long-memory base as 12(1/2), and Table 8-1 adds 12 clocks for
+ * d16(An), for 24 total clocks on this no-prefetch core. */
+static void neg_long_displacement_a6_uses_24_cycles(void) {
     const uint8_t program[] = {0x44u, 0xaeu, 0x00u, 0x20u};
     const uint32_t target = UINT32_C(0x1e0);
     memset(&memory, 0, sizeof(memory));
@@ -9922,20 +9922,23 @@ static void neg_word_displacement_a6_uses_16_cycles(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
     memory.rom[target] = UINT8_C(0x12);
     memory.rom[target + 1u] = UINT8_C(0x34);
+    memory.rom[target + 2u] = UINT8_C(0x56);
+    memory.rom[target + 3u] = UINT8_C(0x78);
 
     const size_t reads_before = memory.reads;
     const size_t writes_before = memory.write_attempts;
-    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(24));
     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(24u, result.elapsed_cycles);
     TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
-    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
-    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
+    TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts - writes_before);
     TEST_ASSERT_EQUAL_HEX32(target, memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(target + 2u, memory.read_addresses[reads_before + 3u]);
     TEST_ASSERT_EQUAL_HEX32(target, memory.write_addresses[writes_before]);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xedcc), memory.write_values[writes_before]);
-    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0xed), memory.rom[target]);
-    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0xcc), memory.rom[target + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(target + 2u, memory.write_addresses[writes_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xedcb), memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xa988), memory.write_values[writes_before + 1u]);
 
     owned_cpu_observation after;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
@@ -39116,11 +39119,11 @@ static void exg_register_register_modes_swap_full_width_values_without_flags_in_
 int main(int argc, char **argv) {
     if (argc != 1) {
         if (argc != 3 || strcmp(argv[1], "--test") != 0 ||
-            strcmp(argv[2], "neg_word_displacement_a6_uses_16_cycles") != 0) {
+            strcmp(argv[2], "neg_long_displacement_a6_uses_24_cycles") != 0) {
             return 2;
         }
         UNITY_BEGIN();
-        RUN_TEST(neg_word_displacement_a6_uses_16_cycles);
+        RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
         return UNITY_END();
     }
     UNITY_BEGIN();
@@ -39423,7 +39426,7 @@ int main(int argc, char **argv) {
     RUN_TEST(negx_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
     RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
-    RUN_TEST(neg_word_displacement_a6_uses_16_cycles);
+    RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
     RUN_TEST(neg_memory_byte_word_long_covers_all_data_alterable_eas);
     RUN_TEST(neg_memory_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
