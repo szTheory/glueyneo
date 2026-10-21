@@ -236,7 +236,8 @@ not establish active gameplay, later stability, or sound output. The native
 qualifier's 600-frame boundary includes its BIOS checkpoint prelude; the
 frontend screenshot has only the successful-video lower bound, so the two are
 not claimed as the same emulated state. Plan 05-04 execution is complete;
-the separate named Phase 05 verification/UAT step remains pending.
+the separate named Phase 05 verification/UAT step accepted that bounded boot
+scope on 2026-10-20. Phase 06 active control remains a separate claim.
 
 Phase 06 adds a bounded active-scene calibration path. After the existing
 ordinary coin/start prelude observes the BIOS P1-start indication, frame zero
@@ -268,6 +269,73 @@ during calibration, before fresh acceptance. These private scene regression
 references do not establish original-hardware truth. Missing or ambiguous
 evidence remains a non-pass, and native evidence does not establish actual
 frontend control.
+
+The Phase 06 frontend collector uses an explicitly opted-in
+`GLUEYNEO_MVS_INPUT_OBSERVATIONS=ON` core in a separate local build directory;
+ordinary builds disable it. Fixed numeric `B/S/V/R/P/X` records identify an
+epoch begin, applied complete input-mask change, successful video callback,
+attract readiness, P1-start indication and exhausted allowance. Sample sequence
+advances on every input poll. Executed clocks are the cumulative actual clocks
+returned by the native runner, including any failed execution prefix; failed
+execution/rendering never produces successful-video evidence. The adapter emits
+at most 256 records per content/reset epoch. The collector rejects a second
+begin, limits the whole invocation to 256 records and 12 KiB of protocol data,
+and bounds unrelated log scanning separately. Diagnostics contain no guest
+memory, paths, media identities or pixel payloads.
+
+For software screenshots, a diagnostic-only RetroPad L3 request increases video
+observations to every second successful callback. L3 never enters the emulated
+Neo Geo mask, and default builds do not query it. The host preserves the
+observations before F8 and after a fresh bounded PNG byte snapshot. It checks
+no-follow regular-file identity before/after reading, chunk framing/CRCs and
+exact IEND/EOF, then copies and hashes owned bytes under a unique local name.
+This constrained check targets the pinned writer; it does not acknowledge
+completion of RetroArch's asynchronous screenshot task. Full pixel decoding
+and the retained hash are checked after clean exit. The host waits for
+observed key release before retrying.
+Capture intervals exclude later cleanup callbacks; their submitted frame is
+unknown. Actual action/control intervals must overlap, each span at most twelve
+callbacks, their union span at most sixteen, and each lie fully before, within
+or after the actual observed action/release window as appropriate. Wider,
+misaligned or partial intervals cannot establish the pixel predicates.
+
+The active frontend lane reads the owned child's stderr separately from stdout.
+RetroArch 1.22.2's macOS logger mirrors to buffered stdout and also flushes its
+configured stream; combining those channels duplicates earlier records
+([pinned logging implementation](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/verbosity.c#L287-L326)).
+Raw streams remain ignored. The collector rejects unexpected sampled masks,
+runtime failures, repeated begin records, truncated/reordered data and early
+exit. Input posting alone never establishes guest response. This lane has a
+120-second invocation deadline and an independent 8,192-total-frontend-frame
+safety cap; its requested active horizon and capture bounds remain separate.
+Automatic content patches and durable save loading/writing are disabled in
+this fresh temporary frontend configuration. Exit-time config saving is also
+disabled; exact launch bytes/hash are retained and any change detected after
+clean exit invalidates the invocation.
+
+`--active-scene frontend --active-frontend-calibrate` records frontend-specific
+capture windows in the canonical ignored scene contract. A translated schedule
+must preserve the native entry inputs, complete action/control mask sequences,
+model clocks, horizon and selected T0; captures remain within the native
+endpoint. It carries the exact originating native schedule identity. Changing
+that native schedule invalidates the translation. The explicit
+`same_controls_bounded_retiming_v1` policy permits at most 64 callbacks of
+event-position or hold-duration difference from the native schedule. This
+execution deviation accommodates F8 completion and observed release between
+captures; replaying adjacent native capture/action indices cannot provide that
+host synchronization. It does not change the native schedule or establish
+equal response latency across consumers. Pixel thresholds and regions
+are inherited, not weakened to accommodate screenshots. Calibration leaves
+frontend acceptance unfrozen. An exact-capture local review supplies the
+semantic outcome and explicit cropped composition references;
+`--active-frontend-freeze PRIVATE_REVIEW` validates those references, current
+identities and all ten complete calibration invocations before freezing.
+`--active-scene frontend` then requires ten fresh actual application
+invocations and every required predicate. Native and callback tests cannot
+substitute for those frontend results. Current execution and any unresolved
+outcomes are recorded in the active phase artifacts; this tooling description
+does not itself claim frontend gameplay acceptance.
+
 The owned 68000 subset also contains the source-qualified register-direct
 `ABCD.B Dm,Dn` form for valid packed-BCD operands; its overlapping predecrement
 memory form remains unsupported. This CPU coverage does not qualify the selected
@@ -1626,7 +1694,7 @@ those frames before guest initialization has finished.
 
 The adapter acquires its optional logging interface in `retro_init` and retains
 it until `retro_deinit`. Environment setters can also be metadata probes:
-[RetroArch's pinned implementation](https://github.com/libretro/RetroArch/blob/69a4f0ea/runloop.c#L533-L553)
+[RetroArch's pinned implementation](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/runloop.c#L533-L553)
 temporarily replaces that callback, then restores it with environment requests
 disabled. Such probes must not erase the initialized runtime logger. Without a
 logging interface, the readiness wait cannot establish its checkpoint and fails

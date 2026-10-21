@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Completed Phase 06 Plan 03; continuing authorized execute step inline with Plan 04
-last_updated: "2026-10-21T18:27:57.764Z"
-state_head: f4334ce56a9ebe8a62cdf2b8257e089aa23563f5
+stopped_at: Phase 06 Plan 04 incomplete; focused debug required for frontend focus and configuration
+last_updated: "2026-10-21T19:42:47Z"
+state_head: 9f4bce03530aff9d1b92bff167f4cf9438e4a307
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Phase 06 Plans 01/02/03 complete; current native pairs and timing checks passed; Plan 04 is next. GAME-03/GAME-04 await remaining execution and named verification.
+last_activity_desc: Plans 06-01/02/03 complete; Plan04 source repairs and synthetic checks retained, actual frontend acceptance incomplete. Debug focus ownership and configuration serialization before resuming execution.
 ---
 
 # Project State
@@ -53,9 +53,20 @@ independently re-reviewed. Exact private evidence and failed outcomes remain loc
 Plan06-03 added independent composition and actual-clock frame accounting,
 including error prefixes and MVS-specific frontend cadence. Final public checks
 passed72/72 and SDK sanitizers2/2; ten refreshed native invocations and all eight
-scene predicates plus aggregate passed. The current target is Plan06-04: actual
-pinned RetroArch controlled-scene evidence and security/validation integration. GAME-03/GAME-04 and named verification remain pending.
-Continue the authorized execute step with `$gsd-execute-phase 06 --ws first-playable-game`.
+scene predicates plus aggregate passed. Plan06-04 has committed opt-in original-guest diagnostics, strict collector,
+calibration/freeze/binding and immutable PNG snapshot paths. Focused public
+regressions and independent source reviews passed. Actual frontend qualification
+remains incomplete: one diagnostic sampled all scheduled masks and captured six
+bounded images, but config serialization failed the byte-identity guard; another
+trace proves foreground ownership changed before a missing scene-entry mask.
+All failures remain local and no aggregate is accepted. See the current
+[Plan04 checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+GAME-03/GAME-04 and named verification remain pending.
+
+The concrete next named step is
+`$gsd-debug Phase06 Plan04 frontend focus loss and configuration serialization --ws first-playable-game`.
+After repair, resume the remaining authorized execution with
+`$gsd-execute-phase 06 --ws first-playable-game`. Do not run verify-work yet.
 
 ## Established Results and Open Work
 
@@ -104,7 +115,7 @@ local diagnosis; no push, publication or release occurred.
 ## Session
 
 **Last session:** 2026-10-21T18:27:57.538Z
-**Stopped at:** Completed Phase 06 Plan 03; continuing authorized execute step inline with Plan 04
+**Stopped at:** Phase 06 Plan 04 incomplete; focused frontend debug required
 **Resume file:** None
 
 ## Performance Metrics
@@ -139,7 +150,9 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-No Phase05 acceptance blocker remains. Phase06 is in progress; Plan06-04 is
-the next execution target via `$gsd-execute-phase 06 --ws first-playable-game`.
-Native active control and scrolling passed in Plan06-02. Actual frontend scene
-evidence remains Plan06-04; audible sound remains Phase07.
+Plan06-04 lacks complete frozen fresh actual frontend acceptance. Confirmed
+foreground loss and configuration serialization require focused debug; no
+current high-level gameplay pass is inferred. Native prior evidence is retained,
+and final native pairs must match the final canonical contract. See
+[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
+Audible sound remains Phase07. No workflow step or phase advanced.

@@ -49,8 +49,9 @@ observations or all historical gates. Never weaken expected results to get green
 - Phase04 is accepted for its public fixture and bounded dependency workloads.
 - The owned C17 68000 foundation was admitted for a diagnostic subset. That does
   not establish complete 68000 or Neo Geo BIOS/game coverage.
-- MEDIA-02 is complete. MEDIA-03, MEDIA-04 and GAME-02 remain pending;
-  Phases06 and07 have not started.
+- MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are complete after named Phase05
+  verification on 2026-10-20. Phase06 execution is in progress; GAME-03/GAME-04
+  remain pending. Phase07 has not started.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
@@ -78,13 +79,17 @@ observations or all historical gates. Never weaken expected results to get green
 - Historical security findings and prior verification verdicts remain unchanged.
   The current Plan05-04 register reconciles all 16 applicable findings as
   closed against the current acceptance and independent review evidence. Plan
-  execution is complete; Phase05 remains pending the named verification step.
+  execution and named Phase05 verification are complete.
 
 ## Next GSD step
 
-Plans05-01 through05-04 are complete. Phase05 remains incomplete until the
-separate named command `$gsd-verify-work 05 --ws first-playable-game`. Do not
-advance to Phase06 automatically.
+Phase06 execution is currently authorized through
+`$gsd-execute-phase 06 --ws first-playable-game`. Its STATE.md and plan summaries
+own current execution progress. Plan04 is currently incomplete and its checkpoint
+routes to focused debug of frontend foreground ownership and configuration
+serialization, followed by resuming execute-phase. After all four plans and execution gates finish,
+pause for `$gsd-verify-work 06 --ws first-playable-game`; do not start that named
+step or Phase07 automatically.
 
 A useful lesson from other emulators is to establish component behavior independently
 and use a debugger to identify the first divergence. MAME provides device-specific

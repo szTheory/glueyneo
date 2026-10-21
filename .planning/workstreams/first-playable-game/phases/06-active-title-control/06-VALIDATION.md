@@ -1,17 +1,18 @@
 ---
 phase: "06"
 slug: "active-title-control"
-status: draft
+status: in_progress
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-10-20"
 ---
 
 # Phase 06 — Validation Strategy
 
-Finalized planning contract; no implementation or private qualification has run.
-Four dependent plans contain ten tasks. Compliance flags remain false until
-execution produces evidence; existing registered tests need new cases, not a new framework.
+Execution is in Plan 04 after committed Plans 01–03. Four dependent plans contain
+ten tasks. Existing CTest/Unity and Python unittest infrastructure now includes
+the original guest observation/collector chain. Whole-phase compliance and
+acceptance remain pending final private frontend evidence and named verification.
 
 ## Test Infrastructure
 
@@ -21,7 +22,7 @@ execution produces evidence; existing registered tests need new cases, not a new
 | Config file | CMakeLists.txt; CMakePresets.json |
 | Quick run command | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_media_contract|mvs_callback_contract)$' --output-on-failure --no-tests=error` |
 | Full suite command | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --output-on-failure --no-tests=error` |
-| Estimated runtime | Unmeasured for new tests; measure on execution, target focused feedback under 30 seconds excluding compilation |
+| Measured runtime | Current full public suite: 73/73 in 126.93 seconds. Five affected public checks: 34.50 seconds; importer checks dominate that focused run. No guest performance claim. |
 
 ## Sampling Rate
 
@@ -46,7 +47,7 @@ commands are introduced by Plan02 and run only during authorized execution.
 | 06-02-03 | 2 | GAME-03/04 | `ctest --preset owned-debug -R '^(mvs_import_contract|mvs_failure_diagnostics)$' --output-on-failure --no-tests=error`; native command below | Frozen fresh paired movement/fire/release/combined/scroll and visible-scene predicates; stale/missing/ambiguous controls reject | T-06-06, T-06-07 |
 | 06-03-01 | 3 | GAME-04/03 | `ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_callback_contract|mvs_media_contract)$' --output-on-failure --no-tests=error`; native command below | Independent original shared-renderer pixels, buffer/address boundaries, required scene composition and conditional temporal regression | T-06-08, T-06-09 |
 | 06-03-02 | 3 | GAME-04/03 | `ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_callback_contract|public_guest_contract|libretro_callback)$' --output-on-failure --no-tests=error`; native command below | Repeated executed-clock/event/carry accounting, model MVS cadence and unchanged GNFX60Hz | T-06-10 |
-| 06-04-01 | 4 | GAME-03/04 | `ctest --preset owned-debug -R '^(mvs_callback_contract|qualification_frontend_smoke)$' --output-on-failure --no-tests=error` | Real original guest callback path through bounded mask/video records to capture-interval binder; missing/stale controls reject | T-06-11, T-06-12, T-06-13 |
+| 06-04-01 | 4 | GAME-03/04 | `ctest --preset owned-debug -R '^(mvs_input_observations|mvs_callback_contract|qualification_frontend_smoke)$' --output-on-failure --no-tests=error` | Real original guest callback path through bounded mask/video records to capture-interval binder; missing/stale controls reject | T-06-11, T-06-12, T-06-13 |
 | 06-04-02 | 4 | GAME-03/04 | `ctest --preset owned-debug -R '^(mvs_import_contract|mvs_failure_diagnostics|qualification_frontend_smoke|mvs_callback_contract)$' --output-on-failure --no-tests=error`; frontend command below | Actual pinned app/current identities, sampled masks, successful-video intervals, required paired active play/composition and safe lifecycle | T-06-11, T-06-12, T-06-13 |
 | 06-04-03 | 4 | GAME-03/04 | Full suite and affected sanitizer commands below; `python3 tests/tools/check_security_register.py first-playable-game --require-closed --phase 06` | Current public/private outcomes, independent review and evidence-linked closed phase register; named verification remains separate | T-06-01–T-06-13, T-06-SC |
 
@@ -71,7 +72,7 @@ pairs. No Plan02 acceptance depends on Plan03 implementation.
 
 Full integration: `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --output-on-failure --no-tests=error`.
 
-Affected sanitizers: `cmake --preset sdk-asan-ubsan && cmake --build --preset sdk-asan-ubsan && ctest --preset sdk-asan-ubsan -R '^(mvs_board_behavior|mvs_callback_contract|mvs_import_contract|mvs_failure_diagnostics)$' --output-on-failure --no-tests=error`.
+Affected sanitizers: `cmake --preset sdk-asan-ubsan && cmake --build --preset sdk-asan-ubsan && ctest --preset sdk-asan-ubsan -R '^(mvs_board_behavior|mvs_callback_contract|mvs_input_observations|mvs_import_contract|mvs_failure_diagnostics)$' --output-on-failure --no-tests=error`.
 
 Configure/build/test nonzero exits, zero/missing tests, sanitizer diagnostics
 or an open/missing security register prevent integration completion. Existing
@@ -94,7 +95,7 @@ claiming the new workload already completes under30seconds.
   selection; the endpoint follows both directions, projectile/release,
   combined input and sustained camera/background scrolling. Exact frames,
   regions and predicates are frozen locally before fresh acceptance.
-- Start calibration with1200active frames,64events,six captures,4096script
+- Current calibrated horizon:3600active frames,64events,six captures,4096script
   bytes and the existing120second native timeout/report cap. These bound each
   invocation, not lifetime development; measured recalibration preserves all
   failures and never weakens final effects.
@@ -114,10 +115,22 @@ No machine-observable criterion is assigned to a person by default. After trying
 ## Validation Sign-Off
 
 - [x] Finalized task map and existing CTest selections grounded in CMakeLists.txt; new private flags explicitly owned by Plan02/04.
-- [ ] No three consecutive implementation tasks without automated feedback.
-- [ ] Missing test cases are introduced before their acceptance command is used.
-- [ ] No watch-mode commands or zero-test success.
+- [x] No three consecutive implementation tasks without automated feedback.
+- [x] Missing test cases are introduced before their acceptance command is used.
+- [x] No watch-mode commands or zero-test success.
 - [ ] Current-revision public and private outcomes recorded separately.
 - [ ] Validation execution complete; only then set compliance fields based on evidence.
 
 **Approval:** Finalized planning map; execution and named phase verification pending.
+
+## Current execution evidence
+
+- Public owned-debug configure/build and full CTest: **73/73 passed**, 126.93 seconds.
+- Affected sdk-asan-ubsan configure/build and five selected CTests: **5/5 passed**, 168.18 seconds, no sanitizer diagnostics.
+- Diagnostic option-OFF, option-ON and actual original-C-trace collector checks passed.
+- Independent adapter, lifecycle, capture and evidence-binding source reviews passed. Actual frontend focus/config findings remain open; see [06-04-REPAIR-REVIEW.md](06-04-REPAIR-REVIEW.md).
+- Current native calibration preserves the previously reviewed T0. Final fresh native pairs and frozen actual frontend pairs remain pending. Private exploratory completions and failed harness runs are not acceptance.
+- Final31 focused host cases passed, including the required original C trace. The complete current-source public suite passed after the final snapshot/parser changes.
+- One actual diagnostic sampled every planned mask and produced six captures within the existing per-capture width bound, then failed config identity. Another exact trace confirms foreground loss before a missing scene-entry mask. Config expansion occurs before quit while the exit-save flag remains false; the exact writer and history-path isolation need focused debug.
+- Security consistency validation passes while reporting two blocking high-open rows. The require-closed gate remains a non-pass. Whole-phase Nyquist/security/code-review hooks and goal verifier are deferred until Plan04 execution completes, not silently skipped as successful.
+- Stop at [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md); the next named step is focused debug, followed by resuming execute-phase. Do not start verify-work or Phase07 yet.
