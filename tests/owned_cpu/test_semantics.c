@@ -17011,17 +17011,78 @@ static void movea_long_absolute_long_loads_all_address_registers(void) {
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     for (unsigned reg = 0u; reg < 8u; ++reg)
         TEST_ASSERT_EQUAL_HEX32(value, observation.address_registers[reg]);
+    TEST_ASSERT_EQUAL_HEX32(observation.address_registers[7], observation.ssp);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), observation.sr);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0130), observation.pc);
 }
 
-static void movea_absolute_short_neighbors_stay_unsupported(void) {
+static void movea_long_absolute_long_odd_and_counter_boundaries(void) {
+    const uint8_t odd_program[] = {
+        0x20u, 0x79u, 0x00u, 0x00u, 0x01u, 0x81u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(odd_program, sizeof(odd_program)));
+    set_vector(12u, UINT32_C(0x0140));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x12345678);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t odd_reads_before = memory.reads;
+    const size_t odd_writes_before = memory.write_attempts;
+    const owned_cpu_run_result odd = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, odd.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, odd.instructions);
+    TEST_ASSERT_EQUAL_UINT(5u, memory.reads - odd_reads_before);
+    for (size_t read = odd_reads_before;
+         read < memory.reads && read < ROM_SIZE; ++read) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.read_addresses[read]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0183), memory.read_addresses[read]);
+    }
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678),
+                            observation.address_registers[0]);
+    for (size_t write = odd_writes_before;
+         write < memory.write_attempts && write < MAX_WRITES; ++write)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x0181), memory.write_addresses[write]);
+    tearDown();
+
+    const uint8_t aligned_program[] = {
+        0x20u, 0x79u, 0x00u, 0x00u, 0x01u, 0x80u};
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(aligned_program,
+                                         sizeof(aligned_program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x12345678);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(19)));
+    const size_t counter_reads_before = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - counter_reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678),
+                            observation.address_registers[0]);
+    tearDown();
+}
+
+static void movea_absolute_short_and_word_absolute_long_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
         {{0x30, 0x78, 0x01, 0x80, 0x00, 0x00}, "MOVEA.W (xxx).W,A0"},
-        {{0x20, 0x79, 0x00, 0x00, 0x01, 0x80}, "MOVEA.L (xxx).L,A0"},
+        {{0x30, 0x79, 0x00, 0x00, 0x01, 0x80}, "MOVEA.W (xxx).L,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -37476,7 +37537,8 @@ int main(void) {
     RUN_TEST(move_byte_address_index_neighbors_stay_unsupported);
     RUN_TEST(movea_long_absolute_short_loads_all_address_registers);
     RUN_TEST(movea_long_absolute_long_loads_all_address_registers);
-    RUN_TEST(movea_absolute_short_neighbors_stay_unsupported);
+    RUN_TEST(movea_long_absolute_long_odd_and_counter_boundaries);
+    RUN_TEST(movea_absolute_short_and_word_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(movea_long_address_indirect_loads_all_registers);
     RUN_TEST(movea_long_address_indirect_odd_address_enters_vector_three);
     RUN_TEST(movea_long_address_indirect_neighbors_stay_unsupported);
