@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase 06 Plan 04 incomplete; foreground acquisition fails after READY; focused debug next
-last_updated: "2026-10-21T22:10:58Z"
-state_head: 23c1d836
+stopped_at: Phase 06 Plan 04 incomplete; bounded foreground recovery measured; historical cause unknown
+last_updated: "2026-10-21T22:24:14Z"
+state_head: 3544057a
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Plans01–03 complete; Plan04 continuation retained one complete failed frontend calibration and later input-acquisition failures. Two focused repairs passed public tests and source review but actual foreground remains unavailable; focused debug next.
+last_activity_desc: Plans01–03 complete; Plan04 incomplete. Focused debug measured two successful unchanged-code owned launches; historical foreground failure remains unexplained. Resume execute-phase after the debug boundary.
 ---
 
 # Project State
@@ -76,11 +76,19 @@ were committed and independently reviewed; affected CTest passed4/4 in31.55s.
 The frontend contract remains unfrozen; fresh paired acceptance has not passed.
 Desktop locking or absent authorization is not an established cause.
 
-The concrete next named step is
-`$gsd-debug Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game`.
-Repeated in-scope focus repairs did not restore actual foreground ownership.
-Preserve the current checkpoint and diagnose one bounded owned launch before
-another full calibration. No named verify-work or later phase started.
+Focused debug subsequently measured two complete bounded owned launches with
+unchanged maintained code. Independent foreground observations covered the first;
+the second used the direct maintained path without probes. Both validated all
+requested sampled masks, six captures and exact configuration bytes. Current
+acquisition works; the historical cause remains unknown and no repair was applied.
+Independent focused review found no confirmed code defect. This establishes
+neither retimed gameplay predicates nor acceptance.
+
+The user selected saving the debug session unresolved. The concrete next named step is
+`$gsd-execute-phase 06 --ws first-playable-game` to resume incomplete Plan04.
+Retain the unresolved debug record and capture independent foreground/process
+evidence during a recurrence before modifying activation again. No named
+verify-work or later phase started.
 
 ## Established Results and Open Work
 
@@ -128,8 +136,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-21T22:10:58Z
-**Stopped at:** Phase06 Plan04 incomplete; foreground acquisition fails after READY; focused debug next
+**Last session:** 2026-10-21T22:24:14Z
+**Stopped at:** Phase06 Plan04 incomplete; bounded foreground recovery measured; historical cause unknown
 **Resume file:** None
 
 ## Performance Metrics
@@ -168,7 +176,8 @@ Plan06-04 lacks frozen fresh actual frontend acceptance. One complete calibratio
 failed projectile/combined/release predicates; later attempts failed owned
 foreground acquisition, including after READY. The latest two repairs passed
 public regressions and independent source review but did not restore actual
-focus. Host/session cause remains unresolved; successful desktop accessibility
-does not establish owned frontend input. No user visual signoff or acceptance is
+focus in those retained attempts. Focused debug later measured two complete
+unchanged-code owned launches, including sampled input and exact configuration
+checks. Historical host/session cause remains unresolved. No user visual signoff or acceptance is
 inferred. Final native pairs must match the final canonical contract after
 frontend freeze. See [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

@@ -38,9 +38,14 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Next: `$gsd-debug Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game`.
+Focused debug was saved unresolved by user disposition; the historical cause remains unknown.
+Next:
+`$gsd-execute-phase 06 --ws first-playable-game`.
 Phase06 has three completed plans; Plan04 remains incomplete after a complete
-failed calibration and later foreground-acquisition failures. Named verification
+failed calibration and later foreground-acquisition failures. Focused debug
+measured two complete unchanged-code owned launches; historical failure cause
+remains unknown and no repair was applied. Current acquisition recovery does not
+establish multi-case calibration or gameplay acceptance. Named verification
 remains pending. All Phase05 plans are summarized; do not restart execution or
 generate gap plans for historical routing.
 

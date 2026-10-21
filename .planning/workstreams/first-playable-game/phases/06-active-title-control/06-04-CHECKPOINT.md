@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: owned-foreground-unavailable-after-ready
-source_head: 23c1d836
+checkpoint: foreground-recovered-historical-cause-unknown
+source_head: 3544057a
 requirements_completed: []
 ---
 
@@ -131,6 +131,45 @@ incomplete plan. No SUMMARY is created. All failed reports and exact local
 identities remain private and retained.
 
 ## Recovery route
+
+### Current bounded debug evidence
+
+Two bounded source-bound owned launches completed under the unchanged maintained
+implementation during focused debug. The first completed in53.36s; independent
+Carbon and System Events observations agreed that the newly owned frontend
+acquired foreground. The second completed in52.34s through the direct maintained
+path without those probes or an extra focus wrapper. Both validated all requested
+complete sampled masks, six capture intervals and the exact configuration guard.
+The second retained247 observations. These diagnostics exercised the
+READY/acquisition/prelude path used by calibration; they did not evaluate the
+retimed frontend schedule or gameplay predicates.
+
+Current foreground acquisition is therefore available. The historical failure's
+cause remains unknown, and no runtime/test repair was applied in this debug step.
+Earlier failures remain retained. Do not attribute recovery to a lock, permission
+change, timing probe or code fix. The unresolved debug record is
+[phase06-owned-foreground.md](../../../../debug/phase06-owned-foreground.md).
+Independent focused review found no confirmed code defect or divergence in the
+shared launch/acquisition path. It confirmed that a single-scene result does not
+establish ordered multi-case calibration or acceptance.
+
+The current two-run checker passed all eight checks for each invocation. Direct
+frontend Python tests ran132 cases with one helper skip. Registered frontend
+CTest passed1/1 in9.11s after building its existing original-guest helper target;
+the preceding missing-helper failure is retained. Private-path and runner CTest
+checks passed individually within a combined command whose120s outer cap then
+expired before the frontend check completed. Do not label that combined command
+a passing suite. No maintained runtime or test source changed.
+
+The historical route below records why debugging began. The user selected saving
+the debug session unresolved; it remains at the active path for later investigation.
+The next named command is
+`$gsd-execute-phase 06 --ws first-playable-game` to resume incomplete Plan04.
+On recurrence, capture independent foreground/process observations during the
+failing invocation before changing activation logic. Preserve the PID guard,
+configuration equality and all causal/pixel/identity/temporal criteria.
+
+### Historical route into this debug step
 
 Plan06-04 and Phase06 remain incomplete, with Plans01–03 complete. The executor
 returned a blocking-human precondition checkpoint because the owned frontend
