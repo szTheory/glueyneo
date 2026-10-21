@@ -326,6 +326,19 @@ class ActiveSceneObservationTests(unittest.TestCase):
         self.assertEqual(readback.call_count, 3)
         self.assertEqual(wait.call_count, 2)
 
+    def test_owned_focus_is_deferred_until_first_guest_input(self):
+        process = mock.Mock(pid=4321)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(smoke, "frontend_exited", return_value=False))
+            stack.enter_context(mock.patch.object(smoke, "frontmost_pid", return_value=999))
+            stack.enter_context(mock.patch.object(smoke, "preflight_keyboard_posting"))
+            focus = stack.enter_context(mock.patch.object(smoke, "focus_owned_frontend"))
+            stack.enter_context(mock.patch.object(smoke, "post_key_transition"))
+            with smoke.HeldMVSKeys(process) as keys:
+                focus.assert_not_called()
+                keys.set_mask(32)
+            focus.assert_called_once_with(process)
+
     def test_owned_input_never_addresses_an_exited_child(self):
         with mock.patch.object(smoke, "frontend_exited", return_value=True), \
              mock.patch.object(smoke, "post_key_transition") as post:
