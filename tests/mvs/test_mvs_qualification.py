@@ -3068,6 +3068,46 @@ class ImporterTests(unittest.TestCase):
                 self.fail(f"a bounded calibration capture window must be accepted: {error}")
             self.assertEqual(result, 0)
         self.assertEqual(calibrate.call_args.kwargs["capture_frames"], frames)
+
+    def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = ["qualify_local_boot.py", "--active-scene", "frontend",
+                "--scene-contract", "local/qualification/phase06-contract.json"]
+        good = {"status": "active_scene_frontend_recorded",
+                "private_identity_recorded": True,
+                "predicate_results": {"overall": "pass"}}
+        for result, expected in ((good, 0),
+                                 ({**good, "private_identity_recorded": False}, 1),
+                                 ({**good, "predicate_results": {"overall": "unknown"}}, 1)):
+            with self.subTest(result=result), mock.patch("sys.argv", argv), \
+                 mock.patch.object(qualification, "run_active_scene_frontend",
+                                   create=True, return_value=result) as run, \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(qualification.main(), expected)
+                run.assert_called_once()
+
+    def test_phase06_frontend_capture_rejects_missing_or_wrong_observations(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        validate = getattr(qualification, "active_scene_frontend_capture_is_valid", None)
+        self.assertTrue(callable(validate), "frontend capture requires a strict observation validator")
+        from retroarch_smoke import parse_mvs_input_observations
+        records = parse_mvs_input_observations(
+            "glueyneo: mvs B 0 0 0 0\n"
+            "glueyneo: mvs S 1 32 0 0\n"
+            "glueyneo: mvs V 2 32 2 405504\n"
+            "glueyneo: mvs V 6 32 6 1216512\n", invocation_id="original-guest")
+        capture = {"invocation_id": "original-guest", "sha256": "a" * 64,
+                   "target_frame": 2, "sampled_mask": 32,
+                   "successful_video_interval": [2, 6], "exact_frame": "unknown"}
+        self.assertTrue(validate(capture, records, invocation_id="original-guest",
+                                 expected_mask=32, origin=0, target_frame=2))
+        for mutation in ({"invocation_id": "stale"}, {"sampled_mask": 0},
+                         {"successful_video_interval": [6, 2]},
+                         {"successful_video_interval": [2, 99]},
+                         {"exact_frame": 2}, {"sha256": "bad"}):
+            self.assertFalse(validate({**capture, **mutation}, records,
+                                     invocation_id="original-guest", expected_mask=32,
+                                     origin=0, target_frame=2))
         for invalid in ("1,1,2,3,4,5", "5,4,3,2,1,0", "1,2,3,4,5,3600",
                         "1,2,3,4,5", "0,1,2,3,4,5,6", "1,2,3,4,5,6x",
                         "-1,1,2,3,4,5", "1,2,3,4,5,999999999999999999999"):
