@@ -1709,6 +1709,94 @@ static void move_long_address_register_neighbors_stay_unsupported(void) {
     }
 }
 
+/* Guest-observed encoding (06-02): CLR.B (An). The MC68000 reads the byte
+ * before clearing it (PRM CLR note, p. 4-74). UM Rev. 9.1 Table 8-6 p. 8-6
+ * gives byte memory base 8(1/1); Table 8-1 p. 8-2 adds 4(1/0) for (An). */
+static void clr_byte_address_indirect_reads_then_clears_for_all_registers(void) {
+    static const uint8_t values[] = {0u, 1u, UINT8_C(0x80), UINT8_C(0xff)};
+    static const uint16_t status_seeds[] = {
+        UINT16_C(0x2700), UINT16_C(0x271f)};
+    uint8_t program[8u * 4u * 2u * 2u];
+    size_t program_length = 0u;
+    for (unsigned reg = 0u; reg < 8u; ++reg)
+        for (size_t value_index = 0u;
+             value_index < sizeof(values) / sizeof(values[0]); ++value_index)
+            for (size_t seed_index = 0u;
+                 seed_index < sizeof(status_seeds) / sizeof(status_seeds[0]);
+                 ++seed_index)
+                emit_word(program, &program_length,
+                          (uint16_t)(UINT16_C(0x4210) | reg));
+
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, program_length));
+    const size_t case_count = 8u * sizeof(values) / sizeof(values[0]) *
+                              sizeof(status_seeds) / sizeof(status_seeds[0]);
+    for (size_t case_index = 0u; case_index < case_count; ++case_index) {
+        const unsigned address_register =
+            (unsigned)(case_index / (sizeof(values) / sizeof(values[0]) * 2u));
+        const size_t within_register = case_index %
+            (sizeof(values) / sizeof(values[0]) * 2u);
+        const size_t value_index = within_register / 2u;
+        const size_t seed_index = within_register % 2u;
+        const uint32_t destination = UINT32_C(0x180) +
+                                     (uint32_t)(case_index & 1u);
+        const uint32_t instruction_pc = UINT32_C(0x100) +
+                                        (uint32_t)(case_index * 2u);
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.pc = instruction_pc;
+        before.sr = status_seeds[seed_index];
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0x12340000) + reg;
+            before.address_registers[reg] = UINT32_C(0x200) + reg * 4u;
+        }
+        before.address_registers[address_register] = destination;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+        memory.rom[destination] = values[value_index];
+
+        const size_t reads_before = memory.reads;
+        const size_t byte_reads_before = memory.byte_reads;
+        const size_t writes_before = memory.write_attempts;
+        const size_t ordered_before = memory.ordered_read_count;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                  "CLR.B (An) must execute");
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+        TEST_ASSERT_EQUAL_HEX32(destination,
+            memory.byte_read_addresses[byte_reads_before]);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts - writes_before);
+        TEST_ASSERT_EQUAL_HEX32(destination,
+            memory.byte_write_addresses[writes_before]);
+        TEST_ASSERT_EQUAL_HEX8(0u, memory.byte_write_values[writes_before]);
+        TEST_ASSERT_EQUAL_HEX8(0u, memory.rom[destination]);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.ordered_read_count - ordered_before);
+        TEST_ASSERT_EQUAL_HEX32(instruction_pc,
+            memory.ordered_read_addresses[ordered_before]);
+        TEST_ASSERT_EQUAL_HEX32(destination,
+            memory.ordered_read_addresses[ordered_before + 1u]);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(instruction_pc + UINT32_C(2), after.pc);
+        const uint16_t expected_sr = (uint16_t)(
+            (status_seeds[seed_index] & (uint16_t)~UINT16_C(0x000f)) |
+            UINT16_C(0x0004));
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* Guest-observed encoding (05-11): CLR.B (d16,An). The 68000 reads the byte
  * before clearing it (PRM CLR note, p. 4-74), so one byte read precedes the
  * single byte write. */
@@ -1897,7 +1985,6 @@ static void clr_neighbors_stay_unsupported(void) {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x42, 0x15, 0x00, 0x00}, "CLR.B (A5)"},
         {{0x42, 0x38, 0x00, 0x00}, "CLR.B (xxx).W"},
         {{0x42, 0x25, 0x00, 0x00}, "CLR.B -(A5)"},
         {{0x42, 0x1d, 0x00, 0x00}, "CLR.B (A5)+"},
@@ -21219,7 +21306,6 @@ static void clr_byte_absolute_long_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0x42, 0x38, 0x01, 0xe0, 0x00, 0x00}, "CLR.B (xxx).W"},
-        {{0x42, 0x15, 0x00, 0x00, 0x00, 0x00}, "CLR.B (A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -23623,7 +23709,6 @@ static void clr_word_address_indirect_odd_address_enters_vector_three_before_ope
 
 static void clr_word_address_indirect_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0x42u, 0x10u}, /* CLR.B (A0) */
         {0x44u, 0x50u}, /* NEG.W (A0) */
     };
     for (size_t index = 0u;
@@ -32941,7 +33026,6 @@ static void clr_long_full_index_extensions_remain_unsupported(void) {
 
 static void clr_word_other_neighbors_stay_unsupported(void) {
     static const uint8_t programs[][6] = {
-        {0x42u, 0x10u, 0u, 0u, 0u, 0u}, /* CLR.B (A0) */
         {0x42u, 0x88u, 0u, 0u, 0u, 0u}, /* CLR.L A0 (address-register direct) */
     };
     for (size_t i = 0u; i < sizeof(programs) / sizeof(programs[0]); ++i)
@@ -37003,3 +37087,4 @@ static void tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_addres
 }
 
     RUN_TEST(tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_address_registers);
+    RUN_TEST(clr_byte_address_indirect_reads_then_clears_for_all_registers);
