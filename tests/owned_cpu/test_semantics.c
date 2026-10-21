@@ -21794,7 +21794,8 @@ static void move_long_immediate_to_address_indirect_neighbors_stay_unsupported(v
         uint8_t program[6];
         const char *name;
     } neighbors[] = {
-        {{0x21, 0x3c, 0x00, 0x01, 0x00, 0x00}, "MOVE.L #imm,-(A0)"},
+        {{0x25, 0xfc, 0x00, 0x01, 0x00, 0x00},
+         "MOVE.L #imm,(d16,PC) (illegal destination)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -21837,8 +21838,57 @@ static void move_long_immediate_to_predecrement_writes_longword_and_updates_base
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), observation.address_registers[7]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x1c0), observation.ssp);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), observation.sr);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+}
+
+static void move_long_immediate_to_predecrement_fault_and_counter_boundaries(void) {
+    const uint8_t program[] = {
+        0x21u, 0x3cu, 0x12u, 0x34u, 0x56u, 0x78u}; /* MOVE.L #imm,-(A0) */
+
+    setUp();
+    create_cpu();
+    set_vector(12u, UINT32_C(0x0140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0183);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result odd = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, odd.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, odd.instructions);
+    TEST_ASSERT_EQUAL_UINT(5u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), memory.read_addresses[reads_before + 2u]);
+    for (size_t write = 0u; write < memory.write_attempts && write < MAX_WRITES;
+         ++write)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x017f), memory.write_addresses[write]);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x017f), observation.address_registers[0]);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x0184);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t counter_reads_before = memory.reads;
+    const owned_cpu_run_result overflow = owned_cpu_run(cpu, UINT64_C(20));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, overflow.instructions);
+    TEST_ASSERT_EQUAL_UINT(3u, memory.reads - counter_reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0184), observation.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), observation.pc);
+    tearDown();
 }
 
 /* Guest-observed encoding (05-20): CLR.B (xxx).L. PRM section 4 CLR, pp. 4-73
@@ -37529,6 +37579,7 @@ int main(void) {
     RUN_TEST(or_long_data_register_neighbors_stay_unsupported);
     RUN_TEST(move_long_immediate_to_address_indirect_writes_two_words_in_20_cycles);
     RUN_TEST(move_long_immediate_to_predecrement_writes_longword_and_updates_base);
+    RUN_TEST(move_long_immediate_to_predecrement_fault_and_counter_boundaries);
     RUN_TEST(move_long_immediate_to_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(clr_byte_absolute_long_reads_then_clears_in_20_cycles);
     RUN_TEST(clr_byte_absolute_long_neighbors_stay_unsupported);

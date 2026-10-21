@@ -2823,6 +2823,69 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cursor = (instruction_pc + UINT32_C(2)) + displacement;
         *cycles = UINT64_C(18);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x213c)) {
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = fetch_word(cpu, &cursor, &value_high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint16_t destination_ea = (uint16_t)(
+            (((*opcode >> 6) & UINT16_C(0x0007)) << 3) |
+            ((*opcode >> 9) & UINT16_C(0x0007)));
+        data_alterable_memory_ea destination;
+        status = resolve_data_alterable_memory_ea(
+            cpu, destination_ea, &cursor, 4u, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t value = ((uint32_t)value_high << 16) | value_low;
+        /* MOVE.L #<data>,-(An): UM Rev. 9.1 Table 8-3 p. 8-3 gives 20(3/2).
+         * PRM §4 MOVE pp. 4-116–4-118 defines the final longword and flags;
+         * the manuals do not specify split-write chronology. Match this core's
+         * existing predecrement long-store callback order (low word at EA+2,
+         * then high word at EA), which is different-model differential
+         * evidence only, not a silicon bus-order claim. */
+        if ((destination.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (destination.has_base_update != 0u)
+                write_address_register(cpu, destination.base_register,
+                                       destination.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             destination.address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (destination.has_base_update != 0u &&
+            destination.update_after_access == 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
+        status = write_word(cpu, destination.address + UINT32_C(2),
+                            (uint16_t)value);
+        if (status == OWNED_CPU_OK)
+            status = write_word(cpu, destination.address,
+                                (uint16_t)(value >> 16));
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, value);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x20bc)) {
         uint16_t value_high = 0u;
         uint16_t value_low = 0u;
