@@ -36914,3 +36914,92 @@ int main(void) {
     RUN_TEST(btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported);
     return UNITY_END();
 }
+/* Source-qualified guest continuation: TST.L d16(An). The M68000 PRM
+ * specifies N/Z from the long operand, V/C clear and X preserved; UM Rev. 9.1
+ * Table 8-6 gives a four-cycle base and Table 8-1 adds twelve for d16(An). */
+static void tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_address_registers(void) {
+    static const uint32_t operands[] = {
+        UINT32_C(0), UINT32_C(0x80000000), UINT32_C(1),
+        UINT32_C(0x7fffffff), UINT32_C(0xffffffff), UINT32_C(0x00010000)};
+    static const uint16_t status_seeds[] = {
+        UINT16_C(0x2700), UINT16_C(0x271f)};
+
+    create_cpu();
+    for (unsigned address_register = 0u; address_register < 8u;
+         ++address_register) {
+        const uint8_t program[] = {
+            UINT8_C(0x4a), (uint8_t)(UINT8_C(0xa8) | address_register),
+            UINT8_C(0x00), UINT8_C(0x08)};
+        for (size_t value_index = 0u;
+             value_index < sizeof(operands) / sizeof(operands[0]);
+             ++value_index) {
+            for (size_t seed_index = 0u;
+                 seed_index < sizeof(status_seeds) / sizeof(status_seeds[0]);
+                 ++seed_index) {
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, sizeof(program)));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.address_registers[address_register] = UINT32_C(0x178);
+                before.data_registers[2] = UINT32_C(0x12345678);
+                before.sr = status_seeds[seed_index];
+                before.ssp = before.address_registers[7];
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                const uint32_t operand = operands[value_index];
+                memory.rom[UINT32_C(0x180)] = (uint8_t)(operand >> 24);
+                memory.rom[UINT32_C(0x181)] = (uint8_t)(operand >> 16);
+                memory.rom[UINT32_C(0x182)] = (uint8_t)(operand >> 8);
+                memory.rom[UINT32_C(0x183)] = (uint8_t)operand;
+
+                const size_t reads_before = memory.reads;
+                const size_t ordered_before = memory.ordered_read_count;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, UINT64_C(16));
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "source-qualified TST.L d16(An) must execute");
+                TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(4u, memory.reads - reads_before);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                TEST_ASSERT_EQUAL_UINT(4u,
+                    memory.ordered_read_count - ordered_before);
+                static const uint32_t read_addresses[] = {
+                    UINT32_C(0x100), UINT32_C(0x102),
+                    UINT32_C(0x180), UINT32_C(0x182)};
+                for (size_t read = 0u; read < 4u; ++read) {
+                    TEST_ASSERT_EQUAL_HEX32(read_addresses[read],
+                        memory.ordered_read_addresses[ordered_before + read]);
+                    TEST_ASSERT_EQUAL_UINT(2u,
+                        memory.ordered_read_widths[ordered_before + read]);
+                }
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                uint16_t expected_sr =
+                    (uint16_t)(status_seeds[seed_index] & UINT16_C(0x2710));
+                if (operand == 0u) expected_sr |= UINT16_C(0x0004);
+                if ((operand & UINT32_C(0x80000000)) != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345678),
+                                        after.data_registers[2]);
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    if (reg != address_register)
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                                after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x178),
+                    after.address_registers[address_register]);
+                TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+    RUN_TEST(tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_address_registers);
