@@ -2516,7 +2516,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     const size_t previous_lines = observation_line_count;
     for (unsigned frame = 0u; frame < 64u; ++frame) retro_run();
     assert(count_observation_kind('S') == 6u);
-    bool found32 = false, found64 = false, found10 = false, found30 = false;
+    bool found32 = false, found64 = false, found10 = false, found14 = false;
     for (size_t index = previous_lines; index < observation_line_count; ++index) {
         const input_observation record = read_input_observation(index);
         if (record.kind != 'V') continue;
@@ -2525,13 +2525,13 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
         found32 |= record.video == 32u;
         found64 |= record.video == 64u;
         found10 |= record.video == 10u; /* fourth frame after sample seven */
-        found30 |= record.video == 30u; /* 24th frame in transition burst */
-        assert(record.video <= 30u || record.video % 32u == 0u);
+        found14 |= record.video == 14u; /* eighth frame in transition burst */
+        assert(record.video <= 14u || record.video % 32u == 0u);
     }
-    assert(found32 && found64 && found10 && found30);
+    assert(found32 && found64 && found10 && found14);
 
     /* L3 is an opt-in host observation request, never an emulated Neo Geo
-     * input. It adds four-frame successful-video checkpoints while held. */
+     * input. It adds two-frame successful-video checkpoints while held. */
     const size_t before_request = observation_line_count;
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
     for (unsigned frame = 0u; frame < 9u; ++frame) {
@@ -2539,10 +2539,10 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
         retro_run();
         assert(adapter_video_calls == 1u && adapter_video_pixels[0][1] == 0xffu);
     }
-    assert(observation_line_count == before_request + 3u);
-    for (size_t index = 0u; index < 3u; ++index) {
+    assert(observation_line_count == before_request + 5u);
+    for (size_t index = 0u; index < 5u; ++index) {
         const input_observation record = read_input_observation(before_request + index);
-        assert(record.kind == 'V' && record.video == 72u + index * 4u);
+        assert(record.kind == 'V' && record.video == 72u + index * 2u);
         assert(record.sample == record.video && record.mask == 3u);
         const unsigned long long horizon = record.video * 202752u;
         assert(record.cycles >= horizon && record.cycles < horizon + 64u);

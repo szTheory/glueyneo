@@ -96,12 +96,14 @@ static void note_mvs_successful_video(bool observation_burst_requested) {
         progress.player_start_with_p1_indication != 0u;
     if (mvs_observations.successful_video_sequence != UINT64_MAX)
         ++mvs_observations.successful_video_sequence;
-    if (mvs_observations.frames_since_change < 25u)
+    /* Keep ordinary transition context short to reserve the fixed log budget
+     * for denser requested capture intervals. Neither changes guest time. */
+    if (mvs_observations.frames_since_change < 9u)
         ++mvs_observations.frames_since_change;
     if (mvs_observations.pending_video || ready || started ||
         (observation_burst_requested &&
-         mvs_observations.successful_video_sequence % 4u == 0u) ||
-        (mvs_observations.frames_since_change <= 24u &&
+         mvs_observations.successful_video_sequence % 2u == 0u) ||
+        (mvs_observations.frames_since_change <= 8u &&
          mvs_observations.frames_since_change % 4u == 0u) ||
         mvs_observations.successful_video_sequence % 32u == 0u) {
         emit_mvs_observation('V', mvs_observations.executed_cycles);
