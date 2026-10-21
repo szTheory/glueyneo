@@ -3641,6 +3641,13 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(evaluate_active_scene_pairs(
             contract, playerless_projectile)["projectile"], "fail")
 
+        playerless_release = copy.deepcopy(runs)
+        for index in (4, 5):
+            playerless_release["fire"]["action"][index] = frame(
+                actor_present=False, projectile_x=35)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, playerless_release)["release"], "fail")
+
         too_close = copy.deepcopy(runs)
         contract["predicates"]["projectile"]["min_player_separation_px"] = 21
         self.assertEqual(evaluate_active_scene_pairs(contract, too_close)["projectile"],
