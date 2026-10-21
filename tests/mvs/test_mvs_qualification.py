@@ -2995,6 +2995,73 @@ class ImporterTests(unittest.TestCase):
                     "private_identity_recorded": False,
                 })
 
+    def test_phase06_calibration_binds_native_samples_and_configuration(self) -> None:
+        import shutil
+        from tools.mvs import qualify_local_boot as qualification
+
+        temporary_root = Path(tempfile.mkdtemp(
+            prefix="phase06-calibration-contract-",
+            dir="local/qualification")).relative_to(Path.cwd())
+        run_root = temporary_root / "runs"
+        contract_path = temporary_root / "contract.json"
+        input_root = temporary_root / "input"
+        input_root.mkdir()
+        frame_inputs = "1:0x1,2:0x0"
+        sampled_inputs = [{"frame": 1, "mask": 1},
+                          {"frame": 2, "mask": 0}]
+
+        def run_with_captures(*args, **kwargs):
+            capture_directory = kwargs["capture_directory"]
+            for frame in kwargs["capture_frames"]:
+                (capture_directory / f"frame-{frame:04d}.ppm").write_bytes(
+                    b"P6\n320 224\n255\n" + bytes(320 * 224 * 3))
+            return {
+                "status": "active_frames_completed",
+                "active_frames_completed": qualification.MAX_ACTIVE_FRAMES,
+                "capture_frames": list(kwargs["capture_frames"]),
+                "native_report_local": {"sampled_inputs": sampled_inputs},
+            }
+
+        code_identity = {"path": "/tmp/fixture", "scope": "production",
+                         "sha256": "a" * 64}
+        try:
+            with mock.patch.object(qualification, "PHASE06_RUN_ROOT", run_root), \
+                 mock.patch.object(qualification, "PHASE06_CONTRACT_PATH",
+                                   contract_path), \
+                 mock.patch.object(qualification, "ignored", return_value=True), \
+                 mock.patch.object(qualification,
+                                   "private_active_capture_directory_is_safe",
+                                   return_value=True), \
+                 mock.patch.object(qualification,
+                                   "private_active_capture_frame_is_valid",
+                                   return_value=True), \
+                 mock.patch.object(qualification, "find_pairs",
+                                   return_value=[(Path("game.zip"), Path("bios.zip"))]), \
+                 mock.patch.object(qualification, "_file_identity",
+                                   return_value={"size": 1, "sha256": "b" * 64}), \
+                 mock.patch.object(qualification, "_production_importer_identity",
+                                   return_value=code_identity), \
+                 mock.patch.object(qualification, "_production_qualifier_identity",
+                                   return_value={**code_identity, "path": "/tmp/qualifier"}), \
+                 mock.patch.object(qualification, "run_selected_qualification",
+                                   side_effect=run_with_captures):
+                result = qualification.calibrate_active_scene(
+                    input_root, None, contract_path, frame_inputs=frame_inputs)
+
+            self.assertEqual(result["status"], "active_scene_calibration_recorded")
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            report_path = Path("local/qualification") / contract["run_report"]
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(contract["sampled_inputs"], sampled_inputs)
+            self.assertEqual(
+                contract["observations"]["calibration_configuration_identity"],
+                report["configuration_identity"])
+            self.assertTrue(qualification.active_scene_calibration_evidence_is_valid(
+                contract, report))
+        finally:
+            contract_path.unlink(missing_ok=True)
+            shutil.rmtree(temporary_root, ignore_errors=True)
+
     def test_attract_checkpoint_without_frame_does_not_require_supported_zoom(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, unsupported_zoom_guest=True,
