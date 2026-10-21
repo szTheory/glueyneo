@@ -11183,8 +11183,9 @@ static void and_data_register_direct_sizes_cover_all_pairs_with_manual_timing(vo
     }
 }
 
-/* Unimplemented memory-source/destination and overlapping top-C operations
- * remain closed while the data-register-direct AND sizes are admitted. */
+/* Unimplemented AND memory-source/destination neighbors remain closed while
+ * the data-register-direct AND sizes and guest-observed ABCD register form
+ * are admitted. */
 static void and_register_data_register_memory_and_other_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -11193,7 +11194,6 @@ static void and_register_data_register_memory_and_other_neighbors_stay_unsupport
         {{0xc4, 0x11}, "AND.B (A1),D2"},
         {{0xc4, 0x19}, "AND.B (A1)+,D2"},
         {{0xc5, 0x11}, "AND.B D2,(A1)"},
-        {{0xc5, 0x01}, "ABCD D1,D2"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -18154,6 +18154,66 @@ static void abcd_register_data_register_pairs_use_decimal_carry_and_sticky_zero(
             owned_cpu_destroy(cpu);
             cpu = NULL;
         }
+    }
+}
+
+static void abcd_register_decimal_boundaries_cover_correction_and_carry(void) {
+    static const struct {
+        uint8_t destination;
+        uint8_t source;
+        uint8_t extend;
+        uint8_t zero;
+        uint8_t result;
+        uint8_t carry;
+    } cases[] = {
+        {UINT8_C(0x09), UINT8_C(0x01), 0u, 0u, UINT8_C(0x10), 0u},
+        {UINT8_C(0x99), UINT8_C(0x00), 1u, 1u, UINT8_C(0x00), 1u},
+        {UINT8_C(0x99), UINT8_C(0x99), 1u, 0u, UINT8_C(0x99), 1u},
+    };
+
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]);
+         ++index) {
+        const uint8_t program[] = {UINT8_C(0xc3), UINT8_C(0x00)};
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[0] = UINT32_C(0x11223300) | cases[index].source;
+        state.data_registers[1] = UINT32_C(0xaabbcc00) |
+            cases[index].destination;
+        state.sr = (uint16_t)(UINT16_C(0x270a) |
+            (cases[index].extend != 0u ? UINT16_C(0x0010) : 0u) |
+            (cases[index].zero != 0u ? UINT16_C(0x0004) : 0u));
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const uint16_t sr_before = state.sr;
+        const size_t reads_before = memory.reads;
+
+        const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(6));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+        TEST_ASSERT_EQUAL_UINT64(6u, run.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xaabbcc00) | cases[index].result,
+                                observation.data_registers[1]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x11223300) | cases[index].source,
+                                observation.data_registers[0]);
+        TEST_ASSERT_EQUAL_HEX16((uint16_t)(sr_before & UINT16_C(0xffe0)),
+                                (uint16_t)(observation.sr & UINT16_C(0xffe0)));
+        TEST_ASSERT_EQUAL_UINT(cases[index].carry,
+            (observation.sr & UINT16_C(0x0010)) != 0u ? 1u : 0u);
+        TEST_ASSERT_EQUAL_UINT(cases[index].carry,
+            (observation.sr & UINT16_C(0x0001)) != 0u ? 1u : 0u);
+        TEST_ASSERT_EQUAL_UINT(cases[index].zero && cases[index].result == 0u,
+            (observation.sr & UINT16_C(0x0004)) != 0u ? 1u : 0u);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
     }
 }
 
@@ -34876,6 +34936,90 @@ static void btst_dynamic_data_register_sets_only_zero_in_6_cycles(void) {
     }
 }
 
+/* Dynamic BSET to Dn uses a modulo-32 register bit number, sets the target
+ * bit and changes only Z according to its prior value. PRM §4 BSET,
+ * pp. 4-56–4-57; UM Rev. 9.1 Table 8-8, printed p. 8-7: 8(1/0). */
+static void bset_dynamic_data_register_sets_modulo_bit_in_8_cycles(void) {
+    static const uint32_t bit_numbers[] = {0u, 1u, 31u, 32u, 33u, 63u, 255u};
+    static const uint16_t sr_values[] = {UINT16_C(0x271f), UINT16_C(0x271b)};
+    for (unsigned bit_register = 0u; bit_register < 8u; ++bit_register) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (size_t sample = 0u;
+                 sample < sizeof(bit_numbers) / sizeof(bit_numbers[0]); ++sample) {
+                for (size_t flags = 0u;
+                     flags < sizeof(sr_values) / sizeof(sr_values[0]); ++flags) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0x01c0) |
+                        (uint16_t)(bit_register << 9) | (uint16_t)destination);
+                    uint8_t program[2];
+                    size_t length = 0u;
+                    emit_word(program, &length, opcode);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned reg = 0u; reg < 8u; ++reg)
+                        before.data_registers[reg] =
+                            UINT32_C(0x13579bdf) ^ (reg * UINT32_C(0x11111111));
+                    if (bit_register != destination) {
+                        before.data_registers[bit_register] = bit_numbers[sample];
+                        const unsigned bit =
+                            (unsigned)(bit_numbers[sample] & UINT32_C(31));
+                        const uint32_t mask = UINT32_C(1) << bit;
+                        before.data_registers[destination] =
+                            (bit_register + destination + (unsigned)sample) & 1u
+                                ? UINT32_C(0xa5a55a5a) | mask
+                                : UINT32_C(0xa5a55a5a) & ~mask;
+                    }
+                    before.sr = sr_values[flags];
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const uint32_t source_value =
+                        before.data_registers[bit_register];
+                    const uint32_t destination_value =
+                        before.data_registers[destination];
+                    const unsigned bit =
+                        (unsigned)(source_value & UINT32_C(31));
+                    const uint32_t mask = UINT32_C(1) << bit;
+                    const size_t reads_before = memory.reads;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result =
+                        owned_cpu_run(cpu, UINT64_C(8));
+                    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                        "BSET Dm,Dn must execute as a register-direct long form");
+                    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+
+                    owned_cpu_observation after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_observe(cpu, &after));
+                    for (unsigned reg = 0u; reg < 8u; ++reg) {
+                        const uint32_t expected = reg == destination
+                            ? destination_value | mask
+                            : before.data_registers[reg];
+                        TEST_ASSERT_EQUAL_HEX32(expected,
+                            after.data_registers[reg]);
+                    }
+                    uint16_t expected_sr = (uint16_t)(before.sr &
+                        (uint16_t)~UINT16_C(0x0004));
+                    if ((destination_value & mask) == 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
 /* Dynamic BTST memory destination (PRM §4 BTST pp. 4-61–4-62) uses a
  * modulo-eight bit number and reads one byte. UM Rev. 9.1 Table 8-8 p. 8-7
  * gives 4(1/0)+, to which the byte effective-address cost is added. */
@@ -35844,7 +35988,6 @@ static void btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported
         {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
         {{0x03u, 0x40u, 0x00u, 0x00u}, 2u, "BCHG D1,D0"},
         {{0x03u, 0x80u, 0x00u, 0x00u}, 2u, "BCLR D1,D0"},
-        {{0x03u, 0xc0u, 0x00u, 0x00u}, 2u, "BSET D1,D0"},
         {{0x03u, 0xbau, 0x00u, 0x00u}, 4u, "BCLR D1,(d16,PC)"},
         {{0x08u, 0x50u, 0x00u, 0x00u}, 4u, "BCHG #0,(A0)"},
         {{0x08u, 0x40u, 0x00u, 0x00u}, 4u, "BCHG #0,D0"},
@@ -36516,6 +36659,7 @@ int main(void) {
     RUN_TEST(or_register_direction_neighbors_stay_unsupported);
     RUN_TEST(or_word_data_register_pairs_use_4_cycles);
     RUN_TEST(abcd_register_data_register_pairs_use_decimal_carry_and_sticky_zero);
+    RUN_TEST(abcd_register_decimal_boundaries_cover_correction_and_carry);
     RUN_TEST(abcd_predecrement_memory_form_stays_unsupported);
     RUN_TEST(sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero);
     RUN_TEST(sbcd_register_counter_preflight_preserves_operands);
@@ -36626,6 +36770,7 @@ int main(void) {
     RUN_TEST(btst_static_immediate_to_data_register_sets_only_zero_in_10_cycles);
     RUN_TEST(static_bit_modify_immediate_data_registers_use_table_timings);
     RUN_TEST(btst_dynamic_data_register_sets_only_zero_in_6_cycles);
+    RUN_TEST(bset_dynamic_data_register_sets_modulo_bit_in_8_cycles);
     RUN_TEST(btst_dynamic_data_alterable_memory_reads_one_byte_with_table_timing);
     RUN_TEST(dynamic_bit_modify_memory_operations_cover_all_alterable_eas);
     RUN_TEST(dynamic_bit_modify_postincrement_host_faults_preserve_state_and_context);
