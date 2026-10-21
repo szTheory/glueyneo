@@ -2175,7 +2175,7 @@ static void check_mvs_adapter_start_response(const uint8_t *bundle,
         assert(adapter_video_pitch[frame] == 320u * sizeof(uint32_t));
         assert(gn_set_mvs_inputs(native, frame_inputs[frame]) == GN_STATUS_OK);
         gn_run_result native_run;
-        assert(gn_run_mvs(native, UINT64_C(202752), &native_run) ==
+        assert(gn_mvs_run_frame_budget(native, &native_run) ==
                GN_STATUS_OK);
         assert(native_run.reason != GN_RUN_ERROR &&
                native_run.reason != GN_RUN_FAULT);
@@ -2340,7 +2340,7 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
     assert(gn_set_mvs_inputs(native, GN_MVS_INPUT_COIN1 |
         GN_MVS_INPUT_P1_START | UINT32_C(0x00000020)) == GN_STATUS_OK);
     gn_run_result run;
-    assert(gn_run_mvs(native, UINT64_C(202752), &run) == GN_STATUS_OK);
+    assert(gn_mvs_run_frame_budget(native, &run) == GN_STATUS_OK);
     assert(run.reason != GN_RUN_ERROR && run.reason != GN_RUN_FAULT);
     size_t produced = 0u;
     assert(gn_private_mvs_render_frame(native, 320u, 224u, 320u * 4u,
@@ -2352,7 +2352,7 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
     assert(gn_load_mvs(neutral, &manifest) == GN_STATUS_OK);
     assert(gn_set_mvs_inputs(neutral, GN_MVS_INPUT_COIN1 |
         GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
-    assert(gn_run_mvs(neutral, UINT64_C(202752), &run) == GN_STATUS_OK);
+    assert(gn_mvs_run_frame_budget(neutral, &run) == GN_STATUS_OK);
     assert(run.reason != GN_RUN_ERROR && run.reason != GN_RUN_FAULT);
     assert(gn_private_mvs_render_frame(neutral, 320u, 224u, 320u * 4u,
         neutral_pixels, frame_bytes, &produced) == GN_STATUS_OK);
@@ -2418,7 +2418,7 @@ static void check_mvs_adapter_composition(const uint8_t *bundle,
             (moved ? GN_MVS_INPUT_P1_RIGHT : 0u);
         assert(gn_set_mvs_inputs(native, inputs) == GN_STATUS_OK);
         gn_run_result run;
-        assert(gn_run_mvs(native, UINT64_C(202752), &run) == GN_STATUS_OK);
+        assert(gn_mvs_run_frame_budget(native, &run) == GN_STATUS_OK);
         assert(run.reason == GN_RUN_BUDGET);
         size_t produced = 0u;
         assert(gn_private_mvs_render_frame(native, 320u, 224u, 320u * 4u,
@@ -5148,6 +5148,45 @@ static void check_mslugx_protection_instance_isolation(const uint8_t *bundle,
     free(guest.copy);
 }
 
+/* A failure after VBlank must report the prefix that already advanced
+ * CPU/raster time. Exercise both the raw API and its logical-frame consumer. */
+static void check_failed_frame_prefix(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    emit16(emit16(media.bios + 0x100u, 0x4e71u), 0x60fcu);
+    for (unsigned logical = 0u; logical < 2u; ++logical) {
+        gn_instance *instance = bb_start(&media);
+        assert(gn_test_mvs_set_failure(instance,
+            GN_TEST_MVS_FAILURE_MAIN_IRQ_UPDATE) == GN_STATUS_OK);
+        gn_run_result run;
+        const gn_status status = logical != 0u
+            ? gn_mvs_run_frame_budget(instance, &run)
+            : gn_run_mvs(instance, BB_FRAME_CYCLES, &run);
+        assert(status == GN_STATUS_CPU_FAILURE && run.reason == GN_RUN_ERROR);
+        gn_mvs_private_video_activity activity;
+        assert(gn_private_mvs_video_activity(instance, &activity) == GN_STATUS_OK);
+        assert(activity.frame_cycle >= BB_FIRST_VBLANK &&
+               activity.frame_cycle < BB_FRAME_CYCLES);
+        assert(run.elapsed_cycles == activity.frame_cycle && run.instructions > 0u);
+        assert(run.overshoot_cycles == 0u);
+        const uint64_t prefix = run.elapsed_cycles;
+        assert(activity.frame_cycle_carry == (logical != 0u ? prefix : 0u));
+        gn_mvs_failure failure;
+        assert(gn_private_mvs_failure(instance, &failure) == GN_STATUS_OK);
+        assert(failure.stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE);
+        if (logical != 0u) {
+            assert(gn_mvs_run_frame_budget(instance, &run) == GN_STATUS_OK);
+            assert(run.requested_cycles == BB_FRAME_CYCLES - prefix);
+            assert(prefix + run.elapsed_cycles >= BB_FRAME_CYCLES &&
+                   prefix + run.elapsed_cycles < BB_FRAME_CYCLES + 64u);
+            assert(gn_private_mvs_failure(instance, &failure) == GN_STATUS_OK);
+            assert(failure.stage == GN_MVS_FAILURE_STAGE_IRQ_UPDATE);
+        }
+        gn_destroy(instance);
+    }
+    free(media.copy);
+}
+
 /* Source-derived clocks/events use the independent BB constants above. A
  * 14-clock NOP/BRA loop does not divide a frame, so raw per-frame budgets
  * accumulate instruction excess instead of preserving the logical horizon. */
@@ -5173,7 +5212,7 @@ static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
         gn_mvs_private_video_activity activity;
         assert(gn_private_mvs_video_activity(a, &activity) == GN_STATUS_OK);
         assert(activity.frame_cycle == total % BB_FRAME_CYCLES);
-        if (frame == 64u) assert(activity.frame_cycle_carry == total - target);
+        assert(activity.frame_cycle_carry == total - target);
         const uint64_t events = (total + BB_FRAME_CYCLES - BB_FIRST_VBLANK) /
                                 BB_FRAME_CYCLES;
         assert(activity.frame_count == events);
@@ -5212,6 +5251,7 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_logical_frame_budget(bundle, size);
+    check_failed_frame_prefix(bundle, size);
     check_io_status(bundle, size);
     check_mvs_controls_guest(bundle, size);
     check_calendar(bundle, size);
@@ -5281,6 +5321,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "--attract-predicate") == 0) {
         check_attract_predicate(bundle, bundle_size);
         check_stall_diagnosis(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--frame-prefix") == 0) {
+        check_failed_frame_prefix(bundle, bundle_size);
     } else if (strcmp(argv[1], "--frame-budget") == 0) {
         check_logical_frame_budget(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
@@ -5300,6 +5342,7 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--attract-predicate") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--frame-budget") == 0 ||
+           strcmp(argv[1], "--frame-prefix") == 0 ||
            strcmp(argv[1], "--callback-contract") == 0 ||
            strcmp(argv[1], "--bus-fault-observation") == 0 ||
            strcmp(argv[1], "--high-bios-mirror") == 0);
