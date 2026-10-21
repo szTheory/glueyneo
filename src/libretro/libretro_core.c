@@ -16,9 +16,6 @@
 #define GN_FRAME_PITCH (GN_FRAME_WIDTH * sizeof(uint32_t))
 #define GN_FRAME_BYTES (GN_FRAME_PITCH * GN_FRAME_HEIGHT)
 #define GN_AUDIO_MAX_FRAMES 800u
-/* Derived from docs/mvs-media.md "Interrupts and timing":
- * 264 lines * 768 68000 clocks per line. */
-#define GN_MVS_FRAME_CYCLES UINT64_C(202752)
 
 static retro_environment_t environment_cb;
 static retro_log_printf_t log_cb;
@@ -29,6 +26,7 @@ static retro_input_poll_t input_poll_cb;
 static retro_input_state_t input_state_cb;
 static gn_instance *instance;
 static bool instance_is_mvs;
+static bool av_timing_update_pending;
 static bool mvs_start_indication_logged;
 static bool mvs_runtime_failure_logged;
 static unsigned mvs_video_frames;
@@ -88,6 +86,7 @@ static void unload_instance(void) {
         instance = NULL;
     }
     instance_is_mvs = false;
+    av_timing_update_pending = false;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
     mvs_video_frames = 0u;
@@ -153,6 +152,10 @@ void retro_get_system_info(struct retro_system_info *info) {
     info->block_extract = false;
 }
 
+static double content_frame_rate(void) {
+    return instance_is_mvs ? 12000000.0 / (double)GN_MVS_FRAME_BUDGET_CYCLES : 60.0;
+}
+
 void retro_get_system_av_info(struct retro_system_av_info *info) {
     if (info == NULL) return;
     info->geometry.base_width = GN_FRAME_WIDTH;
@@ -160,7 +163,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info) {
     info->geometry.max_width = GN_FRAME_WIDTH;
     info->geometry.max_height = GN_FRAME_HEIGHT;
     info->geometry.aspect_ratio = (float)GN_FRAME_WIDTH / (float)GN_FRAME_HEIGHT;
-    info->timing.fps = 60.0;
+    info->timing.fps = content_frame_rate();
     info->timing.sample_rate = 48000.0;
 }
 
@@ -252,6 +255,7 @@ bool retro_load_game(const struct retro_game_info *game) {
                 : "glueyneo: MVS bundle rejected: native load rejected");
         }
         instance_is_mvs = true;
+        av_timing_update_pending = true;
         (void)environment_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
                              (void *)mvs_input_descriptors);
         mvs_start_indication_logged = false;
@@ -288,6 +292,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         return false;
     }
     instance_is_mvs = false;
+    av_timing_update_pending = true;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
     return true;
@@ -310,6 +315,17 @@ void retro_run(void) {
         return;
     }
 
+    /* Pinned libretro.h permits AV updates only inside retro_run. The query
+     * already reflects loaded content; explicitly announce each load once.
+     * Unsupported updates leave metadata queryable and emit one fixed warning. */
+    if (av_timing_update_pending) {
+        struct retro_system_av_info av;
+        retro_get_system_av_info(&av);
+        av_timing_update_pending = false;
+        if (environment_cb == NULL ||
+            !environment_cb(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &av))
+            log_mvs_outcome(RETRO_LOG_WARN, "glueyneo: AV timing update unsupported");
+    }
     input_poll_cb();
     if (instance_is_mvs) {
         uint32_t input_mask = 0u;
@@ -343,7 +359,7 @@ void retro_run(void) {
         }
         gn_run_result run = {0};
         const gn_status run_status =
-            gn_run_mvs(instance, GN_MVS_FRAME_CYCLES, &run);
+            gn_mvs_run_frame_budget(instance, &run);
         if (run_status != GN_STATUS_OK || run.reason == GN_RUN_ERROR ||
             run.reason == GN_RUN_FAULT) {
             log_mvs_runtime_failure(run.reason == GN_RUN_FAULT

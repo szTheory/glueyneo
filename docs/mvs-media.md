@@ -617,6 +617,41 @@ physical phase of the VBlank flip-flop against the 68000 clock is unverified.
 | IRQ3 level | 3 | S11c; wiki S13 | MAME differential; wiki agrees |
 | Acknowledge bits at `$3C000C` | bit 0 IRQ3, bit 1 raster, bit 2 VBlank | S12, S12b, S12c; wiki S13b | MAME differential; wiki agrees |
 
+Plan 06-03 rechecked the primary SNK specification's printed Hardware page 1:
+it states a 12 MHz CPU clock. The scan was fetched again on 2026-10-21 and
+matches the SHA-256 in "Video rendering references" below. The 768 clocks/line
+and 264 lines/frame retain the pinned MAME ancestry above. Their quotient,
+`12000000.0 / 202752.0` (about 59.185606 Hz), is a model-derived cadence,
+not a physical measurement or qualification of another video mode.
+
+Logical-frame consumers use the private `gn_mvs_run_frame_budget` seam shared
+by libretro and the maintained native runner. It carries already executed
+instruction excess into the next minimum cycle budget. Raw `gn_run_mvs` keeps
+its explicit minimum-budget contract and reports actual elapsed clocks and
+overshoot; its caller still owns the requested budget. All raster, calendar,
+sound and interrupt work advances once from those actual clocks. Rendering
+continues to observe state without advancing time. Load/reset clear logical
+carry; a short failed call retains its reported frame prefix and keeps its
+failure status. Explicit raw budget calls do not consume logical-frame carry.
+
+`retro_get_system_av_info` reports this MVS cadence for loaded MVS content and
+exactly 60 Hz for the separate GNFX fixture, including unload/reload transitions.
+The adapter announces loaded-content AV metadata once from the first
+`retro_run`, as required by the pinned `RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO`
+contract (libretro-common revision `a3194c18ba65ef89734e1898a2f61403c255d368`,
+`include/libretro.h`). An unsupported or rejected update emits one bounded
+fixed warning; the metadata query stays correct, while that frontend's pacing
+remains unqualified. No wall clock, guest overclock or skipped guest execution
+is introduced. The original fixture builder is linked only into the existing
+consumer test to check actual content transitions.
+
+The repeated-frame regression uses an original NOP/branch guest whose
+instruction period does not divide a frame. Across 64 logical frames it checks
+cumulative executed clocks, bounded excess, raster phase, VBlank counts and
+animation ticks, followed by a raw multi-frame budget. Reset and an interleaved
+second instance test carry ownership. These are deterministic model checks,
+not hardware bus-phase or performance measurements.
+
 Behavior in force:
 
 - The frame position starts at 0 on load and on `gn_reset` and advances only by

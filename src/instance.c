@@ -32,6 +32,8 @@
 #define GN_MVS_LINE_CYCLES UINT64_C(768)
 #define GN_MVS_FRAME_LINES UINT64_C(264)
 #define GN_MVS_FRAME_CYCLES (GN_MVS_LINE_CYCLES * GN_MVS_FRAME_LINES)
+_Static_assert(GN_MVS_FRAME_CYCLES == GN_MVS_FRAME_BUDGET_CYCLES,
+               "logical MVS frame budget must match raster constants");
 #define GN_MVS_VBLANK_LINE UINT64_C(240)
 /* Pinned MAME neogeo_spr.h defines VSSTART as 0x100; the sprite generator's
  * auto-animation timer runs once at that scanline each frame. */
@@ -137,6 +139,7 @@ typedef struct {
     /* Emulated position inside the current frame in CPU clocks, and the number
      * of VBlank interrupts raised; both are derived only from executed cycles. */
     uint32_t mvs_frame_cycle;
+    uint64_t mvs_frame_cycle_carry;
     uint32_t mvs_frame_count;
     uint8_t mvs_output_data;
     uint8_t mvs_output_latch;
@@ -1792,6 +1795,7 @@ static gn_status gn_initialize_candidate(gn_image *image) {
         image->mvs_irq_pending_mask = 0u;
         image->mvs_inputs = 0u;
         image->mvs_frame_cycle = 0u;
+        image->mvs_frame_cycle_carry = 0u;
         image->mvs_frame_count = 0u;
         image->mvs_output_data = 0u;
         image->mvs_output_latch = 0u;
@@ -2555,6 +2559,18 @@ static void gn_mvs_advance_raster(gn_image *image, uint64_t cycles) {
     image->mvs_frame_cycle = (uint32_t)position;
 }
 
+/* Every return after execution starts must expose the same actual-clock
+ * prefix, including failures before the next instruction can begin. */
+static gn_status gn_mvs_finish_run(gn_run_result *result, uint64_t budget,
+                                   uint64_t elapsed, uint64_t instructions,
+                                   gn_run_reason reason, gn_status status) {
+    result->elapsed_cycles = elapsed;
+    result->overshoot_cycles = elapsed > budget ? elapsed - budget : 0u;
+    result->instructions = instructions;
+    result->reason = reason;
+    return status;
+}
+
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result) {
     if (instance == NULL || instance->image == NULL ||
@@ -2580,8 +2596,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                       GN_MVS_FAILURE_COMPONENT_BOARD,
                                       GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-                out_result->reason = GN_RUN_ERROR;
-                return reset_status;
+                return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, reset_status);
             }
         }
 
@@ -2592,8 +2608,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_OBSERVE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-            out_result->reason = GN_RUN_ERROR;
-            return GN_STATUS_CPU_FAILURE;
+            return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, GN_STATUS_CPU_FAILURE);
         }
 #endif
         if (owned_cpu_observe(image->cpu, &cpu_observation) != OWNED_CPU_OK) {
@@ -2601,8 +2617,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                   GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                   GN_MVS_FAILURE_STAGE_OBSERVE,
                                   GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-            out_result->reason = GN_RUN_ERROR;
-            return GN_STATUS_CPU_FAILURE;
+            return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, GN_STATUS_CPU_FAILURE);
         }
         /* Apply the highest pending source level at the instruction boundary.
          * The line is level-sensitive: it stays asserted until the guest
@@ -2618,8 +2634,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                       GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                       GN_MVS_FAILURE_STAGE_IRQ_UPDATE,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-                out_result->reason = GN_RUN_ERROR;
-                return GN_STATUS_CPU_FAILURE;
+                return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, GN_STATUS_CPU_FAILURE);
             }
 #endif
             if (owned_cpu_set_irq(image->cpu, wanted_level) != OWNED_CPU_OK ||
@@ -2628,8 +2644,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                       GN_MVS_FAILURE_COMPONENT_MAIN_CPU,
                                       GN_MVS_FAILURE_STAGE_IRQ_UPDATE,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-                out_result->reason = GN_RUN_ERROR;
-                return GN_STATUS_CPU_FAILURE;
+                return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, GN_STATUS_CPU_FAILURE);
             }
         }
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
@@ -2653,8 +2669,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                           GN_MVS_FAILURE_STAGE_EXECUTE,
                                           GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
                 }
-                out_result->reason = GN_RUN_ERROR;
-                return GN_STATUS_CPU_FAILURE;
+                return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, GN_STATUS_CPU_FAILURE);
             }
         }
 #endif
@@ -2814,21 +2830,15 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         if (run_status != GN_STATUS_OK) {
             if (image->mvs_failure.valid == 0u)
                 gn_mvs_failure_record_main(image, GN_MVS_FAILURE_STAGE_EXECUTE);
-            out_result->elapsed_cycles = elapsed;
-            out_result->overshoot_cycles = elapsed > cycle_budget ? elapsed - cycle_budget : 0u;
-            out_result->instructions = instructions;
-            out_result->reason = step.reason;
-            return run_status;
+            return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, step.reason, run_status);
         }
         if (sound_status != GN_STATUS_OK) {
             gn_mvs_failure_record_sound(image,
                                         GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
                                         GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-            out_result->elapsed_cycles = elapsed;
-            out_result->overshoot_cycles = elapsed > cycle_budget ? elapsed - cycle_budget : 0u;
-            out_result->instructions = instructions;
-            out_result->reason = GN_RUN_ERROR;
-            return sound_status;
+            return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, sound_status);
         }
 
         const int watchdog_petted =
@@ -2847,11 +2857,8 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                                       GN_MVS_FAILURE_COMPONENT_BOARD,
                                       GN_MVS_FAILURE_STAGE_WATCHDOG_RESET,
                                       GN_MVS_FAILURE_REASON_INTERNAL_FAILURE);
-                out_result->elapsed_cycles = elapsed;
-                out_result->overshoot_cycles = elapsed > cycle_budget ? elapsed - cycle_budget : 0u;
-                out_result->instructions = instructions;
-                out_result->reason = GN_RUN_ERROR;
-                return reset_status;
+                return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, GN_RUN_ERROR, reset_status);
             }
             final_reason = GN_RUN_BUDGET;
             watchdog_reset = 1;
@@ -2865,17 +2872,42 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         }
         if (watchdog_reset == 0) final_reason = step.reason;
     }
-    out_result->elapsed_cycles = elapsed;
-    out_result->overshoot_cycles = elapsed > cycle_budget ? elapsed - cycle_budget : 0u;
-    out_result->instructions = instructions;
-    out_result->reason = final_reason;
-    return GN_STATUS_OK;
+    return gn_mvs_finish_run(out_result, cycle_budget, elapsed,
+                    instructions, final_reason, GN_STATUS_OK);
 }
 
-/* Initial thin seam preserves raw budget behavior for the fail-first frame
- * accounting regression; overshoot correction follows that regression. */
+/* Logical frame consumers repay previously executed instruction excess.
+ * Raw budget calls retain their public minimum-budget/actual-clock contract.
+ * Raster, sound, calendar and interrupt state advance inside gn_run_mvs using
+ * actual executed clocks; carrying excess never advances or replays an event. */
 gn_status gn_mvs_run_frame_budget(gn_instance *instance, gn_run_result *out_result) {
-    return gn_run_mvs(instance, GN_MVS_FRAME_BUDGET_CYCLES, out_result);
+    if (instance == NULL || instance->image == NULL || out_result == NULL ||
+        instance->image->mvs_region_count == 0u)
+        return gn_run_mvs(instance, GN_MVS_FRAME_BUDGET_CYCLES, out_result);
+    gn_image *image = instance->image;
+    const uint64_t carry = image->mvs_frame_cycle_carry;
+    if (carry >= GN_MVS_FRAME_BUDGET_CYCLES) {
+        memset(out_result, 0, sizeof(*out_result));
+        out_result->reason = GN_RUN_ERROR;
+        gn_mvs_failure_record_image(image, GN_MVS_FAILURE_COMPONENT_BOARD,
+            GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING,
+            GN_MVS_FAILURE_REASON_INVALID_STATE);
+        return GN_STATUS_CPU_FAILURE;
+    }
+    const gn_status status = gn_run_mvs(instance,
+        GN_MVS_FRAME_BUDGET_CYCLES - carry, out_result);
+    if (out_result->elapsed_cycles > UINT64_MAX - carry) {
+        gn_mvs_failure_record_image(image, GN_MVS_FAILURE_COMPONENT_BOARD,
+            GN_MVS_FAILURE_STAGE_TIMING_ACCOUNTING,
+            GN_MVS_FAILURE_REASON_CLOCK_OVERFLOW);
+        out_result->reason = GN_RUN_ERROR;
+        return status == GN_STATUS_OK ? GN_STATUS_CPU_FAILURE : status;
+    }
+    /* A short failed call retains its reported partial frame prefix; failure
+     * status stays authoritative. Reset/load clear the prefix and overshoot. */
+    image->mvs_frame_cycle_carry =
+        (carry + out_result->elapsed_cycles) % GN_MVS_FRAME_BUDGET_CYCLES;
+    return status;
 }
 
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
@@ -3188,6 +3220,7 @@ gn_status gn_private_mvs_video_activity(
     activity.video_ram_modulo = image->mvs_video_ram_modulo;
     activity.frame_count = image->mvs_frame_count;
     activity.frame_cycle = image->mvs_frame_cycle;
+    activity.frame_cycle_carry = image->mvs_frame_cycle_carry;
     activity.auto_animation_counter = image->mvs_video_auto_animation_counter;
     activity.palette_bank_selected = image->mvs_palette_bank_selected;
     activity.screen_shadow = image->mvs_screen_shadow;

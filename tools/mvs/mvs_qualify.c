@@ -23,7 +23,6 @@
 #define MAX_ACTIVE_FRAMES 3600u
 #define MAX_CAPTURE_FRAMES 6u
 #define MAX_ACTIVE_SCHEDULE_BYTES 4096u
-#define MVS_FRAME_CYCLES UINT64_C(202752)
 #define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(600)
 
 typedef struct {
@@ -354,7 +353,7 @@ static int report_attract_start(gn_instance *instance, unsigned chunk,
         const gn_status input_status = gn_set_mvs_inputs(instance, 0u);
         gn_run_result result;
         const gn_status run_status = input_status == GN_STATUS_OK
-            ? gn_run_mvs(instance, MVS_FRAME_CYCLES, &result)
+            ? gn_mvs_run_frame_budget(instance, &result)
             : input_status;
         if (run_status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
             (void)print_native_execution_error(instance);
@@ -566,7 +565,7 @@ static int run_active_frames(gn_instance *instance,
                                                  next_capture);
         gn_run_result result;
         const gn_status status =
-            gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
+            gn_mvs_run_frame_budget(instance, &result);
         if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
             return print_active_execution_error(instance, schedule, start_observed,
                                                  completed, completed_captures,
@@ -653,7 +652,7 @@ static int run_scripted_start(gn_instance *instance, unsigned attract_chunk,
             return 1;
         }
         gn_run_result result;
-        const gn_status status = gn_run_mvs(instance, MVS_FRAME_CYCLES, &result);
+        const gn_status status = gn_mvs_run_frame_budget(instance, &result);
         if (active != NULL) {
             if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
                 return print_active_execution_error(instance, active, 0, 0u,
