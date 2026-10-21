@@ -111,6 +111,7 @@ def make_split_archives(*, replace_program: bool = False,
                         attract_loop: bool = False,
                         attract_timeout: bool = False,
                         unsupported_player_start: bool = False,
+                        delayed_start_guest: bool = False,
                         active_input_guest: bool = False,
                         unsupported_zoom_guest: bool = False,
                         spin_guest: bool = False,
@@ -214,6 +215,17 @@ def make_split_archives(*, replace_program: bool = False,
                         "1039003800000800000066f4"
                         "13fc00010010fdb4"
                         "4eb9000001284e722700")
+                    if delayed_start_guest:
+                        # Coin is accepted, but the BIOS spends more than
+                        # three frame budgets before polling P1 Start. The
+                        # scripted Start state must remain held until observed.
+                        repeat_entry = bytes.fromhex(
+                            "1039003200010800000066f4"
+                            "7202747f767f"
+                            "51cbfffc51cafff651c9fff0"
+                            "1039003800000800000066f4"
+                            "13fc00010010fdb4"
+                            "4eb9000001284e722700")
                     if attract_timeout:
                         # Reads observe asserted values but do not control the
                         # transfer: only the DBRA countdown does. No P1 flag.
@@ -2551,6 +2563,32 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(rejected_link.returncode, 2)
                 self.assertEqual(rejected_link.stdout, "")
 
+    def test_scripted_start_stays_held_until_delayed_bios_poll(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, delayed_start_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-scripted-held-start-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+            execution = subprocess.run(
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
+                 "--active-frames", "2"], capture_output=True, text=True,
+                check=False, timeout=30)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            report = json.loads(execution.stdout)
+            self.assertEqual(report.get("status"), "active_frames_completed")
+            self.assertIs(report.get("start_observed"), True)
+            self.assertEqual(report.get("active_frames_completed"), 2)
+
     def test_active_frame_and_scene_contract_projection_is_strict(self) -> None:
         native = {
             "status": "active_frames_completed", "guest_executed": True,
@@ -3725,6 +3763,7 @@ def main() -> int:
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts"),
+            ImporterTests("test_scripted_start_stays_held_until_delayed_bios_poll"),
             ImporterTests("test_active_frame_and_scene_contract_projection_is_strict"),
             ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
             ImporterTests("test_requested_fault_boundary_frame_failure_is_not_swallowed"),
