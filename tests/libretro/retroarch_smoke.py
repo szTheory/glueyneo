@@ -461,6 +461,235 @@ def mvs_frontend_log_outcome(log_text: object) -> str:
     return "unknown"
 
 
+MVS_OBSERVATION_PREFIX = "glueyneo: mvs "
+MVS_OBSERVATION_LIMIT = 256
+MVS_FRONTEND_LOG_LIMIT = 16 * 1024 * 1024
+MVS_MASK_KEY_CODES = {1: 18, 2: 19, 4: 126, 8: 125,
+                      16: 123, 32: 124, 64: 6, 128: 7, 256: 0, 512: 1}
+
+
+def parse_mvs_input_observations(log_text: str, *, invocation_id: str,
+                                 expected_invocation_id: str | None = None,
+                                 complete: bool = True) -> list[dict[str, object]]:
+    """Parse one owned invocation's bounded protocol; return private records.
+
+    Host identity is bound by the fresh log owner, never by guest-provided text.
+    Partial trailing lines are allowed only while collecting an append-only log.
+    """
+    if (not isinstance(log_text, str) or not isinstance(invocation_id, str)
+            or not invocation_id or len(invocation_id) > 128
+            or (expected_invocation_id is not None and invocation_id != expected_invocation_id)
+            or type(complete) is not bool):
+        raise SmokeBlocked("observations", "invalid observation invocation")
+    if mvs_frontend_log_outcome(log_text) == "fail":
+        raise SmokeBlocked("observations", "MVS runtime failed during observations")
+    lines = log_text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        if complete and MVS_OBSERVATION_PREFIX in lines[-1]:
+            raise SmokeBlocked("observations", "truncated observation record")
+        lines.pop()
+    records: list[dict[str, object]] = []
+    observation_bytes = 0
+    sample = video = cycles = mask = last_video_sample = 0
+    sampled = False
+    events: set[str] = set()
+    for line in lines:
+        if MVS_OBSERVATION_PREFIX not in line:
+            continue
+        payload = line[line.index(MVS_OBSERVATION_PREFIX):]
+        observation_bytes += len(payload.encode("utf-8"))
+        if observation_bytes > DIAGNOSTIC_OUTPUT_LIMIT or len(records) >= MVS_OBSERVATION_LIMIT:
+            raise SmokeBlocked("observations", "observation collection budget exhausted")
+        match = re.fullmatch(r"glueyneo: mvs ([BSVRPX]) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,3}) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,19})\n", payload)
+        if match is None:
+            raise SmokeBlocked("observations", "malformed observation record")
+        kind = match[1]
+        current_sample, current_mask, current_video, current_cycles = map(int, match.groups()[1:])
+        if max(current_sample, current_video, current_cycles) > (1 << 64) - 1 or current_mask > 1023:
+            raise SmokeBlocked("observations", "observation integer exceeds limit")
+        if not records:
+            if kind != "B" or any((current_sample, current_mask, current_video, current_cycles)):
+                raise SmokeBlocked("observations", "missing initial observation begin")
+        elif kind == "B":
+            raise SmokeBlocked("observations", "duplicate or reset observation begin")
+        elif kind == "X":
+            raise SmokeBlocked("observations", "observation emission budget exhausted")
+        else:
+            if current_sample < sample or current_video < video or current_cycles < cycles:
+                raise SmokeBlocked("observations", "reordered observation progress")
+            if kind == "S":
+                if current_sample <= sample:
+                    raise SmokeBlocked("observations", "reordered sampled input")
+                if sampled and current_mask == mask:
+                    raise SmokeBlocked("observations", "duplicate sampled input")
+                sampled = True
+            elif (not sampled or current_mask != mask):
+                raise SmokeBlocked("observations", "video missing its sampled input")
+            if kind == "V":
+                if current_sample <= last_video_sample or current_video <= video or current_cycles <= cycles:
+                    raise SmokeBlocked("observations", "duplicate successful video")
+                last_video_sample = current_sample
+            elif kind in ("R", "P"):
+                if (kind in events or current_video == 0 or current_video != video
+                        or current_cycles != cycles or current_sample != sample
+                        or sample != last_video_sample):
+                    raise SmokeBlocked("observations", "invalid readiness observation")
+                events.add(kind)
+        sample, mask, video, cycles = current_sample, current_mask, current_video, current_cycles
+        records.append(dict(event_kind=kind, sample_sequence=sample, sampled_mask=mask,
+                            successful_video_sequence=video, executed_cycles=cycles,
+                            invocation_id=invocation_id))
+    if complete and not records:
+        raise SmokeBlocked("observations", "missing initial observation begin")
+    return records
+
+
+def _validated_observation_records(records: object, invocation_id: str) -> list[dict[str, object]]:
+    if not isinstance(records, list) or not records or len(records) > MVS_OBSERVATION_LIMIT:
+        raise SmokeBlocked("observations", "missing observation chain")
+    lines = []
+    keys = ("sample_sequence", "sampled_mask", "successful_video_sequence", "executed_cycles")
+    for record in records:
+        if (not isinstance(record, dict) or record.get("invocation_id") != invocation_id
+                or any(type(record.get(key)) is not int for key in keys)
+                or record.get("event_kind") not in ("B", "S", "V", "R", "P", "X")):
+            raise SmokeBlocked("observations", "invalid or stale observation chain")
+        lines.append("glueyneo: mvs " + record["event_kind"] + " " +
+                     " ".join(str(record[key]) for key in keys) + "\n")
+    return parse_mvs_input_observations("".join(lines), invocation_id=invocation_id)
+
+
+def bind_active_scene_capture(before: list[dict[str, object]], after: list[dict[str, object]], *,
+                              invocation_id: str, expected_mask: int,
+                              capture_sha256: str) -> dict[str, object]:
+    """Bind a fresh stable software capture to a conservative callback interval.
+
+    ``before`` is fully drained immediately before F8, ``after`` after the fresh
+    PNG completed. The caller owns freshness/geometry checks. No exact frame is
+    claimed: the screenshot may land anywhere between the two video records. The upper
+    endpoint is the latest fully drained callback after PNG completion.
+    """
+    if type(expected_mask) is not int or not 0 <= expected_mask <= 1023 or not isinstance(capture_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", capture_sha256) is None:
+        raise SmokeBlocked("observations", "invalid capture identity or mask")
+    before = _validated_observation_records(before, invocation_id)
+    after = _validated_observation_records(after, invocation_id)
+    if after[:len(before)] != before:
+        raise SmokeBlocked("observations", "capture observation chain was replaced")
+    videos = [record for record in before if record["event_kind"] == "V"]
+    later = [record for record in after[len(before):] if record["event_kind"] == "V"]
+    if not videos or not later:
+        raise SmokeBlocked("observations", "capture lacks progressing successful video")
+    lower, upper = videos[-1], later[-1]
+    relevant = after[before.index(lower):]
+    if any(record["sampled_mask"] != expected_mask for record in relevant):
+        raise SmokeBlocked("observations", "capture interval has wrong or released input")
+    return dict(invocation_id=invocation_id, capture_sha256=capture_sha256,
+                sampled_mask=expected_mask,
+                successful_video_interval=[lower["successful_video_sequence"], upper["successful_video_sequence"]],
+                exact_frame="unknown")
+
+
+class MVSObservationCollector:
+    """Drain one fresh owned log, bounded independently of unrelated log noise.
+
+    Construct before launching with a missing or empty log. Call drain() before
+    F8 and after its fresh PNG is complete; preserve records in private evidence.
+    """
+    def __init__(self, process, log: Path, invocation_id: str):
+        if log.exists() and log.stat().st_size != 0:
+            raise SmokeBlocked("observations", "observation log is not fresh")
+        if not isinstance(invocation_id, str) or not invocation_id or len(invocation_id) > 128:
+            raise SmokeBlocked("observations", "invalid observation invocation")
+        self.process, self.log, self.invocation_id = process, log, invocation_id
+        self.offset = 0
+        self.identity = None
+        self.pending = b""
+        self.protocol = ""
+        self.records: list[dict[str, object]] = []
+        self.expected_mask: int | None = None
+        self.previous_mask: int | None = None
+        self.transition_seen = False
+
+    def expect_mask(self, mask: int) -> None:
+        """Allow one intentional old-to-new transition, rejecting other samples.
+
+        Drain the old segment before calling, then post the requested key changes.
+        Initial neutral expectation may be set before the process is launched.
+        """
+        if type(mask) is not int or not 0 <= mask <= 1023:
+            raise SmokeBlocked("observations", "invalid expected input mask")
+        self.previous_mask = self.expected_mask
+        self.expected_mask = mask
+        self.transition_seen = self.previous_mask == mask
+
+    def drain(self) -> list[dict[str, object]]:
+        """Drain all current backlog before readiness; later failures win."""
+        if frontend_exited(self.process):
+            raise SmokeBlocked("observations", "frontend exited before capture evidence")
+        try:
+            with self.log.open("rb") as stream:
+                stat = os.fstat(stream.fileno())
+                identity = (stat.st_dev, stat.st_ino)
+                if self.identity is not None and self.identity != identity or stat.st_size < self.offset:
+                    raise SmokeBlocked("observations", "observation log replaced or truncated")
+                self.identity = identity
+                stream.seek(self.offset)
+                while True:
+                    chunk = stream.read(64 * 1024)
+                    self.offset += len(chunk)
+                    if self.offset > MVS_FRONTEND_LOG_LIMIT:
+                        raise SmokeBlocked("observations", "frontend log scan budget exhausted")
+                    data = self.pending + chunk
+                    # Keep incomplete log lines bounded, including unrelated noise.
+                    lines = data.split(b"\n")
+                    self.pending = lines.pop()
+                    if len(self.pending) > DIAGNOSTIC_OUTPUT_LIMIT:
+                        raise SmokeBlocked("observations", "observation line budget exhausted")
+                    for line in lines:
+                        text = line.decode("utf-8", errors="replace") + "\n"
+                        if mvs_frontend_log_outcome(text) == "fail":
+                            raise SmokeBlocked("observations", "MVS runtime failed during observations")
+                        if MVS_OBSERVATION_PREFIX in text:
+                            self.protocol += text[text.index(MVS_OBSERVATION_PREFIX):]
+                            if len(self.protocol.encode("utf-8")) > DIAGNOSTIC_OUTPUT_LIMIT:
+                                raise SmokeBlocked("observations", "observation collection budget exhausted")
+                    if len(chunk) < 64 * 1024:
+                        break
+        except FileNotFoundError:
+            if self.offset:
+                raise SmokeBlocked("observations", "observation log disappeared")
+        if self.pending and (MVS_OBSERVATION_PREFIX.encode() in self.pending or any(marker.encode() in self.pending for marker in MVS_FRONTEND_FAILURE_MARKERS)):
+            raise SmokeBlocked("observations", "truncated observation or failure record")
+        previous_count = len(self.records)
+        self.records = parse_mvs_input_observations(self.protocol, invocation_id=self.invocation_id, complete=False)
+        if self.expected_mask is not None:
+            for record in self.records[previous_count:]:
+                if record["event_kind"] == "B":
+                    continue
+                mask = record["sampled_mask"]
+                if mask == self.expected_mask:
+                    self.transition_seen = True
+                elif self.transition_seen or mask != self.previous_mask:
+                    raise SmokeBlocked("observations", "unexpected sampled input mask")
+        if frontend_exited(self.process):
+            raise SmokeBlocked("observations", "frontend exited before capture evidence")
+        return [dict(record) for record in self.records]
+
+    def wait_for_video(self, target: int, expected_mask: int, timeout: float) -> list[dict[str, object]]:
+        if type(target) is not int or target < 1 or type(expected_mask) is not int or not 0 <= expected_mask <= 1023 or not 0 <= timeout <= 120:
+            raise SmokeBlocked("observations", "invalid observation wait bound")
+        deadline = time.monotonic() + timeout
+        while True:
+            records = self.drain()
+            videos = [record for record in records if record["event_kind"] == "V"]
+            if videos and videos[-1]["successful_video_sequence"] >= target and videos[-1]["sampled_mask"] == expected_mask and records[-1]["sampled_mask"] == expected_mask:
+                return records
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise SmokeBlocked("observations", "sampled video observation timed out")
+            time.sleep(min(0.005, remaining))
+
+
 def wait_for_mvs_video_checkpoint(process, log: Path, timeout: float) -> None:
     """Wait for successful guest frames, never mistake boot blanking for title."""
     deadline = time.monotonic() + timeout
@@ -662,16 +891,8 @@ def request_screenshot(process: subprocess.Popen[bytes], directory: Path,
     raise SmokeBlocked("video", "RetroArch did not create a software-video screenshot")
 
 
-def post_held_key(key_code: int, hold: float) -> None:
-    """Post one HID keyDown, hold it, then post keyUp.
-
-    RetroArch's cocoa input driver records key state from events and samples
-    that state once per frame. System Events `key code` sends down and up
-    back-to-back, so both can land between samples and the press is never seen.
-    Holding for several frames makes the press visible to the per-frame poll.
-    """
+def _keyboard_services():
     import ctypes
-
     services = ctypes.CDLL(APPLICATION_SERVICES)
     services.CGPreflightPostEventAccess.restype = ctypes.c_bool
     services.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
@@ -682,17 +903,199 @@ def post_held_key(key_code: int, hold: float) -> None:
     services.CFRelease.argtypes = [ctypes.c_void_p]
     if not services.CGPreflightPostEventAccess():
         raise OSError("macOS denied keyboard event posting")
-    events = [services.CGEventCreateKeyboardEvent(None, key_code, down) for down in (True, False)]
+    return services
+
+
+def preflight_keyboard_posting() -> None:
+    """Check posting authority before focusing or holding any input."""
     try:
-        if not all(events):
-            raise OSError("macOS could not create a keyboard event")
-        services.CGEventPost(CG_HID_EVENT_TAP, events[0])
-        time.sleep(hold)
-        services.CGEventPost(CG_HID_EVENT_TAP, events[1])
+        _keyboard_services()
+    except (OSError, AttributeError) as error:
+        raise SmokeBlocked("input", "macOS could not inject frontend keyboard input") from error
+
+
+def post_key_transition(key_code: int, down: bool) -> None:
+    """Post one key transition without focus changes or timing sleeps."""
+    if type(key_code) is not int or not 0 <= key_code <= 127 or type(down) is not bool:
+        raise ValueError("invalid keyboard transition")
+    services = _keyboard_services()
+    event = services.CGEventCreateKeyboardEvent(None, key_code, down)
+    if not event:
+        raise OSError("macOS could not create a keyboard event")
+    try:
+        services.CGEventPost(CG_HID_EVENT_TAP, event)
     finally:
-        for event in events:
-            if event:
-                services.CFRelease(event)
+        services.CFRelease(event)
+
+
+def post_held_key(key_code: int, hold: float) -> None:
+    """Post keyDown and guarantee keyUp even if the bounded hold is interrupted."""
+    post_key_transition(key_code, True)
+    try:
+        time.sleep(hold)
+    finally:
+        post_key_transition(key_code, False)
+
+
+class HeldMVSKeys:
+    """Hold complete Classic masks while the caller polls sampled video.
+
+    Use inside the owned frontend invocation. Enter preflights posting and focuses
+    its PID once; set_mask changes only necessary keys and never sleeps. Exit
+    releases every key, including after polling/capture errors.
+    """
+    def __init__(self, process):
+        self.process = process
+        self.held: set[int] = set()
+        self.observation_burst = False
+
+    def __enter__(self):
+        if frontend_exited(self.process):
+            raise SmokeBlocked("input", "frontend exited before input")
+        preflight_keyboard_posting()
+        focus_owned_frontend(self.process)
+        return self
+
+    def set_mask(self, mask: int) -> None:
+        if type(mask) is not int or not 0 <= mask <= 1023:
+            raise ValueError("invalid complete MVS mask")
+        wanted = {key for bit, key in MVS_MASK_KEY_CODES.items() if mask & bit}
+        if self.observation_burst:
+            wanted.add(12)
+        try:
+            for key in sorted(self.held - wanted):
+                post_key_transition(key, False)
+                self.held.remove(key)
+            for key in sorted(wanted - self.held):
+                # Track before posting so partial authority failures still release.
+                self.held.add(key)
+                post_key_transition(key, True)
+        except (OSError, AttributeError) as error:
+            self.release_all()
+            raise SmokeBlocked("input", "macOS could not inject frontend keyboard input") from error
+
+    def set_observation_burst(self, enabled: bool) -> None:
+        """Hold diagnostic-only RetroPad L3; it never enters the game mask."""
+        if type(enabled) is not bool:
+            raise ValueError("invalid observation burst flag")
+        if enabled == self.observation_burst:
+            return
+        if enabled:
+            self.held.add(12)
+            post_key_transition(12, True)
+        else:
+            post_key_transition(12, False)
+            self.held.discard(12)
+        self.observation_burst = enabled
+
+    def release_all(self) -> None:
+        error = None
+        for key in sorted(self.held):
+            try:
+                post_key_transition(key, False)
+                self.held.remove(key)
+            except (OSError, AttributeError) as failure:
+                error = failure
+        if error is not None:
+            raise SmokeBlocked("input", "macOS could not inject frontend release input") from error
+
+    def __exit__(self, *_):
+        self.release_all()
+
+
+def focus_owned_frontend(process) -> None:
+    """Focus only the freshly launched PID, never another RetroArch instance."""
+    if type(process.pid) is not int or process.pid <= 0 or frontend_exited(process):
+        raise SmokeBlocked("input", "frontend exited before owned focus")
+    script = ('tell application "System Events" to set frontmost of '
+              f'(first process whose unix id is {process.pid}) to true')
+    try:
+        subprocess.run(["/usr/bin/osascript", "-e", script], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("input", "macOS could not inject frontend focus input") from error
+
+
+def read_png_capture_geometry(path: Path) -> tuple[int, int]:
+    """Read only the bounded IHDR; full pixel validation runs after frontend exit.
+
+    Freshness, stable size/time and complete IEND are checked by the screenshot
+    selector. This cheap header read keeps RGB decompression out of the measured
+    callback interval without treating the header as full PNG validity evidence.
+    """
+    try:
+        if path.stat().st_size > TITLE_CAPTURE_MAX_BYTES:
+            raise SmokeBlocked("video", "active scene capture exceeds size limit")
+        with path.open("rb") as stream:
+            header = stream.read(33)
+    except OSError as error:
+        raise SmokeBlocked("video", "active scene capture header unavailable") from error
+    if (len(header) != 33 or header[:8] != b"\x89PNG\r\n\x1a\n"
+            or header[8:16] != b"\x00\x00\x00\rIHDR"
+            or zlib.crc32(header[12:29]) & 0xffffffff != int.from_bytes(header[29:33], "big")):
+        raise SmokeBlocked("video", "invalid active scene capture header")
+    return struct.unpack(">II", header[16:24])
+
+
+def request_active_scene_screenshot(collector: MVSObservationCollector, directory: Path,
+                                    expected_mask: int, timeout: float = 10.0):
+    """Pulse/retry F8 on observed callbacks and retain an immutable fresh PNG."""
+    if not 0 < timeout <= 120:
+        raise SmokeBlocked("video", "invalid screenshot timeout")
+    prior = screenshot_snapshot(directory)
+    before = collector.drain()
+    deadline = time.monotonic() + timeout
+    def progress():
+        records = collector.drain()
+        videos = [record for record in records if record["event_kind"] == "V"]
+        target = videos[-1]["successful_video_sequence"] + 1 if videos else 1
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SmokeBlocked("video", "active scene screenshot timed out")
+        return collector.wait_for_video(target, expected_mask, remaining)
+    while True:
+        fresh = None
+        after = None
+        post_key_transition(SCREENSHOT_KEY_CODE, True)
+        try:
+            # RA can process its frontend hotkey after retro_run/video returns.
+            # A second successful callback crosses that outer-loop boundary.
+            progress()
+            fresh = select_fresh_screenshot(directory, prior)
+            if fresh is None:
+                progress()
+                fresh = select_fresh_screenshot(directory, prior)
+            if fresh is not None:
+                if read_png_capture_geometry(fresh) != (WIDTH, HEIGHT):
+                    raise SmokeBlocked("video", "unexpected active scene capture geometry")
+                # Bind the first fully drained callback after PNG completion,
+                # before unrelated keyUp cleanup callbacks widen the interval.
+                after = progress()
+        finally:
+            post_key_transition(SCREENSHOT_KEY_CODE, False)
+            progress()
+            progress()
+        if fresh is None:
+            fresh = select_fresh_screenshot(directory, prior)
+        if fresh is None:
+            # Every retry follows two complete progressing release callbacks.
+            continue
+        if after is None:
+            # A file first noticed after release retains the wider interval.
+            if read_png_capture_geometry(fresh) != (WIDTH, HEIGHT):
+                raise SmokeBlocked("video", "unexpected active scene capture geometry")
+            after = progress()
+        descriptor, stored_name = tempfile.mkstemp(prefix="active-capture-", suffix=".png", dir=directory)
+        os.close(descriptor)
+        stored = Path(stored_name)
+        try:
+            fresh.replace(stored)
+        except OSError:
+            stored.unlink(missing_ok=True)
+            raise
+        binding = bind_active_scene_capture(before, after, invocation_id=collector.invocation_id,
+                                             expected_mask=expected_mask, capture_sha256=sha256(stored))
+        return stored, binding
 
 
 def focus_frontend() -> None:
@@ -720,7 +1123,7 @@ def screenshot_snapshot(directory: Path) -> dict[Path, int]:
     return {path: path.stat().st_mtime_ns for path in directory.glob("*.png")}
 
 
-def write_frontend_config(work: Path, screenshots: Path) -> Path:
+def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = False) -> Path:
     config = work / "retroarch.cfg"
     config.write_text(
         "\n".join(
@@ -735,6 +1138,15 @@ def write_frontend_config(work: Path, screenshots: Path) -> Path:
                 'video_gpu_screenshot = "false"',
                 'notification_show_screenshot = "false"',
                 'input_driver = "cocoa"',
+                'input_player1_up = "up"',
+                'input_player1_down = "down"',
+                'input_player1_select = "num1"',
+                'input_player1_start = "num2"',
+                'input_player1_b = "z"',
+                'input_player1_a = "x"',
+                'input_player1_y = "a"',
+                'input_player1_x = "s"',
+                'input_player1_l3 = "q"',
                 'input_player1_left = "left"',
                 'input_player1_right = "right"',
                 'input_screenshot = "f8"',
@@ -744,7 +1156,7 @@ def write_frontend_config(work: Path, screenshots: Path) -> Path:
                 f'system_directory = "{work}"',
                 f'cache_directory = "{work}"',
                 f'screenshot_directory = "{screenshots}"',
-                'log_to_file = "true"',
+                'log_to_file = "false"' if direct_log else 'log_to_file = "true"',
                 f'log_dir = "{work}"',
             ]
         ) + "\n",
@@ -1132,6 +1544,178 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
     return executable, core, content, identity
 
 
+def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
+                         invocation_id: str) -> dict[str, object]:
+    """Run one private owned frontend case; completion is never scene acceptance.
+
+    schedule={"events": [[relative_video, complete_mask], ...],
+              "capture_frames": [nominal_video, ...], "active_frames": N}.
+    Relative videos begin at the first observed neutral callback after P1 start.
+    Captures carry conservative intervals and actual observed transition times.
+    All output here is PRIVATE; the qualification caller projects finite status.
+    """
+    executable, core, content, identity = validate_inputs(args)
+    if identity.get("content_kind") != "selected-mvs":
+        raise SmokeBlocked("input", "active scene requires selected MVS content")
+    if not isinstance(schedule, dict) or set(schedule) != {"events", "capture_frames", "active_frames"}:
+        raise SmokeBlocked("input", "invalid active scene schedule")
+    total, events, targets = schedule["active_frames"], schedule["events"], schedule["capture_frames"]
+    if (type(total) is not int or not 1 <= total <= 3600 or not isinstance(events, list)
+            or not isinstance(targets, list) or not 1 <= len(targets) <= 6 or len(events) > 64
+            or any(type(frame) is not int or not 0 <= frame <= total for frame in targets)
+            or targets != sorted(set(targets))):
+        raise SmokeBlocked("input", "invalid active scene bounds")
+    previous = -1
+    for event in events:
+        if (not isinstance(event, (list, tuple)) or len(event) != 2
+                or type(event[0]) is not int or not previous < event[0] <= total
+                or type(event[1]) is not int or not 0 <= event[1] <= 1023):
+            raise SmokeBlocked("input", "invalid active scene event")
+        previous = event[0]
+    if type(args.timeout) not in (int, float) or not 0 < args.timeout <= 120:
+        raise SmokeBlocked("input", "invalid frontend invocation timeout")
+    captures = Path(args.capture_dir).resolve()
+    captures.mkdir(parents=True, exist_ok=True)
+    if any(captures.iterdir()):
+        raise SmokeBlocked("input", "active scene capture directory is not fresh")
+    deadline = time.monotonic() + args.timeout
+    def remaining():
+        value = deadline - time.monotonic()
+        if value <= 0:
+            raise SmokeBlocked("observations", "active scene invocation timed out")
+        return value
+    with tempfile.TemporaryDirectory(prefix="glueyneo-active-scene-") as temporary:
+        work = Path(temporary)
+        config = write_frontend_config(work, captures, direct_log=True)
+        log, process_log = work / "retroarch.log", work / "process-output.log"
+        stdout_log = work / "process-stdout.log"
+        # File logging is disabled for this active-only lane; retain an explicit
+        # empty placeholder alongside the live stderr stream for local diagnosis.
+        log.touch()
+        # Total frontend safety cap is separate from the requested active
+        # horizon and host deadline; capture intervals remain explicitly bounded.
+        command = [str(executable), "--verbose", "--max-frames=8192", "--no-patch",
+                   "--sram-mode=noload-nosave", "--config", str(config), "-L", str(core), str(content)]
+        process = None
+        collector = MVSObservationCollector(None, process_log, invocation_id)
+        collector.expect_mask(0)
+        result: dict[str, object] = dict(status="incomplete", invocation_id=invocation_id,
+                                         identity=identity, captures=[], observed_events=[],
+                                         frontend_log_source="owned-process-stderr")
+        preflight_keyboard_posting()
+        with process_log.open("wb") as stream, stdout_log.open("wb") as stdout_stream:
+            refuse_stacked_launch()
+            try:
+                with launch_window():
+                    try:
+                        # RA v1.22.2 verbosity.c:287-326 mirrors macOS log lines
+                        # to buffered stdout and flushed stderr. Combining them
+                        # replays protocol records when stdout's buffer flushes.
+                        # https://github.com/libretro/RetroArch/blob/v1.22.2/verbosity.c#L287
+                        process = subprocess.Popen(command, stdout=stdout_stream, stderr=stream,
+                                                   start_new_session=True)
+                    except OSError as error:
+                        raise SmokeBlocked("launch", "pinned active scene frontend could not be started") from error
+                    try:
+                        record_child_pid(getattr(args, "child_pid_file", None), process)
+                    except OSError as error:
+                        raise SmokeBlocked("pid-record", "active scene child PID could not be recorded") from error
+                collector.process = process
+                def wait_event(kind):
+                    while True:
+                        records = collector.drain()
+                        found = [record for record in records if record["event_kind"] == kind]
+                        if found:
+                            return found[0]
+                        time.sleep(min(0.005, remaining()))
+                def latest_video(records):
+                    videos = [record for record in records if record["event_kind"] == "V"]
+                    if not videos:
+                        raise SmokeBlocked("observations", "missing successful callback video")
+                    return videos[-1]
+                with HeldMVSKeys(process) as keys:
+                    def transition(mask):
+                        collector.drain()
+                        collector.expect_mask(mask)
+                        keys.set_mask(mask)
+                    ready = wait_event("R")
+                    ready_video = ready["successful_video_sequence"]
+                    transition(1)
+                    coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
+                    collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
+                    transition(0)
+                    collector.wait_for_video(ready_video + 600, 0, remaining())
+                    transition(2)
+                    start = wait_event("P")
+                    if start["sampled_mask"] != 2:
+                        raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
+                    transition(0)
+                    origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
+                                                                    0, remaining()))["successful_video_sequence"]
+                    result["active_origin_video_sequence"] = origin
+                    mask = 0
+                    timeline = [(frame, 0, value) for frame, value in events]
+                    timeline += [(frame, 1, None) for frame in targets]
+                    # Ordinary observation checkpoints may lag by 31 callbacks;
+                    # arm the diagnostic burst before the first capture target.
+                    timeline.append((max(0, targets[0] - 40), -1, None))
+                    for frame, kind, value in sorted(timeline):
+                        records = collector.wait_for_video(max(1, origin + frame), mask, remaining())
+                        if kind == -1:
+                            keys.set_observation_burst(True)
+                        elif kind == 0:
+                            before_video = latest_video(records)["successful_video_sequence"]
+                            transition(value)
+                            observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
+                            result["observed_events"].append(dict(target_frame=frame, mask=value,
+                                sample_sequence=observed["sample_sequence"],
+                                successful_video_sequence=observed["successful_video_sequence"]))
+                            mask = value
+                        else:
+                            path, binding = request_active_scene_screenshot(collector, captures, mask,
+                                                                            min(10.0, remaining()))
+                            result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
+                                sha256=binding["capture_sha256"], **binding))
+                            if frame == targets[-1]:
+                                keys.set_observation_burst(False)
+                    collector.wait_for_video(origin + total, mask, remaining())
+                    result["observations"] = collector.drain()
+                quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
+                code = frontend_returncode(process)
+                result["frontend_exit_code"] = code
+                if not quit_ok or code != 0:
+                    raise SmokeBlocked("unload", "active scene frontend did not exit cleanly")
+                # Full decompression/CRC/pixel validation happens after the owned
+                # frontend exits, preserving the already bound capture intervals.
+                for capture in result["captures"]:
+                    path = Path(capture["path"])
+                    if (decode_png(path)[:2] != (WIDTH, HEIGHT)
+                            or sha256(path) != capture["sha256"]):
+                        raise SmokeBlocked("video", "active scene capture failed full validation")
+                result.update(status="complete", configuration_text=config.read_text(encoding="utf-8"),
+                              configuration_sha256=sha256(config), selected_bundle_sha256=sha256(content),
+                              frontend_command=command)
+            except SmokeBlocked as error:
+                error.diagnostic = dict(status="incomplete", stage=error.stage, failure_reason=str(error)[:256],
+                                        invocation_id=invocation_id,
+                                        observations=[] if collector is None else collector.records,
+                                        captures=result["captures"], observed_events=result["observed_events"])
+                raise
+            finally:
+                try:
+                    if process is not None:
+                        try:
+                            if getattr(process, "returncode", None) is None:
+                                request_frontend_quit(identity["bundle_id"], process, 2.0)
+                        finally:
+                            kill_launched_group(process)
+                finally:
+                    retain_frontend_logs(log, process_log, stream, captures)
+                    stdout_stream.flush()
+                    shutil.copyfile(stdout_log, captures / "frontend-stdout-private.log")
+        return result
+
+
 def run_smoke(args: argparse.Namespace) -> dict[str, object]:
     executable, core, content, identity = validate_inputs(args)
     acceptance_mode = getattr(args, "acceptance", False) is True
@@ -1220,7 +1804,7 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
                         WIDTH, HEIGHT)
                 else:
                     time.sleep(0.25)
-                    second = request_screenshot(screenshots,
+                    second = request_screenshot(process, screenshots,
                                                 screenshot_snapshot(screenshots),
                                                 args.timeout)
                     second_frame = decode_png(second)

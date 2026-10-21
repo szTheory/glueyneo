@@ -32,6 +32,468 @@ class ActiveSceneObservationTests(unittest.TestCase):
         self.assertEqual(records[-1]["successful_video_sequence"], 1)
         self.assertEqual(records[-1]["invocation_id"], "fresh")
 
+    CHAIN = ("glueyneo: mvs B 0 0 0 0\n"
+             "glueyneo: mvs S 1 0 0 0\n"
+             "glueyneo: mvs V 32 0 32 6488064\n"
+             "glueyneo: mvs S 40 32 39 7907328\n"
+             "glueyneo: mvs V 40 32 40 8110080\n")
+
+    def parse(self, text=None, **kwargs):
+        return smoke.parse_mvs_input_observations(self.CHAIN if text is None else text,
+                                                  invocation_id="fresh", **kwargs)
+
+    def test_rejects_malformed_stale_reordered_exhausted_or_incomplete_protocol(self):
+        mutations = [self.CHAIN.replace("B 0 0 0 0\n", "B 0 0 0 0\nglueyneo: mvs B 0 0 0 0\n"),
+                     self.CHAIN.split("\n", 1)[1],
+                     self.CHAIN[:-1],
+                     self.CHAIN.replace("S 40 32", "S 30 32"),
+                     self.CHAIN.replace("V 40 32", "V 40 16"),
+                     self.CHAIN.replace("V 40 32 40", "V 40 32 31"),
+                     self.CHAIN.replace("S 40 32", "S True 32"),
+                     self.CHAIN.replace("V 40 32", "V 40 1024"),
+                     self.CHAIN + "glueyneo: mvs X 41 32 41 8312832\n",
+                     self.CHAIN + smoke.MVS_FRONTEND_FAILURE_MARKERS[0] + "\n",
+                     "glueyneo: mvs B 0 0 0 0\n" + "glueyneo: mvs V 1 32 1 1\n"]
+        for text in mutations:
+            with self.subTest(text=text[-60:]), self.assertRaises(smoke.SmokeBlocked):
+                self.parse(text)
+        with self.assertRaises(smoke.SmokeBlocked):
+            self.parse(expected_invocation_id="stale")
+        with self.assertRaises(smoke.SmokeBlocked):
+            self.parse("glueyneo: mvs B 0 0 0 0\n" + "glueyneo: mvs S 1 0 0 0\n" * 256)
+
+    def test_capture_binds_interval_and_rejects_wrong_reverse_release_or_stale(self):
+        before = self.parse()
+        after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
+        binding = smoke.bind_active_scene_capture(before, after, invocation_id="fresh",
+                                                   expected_mask=32, capture_sha256="a" * 64)
+        self.assertEqual(binding["successful_video_interval"], [40, 44])
+        self.assertEqual(binding["exact_frame"], "unknown")
+        bad = [before, self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8110080\n"
+                                 "glueyneo: mvs V 44 0 44 8921088\n"),
+               self.parse(self.CHAIN + "glueyneo: mvs S 41 16 40 8110080\n"
+                          "glueyneo: mvs V 44 16 44 8921088\n")]
+        for records in bad:
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.bind_active_scene_capture(before, records, invocation_id="fresh",
+                                                 expected_mask=32, capture_sha256="a" * 64)
+        for kwargs in ({"invocation_id": "stale", "expected_mask": 32},
+                       {"invocation_id": "fresh", "expected_mask": 16},
+                       {"invocation_id": "fresh", "expected_mask": True}):
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.bind_active_scene_capture(before, after, capture_sha256="a" * 64, **kwargs)
+        corrupted = [dict(record) for record in after]
+        corrupted[-1]["successful_video_sequence"] = -1
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.bind_active_scene_capture(before, corrupted, invocation_id="fresh",
+                                             expected_mask=32, capture_sha256="a" * 64)
+
+    def test_incremental_collector_drains_failure_after_ready_and_rejects_early_exit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            log.write_text(self.CHAIN.rsplit("glueyneo:", 1)[0])
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                self.assertEqual(len(collector.drain()), 4)
+                with log.open("a") as stream:
+                    stream.write("glueyneo:" + self.CHAIN.rsplit("glueyneo:", 1)[1])
+                self.assertEqual(collector.wait_for_video(40, 32, 0)[-1]["successful_video_sequence"], 40)
+                with log.open("a") as stream:
+                    stream.write("noise\n" * 20000 + smoke.MVS_FRONTEND_FAILURE_MARKERS[1] + "\n")
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime failed"):
+                    collector.wait_for_video(40, 32, 0)
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "exited"):
+                    collector.drain()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fresh"):
+                smoke.MVSObservationCollector(object(), log, "fresh")
+
+    def test_held_masks_only_post_transitions_and_always_release(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "preflight_keyboard_posting"), \
+             mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+             mock.patch.object(smoke, "post_key_transition") as post:
+            with self.assertRaisesRegex(RuntimeError, "capture failure"):
+                with smoke.HeldMVSKeys(object()) as keys:
+                    keys.set_mask(32)
+                    keys.set_mask(32 | 64)
+                    keys.set_mask(32 | 64)
+                    keys.set_mask(16)
+                    raise RuntimeError("capture failure")
+            self.assertEqual(post.call_args_list, [mock.call(124, True), mock.call(6, True),
+                                                  mock.call(6, False), mock.call(124, False),
+                                                  mock.call(123, True), mock.call(123, False)])
+            focus.assert_called_once()
+
+    def test_fresh_config_has_explicit_classic_full_mask_mapping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            config = smoke.write_frontend_config(work, work).read_text()
+        for key, value in {"select": "num1", "start": "num2", "up": "up", "down": "down",
+                           "left": "left", "right": "right", "b": "z", "a": "x", "y": "a", "x": "s"}.items():
+            self.assertIn(f'input_player1_{key} = "{value}"', config)
+
+    def test_original_callback_trace_parses_when_executable_is_supplied(self):
+        # CTest may supply the synthetic callback producer; no private media.
+        executable = os.environ.get("GLUEYNEO_MVS_OBSERVATION_TEST")
+        if executable is None:
+            self.skipTest("original callback trace exercised by local integration command")
+        trace = subprocess.run([executable, "--input-observations"], check=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        records = self.parse(trace.stdout)
+        masks = [record["sampled_mask"] for record in records if record["event_kind"] == "S"]
+        self.assertEqual(masks, [35, 3, 19, 99, 67, 3])
+        self.assertTrue(any(record["event_kind"] == "V" for record in records))
+
+    def test_collector_rejects_truncation_replacement_and_typed_record_bypasses(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                log.write_text(self.CHAIN)
+                collector.drain()
+                log.write_text(self.CHAIN[:20])
+                with self.assertRaises(smoke.SmokeBlocked):
+                    collector.drain()
+        before = self.parse()
+        after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
+        for value in (True, "44", -1):
+            corrupt = [dict(record) for record in after]
+            corrupt[-1]["sample_sequence"] = value
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.bind_active_scene_capture(before, corrupt, invocation_id="fresh",
+                                                 expected_mask=32, capture_sha256="a" * 64)
+
+    def test_diagnostic_l3_remains_held_across_masks_and_releases_on_failure(self):
+        with mock.patch.object(smoke,"frontend_exited",return_value=False), \
+             mock.patch.object(smoke,"preflight_keyboard_posting"), \
+             mock.patch.object(smoke,"focus_owned_frontend"), \
+             mock.patch.object(smoke,"post_key_transition") as post:
+            with self.assertRaisesRegex(RuntimeError,"failure"):
+                with smoke.HeldMVSKeys(object()) as keys:
+                    keys.set_observation_burst(True)
+                    keys.set_mask(32)
+                    keys.set_mask(16)
+                    self.assertNotIn(mock.call(12,False),post.call_args_list)
+                    raise RuntimeError("failure")
+        self.assertEqual(post.call_args_list.count(mock.call(12,True)),1)
+        self.assertEqual(post.call_args_list.count(mock.call(12,False)),1)
+
+    def test_active_only_config_uses_direct_live_stderr(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            normal = smoke.write_frontend_config(work,work).read_text()
+            active = smoke.write_frontend_config(work,work,direct_log=True).read_text()
+        self.assertIn('log_to_file = "true"',normal)
+        self.assertIn('log_to_file = "false"',active)
+        self.assertIn('input_player1_l3 = "q"',active)
+
+    def test_key_release_runs_even_when_wait_is_interrupted(self):
+        with mock.patch.object(smoke, "post_key_transition") as post, \
+             mock.patch.object(smoke.time, "sleep", side_effect=RuntimeError("interrupted")):
+            with self.assertRaises(RuntimeError):
+                smoke.post_held_key(124, 0.1)
+        self.assertEqual(post.call_args_list, [mock.call(124, True), mock.call(124, False)])
+
+    def test_active_capture_binds_after_file_completion_and_never_refocuses(self):
+        before = self.parse()
+        after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
+        collector = mock.Mock(invocation_id="fresh", records=before)
+        collector.drain.return_value = before
+        collector.wait_for_video.return_value = after
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = Path(temporary) / "fresh.png"
+            capture.write_bytes(b"synthetic")
+            with mock.patch.object(smoke, "screenshot_snapshot", return_value={}), \
+                 mock.patch.object(smoke, "select_fresh_screenshot", return_value=capture), \
+                 mock.patch.object(smoke, "decode_png", return_value=(320,224,3,b"")) as decode, \
+                 mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)), \
+                 mock.patch.object(smoke, "post_key_transition") as post, \
+                 mock.patch.object(smoke, "focus_frontend") as focus:
+                path, binding = smoke.request_active_scene_screenshot(collector, Path(temporary), 32)
+            self.assertNotEqual(path, capture)
+            self.assertEqual(path.read_bytes(), b"synthetic")
+        self.assertEqual(binding["successful_video_interval"], [40,44])
+        focus.assert_not_called()
+        decode.assert_not_called()
+        self.assertEqual(post.call_args_list, [mock.call(100, True), mock.call(100, False)])
+
+    def test_repeated_active_captures_are_immutable_and_release_crosses_a_poll(self):
+        test = self
+        transitions = []
+        class Collector:
+            invocation_id = "fresh"
+            def __init__(self):
+                self.text = test.CHAIN
+                self.records = test.parse(self.text)
+                self.sequence = 40
+            def drain(self):
+                return list(self.records)
+            def wait_for_video(self, target, mask, timeout):
+                self.sequence = max(self.sequence + 1, target)
+                self.text += f"glueyneo: mvs V {self.sequence} 32 {self.sequence} {self.sequence * 202752}\n"
+                self.records = test.parse(self.text)
+                transitions.append(("video", self.sequence))
+                return list(self.records)
+        collector = Collector()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            # RetroArch's filename has only second resolution and overwrites.
+            producer_path = directory / "content-2026-10-21-120000.png"
+            payloads = iter((b"first synthetic PNG", b"second synthetic PNG"))
+            def post(key, down):
+                transitions.append(("down" if down else "up", key))
+                if down:
+                    producer_path.write_bytes(next(payloads))
+            with mock.patch.object(smoke, "post_key_transition", side_effect=post), \
+                 mock.patch.object(smoke, "select_fresh_screenshot", return_value=producer_path), \
+                 mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)):
+                first, first_binding = smoke.request_active_scene_screenshot(collector, directory, 32)
+                second, second_binding = smoke.request_active_scene_screenshot(collector, directory, 32)
+            self.assertNotEqual(first, second, "successive capture records must never share an overwritten file")
+            self.assertEqual(first.read_bytes(), b"first synthetic PNG")
+            self.assertEqual(second.read_bytes(), b"second synthetic PNG")
+            self.assertEqual(smoke.sha256(first), first_binding["capture_sha256"])
+            self.assertEqual(smoke.sha256(second), second_binding["capture_sha256"])
+            first_up = transitions.index(("up",100))
+            second_down = transitions.index(("down",100), 1)
+            self.assertTrue(any(event[0] == "video" for event in transitions[first_up + 1:second_down]),
+                            "F8 keyup must cross a successful input poll before a new keydown")
+
+    def test_readiness_cannot_relabel_prior_video_under_a_new_sample(self):
+        text = ("glueyneo: mvs B 0 0 0 0\n"
+                "glueyneo: mvs S 1 0 0 0\n"
+                "glueyneo: mvs V 1 0 1 202752\n"
+                "glueyneo: mvs S 2 32 1 202752\n")
+        for kind in ("R", "P"):
+            with self.assertRaises(smoke.SmokeBlocked, msg="readiness requires video under the current sampled mask"):
+                self.parse(text + f"glueyneo: mvs {kind} 2 32 1 202752\n")
+
+    def test_active_screenshot_retries_dropped_hotkey_only_after_release_polls(self):
+        test = self
+        clock = [0.0]
+        actions = []
+        class Collector:
+            invocation_id = "fresh"
+            def __init__(self):
+                self.text = test.CHAIN
+                self.records = test.parse(self.text)
+                self.sequence = 40
+            def drain(self):
+                return list(self.records)
+            def wait_for_video(self, target, mask, timeout):
+                self.sequence = max(self.sequence + 1, target)
+                self.text += f"glueyneo: mvs V {self.sequence} 32 {self.sequence} {self.sequence * 202752}\n"
+                self.records = test.parse(self.text)
+                actions.append("video")
+                clock[0] += 0.01
+                return list(self.records)
+        collector = Collector()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            producer = directory / "same-second.png"
+            presses = [0]
+            def post(key, down):
+                actions.append("down" if down else "up")
+                if down:
+                    presses[0] += 1
+                    if presses[0] == 2:
+                        producer.write_bytes(b"fresh second attempt")
+            with mock.patch.object(smoke, "post_key_transition", side_effect=post), \
+                 mock.patch.object(smoke, "select_fresh_screenshot", side_effect=lambda *args: producer if producer.exists() else None), \
+                 mock.patch.object(smoke, "read_png_capture_geometry", return_value=(320,224)), \
+                 mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                 mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: clock.__setitem__(0,clock[0]+seconds)):
+                try:
+                    stored, _ = smoke.request_active_scene_screenshot(collector,directory,32,timeout=1)
+                    succeeded = stored.read_bytes() == b"fresh second attempt"
+                except smoke.SmokeBlocked:
+                    succeeded = False
+            self.assertTrue(succeeded, "dropped F8 must retry within the bounded capture invocation")
+            self.assertEqual(presses[0],2)
+            up = actions.index("up")
+            down = actions.index("down",1)
+            self.assertGreaterEqual(actions[up+1:down].count("video"),2)
+
+    def test_collector_rejects_unrequested_mask_changes_before_wait_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            expect = getattr(collector, "expect_mask", None)
+            self.assertTrue(callable(expect), "collector must reject input outside the requested full mask")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                expect(0)
+                log.write_text("glueyneo: mvs B 0 0 0 0\n"
+                               "glueyneo: mvs S 1 0 0 0\n"
+                               "glueyneo: mvs V 1 0 1 202752\n")
+                collector.drain()
+                expect(32)
+                with log.open("a") as stream:
+                    stream.write("glueyneo: mvs S 2 16 1 202752\n"
+                                 "glueyneo: mvs V 2 16 2 405504\n")
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input"):
+                    collector.wait_for_video(2,32,0)
+
+    def test_capture_upper_bound_precedes_post_completion_keyup_callbacks(self):
+        test = self
+        actions = []
+        class Collector:
+            invocation_id = "fresh"
+            def __init__(self):
+                self.text = test.CHAIN
+                self.records = test.parse(self.text)
+                self.sequence = 40
+            def drain(self):
+                return list(self.records)
+            def wait_for_video(self, target, mask, timeout):
+                self.sequence = max(self.sequence + 1,target)
+                self.text += f"glueyneo: mvs V {self.sequence} 32 {self.sequence} {self.sequence * 202752}\n"
+                self.records = test.parse(self.text)
+                actions.append(("video",self.sequence))
+                return list(self.records)
+        collector = Collector()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            fresh = directory / "fresh.png"
+            fresh.write_bytes(b"complete stable PNG")
+            with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
+                 mock.patch.object(smoke,"select_fresh_screenshot",return_value=fresh), \
+                 mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
+                 mock.patch.object(smoke,"post_key_transition",side_effect=lambda key,down:actions.append(("down" if down else "up",key))):
+                stored,binding=smoke.request_active_scene_screenshot(collector,directory,32)
+                self.assertEqual(stored.read_bytes(),b"complete stable PNG")
+        upper=binding["successful_video_interval"][1]
+        self.assertLess(upper,collector.sequence,
+                        "post-completion keyup callbacks belong to cleanup, not the capture interval")
+        up=actions.index(("up",100))
+        self.assertEqual([seq for kind,seq in actions[up+1:] if kind=="video"], [upper+1,upper+2])
+        self.assertEqual(binding["exact_frame"],"unknown")
+
+    def test_png_first_seen_after_release_keeps_wider_interval(self):
+        test=self
+        class Collector:
+            invocation_id="fresh"
+            def __init__(self):
+                self.text=test.CHAIN
+                self.records=test.parse(self.text)
+                self.sequence=40
+            def drain(self):
+                return list(self.records)
+            def wait_for_video(self,target,mask,timeout):
+                self.sequence=max(self.sequence+1,target)
+                self.text+=f"glueyneo: mvs V {self.sequence} 32 {self.sequence} {self.sequence*202752}\n"
+                self.records=test.parse(self.text)
+                return list(self.records)
+        collector=Collector()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory=Path(temporary)
+            fresh=directory/"late.png"
+            fresh.write_bytes(b"late complete PNG")
+            with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
+                 mock.patch.object(smoke,"select_fresh_screenshot",side_effect=[None,None,fresh]), \
+                 mock.patch.object(smoke,"read_png_capture_geometry",return_value=(320,224)), \
+                 mock.patch.object(smoke,"post_key_transition"):
+                _,binding=smoke.request_active_scene_screenshot(collector,directory,32)
+        self.assertEqual(binding["successful_video_interval"],[40,45])
+        self.assertEqual(binding["successful_video_interval"][1],collector.sequence)
+        self.assertEqual(binding["exact_frame"],"unknown")
+
+    def test_bounded_png_header_checks_crc_and_wrong_geometry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"header.png"
+            import struct
+            body=struct.pack(">IIBBBBB",320,224,8,2,0,0,0)
+            chunk=b"IHDR"+body
+            header=b"\x89PNG\r\n\x1a\n"+struct.pack(">I",13)+chunk+struct.pack(">I",zlib.crc32(chunk)&0xffffffff)
+            path.write_bytes(header)
+            self.assertEqual(smoke.read_png_capture_geometry(path),(320,224))
+            path.write_bytes(header[:-1]+bytes([header[-1]^1]))
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.read_png_capture_geometry(path)
+            path.write_bytes(header[:12])
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.read_png_capture_geometry(path)
+            path.write_bytes(header)
+            collector=mock.Mock(invocation_id="fresh",records=self.parse())
+            collector.drain.return_value=self.parse()
+            collector.wait_for_video.return_value=self.parse(self.CHAIN+"glueyneo: mvs V 44 32 44 8921088\n")
+            with mock.patch.object(smoke,"screenshot_snapshot",return_value={}), \
+                 mock.patch.object(smoke,"select_fresh_screenshot",return_value=path), \
+                 mock.patch.object(smoke,"read_png_capture_geometry",return_value=(321,224)), \
+                 mock.patch.object(smoke,"post_key_transition"):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"geometry"):
+                    smoke.request_active_scene_screenshot(collector,Path(temporary),32)
+
+    def test_active_completion_requires_full_png_validation_after_clean_quit(self):
+        order=[]
+        process=mock.Mock(pid=4321,returncode=None)
+        records=[dict(event_kind="R",sampled_mask=0,successful_video_sequence=1,sample_sequence=1),
+                 dict(event_kind="P",sampled_mask=2,successful_video_sequence=700,sample_sequence=700),
+                 dict(event_kind="V",sampled_mask=0,successful_video_sequence=900,sample_sequence=900)]
+        collector=mock.Mock(records=records)
+        collector.drain.return_value=records
+        collector.wait_for_video.return_value=records
+        def quit_frontend(*args):
+            order.append("quit")
+            process.returncode=0
+            return True
+        def full_decode(path):
+            self.assertEqual(process.returncode,0,"full validation must follow clean owned frontend exit")
+            order.append("full-decode")
+            raise smoke.SmokeBlocked("video","synthetic invalid pixel stream")
+        with tempfile.TemporaryDirectory() as temporary:
+            directory=Path(temporary)/"captures"
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            def capture(*args):
+                path=directory/"capture.png"
+                path.write_bytes(b"plausible header but invalid pixel stream")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+            with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
+                         {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
+                 mock.patch.object(smoke,"HeldMVSKeys"), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"record_child_pid"), \
+                 mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
+                 mock.patch.object(smoke,"frontend_returncode",return_value=0), \
+                 mock.patch.object(smoke,"kill_launched_group"), \
+                 mock.patch.object(smoke,"request_active_scene_screenshot",side_effect=capture), \
+                 mock.patch.object(smoke,"decode_png",side_effect=full_decode), \
+                 mock.patch.object(smoke.subprocess,"Popen",return_value=process):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"invalid pixel stream"):
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+        self.assertEqual(order,["quit","full-decode"])
+
+    def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
+                         {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke.subprocess,"Popen",side_effect=OSError("synthetic unavailable launch")) as launch:
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+            command=launch.call_args.args[0]
+            for flag in ("--max-frames=8192","--no-patch","--sram-mode=noload-nosave"):
+                self.assertIn(flag,command,"active invocation must bound frames and isolate persistent inputs")
+            kwargs=launch.call_args.kwargs
+            self.assertNotEqual(kwargs["stderr"],subprocess.STDOUT,
+                                "RA macOS mirrors buffered stdout and flushed stderr; never merge observation channels")
+            self.assertIsNot(kwargs["stdout"],kwargs["stderr"])
+
+    def test_active_schedule_rejects_bad_bounds_before_any_launch(self):
+        with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
+                                  {"content_kind":"selected-mvs"})), \
+             mock.patch.object(smoke.subprocess, "Popen") as launch:
+            for schedule in ({"events": [], "capture_frames": [1], "active_frames": True},
+                             {"events": [[-1,32]], "capture_frames": [1], "active_frames": 10},
+                             {"events": [], "capture_frames": [2,1], "active_frames": 10}):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.run_mvs_active_scene(mock.Mock(timeout=1), schedule, invocation_id="fresh")
+        launch.assert_not_called()
+
 
 class VideoCheckpointTests(unittest.TestCase):
     def test_waits_for_emulated_checkpoint_not_load_or_wall_time(self):
@@ -742,7 +1204,8 @@ class IdentityCheckTest(unittest.TestCase):
                 self.refuse(bundle_id)
 
     def test_validate_inputs_has_no_redundant_pattern_check(self) -> None:
-        source = Path(smoke.__file__).read_text(encoding="utf-8")
+        import inspect
+        source = inspect.getsource(smoke.validate_inputs)
         self.assertNotIn("re.fullmatch", source)
         self.assertNotIn("cursor > len(content)", source)
 
@@ -1435,8 +1898,8 @@ Sensitive unrelated line: private capture name
         down = 1000 + smoke.RIGHT_KEY_CODE * 2 + 1
         up = 1000 + smoke.RIGHT_KEY_CODE * 2
         self.assertEqual(log, [
-            ("post", (smoke.CG_HID_EVENT_TAP, down)), ("sleep", 0.25),
-            ("post", (smoke.CG_HID_EVENT_TAP, up)), ("release", down), ("release", up),
+            ("post", (smoke.CG_HID_EVENT_TAP, down)), ("release", down), ("sleep", 0.25),
+            ("post", (smoke.CG_HID_EVENT_TAP, up)), ("release", up),
         ])
 
         log.clear()
