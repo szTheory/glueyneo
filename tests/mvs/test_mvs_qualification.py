@@ -230,12 +230,12 @@ def make_split_archives(*, replace_program: bool = False,
                             "4eb9000001284e722700")
                     if delayed_coin_guest:
                         # The BIOS services the board watchdog during a
-                        # roughly 1.5M-clock wait, so the first coin poll occurs after
-                        # the runner's first frame-sized Coin pulse has ended.
+                        # roughly 1.5M-clock wait, so the first Coin poll occurs
+                        # after the runner's first-frame Coin pulse has ended.
                         repeat_entry = bytes.fromhex(
                             "7208747f767f"
-                            "51cbfffe51cafff6"
-                            "705a13c00030000151c9ffe8"
+                            "51cbfffe51cafff8"
+                            "705a13c00030000151c9ffea"
                             "1039003200010800000066f4"
                             "1039003800000800000066f4"
                             "13fc00010010fdb4"
