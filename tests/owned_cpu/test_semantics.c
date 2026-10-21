@@ -12749,6 +12749,47 @@ static void divs_word_negative_divisor_signs_and_timing_are_distinct(void) {
     }
 }
 
+static void divs_word_immediate_source_fetches_operand_and_sets_signed_result(void) {
+    /* PRM §4 DIVS pp. 4-92–4-95 permits the immediate data EA and defines
+     * signed 32/16 quotient/remainder packing and condition codes. The owned
+     * register-form timing model adds the four-clock immediate EA cost from
+     * MC68000 UM Rev. 9.1 Table 8-1 p. 8-2. */
+    setUp();
+    create_cpu();
+    uint8_t program[4];
+    size_t length = 0u;
+    emit_word(program, &length, divs_word_ea_opcode(0u, UINT16_C(0x003c)));
+    emit_word(program, &length, UINT16_C(0xfff9)); /* immediate divisor -7 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0xfffe7960); /* dividend -100000 */
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(140));
+    TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                              "DIVS.W #imm,D0");
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(140), result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102),
+                            memory.read_addresses[reads_before + 1u]);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xfffb37cd),
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0104), after.pc);
+    tearDown();
+}
+
 static void divs_word_iterative_signed_overflow_preserves_destination(void) {
     setUp();
     create_cpu();
@@ -12894,7 +12935,6 @@ static void divs_word_unimplemented_source_modes_stay_unsupported(void) {
         UINT16_C(0x81c8), /* DIVS.W A0,D0: An-direct is never a data source. */
         UINT16_C(0x81d0), /* DIVS.W (A0),D0: memory source is outside this slice. */
         UINT16_C(0x81fa), /* DIVS.W (d16,PC),D0: PC-relative source stays closed. */
-        UINT16_C(0x81fc), /* DIVS.W #imm,D0: immediate source stays closed. */
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -37535,6 +37575,7 @@ int main(void) {
     RUN_TEST(divu_word_register_sources_cover_all_data_register_pairs);
     RUN_TEST(divs_word_data_register_pairs_use_signed_semantics);
     RUN_TEST(divs_word_negative_divisor_signs_and_timing_are_distinct);
+    RUN_TEST(divs_word_immediate_source_fetches_operand_and_sets_signed_result);
     RUN_TEST(divs_word_iterative_signed_overflow_preserves_destination);
     RUN_TEST(divs_word_counter_overflow_preflight_preserves_architectural_state);
     RUN_TEST(divs_word_overflow_preserves_dividend_and_sets_v);
