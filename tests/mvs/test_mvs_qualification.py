@@ -4233,6 +4233,7 @@ class ImporterTests(unittest.TestCase):
         self, case: str, *, main_bios_program: bytes | None = None,
         audio_bios: bytes | None = None,
         main_bios_reset: bool = False,
+        driver_extra: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
         if getattr(self, "failure_driver", None) is None:
             self.skipTest("failure driver is supplied by the configured CTest target")
@@ -4252,19 +4253,26 @@ class ImporterTests(unittest.TestCase):
                 capture_output=True, text=True, check=False)
             self.assertEqual(imported.returncode, 0, imported.stderr)
             command = [self.failure_driver, output_path, case]
-            if case.startswith("active_"):
+            if driver_extra or case.startswith("active_"):
                 capture_dir = Path(directory) / "local/qualification/phase06" / ("run-" + "a" * 32)
                 capture_dir.mkdir(parents=True)
                 command.append(capture_dir.relative_to(directory).as_posix())
             execution = subprocess.run(command, cwd=directory,
                                        capture_output=True, text=True, check=False)
         try:
-            report = json.loads(execution.stdout)
+            report = ({} if driver_extra and not execution.stdout
+                      else json.loads(execution.stdout))
         except json.JSONDecodeError as error:
             self.fail(f"failure driver emitted invalid JSON: {error}")
         return execution, report
 
     def test_active_failures_retain_requested_and_completed_progress(self) -> None:
+        for invalid_case in ("active_typo", "main_failure_before_instruction"):
+            with self.subTest(invalid_case=invalid_case):
+                execution, _native = self.run_failure_diagnostic_case(
+                    invalid_case, driver_extra=True)
+                self.assertEqual(execution.returncode, 2, execution.stdout)
+                self.assertEqual(execution.stdout, "")
         cases = (
             ("active_prelude_error", None, False, 0, [], "native_execution_error", 1),
             ("active_scripted_error", None, False, 0, [], "native_execution_error", 1),
@@ -4300,6 +4308,21 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(safe.get("active_frames_completed"), completed)
                 self.assertEqual(safe.get("capture_frames_requested"), [0, 1])
                 self.assertEqual(safe.get("capture_frames"), captures)
+                for changes in (
+                    {"start_observed": 0},
+                    {"start_observed": None},
+                    {"guest_executed": 1},
+                    {"active_frames_completed": 3},
+                    {"active_frames_completed": True},
+                    {"active_frames_completed": -1},
+                    {"capture_frames": [1]},
+                    {"capture_frames": [0, 0]},
+                    {"start_observed": False, "active_frames_completed": 1},
+                    {"guest_executed": False, "active_frames_completed": 1},
+                ):
+                    with self.subTest(malformed=changes):
+                        self.assertEqual(safe_result({**native, **changes})["status"],
+                                         "native_qualification_failed")
 
     def assert_native_failure(self, case: str, expected: dict[str, str],
                               guest_executed: bool) -> None:
