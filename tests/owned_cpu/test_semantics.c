@@ -10549,6 +10549,46 @@ static uint16_t encode_eor_data_register_to_memory(unsigned source_register,
                       (uint16_t)ea_register);
 }
 
+static void or_word_data_register_to_address_indirect_updates_memory_in_12_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint16_t opcode = UINT16_C(0x8150); /* OR.W D0,(A0) */
+    uint8_t program[2];
+    size_t length = 0u;
+    emit_word(program, &length, opcode);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.data_registers[0] = UINT32_C(0x000000ff);
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      owned_cpu_restore_state(cpu, &before));
+    memory.rom[UINT32_C(0x180)] = UINT8_C(0x80);
+    memory.rom[UINT32_C(0x181)] = UINT8_C(0x00);
+
+    const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, run.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x80ff), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0x80), memory.rom[UINT32_C(0x180)]);
+    TEST_ASSERT_EQUAL_HEX8(UINT8_C(0xff), memory.rom[UINT32_C(0x181)]);
+
+    owned_cpu_observation after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), after.sr);
+    tearDown();
+}
+
 /* EOR Dn,<M> follows the MC68000 Standard Instruction row, Table 8-4:
  * byte/word 8(1/1)+, long 12(1/2)+. Table 8-1 supplies the EA clocks. */
 static void eor_byte_word_long_data_register_to_memory_eas_use_table_cycles(void) {
@@ -36482,6 +36522,7 @@ int main(void) {
     RUN_TEST(eor_word_long_memory_auto_odd_faults_keep_update_and_no_operand_access);
     RUN_TEST(eor_memory_host_half_faults_and_counter_preflight_keep_boundaries);
     RUN_TEST(eor_word_data_register_to_data_register_xors_in_4_cycles);
+    RUN_TEST(or_word_data_register_to_address_indirect_updates_memory_in_12_cycles);
     RUN_TEST(and_byte_data_register_to_data_register_ands_in_4_cycles);
     RUN_TEST(and_data_register_direct_sizes_cover_all_pairs_with_manual_timing);
     RUN_TEST(and_long_postincrement_memory_source_to_data_register_is_14_cycles);
