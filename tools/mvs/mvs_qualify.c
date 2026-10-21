@@ -1340,6 +1340,26 @@ int gn_mvs_qualify_execute(gn_instance *instance) {
     return gn_mvs_qualify_execute_with_script(instance, NULL, NULL, NULL, 0u);
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(GN_MVS_QUALIFY_NO_MAIN)
+/* Test-only entry points exercise the real loops and runtime, without adding
+ * failure injection or alternate execution behavior to the shipping runner. */
+int gn_mvs_qualify_test_active(gn_instance *instance, int phase,
+                              const char *capture_directory) {
+    const input_script script = {1u, 2u};
+    const active_schedule active = {
+        3u, 2u, {{0u, 0u}, {1u, GN_MVS_INPUT_P1_RIGHT}},
+        2u, {0u, 1u}, capture_directory};
+    if (phase == 0)
+        return gn_mvs_qualify_execute_with_script(instance, &script, &active,
+                                                 NULL, 0u);
+    if (phase == 1) {
+        const gn_mvs_attract_verdict verdict = {0};
+        return run_scripted_start(instance, 0u, &verdict, &script, NULL, &active);
+    }
+    return run_active_frames(instance, &active, 1);
+}
+#endif
+
 #ifndef GN_MVS_QUALIFY_NO_MAIN
 static int parse_decimal_u32(const char **cursor, uint32_t *out_value) {
     if (cursor == NULL || *cursor == NULL || out_value == NULL ||

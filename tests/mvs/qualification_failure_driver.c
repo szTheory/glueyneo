@@ -10,6 +10,8 @@
 int gn_mvs_qualify_parse_bundle(const uint8_t *bytes, size_t size,
                                 gn_mvs_manifest *manifest);
 int gn_mvs_qualify_execute(gn_instance *instance);
+int gn_mvs_qualify_test_active(gn_instance *instance, int phase,
+                              const char *capture_directory);
 
 static int load_bytes(const char *path, uint8_t **out_bytes, size_t *out_size) {
     *out_bytes = NULL;
@@ -199,7 +201,7 @@ static int run_competing_failure(gn_instance *instance) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     uint8_t *bytes = NULL;
     size_t size = 0u;
     if (!load_bytes(argv[1], &bytes, &size)) {
@@ -225,6 +227,23 @@ int main(int argc, char **argv) {
         return 2;
     }
     free(bytes);
+    if (argc == 4) {
+        const int before_active = strcmp(argv[2], "active_prelude_error") == 0;
+        const int scripted = strcmp(argv[2], "active_scripted_error") == 0 ||
+                             strcmp(argv[2], "active_scripted_fault") == 0;
+        const int inject = before_active ||
+            strcmp(argv[2], "active_scripted_error") == 0 ||
+            strcmp(argv[2], "active_immediate_error") == 0;
+        if (inject && gn_test_mvs_set_failure(instance,
+                GN_TEST_MVS_FAILURE_MAIN_OBSERVE) != GN_STATUS_OK) {
+            gn_destroy(instance);
+            return 2;
+        }
+        const int result = gn_mvs_qualify_test_active(instance,
+            before_active ? 0 : (scripted ? 1 : 2), argv[3]);
+        gn_destroy(instance);
+        return result;
+    }
     if (!select_failure(instance, argv[2])) {
         gn_destroy(instance);
         puts("{\"status\":\"diagnostic_driver_case_rejected\"}");

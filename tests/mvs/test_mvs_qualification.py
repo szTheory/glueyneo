@@ -4251,13 +4251,49 @@ class ImporterTests(unittest.TestCase):
                 [self.importer, input_path, output_path],
                 capture_output=True, text=True, check=False)
             self.assertEqual(imported.returncode, 0, imported.stderr)
-            execution = subprocess.run([self.failure_driver, output_path, case],
+            command = [self.failure_driver, output_path, case]
+            if case.startswith("active_"):
+                capture_dir = Path(directory) / "local/qualification/phase06" / ("run-" + "a" * 32)
+                capture_dir.mkdir(parents=True)
+                command.append(capture_dir.relative_to(directory).as_posix())
+            execution = subprocess.run(command, cwd=directory,
                                        capture_output=True, text=True, check=False)
         try:
             report = json.loads(execution.stdout)
         except json.JSONDecodeError as error:
             self.fail(f"failure driver emitted invalid JSON: {error}")
         return execution, report
+
+    def test_active_failures_retain_requested_and_completed_progress(self) -> None:
+        cases = (
+            ("active_prelude_error", None, False, 0, [], "native_execution_error", 1),
+            ("active_scripted_error", None, False, 0, [], "native_execution_error", 1),
+            ("active_immediate_error", None, True, 0, [], "native_execution_error", 1),
+            ("active_scripted_fault", bytes.fromhex("ffff"), False, 0, [],
+             "unsupported_guest_event", 0),
+            # Poll P1 until RIGHT is held at frame 1, then provoke a real
+            # unmapped read through gn_run_mvs after frame 0 was captured.
+            ("active_partial_bus_error", bytes.fromhex(
+                "1039003000000c0000f766f4303900900000"), True, 1, [0],
+             "unsupported_guest_event", 1),
+        )
+        for case, program, started, completed, captures, status, exit_code in cases:
+            with self.subTest(case=case):
+                execution, native = self.run_failure_diagnostic_case(
+                    case, main_bios_program=program,
+                    audio_bios=bytes(AUDIO_BIOS_SIZE), main_bios_reset=True)
+                self.assertEqual(execution.returncode, exit_code, execution.stdout)
+                self.assertEqual(native.get("status"), status)
+                self.assertIs(native.get("start_observed"), started)
+                self.assertEqual(native.get("active_frames_requested"), 3)
+                self.assertEqual(native.get("active_frames_completed"), completed)
+                self.assertEqual(native.get("capture_frames_requested"), [0, 1])
+                self.assertEqual(native.get("capture_frames"), captures)
+                self.assertEqual(native["native_failure"]["component"], "main_cpu")
+                if case.endswith("error") and "partial" not in case:
+                    self.assertEqual(native["native_failure"]["site"], "main_observe")
+                if "partial" in case:
+                    self.assertEqual(native["native_failure"]["address"], 0x900000)
 
     def assert_native_failure(self, case: str, expected: dict[str, str],
                               guest_executed: bool) -> None:
@@ -5025,6 +5061,7 @@ def main() -> int:
         ])
     elif args.mode == "failure":
         suite = unittest.TestSuite([
+            ImporterTests("test_active_failures_retain_requested_and_completed_progress"),
             ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
             ImporterTests("test_failure_driver_main_failure_before_instruction"),
             ImporterTests("test_failure_driver_main_failure_after_instruction"),
