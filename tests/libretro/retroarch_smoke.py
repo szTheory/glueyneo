@@ -1604,6 +1604,12 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
     with tempfile.TemporaryDirectory(prefix="glueyneo-active-scene-") as temporary:
         work = Path(temporary)
         config = write_frontend_config(work, captures, direct_log=True)
+        # Bind the exact launch bytes; frontend exit must not replace this small
+        # explicit contract with a serialized defaults/runtime configuration.
+        with config.open("a", encoding="utf-8") as configuration:
+            configuration.write('config_save_on_exit = "false"\n')
+        launch_configuration = config.read_bytes()
+        launch_configuration_sha256 = hashlib.sha256(launch_configuration).hexdigest()
         log, process_log = work / "retroarch.log", work / "process-output.log"
         stdout_log = work / "process-stdout.log"
         # File logging is disabled for this active-only lane; retain an explicit
@@ -1702,6 +1708,13 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
                 result["frontend_exit_code"] = code
                 if not quit_ok or code != 0:
                     raise SmokeBlocked("unload", "active scene frontend did not exit cleanly")
+                try:
+                    with config.open("rb") as configuration:
+                        unchanged = configuration.read(len(launch_configuration) + 1) == launch_configuration
+                except OSError as error:
+                    raise SmokeBlocked("identity", "active scene launch configuration unavailable") from error
+                if not unchanged:
+                    raise SmokeBlocked("identity", "active scene launch configuration changed")
                 # Full decompression/CRC/pixel validation happens after the owned
                 # frontend exits, preserving the already bound capture intervals.
                 for capture in result["captures"]:
@@ -1709,8 +1722,8 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
                     if (decode_png(path)[:2] != (WIDTH, HEIGHT)
                             or sha256(path) != capture["sha256"]):
                         raise SmokeBlocked("video", "active scene capture failed full validation")
-                result.update(status="complete", configuration_text=config.read_text(encoding="utf-8"),
-                              configuration_sha256=sha256(config), selected_bundle_sha256=sha256(content),
+                result.update(status="complete", configuration_text=launch_configuration.decode("utf-8"),
+                              configuration_sha256=launch_configuration_sha256, selected_bundle_sha256=sha256(content),
                               frontend_command=command)
             except SmokeBlocked as error:
                 error.diagnostic = dict(status="incomplete", stage=error.stage, failure_reason=str(error)[:256],

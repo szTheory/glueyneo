@@ -509,6 +509,49 @@ class ActiveSceneObservationTests(unittest.TestCase):
                          "asynchronous PNG needs another availability poll before keyup cleanup")
         self.assertEqual(binding["exact_frame"],"unknown")
 
+    def test_active_launch_identity_rejects_frontend_config_rewrite(self):
+        process=mock.Mock(pid=4321,returncode=None)
+        records=[dict(event_kind="R",sampled_mask=0,successful_video_sequence=1,sample_sequence=1),
+                 dict(event_kind="P",sampled_mask=2,successful_video_sequence=700,sample_sequence=700),
+                 dict(event_kind="V",sampled_mask=0,successful_video_sequence=900,sample_sequence=900)]
+        collector=mock.Mock(records=records)
+        collector.drain.return_value=records
+        collector.wait_for_video.return_value=records
+        launch_identity={}
+        def launch(command,**kwargs):
+            config=Path(command[command.index("--config")+1])
+            launch_identity.update(path=config,text=config.read_text())
+            return process
+        def quit_frontend(*args):
+            process.returncode=0
+            launch_identity["path"].write_text('# synthetic frontend rewritten configuration\n')
+            return True
+        with tempfile.TemporaryDirectory() as temporary:
+            directory=Path(temporary)/"captures"
+            content=Path(temporary)/"content"
+            content.write_bytes(b"original synthetic media identity")
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            def capture(*args):
+                path=directory/"capture.png"
+                path.write_bytes(b"synthetic pixels")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+            with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),content,
+                         {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
+                 mock.patch.object(smoke,"HeldMVSKeys"), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"record_child_pid"), \
+                 mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
+                 mock.patch.object(smoke,"frontend_returncode",return_value=0), \
+                 mock.patch.object(smoke,"kill_launched_group"), \
+                 mock.patch.object(smoke,"request_active_scene_screenshot",side_effect=capture), \
+                 mock.patch.object(smoke,"decode_png",return_value=(320,224,3,b"")), \
+                 mock.patch.object(smoke.subprocess,"Popen",side_effect=launch):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"configuration changed"):
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+        self.assertIn('config_save_on_exit = "false"',launch_identity["text"])
+
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
