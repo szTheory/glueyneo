@@ -2796,6 +2796,20 @@ class ImporterTests(unittest.TestCase):
                        separators=(",", ":")).encode("utf-8")).hexdigest()
         self.assertFalse(active_scene_native_contract_is_valid(held_at_t0))
 
+        delayed_action = {**contract,
+                          "schedule": {**contract["schedule"], "pairs": {
+                              **contract["schedule"]["pairs"], "right": {
+                                  **contract["schedule"]["pairs"]["right"],
+                                  "action": "620:0x20,650:0x0",
+                                  "control": "620:0x0,650:0x0"}}}}
+        delayed_action["configuration_identity"] = active_scene_configuration_identity(
+            delayed_action["schedule"])
+        delayed_action["contract_identity"] = hashlib.sha256(
+            json.dumps({key: value for key, value in delayed_action.items()
+                        if key != "contract_identity"}, sort_keys=True,
+                       separators=(",", ":")).encode("utf-8")).hexdigest()
+        self.assertTrue(active_scene_native_contract_is_valid(delayed_action))
+
         for changes in (
             {"frozen": False},
             {"endpoint_frame": 1200},
