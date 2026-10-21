@@ -2531,9 +2531,27 @@ class ImporterTests(unittest.TestCase):
                              b"\xff\xff\xff")
             self.assertEqual(frames[1][len(header):len(header) + 24], bytes(24))
 
+            limit_capture_dir = (capture_root / "local" / "qualification" /
+                                 "phase06" / ("run-" + "d" * 32))
+            limit_capture_dir.mkdir()
+            limit_capture_arg = limit_capture_dir.relative_to(capture_root).as_posix()
+            limit_execution = subprocess.run(
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
+                 "--frame-inputs", "0:0x20,2399:0x0",
+                 "--active-frames", "2400", "--capture-frames", "0,2399",
+                 "--capture-directory", limit_capture_arg],
+                cwd=capture_root, capture_output=True, text=True, check=False,
+                timeout=120)
+            self.assertEqual(limit_execution.returncode, 0, limit_execution.stdout)
+            limit_report = json.loads(limit_execution.stdout)
+            self.assertEqual(limit_report["active_frames_requested"], 2400)
+            self.assertEqual(limit_report["active_frames_completed"], 2400)
+            self.assertEqual(limit_report["capture_frames"], [0, 2399])
+            self.assertTrue((limit_capture_dir / "frame-2399.ppm").is_file())
+
             invalid_commands = (
                 ["--active-frames", "0"],
-                ["--active-frames", "1201"],
+                ["--active-frames", "2401"],
                 ["--active-frames", "4294967296"],
                 ["--active-frames", "3", "--frame-inputs", "1:0x20,1:0"],
                 ["--active-frames", "3", "--frame-inputs", "2:0x20,1:0"],
@@ -2670,12 +2688,20 @@ class ImporterTests(unittest.TestCase):
         self.assertFalse(active_scene_contract_is_valid(stale))
 
     def test_phase06_calibration_captures_full_active_horizon(self) -> None:
+        from tools.mvs.qualify_local_boot import _active_schedule_valid
         frames = PHASE06_CALIBRATION_FRAMES
+        self.assertEqual(frames, (0, 1192, 1193, 1200, 1314, MAX_ACTIVE_FRAMES - 1))
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
         self.assertEqual(frames[0], 0)
         self.assertEqual(MAX_ACTIVE_FRAMES, 2400)
         self.assertEqual(frames[-1], MAX_ACTIVE_FRAMES - 1)
+        self.assertTrue(_active_schedule_valid(MAX_ACTIVE_FRAMES,
+                                               f"{MAX_ACTIVE_FRAMES - 1}:0x20",
+                                               None, None))
+        self.assertFalse(_active_schedule_valid(MAX_ACTIVE_FRAMES + 1,
+                                                f"{MAX_ACTIVE_FRAMES - 1}:0x20",
+                                                None, None))
 
     def test_phase06_calibration_forwards_bounded_active_input_schedule(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -2694,7 +2720,7 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(qualification.main(), 0)
         self.assertEqual(calibrate.call_args.kwargs, {"frame_inputs": schedule})
 
-        for invalid in ("0:0x2,0:0x0", "1200:0x2", "0:0x400", "0:0x2x"):
+        for invalid in ("0:0x2,0:0x0", "2400:0x2", "0:0x400", "0:0x2x"):
             with self.subTest(schedule=invalid):
                 rejected = qualification.calibrate_active_scene(
                     Path("missing-private-media"), None,
