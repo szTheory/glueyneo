@@ -3628,12 +3628,21 @@ def active_scene_frontend_capture_is_valid(
         return False
 
 
-def _frontend_configuration_identity(text: object) -> str | None:
+def _frontend_configuration_identity(text: object, *, work_directory: Path | None = None,
+                                     capture_directory: Path | None = None) -> str | None:
     """Bind settings while canonicalizing only host-owned temporary destinations."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 12 * 1024:
         return None
+    if (not isinstance(work_directory, Path) or not work_directory.is_absolute()
+            or not isinstance(capture_directory, Path) or not capture_directory.is_absolute()
+            or not _load_retroarch_smoke().validate_active_config_destinations(
+                text, work_directory, capture_directory)):
+        return None
     destinations = {"content_history_path", "savefile_directory", "savestate_directory",
-                    "system_directory", "cache_directory", "screenshot_directory", "log_dir"}
+                    "system_directory", "cache_directory", "screenshot_directory", "log_dir",
+                    "playlist_directory", "content_history_directory", "content_favorites_directory",
+                    "content_image_history_directory", "content_music_history_directory",
+                    "content_video_directory"}
     lines = []
     for line in text.splitlines():
         key = line.partition("=")[0].strip()
@@ -4000,7 +4009,10 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     raise ValueError("identity")
                 stable_identity = {key: identity.get(key) for key in
                                    ("retroarch_version", "retroarch_executable_sha256", "bundle_id", "core_sha256")}
-                config_identity = _frontend_configuration_identity(actual.get("configuration_text"))
+                work_directory = actual.get("configuration_work_directory")
+                config_identity = _frontend_configuration_identity(actual.get("configuration_text"),
+                    work_directory=Path(work_directory) if isinstance(work_directory,str) else None,
+                    capture_directory=(directory / "captures").resolve())
                 if app_identity is None:
                     app_identity, configuration_identity = stable_identity, config_identity
                 if (stable_identity != app_identity or config_identity is None or

@@ -48,3 +48,30 @@ while its exit-save flag remained false. All requested non-path settings were
 preserved. The screenshot path is an equivalent home abbreviation; history
 path isolation and the exact writer remain unresolved. No reviewed guard was
 relaxed. See [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md).
+
+Focused debug follow-up supersedes the unresolved writer diagnosis above. The
+pinned frontend's asset-extraction completion callback saves configuration even
+with exit saving disabled. A fresh bounded startup A/B reproduces expansion when
+enabled and byte preservation when disabled. Explicit playlist and built-in
+directories prevent the source-defined legacy history migration; a separate
+throwaway serialization observes all 38 requested settings preserved after
+path expansion. Normal invocations retain the exact-byte guard and validate
+each destination against the owned work/capture roots before hash projection.
+
+Active events now target the owned live child PID, check foreground before
+presses and reassert held state after reacquisition. Readback failure is distinct
+from another foreground owner. A development diagnostic intentionally displaced
+foreground before a later mask and completed all requested masks and six bounded
+captures after recovery. This is host-repair evidence, not frontend scene
+acceptance or Plan04 completion. Final focused diff review is recorded in the
+debug session; frozen paired acceptance remains in the resumed execution step.
+
+The manager's subsequent fresh check retained a3-pass/1-fail result from a timeout
+test whose fixture had not started. A delayed-start reproduction showed its
+operational deadline could expire before fixture readiness; the original child
+startup delay versus early exit cannot be reconstructed. The test-only repair
+separates bounded startup from its unchanged cleanup timeout and requires
+deliberately slow startup, a real timeout and no surviving frontend. Removing the
+readiness barrier fails; the repaired case passes. Independent review accepted
+the readiness design. The final fresh affected CTest passed4/4 in32.56 seconds;
+the failure remains preserved separately. Host diagnostic source is unchanged.

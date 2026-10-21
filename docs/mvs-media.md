@@ -311,7 +311,22 @@ safety cap; its requested active horizon and capture bounds remain separate.
 Automatic content patches and durable save loading/writing are disabled in
 this fresh temporary frontend configuration. Exit-time config saving is also
 disabled; exact launch bytes/hash are retained and any change detected after
-clean exit invalidates the invocation.
+clean exit invalidates the invocation. Startup asset extraction is also disabled:
+the pinned frontend's [extraction completion callback](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/menu/menu_driver.c#L3718-L3749)
+saves the config independently of the exit-save setting. Explicit playlist and
+built-in history/favorites directories prevent [legacy path migration](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/configuration.c#L4162-L4257)
+from replacing a history-file-only request. The runner validates all requested
+destinations against its owned temporary and capture roots before path
+canonicalization; this is launch-contract validation, separate from the retained
+local effective-setting diagnostic.
+
+Active keyboard presses use the live owned child PID and check foreground
+ownership. A different foreground PID triggers reacquisition and held-key
+reassertion; failed readback or acquisition is an explicit non-pass. Screenshot
+presses and all releases use the same owned target. Sampled-mask and capture
+interval checks still decide whether the invocation provides useful evidence;
+focus recovery alone cannot establish a scene predicate. These host mechanisms
+are exercised in the pinned macOS lane only.
 
 `--active-scene frontend --active-frontend-calibrate` records frontend-specific
 capture windows in the canonical ignored scene contract. A translated schedule

@@ -439,6 +439,29 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
 
 
 class ImporterTests(unittest.TestCase):
+    def test_frontend_identity_canonicalizes_all_owned_playlist_directories(self):
+        from tools.mvs.qualify_local_boot import _frontend_configuration_identity
+        from retroarch_smoke import write_frontend_config
+        with tempfile.TemporaryDirectory() as temporary:
+            roots=[Path(temporary)/name for name in ("first","second")]
+            configs=[]
+            for root in roots:
+                root.mkdir()
+                configs.append(write_frontend_config(root,root,direct_log=True).read_text()
+                               + 'config_save_on_exit = "false"\n')
+            def identity(text,index=0):
+                return _frontend_configuration_identity(text,work_directory=roots[index],capture_directory=roots[index])
+            self.assertIsNotNone(identity(configs[0]))
+            self.assertEqual(identity(configs[0]),identity(configs[1],1))
+            changed=configs[0].replace('bundle_assets_extract_enable = "false"',
+                                       'bundle_assets_extract_enable = "true"')
+            self.assertIsNone(identity(changed))
+            for key in ("playlist_directory", "content_history_directory", "content_favorites_directory",
+                        "content_image_history_directory", "content_music_history_directory", "content_video_directory"):
+                for bad in ('default', str(roots[0]/'outside'), '/outside'):
+                    self.assertIsNone(identity(configs[0].replace(f'{key} = "{roots[0]}"',f'{key} = "{bad}"')))
+            self.assertIsNone(identity(configs[0]+f'playlist_directory = "{roots[0]}"\n'))
+
     @unittest.skipIf(os.name == "nt", "POSIX sanitizer compiler contract")
     def test_identity_importer_links_configured_sdk_sanitizer(self) -> None:
         for mode, flag, owned_cpu_mode in (

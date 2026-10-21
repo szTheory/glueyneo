@@ -5,8 +5,8 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase 06 Plan 04 incomplete; focused debug required for frontend focus and configuration
-last_updated: "2026-10-21T19:42:47Z"
+stopped_at: Phase 06 Plan 04 incomplete; measured host debug repair complete; resume execution
+last_updated: "2026-10-21T20:17:03Z"
 state_head: 9f4bce03530aff9d1b92bff167f4cf9438e4a307
 progress:
   total_phases: 4
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Plans 06-01/02/03 complete; Plan04 source repairs and synthetic checks retained, actual frontend acceptance incomplete. Debug focus ownership and configuration serialization before resuming execution.
+last_activity_desc: Plans 06-01/02/03 complete; Plan04 host focus/configuration defects repaired with actual bounded diagnostics and independent review. Frontend calibration and fresh paired acceptance remain incomplete; resume execute-phase.
 ---
 
 # Project State
@@ -56,17 +56,22 @@ passed72/72 and SDK sanitizers2/2; ten refreshed native invocations and all eigh
 scene predicates plus aggregate passed. Plan06-04 has committed opt-in original-guest diagnostics, strict collector,
 calibration/freeze/binding and immutable PNG snapshot paths. Focused public
 regressions and independent source reviews passed. Actual frontend qualification
-remains incomplete: one diagnostic sampled all scheduled masks and captured six
-bounded images, but config serialization failed the byte-identity guard; another
-trace proves foreground ownership changed before a missing scene-entry mask.
-All failures remain local and no aggregate is accepted. See the current
+remains incomplete. Focused debug repaired foreground targeting, startup
+asset-extraction config saving and default playlist migration. A final
+source-bound actual frontend diagnostic intentionally displaced foreground,
+recovered every scheduled mask, captured six bounded images and preserved exact
+configuration bytes. A separate effective-settings probe preserved38/38
+requested settings; affected registered CTest passed4/4 and independent final
+review found no confirmed defects. Earlier failed diagnostics remain local.
+This measured host repair has no user visual signoff and establishes no gameplay
+or aggregate acceptance. See the current
 [Plan04 checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 GAME-03/GAME-04 and named verification remain pending.
 
 The concrete next named step is
-`$gsd-debug Phase06 Plan04 frontend focus loss and configuration serialization --ws first-playable-game`.
-After repair, resume the remaining authorized execution with
-`$gsd-execute-phase 06 --ws first-playable-game`. Do not run verify-work yet.
+`$gsd-execute-phase 06 --ws first-playable-game` to finish Plan04 calibration,
+fresh paired acceptance and remaining execution gates. The debug step stops at
+this workflow boundary; do not run execute-phase or verify-work automatically.
 
 ## Established Results and Open Work
 
@@ -114,8 +119,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-21T18:27:57.538Z
-**Stopped at:** Phase 06 Plan 04 incomplete; focused frontend debug required
+**Last session:** 2026-10-21T20:17:03Z
+**Stopped at:** Phase 06 Plan 04 incomplete; host debug repair complete; resume execution
 **Resume file:** None
 
 ## Performance Metrics
@@ -150,9 +155,9 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-Plan06-04 lacks complete frozen fresh actual frontend acceptance. Confirmed
-foreground loss and configuration serialization require focused debug; no
-current high-level gameplay pass is inferred. Native prior evidence is retained,
+Plan06-04 lacks complete frozen fresh actual frontend acceptance. Measured
+foreground/configuration host defects are repaired and independently reviewed;
+no current high-level gameplay pass or user visual signoff is inferred. Native prior evidence is retained,
 and final native pairs must match the final canonical contract. See
 [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
 Audible sound remains Phase07. No workflow step or phase advanced.

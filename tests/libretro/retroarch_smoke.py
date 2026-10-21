@@ -916,7 +916,7 @@ def preflight_keyboard_posting() -> None:
         raise SmokeBlocked("input", "macOS could not inject frontend keyboard input") from error
 
 
-def post_key_transition(key_code: int, down: bool) -> None:
+def post_key_transition(key_code: int, down: bool, *, pid: int | None = None) -> None:
     """Post one key transition without focus changes or timing sleeps."""
     if type(key_code) is not int or not 0 <= key_code <= 127 or type(down) is not bool:
         raise ValueError("invalid keyboard transition")
@@ -925,7 +925,15 @@ def post_key_transition(key_code: int, down: bool) -> None:
     if not event:
         raise OSError("macOS could not create a keyboard event")
     try:
-        services.CGEventPost(CG_HID_EVENT_TAP, event)
+        if pid is None:
+            services.CGEventPost(CG_HID_EVENT_TAP, event)
+        else:
+            import ctypes
+            if type(pid) is not int or pid <= 0:
+                raise ValueError("invalid keyboard target")
+            services.CGEventPostToPid.argtypes = [ctypes.c_int, ctypes.c_void_p]
+            services.CGEventPostToPid.restype = None
+            services.CGEventPostToPid(pid, event)
     finally:
         services.CFRelease(event)
 
@@ -943,7 +951,7 @@ class HeldMVSKeys:
     """Hold complete Classic masks while the caller polls sampled video.
 
     Use inside the owned frontend invocation. Enter preflights posting and focuses
-    its PID once; set_mask changes only necessary keys and never sleeps. Exit
+    its PID; every press rechecks foreground ownership and targets that PID. Exit
     releases every key, including after polling/capture errors.
     """
     def __init__(self, process):
@@ -958,6 +966,20 @@ class HeldMVSKeys:
         focus_owned_frontend(self.process)
         return self
 
+    def post_key(self, key: int, down: bool) -> None:
+        if frontend_exited(self.process):
+            if down:
+                raise SmokeBlocked("input", "frontend exited before owned input")
+            return  # Never address a PID after its child has exited.
+        if down and frontmost_pid() != self.process.pid:
+            focus_owned_frontend(self.process)
+            # Cocoa may clear its keyboard state on resigning active. Reassert
+            # the complete held state after reacquisition, including diagnostic L3.
+            for held in sorted(self.held - {key}):
+                post_key_transition(held, False, pid=self.process.pid)
+                post_key_transition(held, True, pid=self.process.pid)
+        post_key_transition(key, down, pid=self.process.pid)
+
     def set_mask(self, mask: int) -> None:
         if type(mask) is not int or not 0 <= mask <= 1023:
             raise ValueError("invalid complete MVS mask")
@@ -966,12 +988,12 @@ class HeldMVSKeys:
             wanted.add(12)
         try:
             for key in sorted(self.held - wanted):
-                post_key_transition(key, False)
+                self.post_key(key, False)
                 self.held.remove(key)
             for key in sorted(wanted - self.held):
                 # Track before posting so partial authority failures still release.
                 self.held.add(key)
-                post_key_transition(key, True)
+                self.post_key(key, True)
         except (OSError, AttributeError) as error:
             self.release_all()
             raise SmokeBlocked("input", "macOS could not inject frontend keyboard input") from error
@@ -984,9 +1006,9 @@ class HeldMVSKeys:
             return
         if enabled:
             self.held.add(12)
-            post_key_transition(12, True)
+            self.post_key(12, True)
         else:
-            post_key_transition(12, False)
+            self.post_key(12, False)
             self.held.discard(12)
         self.observation_burst = enabled
 
@@ -994,7 +1016,7 @@ class HeldMVSKeys:
         error = None
         for key in sorted(self.held):
             try:
-                post_key_transition(key, False)
+                self.post_key(key, False)
                 self.held.remove(key)
             except (OSError, AttributeError) as failure:
                 error = failure
@@ -1003,6 +1025,30 @@ class HeldMVSKeys:
 
     def __exit__(self, *_):
         self.release_all()
+
+
+def frontmost_pid() -> int:
+    """Read the foreground process without launching a slow script per frame.
+
+    Carbon's process readback is limited to this pinned macOS host lane. An
+    unavailable readback is an error, never evidence that another app has focus.
+    """
+    import ctypes
+    try:
+        services = ctypes.CDLL(APPLICATION_SERVICES)
+        serial = (ctypes.c_uint32 * 2)()
+        pid = ctypes.c_int()
+        services.GetFrontProcess.argtypes = [ctypes.c_void_p]
+        services.GetFrontProcess.restype = ctypes.c_int32
+        services.GetProcessPID.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+        services.GetProcessPID.restype = ctypes.c_int32
+        if (services.GetFrontProcess(ctypes.byref(serial)) != 0
+                or services.GetProcessPID(ctypes.byref(serial), ctypes.byref(pid)) != 0
+                or pid.value <= 0):
+            raise OSError("foreground readback unavailable")
+        return pid.value
+    except (OSError, AttributeError) as error:
+        raise SmokeBlocked("input", "macOS foreground ownership readback unavailable") from error
 
 
 def focus_owned_frontend(process) -> None:
@@ -1016,6 +1062,8 @@ def focus_owned_frontend(process) -> None:
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
     except (OSError, subprocess.SubprocessError) as error:
         raise SmokeBlocked("input", "macOS could not inject frontend focus input") from error
+    if frontmost_pid() != process.pid:
+        raise SmokeBlocked("input", "owned frontend did not acquire foreground input")
 
 
 def read_png_capture_geometry(path: Path) -> tuple[int, int]:
@@ -1135,11 +1183,12 @@ def select_active_scene_png(directory: Path, prior: dict[Path, int]) -> tuple[Pa
 
 
 def request_active_scene_screenshot(collector: MVSObservationCollector, directory: Path,
-                                    expected_mask: int, timeout: float = 10.0):
+                                    expected_mask: int, timeout: float = 10.0, *, post_transition=None):
     """Pulse/retry F8 on observed callbacks and retain an immutable fresh PNG."""
     if not 0 < timeout <= 120:
         raise SmokeBlocked("video", "invalid screenshot timeout")
     prior = screenshot_snapshot(directory)
+    post = post_key_transition if post_transition is None else post_transition
     before = collector.drain()
     deadline = time.monotonic() + timeout
     def progress():
@@ -1156,7 +1205,7 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
         records = collector.drain()
         videos = [record for record in records if record["event_kind"] == "V"]
         attempt_start = videos[-1]["successful_video_sequence"] if videos else 0
-        post_key_transition(SCREENSHOT_KEY_CODE, True)
+        post(SCREENSHOT_KEY_CODE, True)
         try:
             progress()
             # RA's screenshot hotkey queues a threaded write. Poll availability
@@ -1184,7 +1233,7 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
                 # before unrelated keyUp cleanup callbacks widen the interval.
                 after = progress()
         finally:
-            post_key_transition(SCREENSHOT_KEY_CODE, False)
+            post(SCREENSHOT_KEY_CODE, False)
             progress()
             progress()
         if fresh is None:
@@ -1226,6 +1275,33 @@ def screenshot_snapshot(directory: Path) -> dict[Path, int]:
     return {path: path.stat().st_mtime_ns for path in directory.glob("*.png")}
 
 
+def validate_active_config_destinations(text: str, work: Path, captures: Path) -> bool:
+    """Validate requested destinations before any cross-run path projection.
+
+    This validates the owned launch contract, not an unobserved frontend runtime
+    setting. Exact config bytes are checked separately after the invocation.
+    """
+    if not isinstance(text, str) or len(text.encode("utf-8")) > 12 * 1024:
+        return False
+    settings = {}
+    for line in text.splitlines():
+        match = re.fullmatch(r'([a-z0-9_]+) = "([^"\r\n]*)"', line)
+        if match is None or match[1] in settings:
+            return False
+        settings[match[1]] = match[2]
+    expected = {key: work for key in (
+        "playlist_directory", "content_history_directory", "content_favorites_directory",
+        "content_image_history_directory", "content_music_history_directory", "content_video_directory",
+        "savefile_directory", "savestate_directory", "system_directory", "cache_directory", "log_dir")}
+    expected.update(content_history_path=work / "content_history.lpl", screenshot_directory=captures)
+    for key, path in expected.items():
+        value = settings.get(key)
+        if not value or not Path(value).is_absolute() or Path(value).resolve() != path.resolve():
+            return False
+    return (settings.get("bundle_assets_extract_enable") == "false"
+            and settings.get("config_save_on_exit") == "false")
+
+
 def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = False) -> Path:
     config = work / "retroarch.cfg"
     config.write_text(
@@ -1240,6 +1316,9 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 'pause_nonactive = "false"',
                 'video_gpu_screenshot = "false"',
                 'notification_show_screenshot = "false"',
+                # Pinned RA menu_driver.c bundle_decompressed saves configuration
+                # even when config_save_on_exit is false. This lane needs no extraction.
+                'bundle_assets_extract_enable = "false"',
                 'input_driver = "cocoa"',
                 'input_player1_up = "up"',
                 'input_player1_down = "down"',
@@ -1254,6 +1333,13 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 'input_player1_right = "right"',
                 'input_screenshot = "f8"',
                 f'content_history_path = "{work / "content_history.lpl"}"',
+                # configuration.c migrates a path when its directory is default.
+                f'playlist_directory = "{work}"',
+                f'content_history_directory = "{work}"',
+                f'content_favorites_directory = "{work}"',
+                f'content_image_history_directory = "{work}"',
+                f'content_music_history_directory = "{work}"',
+                f'content_video_directory = "{work}"',
                 f'savefile_directory = "{work}"',
                 f'savestate_directory = "{work}"',
                 f'system_directory = "{work}"',
@@ -1695,6 +1781,8 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
         with config.open("a", encoding="utf-8") as configuration:
             configuration.write('config_save_on_exit = "false"\n')
         launch_configuration = config.read_bytes()
+        if not validate_active_config_destinations(launch_configuration.decode("utf-8"), work, captures):
+            raise SmokeBlocked("identity", "active scene configuration destinations invalid")
         launch_configuration_sha256 = hashlib.sha256(launch_configuration).hexdigest()
         log, process_log = work / "retroarch.log", work / "process-output.log"
         stdout_log = work / "process-stdout.log"
@@ -1782,7 +1870,8 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
                             mask = value
                         else:
                             path, binding = request_active_scene_screenshot(collector, captures, mask,
-                                                                            min(10.0, remaining()))
+                                                                            min(10.0, remaining()),
+                                                                            post_transition=keys.post_key)
                             result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
                                 sha256=binding["capture_sha256"], **binding))
                             if frame == targets[-1]:
@@ -1809,6 +1898,7 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
                             or sha256(path) != capture["sha256"]):
                         raise SmokeBlocked("video", "active scene capture failed full validation")
                 result.update(status="complete", configuration_text=launch_configuration.decode("utf-8"),
+                              configuration_work_directory=work.as_posix(),
                               configuration_sha256=launch_configuration_sha256, selected_bundle_sha256=sha256(content),
                               frontend_command=command)
             except SmokeBlocked as error:

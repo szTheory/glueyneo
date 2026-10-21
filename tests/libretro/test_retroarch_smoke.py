@@ -233,20 +233,80 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_held_masks_only_post_transitions_and_always_release(self):
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", return_value=4321), \
              mock.patch.object(smoke, "preflight_keyboard_posting"), \
              mock.patch.object(smoke, "focus_owned_frontend") as focus, \
              mock.patch.object(smoke, "post_key_transition") as post:
             with self.assertRaisesRegex(RuntimeError, "capture failure"):
-                with smoke.HeldMVSKeys(object()) as keys:
+                with smoke.HeldMVSKeys(mock.Mock(pid=4321)) as keys:
                     keys.set_mask(32)
                     keys.set_mask(32 | 64)
                     keys.set_mask(32 | 64)
                     keys.set_mask(16)
                     raise RuntimeError("capture failure")
-            self.assertEqual(post.call_args_list, [mock.call(124, True), mock.call(6, True),
-                                                  mock.call(6, False), mock.call(124, False),
-                                                  mock.call(123, True), mock.call(123, False)])
+            self.assertEqual(post.call_args_list, [mock.call(124, True,pid=4321), mock.call(6, True,pid=4321),
+                                                  mock.call(6, False,pid=4321), mock.call(124, False,pid=4321),
+                                                  mock.call(123, True,pid=4321), mock.call(123, False,pid=4321)])
             focus.assert_called_once()
+
+    def test_owned_press_recovers_focus_and_reasserts_held_keys(self):
+        process = mock.Mock(pid=4321)
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", return_value=999, create=True), \
+             mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+             mock.patch.object(smoke, "post_key_transition") as post:
+            keys = smoke.HeldMVSKeys(process)
+            keys.held = {124, 12}
+            keys.observation_burst = True
+            keys.set_mask(32 | 64)
+            focus.assert_called_once_with(process)
+            self.assertEqual(post.call_args_list, [mock.call(12,False,pid=4321),
+                mock.call(12,True,pid=4321), mock.call(124,False,pid=4321),
+                mock.call(124,True,pid=4321), mock.call(6,True,pid=4321)])
+
+    def test_owned_event_uses_pid_delivery_and_releases_native_event(self):
+        services = mock.Mock()
+        services.CGEventCreateKeyboardEvent.return_value = 123
+        with mock.patch.object(smoke,"_keyboard_services",return_value=services):
+            smoke.post_key_transition(124,True,pid=4321)
+        services.CGEventPostToPid.assert_called_once_with(4321,123)
+        services.CGEventPost.assert_not_called()
+        services.CFRelease.assert_called_once_with(123)
+
+    def test_owned_readback_error_is_not_treated_as_focus_loss(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", side_effect=smoke.SmokeBlocked("input","readback unavailable")), \
+             mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+             mock.patch.object(smoke, "post_key_transition") as post:
+            with self.assertRaisesRegex(smoke.SmokeBlocked,"readback unavailable"):
+                smoke.HeldMVSKeys(mock.Mock(pid=4321)).post_key(124,True)
+            focus.assert_not_called()
+            post.assert_not_called()
+
+    def test_owned_focus_rejects_unsuccessful_acquisition(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", return_value=999), \
+             mock.patch.object(smoke.subprocess, "run"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked,"did not acquire"):
+                smoke.focus_owned_frontend(mock.Mock(pid=4321))
+
+    def test_owned_input_never_addresses_an_exited_child(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=True), \
+             mock.patch.object(smoke, "post_key_transition") as post:
+            keys = smoke.HeldMVSKeys(mock.Mock(pid=4321))
+            keys.post_key(124,False)
+            with self.assertRaisesRegex(smoke.SmokeBlocked,"exited"):
+                keys.post_key(124,True)
+            post.assert_not_called()
+
+    def test_fresh_config_disables_extraction_and_isolates_playlist_migration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            config = smoke.write_frontend_config(work,work).read_text()
+            self.assertIn('bundle_assets_extract_enable = "false"',config)
+            for key in ("playlist_directory", "content_history_directory", "content_favorites_directory",
+                        "content_image_history_directory", "content_music_history_directory", "content_video_directory"):
+                self.assertIn(f'{key} = "{work}"',config)
 
     def test_fresh_config_has_explicit_classic_full_mask_mapping(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -289,18 +349,19 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_diagnostic_l3_remains_held_across_masks_and_releases_on_failure(self):
         with mock.patch.object(smoke,"frontend_exited",return_value=False), \
+             mock.patch.object(smoke,"frontmost_pid",return_value=4321), \
              mock.patch.object(smoke,"preflight_keyboard_posting"), \
              mock.patch.object(smoke,"focus_owned_frontend"), \
              mock.patch.object(smoke,"post_key_transition") as post:
             with self.assertRaisesRegex(RuntimeError,"failure"):
-                with smoke.HeldMVSKeys(object()) as keys:
+                with smoke.HeldMVSKeys(mock.Mock(pid=4321)) as keys:
                     keys.set_observation_burst(True)
                     keys.set_mask(32)
                     keys.set_mask(16)
-                    self.assertNotIn(mock.call(12,False),post.call_args_list)
+                    self.assertNotIn(mock.call(12,False,pid=4321),post.call_args_list)
                     raise RuntimeError("failure")
-        self.assertEqual(post.call_args_list.count(mock.call(12,True)),1)
-        self.assertEqual(post.call_args_list.count(mock.call(12,False)),1)
+        self.assertEqual(post.call_args_list.count(mock.call(12,True,pid=4321)),1)
+        self.assertEqual(post.call_args_list.count(mock.call(12,False,pid=4321)),1)
 
     def test_active_only_config_uses_direct_live_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -567,7 +628,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary)/"captures"
             args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
-            def capture(*args):
+            def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"plausible header but invalid pixel stream")
                 return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
@@ -647,7 +708,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             content=Path(temporary)/"content"
             content.write_bytes(b"original synthetic media identity")
             args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
-            def capture(*args):
+            def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"synthetic pixels")
                 return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
@@ -1596,6 +1657,9 @@ class OuterTimeoutTest(unittest.TestCase):
             driver = base / "driver.py"
             driver.write_text(
                 "import sys, time\n"
+                # Deliberately exceed the operational timeout before startup:
+                # fixture readiness must be independent of interpreter/import cost.
+                "time.sleep(3.25)\n"
                 f"sys.path.insert(0, {str(self.ROOT / 'tests/libretro')!r})\n"
                 "import retroarch_smoke as smoke\n"
                 "from pathlib import Path\n"
@@ -1622,12 +1686,26 @@ class OuterTimeoutTest(unittest.TestCase):
             work = base / "work"
             work.mkdir()
             runner = playable.Runner(work, base, None)  # type: ignore[arg-type]
+            real_popen = subprocess.Popen
+
+            def launch_ready(*args: object, **kwargs: object):
+                process = real_popen(*args, **kwargs)
+                ready_deadline = time.monotonic() + 10
+                while not pid_file.is_file():
+                    if playable._leader_exited(process.pid) or time.monotonic() >= ready_deadline:
+                        playable._terminate_lane_group(process, subprocess.TimeoutExpired(args[0], 10))
+                        self.fail("fake frontend failed bounded startup before timeout exercise")
+                    time.sleep(0.01)
+                return process
+
             started = time.monotonic()
-            with mock.patch.object(playable, "verify_snapshot"):
+            with mock.patch.object(playable, "verify_snapshot"), \
+                 mock.patch.object(playable.subprocess, "Popen", side_effect=launch_ready):
                 result = runner.command("actual-retroarch-smoke", [sys.executable, str(driver)],
                                         timeout=3, allow_failure=True)
             self.assertLess(time.monotonic() - started, 60)
             self.assertNotEqual(result.returncode, 0)
+            self.assertIn("TimeoutExpired:", result.stdout, "cleanup must follow a real outer timeout")
             self.assertTrue(pid_file.is_file(), "the fake frontend never started")
             pid = int(pid_file.read_text(encoding="utf-8"))
             seen.append(pid)
