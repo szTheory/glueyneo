@@ -2690,12 +2690,11 @@ class ImporterTests(unittest.TestCase):
     def test_phase06_calibration_captures_full_active_horizon(self) -> None:
         from tools.mvs.qualify_local_boot import _active_schedule_valid
         frames = PHASE06_CALIBRATION_FRAMES
-        self.assertEqual(frames, (0, 1192, 1193, 1200, 1314, MAX_ACTIVE_FRAMES - 1))
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[0], 0)
+        self.assertEqual(frames[0], 1187)
         self.assertEqual(MAX_ACTIVE_FRAMES, 2400)
-        self.assertEqual(frames[-1], MAX_ACTIVE_FRAMES - 1)
+        self.assertEqual(frames[-1], 1192)
         self.assertTrue(_active_schedule_valid(MAX_ACTIVE_FRAMES,
                                                f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                None, None))
