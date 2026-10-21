@@ -24845,6 +24845,51 @@ static void dbf_word_decrements_and_branches_or_expires_with_exact_timing(void) 
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+static void dbeq_word_tests_condition_before_decrementing_data_register(void) {
+    create_cpu();
+    const uint8_t program[] = {0x57, 0xcf, 0xff, 0xfc}; /* DBEQ D7,-4 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[7] = UINT32_C(0x12340002);
+    state.sr = UINT16_C(0x2700); /* Z clear: EQ false, decrement and branch. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(10));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12340001), observation.data_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0fe), observation.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
+
+    /* PRM §4 DBcc pp. 4-90–4-91: a true condition terminates without
+     * touching Dn; UM Rev. 9.1 Table 8-9 p. 8-7 gives 12(2/0). */
+    const uint8_t true_condition[] = {0x57, 0xcf, 0xff, 0xfc};
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        true_condition, sizeof(true_condition)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[7] = UINT32_C(0xabcd0002);
+    state.sr = UINT16_C(0x2704); /* Z set: EQ true, no decrement or branch. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(12));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd0002), observation.data_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2704), observation.sr);
+}
+
 static void move_word_address_indirect_to_data_register_uses_8_cycles(void) {
     create_cpu();
     const uint8_t program[] = {0x36, 0x14}; /* MOVE.W (A4),D3 */
@@ -37380,6 +37425,7 @@ int main(void) {
     RUN_TEST(move_byte_data_register_to_indexed_displacement_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_postincrement_writes_and_increments);
     RUN_TEST(dbf_word_decrements_and_branches_or_expires_with_exact_timing);
+    RUN_TEST(dbeq_word_tests_condition_before_decrementing_data_register);
     RUN_TEST(move_word_address_indirect_to_data_register_uses_8_cycles);
     RUN_TEST(cmp_word_data_registers_sets_flags_without_changing_operands);
     RUN_TEST(cmp_long_data_register_pairs_set_flags_without_writing_operands);
