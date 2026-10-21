@@ -1955,7 +1955,7 @@ def run_selected_qualification(input_root: Path,
 
 PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
 PHASE06_RUN_ROOT = Path("local/qualification/phase06")
-PHASE06_CALIBRATION_FRAMES = (1187, 1188, 1189, 1190, 1191, 1192)
+PHASE06_CALIBRATION_FRAMES = (1115, 1116, 1117, 1118, 1119, 1120)
 
 
 def active_scene_contract_is_valid(contract: object) -> bool:
@@ -2148,7 +2148,8 @@ def active_scene_native_contract_is_valid(contract: object) -> bool:
                     for frame, mask in re.findall(
                         r"([0-9]+):0x([0-9a-fA-F]+)",
                         schedule["entry_inputs"])]
-    if any(frame >= t0 for frame, _ in entry_events):
+    if any(frame > t0 or (frame == t0 and mask != 0)
+           for frame, mask in entry_events):
         return False
     expected_entry_samples = [{"frame": frame, "mask": mask}
                               for frame, mask in entry_events]

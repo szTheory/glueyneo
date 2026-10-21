@@ -2695,9 +2695,9 @@ class ImporterTests(unittest.TestCase):
         frames = PHASE06_CALIBRATION_FRAMES
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[0], 1187)
+        self.assertEqual(frames[0], 1115)
         self.assertEqual(MAX_ACTIVE_FRAMES, 2400)
-        self.assertEqual(frames[-1], 1192)
+        self.assertEqual(frames[-1], 1120)
         self.assertTrue(_active_schedule_valid(MAX_ACTIVE_FRAMES,
                                                f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                None, None))
@@ -2781,6 +2781,20 @@ class ImporterTests(unittest.TestCase):
                         if key != "contract_identity"}, sort_keys=True,
                        separators=(",", ":")).encode("utf-8")).hexdigest()
         self.assertTrue(active_scene_native_contract_is_valid(release_at_t0))
+
+        held_at_t0 = {**contract,
+                      "schedule": {**contract["schedule"],
+                                   "entry_inputs": "30:0x2,600:0x2,601:0x0"},
+                      "sampled_inputs": [{"frame": 30, "mask": 0x2},
+                                         {"frame": 600, "mask": 0x2},
+                                         {"frame": 601, "mask": 0}]}
+        held_at_t0["configuration_identity"] = active_scene_configuration_identity(
+            held_at_t0["schedule"])
+        held_at_t0["contract_identity"] = hashlib.sha256(
+            json.dumps({key: value for key, value in held_at_t0.items()
+                        if key != "contract_identity"}, sort_keys=True,
+                       separators=(",", ":")).encode("utf-8")).hexdigest()
+        self.assertFalse(active_scene_native_contract_is_valid(held_at_t0))
 
         for changes in (
             {"frozen": False},
