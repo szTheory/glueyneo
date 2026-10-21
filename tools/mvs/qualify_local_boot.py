@@ -1692,14 +1692,25 @@ def _selected_v3_bundle_has_zoom_role(path: Path, smoke_module) -> bool:
     return cursor == len(content) and 8 in roles and count in (7, 8)
 
 
-def _build_frontend_core() -> dict[str, object] | None:
+def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | None:
     suffix = {"darwin": ".dylib", "win32": ".dll"}.get(
         sys.platform, ".so")
-    core = PROJECT_ROOT / "build" / QUALIFIER_PRESET / (
+    build_directory = PROJECT_ROOT / "build" / (
+        "local-frontend-observations" if observations else QUALIFIER_PRESET)
+    core = build_directory / (
         "glueyneo_libretro" + suffix)
-    command = ["cmake", "--build", "--preset", QUALIFIER_PRESET,
-               "--target", "glueyneo_libretro"]
+    command = (["cmake", "--build", str(build_directory), "--target", "glueyneo_libretro"]
+               if observations else ["cmake", "--build", "--preset", QUALIFIER_PRESET,
+                                     "--target", "glueyneo_libretro"])
     try:
+        if observations:
+            configured = subprocess.run(
+                ["cmake", "--preset", QUALIFIER_PRESET, "-B", str(build_directory),
+                 "-DGLUEYNEO_MVS_INPUT_OBSERVATIONS=ON"], cwd=PROJECT_ROOT,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                timeout=FRONTEND_CORE_BUILD_TIMEOUT_SECONDS)
+            if configured.returncode != 0:
+                return None
         result = subprocess.run(
             command, cwd=PROJECT_ROOT, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, check=False,
@@ -2873,7 +2884,7 @@ def _scene_complete_samples(value: object, names: tuple[str, ...]) -> bool:
 
 
 def evaluate_active_scene_pairs(contract: dict[str, object],
-                                runs: object) -> dict[str, str]:
+                                runs: object, *, frontend_intervals: bool = False) -> dict[str, str]:
     predicate_names = ("scene", "composition", "right", "left", "projectile",
                        "release", "combined", "scroll")
     unknown = {name: "unknown" for name in predicate_names}
@@ -2895,12 +2906,27 @@ def evaluate_active_scene_pairs(contract: dict[str, object],
         name: runs.get(name) for name in _ACTIVE_SCENE_PAIR_NAMES
         if _scene_complete_samples(runs.get(name), ("action", "control"))
     }
-    if len(complete_pairs) == len(_ACTIVE_SCENE_PAIR_NAMES):
+    if not frontend_intervals and len(complete_pairs) == len(_ACTIVE_SCENE_PAIR_NAMES):
         shared_t0 = complete_pairs["right"]["control"][0]
         if any(pair[role][0] != shared_t0 for pair in complete_pairs.values()
                for role in ("action", "control")):
             unknown["overall"] = "fail"
             return unknown
+    if frontend_intervals and len(complete_pairs) == len(_ACTIVE_SCENE_PAIR_NAMES):
+        # Wall-clock screenshots need not be the same submitted frame. Require
+        # equivalent scene anchors independently of later action/control deltas.
+        baseline = complete_pairs["right"]["control"][0]
+        baseline_hud = _scene_region_bytes(baseline, contract["regions"]["hud"])
+        for pair in complete_pairs.values():
+            for role in ("action", "control"):
+                candidate = pair[role][0]
+                actor = _scene_actor_translation(contract, baseline, candidate)
+                scenery = _scene_horizontal_translation(contract, baseline, candidate)
+                if (actor is None or abs(actor[0]) > 3 or abs(actor[1]) > 3 or
+                        scenery is None or scenery[0] != 0 or
+                        _scene_region_bytes(candidate, contract["regions"]["hud"]) != baseline_hud):
+                    unknown["overall"] = "fail"
+                    return unknown
     scene = runs.get("scene")
     if (isinstance(scene, dict) and scene.get("status") == "complete" and
             isinstance(scene.get("t0"), bytes) and isinstance(scene.get("endpoint"), bytes)):
@@ -3566,6 +3592,513 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
     return {"status": status,
             "private_identity_recorded": report_written and identity_ok,
             "predicate_results": outcomes}
+def active_scene_frontend_capture_is_valid(
+        capture: object, observations: object, *, invocation_id: str,
+        expected_mask: int, origin: int, target_frame: int) -> bool:
+    """Reconstruct the conservative interval from the actual complete log chain."""
+    if (not isinstance(capture, dict) or not isinstance(observations, list) or
+            capture.get("invocation_id") != invocation_id or
+            type(capture.get("target_frame")) is not int or
+            capture.get("target_frame") != target_frame or
+            type(origin) is not int or origin < 0 or
+            type(target_frame) is not int or not 0 <= target_frame < MAX_ACTIVE_FRAMES or
+            capture.get("exact_frame") != "unknown" or
+            type(capture.get("sampled_mask")) is not int or
+            capture.get("sampled_mask") != expected_mask):
+        return False
+    interval = capture.get("successful_video_interval")
+    if (not isinstance(interval, list) or len(interval) != 2 or
+            any(type(value) is not int for value in interval) or
+            not origin + target_frame <= interval[0] < interval[1] or
+            interval[1] - (origin + target_frame) > 64):
+        return False
+    try:
+        smoke = _load_retroarch_smoke()
+        smoke._validated_observation_records(observations, invocation_id)
+        indices = [next(index for index, record in enumerate(observations)
+                        if record.get("event_kind") == "V" and
+                        record.get("successful_video_sequence") == endpoint)
+                   for endpoint in interval]
+        binding = smoke.bind_active_scene_capture(
+            observations[:indices[0] + 1], observations[:indices[1] + 1],
+            invocation_id=invocation_id, expected_mask=expected_mask,
+            capture_sha256=capture.get("sha256"))
+        return binding.get("successful_video_interval") == interval
+    except (ValueError, StopIteration, TypeError, AttributeError, RuntimeError):
+        return False
+
+
+def _frontend_configuration_identity(text: object) -> str | None:
+    """Bind settings while canonicalizing only host-owned temporary destinations."""
+    if not isinstance(text, str) or len(text.encode("utf-8")) > 12 * 1024:
+        return None
+    destinations = {"content_history_path", "savefile_directory", "savestate_directory",
+                    "system_directory", "cache_directory", "screenshot_directory", "log_dir"}
+    lines = []
+    for line in text.splitlines():
+        key = line.partition("=")[0].strip()
+        lines.append(f'{key} = "<private-destination>"' if key in destinations else line)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def _active_frontend_events_valid(actual, events, invocation_id) -> bool:
+    if not isinstance(actual, dict):
+        return False
+    observations = actual.get("observations")
+    observed = actual.get("observed_events")
+    origin = actual.get("active_origin_video_sequence")
+    if (type(origin) is not int or origin < 1 or not isinstance(observations, list) or
+            not isinstance(observed, list) or len(observed) != len(events)):
+        return False
+    try:
+        _load_retroarch_smoke()._validated_observation_records(observations, invocation_id)
+        starts = [record for record in observations if record["event_kind"] == "P"]
+        videos = [record for record in observations if record["event_kind"] == "V"]
+        expected_samples = [0, 1, 0, 2, 0]
+        for _target, mask in events:
+            if mask != expected_samples[-1]:
+                expected_samples.append(mask)
+        if [record["sampled_mask"] for record in observations
+                if record["event_kind"] == "S"] != expected_samples:
+            return False
+        if (len(starts) != 1 or starts[0]["sampled_mask"] != 2 or
+                not any(record["event_kind"] == "S" and record["sampled_mask"] == 2 and
+                        record["sample_sequence"] <= starts[0]["sample_sequence"]
+                        for record in observations) or
+                starts[0]["successful_video_sequence"] >= origin or
+                not any(record["successful_video_sequence"] == origin and
+                        record["sampled_mask"] == 0 for record in videos)):
+            return False
+        previous = origin
+        for (target, mask), event in zip(events, observed):
+            if (not isinstance(event, dict) or type(event.get("target_frame")) is not int or
+                    event.get("target_frame") != target or type(event.get("mask")) is not int or
+                    event.get("mask") != mask or
+                    type(event.get("successful_video_sequence")) is not int or
+                    type(event.get("sample_sequence")) is not int):
+                return False
+            video = event["successful_video_sequence"]
+            if (not max(previous + 1, origin + target) <= video <= origin + target + 64 or
+                    not any(record["successful_video_sequence"] == video and
+                            record["sample_sequence"] == event["sample_sequence"] and
+                            record["sampled_mask"] == mask for record in videos)):
+                return False
+            previous = video
+        return True
+    except (KeyError, TypeError, RuntimeError):
+        return False
+
+
+def _active_frontend_sources(core: dict[str, object]) -> dict[str, object]:
+    return {"core_sha256": core["sha256"],
+            "evaluator": _production_evaluator_identity(),
+            "collector_sha256": _sha256_path(PROJECT_ROOT / "tests/libretro/retroarch_smoke.py")}
+
+
+def _active_frontend_temporal_bounds_valid(schedule, invocations) -> bool:
+    """Admit paired pixel comparisons only within overlapping bounded windows.
+
+    Nominal indices label observations, never identify submitted frames. Each
+    complete interval must be on the correct side of the actual observed action
+    and release, and independently booted role intervals must overlap. These
+    fixed bounds precede private calibration; failures remain unknown.
+    """
+    parsed = _active_scene_schedule_masks(schedule)
+    if parsed is None or not isinstance(invocations, list) or len(invocations) != 10:
+        return False
+    by_pair = {}
+    try:
+        for invocation in invocations:
+            pair, role = invocation["pair"], invocation["role"]
+            key = pair, role
+            if key in by_pair or pair not in parsed or role not in ("action", "control"):
+                return False
+            origin = invocation["active_origin_video_sequence"]
+            events = invocation["observed_events"]
+            start, release = parsed[pair][role][0][0], parsed[pair][role][-1][0]
+            observed_start = next(event["successful_video_sequence"] - origin
+                                  for event in events if event["target_frame"] == start)
+            observed_release = next(event["successful_video_sequence"] - origin
+                                    for event in events if event["target_frame"] == release)
+            intervals = []
+            for target, capture in zip(schedule["pairs"][pair]["capture_frames"], invocation["captures"]):
+                lower, upper = (value - origin for value in capture["successful_video_interval"])
+                if (not 0 <= lower < upper <= schedule["active_frames"] or upper - lower > 12 or
+                        (target < start and upper >= observed_start) or
+                        (start <= target < release and not observed_start <= lower < upper < observed_release) or
+                        (target >= release and lower < observed_release)):
+                    return False
+                intervals.append((lower, upper))
+            if len(intervals) != MAX_ACTIVE_CAPTURE_FRAMES or any(
+                    previous[1] > current[0] for previous, current in zip(intervals, intervals[1:])):
+                return False
+            by_pair[key] = intervals
+        for pair in parsed:
+            for action, control in zip(by_pair[pair, "action"], by_pair[pair, "control"]):
+                if (max(action[0], control[0]) >= min(action[1], control[1]) or
+                        max(action[1], control[1]) - min(action[0], control[0]) > 16):
+                    return False
+        return True
+    except (KeyError, TypeError, ValueError, StopIteration):
+        return False
+
+
+def _active_frontend_native_identity(contract) -> str:
+    # Frontend calibration/freeze changes its own nested evidence. Everything
+    # belonging to the native scene/threshold contract must remain identical.
+    projection = {key: value for key, value in contract.items()
+                  if key not in {"frontend", "contract_identity"}}
+    return hashlib.sha256(json.dumps(projection, sort_keys=True,
+                                    separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _active_frontend_schedule_compatible(contract, schedule) -> bool:
+    if (not isinstance(contract, dict) or not isinstance(contract.get("schedule"), dict) or
+            type(contract.get("t0_frame")) is not int or type(contract.get("endpoint_frame")) is not int):
+        return False
+    native = contract["schedule"]
+    before, after = _active_scene_schedule_masks(native), _active_scene_schedule_masks(schedule)
+    if before is None or after is None or any(schedule[key] != native[key] for key in
+                                               ("setup", "entry_inputs", "active_frames", "frame_cycles")):
+        return False
+    captures = schedule["pairs"]["right"]["capture_frames"]
+    if (captures[0] != contract["t0_frame"] or captures[-1] > contract["endpoint_frame"] or
+            any(value["capture_frames"] != captures for value in schedule["pairs"].values())):
+        return False
+    for pair in before:
+        for role in ("action", "control"):
+            old, new = before[pair][role], after[pair][role]
+            if ([mask for _, mask in old] != [mask for _, mask in new] or
+                    any(abs(old_frame - new_frame) > 64
+                        for (old_frame, _), (new_frame, _) in zip(old, new)) or
+                    abs((new[-1][0] - new[0][0]) - (old[-1][0] - old[0][0])) > 64 or
+                    not captures[0] < new[0][0] < new[-1][0] <= captures[-1]):
+                return False
+        if ([frame for frame, _ in after[pair]["action"]] !=
+                [frame for frame, _ in after[pair]["control"]]):
+            return False
+    return True
+
+
+def _active_frontend_frozen_evidence_valid(frontend, sources, contract) -> bool:
+    """A frozen flag alone cannot admit stale, partial or unreviewed calibration."""
+    if (not isinstance(contract, dict) or not isinstance(contract.get("schedule"), dict) or
+            not isinstance(frontend, dict) or frontend.get("frozen") is not True or
+            frontend.get("sources") != sources or
+            frontend.get("calibration_outcome") != "captures_ready" or
+            frontend.get("semantic_review") != "observed" or
+            not isinstance(frontend.get("reviewed_capture_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", frontend["reviewed_capture_identity"]) is None):
+        return False
+    if (frontend.get("schedule_policy") != "same_controls_bounded_retiming_v1" or
+            frontend.get("native_schedule_identity") != active_scene_configuration_identity(contract["schedule"]) or
+            not _active_frontend_schedule_compatible(contract, frontend.get("schedule"))):
+        return False
+    path_value = frontend.get("calibration_report")
+    if (not isinstance(path_value, str) or
+            re.fullmatch(r"local/qualification/phase06/run-[0-9a-f]{32}/frontend-report\.json",
+                         path_value) is None):
+        return False
+    path = Path(path_value)
+    try:
+        if (path.is_symlink() or not path.is_file() or not ignored(path) or
+                not private_active_capture_directory_is_safe(path.parent) or
+                path.stat().st_size > QUALIFICATION_REPORT_MAX_BYTES or
+                _sha256_path(path) != frontend.get("calibration_report_sha256")):
+            return False
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return False
+    if not isinstance(report, dict):
+        return False
+    invocations = report.get("invocations")
+    if (report.get("status") != "complete" or report.get("sources") != sources or
+            report.get("temporal_alignment") != "pass" or
+            report.get("native_contract_identity") != _active_frontend_native_identity(contract) or
+            report.get("frontend_schedule_identity") != active_scene_configuration_identity(frontend.get("schedule")) or
+            report.get("media_identity") != contract["media_identity"] or
+            report.get("app_identity") != frontend.get("app_identity") or
+            report.get("configuration_identity") != frontend.get("configuration_identity") or
+            not isinstance(invocations, list) or len(invocations) != 10):
+        return False
+    expected = {(pair, role) for pair in _ACTIVE_SCENE_PAIR_NAMES for role in ("action", "control")}
+    seen, ids, captures = set(), set(), set()
+    for invocation in invocations:
+        if not isinstance(invocation, dict):
+            return False
+        pair_role = (invocation.get("pair"), invocation.get("role"))
+        identifier = invocation.get("invocation_id")
+        images = invocation.get("captures")
+        if (any(not isinstance(value, str) for value in pair_role) or
+                pair_role not in expected or pair_role in seen or
+                not isinstance(identifier, str) or re.fullmatch(r"[0-9a-f]{32}", identifier) is None or identifier in ids or
+                invocation.get("status") != "complete" or
+                type(invocation.get("frontend_exit_code")) is not int or
+                invocation.get("frontend_exit_code") != 0 or
+                not isinstance(images, list) or len(images) != MAX_ACTIVE_CAPTURE_FRAMES):
+            return False
+        seen.add(pair_role)
+        ids.add(identifier)
+        events = _active_scene_input_events(frontend.get("schedule"), *pair_role)
+        if events is None or not _active_frontend_events_valid(invocation, events, identifier):
+            return False
+        targets = frontend["schedule"]["pairs"][pair_role[0]]["capture_frames"]
+        for target, image in zip(targets, images):
+            if not isinstance(image, dict) or not isinstance(image.get("path"), str):
+                return False
+            capture = Path(image["path"])
+            expected_mask = 0
+            for event_frame, mask in events:
+                if event_frame <= target:
+                    expected_mask = mask
+            if (capture.is_symlink() or not capture.is_file() or not ignored(capture) or
+                    not capture.resolve().is_relative_to(
+                        (PROJECT_ROOT / PHASE06_RUN_ROOT / ("run-" + identifier) / "captures").resolve()) or
+                    not active_scene_frontend_capture_is_valid(
+                        image, invocation["observations"], invocation_id=identifier,
+                        expected_mask=expected_mask, origin=invocation["active_origin_video_sequence"], target_frame=target) or
+                    _sha256_path(capture) != image.get("sha256")):
+                return False
+            captures.add(image["sha256"])
+    return (seen == expected and frontend["reviewed_capture_identity"] in captures and
+            _active_scene_composition_references_valid(
+                frontend.get("composition_references"),
+                dict(contract, schedule=frontend.get("schedule")),
+                contract["predicates"]["composition"]["min_observations"]))
+
+
+def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict[str, object]:
+    """Freeze only explicit, exact-capture semantic/composition review evidence."""
+    rejected = {"status": "active_scene_frontend_freeze_rejected", "private_identity_recorded": False}
+    status, contract = validate_scene_contract(contract_path)
+    if contract is None:
+        return {**rejected, "status": status}
+    frontend = contract.get("frontend")
+    if (not isinstance(frontend, dict) or frontend.get("frozen") is not False or
+            frontend.get("calibration_outcome") != "captures_ready" or
+            review_path.is_symlink() or not review_path.is_file() or
+            not ignored(review_path) or
+            not review_path.resolve().is_relative_to((PROJECT_ROOT / "local/qualification").resolve()) or
+            review_path.stat().st_size > QUALIFICATION_REPORT_MAX_BYTES):
+        return rejected
+    try:
+        review = json.loads(review_path.read_text(encoding="utf-8"))
+        if (not isinstance(review, dict) or type(review.get("schema_version")) is not int or
+                review.get("schema_version") != 1 or
+                review.get("review_outcome") != "pass" or
+                review.get("calibration_report_sha256") != frontend.get("calibration_report_sha256") or
+                review.get("evaluator_identity") != _production_evaluator_identity()):
+            return rejected
+        references = review.get("composition_references")
+        candidate = {**frontend, "frozen": True, "semantic_review": "observed",
+                     "reviewed_capture_identity": review.get("reviewed_capture_identity"),
+                     "composition_references": references}
+        core = _build_frontend_core(observations=True)
+        if core is None or not _active_frontend_frozen_evidence_valid(
+                candidate, _active_frontend_sources(core), contract):
+            return rejected
+        report = json.loads(Path(frontend["calibration_report"]).read_text(encoding="utf-8"))
+        smoke = _load_retroarch_smoke()
+        for reference in references:
+            invocation = next(row for row in report["invocations"]
+                              if row["pair"] == reference["pair"] and row["role"] == reference["role"])
+            image = next(row for row in invocation["captures"]
+                         if row["target_frame"] == reference["frame"])
+            width, height, channels, pixels = smoke.decode_png(Path(image["path"]))
+            if channels == 4:
+                pixels = b"".join(pixels[index:index + 3] for index in range(0, len(pixels), 4))
+            patch = _scene_region_bytes(pixels, reference["box"])
+            if (width, height) != (320, 224) or patch is None or hashlib.sha256(patch).hexdigest() != reference["sha256"]:
+                return rejected
+        contract["frontend"] = candidate
+        contract.pop("contract_identity", None)
+        contract["contract_identity"] = hashlib.sha256(json.dumps(
+            contract, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        directory = _create_active_scene_run_directory()
+        if directory is None or not _write_active_scene_contract(contract_path, contract, directory):
+            return rejected
+        return {"status": "active_scene_frontend_contract_frozen", "private_identity_recorded": True}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, StopIteration, RuntimeError):
+        return rejected
+
+
+def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
+                              *, calibrate: bool = False) -> dict[str, object]:
+    """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
+    unknown = {name: "unknown" for name in
+               ("scene", "composition", "right", "left", "projectile", "release",
+                "combined", "scroll", "overall")}
+    failure = {"status": "active_scene_frontend_incomplete",
+               "private_identity_recorded": False, "predicate_results": unknown}
+    status, contract = validate_scene_contract(contract_path, input_root)
+    if contract is None:
+        return {**failure, "status": status}
+    core = _build_frontend_core(observations=True)
+    if core is None:
+        return {**failure, "status": "active_scene_frontend_build_failed"}
+    sources = _active_frontend_sources(core)
+    frontend = contract.get("frontend")
+    if not calibrate and not _active_frontend_frozen_evidence_valid(frontend, sources, contract):
+        return {**failure, "status": "active_scene_frontend_contract_unfrozen"}
+    schedule = (frontend.get("schedule") if isinstance(frontend, dict) and
+                isinstance(frontend.get("schedule"), dict) else contract["schedule"])
+    if (not _active_frontend_schedule_compatible(contract, schedule) or
+            isinstance(frontend, dict) and frontend.get("native_schedule_identity") !=
+            active_scene_configuration_identity(contract["schedule"])):
+        return {**failure, "status": "active_scene_frontend_schedule_rejected"}
+    # Thresholds, regions, entry and complete mask sequences inherit the native
+    # contract. Host capture windows may retime these same controls; calibration
+    # and exact-capture review freeze that explicit translation before acceptance.
+    evaluation_contract = dict(contract, schedule=schedule)
+    if isinstance(frontend, dict) and isinstance(frontend.get("composition_references"), list):
+        evaluation_contract["predicates"] = {
+            **contract["predicates"], "composition": {
+                **contract["predicates"]["composition"],
+                "references": frontend["composition_references"]}}
+    report_directory = _create_active_scene_run_directory()
+    if report_directory is None:
+        return {**failure, "status": "private_capture_path_unavailable"}
+    smoke = _load_retroarch_smoke()
+    invocations = []
+    runs = {}
+    identities_ok = True
+    app_identity = None
+    configuration_identity = None
+    for pair in ("right", "left", "fire", "combined", "scroll"):
+        runs[pair] = {}
+        for role in ("action", "control"):
+            directory = _create_active_scene_run_directory()
+            if directory is None:
+                identities_ok = False
+                break
+            invocation_id = directory.name.removeprefix("run-")
+            events = _active_scene_input_events(schedule, pair, role)
+            record = {"pair": pair, "role": role, "invocation_id": invocation_id}
+            try:
+                with tempfile.TemporaryDirectory(prefix="glueyneo-active-import-") as temporary:
+                    normalized = Path(temporary) / "selected.gnmv"
+                    selected = find_pairs(input_root)
+                    command = checked_importer_command(importer, identity=contract["code_identity"]["importer"])
+                    if (len(selected) != 1 or command is None or
+                            [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
+                        raise ValueError("identity")
+                    imported = subprocess.run(
+                        [command, "--selected", *map(str, selected[0]), str(normalized)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=IMPORT_TIMEOUT_SECONDS, check=False)
+                    if imported.returncode != 0 or not _selected_v3_bundle_has_zoom_role(normalized, smoke):
+                        raise ValueError("import")
+                    actual = smoke.run_mvs_active_scene(argparse.Namespace(
+                        retroarch=Path("/Applications/RetroArch.app"), core=Path(core["path"]),
+                        content=normalized, timeout=120, capture_dir=directory / "captures",
+                        child_pid_file=None), {
+                            "events": events, "capture_frames": schedule["pairs"][pair]["capture_frames"],
+                            "active_frames": schedule["active_frames"]}, invocation_id=invocation_id)
+                record.update(actual)
+                identity = actual.get("identity")
+                if not isinstance(identity, dict) or identity.get("core_sha256") != core["sha256"]:
+                    raise ValueError("identity")
+                stable_identity = {key: identity.get(key) for key in
+                                   ("retroarch_version", "retroarch_executable_sha256", "bundle_id", "core_sha256")}
+                config_identity = _frontend_configuration_identity(actual.get("configuration_text"))
+                if app_identity is None:
+                    app_identity, configuration_identity = stable_identity, config_identity
+                if (stable_identity != app_identity or config_identity is None or
+                        config_identity != configuration_identity or
+                        (not calibrate and (frontend.get("app_identity") != stable_identity or
+                                            frontend.get("configuration_identity") != config_identity))):
+                    raise ValueError("identity")
+                observations = actual.get("observations")
+                captures = actual.get("captures")
+                origin = actual.get("active_origin_video_sequence")
+                targets = schedule["pairs"][pair]["capture_frames"]
+                if (actual.get("status") != "complete" or actual.get("invocation_id") != invocation_id or
+                        type(actual.get("frontend_exit_code")) is not int or
+                        actual.get("frontend_exit_code") != 0 or not isinstance(captures, list) or
+                        len(captures) != MAX_ACTIVE_CAPTURE_FRAMES or
+                        not isinstance(observations, list) or
+                        not any(item.get("event_kind") == "P" for item in observations)):
+                    raise ValueError("incomplete")
+                if not _active_frontend_events_valid(actual, events, invocation_id):
+                    raise ValueError("inputs")
+                frames = []
+                for target, capture in zip(targets, captures):
+                    expected_mask = 0
+                    for event_frame, mask in events:
+                        if event_frame <= target:
+                            expected_mask = mask
+                    if not active_scene_frontend_capture_is_valid(
+                            capture, observations, invocation_id=invocation_id,
+                            expected_mask=expected_mask, origin=origin, target_frame=target):
+                        raise ValueError("capture")
+                    if capture["successful_video_interval"][1] > origin + schedule["active_frames"]:
+                        raise ValueError("horizon")
+                    path = Path(capture["path"])
+                    if (path.is_symlink() or not path.is_file() or not ignored(path) or
+                            not path.resolve().is_relative_to((directory / "captures").resolve()) or
+                            _sha256_path(path) != capture["sha256"]):
+                        raise ValueError("capture")
+                    width, height, channels, pixels = smoke.decode_png(path)
+                    if channels == 4:
+                        pixels = b"".join(pixels[index:index + 3]
+                                          for index in range(0, len(pixels), 4))
+                    if (width, height) != (320, 224) or len(pixels) != 320 * 224 * 3:
+                        raise ValueError("capture")
+                    frames.append(pixels)
+                runs[pair][role] = frames
+                if (_active_frontend_sources(core) != sources or
+                        _file_identity(Path(core["path"]))["sha256"] != core["sha256"] or
+                        [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
+                    raise ValueError("identity")
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError,
+                    subprocess.SubprocessError) as error:
+                record.update(status="incomplete", failure_type=type(error).__name__,
+                              failure_stage=getattr(error, "stage", "binding"))
+                if isinstance(getattr(error, "diagnostic", None), dict):
+                    record["private_diagnostic"] = error.diagnostic
+                identities_ok = False
+            finally:
+                write_report(directory / "frontend-case.json", record)
+                invocations.append(record)
+            if not identities_ok:
+                break
+        if not identities_ok:
+            break
+    if "control" in runs.get("right", {}):
+        neutral = runs["right"]["control"]
+        runs["scene"] = {"status": "complete", "t0": neutral[0], "endpoint": neutral[-1]}
+    temporal_ok = identities_ok and _active_frontend_temporal_bounds_valid(schedule, invocations)
+    outcomes = evaluate_active_scene_pairs(evaluation_contract, runs, frontend_intervals=True)
+    if not identities_ok or not temporal_ok:
+        outcomes = unknown
+    report = {"status": "complete" if identities_ok else "incomplete", "sources": sources,
+              "native_contract_identity": _active_frontend_native_identity(contract),
+              "frontend_schedule_identity": active_scene_configuration_identity(schedule),
+              "temporal_alignment": "pass" if temporal_ok else "unknown",
+              "app_identity": app_identity, "configuration_identity": configuration_identity,
+              "media_identity": contract["media_identity"], "contract_identity": contract["contract_identity"],
+              "predicates": outcomes, "invocations": invocations}
+    written = write_report(report_directory / "frontend-report.json", report)
+    if calibrate and written:
+        contract["frontend"] = {"frozen": False, "sources": sources,
+                                "schedule_policy": "same_controls_bounded_retiming_v1",
+                                "native_schedule_identity": active_scene_configuration_identity(contract["schedule"]),
+                                "app_identity": app_identity, "configuration_identity": configuration_identity,
+                                "schedule": schedule, "calibration_report": str(report_directory / "frontend-report.json"),
+                                "calibration_report_sha256": _sha256_path(report_directory / "frontend-report.json"),
+                                "calibration_outcome": "captures_ready" if temporal_ok else "incomplete",
+                                "composition_references": evaluation_contract["predicates"]["composition"]["references"]}
+        contract.pop("contract_identity", None)
+        contract["contract_identity"] = hashlib.sha256(json.dumps(
+            contract, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        written = _write_active_scene_contract(contract_path, contract, report_directory)
+    return {"status": ("active_scene_frontend_calibration_recorded" if calibrate else
+                       "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
+                      "active_scene_frontend_incomplete",
+            "private_identity_recorded": written and identities_ok,
+            "predicate_results": outcomes}
+
+
 def run_selected_acceptance(input_root: Path,
                             importer: str | Path | list[str] | None,
                             *,
@@ -4032,6 +4565,10 @@ def main() -> int:
                              "ignored local report")
     parser.add_argument("--active-scene", choices=("calibrate", "native", "frontend"),
                         help="calibrate local active-scene captures or validate a frozen contract")
+    parser.add_argument("--active-frontend-calibrate", action="store_true",
+                        help="record frontend-specific intervals before freezing local acceptance")
+    parser.add_argument("--active-frontend-freeze", metavar="PRIVATE_REVIEW",
+                        help="freeze frontend calibration from an exact-capture local semantic review")
     parser.add_argument("--active-frame-inputs",
                         help="bounded comma-separated active frame input schedule used during calibration")
     parser.add_argument("--active-capture-frames", type=_parse_calibration_capture_frames,
@@ -4050,6 +4587,9 @@ def main() -> int:
     parser.add_argument("--user-live-corroboration", action="store_true",
                         help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if ((args.active_frontend_calibrate or args.active_frontend_freeze) and args.active_scene != "frontend" or
+            args.active_frontend_calibrate and args.active_frontend_freeze):
+        parser.error("frontend calibration/freeze requires frontend mode and mutually exclusive flags")
     if (args.active_scene is None) != (args.scene_contract is None):
         parser.error("--active-scene and --scene-contract must be used together")
     if args.active_scene is None and args.active_frame_inputs is not None:
@@ -4109,13 +4649,21 @@ def main() -> int:
                     result.get("private_identity_recorded") is True and
                     isinstance(predicates, dict) and predicates.get("overall") == "pass"
                     else 1)
-        contract_status = active_scene_contract_status(
-            Path(args.scene_contract), require_frozen=True)
-        print(json.dumps({"status": ("active_scene_frontend_not_implemented"
-                                    if contract_status == "active_scene_contract_valid"
-                                    else contract_status),
-                          "private_identity_recorded": False}, sort_keys=True))
-        return 1
+        options = {"calibrate": True} if args.active_frontend_calibrate else {}
+        if args.active_frontend_freeze:
+            result = freeze_active_scene_frontend(Path(args.scene_contract), Path(args.active_frontend_freeze))
+            print(json.dumps(result, sort_keys=True))
+            return 0 if result.get("status") == "active_scene_frontend_contract_frozen" else 1
+        result = run_active_scene_frontend(
+            Path(args.input_root), args.importer, Path(args.scene_contract), **options)
+        print(json.dumps(result, sort_keys=True))
+        predicates = result.get("predicate_results")
+        return (0 if result.get("status") == "active_scene_frontend_recorded" and
+                result.get("private_identity_recorded") is True and
+                isinstance(predicates, dict) and predicates.get("overall") == "pass"
+                else 0 if args.active_frontend_calibrate and
+                result.get("status") == "active_scene_frontend_calibration_recorded" and
+                result.get("private_identity_recorded") is True else 1)
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)

@@ -3069,6 +3069,17 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result, 0)
         self.assertEqual(calibrate.call_args.kwargs["capture_frames"], frames)
 
+        for invalid in ("1,1,2,3,4,5", "5,4,3,2,1,0", "1,2,3,4,5,3600",
+                        "1,2,3,4,5", "0,1,2,3,4,5,6", "1,2,3,4,5,6x",
+                        "-1,1,2,3,4,5", "1,2,3,4,5,999999999999999999999"):
+            with self.subTest(frames=invalid), \
+                 mock.patch("sys.argv", argv[:-1] + [invalid]), \
+                 mock.patch.object(qualification, "calibrate_active_scene") as run, \
+                 mock.patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit):
+                    qualification.main()
+                run.assert_not_called()
+
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         argv = ["qualify_local_boot.py", "--active-scene", "frontend",
@@ -3104,20 +3115,145 @@ class ImporterTests(unittest.TestCase):
         for mutation in ({"invocation_id": "stale"}, {"sampled_mask": 0},
                          {"successful_video_interval": [6, 2]},
                          {"successful_video_interval": [2, 99]},
+                         {"successful_video_interval": [66, 130]},
                          {"exact_frame": 2}, {"sha256": "bad"}):
             self.assertFalse(validate({**capture, **mutation}, records,
                                      invocation_id="original-guest", expected_mask=32,
                                      origin=0, target_frame=2))
-        for invalid in ("1,1,2,3,4,5", "5,4,3,2,1,0", "1,2,3,4,5,3600",
-                        "1,2,3,4,5", "0,1,2,3,4,5,6", "1,2,3,4,5,6x",
-                        "-1,1,2,3,4,5", "1,2,3,4,5,999999999999999999999"):
-            with self.subTest(frames=invalid), \
-                 mock.patch("sys.argv", argv[:-1] + [invalid]), \
-                 mock.patch.object(qualification, "calibrate_active_scene") as run, \
-                 mock.patch("sys.stderr", new_callable=io.StringIO):
-                with self.assertRaises(SystemExit):
-                    qualification.main()
-                run.assert_not_called()
+
+    def test_phase06_frontend_freeze_requires_exact_review_evidence(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        native = {"schedule": {"active_frames": 7}, "predicates": {"minimum": 2},
+                  "frontend": {"frozen": False}, "contract_identity": "first"}
+        identity = qualification._active_frontend_native_identity(native)
+        self.assertEqual(identity, qualification._active_frontend_native_identity({
+            **native, "frontend": {"frozen": True}, "contract_identity": "second"}))
+        self.assertNotEqual(identity, qualification._active_frontend_native_identity({
+            **native, "predicates": {"minimum": 1}}))
+        self.assertNotEqual(identity, qualification._active_frontend_native_identity({
+            **native, "schedule": {"active_frames": 8}}))
+        sources = {"core_sha256": "a" * 64}
+        frontend = {"frozen": True, "sources": sources, "calibration_outcome": "captures_ready"}
+        self.assertFalse(qualification._active_frontend_frozen_evidence_valid(frontend, sources, {}))
+        for changes in ({"semantic_review": "observed"},
+                        {"semantic_review": "observed", "reviewed_capture_identity": "b" * 64,
+                         "calibration_report": "/unowned/report.json"},
+                        {"semantic_review": "observed", "reviewed_capture_identity": "bad"}):
+            self.assertFalse(qualification._active_frontend_frozen_evidence_valid(
+                {**frontend, **changes}, sources, {}))
+        argv = ["qualify_local_boot.py", "--active-scene", "frontend",
+                "--scene-contract", "local/qualification/phase06-contract.json",
+                "--active-frontend-freeze", "local/qualification/review.json"]
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "freeze_active_scene_frontend", return_value={
+                 "status": "active_scene_frontend_contract_frozen"}) as freeze, \
+             mock.patch.object(qualification, "run_active_scene_frontend") as run, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(qualification.main(), 0)
+            freeze.assert_called_once()
+            run.assert_not_called()
+
+    def test_phase06_frontend_start_and_scheduled_masks_require_successful_video(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        from retroarch_smoke import parse_mvs_input_observations
+        text = ("glueyneo: mvs B 0 0 0 0\n"
+                "glueyneo: mvs S 1 0 0 0\n"
+                "glueyneo: mvs V 1 0 1 202752\n"
+                "glueyneo: mvs R 1 0 1 202752\n"
+                "glueyneo: mvs S 2 1 1 202752\n"
+                "glueyneo: mvs V 2 1 2 405504\n"
+                "glueyneo: mvs S 3 0 2 405504\n"
+                "glueyneo: mvs V 3 0 3 608256\n"
+                "glueyneo: mvs S 4 2 3 608256\n"
+                "glueyneo: mvs V 4 2 4 811008\n"
+                "glueyneo: mvs P 4 2 4 811008\n"
+                "glueyneo: mvs S 5 0 4 811008\n"
+                "glueyneo: mvs V 5 0 5 1013760\n"
+                "glueyneo: mvs S 7 32 6 1216512\n"
+                "glueyneo: mvs V 7 32 7 1419264\n")
+        record = {"observations": parse_mvs_input_observations(text, invocation_id="guest"),
+                  "active_origin_video_sequence": 5,
+                  "observed_events": [{"target_frame": 1, "mask": 32,
+                                       "sample_sequence": 7, "successful_video_sequence": 7}]}
+        self.assertTrue(qualification._active_frontend_events_valid(record, [(1, 32)], "guest"))
+        for mutation in ({"observed_events": []}, {"active_origin_video_sequence": 4},
+                         {"observed_events": [{"target_frame": 1, "mask": 0,
+                                               "sample_sequence": 7, "successful_video_sequence": 7}]}):
+            self.assertFalse(qualification._active_frontend_events_valid(
+                {**record, **mutation}, [(1, 32)], "guest"))
+        wrong_start = text.replace("S 4 2", "S 4 64").replace("V 4 2", "V 4 64").replace("P 4 2", "P 4 64")
+        record["observations"] = parse_mvs_input_observations(wrong_start, invocation_id="guest")
+        self.assertFalse(qualification._active_frontend_events_valid(record, [(1, 32)], "guest"))
+
+        extra = text + "glueyneo: mvs S 8 64 7 1419264\n" + "glueyneo: mvs V 8 64 8 1622016\n"
+        record["observations"] = parse_mvs_input_observations(extra, invocation_id="guest")
+        self.assertFalse(qualification._active_frontend_events_valid(record, [(1, 32)], "guest"))
+
+    def test_phase06_frontend_temporal_comparison_requires_overlapping_held_windows(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        contract, _, _ = self._phase06_pair_evidence_fixture()
+        schedule = contract["schedule"]
+        schedule["active_frames"] = 100
+        records = []
+        for pair, value in schedule["pairs"].items():
+            release = 70 if pair == "scroll" else 40
+            value["capture_frames"] = [0, 10, 20, 30, 60, 80]
+            for role in ("action", "control"):
+                initial_mask = int(value[role].split(":", 1)[1].split(",")[0], 16)
+                value[role] = f"5:0x{initial_mask:x},{release}:0x0"
+                records.append({"pair": pair, "role": role, "active_origin_video_sequence": 100,
+                                "observed_events": [{"target_frame": 5, "successful_video_sequence": 105},
+                                                    {"target_frame": release, "successful_video_sequence": 100 + release}],
+                                "captures": [{"successful_video_interval": [100 + frame, 102 + frame]}
+                                             for frame in value["capture_frames"]]})
+        self.assertTrue(qualification._active_frontend_temporal_bounds_valid(schedule, records))
+        delayed = copy.deepcopy(records)
+        delayed[1]["captures"][1]["successful_video_interval"] = [120, 122]
+        self.assertFalse(qualification._active_frontend_temporal_bounds_valid(schedule, delayed))
+        crossing = copy.deepcopy(records)
+        crossing[0]["captures"][3]["successful_video_interval"] = [135, 142]
+        self.assertFalse(qualification._active_frontend_temporal_bounds_valid(schedule, crossing))
+        wide = copy.deepcopy(records)
+        wide[0]["captures"][1]["successful_video_interval"] = [110, 125]
+        self.assertFalse(qualification._active_frontend_temporal_bounds_valid(schedule, wide))
+        self.assertFalse(qualification._active_frontend_temporal_bounds_valid(schedule, records[:-1]))
+
+    def test_phase06_frontend_retiming_preserves_native_controls_and_scene(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        contract, _, _ = self._phase06_pair_evidence_fixture()
+        contract.update(t0_frame=0, endpoint_frame=5)
+        # The fixture's scroll release is beyond its final capture; compatible
+        # translation must release within the reviewed endpoint observation.
+        for role in ("action", "control"):
+            contract["schedule"]["pairs"]["scroll"][role] = contract["schedule"]["pairs"]["scroll"][role].replace("6:", "5:")
+        schedule = copy.deepcopy(contract["schedule"])
+        self.assertTrue(qualification._active_frontend_schedule_compatible(contract, schedule))
+        for mutation in ({"entry_inputs": "1:0x40,2:0x0"},
+                         {"active_frames": 8}, {"frame_cycles": 200000}):
+            self.assertFalse(qualification._active_frontend_schedule_compatible(contract, {**schedule, **mutation}))
+        changed = copy.deepcopy(schedule)
+        changed["pairs"]["right"]["action"] = "1:0x40,4:0x0"
+        self.assertFalse(qualification._active_frontend_schedule_compatible(contract, changed))
+        changed = copy.deepcopy(schedule)
+        changed["pairs"]["right"]["control"] = "2:0x0,4:0x0"
+        self.assertFalse(qualification._active_frontend_schedule_compatible(contract, changed))
+        extended = copy.deepcopy(contract)
+        extended["endpoint_frame"] = 300
+        extended["schedule"]["active_frames"] = 1000
+        for value in extended["schedule"]["pairs"].values():
+            value["capture_frames"] = [0, 100, 150, 200, 250, 300]
+            for role in ("action", "control"):
+                masks = [int(event.split(":")[1], 16) for event in value[role].split(",")]
+                value[role] = f"100:0x{masks[0]:x},200:0x{masks[-1]:x}"
+        for role in ("action", "control"):
+            extended["schedule"]["pairs"]["scroll"][role] = extended["schedule"]["pairs"]["scroll"][role].replace("200:", "250:")
+        shifted = copy.deepcopy(extended["schedule"])
+        for role in ("action", "control"):
+            shifted["pairs"]["right"][role] = shifted["pairs"]["right"][role].replace("100:", "164:").replace("200:", "264:")
+        self.assertTrue(qualification._active_frontend_schedule_compatible(extended, shifted))
+        for role in ("action", "control"):
+            shifted["pairs"]["right"][role] = shifted["pairs"]["right"][role].replace("164:", "165:").replace("264:", "265:")
+        self.assertFalse(qualification._active_frontend_schedule_compatible(extended, shifted))
 
     def test_phase06_native_contract_requires_frozen_complete_causal_schema(self) -> None:
         capture_frames = [600, 605, 610, 620, 660, 720]
@@ -3653,6 +3789,15 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["scroll"], "pass", result)
         self.assertEqual(result["composition"], "pass", result)
         self.assertEqual(result["overall"], "pass", result)
+
+        # A frontend capture is an interval, so unrelated unobserved pixels may
+        # differ at T0. Actor, HUD and scenery anchors must still match.
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, runs, frontend_intervals=True)["overall"], "pass")
+        different_scene = copy.deepcopy(runs)
+        different_scene["left"]["action"][0] = frame(actor_dx=8)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, different_scene, frontend_intervals=True)["overall"], "fail")
 
         # Combined fire must satisfy its own component minimum, not only the
         # lower standalone projectile threshold.
@@ -5090,6 +5235,12 @@ def main() -> int:
             ImporterTests("test_video_frame_advance_is_bounded_and_forwarded"),
             ImporterTests("test_phase06_calibration_binds_native_samples_and_configuration"),
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
+            ImporterTests("test_phase06_frontend_dispatch_requires_actual_bound_predicates"),
+            ImporterTests("test_phase06_frontend_capture_rejects_missing_or_wrong_observations"),
+            ImporterTests("test_phase06_frontend_freeze_requires_exact_review_evidence"),
+            ImporterTests("test_phase06_frontend_start_and_scheduled_masks_require_successful_video"),
+            ImporterTests("test_phase06_frontend_temporal_comparison_requires_overlapping_held_windows"),
+            ImporterTests("test_phase06_frontend_retiming_preserves_native_controls_and_scene"),
             ImporterTests("test_phase06_native_contract_requires_frozen_complete_causal_schema"),
             ImporterTests("test_phase06_scroll_requires_coherent_horizontal_translation"),
             ImporterTests("test_phase06_actor_track_preserves_anchor_across_facing_flip"),
