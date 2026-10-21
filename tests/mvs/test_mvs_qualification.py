@@ -112,6 +112,7 @@ def make_split_archives(*, replace_program: bool = False,
                         attract_timeout: bool = False,
                         unsupported_player_start: bool = False,
                         delayed_start_guest: bool = False,
+                        delayed_coin_guest: bool = False,
                         active_input_guest: bool = False,
                         unsupported_zoom_guest: bool = False,
                         spin_guest: bool = False,
@@ -216,14 +217,26 @@ def make_split_archives(*, replace_program: bool = False,
                         "13fc00010010fdb4"
                         "4eb9000001284e722700")
                     if delayed_start_guest:
-                        # Coin is accepted, the BIOS pets its board watchdog,
-                        # then waits more than three frame budgets before the
-                        # Start poll. This isolates the held-input behavior.
+                        # Coin is accepted and the BIOS pets the watchdog,
+                        # then waits about 2.46 frame budgets before polling
+                        # Start. This isolates the held-input behavior.
                         repeat_entry = bytes.fromhex(
                             "1039003200010800000066f4"
                             "705a13c000300001"
                             "7202747f767f"
                             "51cbfffe51cafff851c9fff2"
+                            "1039003800000800000066f4"
+                            "13fc00010010fdb4"
+                            "4eb9000001284e722700")
+                    if delayed_coin_guest:
+                        # The BIOS services the board watchdog during a
+                        # roughly 1.5M-clock wait, so the first coin poll occurs after
+                        # the runner's first frame-sized Coin pulse has ended.
+                        repeat_entry = bytes.fromhex(
+                            "7208747f767f"
+                            "51cbfffe51cafff6"
+                            "705a13c00030000151c9ffe8"
+                            "1039003200010800000066f4"
                             "1039003800000800000066f4"
                             "13fc00010010fdb4"
                             "4eb9000001284e722700")
@@ -2564,6 +2577,30 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(rejected_link.returncode, 2)
                 self.assertEqual(rejected_link.stdout, "")
 
+    def test_scripted_coin_stays_held_until_delayed_bios_poll(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, delayed_coin_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-scripted-held-coin-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+            execution = subprocess.run(
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2"],
+                capture_output=True, text=True, check=False, timeout=30)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            report = json.loads(execution.stdout)
+            self.assertEqual(report.get("status"), "attract_start")
+            self.assertEqual(report.get("input_response"), "observed")
+
     def test_scripted_start_stays_held_until_delayed_bios_poll(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, attract_loop=True, delayed_start_guest=True,
@@ -3763,6 +3800,7 @@ def main() -> int:
             ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts"),
+            ImporterTests("test_scripted_coin_stays_held_until_delayed_bios_poll"),
             ImporterTests("test_scripted_start_stays_held_until_delayed_bios_poll"),
             ImporterTests("test_active_frame_and_scene_contract_projection_is_strict"),
             ImporterTests("test_attract_checkpoint_without_frame_does_not_require_supported_zoom"),
