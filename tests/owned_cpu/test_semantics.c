@@ -10156,6 +10156,36 @@ static void neg_memory_invalid_size_and_eas_stay_unsupported(void) {
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
 }
 
+static void neg_word_address_indirect_odd_address_enters_vector_three(void) {
+    const uint8_t program[] = {0x44u, 0x50u}; /* NEG.W (A0) */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    set_vector(12u, UINT32_C(0x140));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.address_registers[0] = UINT32_C(0x181);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(50));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_UINT8(3u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x181), observation.address_registers[0]);
+    for (size_t index = reads_before; index < memory.reads && index < ROM_SIZE;
+         ++index)
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x180), memory.read_addresses[index]);
+    for (size_t index = writes_before;
+         index < memory.write_attempts && index < MAX_WRITES; ++index) {
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x180), memory.write_addresses[index]);
+        TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.byte_write_addresses[index]);
+    }
+}
+
 static void neg_data_register_counter_preflight_preserves_registers_and_flags(void) {
     const uint8_t program[] = {0x44u, 0x82u}; /* NEG.L D2 */
     memset(&memory, 0, sizeof(memory));
@@ -39118,12 +39148,20 @@ static void exg_register_register_modes_swap_full_width_values_without_flags_in_
 
 int main(int argc, char **argv) {
     if (argc != 1) {
-        if (argc != 3 || strcmp(argv[1], "--test") != 0 ||
-            strcmp(argv[2], "neg_long_displacement_a6_uses_24_cycles") != 0) {
-            return 2;
-        }
+        if (argc != 3 || strcmp(argv[1], "--test") != 0) return 2;
         UNITY_BEGIN();
-        RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
+        if (strcmp(argv[2], "neg_long_displacement_a6_uses_24_cycles") == 0)
+            RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
+        else if (strcmp(argv[2],
+                        "neg_memory_byte_word_long_covers_all_data_alterable_eas") == 0)
+            RUN_TEST(neg_memory_byte_word_long_covers_all_data_alterable_eas);
+        else if (strcmp(argv[2], "neg_memory_invalid_size_and_eas_stay_unsupported") == 0)
+            RUN_TEST(neg_memory_invalid_size_and_eas_stay_unsupported);
+        else if (strcmp(argv[2],
+                        "neg_word_address_indirect_odd_address_enters_vector_three") == 0)
+            RUN_TEST(neg_word_address_indirect_odd_address_enters_vector_three);
+        else
+            return 2;
         return UNITY_END();
     }
     UNITY_BEGIN();
@@ -39429,6 +39467,7 @@ int main(int argc, char **argv) {
     RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
     RUN_TEST(neg_memory_byte_word_long_covers_all_data_alterable_eas);
     RUN_TEST(neg_memory_invalid_size_and_eas_stay_unsupported);
+    RUN_TEST(neg_word_address_indirect_odd_address_enters_vector_three);
     RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
     RUN_TEST(asr_word_memory_eas_cover_table_cycles_and_flags);
     RUN_TEST(lsr_word_postincrement_memory_shifts_in_12_cycles);
