@@ -965,7 +965,8 @@ class HeldMVSKeys:
         if frontend_exited(self.process):
             raise SmokeBlocked("input", "frontend exited before input")
         preflight_keyboard_posting()
-        focus_owned_frontend(self.process)
+        # Wait for the guest-ready callback before activating the newly launched
+        # frontend. Its process can exist before macOS accepts it as foreground.
         return self
 
     def post_key(self, key: int, down: bool) -> None:

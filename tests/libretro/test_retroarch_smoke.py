@@ -247,7 +247,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertEqual(post.call_args_list, [mock.call(124, True,pid=4321), mock.call(6, True,pid=4321),
                                                   mock.call(6, False,pid=4321), mock.call(124, False,pid=4321),
                                                   mock.call(123, True,pid=4321), mock.call(123, False,pid=4321)])
-            focus.assert_called_once()
+            focus.assert_not_called()
 
     def test_owned_press_recovers_focus_and_reasserts_held_keys(self):
         process = mock.Mock(pid=4321)
