@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -33,6 +34,7 @@ MAX_ACTIVE_FRAMES = 2400
 MAX_ACTIVE_INPUT_EVENTS = 64
 MAX_ACTIVE_SCHEDULE_BYTES = 4096
 MAX_ACTIVE_CAPTURE_FRAMES = 6
+ACTIVE_SCENE_HUD_FOREGROUND_THRESHOLD = 180
 ACTIVE_INPUT_MASK = 0x3FF
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
 QUALIFIER_PRESET = "owned-debug"
@@ -368,7 +370,7 @@ def _private_video_activity(stderr: str) -> dict[str, int] | None:
     return validated_private_video_activity(decoded["private_video_activity"])
 
 
-SCRIPTED_START_INPUT_SCRIPT = "coin@1,start@2"
+SCRIPTED_START_INPUT_SCRIPT = "coin@1,start@600"
 
 def safe_flat_member(name: str) -> bool:
     return (1 <= len(name) < 64 and name[0] != "." and
@@ -1719,6 +1721,7 @@ def run_selected_qualification(input_root: Path,
                                frame_inputs: str | None = None,
                                capture_frames: list[int] | tuple[int, ...] | None = None,
                                capture_directory: Path | None = None,
+                               preserve_native_report: bool = False,
                                import_callback=None,
                                frontend_callback=None) -> dict[str, object]:
     """Run local selected-media qualification only after freshness is proven."""
@@ -1732,6 +1735,7 @@ def run_selected_qualification(input_root: Path,
              (not scripted_start or frame_output_path is not None or
               video_advance_frames != 0 or video_state_diagnostic)) or
             type(video_state_diagnostic) is not bool or
+            type(preserve_native_report) is not bool or
             (video_state_diagnostic and frame_output_path is None)):
         return {"qualifier_build": "not_started",
                 "retroarch_observation": "manual-only-unknown",
@@ -1883,21 +1887,37 @@ def run_selected_qualification(input_root: Path,
                         (decoded.get("status") == "native_execution_error" or
                          (decoded.get("status") == "unsupported_guest_event" and
                           isinstance(decoded.get("native_failure"), dict)))):
-                    return {**base, "status": "native_qualification_failed"}
+                    failure = {**base, "status": "native_qualification_failed"}
+                    if preserve_native_report:
+                        failure["native_report_local"] = decoded
+                        failure["native_stderr_local"] = stderr_output
+                    return failure
                 safe = safe_result(decoded)
                 if active_frames is not None:
                     if (safe.get("active_frames_requested") != active_frames or
                             safe.get("capture_frames_requested") !=
                             list(capture_frames or ())):
-                        return {**base, "status": "native_qualification_failed"}
+                        failure = {**base, "status": "native_qualification_failed"}
+                        if preserve_native_report:
+                            failure["native_report_local"] = decoded
+                            failure["native_stderr_local"] = stderr_output
+                        return failure
                     reported_captures = safe.get("capture_frames")
                     if not isinstance(reported_captures, list):
-                        return {**base, "status": "native_qualification_failed"}
+                        failure = {**base, "status": "native_qualification_failed"}
+                        if preserve_native_report:
+                            failure["native_report_local"] = decoded
+                            failure["native_stderr_local"] = stderr_output
+                        return failure
                     if (capture_directory is not None and
                             any(not private_active_capture_frame_is_valid(
                                 private_active_capture_frame_path(capture_directory, frame))
                                 for frame in reported_captures)):
-                        return {**base, "status": "native_qualification_failed"}
+                        failure = {**base, "status": "native_qualification_failed"}
+                        if preserve_native_report:
+                            failure["native_report_local"] = decoded
+                            failure["native_stderr_local"] = stderr_output
+                        return failure
                 private_activity = None
                 if video_state_diagnostic:
                     private_activity = _private_video_activity(stderr_output)
@@ -1910,6 +1930,9 @@ def run_selected_qualification(input_root: Path,
                 elif not frame_reported or not private_frame_is_valid(frame_output_path):
                     return {**base, "status": "native_qualification_failed"}
                 result = {**safe, **base}
+                if preserve_native_report:
+                    result["native_report_local"] = decoded
+                    result["native_stderr_local"] = stderr_output
                 if private_activity is not None:
                     result["private_video_activity"] = private_activity
                 if frontend_callback is not None:
@@ -1921,7 +1944,11 @@ def run_selected_qualification(input_root: Path,
                 base["qualification_invocation_state"] = "uncertain"
                 return {**base, "status": "native_qualification_failed"}
             except (json.JSONDecodeError, TypeError):
-                return {**base, "status": "native_qualification_failed"}
+                failure = {**base, "status": "native_qualification_failed"}
+                if preserve_native_report:
+                    failure["native_stdout_local"] = output
+                    failure["native_stderr_local"] = stderr_output
+                return failure
     except OSError:
         return {**base, "status": "native_qualification_failed"}
 
@@ -1954,6 +1981,457 @@ def active_scene_contract_is_valid(contract: object) -> bool:
     except (TypeError, ValueError):
         return False
     return hashlib.sha256(encoded).hexdigest() == contract["contract_identity"]
+
+
+_ACTIVE_SCENE_PAIR_NAMES = frozenset((
+    "right", "left", "fire", "combined", "scroll"))
+_ACTIVE_SCENE_REGION_NAMES = frozenset((
+    "actor", "projectile", "background", "composition", "hud", "playfield"))
+
+
+def _active_scene_schedule_masks(
+        schedule: object) -> dict[str, dict[str, list[tuple[int, int]]]] | None:
+    if not isinstance(schedule, dict) or set(schedule) != {
+            "setup", "entry_inputs", "active_frames", "frame_cycles", "pairs"}:
+        return None
+    active_frames = schedule.get("active_frames")
+    if (schedule.get("setup") != "scripted_start" or
+            type(active_frames) is not int or
+            not 1 <= active_frames <= MAX_ACTIVE_FRAMES or
+            schedule.get("frame_cycles") != 202752):
+        return None
+    entry_inputs = schedule.get("entry_inputs")
+    if not isinstance(entry_inputs, str):
+        return None
+    if entry_inputs:
+        if not _active_schedule_valid(active_frames, entry_inputs, None, None):
+            return None
+        entry_events = [(int(frame, 10), int(mask, 16))
+                        for frame, mask in re.findall(
+                            r"([0-9]+):0x([0-9a-fA-F]+)", entry_inputs)]
+        if len(entry_events) != len(entry_inputs.split(",")):
+            return None
+    else:
+        entry_events = []
+    if len(entry_events) > MAX_ACTIVE_INPUT_EVENTS:
+        return None
+    pairs = schedule.get("pairs")
+    if not isinstance(pairs, dict) or set(pairs) != _ACTIVE_SCENE_PAIR_NAMES:
+        return None
+    parsed: dict[str, dict[str, list[tuple[int, int]]]] = {}
+    for name, pair in pairs.items():
+        if not isinstance(pair, dict) or set(pair) != {
+                "action", "control", "capture_frames"}:
+            return None
+        events_by_role: dict[str, list[tuple[int, int]]] = {}
+        for role in ("action", "control"):
+            raw = pair.get(role)
+            if not isinstance(raw, str) or not _active_schedule_valid(
+                    active_frames, raw, None, None):
+                return None
+            events = [(int(frame, 10), int(mask, 16))
+                      for frame, mask in re.findall(
+                          r"([0-9]+):0x([0-9a-fA-F]+)", raw)]
+            if len(events) != len(raw.split(",")) or len(events) != 2:
+                return None
+            events_by_role[role] = events
+        action_events = events_by_role["action"]
+        control_events = events_by_role["control"]
+        if ([frame for frame, _ in action_events] !=
+                [frame for frame, _ in control_events] or
+                action_events[-1][1] != 0 or control_events[-1][1] != 0):
+            return None
+        start_frame, start_mask = action_events[0]
+        control_frame, control_mask = control_events[0]
+        expected = {"right": (0x20, 0), "left": (0x10, 0),
+                    "fire": (0x40, 0), "combined": (0x60, 0x20),
+                    "scroll": (0x20, 0)}[name]
+        captures = pair.get("capture_frames")
+        if ((start_mask, control_mask) != expected or start_frame != control_frame or
+                start_frame <= 0 or not isinstance(captures, list) or
+                len(captures) != MAX_ACTIVE_CAPTURE_FRAMES or
+                any(type(frame) is not int or not start_frame - 1 <= frame < active_frames
+                    for frame in captures) or
+                captures != sorted(set(captures))):
+            return None
+        if name == "fire":
+            start_frame = action_events[0][0]
+            release_frame = action_events[-1][0]
+            held_samples = sum(start_frame <= frame < release_frame
+                               for frame in captures)
+            release_samples = sum(frame > release_frame for frame in captures)
+            if held_samples < 1 or release_samples < 2:
+                return None
+        parsed[name] = events_by_role
+        for role in ("action", "control"):
+            combined = sorted(entry_events + events_by_role[role])
+            combined_frames = [frame for frame, _ in combined]
+            combined_text = ",".join(f"{frame}:0x{mask:x}"
+                                     for frame, mask in combined)
+            if (len(combined) > MAX_ACTIVE_INPUT_EVENTS or
+                    len(combined_frames) != len(set(combined_frames)) or
+                    len(combined_text.encode("ascii")) > MAX_ACTIVE_SCHEDULE_BYTES):
+                return None
+    return parsed
+
+
+def _active_scene_input_events(
+        schedule: object, pair_name: str, role: str) -> list[tuple[int, int]] | None:
+    parsed = _active_scene_schedule_masks(schedule)
+    if (parsed is None or pair_name not in parsed or
+            role not in ("action", "control")):
+        return None
+    entry_inputs = schedule["entry_inputs"]
+    entry_events = ([(int(frame, 10), int(mask, 16))
+                     for frame, mask in re.findall(
+                         r"([0-9]+):0x([0-9a-fA-F]+)", entry_inputs)]
+                    if entry_inputs else [])
+    return sorted(entry_events + parsed[pair_name][role])
+
+
+def active_scene_configuration_identity(schedule: dict[str, object]) -> str:
+    configuration = {
+        "input_root": "local/roms",
+        "prelude": SCRIPTED_START_INPUT_SCRIPT,
+        "schedule": schedule,
+    }
+    encoded = json.dumps(configuration, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def active_scene_native_contract_is_valid(contract: object) -> bool:
+    outcomes = contract.get("outcomes") if isinstance(contract, dict) else None
+    if (not active_scene_contract_is_valid(contract) or
+            contract.get("mode") != "native" or
+            contract.get("frozen") is not True or
+            not isinstance(outcomes, dict) or
+            outcomes.get("semantic_t0") != "observed"):
+        return False
+    t0 = contract.get("t0_frame")
+    endpoint = contract.get("endpoint_frame")
+    if (type(t0) is not int or type(endpoint) is not int or
+            not 0 <= t0 < endpoint < MAX_ACTIVE_FRAMES):
+        return False
+    identity = contract.get("code_identity")
+    if (not isinstance(identity, dict) or set(identity) != {"importer", "qualifier"} or
+            any(not isinstance(value, dict) or
+                set(value) != {"path", "scope", "sha256"} or
+                not isinstance(value.get("path"), str) or
+                not value["path"].startswith("/") or
+                value.get("scope") != "production" or
+                not isinstance(value.get("sha256"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is None
+                for value in identity.values())):
+        return False
+    media = contract.get("media_identity")
+    if (not isinstance(media, list) or len(media) != 2 or
+            any(not isinstance(item, dict) or
+                type(item.get("size")) is not int or item["size"] <= 0 or
+                not isinstance(item.get("sha256"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None
+                for item in media)):
+        return False
+    if (not isinstance(contract.get("configuration_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", contract["configuration_identity"]) is None):
+        return False
+    schedule = contract.get("schedule")
+    if _active_scene_schedule_masks(schedule) is None:
+        return False
+    if contract["configuration_identity"] != active_scene_configuration_identity(schedule):
+        return False
+    parsed_schedule = _active_scene_schedule_masks(schedule)
+    if any(events[0][0] <= t0 for pair in parsed_schedule.values()
+           for events in pair.values()):
+        return False
+    entry_events = [(int(frame, 10), int(mask, 16))
+                    for frame, mask in re.findall(
+                        r"([0-9]+):0x([0-9a-fA-F]+)",
+                        schedule["entry_inputs"])]
+    if any(frame >= t0 for frame, _ in entry_events):
+        return False
+    expected_entry_samples = [{"frame": frame, "mask": mask}
+                              for frame, mask in entry_events]
+    if contract.get("sampled_inputs") != expected_entry_samples:
+        return False
+    common_capture_frames = schedule["pairs"]["right"]["capture_frames"]
+    if (common_capture_frames[0] != t0 or common_capture_frames[-1] != endpoint or
+            any(pair["capture_frames"] != common_capture_frames
+                for pair in schedule["pairs"].values())):
+        return False
+    checkpoints = contract.get("checkpoints")
+    if not isinstance(checkpoints, list) or len(checkpoints) != MAX_ACTIVE_CAPTURE_FRAMES:
+        return False
+    checkpoint_frames: list[int] = []
+    for item in checkpoints:
+        if (not isinstance(item, dict) or
+                type(item.get("frame")) is not int or
+                not 0 <= item["frame"] < MAX_ACTIVE_FRAMES or
+                not isinstance(item.get("file"), str) or
+                re.fullmatch(r"frame-[0-9]{4}\.ppm", item["file"]) is None or
+                item["file"] != f"frame-{item['frame']:04d}.ppm" or
+                not isinstance(item.get("sha256"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None):
+            return False
+        checkpoint_frames.append(item["frame"])
+    if checkpoint_frames != sorted(set(checkpoint_frames)):
+        return False
+    if t0 not in checkpoint_frames:
+        return False
+    if max(max(pair["capture_frames"])
+           for pair in schedule["pairs"].values()) != endpoint:
+        return False
+    regions = contract.get("regions")
+    if not isinstance(regions, dict) or set(regions) != _ACTIVE_SCENE_REGION_NAMES:
+        return False
+    for box in regions.values():
+        if (not isinstance(box, list) or len(box) != 4 or
+                any(type(value) is not int for value in box)):
+            return False
+        x, y, width, height = box
+        if (width <= 0 or height <= 0 or x < 0 or y < 0 or
+                x + width > 320 or y + height > 224):
+            return False
+    predicates = contract.get("predicates")
+    if (not isinstance(predicates, dict) or
+            set(predicates) != {"scene", "actor", "projectile", "movement",
+                                "background", "combined", "composition"}):
+        return False
+    numeric_keys = {
+        "scene": {"min_actor_pixels", "min_hud_pixels", "min_playfield_colors"},
+        "actor": {"min_red", "min_green", "max_blue"},
+        "projectile": {"min_red", "min_green", "max_blue", "min_pixels"},
+        "movement": {"min_actor_dx"},
+        "background": {"min_changed_fraction", "min_observations"},
+        "combined": {"max_actor_dx_error", "min_projectile_pixels"},
+        "composition": {"min_unique_colors", "min_observations"},
+    }
+    for name, required_keys in numeric_keys.items():
+        data = predicates[name]
+        if (not isinstance(data, dict) or set(data) != required_keys or
+                any(type(value) not in (int, float) or not math.isfinite(value) or value < 0
+                    for value in data.values())):
+            return False
+    limits = contract.get("limits")
+    if (not isinstance(limits, dict) or
+            limits != {"active_frames": schedule["active_frames"],
+                       "capture_count": MAX_ACTIVE_CAPTURE_FRAMES,
+                       "host_timeout_seconds": NATIVE_QUALIFICATION_TIMEOUT_SECONDS,
+                       "report_bytes_limit": QUALIFICATION_REPORT_MAX_BYTES}):
+        return False
+    if (contract.get("requested_frames") != schedule["active_frames"] or
+            contract.get("completed_frames") != schedule["active_frames"] or
+            not isinstance(contract.get("sampled_inputs"), list) or
+            not isinstance(contract.get("observations"), dict) or
+            contract["observations"].get("status") != "active_frames_completed" or
+            not isinstance(contract.get("outcomes"), dict)):
+        return False
+    observations = contract["observations"]
+    if (not isinstance(observations.get("calibration_configuration_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}",
+                         observations["calibration_configuration_identity"]) is None or
+            observations.get("images") != checkpoints):
+        return False
+    return True
+
+
+def _rgb_region_pixels(frame: bytes, box: list[int]) -> list[tuple[int, int, int]] | None:
+    if not isinstance(frame, bytes) or len(frame) != 320 * 224 * 3:
+        return None
+    x, y, width, height = box
+    pixels: list[tuple[int, int, int]] = []
+    for row in range(y, y + height):
+        offset = (row * 320 + x) * 3
+        for column in range(width):
+            at = offset + column * 3
+            pixels.append((frame[at], frame[at + 1], frame[at + 2]))
+    return pixels
+
+
+def _scene_actor_points(contract: dict[str, object], frame: bytes) -> list[tuple[int, int]] | None:
+    regions = contract["regions"]
+    thresholds = contract["predicates"]["actor"]
+    pixels = _rgb_region_pixels(frame, regions["actor"])
+    if pixels is None:
+        return None
+    x, y, width, height = regions["actor"]
+    points: list[tuple[int, int]] = []
+    for index, (red, green, blue) in enumerate(pixels):
+        if (red >= thresholds["min_red"] and green >= thresholds["min_green"] and
+                blue <= thresholds["max_blue"]):
+            points.append((x + index % width, y + index // width))
+    return points
+
+
+def _scene_actor_centroid(contract: dict[str, object], frame: bytes) -> tuple[float, float] | None:
+    points = _scene_actor_points(contract, frame)
+    if not points:
+        return None
+    return (sum(point[0] for point in points) / len(points),
+            sum(point[1] for point in points) / len(points))
+
+
+def _scene_projectile_count(contract: dict[str, object], frame: bytes) -> int | None:
+    regions = contract["regions"]
+    thresholds = contract["predicates"]["projectile"]
+    pixels = _rgb_region_pixels(frame, regions["projectile"])
+    if pixels is None:
+        return None
+    return sum(1 for red, green, blue in pixels
+               if red >= thresholds["min_red"] and green >= thresholds["min_green"] and
+               blue <= thresholds["max_blue"])
+
+
+def _scene_difference_fraction(contract: dict[str, object],
+                               first: bytes, second: bytes) -> float | None:
+    regions = contract["regions"]
+    before = _rgb_region_pixels(first, regions["background"])
+    after = _rgb_region_pixels(second, regions["background"])
+    if before is None or after is None or len(before) != len(after) or not before:
+        return None
+    changed = sum(left != right for left, right in zip(before, after))
+    return changed / len(before)
+
+
+def _scene_complete_samples(value: object, names: tuple[str, ...]) -> bool:
+    return (isinstance(value, dict) and
+            all(isinstance(value.get(name), list) and
+                len(value[name]) == MAX_ACTIVE_CAPTURE_FRAMES and
+                all(isinstance(frame, bytes) and len(frame) == 320 * 224 * 3
+                    for frame in value[name]) for name in names))
+
+
+def evaluate_active_scene_pairs(contract: dict[str, object],
+                                runs: object) -> dict[str, str]:
+    predicate_names = ("scene", "composition", "right", "left", "projectile",
+                       "release", "combined", "scroll")
+    unknown = {name: "unknown" for name in predicate_names}
+    unknown["overall"] = "unknown"
+    if (not isinstance(contract, dict) or not isinstance(runs, dict) or
+            not isinstance(contract.get("regions"), dict) or
+            not isinstance(contract.get("predicates"), dict)):
+        return unknown
+    schedule = contract.get("schedule")
+    parsed_schedule = _active_scene_schedule_masks(schedule)
+    if parsed_schedule is None:
+        return unknown
+    schedule_pairs = schedule["pairs"]
+    capture_frames = schedule_pairs["right"]["capture_frames"]
+    if any(pair["capture_frames"] != capture_frames
+           for pair in schedule_pairs.values()):
+        return unknown
+    scene = runs.get("scene")
+    if (isinstance(scene, dict) and scene.get("status") == "complete" and
+            isinstance(scene.get("t0"), bytes) and isinstance(scene.get("endpoint"), bytes)):
+        actor_points = _scene_actor_points(contract, scene["t0"])
+        hud = _rgb_region_pixels(scene["t0"], contract["regions"]["hud"])
+        playfield = _rgb_region_pixels(scene["endpoint"], contract["regions"]["playfield"])
+        if actor_points and hud is not None and playfield is not None:
+            scene_thresholds = contract["predicates"]["scene"]
+            hud_count = sum(max(pixel) >= ACTIVE_SCENE_HUD_FOREGROUND_THRESHOLD
+                            for pixel in hud)
+            playfield_colors = len(set(playfield))
+            unknown["scene"] = ("pass" if hud_count >= scene_thresholds["min_hud_pixels"] and
+                                playfield_colors >= scene_thresholds["min_playfield_colors"] and
+                                len(actor_points) >=
+                                scene_thresholds["min_actor_pixels"] else "fail")
+    for name in ("right", "left", "combined", "scroll"):
+        value = runs.get(name)
+        if _scene_complete_samples(value, ("action", "control")):
+            action = value["action"]
+            control = value["control"]
+            if name in ("right", "left"):
+                a = _scene_actor_centroid(contract, action[-1])
+                c = _scene_actor_centroid(contract, control[-1])
+                if a is not None and c is not None:
+                    delta = a[0] - c[0]
+                    threshold = contract["predicates"]["movement"]["min_actor_dx"]
+                    unknown[name] = "pass" if (delta >= threshold if name == "right"
+                                                else delta <= -threshold) else "fail"
+            elif name == "combined":
+                fire_count = max((_scene_projectile_count(contract, frame) or 0)
+                                 for frame in action)
+                right_run = runs.get("right")
+                combined_actor = _scene_actor_centroid(contract, action[-1])
+                right_actor = (_scene_actor_centroid(contract, right_run["action"][-1])
+                               if _scene_complete_samples(right_run, ("action", "control"))
+                               else None)
+                if combined_actor is not None and right_actor is not None:
+                    tolerance = contract["predicates"]["combined"]["max_actor_dx_error"]
+                    minimum = contract["predicates"]["combined"]["min_projectile_pixels"]
+                    unknown[name] = ("pass" if fire_count >= minimum and
+                                     abs(combined_actor[0] - right_actor[0]) <= tolerance
+                                     else "fail")
+            else:
+                minimum = contract["predicates"]["background"]["min_changed_fraction"]
+                required = contract["predicates"]["background"]["min_observations"]
+                differences = [_scene_difference_fraction(contract, left, right)
+                               for left, right in zip(action, control)]
+                known = [value for value in differences if value is not None]
+                unknown[name] = ("pass" if len(known) == MAX_ACTIVE_CAPTURE_FRAMES and
+                                 sum(value >= minimum for value in known[1:]) >= required
+                                 else "fail" if len(known) == MAX_ACTIVE_CAPTURE_FRAMES
+                                 else "unknown")
+    fire = runs.get("fire")
+    if _scene_complete_samples(fire, ("action", "control")):
+        projectile_minimum = contract["predicates"]["projectile"]["min_pixels"]
+        fire_start = parsed_schedule["fire"]["action"][0][0]
+        release_frame = parsed_schedule["fire"]["action"][-1][0]
+        held_indices = [index for index, frame in enumerate(capture_frames)
+                        if fire_start <= frame < release_frame]
+        last_held_index = held_indices[-1] if held_indices else None
+        held_count = (_scene_projectile_count(contract,
+                                              fire["action"][last_held_index])
+                      if last_held_index is not None else None)
+        control_held_count = (_scene_projectile_count(contract,
+                                                      fire["control"][last_held_index])
+                              if last_held_index is not None else None)
+        release_indices = [index for index, frame in enumerate(capture_frames)
+                           if frame > release_frame]
+        release_counts = [_scene_projectile_count(contract, fire["action"][index])
+                          for index in release_indices]
+        if (held_count is not None and control_held_count is not None and
+                len(release_counts) >= 2 and
+                all(value is not None for value in release_counts)):
+            projectile_observed = held_count >= projectile_minimum
+            unknown["projectile"] = (
+                "pass" if projectile_observed and held_count > control_held_count
+                else "fail")
+            unknown["release"] = (
+                "pass" if projectile_observed and
+                all(value < projectile_minimum for value in release_counts)
+                else "fail")
+    composition_thresholds = contract["predicates"]["composition"]
+    composition_samples: list[bytes] = []
+    if isinstance(scene, dict) and scene.get("status") == "complete":
+        for key in ("t0", "endpoint"):
+            if isinstance(scene.get(key), bytes):
+                composition_samples.append(scene[key])
+    for value in runs.values():
+        if isinstance(value, dict):
+            for frames in value.values():
+                if (isinstance(frames, list) and
+                        all(isinstance(frame, bytes) for frame in frames)):
+                    composition_samples.extend(frames)
+    composition_region = contract["regions"]["composition"]
+    composition_passes = 0
+    for frame in composition_samples:
+        pixels = _rgb_region_pixels(frame, composition_region)
+        actor_points = _scene_actor_points(contract, frame)
+        if (pixels is not None and actor_points and
+                len(set(pixels)) >= composition_thresholds["min_unique_colors"]):
+            x, y, width, height = composition_region
+            if any(x <= actor_x < x + width and y <= actor_y < y + height
+                   for actor_x, actor_y in actor_points):
+                composition_passes += 1
+    if len(composition_samples) >= composition_thresholds["min_observations"]:
+        unknown["composition"] = ("pass" if composition_passes >=
+                                  composition_thresholds["min_observations"] else "fail")
+    if all(unknown[name] == "pass" for name in predicate_names):
+        unknown["overall"] = "pass"
+    elif any(unknown[name] == "fail" for name in predicate_names):
+        unknown["overall"] = "fail"
+    return unknown
 
 
 def _write_active_scene_contract(path: Path, contract: dict[str, object],
@@ -2038,7 +2516,7 @@ def calibrate_active_scene(input_root: Path,
         input_root, importer, scripted_start=True,
         active_frames=MAX_ACTIVE_FRAMES, frame_inputs=frame_inputs,
         capture_frames=PHASE06_CALIBRATION_FRAMES,
-        capture_directory=run_directory)
+        capture_directory=run_directory, preserve_native_report=True)
     duration_seconds = time.monotonic() - started
     post_importer_identity = _production_importer_identity()
     post_qualifier_identity = _production_qualifier_identity()
@@ -2148,6 +2626,232 @@ def active_scene_contract_status(path: Path, *, require_frozen: bool) -> str:
     if require_frozen and contract.get("frozen") is not True:
         return "active_scene_contract_unfrozen"
     return "active_scene_contract_valid"
+
+
+def validate_scene_contract(path: Path, input_root: Path = Path("local/roms"),
+                            *, check_current_identity: bool = True) -> tuple[str, dict[str, object] | None]:
+    status = active_scene_contract_status(path, require_frozen=True)
+    if status != "active_scene_contract_valid":
+        return status, None
+    try:
+        contract = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "active_scene_contract_invalid", None
+    if not active_scene_native_contract_is_valid(contract):
+        return "active_scene_contract_invalid", None
+    if input_root != Path("local/roms") or not input_root.is_dir() or input_root.is_symlink():
+        return "private_media_unavailable", None
+    try:
+        pairs = find_pairs(input_root)
+    except OSError:
+        return "private_media_unavailable", None
+    if len(pairs) != 1:
+        return ("private_media_unavailable" if not pairs else
+                "ambiguous_private_media_inputs"), None
+    current_media = [_file_identity(path) for path in pairs[0]]
+    if current_media != contract["media_identity"]:
+        return "active_scene_identity_rejected", None
+    run_report = contract.get("run_report")
+    if (not isinstance(run_report, str) or
+            re.fullmatch(r"phase06/run-[0-9a-f]{32}/report\.json", run_report) is None):
+        return "active_scene_contract_invalid", None
+    calibration_report_path = Path("local/qualification") / run_report
+    if (calibration_report_path.is_symlink() or not calibration_report_path.is_file() or
+            not ignored(calibration_report_path)):
+        return "active_scene_calibration_evidence_missing", None
+    try:
+        calibration_report = json.loads(calibration_report_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "active_scene_calibration_evidence_invalid", None
+    if not active_scene_calibration_evidence_is_valid(contract, calibration_report):
+        return "active_scene_calibration_evidence_invalid", None
+    images = contract["observations"]["images"]
+    capture_dir = calibration_report_path.parent
+    for image in images:
+        capture = capture_dir / image["file"]
+        if (not private_active_capture_frame_is_valid(capture) or
+                _sha256_path(capture) != image["sha256"]):
+            return "active_scene_calibration_evidence_invalid", None
+    if check_current_identity:
+        current_code = {"importer": _production_importer_identity(),
+                        "qualifier": _production_qualifier_identity()}
+        if current_code != contract["code_identity"]:
+            return "active_scene_identity_rejected", None
+    return "active_scene_contract_valid", contract
+
+
+def active_scene_calibration_evidence_is_valid(contract: object,
+                                               report: object) -> bool:
+    if not isinstance(contract, dict) or not isinstance(report, dict):
+        return False
+    observations = contract.get("observations")
+    if not isinstance(observations, dict):
+        return False
+    images = observations.get("images")
+    native_report = report.get("native_report_local")
+    sampled_inputs = (native_report.get("sampled_inputs")
+                      if isinstance(native_report, dict) else None)
+    return (
+        report.get("status") == "active_frames_completed" and
+        sampled_inputs == contract.get("sampled_inputs") and
+        report.get("code_identity") == contract.get("code_identity") and
+        report.get("media_identity") == contract.get("media_identity") and
+        report.get("configuration_identity") ==
+        observations.get("calibration_configuration_identity") and
+        isinstance(images, list) and len(images) == MAX_ACTIVE_CAPTURE_FRAMES and
+        images == contract.get("checkpoints") and
+        report.get("capture_observations") == images
+    )
+
+
+def _load_private_capture_rgb(path: Path) -> bytes | None:
+    if not private_active_capture_frame_is_valid(path):
+        return None
+    try:
+        payload = path.read_bytes()
+    except OSError:
+        return None
+    if len(payload) != 15 + 320 * 224 * 3 or payload[:15] != b"P6\n320 224\n255\n":
+        return None
+    return payload[15:]
+
+
+def _create_active_scene_run_directory() -> Path | None:
+    for _ in range(3):
+        run_directory = PHASE06_RUN_ROOT / f"run-{uuid.uuid4().hex}"
+        try:
+            run_directory.mkdir(parents=True, exist_ok=False)
+        except OSError:
+            continue
+        if private_active_capture_directory_is_safe(run_directory):
+            return run_directory
+    return None
+
+
+def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
+                     contract_path: Path) -> dict[str, object]:
+    status, contract = validate_scene_contract(contract_path, input_root)
+    if status != "active_scene_contract_valid" or contract is None:
+        return {"status": status, "private_identity_recorded": False,
+                "predicates": {"overall": "unknown"}}
+    schedule = contract["schedule"]
+    runs: dict[str, dict[str, object]] = {}
+    invocation_records: list[dict[str, object]] = []
+    identity_ok = True
+    parsed = _active_scene_schedule_masks(schedule)
+    if parsed is None:
+        return {"status": "active_scene_contract_invalid",
+                "private_identity_recorded": False,
+                "predicates": {"overall": "unknown"}}
+    for pair_name, pair in schedule["pairs"].items():
+        runs[pair_name] = {}
+        for role in ("action", "control"):
+            run_directory = _create_active_scene_run_directory()
+            if run_directory is None:
+                invocation_records.append({"pair": pair_name, "role": role,
+                                           "status": "private_capture_path_unavailable"})
+                identity_ok = False
+                continue
+            combined_inputs = _active_scene_input_events(schedule, pair_name, role)
+            if combined_inputs is None:
+                invocation_records.append({"pair": pair_name, "role": role,
+                                           "status": "active_scene_contract_invalid"})
+                identity_ok = False
+                continue
+            expected_inputs = [{"frame": frame, "mask": mask}
+                               for frame, mask in combined_inputs]
+            frame_inputs = ",".join(f"{frame}:0x{mask:x}"
+                                     for frame, mask in combined_inputs)
+            started = time.monotonic()
+            result = run_selected_qualification(
+                input_root, importer, scripted_start=True,
+                active_frames=schedule["active_frames"],
+                frame_inputs=frame_inputs,
+                capture_frames=pair["capture_frames"],
+                capture_directory=run_directory, preserve_native_report=True)
+            native = result.get("native_report_local")
+            captures = result.get("capture_frames")
+            sample_ok = isinstance(native, dict) and native.get("sampled_inputs") == expected_inputs
+            capture_ok = (result.get("status") == "active_frames_completed" and
+                          result.get("active_frames_completed") == schedule["active_frames"] and
+                          result.get("capture_frames_requested") == pair["capture_frames"] and
+                          captures == pair["capture_frames"])
+            images: list[bytes] = []
+            capture_observations: list[dict[str, object]] = []
+            if capture_ok:
+                for frame in pair["capture_frames"]:
+                    capture_path = private_active_capture_frame_path(run_directory, frame)
+                    rgb = _load_private_capture_rgb(capture_path)
+                    if rgb is None:
+                        capture_ok = False
+                        break
+                    images.append(rgb)
+                    capture_observations.append({
+                        "frame": frame, "file": capture_path.name,
+                        "sha256": _sha256_path(capture_path),
+                    })
+            if sample_ok and capture_ok:
+                runs[pair_name][role] = images
+            else:
+                identity_ok = identity_ok and result.get("status") != "importer_identity_rejected"
+            invocation = {
+                "pair": pair_name, "role": role,
+                "status": (result.get("status") if sample_ok and capture_ok else
+                           "active_scene_input_or_capture_rejected"),
+                "active_frames_requested": schedule["active_frames"],
+                "active_frames_completed": result.get("active_frames_completed"),
+                "sampled_inputs": native.get("sampled_inputs") if isinstance(native, dict) else None,
+                "capture_frames_requested": pair["capture_frames"],
+                "capture_frames_completed": captures,
+                "capture_observations": capture_observations,
+                "host_duration_seconds": round(time.monotonic() - started, 6),
+                "native_report_local": native,
+                "native_stderr_local": result.get("native_stderr_local"),
+            }
+            if not write_report(run_directory / "active-scene-report.json", invocation):
+                identity_ok = False
+                invocation["status"] = "active_scene_report_write_failed"
+            invocation_records.append(invocation)
+            current_code = {"importer": _production_importer_identity(),
+                            "qualifier": _production_qualifier_identity()}
+            try:
+                media_after = find_pairs(input_root)
+            except OSError:
+                media_after = []
+            current_media = ([_file_identity(path) for path in media_after[0]]
+                             if len(media_after) == 1 else None)
+            if (current_code != contract["code_identity"] or
+                    current_media != contract["media_identity"]):
+                identity_ok = False
+                break
+        if not identity_ok:
+            break
+    if "right" in runs and "control" in runs["right"]:
+        neutral = runs["right"]["control"]
+        runs["scene"] = {"status": "complete", "t0": neutral[0],
+                          "endpoint": neutral[-1]}
+    outcomes = evaluate_active_scene_pairs(contract, runs)
+    if not identity_ok:
+        outcomes = {key: ("fail" if key == "overall" else "unknown")
+                    for key in outcomes}
+    report_directory = _create_active_scene_run_directory()
+    report_written = False
+    if report_directory is not None:
+        report_written = write_report(report_directory / "active-scene-report.json", {
+            "status": "active_scene_native_recorded" if outcomes["overall"] == "pass"
+                     else "active_scene_native_incomplete",
+            "code_identity": contract["code_identity"],
+            "media_identity": contract["media_identity"],
+            "configuration_identity": contract["configuration_identity"],
+            "contract_identity": contract["contract_identity"],
+            "predicates": outcomes,
+            "invocations": invocation_records,
+        })
+    status = ("active_scene_native_recorded" if outcomes["overall"] == "pass" and
+              identity_ok and report_written else "active_scene_native_failed")
+    return {"status": status,
+            "private_identity_recorded": report_written and identity_ok,
+            "predicate_results": outcomes}
 def run_selected_acceptance(input_root: Path,
                             importer: str | Path | list[str] | None,
                             *,
@@ -2675,16 +3379,20 @@ def main() -> int:
             print(json.dumps(result, sort_keys=True))
             return (0 if result.get("status") == "active_scene_calibration_recorded" and
                     result.get("calibration_outcome") == "captures_ready" else 1)
+        if args.active_scene == "native":
+            result = run_active_scene(
+                Path(args.input_root), args.importer, Path(args.scene_contract))
+            print(json.dumps(result, sort_keys=True))
+            predicates = result.get("predicate_results")
+            return (0 if result.get("status") == "active_scene_native_recorded" and
+                    result.get("private_identity_recorded") is True and
+                    isinstance(predicates, dict) and predicates.get("overall") == "pass"
+                    else 1)
         contract_status = active_scene_contract_status(
             Path(args.scene_contract), require_frozen=True)
-        if contract_status != "active_scene_contract_valid":
-            print(json.dumps({"status": contract_status,
-                              "private_identity_recorded": False}, sort_keys=True))
-            return 1
-        not_ready = ("active_scene_native_not_implemented"
-                     if args.active_scene == "native" else
-                     "active_scene_frontend_not_implemented")
-        print(json.dumps({"status": not_ready,
+        print(json.dumps({"status": ("active_scene_frontend_not_implemented"
+                                    if contract_status == "active_scene_contract_valid"
+                                    else contract_status),
                           "private_identity_recorded": False}, sort_keys=True))
         return 1
 
