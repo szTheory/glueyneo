@@ -216,11 +216,12 @@ def make_split_archives(*, replace_program: bool = False,
                         "13fc00010010fdb4"
                         "4eb9000001284e722700")
                     if delayed_start_guest:
-                        # Coin is accepted, but the BIOS spends more than
-                        # three frame budgets before polling P1 Start. The
-                        # scripted Start state must remain held until observed.
+                        # Coin is accepted, the BIOS pets its board watchdog,
+                        # then waits more than three frame budgets before the
+                        # Start poll. This isolates the held-input behavior.
                         repeat_entry = bytes.fromhex(
                             "1039003200010800000066f4"
+                            "705a13c000300001"
                             "7202747f767f"
                             "51cbfffc51cafff651c9fff0"
                             "1039003800000800000066f4"
@@ -2580,14 +2581,13 @@ class ImporterTests(unittest.TestCase):
             runner = str(Path(self.production_importer).resolve().parent /
                          "mvs_qualify")
             execution = subprocess.run(
-                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
-                 "--active-frames", "2"], capture_output=True, text=True,
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2"],
+                capture_output=True, text=True,
                 check=False, timeout=30)
             self.assertEqual(execution.returncode, 0, execution.stdout)
             report = json.loads(execution.stdout)
-            self.assertEqual(report.get("status"), "active_frames_completed")
-            self.assertIs(report.get("start_observed"), True)
-            self.assertEqual(report.get("active_frames_completed"), 2)
+            self.assertEqual(report.get("status"), "attract_start")
+            self.assertEqual(report.get("input_response"), "observed")
 
     def test_active_frame_and_scene_contract_projection_is_strict(self) -> None:
         native = {
