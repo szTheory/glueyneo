@@ -9814,12 +9814,11 @@ static void negx_word_address_indirect_odd_address_takes_vector_three_before_ope
     }
 }
 
-static void negx_word_address_indirect_neighbors_stay_unsupported(void) {
+static void negx_data_register_forms_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0x40u, 0x00u}, /* NEGX.B D0: memory-only extension */
         {0x40u, 0x80u}, /* NEGX.L D0: memory-only extension */
         {0x40u, 0x40u}, /* NEGX.W D0 */
-        {0x44u, 0x50u}, /* NEG.W (A0) */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
@@ -10184,6 +10183,197 @@ static void neg_word_address_indirect_odd_address_enters_vector_three(void) {
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x180), memory.write_addresses[index]);
         TEST_ASSERT_NOT_EQUAL(UINT32_C(0x181), memory.byte_write_addresses[index]);
     }
+}
+
+/* Odd NEG memory EAs enter vector 3 before reading the operand. The owned
+ * implementation commits either auto-update before that exception entry;
+ * these assertions pin that local chronology without claiming silicon
+ * behavior for the partial address-register state. */
+static void neg_memory_odd_auto_updates_commit_before_vector_three(void) {
+    static const struct {
+        uint16_t opcode;
+        uint32_t initial_base;
+        uint32_t effective_address;
+        uint32_t expected_base;
+        unsigned width;
+    } cases[] = {
+        {UINT16_C(0x4458), UINT32_C(0x181), UINT32_C(0x181),
+         UINT32_C(0x183), 2u}, /* NEG.W (A0)+ */
+        {UINT16_C(0x4460), UINT32_C(0x183), UINT32_C(0x181),
+         UINT32_C(0x181), 2u}, /* NEG.W -(A0) */
+        {UINT16_C(0x4498), UINT32_C(0x181), UINT32_C(0x181),
+         UINT32_C(0x185), 4u}, /* NEG.L (A0)+ */
+        {UINT16_C(0x44a0), UINT32_C(0x185), UINT32_C(0x181),
+         UINT32_C(0x181), 4u}, /* NEG.L -(A0) */
+    };
+
+    for (size_t case_index = 0u;
+         case_index < sizeof(cases) / sizeof(cases[0]); ++case_index) {
+        setUp();
+        create_cpu();
+        set_vector(12u, UINT32_C(0x140));
+        uint8_t program[2] = {0u, 0u};
+        size_t program_length = 0u;
+        emit_word(program, &program_length, cases[case_index].opcode);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, program_length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+        before.address_registers[0] = cases[case_index].initial_base;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result =
+            owned_cpu_run(cpu, UINT64_C(50));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(50u, result.elapsed_cycles);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_UINT8(3u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x140), after.pc);
+        TEST_ASSERT_EQUAL_HEX32(cases[case_index].expected_base,
+                                after.address_registers[0]);
+        for (size_t read_index = reads_before;
+             read_index < memory.reads && read_index < ROM_SIZE; ++read_index) {
+            TEST_ASSERT_NOT_EQUAL(cases[case_index].effective_address,
+                memory.read_addresses[read_index]);
+            if (cases[case_index].width == 4u) {
+                TEST_ASSERT_NOT_EQUAL(
+                    cases[case_index].effective_address + UINT32_C(2),
+                    memory.read_addresses[read_index]);
+            }
+        }
+        tearDown();
+    }
+}
+
+static void neg_memory_faults_and_counter_preflight_keep_boundaries(void) {
+    const uint8_t word_postincrement[] = {0x44u, 0x58u}; /* NEG.W (A0)+ */
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        word_postincrement, sizeof(word_postincrement)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[0x180] = UINT8_C(0x00);
+    memory.rom[0x181] = UINT8_C(0x01);
+    const size_t read_start = memory.reads;
+    memory.fail_read_on = read_start + 2u; /* opcode, then failed operand */
+
+    owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, run.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), run.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4458), run.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(read_start + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_state read_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_capture_faulted_state(cpu, &read_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), read_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, read_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), read_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4458), read_fault.instruction_register);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    const uint8_t long_postincrement[] = {0x44u, 0x98u}; /* NEG.L (A0)+ */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        long_postincrement, sizeof(long_postincrement)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    memory.rom[0x180] = UINT8_C(0x12);
+    memory.rom[0x181] = UINT8_C(0x34);
+    memory.rom[0x182] = UINT8_C(0x56);
+    memory.rom[0x183] = UINT8_C(0x78);
+    memory.fail_write_on = memory.write_attempts + 2u;
+
+    run = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, run.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), run.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4498), run.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.successful_writes);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), memory.write_addresses[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xedcb), memory.write_values[0]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182), memory.write_addresses[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xa988), memory.write_values[1]);
+    owned_cpu_state write_fault;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_capture_faulted_state(cpu, &write_fault));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x184), write_fault.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, write_fault.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), write_fault.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4498), write_fault.instruction_register);
+    tearDown();
+
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
+        word_postincrement, sizeof(word_postincrement)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(1)));
+    const size_t preflight_reads = memory.reads;
+
+    run = owned_cpu_run(cpu, UINT64_C(16));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, run.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, run.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, run.instructions);
+    TEST_ASSERT_EQUAL_UINT(preflight_reads + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation after_preflight;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after_preflight));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            after_preflight.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after_preflight.sr);
+    TEST_ASSERT_EQUAL_HEX64(UINT64_MAX - UINT64_C(1),
+                            after_preflight.total_cycles);
+    tearDown();
+}
+
+/* Predecrement is committed before the memory operand callback in the owned
+ * core. Keep this distinct from postincrement, which waits for a successful
+ * operand read; neither callback-fault ordering is asserted as silicon truth. */
+static void neg_memory_predecrement_host_read_fault_keeps_update(void) {
+    const uint8_t program[] = {0x44u, 0x60u}; /* NEG.W -(A0) */
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x182);
+    before.sr = UINT16_C(0x2715);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const size_t reads_before = memory.reads;
+    memory.fail_read_on = reads_before + 2u; /* opcode, then predecremented operand */
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+    TEST_ASSERT_EQUAL(OWNED_CPU_HOST_FAULT, result.reason);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4460), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+        owned_cpu_test_capture_faulted_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), after.address_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), after.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4460), after.instruction_register);
+    tearDown();
 }
 
 static void neg_data_register_counter_preflight_preserves_registers_and_flags(void) {
@@ -26278,18 +26468,6 @@ static void clr_word_address_indirect_odd_address_enters_vector_three_before_ope
     tearDown();
 }
 
-static void clr_word_address_indirect_neighbors_stay_unsupported(void) {
-    static const uint8_t neighbors[][2] = {
-        {0x44u, 0x50u}, /* NEG.W (A0) */
-    };
-    for (size_t index = 0u;
-         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
-        setUp();
-        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
-        tearDown();
-    }
-}
-
 static void assert_clr_word_memory_form(const uint8_t *program,
                                         size_t program_size,
                                         unsigned base_register,
@@ -39160,6 +39338,15 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "neg_word_address_indirect_odd_address_enters_vector_three") == 0)
             RUN_TEST(neg_word_address_indirect_odd_address_enters_vector_three);
+        else if (strcmp(argv[2],
+                        "neg_memory_odd_auto_updates_commit_before_vector_three") == 0)
+            RUN_TEST(neg_memory_odd_auto_updates_commit_before_vector_three);
+        else if (strcmp(argv[2],
+                        "neg_memory_faults_and_counter_preflight_keep_boundaries") == 0)
+            RUN_TEST(neg_memory_faults_and_counter_preflight_keep_boundaries);
+        else if (strcmp(argv[2],
+                        "neg_memory_predecrement_host_read_fault_keeps_update") == 0)
+            RUN_TEST(neg_memory_predecrement_host_read_fault_keeps_update);
         else
             return 2;
         return UNITY_END();
@@ -39461,13 +39648,16 @@ int main(int argc, char **argv) {
     RUN_TEST(negx_memory_byte_word_long_cover_all_data_alterable_eas);
     RUN_TEST(negx_word_address_indirect_register_variants_use_12_cycles);
     RUN_TEST(negx_word_address_indirect_odd_address_takes_vector_three_before_operand_read);
-    RUN_TEST(negx_word_address_indirect_neighbors_stay_unsupported);
+    RUN_TEST(negx_data_register_forms_stay_unsupported);
     RUN_TEST(neg_data_register_byte_word_long_covers_all_registers_and_flags);
     RUN_TEST(neg_data_register_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(neg_long_displacement_a6_uses_24_cycles);
     RUN_TEST(neg_memory_byte_word_long_covers_all_data_alterable_eas);
     RUN_TEST(neg_memory_invalid_size_and_eas_stay_unsupported);
     RUN_TEST(neg_word_address_indirect_odd_address_enters_vector_three);
+    RUN_TEST(neg_memory_odd_auto_updates_commit_before_vector_three);
+    RUN_TEST(neg_memory_faults_and_counter_preflight_keep_boundaries);
+    RUN_TEST(neg_memory_predecrement_host_read_fault_keeps_update);
     RUN_TEST(neg_data_register_counter_preflight_preserves_registers_and_flags);
     RUN_TEST(asr_word_memory_eas_cover_table_cycles_and_flags);
     RUN_TEST(lsr_word_postincrement_memory_shifts_in_12_cycles);
@@ -39685,7 +39875,6 @@ int main(int argc, char **argv) {
     RUN_TEST(andi_host_operand_faults_keep_postincrement_contract_and_context);
     RUN_TEST(clr_word_address_indirect_reads_then_clears_all_bases_in_12_cycles);
     RUN_TEST(clr_word_address_indirect_odd_address_enters_vector_three_before_operand_access);
-    RUN_TEST(clr_word_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(clr_word_postincrement_and_predecrement_cover_all_address_registers);
     RUN_TEST(clr_word_displacement_and_absolute_forms_use_documented_cycles);
     RUN_TEST(clr_word_displacement_odd_address_faults_before_operand_access);

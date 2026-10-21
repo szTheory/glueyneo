@@ -437,6 +437,15 @@ static unsigned negx_data_alterable_memory_width(uint16_t opcode) {
     return size == 0u ? 1u : size == 1u ? 2u : 4u;
 }
 
+static unsigned neg_data_alterable_memory_width(uint16_t opcode) {
+    if ((opcode & UINT16_C(0xff00)) != UINT16_C(0x4400) ||
+        is_data_alterable_memory_ea(opcode) == 0)
+        return 0u;
+    const unsigned size = (unsigned)((opcode >> 6) & 3u);
+    if (size > 2u) return 0u;
+    return size == 0u ? 1u : size == 1u ? 2u : 4u;
+}
+
 static int dynamic_bit_operation_data_alterable_memory(uint16_t opcode) {
     /* Dynamic BTST/BCHG/BCLR/BSET share the 0000 DDD 1 OO EA format. The
      * data-alterable memory predicate excludes mode-001 MOVEP and PC-relative
@@ -4389,6 +4398,91 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (operand != 0u || extend != 0u)
             flags = (uint16_t)(flags | SR_X | SR_C);
 
+        if (width == 1u) {
+            status = write_byte(cpu, ea.address, (uint8_t)result);
+        } else if (width == 2u) {
+            status = write_word(cpu, ea.address, (uint16_t)result);
+        } else {
+            status = write_word(cpu, ea.address, (uint16_t)(result >> 16));
+            if (status == OWNED_CPU_OK)
+                status = write_word(cpu, ea.address + UINT32_C(2),
+                                    (uint16_t)result);
+        }
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->sr = flags;
+        *cycles = instruction_cycles;
+    } else if (neg_data_alterable_memory_width(*opcode) != 0u) {
+        /* NEG.B/W/L to data-alterable memory. PRM §4 NEG, pp. 4-143–4-144,
+         * defines 0-destination with X=C, N/Z from the result and V on signed
+         * overflow. UM Rev. 9.1 Table 8-6 p. 8-6 gives memory bases 8(1/1)
+         * for byte/word and 12(1/2) for long; Table 8-1 p. 8-2 adds EA time. */
+        const unsigned width = neg_data_alterable_memory_width(*opcode);
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor,
+                                                   width, &ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        const uint64_t instruction_cycles =
+            (width == 4u ? UINT64_C(12) : UINT64_C(8)) + ea.address_cycles;
+        if (width != 1u && (ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            if (ea.has_base_update != 0u)
+                write_address_register(cpu, ea.base_register, ea.updated_base);
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (ea.has_base_update != 0u && ea.update_after_access == 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint32_t operand = 0u;
+        if (width == 1u) {
+            uint8_t byte = 0u;
+            status = read_byte(cpu, ea.address, &byte);
+            operand = byte;
+        } else if (width == 2u) {
+            uint16_t word = 0u;
+            status = read_word(cpu, ea.address, &word);
+            operand = word;
+        } else {
+            uint16_t high = 0u;
+            uint16_t low = 0u;
+            status = read_word(cpu, ea.address, &high);
+            if (status == OWNED_CPU_OK)
+                status = read_word(cpu, ea.address + UINT32_C(2), &low);
+            operand = ((uint32_t)high << 16) | (uint32_t)low;
+        }
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if (ea.has_base_update != 0u && ea.update_after_access != 0u)
+            write_address_register(cpu, ea.base_register, ea.updated_base);
+
+        uint16_t flags = cpu->sr;
+        const uint32_t result = addsub_value(cpu->sr, 0u, operand, width, 1,
+                                             &flags);
         if (width == 1u) {
             status = write_byte(cpu, ea.address, (uint8_t)result);
         } else if (width == 2u) {

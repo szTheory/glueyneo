@@ -150,6 +150,11 @@ add_test(NAME owned_cpu_neg_word_alignment
 set_tests_properties(owned_cpu_neg_word_alignment PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_neg_memory_fault_boundaries
+  COMMAND owned_cpu_semantics --test neg_memory_faults_and_counter_preflight_keep_boundaries)
+set_tests_properties(owned_cpu_neg_memory_fault_boundaries PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 set_tests_properties(owned_cpu_negative PROPERTIES
   LABELS "owned-cpu;owned-diagnostic-control"
   TIMEOUT 30)
