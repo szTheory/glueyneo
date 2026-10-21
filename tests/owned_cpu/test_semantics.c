@@ -18090,6 +18090,84 @@ static void move_word_predecrement_to_data_register_covers_all_pairs(void) {
                     const size_t reads_before = memory.reads;
                     const size_t writes_before = memory.write_attempts;
                     const owned_cpu_run_result result =
+/* Guest-observed MOVEA.L -(An),An. PRM §4 MOVEA loads the full source value
+ * into An without changing condition codes; UM Rev. 9.1 Table 8-3 p. 8-3
+ * gives 14(3/0) for a predecrement-long source. */
+static void movea_long_predecrement_loads_every_register_pair_in_14_cycles(void) {
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x2060) |
+                (uint16_t)(destination_register << 9) |
+                (uint16_t)source_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.address_registers[reg] =
+                    UINT32_C(0x500) + (uint32_t)(reg * 0x20u);
+                before.data_registers[reg] =
+                    UINT32_C(0x10203040) + (uint32_t)reg;
+            }
+            const uint32_t target = UINT32_C(0x180) +
+                (uint32_t)(source_register * 8u + destination_register * 4u);
+            before.address_registers[source_register] = target + UINT32_C(4);
+            before.ssp = before.address_registers[7];
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint32_t value = UINT32_C(0x80000000) |
+                (uint32_t)(source_register << 24) |
+                (uint32_t)(destination_register << 16) | UINT32_C(0x1234);
+            memory.rom[target] = (uint8_t)(value >> 24);
+            memory.rom[target + 1u] = (uint8_t)(value >> 16);
+            memory.rom[target + 2u] = (uint8_t)(value >> 8);
+            memory.rom[target + 3u] = (uint8_t)value;
+
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(target + 2u,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                uint32_t expected = before.address_registers[reg];
+                if (reg == source_register)
+                    expected -= UINT32_C(4);
+                if (reg == destination_register)
+                    expected = value;
+                TEST_ASSERT_EQUAL_HEX32(expected, after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(after.address_registers[7], after.ssp);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
                         owned_cpu_run(cpu, UINT64_C(10));
                     TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
                     TEST_ASSERT_EQUAL_UINT64(10u, result.elapsed_cycles);
@@ -37883,3 +37961,4 @@ static void tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_addres
 
     RUN_TEST(tst_long_displacement_memory_uses_16_cycles_and_flags_for_all_address_registers);
     RUN_TEST(clr_byte_address_indirect_reads_then_clears_for_all_registers);
+    RUN_TEST(movea_long_predecrement_loads_every_register_pair_in_14_cycles);
