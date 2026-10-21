@@ -2540,21 +2540,21 @@ class ImporterTests(unittest.TestCase):
             limit_capture_arg = limit_capture_dir.relative_to(capture_root).as_posix()
             limit_execution = subprocess.run(
                 [runner, str(bundle_path), "--input-script", "coin@1,start@2",
-                 "--frame-inputs", "0:0x20,2399:0x0",
-                 "--active-frames", "2400", "--capture-frames", "0,2399",
+                 "--frame-inputs", "0:0x20,3599:0x0",
+                 "--active-frames", "3600", "--capture-frames", "0,3599",
                  "--capture-directory", limit_capture_arg],
                 cwd=capture_root, capture_output=True, text=True, check=False,
                 timeout=120)
             self.assertEqual(limit_execution.returncode, 0, limit_execution.stdout)
             limit_report = json.loads(limit_execution.stdout)
-            self.assertEqual(limit_report["active_frames_requested"], 2400)
-            self.assertEqual(limit_report["active_frames_completed"], 2400)
-            self.assertEqual(limit_report["capture_frames"], [0, 2399])
-            self.assertTrue((limit_capture_dir / "frame-2399.ppm").is_file())
+            self.assertEqual(limit_report["active_frames_requested"], 3600)
+            self.assertEqual(limit_report["active_frames_completed"], 3600)
+            self.assertEqual(limit_report["capture_frames"], [0, 3599])
+            self.assertTrue((limit_capture_dir / "frame-3599.ppm").is_file())
 
             invalid_commands = (
                 ["--active-frames", "0"],
-                ["--active-frames", "2401"],
+                ["--active-frames", "3601"],
                 ["--active-frames", "4294967296"],
                 ["--active-frames", "3", "--frame-inputs", "1:0x20,1:0"],
                 ["--active-frames", "3", "--frame-inputs", "2:0x20,1:0"],
@@ -2695,9 +2695,9 @@ class ImporterTests(unittest.TestCase):
         frames = PHASE06_CALIBRATION_FRAMES
         self.assertEqual(tuple(sorted(set(frames))), frames)
         self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[0], 1115)
-        self.assertEqual(MAX_ACTIVE_FRAMES, 2400)
-        self.assertEqual(frames[-1], 1120)
+        self.assertEqual(frames[0], 2399)
+        self.assertEqual(MAX_ACTIVE_FRAMES, 3600)
+        self.assertEqual(frames[-1], 3599)
         self.assertTrue(_active_schedule_valid(MAX_ACTIVE_FRAMES,
                                                f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                None, None))
@@ -2707,7 +2707,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_phase06_calibration_captures_t0_transition_bracket(self) -> None:
         self.assertEqual(PHASE06_CALIBRATION_FRAMES,
-                         (1115, 1116, 1117, 1118, 1119, 1120))
+                         (2399, 2410, 2440, 2500, 2700, 3599))
 
     def test_phase06_native_contract_requires_frozen_complete_causal_schema(self) -> None:
         capture_frames = [600, 605, 610, 620, 660, 720]
@@ -2984,7 +2984,7 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(qualification.main(), 0)
         self.assertEqual(calibrate.call_args.kwargs, {"frame_inputs": schedule})
 
-        for invalid in ("0:0x2,0:0x0", "2400:0x2", "0:0x400", "0:0x2x"):
+        for invalid in ("0:0x2,0:0x0", "3600:0x2", "0:0x400", "0:0x2x"):
             with self.subTest(schedule=invalid):
                 rejected = qualification.calibrate_active_scene(
                     Path("missing-private-media"), None,
