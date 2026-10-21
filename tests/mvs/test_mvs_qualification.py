@@ -1007,6 +1007,347 @@ class ImporterTests(unittest.TestCase):
                     self.assertNotIn("input_response", result)
                     self.assertEqual(len(calls), 1 if stage == "after-import" else 0)
 
+    def test_selected_qualification_uses_expected_media_snapshots(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        original_game = b"selected game archive"
+        original_bios = b"selected BIOS archive"
+        with tempfile.TemporaryDirectory(prefix="mvs-media-snapshot-") as directory:
+            root = Path(directory)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+            game.write_bytes(original_game)
+            bios.write_bytes(original_bios)
+            pairs = [(game, bios)]
+            expected_identity = [qualification._file_identity(path)
+                                 for path in pairs[0]]
+            importer_arguments: list[list[str]] = []
+            run_directories: list[Path] = []
+
+            def remove_run_directory(run_directory: Path) -> None:
+                for name in ("media-game.zip", "media-bios.zip", "frame-0000.ppm"):
+                    (run_directory / name).unlink(missing_ok=True)
+                run_directory.rmdir()
+
+            def new_run_directory() -> Path:
+                run_directory = (Path("local/qualification/phase06") /
+                                 f"run-{uuid.uuid4().hex}")
+                run_directory.mkdir(parents=True, exist_ok=False)
+                self.addCleanup(remove_run_directory, run_directory)
+                self.assertTrue(
+                    qualification.private_active_capture_directory_is_safe(
+                        run_directory))
+                run_directories.append(run_directory)
+                return run_directory
+
+            def execute(command: list[str], **_kwargs: object):
+                if "--selected" in command:
+                    importer_arguments.append(command)
+                    self.assertNotEqual(Path(command[2]), game)
+                    self.assertNotEqual(Path(command[3]), bios)
+                    self.assertEqual(Path(command[2]).name, "media-game.zip")
+                    self.assertEqual(Path(command[3]).name, "media-bios.zip")
+                    self.assertEqual(Path(command[2]).parent,
+                                     Path(command[3]).parent)
+                    self.assertIn(Path(command[2]).parent, run_directories)
+                    self.assertEqual(Path(command[2]).read_bytes(), original_game)
+                    self.assertEqual(Path(command[3]).read_bytes(), original_bios)
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                capture_directory = Path(
+                    command[command.index("--capture-directory") + 1])
+                (capture_directory / "frame-0000.ppm").write_bytes(
+                    b"P6\n320 224\n255\n" + bytes(320 * 224 * 3))
+                return subprocess.CompletedProcess(command, 0, json.dumps({
+                    "status": "active_frames_completed", "guest_executed": True,
+                    "start_observed": True,
+                    "active_frames_requested": 1,
+                    "active_frames_completed": 1,
+                    "capture_frames_requested": [0],
+                    "capture_frames": [0], "sampled_inputs": [],
+                }), "")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs", return_value=pairs):
+                result = qualification.run_selected_qualification(
+                    root, "fixture-importer", freshness=Freshness, execute=execute,
+                    scripted_start=True,
+                    active_frames=1, capture_frames=[0],
+                    capture_directory=new_run_directory(),
+                    expected_media_identity=expected_identity)
+
+            self.assertEqual(result["status"], "active_frames_completed")
+            self.assertEqual(len(importer_arguments), 1)
+
+            game.write_bytes(original_game)
+            calls_after_substitution: list[list[str]] = []
+
+            def replace_selected_media(command: list[str], **_kwargs: object):
+                calls_after_substitution.append(command)
+                if "--selected" in command:
+                    game.write_bytes(b"replacement selected game")
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                self.fail("the runner must not execute after media identity changes")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs", return_value=pairs):
+                rejected = qualification.run_selected_qualification(
+                    root, "fixture-importer", freshness=Freshness,
+                    execute=replace_selected_media, scripted_start=True,
+                    active_frames=1, capture_frames=[0],
+                    capture_directory=new_run_directory(),
+                    expected_media_identity=expected_identity)
+            self.assertEqual(rejected["status"], "media_identity_rejected")
+            self.assertEqual(len(calls_after_substitution), 1)
+            self.assertTrue(all(
+                qualification.ignored(run_directory) for run_directory in run_directories))
+
+    def test_selected_qualification_rejects_snapshot_symlink_race(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        with tempfile.TemporaryDirectory(prefix="mvs-snapshot-race-") as directory:
+            root = Path(directory)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+            victim = root / "victim.bin"
+            game.write_bytes(b"selected game archive")
+            bios.write_bytes(b"selected BIOS archive")
+            victim.write_bytes(b"preserve this unrelated file")
+            expected_victim = victim.read_bytes()
+            run_directory = (Path("local/qualification/phase06") /
+                             f"run-{uuid.uuid4().hex}")
+            run_directory.mkdir(parents=True, exist_ok=False)
+
+            def remove_run_directory() -> None:
+                for name in ("media-game.zip", "media-bios.zip", "frame-0000.ppm"):
+                    (run_directory / name).unlink(missing_ok=True)
+                run_directory.rmdir()
+
+            self.addCleanup(remove_run_directory)
+            snapshot = run_directory / "media-game.zip"
+            expected_identity = [qualification._file_identity(path)
+                                 for path in (game, bios)]
+            injected = [False]
+            original_is_symlink = Path.is_symlink
+
+            def insert_symlink_after_collision_check(path: Path) -> bool:
+                result = original_is_symlink(path)
+                if path == snapshot and not result and not injected[0]:
+                    snapshot.symlink_to(victim)
+                    injected[0] = True
+                return result
+
+            calls: list[list[str]] = []
+
+            def execute(command: list[str], **_kwargs: object):
+                calls.append(command)
+                self.fail("media substitution must stop before importer or runner")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs",
+                                   return_value=[(game, bios)]), \
+                 mock.patch.object(Path, "is_symlink",
+                                   insert_symlink_after_collision_check):
+                result = qualification.run_selected_qualification(
+                    root, "fixture-importer", freshness=Freshness, execute=execute,
+                    scripted_start=True, active_frames=1, capture_frames=[0],
+                    capture_directory=run_directory,
+                    expected_media_identity=expected_identity)
+
+            self.assertTrue(injected[0])
+            self.assertEqual(result["status"], "media_identity_rejected")
+            self.assertEqual(victim.read_bytes(), expected_victim)
+            self.assertEqual(calls, [])
+
+    def test_selected_qualification_bounds_media_snapshot_growth(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        with tempfile.TemporaryDirectory(prefix="mvs-snapshot-growth-") as directory:
+            root = Path(directory)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+            game.write_bytes(b"selected game archive")
+            bios.write_bytes(b"selected BIOS archive")
+            expected_identity = [qualification._file_identity(path)
+                                 for path in (game, bios)]
+            expected_size = expected_identity[0]["size"]
+            run_directory = (Path("local/qualification/phase06") /
+                             f"run-{uuid.uuid4().hex}")
+            run_directory.mkdir(parents=True, exist_ok=False)
+
+            def remove_run_directory() -> None:
+                for name in ("media-game.zip", "media-bios.zip", "frame-0000.ppm"):
+                    (run_directory / name).unlink(missing_ok=True)
+                run_directory.rmdir()
+
+            self.addCleanup(remove_run_directory)
+            snapshot = run_directory / "media-game.zip"
+            expanded = [False]
+            original_is_symlink = Path.is_symlink
+
+            def grow_source_after_identity_check(path: Path) -> bool:
+                result = original_is_symlink(path)
+                if path == snapshot and not result and not expanded[0]:
+                    with game.open("ab") as source:
+                        source.write(b"x" * (2 * 1024 * 1024))
+                    expanded[0] = True
+                return result
+
+            calls: list[list[str]] = []
+
+            def execute(command: list[str], **_kwargs: object):
+                calls.append(command)
+                self.fail("oversized media must stop before importer or runner")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs",
+                                   return_value=[(game, bios)]), \
+                 mock.patch.object(Path, "is_symlink",
+                                   grow_source_after_identity_check):
+                result = qualification.run_selected_qualification(
+                    root, "fixture-importer", freshness=Freshness, execute=execute,
+                    scripted_start=True, active_frames=1, capture_frames=[0],
+                    capture_directory=run_directory,
+                    expected_media_identity=expected_identity)
+
+            self.assertTrue(expanded[0])
+            self.assertEqual(result["status"], "media_identity_rejected")
+            self.assertTrue(snapshot.is_file())
+            self.assertLessEqual(snapshot.stat().st_size, expected_size + 1)
+            self.assertEqual(calls, [])
+
+    def test_selected_qualification_rejects_capture_directory_symlink_race(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        class Freshness(str):
+            importer_identity = {"scope": "production", "path": "fixture-importer",
+                                 "sha256": "a" * 64}
+            qualifier_identity = {"scope": "production", "path": "fixture-runner",
+                                  "sha256": "b" * 64}
+
+            def __new__(cls) -> "Freshness":
+                return str.__new__(cls, "fresh")
+
+        with tempfile.TemporaryDirectory(prefix="mvs-directory-race-") as directory:
+            root = Path(directory)
+            game = root / "game.zip"
+            bios = root / "bios.zip"
+            redirected = root / "redirected"
+            redirected.mkdir()
+            sentinel = redirected / "sentinel.bin"
+            sentinel.write_bytes(b"preserve redirected directory")
+            game.write_bytes(b"selected game archive")
+            bios.write_bytes(b"selected BIOS archive")
+            expected_sentinel = sentinel.read_bytes()
+            run_directory = (Path("local/qualification/phase06") /
+                             f"run-{uuid.uuid4().hex}")
+            moved_directory = run_directory.with_name(run_directory.name + "-moved")
+            run_directory.mkdir(parents=True, exist_ok=False)
+
+            def remove_run_directory() -> None:
+                if run_directory.is_symlink():
+                    run_directory.unlink()
+                for directory_path in (run_directory, moved_directory):
+                    if directory_path.is_dir() and not directory_path.is_symlink():
+                        for name in ("media-game.zip", "media-bios.zip",
+                                     "frame-0000.ppm"):
+                            (directory_path / name).unlink(missing_ok=True)
+                        directory_path.rmdir()
+
+            self.addCleanup(remove_run_directory)
+            expected_identity = [qualification._file_identity(path)
+                                 for path in (game, bios)]
+            original_safe = qualification.private_active_capture_directory_is_safe
+            validations = [0]
+
+            def replace_validated_directory(path: Path, **kwargs: object) -> bool:
+                valid = original_safe(path, **kwargs)
+                if path == run_directory and valid:
+                    validations[0] += 1
+                    if validations[0] == 2:
+                        run_directory.rename(moved_directory)
+                        run_directory.symlink_to(redirected, target_is_directory=True)
+                return valid
+
+            commands: list[list[str]] = []
+
+            def execute(command: list[str], **_kwargs: object):
+                commands.append(command)
+                if "--selected" in command:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                capture_directory = Path(
+                    command[command.index("--capture-directory") + 1])
+                (capture_directory / "frame-0000.ppm").write_bytes(
+                    b"P6\n320 224\n255\n" + bytes(320 * 224 * 3))
+                return subprocess.CompletedProcess(command, 0, json.dumps({
+                    "status": "active_frames_completed", "guest_executed": True,
+                    "start_observed": True,
+                    "active_frames_requested": 1,
+                    "active_frames_completed": 1,
+                    "capture_frames_requested": [0],
+                    "capture_frames": [0], "sampled_inputs": [],
+                }), "")
+
+            with mock.patch.object(qualification, "checked_importer_command",
+                                   return_value="fixture-importer"), \
+                 mock.patch.object(qualification, "checked_qualifier_command",
+                                   return_value="fixture-runner"), \
+                 mock.patch.object(qualification, "find_pairs",
+                                   return_value=[(game, bios)]), \
+                 mock.patch.object(qualification,
+                                   "private_active_capture_directory_is_safe",
+                                   replace_validated_directory):
+                result = qualification.run_selected_qualification(
+                    root, "fixture-importer", freshness=Freshness, execute=execute,
+                    scripted_start=True, active_frames=1, capture_frames=[0],
+                    capture_directory=run_directory,
+                    expected_media_identity=expected_identity)
+
+            self.assertEqual(validations[0], 2)
+            self.assertEqual(result["status"], "media_identity_rejected")
+            self.assertEqual(sentinel.read_bytes(), expected_sentinel)
+            self.assertEqual({path.name for path in redirected.iterdir()},
+                             {"sentinel.bin"})
+            self.assertEqual(commands, [])
+
     def test_selected_qualification_binds_execution_to_configured_importer(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
 
@@ -2705,9 +3046,32 @@ class ImporterTests(unittest.TestCase):
                                                 f"{MAX_ACTIVE_FRAMES - 1}:0x20",
                                                 None, None))
 
-    def test_phase06_calibration_captures_common_t0_and_pair_window(self) -> None:
-        self.assertEqual(PHASE06_CALIBRATION_FRAMES,
-                         (2523, 2550, 2560, 2580, 2620, 2700))
+    def test_phase06_calibration_forwards_bounded_capture_window(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        frames = [3000, 3120, 3240, 3360, 3480, 3599]
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "calibrate",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--active-capture-frames", ",".join(map(str, frames)),
+        ]
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "calibrate_active_scene", return_value={
+                 "status": "active_scene_calibration_recorded",
+                 "calibration_outcome": "captures_ready",
+             }) as calibrate, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(qualification.main(), 0)
+        self.assertEqual(calibrate.call_args.kwargs["capture_frames"], frames)
+        for invalid in ("1,1,2,3,4,5", "5,4,3,2,1,0", "1,2,3,4,5,3600",
+                        "1,2,3,4,5", "0,1,2,3,4,5,6", "1,2,3,4,5,6x",
+                        "-1,1,2,3,4,5", "1,2,3,4,5,999999999999999999999"):
+            with self.subTest(frames=invalid), \
+                 mock.patch("sys.argv", argv[:-1] + [invalid]), \
+                 mock.patch.object(qualification, "calibrate_active_scene") as run, \
+                 mock.patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit):
+                    qualification.main()
+                run.assert_not_called()
 
     def test_phase06_native_contract_requires_frozen_complete_causal_schema(self) -> None:
         capture_frames = [600, 605, 610, 620, 660, 720]
@@ -2853,6 +3217,8 @@ class ImporterTests(unittest.TestCase):
             "status": "active_frames_completed",
             "code_identity": contract["code_identity"],
             "media_identity": contract["media_identity"],
+            "media_identity_after": contract["media_identity"],
+            "media_identity_unchanged": True,
             "configuration_identity": "1" * 64,
             "active_frames_requested": contract["requested_frames"],
             "active_frames_completed": contract["completed_frames"],
@@ -3036,8 +3402,21 @@ class ImporterTests(unittest.TestCase):
         include_samples = [True]
         media_sha256 = ["b" * 64]
         replace_media_during_run = [False]
+        code_identity = {"path": "/tmp/fixture", "scope": "production",
+                         "sha256": "a" * 64}
+        qualifier_revision = ["before-refresh"]
+
+        def qualifier_identity() -> dict[str, str]:
+            return {"path": f"/tmp/qualifier-{qualifier_revision[0]}",
+                    "scope": "production", "sha256": "c" * 64}
+
+        def refresh_qualifier():
+            qualifier_revision[0] = "after-refresh"
+            return qualification.QualifierFreshness(
+                "fresh", code_identity, qualifier_identity())
 
         def run_with_captures(*args, **kwargs):
+            self.assertEqual(str(qualification.ensure_fresh_qualifier()), "fresh")
             capture_directory = kwargs["capture_directory"]
             for frame in kwargs["capture_frames"]:
                 (capture_directory / f"frame-{frame:04d}.ppm").write_bytes(
@@ -3065,8 +3444,6 @@ class ImporterTests(unittest.TestCase):
             }
             return result
 
-        code_identity = {"path": "/tmp/fixture", "scope": "production",
-                         "sha256": "a" * 64}
         try:
             with mock.patch.object(qualification, "PHASE06_RUN_ROOT", run_root), \
                  mock.patch.object(qualification, "PHASE06_CONTRACT_PATH",
@@ -3087,13 +3464,21 @@ class ImporterTests(unittest.TestCase):
                  mock.patch.object(qualification, "_production_importer_identity",
                                    return_value=code_identity), \
                  mock.patch.object(qualification, "_production_qualifier_identity",
-                                   return_value={**code_identity, "path": "/tmp/qualifier"}), \
+                                   side_effect=qualifier_identity), \
+                 mock.patch.object(qualification, "ensure_fresh_qualifier",
+                                   side_effect=refresh_qualifier), \
                  mock.patch.object(qualification, "run_selected_qualification",
                                    side_effect=run_with_captures):
+                custom_captures = [3000, 3120, 3240, 3360, 3480, 3599]
                 result = qualification.calibrate_active_scene(
-                    input_root, None, contract_path, frame_inputs=frame_inputs)
+                    input_root, None, contract_path, frame_inputs=frame_inputs,
+                    capture_frames=custom_captures)
                 self.assertEqual(result["status"], "active_scene_calibration_recorded")
+                self.assertEqual(result["calibration_outcome"], "captures_ready")
                 contract = json.loads(contract_path.read_text(encoding="utf-8"))
+                self.assertEqual(contract["schedule"]["capture_frames"], custom_captures)
+                self.assertEqual([item["frame"] for item in contract["checkpoints"]],
+                                 custom_captures)
                 report_path = Path("local/qualification") / contract["run_report"]
                 report = json.loads(report_path.read_text(encoding="utf-8"))
                 self.assertEqual(contract["sampled_inputs"], sampled_inputs)
@@ -4264,6 +4649,8 @@ def main() -> int:
             ImporterTests("test_qualifier_freshness_refusal_runs_no_guest"),
             ImporterTests("test_private_frame_output_is_ignored_and_bounded"),
             ImporterTests("test_video_frame_advance_is_bounded_and_forwarded"),
+            ImporterTests("test_phase06_calibration_binds_native_samples_and_configuration"),
+            ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
             ImporterTests("test_scripted_start_keeps_qualifier_freshness"),
             ImporterTests("test_selected_qualification_rejects_qualifier_substitution"),
             ImporterTests("test_selected_qualification_binds_execution_to_configured_importer"),
@@ -4281,6 +4668,10 @@ def main() -> int:
             ImporterTests("test_non_object_runner_json_preserves_counted_attempt"),
             ImporterTests("test_selected_qualification_rechecks_identity_immediately_before_execution"),
             ImporterTests("test_selected_qualification_rejects_same_path_byte_substitution"),
+            ImporterTests("test_selected_qualification_uses_expected_media_snapshots"),
+            ImporterTests("test_selected_qualification_rejects_snapshot_symlink_race"),
+            ImporterTests("test_selected_qualification_bounds_media_snapshot_growth"),
+            ImporterTests("test_selected_qualification_rejects_capture_directory_symlink_race"),
             ImporterTests("test_mock_freshness_status_alone_does_not_grant_importer_identity"),
             ImporterTests("test_check_fresh_rejects_same_path_byte_substitution"),
             ImporterTests("test_negative_controls_reject_same_path_byte_substitution"),
