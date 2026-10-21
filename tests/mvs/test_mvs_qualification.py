@@ -2758,8 +2758,11 @@ class ImporterTests(unittest.TestCase):
             "completed_frames": 730,
             "observations": {"status": "active_frames_completed",
                              "calibration_configuration_identity": "1" * 64,
+                             "capture_frames_requested": capture_frames,
+                             "capture_frames_completed": capture_frames,
                              "images": []},
-            "outcomes": {"semantic_t0": "observed"},
+            "outcomes": {"calibration": "captures_ready",
+                         "semantic_t0": "observed"},
         }
         contract["observations"]["images"] = contract["checkpoints"]
         contract["configuration_identity"] = active_scene_configuration_identity(
@@ -2851,16 +2854,37 @@ class ImporterTests(unittest.TestCase):
             "code_identity": contract["code_identity"],
             "media_identity": contract["media_identity"],
             "configuration_identity": "1" * 64,
+            "active_frames_requested": contract["requested_frames"],
+            "active_frames_completed": contract["completed_frames"],
+            "capture_frames_requested": capture_frames,
+            "capture_frames": capture_frames,
             "capture_observations": contract["checkpoints"],
-            "native_report_local": {"sampled_inputs": contract["sampled_inputs"]},
+            "native_report_local": {
+                "status": "active_frames_completed", "guest_executed": True,
+                "start_observed": True,
+                "active_frames_requested": contract["requested_frames"],
+                "active_frames_completed": contract["completed_frames"],
+                "capture_frames_requested": capture_frames,
+                "capture_frames": capture_frames,
+                "sampled_inputs": contract["sampled_inputs"],
+            },
         }
         self.assertTrue(active_scene_calibration_evidence_is_valid(contract, report))
+        missing_samples_report = {
+            **report,
+            "native_report_local": {
+                key: value for key, value in report["native_report_local"].items()
+                if key != "sampled_inputs"
+            },
+        }
         for changes in (
             {"code_identity": {**contract["code_identity"], "qualifier": {}}},
             {"media_identity": []},
             {"configuration_identity": "stale"},
+            {"capture_frames": capture_frames[:-1]},
             {"capture_observations": contract["checkpoints"][:-1]},
             {"native_report_local": {"sampled_inputs": []}},
+            {"native_report_local": missing_samples_report["native_report_local"]},
         ):
             self.assertFalse(active_scene_calibration_evidence_is_valid(
                 contract, {**report, **changes}))
@@ -3010,20 +3034,34 @@ class ImporterTests(unittest.TestCase):
         sampled_inputs = [{"frame": 1, "mask": 1},
                           {"frame": 2, "mask": 0}]
         include_samples = [True]
+        media_sha256 = ["b" * 64]
+        replace_media_during_run = [False]
 
         def run_with_captures(*args, **kwargs):
             capture_directory = kwargs["capture_directory"]
             for frame in kwargs["capture_frames"]:
                 (capture_directory / f"frame-{frame:04d}.ppm").write_bytes(
                     b"P6\n320 224\n255\n" + bytes(320 * 224 * 3))
+            native_report = {
+                "status": "active_frames_completed",
+                "guest_executed": True,
+                "start_observed": True,
+                "active_frames_requested": qualification.MAX_ACTIVE_FRAMES,
+                "active_frames_completed": qualification.MAX_ACTIVE_FRAMES,
+                "capture_frames_requested": list(kwargs["capture_frames"]),
+                "capture_frames": list(kwargs["capture_frames"]),
+            }
+            if include_samples[0]:
+                native_report["sampled_inputs"] = sampled_inputs
+            if replace_media_during_run[0]:
+                media_sha256[0] = "c" * 64
             result = {
                 "status": "active_frames_completed",
                 "active_frames_requested": qualification.MAX_ACTIVE_FRAMES,
                 "active_frames_completed": qualification.MAX_ACTIVE_FRAMES,
                 "capture_frames_requested": list(kwargs["capture_frames"]),
                 "capture_frames": list(kwargs["capture_frames"]),
-                "native_report_local": ({"sampled_inputs": sampled_inputs}
-                                         if include_samples[0] else {}),
+                "native_report_local": native_report,
             }
             return result
 
@@ -3043,7 +3081,9 @@ class ImporterTests(unittest.TestCase):
                  mock.patch.object(qualification, "find_pairs",
                                    return_value=[(Path("game.zip"), Path("bios.zip"))]), \
                  mock.patch.object(qualification, "_file_identity",
-                                   return_value={"size": 1, "sha256": "b" * 64}), \
+                                   side_effect=lambda path: {
+                                       "path": f"/tmp/{path.name}", "size": 1,
+                                       "sha256": media_sha256[0]}), \
                  mock.patch.object(qualification, "_production_importer_identity",
                                    return_value=code_identity), \
                  mock.patch.object(qualification, "_production_qualifier_identity",
@@ -3066,6 +3106,11 @@ class ImporterTests(unittest.TestCase):
                 missing_samples = qualification.calibrate_active_scene(
                     input_root, None, contract_path, frame_inputs=frame_inputs)
                 self.assertEqual(missing_samples["calibration_outcome"], "incomplete")
+                include_samples[0] = True
+                replace_media_during_run[0] = True
+                replaced_media = qualification.calibrate_active_scene(
+                    input_root, None, contract_path, frame_inputs=frame_inputs)
+                self.assertEqual(replaced_media["calibration_outcome"], "incomplete")
         finally:
             contract_path.unlink(missing_ok=True)
             shutil.rmtree(temporary_root, ignore_errors=True)
