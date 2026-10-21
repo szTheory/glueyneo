@@ -20089,6 +20089,65 @@ static void ori_byte_immediate_to_data_register_ors_in_8_cycles(void) {
     }
 }
 
+/* ORI.W #<data>,Dn is the word-sized data-register form from the MC68000
+ * Family Programmer's Reference Manual §4 ORI, pp. 4-153 to 4-154. It ORs
+ * the immediate word into Dn[15:0], preserves Dn[31:16] and X, sets N/Z from
+ * the word result, and clears V/C. User's Manual Rev. 9.1 Table 8-5 (p. 8-5)
+ * specifies 8 clocks and 2 reads for ORI byte/word to Dn. */
+static void ori_word_immediate_to_data_register_ors_in_8_cycles(void) {
+    static const struct {
+        uint8_t program[4];
+        unsigned destination;
+        uint32_t before;
+        uint16_t sr_before;
+        uint32_t after;
+        uint16_t sr_after;
+    } cases[] = {
+        {{0x00, 0x40, 0x00, 0x00}, 0u, UINT32_C(0x12340000), UINT16_C(0x271f),
+         UINT32_C(0x12340000), UINT16_C(0x2714)},
+        {{0x00, 0x41, 0x80, 0x01}, 1u, UINT32_C(0x22224000), UINT16_C(0x2703),
+         UINT32_C(0x2222c001), UINT16_C(0x2708)},
+        {{0x00, 0x42, 0x0f, 0x0f}, 2u, UINT32_C(0xabcd00f0), UINT16_C(0x271f),
+         UINT32_C(0xabcd0fff), UINT16_C(0x2710)},
+        {{0x00, 0x43, 0x00, 0x00}, 3u, UINT32_C(0xdeadffff), UINT16_C(0x2700),
+         UINT32_C(0xdeadffff), UINT16_C(0x2708)},
+        {{0x00, 0x44, 0x80, 0x00}, 4u, UINT32_C(0x11111111), UINT16_C(0x2708),
+         UINT32_C(0x11119111), UINT16_C(0x2708)},
+        {{0x00, 0x45, 0x00, 0xf0}, 5u, UINT32_C(0x00000f00), UINT16_C(0x2713),
+         UINT32_C(0x00000ff0), UINT16_C(0x2710)},
+        {{0x00, 0x46, 0x80, 0x00}, 6u, UINT32_C(0x88990000), UINT16_C(0x2701),
+         UINT32_C(0x88998000), UINT16_C(0x2708)},
+        {{0x00, 0x47, 0x00, 0x00}, 7u, UINT32_C(0xffffffff), UINT16_C(0x270f),
+         UINT32_C(0xffffffff), UINT16_C(0x2708)},
+    };
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(cases[index].program, 4u));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        state.data_registers[cases[index].destination] = cases[index].before;
+        state.sr = cases[index].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+        const size_t reads_before = memory.reads;
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        TEST_ASSERT_EQUAL_HEX32(cases[index].after,
+                                observation.data_registers[cases[index].destination]);
+        TEST_ASSERT_EQUAL_HEX16(cases[index].sr_after, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 /* ORI.L to Dn and the separate full-SR form remain unimplemented. */
 static void ori_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
@@ -36863,6 +36922,7 @@ int main(void) {
     RUN_TEST(immediate_logic_nonalterable_neighbors_stay_unsupported);
     RUN_TEST(andi_byte_immediate_to_displacement_memory_ands_all_bases_in_20_cycles);
     RUN_TEST(ori_byte_immediate_to_data_register_ors_in_8_cycles);
+    RUN_TEST(ori_word_immediate_to_data_register_ors_in_8_cycles);
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles);
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
