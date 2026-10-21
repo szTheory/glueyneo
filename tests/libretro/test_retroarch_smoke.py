@@ -290,6 +290,31 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with self.assertRaisesRegex(smoke.SmokeBlocked,"did not acquire"):
                 smoke.focus_owned_frontend(mock.Mock(pid=4321))
 
+    def test_owned_focus_waits_for_delayed_foreground_readback(self):
+        process = mock.Mock(pid=4321)
+        now = [0.0]
+
+        def clock():
+            return now[0]
+
+        def sleep(duration):
+            now[0] += duration
+
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", side_effect=(999, 999, 4321)) as readback, \
+             mock.patch.object(smoke.subprocess, "run"), \
+             mock.patch.object(smoke.time, "monotonic", side_effect=clock), \
+             mock.patch.object(smoke.time, "sleep", side_effect=sleep) as wait:
+            try:
+                smoke.focus_owned_frontend(process)
+            except smoke.SmokeBlocked:
+                acquired = False
+            else:
+                acquired = True
+        self.assertTrue(acquired, "transient foreground readback should settle on the owned process")
+        self.assertEqual(readback.call_count, 3)
+        self.assertEqual(wait.call_count, 2)
+
     def test_owned_input_never_addresses_an_exited_child(self):
         with mock.patch.object(smoke, "frontend_exited", return_value=True), \
              mock.patch.object(smoke, "post_key_transition") as post:
