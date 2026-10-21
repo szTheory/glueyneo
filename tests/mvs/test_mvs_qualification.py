@@ -3060,7 +3060,11 @@ class ImporterTests(unittest.TestCase):
                  "calibration_outcome": "captures_ready",
              }) as calibrate, \
              redirect_stdout(io.StringIO()):
-            self.assertEqual(qualification.main(), 0)
+            try:
+                result = qualification.main()
+            except SystemExit as error:
+                self.fail(f"a bounded calibration capture window must be accepted: {error}")
+            self.assertEqual(result, 0)
         self.assertEqual(calibrate.call_args.kwargs["capture_frames"], frames)
         for invalid in ("1,1,2,3,4,5", "5,4,3,2,1,0", "1,2,3,4,5,3600",
                         "1,2,3,4,5", "0,1,2,3,4,5,6", "1,2,3,4,5,6x",
@@ -3201,6 +3205,21 @@ class ImporterTests(unittest.TestCase):
             {"schedule": {**contract["schedule"], "entry_inputs": "601:0x2,602:0x0"}},
             {"schedule": {key: value for key, value in contract["schedule"].items()
                            if key != "entry_inputs"}},
+            {"predicates": {
+                **contract["predicates"],
+                "scene": {**contract["predicates"]["scene"],
+                          "min_actor_pixels": 0},
+            }},
+            {"schedule": {**contract["schedule"], "pairs": {
+                **contract["schedule"]["pairs"], "right": {
+                    **contract["schedule"]["pairs"]["right"],
+                    "action": "725:0x20,726:0x0",
+                    "control": "725:0x0,726:0x0"}}}},
+            {"schedule": {**contract["schedule"], "pairs": {
+                **contract["schedule"]["pairs"], "left": {
+                    **contract["schedule"]["pairs"]["left"],
+                    "action": "601:0x10,602:0x0",
+                    "control": "601:0x0,602:0x0"}}}},
         ):
             with self.subTest(changes=changes):
                 mutated = {**contract, **changes}
@@ -3259,6 +3278,115 @@ class ImporterTests(unittest.TestCase):
                          [(30, 0x2), (40, 0), (601, 0x20), (631, 0)])
         self.assertEqual(_active_scene_input_events(contract["schedule"], "right", "control"),
                          [(30, 0x2), (40, 0), (601, 0), (631, 0)])
+
+    def _phase06_pair_evidence_fixture(self) -> tuple[dict[str, object], dict[str, object], object]:
+        captures = [0, 1, 2, 3, 4, 5]
+
+        def frame(points: tuple[tuple[int, int, tuple[int, int, int]], ...] = ()) -> bytes:
+            pixels = bytearray(320 * 224 * 3)
+            for x, y, color in points:
+                offset = (y * 320 + x) * 3
+                pixels[offset:offset + 3] = bytes(color)
+            return bytes(pixels)
+
+        pairs = {
+            "right": {"action": "1:0x20,5:0x0", "control": "1:0x0,5:0x0",
+                      "capture_frames": captures},
+            "left": {"action": "1:0x10,5:0x0", "control": "1:0x0,5:0x0",
+                     "capture_frames": captures},
+            "fire": {"action": "1:0x40,3:0x0", "control": "1:0x0,3:0x0",
+                     "capture_frames": captures},
+            "combined": {"action": "1:0x60,5:0x0", "control": "1:0x20,5:0x0",
+                         "capture_frames": captures},
+            "scroll": {"action": "1:0x20,6:0x0", "control": "1:0x0,6:0x0",
+                       "capture_frames": captures},
+        }
+        contract: dict[str, object] = {
+            "schedule": {"setup": "scripted_start", "entry_inputs": "",
+                         "active_frames": 7, "frame_cycles": 202752,
+                         "pairs": pairs},
+            "regions": {"actor": [0, 0, 16, 16],
+                        "projectile": [16, 0, 32, 16],
+                        "background": [64, 64, 16, 16],
+                        "composition": [0, 0, 48, 16],
+                        "hud": [0, 0, 48, 16],
+                        "playfield": [0, 0, 64, 16]},
+            "predicates": {
+                "scene": {"min_actor_pixels": 4, "min_hud_pixels": 1,
+                          "min_playfield_colors": 2},
+                "actor": {"min_red": 150, "min_green": 80, "max_blue": 120},
+                "projectile": {"min_red": 180, "min_green": 85,
+                               "max_blue": 135, "min_pixels": 3},
+                "movement": {"min_actor_dx": 2},
+                "background": {"min_changed_fraction": 0.001,
+                                "min_observations": 3},
+                "combined": {"max_actor_dx_error": 1, "min_projectile_pixels": 3},
+                "composition": {"min_unique_colors": 2, "min_observations": 3},
+            },
+        }
+        baseline = frame(((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
+                          (2, 3, (220, 120, 20)), (3, 3, (220, 120, 20))))
+        stationary_scroll = frame(((65, 65, (20, 20, 20)),))
+        default_pair = {"action": [baseline] * 6, "control": [baseline] * 6}
+        runs: dict[str, object] = {
+            "right": copy.deepcopy(default_pair),
+            "left": copy.deepcopy(default_pair),
+            "fire": copy.deepcopy(default_pair),
+            "combined": copy.deepcopy(default_pair),
+            "scroll": {"action": [baseline] + [stationary_scroll] * 5,
+                       "control": [baseline] * 6},
+        }
+        return contract, runs, frame
+
+    def test_phase06_scroll_requires_coherent_horizontal_translation(self) -> None:
+        contract, runs, frame = self._phase06_pair_evidence_fixture()
+        # A static one-pixel difference repeated in every action/control pair is
+        # neither translation nor sustained scrolling.
+        self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["scroll"],
+                            "pass")
+
+        # Recoloring a fixed background feature must not count as translation.
+        recolored = copy.deepcopy(runs)
+        recolored["scroll"] = {
+            "action": [frame()] + [frame(((65, 65, (30 + index, 20, 20)),))
+                                    for index in range(1, 6)],
+            "control": [frame()] + [frame(((65, 65, (20, 20, 20)),))
+                                    for _ in range(5)],
+        }
+        self.assertNotEqual(evaluate_active_scene_pairs(contract, recolored)["scroll"],
+                            "pass")
+
+    def test_phase06_combined_requires_projectile_contrast_against_movement_control(self) -> None:
+        contract, runs, frame = self._phase06_pair_evidence_fixture()
+        actor = ((2, 2, (220, 120, 20)), (3, 2, (220, 120, 20)),
+                 (2, 3, (220, 120, 20)), (3, 3, (220, 120, 20)))
+        projectile = ((20, 4, (250, 120, 10)), (21, 4, (250, 120, 10)),
+                      (22, 4, (250, 120, 10)))
+        combo = [frame(actor)] + [frame(actor + projectile)] * 5
+        right = [frame(actor)] * 6
+        runs["right"] = {"action": right, "control": right}
+        runs["combined"] = {"action": combo, "control": combo.copy()}
+        self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["combined"],
+                            "pass")
+
+    def test_phase06_movement_requires_matched_t0_and_nontrivial_actor_track(self) -> None:
+        contract, runs, frame = self._phase06_pair_evidence_fixture()
+        left_actor = ((1, 2, (220, 120, 20)), (2, 2, (220, 120, 20)),
+                      (1, 3, (220, 120, 20)), (2, 3, (220, 120, 20)))
+        right_actor = ((3, 2, (220, 120, 20)), (4, 2, (220, 120, 20)),
+                       (3, 3, (220, 120, 20)), (4, 3, (220, 120, 20)))
+        # The offset is already present at t0 and never changes; endpoint-only
+        # centroids incorrectly call this player movement.
+        runs["right"] = {"action": [frame(right_actor)] * 6,
+                         "control": [frame(left_actor)] * 6}
+        self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["right"],
+                            "pass")
+
+        # A one-pixel animation point cannot stand in for a tracked actor.
+        runs["right"] = {"action": [frame(((3, 2, (220, 120, 20)),))] * 6,
+                         "control": [frame(((1, 2, (220, 120, 20)),))] * 6}
+        self.assertNotEqual(evaluate_active_scene_pairs(contract, runs)["right"],
+                            "pass")
 
     def test_phase06_pixel_predicates_require_complete_distinct_pair_captures(self) -> None:
         def frame(*points: tuple[int, tuple[int, int, int]]) -> bytes:
