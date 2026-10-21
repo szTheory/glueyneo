@@ -30418,6 +30418,88 @@ static void move_byte_data_register_to_postincrement_neighbors_stay_unsupported(
     }
 }
 
+/* MOVE.B Dn,-(An) is an 8-clock MC68000 operation (UM Rev. 9.1 Table 8-2,
+ * printed p. 8-2). MOVE sets N/Z from the byte, clears V/C and preserves X
+ * (PRM §4 MOVE, pp. 4-116–4-118). A7 byte predecrement is two to preserve
+ * stack alignment (PRM §2.2.4). */
+static void move_byte_data_register_to_predecrement_covers_all_register_pairs(void) {
+    static const uint8_t values[8] = {
+        UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0x7f), UINT8_C(0x80),
+        UINT8_C(0xff), UINT8_C(0x34), UINT8_C(0x81), UINT8_C(0x55),
+    };
+    for (unsigned address_register = 0u; address_register < 8u;
+         ++address_register) {
+        for (unsigned data_register = 0u; data_register < 8u;
+             ++data_register) {
+            setUp();
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x1100) |
+                (uint16_t)(address_register << 9) |
+                (uint16_t)data_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] =
+                    UINT32_C(0x5a5a0000) | (uint32_t)values[reg];
+                before.address_registers[reg] =
+                    UINT32_C(0x240) + (uint32_t)reg * UINT32_C(0x10);
+            }
+            before.address_registers[address_register] = UINT32_C(0x182);
+            before.ssp = before.address_registers[7];
+            before.usp = UINT32_C(0x350);
+            before.sr = UINT16_C(0x271f);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result run =
+                owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, run.reason);
+            TEST_ASSERT_EQUAL_UINT64(8u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(1u, (unsigned)(memory.reads - reads_before));
+            TEST_ASSERT_EQUAL_UINT(1u,
+                                   (unsigned)(memory.write_attempts - writes_before));
+            const uint32_t decrement = address_register == 7u ? 2u : 1u;
+            const uint32_t expected_address = UINT32_C(0x182) - decrement;
+            TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                    memory.byte_write_addresses[writes_before]);
+            TEST_ASSERT_EQUAL_HEX8(values[data_register],
+                                   memory.byte_write_values[writes_before]);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                                              (uint16_t)~UINT16_C(0x000f));
+            if (values[data_register] == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            if ((values[data_register] & UINT8_C(0x80)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                const uint32_t expected_register = reg == address_register
+                    ? expected_address : before.address_registers[reg];
+                TEST_ASSERT_EQUAL_HEX32(expected_register,
+                                        after.address_registers[reg]);
+            }
+            if (address_register == 7u) {
+                TEST_ASSERT_EQUAL_HEX32(expected_address, after.ssp);
+                TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            }
+            tearDown();
+        }
+    }
+}
+
 /* Unobserved address-register-direct and PC-relative neighbors stay closed.
  * MOVE.L Dn,-(An) is separately admitted below. */
 static void move_long_data_register_to_postincrement_neighbors_stay_unsupported(void) {
@@ -37872,6 +37954,7 @@ int main(void) {
     RUN_TEST(move_long_data_register_to_predecrement_odd_address_enters_address_error);
     RUN_TEST(move_byte_data_register_to_postincrement_writes_and_increments);
     RUN_TEST(move_byte_data_register_to_postincrement_neighbors_stay_unsupported);
+    RUN_TEST(move_byte_data_register_to_predecrement_covers_all_register_pairs);
     RUN_TEST(move_word_data_register_to_predecrement_covers_all_register_pairs);
     RUN_TEST(move_word_data_register_to_predecrement_odd_fault_keeps_base_update);
     RUN_TEST(move_word_data_register_to_predecrement_host_fault_and_counter_preflight);
