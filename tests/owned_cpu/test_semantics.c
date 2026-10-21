@@ -18054,6 +18054,116 @@ static unsigned sbcd_test_decode_decimal(uint8_t value) {
     return (unsigned)(value >> 4) * 10u + (unsigned)(value & UINT8_C(0x0f));
 }
 
+static uint8_t abcd_test_encode_decimal(unsigned value) {
+    return (uint8_t)(((value / 10u) << 4) | (value % 10u));
+}
+
+/* Register-direct ABCD is the 68000 packed-decimal byte form only. The PRM
+ * defines destination + source + X, C/X decimal carry and sticky Z; N/V are
+ * undefined and deliberately have no arithmetic oracle here. Valid BCD
+ * inputs are checked against an independent decimal reference. Timing is UM
+ * Rev. 9.1 Chapter 8 Table 8-11 (printed p. 8-9): ABCD 6(1/0). */
+static void abcd_register_data_register_pairs_use_decimal_carry_and_sticky_zero(void) {
+    for (unsigned source_register = 0u; source_register < 8u; ++source_register) {
+        for (unsigned destination_register = 0u; destination_register < 8u;
+             ++destination_register) {
+            const unsigned case_index = source_register * 8u + destination_register;
+            unsigned destination_decimal =
+                (destination_register * 13u + source_register * 7u + 41u) % 100u;
+            unsigned source_decimal =
+                (source_register * 23u + destination_register * 11u + 19u) % 100u;
+            if (source_register == destination_register) {
+                /* Aliasing reads one pre-instruction register value twice. */
+                source_decimal = destination_decimal;
+            }
+            const unsigned extend_in = case_index & 1u;
+            const unsigned zero_in = (case_index >> 1) & 1u;
+            const unsigned decimal_sum = destination_decimal + source_decimal +
+                extend_in;
+            const unsigned decimal_carry = decimal_sum >= 100u ? 1u : 0u;
+            const unsigned decimal_result = decimal_sum - decimal_carry * 100u;
+            const uint8_t expected_byte = abcd_test_encode_decimal(decimal_result);
+            const unsigned expected_zero = zero_in != 0u && decimal_result == 0u;
+
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(UINT16_C(0xc100) |
+                (uint16_t)(destination_register << 9) |
+                (uint16_t)source_register);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode
+            };
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state state;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &state));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                state.data_registers[reg] = UINT32_C(0x5a000000) |
+                    (uint32_t)abcd_test_encode_decimal((reg * 9u + case_index) % 100u);
+            }
+            state.data_registers[destination_register] = UINT32_C(0xa1b2c300) |
+                (uint32_t)abcd_test_encode_decimal(destination_decimal);
+            if (source_register != destination_register) {
+                state.data_registers[source_register] = UINT32_C(0xd4e5f600) |
+                    (uint32_t)abcd_test_encode_decimal(source_decimal);
+            }
+            state.sr = (uint16_t)(UINT16_C(0x270a) |
+                (extend_in != 0u ? UINT16_C(0x0010) : 0u) |
+                (zero_in != 0u ? UINT16_C(0x0004) : 0u));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+            const uint32_t source_before = state.data_registers[source_register];
+            const uint32_t destination_before = state.data_registers[destination_register];
+            const uint16_t sr_before = state.sr;
+            const size_t reads_before = memory.reads;
+
+            const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(6));
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                "ABCD.B Dm,Dn must execute as one instruction");
+            TEST_ASSERT_EQUAL_UINT64(6u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+            owned_cpu_observation observation;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), observation.pc);
+            if (source_register != destination_register) {
+                TEST_ASSERT_EQUAL_HEX32(source_before,
+                    observation.data_registers[source_register]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(
+                (destination_before & UINT32_C(0xffffff00)) | expected_byte,
+                observation.data_registers[destination_register]);
+            TEST_ASSERT_EQUAL_HEX16(
+                (uint16_t)(sr_before & UINT16_C(0xffe0)),
+                (uint16_t)(observation.sr & UINT16_C(0xffe0)));
+            TEST_ASSERT_EQUAL_UINT(decimal_carry,
+                (observation.sr & UINT16_C(0x0010)) != 0u ? 1u : 0u);
+            TEST_ASSERT_EQUAL_UINT(expected_zero,
+                (observation.sr & UINT16_C(0x0004)) != 0u ? 1u : 0u);
+            TEST_ASSERT_EQUAL_UINT(decimal_carry,
+                (observation.sr & UINT16_C(0x0001)) != 0u ? 1u : 0u);
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void abcd_predecrement_memory_form_stays_unsupported(void) {
+    const uint8_t memory_program[] = {0xc1u, 0x08u}; /* ABCD.B -(A0),-(A0) */
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(memory_program, sizeof(memory_program)));
+    const owned_cpu_run_result unsupported = owned_cpu_run(cpu, UINT64_C(32));
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, unsupported.reason);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+    tearDown();
+}
+
 /* Register-direct SBCD is the 68000 packed-decimal byte form only. The PRM
  * defines C/X borrow and sticky Z; N/V are undefined and deliberately have no
  * arithmetic oracle here. Valid BCD inputs are checked against decimal
@@ -36399,6 +36509,8 @@ int main(void) {
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(or_register_direction_neighbors_stay_unsupported);
     RUN_TEST(or_word_data_register_pairs_use_4_cycles);
+    RUN_TEST(abcd_register_data_register_pairs_use_decimal_carry_and_sticky_zero);
+    RUN_TEST(abcd_predecrement_memory_form_stays_unsupported);
     RUN_TEST(sbcd_register_data_register_pairs_use_decimal_borrow_and_sticky_zero);
     RUN_TEST(sbcd_register_counter_preflight_preserves_operands);
     RUN_TEST(sbcd_predecrement_memory_form_stays_unsupported);
