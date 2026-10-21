@@ -3009,18 +3009,23 @@ class ImporterTests(unittest.TestCase):
         frame_inputs = "1:0x1,2:0x0"
         sampled_inputs = [{"frame": 1, "mask": 1},
                           {"frame": 2, "mask": 0}]
+        include_samples = [True]
 
         def run_with_captures(*args, **kwargs):
             capture_directory = kwargs["capture_directory"]
             for frame in kwargs["capture_frames"]:
                 (capture_directory / f"frame-{frame:04d}.ppm").write_bytes(
                     b"P6\n320 224\n255\n" + bytes(320 * 224 * 3))
-            return {
+            result = {
                 "status": "active_frames_completed",
+                "active_frames_requested": qualification.MAX_ACTIVE_FRAMES,
                 "active_frames_completed": qualification.MAX_ACTIVE_FRAMES,
+                "capture_frames_requested": list(kwargs["capture_frames"]),
                 "capture_frames": list(kwargs["capture_frames"]),
-                "native_report_local": {"sampled_inputs": sampled_inputs},
+                "native_report_local": ({"sampled_inputs": sampled_inputs}
+                                         if include_samples[0] else {}),
             }
+            return result
 
         code_identity = {"path": "/tmp/fixture", "scope": "production",
                          "sha256": "a" * 64}
@@ -3047,17 +3052,20 @@ class ImporterTests(unittest.TestCase):
                                    side_effect=run_with_captures):
                 result = qualification.calibrate_active_scene(
                     input_root, None, contract_path, frame_inputs=frame_inputs)
-
-            self.assertEqual(result["status"], "active_scene_calibration_recorded")
-            contract = json.loads(contract_path.read_text(encoding="utf-8"))
-            report_path = Path("local/qualification") / contract["run_report"]
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(contract["sampled_inputs"], sampled_inputs)
-            self.assertEqual(
-                contract["observations"]["calibration_configuration_identity"],
-                report["configuration_identity"])
-            self.assertTrue(qualification.active_scene_calibration_evidence_is_valid(
-                contract, report))
+                self.assertEqual(result["status"], "active_scene_calibration_recorded")
+                contract = json.loads(contract_path.read_text(encoding="utf-8"))
+                report_path = Path("local/qualification") / contract["run_report"]
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertEqual(contract["sampled_inputs"], sampled_inputs)
+                self.assertEqual(
+                    contract["observations"]["calibration_configuration_identity"],
+                    report["configuration_identity"])
+                self.assertTrue(qualification.active_scene_calibration_evidence_is_valid(
+                    contract, report))
+                include_samples[0] = False
+                missing_samples = qualification.calibrate_active_scene(
+                    input_root, None, contract_path, frame_inputs=frame_inputs)
+                self.assertEqual(missing_samples["calibration_outcome"], "incomplete")
         finally:
             contract_path.unlink(missing_ok=True)
             shutil.rmtree(temporary_root, ignore_errors=True)
