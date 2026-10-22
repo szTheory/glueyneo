@@ -81,12 +81,21 @@ Run the compiled-C/Python boundary and corruption checks with:
 python3 -B -m unittest discover -s experiments/actor_anchor -p test_submission_stamp.py -v
 ```
 
-A source/build manifest was recorded before one bounded actual pinned-frontend
-attempt. The frontend produced source observations but could not acquire foreground
-input before its first screenshot. The run is incomplete with zero captures;
-read-only session flags confirm a locked console. Both owned frontend and temporary
-keep-awake child were reaped. The failed run is preserved. Requested-to-actual
-submission delay, conservative interval width and actual-PNG stamp decoding remain
-unmeasured. Resume only after the user unlocks the session; retain this failure,
-recheck source identities and use a fresh capture directory. No settings change,
-unlock automation or new private campaign is part of this prototype.
+Actual pinned-frontend runs now provide independently checked PNG measurements.
+The locked zero-capture attempt and a later mutable-buffer PNG with missing stamp
+remain preserved. Immutable submissions produced widths 48/4/4 (skews 45/1/0);
+prefocus/per-frame observations produced widths 4/2/3 (skews 4/1/1). Restoring
+mutable buffers and setting only `threaded_data_runloop_enable=false` in a fresh
+disposable configuration produced widths 8/3/4 (skews 6/1/2). Each successful run
+has three valid stamps/masks 0/1/0, source-bound intervals, current manifests,
+clean exit and owned frontend/keep-awake cleanup. Width is the conservative source
+interval, distinct from requested-to-actual delay. Unique stamped identity is
+synthetic-only; private unstamped identity and universal width-at-most-three are
+not established.
+
+Pinned source retains a borrowed raw frame pointer until screenshot conversion;
+a native aliasing probe and immutable-storage intervention support the lifetime
+hazard without observing the precise worker race. See the current
+[reviewed disposition](../../.planning/workstreams/first-playable-game/phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
+for exact source revision/seams and a producer-owned snapshot proposal. No
+production frontend/configuration, private oracle or acceptance criterion changed.

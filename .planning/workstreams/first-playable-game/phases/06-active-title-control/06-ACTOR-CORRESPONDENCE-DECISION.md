@@ -7,14 +7,28 @@ acceptance remains false. All earlier failed evidence is preserved.
 
 ## Current disposition
 
-Latest continuation: the public-GNFX acquisition prototype is built and reviewed,
-with compiled-C/independent-decoder negatives. One actual pinned-frontend attempt
-produced source observations but failed foreground acquisition before its first
-screenshot. Read-only flags confirm the locked console; both owned frontend and
-temporary keep-awake child were reaped. No actual-PNG stamp/timing result exists.
-The next action is physical session unlock followed by the same bounded synthetic
-diagnostic with fresh captures and source identities. Production sources, frontend
-and private acceptance contract remain unchanged; the failed run stays preserved.
+The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
+measurements and independent review. Preserve the earlier locked/zero-capture
+attempt and the later mutable-buffer PNG rejected for missing stamp. Immutable
+submission storage yielded three valid screenshots (interval widths 48/4/4,
+requested-to-actual skews 45/1/0). Pre-acquired foreground and per-frame diagnostic
+observations reduced these to widths 4/2/3 and skews 4/1/1. A final fresh-process
+mutable-buffer run with only the existing disposable-config setting
+`threaded_data_runloop_enable=false` yielded widths 8/3/4 and skews 6/1/2.
+All successful runs decoded masks 0/1/0; hashes, source intervals, current manifests,
+clean exits and owned-child cleanup were independently checked. These are bounded
+synthetic measurements, not universal width-at-most-three or private exact-frame
+proof. No production adapter, pinned frontend or private configuration changed.
+
+Pinned RetroArch revision `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576`
+borrows submission memory in `gfx/video_driver.c:3781`; its raw screenshot path
+retains that pointer in `tasks/task_screenshot.c:305,518` and converts it later
+in the queued handler (`:95–125,173,419`). Native aliasing and the immutable-buffer
+intervention support a lifetime hazard; actual worker read timing was not observed.
+The existing false setting selects regular inline task gathering in a fresh process
+(`libretro-common/queues/task_queue.c:225–251,793,840–853`), after Cocoa runloop
+iteration (`ui/drivers/cocoa/cocoa_common.m:104–116`). This explains the discriminator,
+not the original replay-valid actor correspondence failures.
 
 The user selected the recommended source-grounded anchor investigation. The
 concrete [experimental prototype](../../../../../experiments/actor_anchor/README.md)
@@ -42,15 +56,41 @@ the synthetic tests. It did not independently replay the overlay. Source and
 exact private measurements remain ignored. No evaluator, native schedule,
 threshold, region, control or acceptance contract changed.
 
-The next concrete recommendation is a bounded source-bound frontend acquisition
-prototype that records the requested/actual successful-video submission and
-sampled keyboard mask while preserving actual frontend screenshots. Establish
-its measured uncertainty on original synthetic content before any new private
-campaign. The narrow recorded windows are a design hint, not a replacement for
-existing bounds or evidence about future histories. Continue ordinary unchanged-
-claim diagnostics within the authorized debug; a concrete claim/architecture
-amendment still requires review. The original combined defect, Plan06-04 and
-Phase06 remain unresolved.
+## Proposed next bounded acquisition prototype
+
+Recommend a public-synthetic-only producer-owned snapshot experiment. It requires
+a new disposable frontend/adapter diagnostic interface and artifact identity;
+this is a prospective architecture proposal, not an adopted acceptance repair.
+The adapter supplies versioned metadata immediately before its valid software
+`video_cb`: next successful-video sequence and the input mask sampled for that
+submission. The frontend pairs that metadata with exactly that callback, deep-copies
+the selected frame before returning to the producer, and queues only the owned
+immutable copy plus sequence/mask for PNG encoding. A requested target selects the
+submission explicitly; metadata alone does not request a capture. Cached redraws
+must not consume metadata or count as new successful submissions.
+
+Fail closed on missing, stale, duplicate or out-of-order metadata; unsupported
+geometry/format; allocation failure; and requested/actual mismatch. Bound one
+pending request and snapshot, retain ownership through worker completion, and
+emit the PNG hash with bound sequence/mask. Test delayed encoding while the
+producer overwrites its mutable buffer, redraws, failed/blank submissions,
+mask transitions and malformed metadata using original synthetic content.
+Preserve real frontend screenshots and all failed artifacts. The current official
+frontend stays the baseline; any future private adoption needs reviewed new
+identities and prospective calibration. A correct snapshot does not identify the
+semantic player, establish equal guest/input phase across histories, or prove the
+joint two-of-three movement criterion. Those remain separate obligations.
+
+The strongest unchanged-artifact alternative is the existing false task setting
+plus bounded observation/scheduling changes. It has one positive synthetic run,
+but measured widths still exceed three. Naively making the complete retained
+private burst per-frame exceeds the existing 255-record producer bound; no limit
+increase or private campaign is proposed. Confidence is high in the measured
+synthetic results and source ownership trace, moderate in the proposed copy seam,
+and low that acquisition alone repairs the original defect. Evidence changing
+the recommendation would be an unchanged-artifact acquisition design with proved
+adequate bounds, or a synthetic counterexample to callback/metadata binding.
+The original defect, Plan06-04 and Phase06 remain unresolved.
 
 ## Established findings
 

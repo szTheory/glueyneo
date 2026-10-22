@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; public synthetic acquisition blocked by locked console before screenshot; original acceptance unresolved
+stopped_at: Phase06 combined actor debug; bounded synthetic acquisition measured/reviewed; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Combined debug built a reviewed public synthetic acquisition prototype; actual run blocked before screenshot by locked console with owned cleanup complete. Original acceptance, Plan04 and Phase06 remain incomplete.
+last_activity_desc: Combined debug measured reviewed actual synthetic PNG acquisition; final widths 8/3/4 remain insufficient for a universal narrow bound. Original acceptance, Plan04 and Phase06 remain incomplete.
 ---
 
 # Project State
@@ -78,20 +78,17 @@ Plan04 SUMMARY, whole-phase verification, named UAT, Phase07 or shipping is clai
 The selected source-allocation anchor did not qualify. Bounded original-core
 window screening remains diagnostic only; see the
 [reviewed disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
-A concrete public-GNFX source-bound acquisition prototype is built and reviewed.
-Its one actual pinned-frontend attempt failed before a screenshot because the
-console is locked; both owned frontend and keep-awake child were reaped. No
-submission-delay measurement or private acceptance follows from its source logs.
+Actual public-GNFX screenshots are independently reviewed; final mutable-buffer/
+false-task-config widths are 8/3/4, skews 6/1/2. Prior failures are retained and
+owned children reaped. There is no current physical unlock prerequisite.
 
-After the user unlocks the console, resume the same bounded public synthetic
-diagnostic with fresh capture directories and current source identities. Named
-continuation command:
-`$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
-
-Measure requested/actual successful-video submission, sampled keyboard masks and
-real screenshot interval uncertainty. Preserve the failed locked run. Task02 and acceptance-
-dependent Task03 closeout remain incomplete; keep GAME-03/GAME-04 Pending and
-T-06-12 open. After focused debug, resume with
+Next: review the concrete public-only producer-owned snapshot interface in the
+[disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
+before changing the pinned frontend/adapter diagnostic protocol. Exact continuation:
+`$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
+No private adoption or acceptance repair follows from synthetic frame identity.
+Task02 and acceptance-dependent Task03 remain incomplete; GAME-03/GAME-04 Pending,
+T-06-12 open. After focused debug, resume
 `$gsd-execute-phase 06 --ws first-playable-game`. Do not start verify-work,
 Phase07 or shipping before execution is complete and the user continues.
 See [current checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md),
@@ -129,5 +126,5 @@ failed results remain in their committed artifacts and the
 ## Session
 
 **Last session:** 2026-10-22T23:07:56Z
-**Stopped at:** Public synthetic capture diagnostic blocked by locked console; original combined acceptance and selected sanitizer timeout remain unresolved
+**Stopped at:** Bounded synthetic acquisition reviewed; producer-owned snapshot proposal pending; original combined acceptance and selected sanitizer timeout unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md

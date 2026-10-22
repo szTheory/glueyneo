@@ -10,8 +10,22 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: User must unlock the graphical session, then resume the one bounded public-GNFX actual-frontend acquisition diagnostic under its existing authorization. Verify current source/build identities and fresh directories; retain failed locked run, acquire real PNGs, compare requested/actual successful-video submission and conservative intervals, and finally clean up owned frontend/assertion. No private campaign or contract mutation.
-checkpoint: human-action; locked graphical console prevents actual screenshot. Root has asked user to unlock and report ready; no direction or routine-permission question is pending.
+next_action: Review the concrete public-only producer-owned snapshot proposal in 06-ACTOR-CORRESPONDENCE-DECISION.md before changing frontend/adapter protocol: pair versioned next-successful-video/mask metadata with exactly its valid callback, deep-copy selected bytes before producer return, queue owned immutable snapshot; reject stale/missing metadata and redraw consumption. No further GUI this bounded cycle. Original acceptance remains unresolved; private adoption requires prospective review/calibration.
+checkpoint: User explicitly resumed this debug; current read-only availability permits the authorized bounded diagnostic. No generic permission or human-verification gate.
+
+reasoning_checkpoint:
+  hypothesis: The synthetic screenshot can omit the stamp because the frontend screenshot task retains the reused callback pointer and reads pixels during the next unstamped render, instead of copying submitted bytes when queued.
+  confirming_evidence:
+    - Exact diagnostic binary emits valid stamps in immediate native callbacks, while the actual PNG contains unstamped all-black stamp rows; original fixture marker is visible.
+    - Native pointer probe shows callback1 memory changes to submission2; pinned frontend source stores frame_cache_data pointer and passes it through queued screenshot state to later conversion without a raw-path copy.
+  falsification_test: If the same actual frontend screenshot still omits/corrupts the stamp when each submitted buffer is immutable for the complete bounded invocation, reused mutable submission memory does not sufficiently explain this failure.
+  fix_rationale: A synthetic-only per-invocation array retains every submitted buffer unchanged through frontend worker completion, removing overwrite during rerender without changing screenshot source or guest input.
+  blind_spots: Actual worker read time is not observed; source plus native aliasing supports but does not fully prove that exact race. Private replay-valid captures remain a separate original failure; no transfer or hardware truth follows.
+  candidate_causes:
+    - code: diagnostic reuses render/submission memory while raw screenshot task retains borrowed pointer
+    - environment: screenshot worker scheduling overlaps rerender
+    - configuration: first screenshot also acquired foreground, widening request interval independently of pixel ownership
+  and_gate: Yes for the candidate ownership mechanism; borrowed mutable memory and delayed worker read are both required. Source-frame phase/tolerance failure in original private evidence remains unresolved.
 bug_class: heisenbug-mandelbug (host acquisition varies; offline evaluator is deterministic)
 sbfl: skipped; no per-test coverage spectrum represents the retained asynchronous capture failure
 candidate_causes:
@@ -29,6 +43,32 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Final mutable-buffer/false-task-config actual GNFX run, pinned source trace and independent review.
+  found: Three real PNGs decode masks0/1/0; source widths8/3/4 and requested skews6/1/2. Manifest/config hashes, interval endpoints/masks/inclusion, clean0 exit and both cleanup flags independently verified. Pinned frontend borrows raw frame pointer until queued conversion; false in a fresh process selects regular inline gather. Exact worker read race remains unobserved.
+  implication: Existing config avoids the earlier missing stamp in one bounded run but establishes neither universal width<=3 nor private repair. Concrete next architecture proposal binds producer-owned copied bytes to adapter successful-video/mask metadata; semantic identity/equal guest phase/joint movement acceptance remain separate unknowns. Original debug stays investigating.
+
+
+- timestamp: 2026-10-22
+  checked: Per-frame/prefocus actual GNFX probe and independent final PNG/source review.
+  found: Three actual PNGs valid, masks0/1/0, interval widths4/2/3 and requested skews4/1/1.85 records parse within unchanged producer/collector bound; manifest/source checks and clean owned cleanup pass. Reviewer independently decoded all3. Warm intervals tighten versus4/4, but cold request remains width4 despite prefocus. No universal at-most3 result.
+  implication: Logging granularity contributes to interval width. Pinned source trace reveals an existing task-queue configuration discriminator: raw screenshot queues borrowed pointer for later conversion; false task threading selects synchronous regular gather. Test mutable-buffer GNFX with that existing setting before considering frontend patches or private adoption.
+
+- timestamp: 2026-10-22
+  checked: Bounded immutable-buffer actual frontend follow-up and independent capture/identity review.
+  found: Three actual PNGs passed stamp CRC/copy checks, mask0/1/0 and source-interval inclusion. Requested/actual skews45/1/0 and source widths48/4/4; initial target included foreground acquisition. Independent reviewer decoded all PNGs and checked hashes, manifest binding and clean exit/owned cleanup. Source lifetime intervention supports the synthetic mutable-buffer hazard; direct worker read timing remains unobserved.
+  implication: Synthetic actual frame identity is measured, not private unstamped identity. Warm request latency0–1 differs from conservative width4. Test finer requested observation granularity with pre-acquired foreground as a bounded diagnostic; no production protocol, source or acceptance change.
+
+- timestamp: 2026-10-22
+  checked: Unlocked actual synthetic attempt, exact-binary native callback/pointer probes and pinned frontend raw screenshot source.
+  found: One real PNG captured then rejected CRC/copy; it contains the original marker but no stamp. Immediate native callbacks decode valid1/2 stamps, while callback1 pointer reused and after callback2 decodes2. Frontend source69a4f0ea stores frame_cache_data as submitted pointer and queues raw screenshot state retaining it for later conversion. Both owned children reaped. Failed PNG/report and original diagnostic sources/binary preserved.
+  implication: Test a synthetic-only immutable-submission discriminator, not a speculative production repair. The actual worker-read race is a source-supported hypothesis until intervention; original private captures already passed fullRGB replay and are not explained by this diagnostic failure.
+
+- timestamp: 2026-10-22
+  checked: Current read-only console/foreground availability after explicit user continuation.
+  found: Console is active and the earlier locked flag is absent; independent foreground read reports Terminal. No GUI input, unlock or settings change was performed during these checks.
+  implication: The prior physical block is not currently observed. Attempt the already prepared bounded public synthetic acquisition once with its source identity/freshness/cleanup checks; keep original locked attempt preserved.
 
 - timestamp: 2026-10-22
   checked: Final independent synthetic source/result/tiny-doc review and fresh scoped verification.

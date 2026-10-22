@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: combined-debug-public-synthetic-acquisition-locked-console
+checkpoint: combined-debug-public-synthetic-acquisition-measured
 source_head: 52c69d1b
 requirements_completed: []
 coverage:
@@ -53,24 +53,20 @@ Plans 06-01, 06-02 and 06-03 are complete. Plan 06-04 is incomplete;
 GAME-03/GAME-04 remain pending. No Plan04 SUMMARY or whole-phase completion
 claim is created. Named verification, Phase07 and shipping have not started.
 
-## Current debug continuation — public synthetic acquisition blocked
+## Current debug continuation — bounded synthetic acquisition measured
 
-The source-allocation anchor investigation and bounded original-core window
-screen are recorded in the [reviewed disposition](06-ACTOR-CORRESPONDENCE-DECISION.md).
-Neither repairs the original combined acceptance failure. A public-GNFX-only
-source-bound submission-stamp diagnostic is built and independently reviewed;
-production sources, pinned frontend and private contract are unchanged. Its
-one actual frontend attempt produced source observations but failed foreground
-acquisition before any screenshot. Read-only flags confirm the locked console;
-both owned frontend and temporary keep-awake child were reaped. The failed run
-remains preserved and actual screenshot timing is unmeasured.
+The [reviewed disposition](06-ACTOR-CORRESPONDENCE-DECISION.md) records actual
+synthetic PNG measurements and exact source trace. Final mutable-buffer/false-task-
+config widths are 8/3/4 and requested skews 6/1/2; all three stamps/masks 0/1/0,
+source identities and cleanup passed independent review. Earlier locked and
+missing-stamp failures remain preserved. No current physical prerequisite remains.
+No universal width-at-most-three, private exact-frame or semantic-player claim follows.
 
-After the user unlocks, resume the same bounded synthetic diagnostic with fresh
-captures and current source identities. Do not repeat a private campaign or
-infer screenshot timing from logs alone. Exact continuation:
-`$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
-Plan04/Phase06 remain incomplete; all acceptance/security failures below retain
-their status.
+Next review the concrete public-only producer-owned snapshot interface before
+changing the pinned frontend/adapter diagnostic protocol. Continue with
+`$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
+Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
+all acceptance/security failures below retain their status.
 
 ## Retained acceptance — combined actor tracking failed
 
