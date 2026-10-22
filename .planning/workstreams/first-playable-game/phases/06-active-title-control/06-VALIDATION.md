@@ -161,3 +161,59 @@ keep-awake/manual-availability choice has not been applied.
 
 The qualification-runner regression passed1/1 in137.56seconds after the rights
 inventory refresh. Named whole-phase hooks remain pending Plan04 completion.
+
+### Current continuation
+
+Fresh owned-debug configure/build and full CTest passed **73/73** in
+**118.44seconds**. Fresh sdk-asan-ubsan configure/build and the five selected
+board, callback, input-observation, import and failure CTests passed **5/5** in
+**153.69seconds**, with no sanitizer diagnostic. These runs follow the final
+source repairs; no runtime, collector or evaluator source changed during this
+continuation. They do not establish private frontend acceptance or sanitize
+Python. Current documentation/security checks are included in the public suite.
+
+A complete frontend calibration after the fixed HUD reference passed all causal
+predicates but failed moving scenery exact pixels. Independent calibration-only
+review selected the same scenery region in its neutral control. A new full
+calibration then passed ten roles/sixty captures, temporal alignment and all
+predicates. The parent inspected all four exact reference captures before
+freezing. Fresh complete acceptance passed all causal predicates but failed only
+the HUD palette crop's timer area; the other three exact references matched.
+Both failed campaigns remain preserved. No aggregate acceptance is inferred.
+
+Independent follow-up review supports a timer-free neutral HUD palette region,
+static across six calibration captures and retaining thirty-three colors against
+the unchanged eight-color floor. The parent inspected its exact capture. The
+fixed HUD label and neutral scenery are also static in their calibration
+contexts; the player reference is only an initial layer snapshot. All counts,
+thresholds, controls and causal predicates remain unchanged. Another exact
+reference mismatch requires focused capture-binding debugging rather than
+another golden adjustment. See the expanded oracle decision.
+
+The first calibration of this third prospective correction stopped before
+captures while the session was locked. The user restored the session; approved
+bounded keep-awake is active before a new full calibration. Native read-only
+replay still validates current identities, unchanged native projection,
+ten-role/sixty-capture denominator and pixel predicates. Frontend qualification,
+T-06-12 closure, Task03 final closeout and whole-phase hooks remain pending.
+
+
+### Final current result and escalation
+
+After unlock and approved bounded keep-awake, the latest complete calibration
+finished ten roles and sixty captures. Temporal alignment and all seven causal/
+scene predicates passed; composition and aggregate failed only the animated
+initial player snapshot. All three fixed references matched. Independent review
+confirms current identities and supports phase ambiguity under exact-frame-
+unknown screenshots: paired neutral captures differ at the same nominal target
+inside overlapping intervals. This is a failed complete calibration, not frozen
+acceptance. Stop further reference repairs and use focused capture-binding/oracle
+debugging after three prospective corrections. No runtime or evaluator source
+changed. The owned keep-awake process is stopped; no frontend child remains.
+
+The fresh public73/73 and selected sanitizer5/5 results above remain current.
+Frontend remains unfrozen, T-06-12 high-open and Plan04 incomplete. Nyquist
+compliance, final security closure and whole-phase goal verification remain
+pending; no failed composition check is reclassified as manual-only or passed.
+Concrete next named command:
+`$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.

@@ -5,8 +5,8 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase06 Plan04 Task02; static-reference calibration needs session unlock
-last_updated: "2026-10-22T03:19:38Z"
+stopped_at: Phase06 Plan04 Task02; repeated exact-pixel reference failures require focused debug
+last_updated: "2026-10-22T16:25:44Z"
 state_head: c31014f8
 progress:
   total_phases: 4
@@ -14,8 +14,8 @@ progress:
   total_plans: 70
   completed_plans: 69
 milestone_name: First Playable Game
-last_activity: 2026-10-21
-last_activity_desc: Native acceptance current; complete frontend acceptance failed moving exact-pixel reference. Prospective fixed HUD reference independently reviewed, new calibration interrupted by lock; frontend unfrozen. Public73/73 and applicable runtime sanitizer5/5 pass.
+last_activity: 2026-10-22
+last_activity_desc: Public73/73 and fresh ASan/UBSan5/5 pass. Full current frontend calibration passes temporal and all causal predicates but fails animated player exact pixels after three prospective reference corrections. Independent review confirms phase ambiguity; frontend unfrozen, debug escalation required.
 ---
 
 # Project State
@@ -53,23 +53,23 @@ freshness. The latest execute continuation repaired unbounded active output
 (c8162da3/c31014f8), with focused regressions and independent re-review. No
 runtime C or dependency change was made in this continuation.
 
-Current fresh native calibration preserves all six reviewed captures exactly;
+The retained current native calibration preserves all six reviewed captures exactly;
 ten unique native pair/role invocations and sixty captures pass all eight
 predicates plus aggregate. The retained native contract snapshot has the same
 native projection as the current contract. Two frontend calibrations crossing
-collector source changes were rejected and preserved. Final current-source
+collector source changes were rejected and preserved. An earlier same-source
 frontend calibration completed ten roles/sixty captures with temporal and all
 scene predicates passing; four exact captures were inspected before freezing.
 
-Fresh frozen frontend acceptance completed seven cases, then failed owned
+An earlier frozen frontend acceptance completed seven cases, then failed owned
 foreground acquisition in case eight. The sole owned child was alive; readable
-foreground belonged to loginwindow. Current console state reports locked, and
+foreground belonged to loginwindow. Console state at that failure was locked, and
 session logs show lock/foreground restriction about five seconds before the
 failure report write time. Individual activation-event wall timestamps are not
-available. Aggregate acceptance remains incomplete. Do not stitch partial runs
+available. That aggregate remains incomplete. Do not stitch partial runs
 or change criteria. Earlier unrelated failures retain unknown causes.
 
-Final full owned-debug checks passed73/73 in138.26seconds; final affected four
+The preceding full owned-debug checks passed73/73 in138.26seconds; its affected four
 registered checks passed4/4 in32.00seconds. Five selected ASan/UBSan runtime
 checks passed5/5 in168.38seconds before host-only repairs; runtime C is unchanged.
 The standalone focused group ran48tests with one helper skip; registered
@@ -82,27 +82,47 @@ actual frontend acceptance. Whole-phase hooks and goal verification remain pendi
 
 ## Next Action and Blocker
 
-After unlock, full frontend acceptance completed ten roles/sixty captures;
-seven scene/control predicates passed but composition failed only its moving
-projectile crop. Independent review found exact-frame pixels unsuitable for
-this interval-only capture. One fixed HUD-label reference was selected from
-calibration evidence and directly inspected. Its claim is HUD/FIX overlay,
-not exact frontend projectile-layer pixels or standalone transparency proof.
-All other references, counts, thresholds, schedules and projectile predicates
-remain unchanged. Native contract projection equality was verified.
+Three independently reviewed prospective reference corrections addressed moving
+projectile, scrolling scenery and timer pixels. All failures and prior contracts
+remain retained. The fixed HUD label, stationary neutral scenery and timer-free
+neutral HUD references now match in a new complete calibration. No runtime,
+collector, evaluator, native projection, causal predicate, count or threshold
+changed. No acceptance hash was adopted as a new golden.
 
-Frontend is now **unfrozen**. The new calibration completed one case before
-macOS locked again during case two. The user was asked to unlock and choose a
-30-minute-bounded keep-awake process or manual availability; none was applied.
-Wait for restoration, then complete new calibration, four exact-capture reviews,
-freeze and fresh complete acceptance. No stale/failed receipt is rewritten.
+After the user restored the session, approved bounded keep-awake was active
+before the new calibration. Ten roles and sixty captures completed with temporal
+alignment and all seven causal/scene predicates passing. Composition and
+aggregate failed only at the initial player snapshot. Independent read-only
+review confirms current source/core/app/media/configuration/report identities.
+Neutral paired captures at the same nominal target differ despite overlapping
+successful-video intervals and identical sampled masks; idle animation varies
+across later neutral captures. Screenshots still record exact frame unknown.
+This supports phase ambiguity in the exact-pixel oracle, not a proven renderer
+fault. Frontend remains **unfrozen**; this complete calibration remains failed.
+
+Stop further reference adjustments. The execute workflow's three-retry deviation
+limit has been reached for this oracle repair; session-lock interruptions are
+separate prerequisites, not repair attempts or a lifetime run quota. The next
+focused debug objective is bounded private submitted-frame/phase binding for the
+player region and comparison at the same exact sequence. If exact binding is
+impractical, investigate a phase-independent actor-presence/identity/trajectory
+oracle that retains the layer claim and original compositor regressions. Do not
+select another screenshot digest, relax thresholds or freeze failed evidence.
+
+Fresh public configure/build/CTest passed73/73 in118.44seconds. Fresh selected
+ASan/UBSan checks passed5/5 in153.69seconds. Read-only native replay still
+validates current identities, unchanged projection, ten-role/sixty-capture
+coverage and pixel predicates. The owned keep-awake process is stopped and no
+RetroArch process remains. No system settings or unlock automation changed.
+
+Plan04 Task02 and Task03 final closeout remain incomplete; T-06-12 stays high-open.
+No Plan04 SUMMARY, GAME-03/GAME-04 completion, Phase06 acceptance, named
+verify-work, Phase07 or shipping is claimed. Next named command:
+`$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
+After the focused debug boundary, resume execute for necessary calibration,
+freeze and fresh complete native/frontend evidence at the covered identities.
 See [oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md)
 and [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
-
-Task02 and Task03 final closeout remain incomplete; no Plan04 SUMMARY,
-GAME-03/GAME-04 completion or Phase06 acceptance is claimed. Whole-phase hooks,
-named verify-work, Phase07, shipping and release remain unstarted. At a new
-named boundary: `$gsd-execute-phase 06 --ws first-playable-game`.
 
 ## Decisions and Continuity
 
@@ -134,6 +154,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:**2026-10-22T03:19:38Z.
-**Stopped at:**Plan06-04 Task02; prospective reference calibration needs unlock.
+**Last session:**2026-10-22T16:25:44Z.
+**Stopped at:**Plan06-04 Task02; interval-only composition oracle requires focused debug.
 **Resume file:**[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

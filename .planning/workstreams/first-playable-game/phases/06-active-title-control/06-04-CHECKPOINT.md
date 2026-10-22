@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: prospective-static-reference-calibration-blocked-by-lock
+checkpoint: interval-only-composition-oracle-debug-escalation
 source_head: c31014f8
 requirements_completed: []
 ---
@@ -438,3 +438,85 @@ references, freeze, then run complete fresh frontend acceptance. The current
 native acceptance remains applicable to its unchanged native projection.
 Task02 and Task03 closeout remain incomplete. No SUMMARY, whole-phase hooks,
 Phase06 acceptance, verify-work, Phase07 or shipping is claimed.
+
+
+## Latest continuation — stationary references and timer exclusion
+
+The user restored the unlocked session. A full ten-role/sixty-capture calibration
+passed all causal predicates but failed scrolling scenery exact pixels; the fixed
+HUD label matched. Independent review selected the same scenery region in the
+same pair's neutral control, static across all six calibration captures. The
+parent visually confirmed actor-free scenery. Counts, thresholds and actual
+scroll predicates were unchanged. The failed calibration remains preserved.
+
+New full calibration passed temporal alignment and all eight predicates plus
+aggregate. The parent inspected all four exact reference captures and froze
+through the maintained validator. Fresh full acceptance completed ten roles and
+sixty captures with every causal predicate passing, but composition failed only
+at the broad HUD palette reference's timer area. Player, fixed HUD label and
+neutral scenery references matched. This complete failed acceptance is retained.
+
+Independent follow-up used successful calibration alone to support excluding
+the timer from the neutral HUD palette reference. The proposed region is static
+across six neutral captures and retains thirty-three colors against the unchanged
+eight-color floor. Other reference stability and claim limits were reviewed;
+the player reference establishes only an initial snapshot, not persistent idle
+pixels. The parent inspected the exact capture. Only this frontend region and
+its calibration-derived digest changed prospectively; no source or native
+projection changed. Another mismatch escalates to focused capture-binding debug.
+
+The third prospective correction remains unqualified. Its new calibration
+failed foreground acquisition before any capture; console state confirms locked.
+The user approved temporary keep-awake. The owned bounded assertion was stopped
+after the preceding GUI campaign, and its later replacement cannot unlock an
+already locked session. Both owned assertions are stopped; no settings changes
+or unlock automation occurred. The user has been asked to unlock and reply
+“ready.” Start approved bounded keep-awake before the next complete calibration,
+then inspect all four new references, freeze and run fresh complete acceptance.
+Stop the assertion when GUI work ends. Retain all failed runs.
+
+Read-only replay still validates the native receipt's current source, contract
+projection, ten-role/sixty-capture denominator and pixels. Frontend remains
+unfrozen with incomplete calibration. Task02 and Task03 final closeout remain
+incomplete; T-06-12 stays high-open. No Summary, whole-phase acceptance, named
+verify-work, Phase07 or shipping. Named resume:
+`$gsd-execute-phase 06 --ws first-playable-game`.
+
+
+## Current checkpoint — complete calibration failed animated player reference
+
+The user restored the session again. Approved bounded keep-awake was started
+before testing; the fresh calibration completed ten roles and sixty captures.
+Temporal alignment and all seven causal/scene predicates passed. Composition
+and aggregate failed only the initial player exact-pixel reference; timer-free
+neutral HUD, fixed firing HUD label and neutral scenery references matched.
+This is a complete failed calibration, not incomplete foreground acquisition,
+frozen acceptance or an aggregate pass. The owned assertion was stopped when
+GUI work ended. No unrelated process was controlled or system setting changed.
+
+Independent read-only review confirms current pinned app, core/source/evaluator,
+collector, media, schedule, configuration, native projection and report bindings.
+The neutral paired player crops differ at the same nominal target and same mask
+within overlapping successful-video intervals. Idle animation varies across
+neutral captures; exact submitted frame remains unknown. This supports an
+interval/animation phase mismatch in the oracle, not a demonstrated renderer
+fault. The three fixed references retain their reviewed calibration scopes.
+
+Stop after three prospective corrections under the installed execute-plan
+per-deviation retry limit. Session-lock interruptions are not counted as fixes
+and no lifetime run quota is introduced. No fourth golden adjustment, threshold
+relaxation, failed-receipt rebinding or freeze is authorized by this result.
+The focused debug objective is a bounded private player-region diagnostic bound
+to the exact video_refresh submission (or a unique submitted-frame match), then
+paired comparison at equal sequences. If impractical, investigate a justified
+phase-independent actor-presence/identity/trajectory oracle that preserves the
+layer assertion and original compositor regressions.
+
+Fresh public configure/build/CTest passed73/73 in118.44seconds; fresh five
+selected ASan/UBSan checks passed5/5 in153.69seconds. Native read-only replay
+still passes current identity, unchanged projection, denominator and pixels.
+No production source changed in this continuation. Task02 and Task03 final
+closeout remain incomplete, T-06-12 remains high-open, and frontend remains
+unfrozen. No Plan04 Summary, phase acceptance, named verify-work, Phase07,
+shipping or release. Next named command:
+`$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.

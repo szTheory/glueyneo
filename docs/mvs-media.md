@@ -346,30 +346,40 @@ slowdown. Snapshot composition does not establish arbitrary mid-scanline or
 raster-effect accuracy, analog RGB correctness, performance, or full-game
 compatibility. Audible sound qualification remains Phase07.
 
-Current-source native pairs and frontend calibration passed, but fresh frozen
-frontend acceptance remains incomplete: macOS locked during a later case after
-seven completed invocations. A later full run completed all ten roles and passed scene/control predicates,
-but failed one temporally unstable exact projectile-region composition
-reference. No aggregate actual active-play acceptance is claimed. The session must be unlocked and available;
-loginwindow foreground restriction cannot qualify as guest input. The current
-checkpoint retains this environmental failure separately from older unknown
-failures. Acceptance and named Phase06 verification remain pending.
+Current-source native pairs pass. Complete actual frontend campaigns have
+passed all selected causal predicates, but aggregate acceptance remains failed
+at exact composition references affected by screenshot timing. The failures
+remain preserved. macOS session locks also interrupt foreground acquisition;
+loginwindow restriction cannot qualify as guest input. The third prospective
+correction completed new full calibration but failed the animated initial player
+snapshot; all seven causal predicates and the three fixed references passed.
+The frontend is currently unfrozen. Focused capture-binding/oracle debugging is
+required before further qualification; named Phase06 verification remains pending.
 
 ### Interval-safe frontend composition references
 
-Exact frontend RGB references must use scene landmarks stable across admitted
-capture intervals. A moving projectile crop failed despite valid overlapping
-intervals; those intervals do not promise identical submitted frames. The
-prospective replacement uses a fixed HUD label and means HUD/FIX overlay
-pixels, not exact frontend projectile-layer pixels or standalone transparency
-proof. Other references, color/count thresholds and projectile
-trajectory/release/combined checks remain unchanged. Original-guest compositor
-overlap/transparency tests remain separate evidence. The failed run is retained;
-new calibration, exact-capture review, freezing and fresh acceptance are still
-required. The first new calibration was interrupted by another macOS lock,
-and the frontend contract is currently unfrozen.
+Exact frontend RGB references must use landmarks stable within the admitted
+capture context. Moving projectile, scrolling scenery and timer crops exposed
+interval-only screenshot ambiguity; those intervals do not identify the exact
+submitted frame. Independent calibration-only review supports a fixed HUD label
+for the second layer observation, stationary neutral-control scenery for its
+palette observation, and a timer-free neutral HUD palette crop. These mean
+HUD/FIX overlay and unscrolled scenery/status palette evidence, not exact moving
+projectile or scrolling-frame pixels, persistent player appearance, standalone
+transparency proof or hardware truth. The player reference is an initial layer
+snapshot. Counts, color floors, controls and causal movement/projectile/release/
+combined/scrolling predicates remain unchanged. Original-guest compositor
+regressions independently cover overlap and transparency.
 
-
+Each correction is prospective; failed observations are never rebound to pass.
+A new complete calibration, four exact-capture reviews, freezing and fresh
+acceptance are required after a reference change. The first timer-free
+calibration was interrupted by session lock. After unlock, a new full calibration
+failed only the player snapshot: neutral paired crops differ at the same nominal
+target within overlapping intervals, while the three fixed references match.
+Stop further golden adjustments. Investigate exact submitted-frame/phase binding
+or a justified phase-independent player-layer oracle; this is not a demonstrated
+renderer defect. No runtime, collector or evaluator source changed.
 
 `--active-scene frontend --active-frontend-calibrate` records frontend-specific
 capture windows in the canonical ignored scene contract. A translated schedule

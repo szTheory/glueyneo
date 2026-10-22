@@ -38,35 +38,27 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Phase06 has three completed plans; Plan04 remains incomplete. Current-source
-native calibration and ten fresh native pair/role invocations now pass all
-scene/control predicates. Current frontend calibration completed ten roles and
-sixty captures, all temporal/scene predicates passed, and four exact current
-captures were inspected before freezing. These results replace the earlier
-stale evidence only for their respective scopes; original receipts remain.
+Phase06 has three completed plans; Plan04 remains incomplete. Native acceptance
+remains current for its unchanged native projection. Three independently
+reviewed prospective corrections address moving projectile, scrolling scenery
+and timer references, with narrower exact-pixel claims and unchanged causal
+predicates, counts and thresholds. All failures remain preserved. Fresh full
+calibration after the third correction completed ten roles/sixty captures with
+temporal and all seven causal predicates passing, but composition/aggregate
+failed the initial player snapshot. The three fixed references matched.
+Independent current-identity review supports idle-animation phase ambiguity:
+paired neutral captures differ at the same nominal target within overlapping
+video intervals; exact submitted frame remains unknown. No renderer defect or
+aggregate frontend pass is established. Frontend remains unfrozen.
 
-Independent review found unbounded active frontend log writes and a coincident
-failure-diagnostic regression. Both were reproduced, repaired, tested and
-independently re-reviewed. Final public CTest passed73/73; runtime sanitizer
-checks passed5/5 on unchanged C sources. Fresh frontend acceptance completed
-seven cases, then failed foreground acquisition during a confirmed macOS lock.
-The live sole owned child could not replace loginwindow as foreground owner.
-The aggregate remains incomplete. T-06-12 remains high-open; Task03 final
-closeout and whole-phase verification remain pending.
-
-After unlock, complete frontend acceptance finished ten roles and sixty
-captures; seven scene/control predicates passed but composition failed its
-moving exact-pixel reference. Independent review supports a prospective fixed
-HUD/FIX reference with a narrower exact-pixel claim; counts, thresholds,
-controls, projectile predicates and native projection remain unchanged.
-The failed acceptance is preserved. Frontend is now unfrozen. New calibration
-completed one case before another session lock interrupted case two.
-
-Next: restore the interactive session and answer the pending bounded keep-awake
-choice. Then complete new calibration, exact-capture review, freeze and fresh
-frontend acceptance. At a new named continuation use
-`$gsd-execute-phase 06 --ws first-playable-game`. Do not restart Plans01–03,
-rebind failed receipts, or advance to verify-work/Phase07. See
+Further reference adjustment stops at the execute workflow deviation limit.
+Next: `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
+Investigate bounded private submitted-frame/phase binding or a justified
+phase-independent player-layer oracle; do not choose another golden. Fresh
+public checks passed73/73 and selected ASan/UBSan checks5/5. High T-06-12,
+Task03 final closeout and whole-phase verification remain pending. Keep-awake
+is stopped; no frontend child remains. Do not restart Plans01–03 or advance to
+verify-work/Phase07. See
 [oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
