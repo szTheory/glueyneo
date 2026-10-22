@@ -1,0 +1,64 @@
+# Actor allocation-anchor and movement-window experiments
+
+These diagnostics do not implement an acceptance oracle. Run original synthetic
+tests with:
+
+```sh
+python3 -B -m unittest discover -s experiments/actor_anchor -p test_probe.py -v
+```
+
+`associate` requires all selected visible pixels to share one renderer
+sprite-chain allocation and raw placement anchor. Missing/multiple owners reject.
+`allocation_delta` measures that allocation, not semantic player identity.
+Original synthetic cases cover animation, facing, known translation, descriptor
+boundaries, wrap ambiguity and missing/merged support. Counterexamples explicitly
+show that slot reuse and artwork-offset compensation defeat a semantic inference.
+
+The source seam is `gn_mvs_draw_sprite_line` in `src/instance.c`: placement is
+computed before tile/flip animation; sticky strips inherit the head; only visible
+pen writes contribute, and later sprites/FIX can overwrite them. Inspected
+reference-model ancestry is MAME revision
+`31e52312c59e4d60d70235118bcbccd220f5232e`, `neogeo_spr.cpp`, SHA-256
+`1ad3de4bd399c4dff3ea131f181e45746db623b4feac320af3eab807e93f2668`;
+see [source register S35a/S35b/S37](../../docs/mvs-media.md). This is model-derived
+provenance, not hardware truth or proof of a title's player pivot. The previously
+recorded SNK scan was not re-examined in this experiment.
+
+A private disposable single-instance renderer overlay reproduced all six retained
+combined-action screenshots at twelve admitted matching sequences. Every selected
+actor component spans multiple chain-root anchors, including baseline, and the
+allocations change across captures. The single-allocation primitive therefore
+did not qualify; composite semantic association remains unknown. Production
+sources and the frozen contract were unchanged. The original worker launch did
+not record its driver hash; postprocessing/supplemental identities are explicitly
+post-run. Full RGB agreement is observed-output evidence, not full binary-lineage
+proof. Independent review inspected the overlay/results and reran synthetic
+tests; it did not independently execute the private overlay.
+
+`movement_window_failure` instead screens the original unique-vector measurement
+over every action/control frame combination in a prospective inclusive window,
+for every supplied recorded history. Synthetic cases reject zipped-only pairing,
+partial-history success, missing/ambiguous frames and vacuous windows, and test
+the original displacement/tolerance boundaries. Callers supply unchanged contract
+thresholds; this helper is not connected to the production evaluator.
+
+Four dense original-core role histories from two retained reports were completed,
+revalidating forty-eight retained complete-RGB matches. The next owned worker was
+interrupted after that bounded evidence, and the remaining worker was not started;
+no result is inferred for the third report. Across all four cross-history
+action/control combinations, two disjoint three-frame-width windows satisfy the
+conservative per-target screen; no width of four through sixteen does. Widths
+refer to inclusive frame alternatives, so width three contains four submissions.
+Exact private targets and measurements remain ignored. The search is a rectangular
+uncertainty screen, not an exhaustive model of reachable correlated captures or
+the joint two-of-three movement requirement. Its negatives do not prove every
+possible retiming fails, and its narrower positives do not qualify future phases,
+new input histories, projectile/composition predicates or frontend acceptance.
+
+The next useful bounded diagnostic is a source-bound frontend acquisition
+prototype: identify a requested successful-video submission, preserve real
+frontend screenshots and sampled keyboard masks, and demonstrate a small actual
+submission uncertainty before attempting prospective targets. The measured
+three-frame-width windows are a design hint, not a new permitted bound or
+acceptance criterion. Keep the existing twelve-frame per-capture and sixteen-frame
+paired bounds, original failures, thresholds and native schedule unchanged.
