@@ -3208,9 +3208,13 @@ class ImporterTests(unittest.TestCase):
                                    return_value=evaluator_identity), \
                  mock.patch.object(qualification, "_active_frontend_frozen_evidence_valid",
                                    return_value=True), \
+                 mock.patch.object(qualification, "_load_retroarch_smoke",
+                                   return_value=mock.Mock()), \
                  mock.patch.object(qualification, "_current_frontend_core",
                                    return_value={"path": str(root / "core.dylib"),
                                                  "sha256": "a" * 64}) as current, \
+                 mock.patch.object(qualification, "_active_frontend_sources",
+                                   return_value={"core_sha256": "a" * 64}), \
                  mock.patch.object(qualification, "_build_frontend_core",
                                    side_effect=AssertionError("freeze must not rebuild")) as build, \
                  mock.patch.object(qualification, "_create_active_scene_run_directory",
@@ -3222,10 +3226,11 @@ class ImporterTests(unittest.TestCase):
                 current.assert_called_once_with(observations=True)
                 build.assert_not_called()
                 current.reset_mock()
+                current.return_value = None
                 contract["frontend"]["frozen"] = True
                 result = qualification.run_active_scene_frontend(
                     Path("local/roms"), None, root / "contract.json", calibrate=False)
-                self.assertEqual(result["status"], "active_scene_frontend_incomplete")
+                self.assertEqual(result["status"], "active_scene_frontend_build_failed")
                 current.assert_called_once_with(observations=True)
                 build.assert_not_called()
 

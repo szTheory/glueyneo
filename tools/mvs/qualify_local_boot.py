@@ -1723,6 +1723,15 @@ def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | N
     return {"command": command, **identity}
 
 
+def _current_frontend_core(*, observations: bool = False) -> dict[str, object] | None:
+    """Read an existing core identity without relinking calibrated evidence."""
+    suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
+    build_directory = PROJECT_ROOT / "build" / (
+        "local-frontend-observations" if observations else QUALIFIER_PRESET)
+    core = build_directory / ("glueyneo_libretro" + suffix)
+    return _file_identity(core)
+
+
 def private_frame_is_valid(path: Path) -> bool:
     """Check only a local frame's fixed public geometry, never inspect/publish pixels."""
     header = b"P6\n320 224\n255\n"
@@ -3902,7 +3911,7 @@ def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict
         candidate = {**frontend, "frozen": True, "semantic_review": "observed",
                      "reviewed_capture_identity": review.get("reviewed_capture_identity"),
                      "composition_references": references}
-        core = _build_frontend_core(observations=True)
+        core = _current_frontend_core(observations=True)
         if core is None or not _active_frontend_frozen_evidence_valid(
                 candidate, _active_frontend_sources(core), contract):
             return rejected
@@ -3942,7 +3951,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     status, contract = validate_scene_contract(contract_path, input_root)
     if contract is None:
         return {**failure, "status": status}
-    core = _build_frontend_core(observations=True)
+    core = (_build_frontend_core(observations=True) if calibrate else
+            _current_frontend_core(observations=True))
     if core is None:
         return {**failure, "status": "active_scene_frontend_build_failed"}
     sources = _active_frontend_sources(core)
