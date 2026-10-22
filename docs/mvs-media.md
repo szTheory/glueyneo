@@ -299,11 +299,16 @@ callbacks, their union span at most sixteen, and each lie fully before, within
 or after the actual observed action/release window as appropriate. Wider,
 misaligned or partial intervals cannot establish the pixel predicates.
 
-The active frontend lane reads the owned child's stderr separately from stdout.
+The active frontend lane continuously drains the owned child's stderr into a
+16 MiB capped log and discards mirrored stdout. Overflow is latched separately
+from observation parsing and remains a failure after an early child exit.
+Retention copies bounded prefixes in chunks; it cannot read or duplicate an
+oversized log wholesale. A coincident output failure is recorded alongside the
+original failure reason and process readbacks.
 RetroArch 1.22.2's macOS logger mirrors to buffered stdout and also flushes its
 configured stream; combining those channels duplicates earlier records
 ([pinned logging implementation](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/verbosity.c#L287-L326)).
-Raw streams remain ignored. The collector rejects unexpected sampled masks,
+Retained stderr remains ignored. The collector rejects unexpected sampled masks,
 runtime failures, repeated begin records, truncated/reordered data and early
 exit. Input posting alone never establishes guest response. This lane has a
 120-second invocation deadline and an independent 8,192-total-frontend-frame
@@ -327,6 +332,28 @@ presses and all releases use the same owned target. Sampled-mask and capture
 interval checks still decide whether the invocation provides useful evidence;
 focus recovery alone cannot establish a scene predicate. These host mechanisms
 are exercised in the pinned macOS lane only.
+
+The current native scene proof and frontend calibration cover the first
+character on foot at the opening of Mission1, through horizontal movement,
+firing away from melee, release, combined direction/fire and a short sustained
+camera/background-scroll segment. Under Classic mapping, RetroPad B drives
+Neo Geo A, observed as firing in this segment; other title-specific A–D action
+labels remain unqualified. Required player/scenery/projectile/HUD layers,
+transparency/overlap and palette landmarks use separately reviewed references.
+The logical frame cadence follows the source-qualified MVS model documented
+below; host pacing is separate, and no speed correction removes modeled guest
+slowdown. Snapshot composition does not establish arbitrary mid-scanline or
+raster-effect accuracy, analog RGB correctness, performance, or full-game
+compatibility. Audible sound qualification remains Phase07.
+
+Current-source native pairs and frontend calibration passed, but fresh frozen
+frontend acceptance remains incomplete: macOS locked during a later case after
+seven completed invocations. No aggregate actual active-play acceptance is
+claimed from those partial cases. The session must be unlocked and available;
+loginwindow foreground restriction cannot qualify as guest input. The current
+checkpoint retains this environmental failure separately from older unknown
+failures. Acceptance and named Phase06 verification remain pending.
+
 
 `--active-scene frontend --active-frontend-calibrate` records frontend-specific
 capture windows in the canonical ignored scene contract. A translated schedule
@@ -1096,8 +1123,8 @@ the P1 directions; RetroPad B/A/Y/X map to Neo Geo P1 buttons A/B/C/D; Select
 maps to Coin1 and Start maps to P1 Start. Input descriptors name the emulated
 hardware lines. RetroArch owns physical-device bindings and remapping. These
 line names do not assert title-specific action meanings; selected-title action
-labels and gameplay response remain unverified pending the later Phase 06
-plans.
+labels beyond the bounded firing observation and complete actual frontend
+acceptance remain unverified; see the Phase06 scene scope above.
 
 The progress observer latches an accepted BIOS request followed by the
 cartridge USER entry, any instruction start at the documented cartridge

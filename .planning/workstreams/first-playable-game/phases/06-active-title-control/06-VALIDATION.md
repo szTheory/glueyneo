@@ -22,7 +22,7 @@ acceptance remain pending final private frontend evidence and named verification
 | Config file | CMakeLists.txt; CMakePresets.json |
 | Quick run command | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_media_contract|mvs_callback_contract)$' --output-on-failure --no-tests=error` |
 | Full suite command | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --output-on-failure --no-tests=error` |
-| Measured runtime | Current full public suite: 73/73 in 126.93 seconds. Five affected public checks: 34.50 seconds; importer checks dominate that focused run. No guest performance claim. |
+| Measured runtime | Current full public suite: 73/73 in 138.26 seconds. Final affected four public checks: 32.00 seconds; importer checks dominate that focused run. No guest performance claim. |
 
 ## Sampling Rate
 
@@ -125,12 +125,16 @@ No machine-observable criterion is assigned to a person by default. After trying
 
 ## Current execution evidence
 
-- Public owned-debug configure/build and full CTest: **73/73 passed**, 126.93 seconds.
-- Affected sdk-asan-ubsan configure/build and five selected CTests: **5/5 passed**, 168.18 seconds, no sanitizer diagnostics.
-- Diagnostic option-OFF, option-ON and actual original-C-trace collector checks passed.
-- Independent adapter, lifecycle, capture and evidence-binding source reviews passed. Actual frontend focus/config findings remain open; see [06-04-REPAIR-REVIEW.md](06-04-REPAIR-REVIEW.md).
-- Current native calibration preserves the previously reviewed T0. Final fresh native pairs and frozen actual frontend pairs remain pending. Private exploratory completions and failed harness runs are not acceptance.
-- Final31 focused host cases passed, including the required original C trace. The complete current-source public suite passed after the final snapshot/parser changes.
-- One actual diagnostic sampled every planned mask and produced six captures within the existing per-capture width bound, then failed config identity. Another exact trace confirms foreground loss before a missing scene-entry mask. Config expansion occurs before quit while the exit-save flag remains false; the exact writer and history-path isolation need focused debug.
-- Security consistency validation passes while reporting two blocking high-open rows. The require-closed gate remains a non-pass. Whole-phase Nyquist/security/code-review hooks and goal verifier are deferred until Plan04 execution completes, not silently skipped as successful.
-- Stop at [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md); the next named step is focused debug, followed by resuming execute-phase. Do not start verify-work or Phase07 yet.
+- Final current-source owned-debug configure/build and full CTest: **73/73 passed**, 138.26 seconds after the final host repair. The four affected registered checks passed **4/4**, 32.00 seconds, including the mandatory original C trace in the frontend collector test.
+- Selected sdk-asan-ubsan configure/build and five CTests passed **5/5**, 168.38 seconds, with no sanitizer diagnostic. This run preceded the host-only output repairs; owned runtime C is unchanged. It does not sanitize Python.
+- Independent current source review found unbounded active stdout/stderr retention. RED4812002b and fix16a2bd82 enforce bounded stderr, discard mirrored stdout and cap retention. A dual-fault diagnostic regression was reproduced by c8162da3 and fixed by c31014f8. Final standalone focused group ran48 tests, one existing helper skip, OK. Registered checks supply the original C trace. Both findings are independently re-reviewed and fixed in the current disposition record.
+- Fresh native calibration preserved all six previously reviewed captures exactly. Current native acceptance completed ten unique pair/role invocations and sixty captures; all eight predicates plus aggregate passed. Its retained contract snapshot has the same native projection as the current contract; later frontend metadata does not rewrite that receipt. Invocation durations were28.60–33.03 seconds, not an emulator performance qualification.
+- Two frontend calibrations crossed collector source changes during the repairs and were rejected as incomplete. Their original reports remain private and unchanged. The final current-source calibration completed ten unique roles and sixty captures with temporal alignment and all eight predicates plus aggregate passing. Four exact current reference captures were inspected before the contract was frozen; controls, regions and thresholds were retained.
+- Fresh frozen frontend acceptance completed seven cases, then failed owned foreground acquisition in the eighth. The retained readback names a live sole owned RetroArch child and loginwindow as the other foreground owner. Read-only console state confirms locked; a lock/foreground-restriction transition precedes the failure report write time by about five seconds. The report has no individual activation-event wall timestamp. Aggregate acceptance is incomplete; partial cases are not stitched into a pass.
+- After documentation changes, package-documentation and security-consistency/mutation CTests passed5/5 in4.61seconds. The existing Phase04 `--check-docs` gate also passed; it is not Phase06 acceptance. Six existing original MIT test-source rights rows were refreshed to exact committed blobs; all50 inventory items validate with licenses/notices unchanged.
+- Working-tree publication paths plus current phase documents were scanned (146files, about7.2MB). The sole match is the ctypes process-serial buffer declaration in the foreground-readback helper, not a literal machine identifier. Source inspection dispositions this detector false positive; no clean automated scanner result is claimed. The separate all-ref history scan exceeded its512MiB bound and remains unavailable. No bound, detector, license or history rule was relaxed; publication/history qualification remains a later step.
+- T-06-11 privacy and T-06-13 resource mitigations are closed from current checks/review; T-06-12 remains high-open pending full actual frontend acceptance. Consistency validation does not satisfy require-closed.
+- Plan04 Task02 remains incomplete; Task03 final integration closeout and whole-phase Nyquist/security/goal-verification hooks remain pending. No Plan04 SUMMARY or Phase06 acceptance is claimed. The user restored the unlocked interactive session and a new complete acceptance is running; no unchanged source fix was imposed. Preserve all older unexplained failures separately.
+
+See [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md) for continuation and
+[06-REVIEW.md](06-REVIEW.md) for independent source-review provenance.

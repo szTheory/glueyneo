@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: foreground-cause-diagnosed-prior-evidence-stale
-source_head: 1b075c25
+checkpoint: current-acceptance-interrupted-by-session-lock
+source_head: c31014f8
 requirements_completed: []
 ---
 
@@ -346,3 +346,63 @@ incomplete. After this debug boundary, the concrete next named command is
 `$gsd-execute-phase 06 --ws first-playable-game` for current-source calibration,
 freeze and paired acceptance in an available interactive session. Do not
 advance to verify-work, Phase07 or shipping from this diagnosis.
+
+
+## Latest execute continuation — current source, interactive session locked
+
+Current runtime/evaluator identities now have fresh native calibration and
+acceptance. All six native calibration captures match the prior reviewed set;
+ten fresh native pair/role invocations and sixty captures pass all eight
+predicates plus aggregate. The native receipt retains its exact contract
+snapshot; its native projection matches the current contract despite separate
+frontend metadata changes.
+
+Independent review found unbounded host output files. Commits4812002b/16a2bd82
+reproduce and repair it with discarded mirrored stdout, continuously drained
+stderr capped at16MiB, overflow failure and bounded retention. Commits
+c8162da3/c31014f8 reproduce and repair first-fault masking during coincident
+output overflow. Both findings have focused regressions and independent
+re-review; the current source and disposition reports are retained.
+
+Final public configure/build/CTest passed73/73 in138.26seconds; the final four
+registered affected checks passed4/4 in32.00seconds. Five runtime ASan/UBSan
+checks passed5/5 in168.38seconds before the host-only repairs; runtime C is
+unchanged. The final standalone group ran48tests with one existing helper skip;
+registered frontend checks include the original C trace.
+
+Two calibrations crossing the source repairs were explicitly rejected and
+retained. Final current-source frontend calibration then completed ten unique
+roles and sixty captures, with temporal alignment and all evaluated predicates
+passing. Four current reference captures were inspected and the contract was
+frozen. No controls, regions or thresholds were relaxed. The core artifact was
+not rebuilt during freeze or acceptance.
+
+Fresh frozen frontend acceptance completed seven cases. The eighth failed
+owned foreground acquisition: the owned child remained alive and was the sole
+RetroArch process, while foreground belonged to loginwindow. Read-only current
+console state reports locked. Session logs show lock and foreground restriction
+about five seconds before the retained failure report write time; individual
+activation-event wall timestamps remain unavailable. This is the demonstrated
+current environmental blocker; older unknown failures remain unknown.
+
+The failed aggregate and all cases remain private and unchanged. Seven partial
+cases do not close acceptance or replace a new complete ten-case run. T-06-11
+and T-06-13 mitigations are now closed from tests/review; high T-06-12 remains
+open. Task02 remains incomplete; Task03 final closeout and whole-phase hooks
+remain pending. No SUMMARY, named verify-work, Phase07 or shipping is started.
+
+The user was asked to unlock the interactive session and keep it available for
+the approximately ten-minute acceptance run. Resume only after that prerequisite
+changes, using the current frozen contract and maintained frontend command.
+No new calibration is required while relevant code/configuration/input
+identities remain unchanged. At a new named boundary, use
+`$gsd-execute-phase 06 --ws first-playable-game`; do not restart Plans01–03 or
+rebind stale reports.
+
+
+### Same-step restoration
+
+The user confirmed readiness after unlocking. The console is on-session with
+no locked flag, and a new complete fresh acceptance run is underway. The prior
+incomplete aggregate remains separate. No current contract or source change
+was needed for this retry; final results will supersede only its active route.

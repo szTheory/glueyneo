@@ -1,7 +1,7 @@
 ---
 phase: "06"
 status: in_progress
-threats_open: 2
+threats_open: 1
 review_scope: active-title-control
 ---
 
@@ -23,14 +23,14 @@ actual frontend integration remain incomplete at the execution checkpoint. No ne
 | T-06-08 | Tampering | renderer arithmetic | high | closed | Plan 03 original scenery/player/projectile/fixed overlay/transparent-hole assertions, native/callback equality, clipping/wrap/zoom and output boundaries. Final affected ASan/UBSan board/callback checks passed. |
 | T-06-09 | Denial of Service | conditional event buffer | high | closed | No event buffer was introduced: original composition and private scene evidence did not establish a required temporal-renderer defect. Existing traversal/output limits remain covered. |
 | T-06-10 | Tampering | frame clocks and AV transitions | medium | closed | Plan 03 repeated-frame independent budget assertions, actual executed-prefix errors, carry/reset/isolation, crossed raster events and content/AV transitions. Independent repair review found no remaining actionable defect. |
-| T-06-11 | Information Disclosure | adapter diagnostics/frontend reports | high | open | Fixed numeric opt-in records and ignored captures implemented; final public projection/privacy review and current integration checks pending. |
-| T-06-12 | Tampering | actual frontend observation binding | high | open | Parser/collector and original guest chain implemented and independently reviewed. Actual foreground loss and config serialization remain open execution findings; no ten-case frozen frontend acceptance exists. No gameplay acceptance inferred. |
-| T-06-13 | Denial of Service | frontend lifecycle/logs | medium | open | Owned process cleanup, invocation timeout, record/byte caps and repeated-begin/exhaustion rejection implemented; focused source review is clean, but complete final private integration remains pending. |
+| T-06-11 | Information Disclosure | adapter diagnostics/frontend reports | high | closed | Current full public checks73/73, strict public projection/private payload mutations and independent current source review cover finite diagnostic projection and ignored captures. No private media/capture identities enter this register. |
+| T-06-12 | Tampering | actual frontend observation binding | high | open | Current-source calibration completed ten unique roles/sixty captures, all temporal and scene predicates passed and exact-capture review froze the contract. Fresh acceptance completed seven cases, then failed foreground acquisition on case eight during a confirmed macOS lock. Aggregate remains incomplete; fresh ten-case acceptance is still required. |
+| T-06-13 | Denial of Service | frontend lifecycle/logs | medium | closed | Owned process cleanup, timeout, record/protocol bounds and active stderr16MiB write cap are covered by original and noisy-child regressions. Mirrored stdout goes to DEVNULL; retention streams capped prefixes. Exact/+1, early exit, inherited writer and coincident-fault tests pass; independent repair re-review has no open finding. Current actual calibration also completed within bounds. |
 | T-06-SC | Tampering | dependency surface | high | accepted | No dependency install, copied runtime or pin change in this phase. Existing licensed pins and provenance retained. Diagnostics use the existing libretro log/input callbacks and remain opt-in. |
 
-`threats_open` counts the two currently open high-severity rows under the
-configured high threshold. Medium T-06-13 remains visibly open as well. The
-validator checks consistency; a passing consistency check is not closure.
+`threats_open` counts the one open high-severity row under the configured
+high threshold. The validator checks consistency; a passing consistency check
+does not close the remaining actual frontend acceptance requirement.
 
 Adapter record allowance is per content/reset epoch. The host collector caps
 the entire owned invocation and rejects a second begin record; reset/reload
@@ -42,5 +42,7 @@ Evidence: [06-01-SUMMARY.md](06-01-SUMMARY.md),
 reviews. Plan 04 final source-bound verification will update its pending rows.
 
 Current incomplete execution route: [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md).
-The consistency validator passes while reporting the two blocking open rows;
-it does not satisfy the require-closed gate.
+The consistency validator reports the remaining blocking open row;
+the require-closed gate remains a non-pass. Current independent source review
+and fixed findings are in [06-REVIEW.md](06-REVIEW.md) and
+[06-REVIEW-DISPOSITION.md](06-REVIEW-DISPOSITION.md).

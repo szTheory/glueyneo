@@ -38,25 +38,27 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Phase06 has three completed plans; Plan04 remains incomplete. Its earlier
-frontend calibration completed10/10 invocations and60 captures, exact-capture
-review passed and the contract was frozen. Final native pairs passed10/10 at
-that identity. Those results are now stale after the independently reviewed
-core-build freshness repair changed the evaluator; saved evidence is unchanged.
-No acceptance campaign was repeated after the repair. Three earlier fresh
-frontend acceptance attempts failed owned foreground acquisition. Resumed debug
-correlated their retained foreground readbacks and report write times with
-explicit idle-lock logs restricting foreground ownership to loginwindow.
-The logs record a later unlock; an unchanged current-source bounded acquisition
-then completed. No runtime or security-setting repair was justified. Older
-historical failures retain unknown causes. Task03 closeout and named
-verification remain pending.
+Phase06 has three completed plans; Plan04 remains incomplete. Current-source
+native calibration and ten fresh native pair/role invocations now pass all
+scene/control predicates. Current frontend calibration completed ten roles and
+sixty captures, all temporal/scene predicates passed, and four exact current
+captures were inspected before freezing. These results replace the earlier
+stale evidence only for their respective scopes; original receipts remain.
 
-Next:
-`$gsd-execute-phase 06 --ws first-playable-game` after the debug boundary.
-Resume current-source calibration/freeze and paired acceptance in an available
-interactive session. No stale receipts were rebound or accepted. All Phase05 plans are
-summarized; do not restart them or generate historical routing gap plans.
+Independent review found unbounded active frontend log writes and a coincident
+failure-diagnostic regression. Both were reproduced, repaired, tested and
+independently re-reviewed. Final public CTest passed73/73; runtime sanitizer
+checks passed5/5 on unchanged C sources. Fresh frontend acceptance completed
+seven cases, then failed foreground acquisition during a confirmed macOS lock.
+The live sole owned child could not replace loginwindow as foreground owner.
+The aggregate remains incomplete. T-06-12 remains high-open; Task03 final
+closeout and whole-phase verification remain pending.
+
+The user restored the interactive session and confirmed readiness; a new
+complete fresh frontend acceptance is running. On a new named continuation use
+`$gsd-execute-phase 06 --ws first-playable-game`. The current frozen contract is
+valid; no recalibration is needed absent relevant identity changes. Do not
+restart Plans01–03, rebind failed/stale receipts or begin verify-work/Phase07.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.
