@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: current-acceptance-interrupted-by-session-lock
+checkpoint: prospective-static-reference-calibration-blocked-by-lock
 source_head: c31014f8
 requirements_completed: []
 ---
@@ -406,3 +406,35 @@ The user confirmed readiness after unlocking. The console is on-session with
 no locked flag, and a new complete fresh acceptance run is underway. The prior
 incomplete aggregate remains separate. No current contract or source change
 was needed for this retry; final results will supersede only its active route.
+
+
+## Current route — prospective reference correction, session locked again
+
+After the first unlock, fresh frontend acceptance completed all ten roles and
+sixty captures. All input/video/identity/configuration checks and seven
+scene/control predicates passed. Composition and aggregate failed solely at the
+exact moving-projectile crop; other three references matched. Independent
+review found that exact-frame crop unsuitable for admitted interval-only
+screenshots. See [06-04-ORACLE-DECISION.md](06-04-ORACLE-DECISION.md).
+
+One fixed HUD-label layer reference was selected prospectively from calibration
+evidence and directly inspected. This narrows the exact-pixel claim to HUD/FIX;
+it does not assert frontend exact projectile-layer or standalone transparency
+proof. All other references, controls, thresholds, minimum observations,
+projectile predicates and native contract projection are unchanged. Failed
+acceptance and the original frozen contract are retained privately.
+
+The frontend is now **unfrozen**. New calibration completed one case and failed
+foreground acquisition during the second when macOS locked again. The owned
+live child remained sole RetroArch; foreground was loginwindow. Current console
+state confirms locked. This is a missing interactive-session prerequisite,
+not another runtime repair. The user was asked to unlock and choose temporary
+keep-awake (at most30minutes, no settings change/manual-lock prevention) or
+manual availability. No keep-awake process or security-setting change has been
+applied. Wait for that prerequisite; do not retry an unchanged locked session.
+
+On restoration: complete new calibration, inspect all four exact current
+references, freeze, then run complete fresh frontend acceptance. The current
+native acceptance remains applicable to its unchanged native projection.
+Task02 and Task03 closeout remain incomplete. No SUMMARY, whole-phase hooks,
+Phase06 acceptance, verify-work, Phase07 or shipping is claimed.

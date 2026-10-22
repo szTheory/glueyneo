@@ -348,11 +348,27 @@ compatibility. Audible sound qualification remains Phase07.
 
 Current-source native pairs and frontend calibration passed, but fresh frozen
 frontend acceptance remains incomplete: macOS locked during a later case after
-seven completed invocations. No aggregate actual active-play acceptance is
-claimed from those partial cases. The session must be unlocked and available;
+seven completed invocations. A later full run completed all ten roles and passed scene/control predicates,
+but failed one temporally unstable exact projectile-region composition
+reference. No aggregate actual active-play acceptance is claimed. The session must be unlocked and available;
 loginwindow foreground restriction cannot qualify as guest input. The current
 checkpoint retains this environmental failure separately from older unknown
 failures. Acceptance and named Phase06 verification remain pending.
+
+### Interval-safe frontend composition references
+
+Exact frontend RGB references must use scene landmarks stable across admitted
+capture intervals. A moving projectile crop failed despite valid overlapping
+intervals; those intervals do not promise identical submitted frames. The
+prospective replacement uses a fixed HUD label and means HUD/FIX overlay
+pixels, not exact frontend projectile-layer pixels or standalone transparency
+proof. Other references, color/count thresholds and projectile
+trajectory/release/combined checks remain unchanged. Original-guest compositor
+overlap/transparency tests remain separate evidence. The failed run is retained;
+new calibration, exact-capture review, freezing and fresh acceptance are still
+required. The first new calibration was interrupted by another macOS lock,
+and the frontend contract is currently unfrozen.
+
 
 
 `--active-scene frontend --active-frontend-calibrate` records frontend-specific

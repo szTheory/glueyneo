@@ -54,11 +54,20 @@ The live sole owned child could not replace loginwindow as foreground owner.
 The aggregate remains incomplete. T-06-12 remains high-open; Task03 final
 closeout and whole-phase verification remain pending.
 
-The user restored the interactive session and confirmed readiness; a new
-complete fresh frontend acceptance is running. On a new named continuation use
-`$gsd-execute-phase 06 --ws first-playable-game`. The current frozen contract is
-valid; no recalibration is needed absent relevant identity changes. Do not
-restart Plans01–03, rebind failed/stale receipts or begin verify-work/Phase07.
+After unlock, complete frontend acceptance finished ten roles and sixty
+captures; seven scene/control predicates passed but composition failed its
+moving exact-pixel reference. Independent review supports a prospective fixed
+HUD/FIX reference with a narrower exact-pixel claim; counts, thresholds,
+controls, projectile predicates and native projection remain unchanged.
+The failed acceptance is preserved. Frontend is now unfrozen. New calibration
+completed one case before another session lock interrupted case two.
+
+Next: restore the interactive session and answer the pending bounded keep-awake
+choice. Then complete new calibration, exact-capture review, freeze and fresh
+frontend acceptance. At a new named continuation use
+`$gsd-execute-phase 06 --ws first-playable-game`. Do not restart Plans01–03,
+rebind failed receipts, or advance to verify-work/Phase07. See
+[oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.

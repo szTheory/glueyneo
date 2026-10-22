@@ -138,3 +138,26 @@ No machine-observable criterion is assigned to a person by default. After trying
 
 See [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md) for continuation and
 [06-REVIEW.md](06-REVIEW.md) for independent source-review provenance.
+
+
+### Later oracle and prerequisite findings
+
+After user-restored session availability, all ten frontend roles and sixty
+captures completed. Seven scene/control predicates passed; composition and
+aggregate failed at one moving projectile-region exact hash. Read-only replay
+passed ten of eleven current source/protocol/identity/configuration/native
+checks and failed the frontend pixel replay. That failed check is retained;
+no aggregate acceptance is inferred.
+
+The independent review and prospective correction are recorded in
+[06-04-ORACLE-DECISION.md](06-04-ORACLE-DECISION.md). One calibration-only fixed
+HUD-label reference replaces the temporally unstable crop with a narrower
+HUD/FIX layer claim. Other references, minimum counts, thresholds, controls,
+projectile predicates and native projection remain unchanged. New frontend
+calibration/freeze/acceptance is required; no existing failed receipt passes
+retroactively. That calibration completed one case, then stopped during a
+second confirmed lock. Frontend remains unfrozen. The requested bounded
+keep-awake/manual-availability choice has not been applied.
+
+The qualification-runner regression passed1/1 in137.56seconds after the rights
+inventory refresh. Named whole-phase hooks remain pending Plan04 completion.

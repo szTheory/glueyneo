@@ -5,8 +5,8 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase06 Plan04 Task02 fresh frontend acceptance running after user restored the session
-last_updated: "2026-10-22T02:58:42Z"
+stopped_at: Phase06 Plan04 Task02; static-reference calibration needs session unlock
+last_updated: "2026-10-22T03:19:38Z"
 state_head: c31014f8
 progress:
   total_phases: 4
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Current native acceptance and frontend calibration pass; final frontend acceptance incomplete after seven cases due to session lock. Log-bound and first-fault repairs independently reviewed; public73/73 and applicable runtime sanitizer5/5 pass.
+last_activity_desc: Native acceptance current; complete frontend acceptance failed moving exact-pixel reference. Prospective fixed HUD reference independently reviewed, new calibration interrupted by lock; frontend unfrozen. Public73/73 and applicable runtime sanitizer5/5 pass.
 ---
 
 # Project State
@@ -82,16 +82,27 @@ actual frontend acceptance. Whole-phase hooks and goal verification remain pendi
 
 ## Next Action and Blocker
 
-The user confirmed readiness after unlocking. The console is available and a
-new complete fresh frontend acceptance is running within this execute step.
-The earlier incomplete aggregate remains separate. On a new named continuation:
-`$gsd-execute-phase 06 --ws first-playable-game`.
-The current frozen contract is valid; absent relevant identity changes, resume
-fresh frontend acceptance without recalibrating. Preserve the failed aggregate,
-all private captures and current native/calibration receipts. No Plan04 SUMMARY,
-GAME-03/GAME-04 completion, Phase06 acceptance or named verify-work is claimed.
-Phase07, shipping and release remain unstarted. See the current
-[checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+After unlock, full frontend acceptance completed ten roles/sixty captures;
+seven scene/control predicates passed but composition failed only its moving
+projectile crop. Independent review found exact-frame pixels unsuitable for
+this interval-only capture. One fixed HUD-label reference was selected from
+calibration evidence and directly inspected. Its claim is HUD/FIX overlay,
+not exact frontend projectile-layer pixels or standalone transparency proof.
+All other references, counts, thresholds, schedules and projectile predicates
+remain unchanged. Native contract projection equality was verified.
+
+Frontend is now **unfrozen**. The new calibration completed one case before
+macOS locked again during case two. The user was asked to unlock and choose a
+30-minute-bounded keep-awake process or manual availability; none was applied.
+Wait for restoration, then complete new calibration, four exact-capture reviews,
+freeze and fresh complete acceptance. No stale/failed receipt is rewritten.
+See [oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md)
+and [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+
+Task02 and Task03 final closeout remain incomplete; no Plan04 SUMMARY,
+GAME-03/GAME-04 completion or Phase06 acceptance is claimed. Whole-phase hooks,
+named verify-work, Phase07, shipping and release remain unstarted. At a new
+named boundary: `$gsd-execute-phase 06 --ws first-playable-game`.
 
 ## Decisions and Continuity
 
@@ -123,6 +134,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:**2026-10-22T02:55:00Z.
-**Stopped at:**Plan06-04 Task02; fresh frontend acceptance running after unlock.
+**Last session:**2026-10-22T03:19:38Z.
+**Stopped at:**Plan06-04 Task02; prospective reference calibration needs unlock.
 **Resume file:**[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
