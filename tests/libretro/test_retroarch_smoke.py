@@ -791,6 +791,28 @@ class ActiveSceneObservationTests(unittest.TestCase):
             "failure_reason":"synthetic invalid selected content","invocation_id":"fresh",
             "observations":[],"captures":[],"observed_events":[]})
 
+    def test_active_keyboard_preflight_failure_retains_readbacks_before_focus(self):
+        process=mock.Mock(pid=4321,returncode=None)
+        failure=smoke.SmokeBlocked("input","synthetic keyboard preflight failure")
+        with mock.patch.object(smoke,"frontend_exited",return_value=False), \
+             mock.patch.object(smoke,"_exited_unreaped",return_value=False), \
+             mock.patch.object(smoke,"frontmost_pid",return_value=1234), \
+             mock.patch.object(smoke,"running_retroarch_pids",return_value={1234,4321}), \
+             mock.patch.object(smoke,"preflight_keyboard_posting",side_effect=failure), \
+             mock.patch.object(smoke,"focus_owned_frontend") as focus:
+            with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic keyboard preflight failure") as caught:
+                with smoke.HeldMVSKeys(process):
+                    self.fail("failed preflight must not enter the owned-key context")
+        diagnostic=getattr(caught.exception,"diagnostic",None)
+        if not isinstance(diagnostic,dict):
+            diagnostic={}
+        self.assertEqual(diagnostic.get("preactivation_readbacks"),{
+            "owned_pid":4321,"owned_process_exited":False,
+            "foreground_pid":1234,"foreground_readback":"available",
+            "retroarch_pids":[1234,4321],"retroarch_process_readback":"available",
+            "foreground_is_owned":False,"owned_pid_present":True})
+        focus.assert_not_called()
+
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
