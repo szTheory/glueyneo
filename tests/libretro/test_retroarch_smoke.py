@@ -919,6 +919,81 @@ class ActiveSceneObservationTests(unittest.TestCase):
         launch.assert_not_called()
 
 
+class FrontendLogBoundTests(unittest.TestCase):
+    def test_bounded_stderr_sink_preserves_exact_limit_and_rejects_one_more_byte(self):
+        for size in (4096, 4097):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "stderr.log"
+                with path.open("wb") as stream, smoke.BoundedFrontendLog(stream, limit=4096) as sink:
+                    process = subprocess.Popen(
+                        [sys.executable, "-c", "import os,sys; os.write(2,b'x'*int(sys.argv[1]))", str(size)],
+                        stdout=subprocess.DEVNULL, stderr=sink.writer, start_new_session=True)
+                    sink.close_writer()
+                    try:
+                        self.assertEqual(process.wait(timeout=5), 0)
+                    finally:
+                        smoke.kill_launched_group(process)
+                        sink.finish()
+                    self.assertFalse(sink.thread.is_alive(), "owned stderr pump must stop")
+                    if size == 4096:
+                        sink.check()
+                    else:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "log.*budget"):
+                            sink.check()
+                self.assertEqual(path.stat().st_size, 4096)
+
+    def test_retention_bounds_both_files_and_never_classifies_truncated_load_as_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            captures = work / "captures"
+            captures.mkdir()
+            log, process_log = work / "frontend.log", work / "process.log"
+            log.write_bytes(smoke.MVS_FRONTEND_LOAD_MARKER.encode() + b"\n" + b"x" * 8192)
+            process_log.write_bytes(b"y" * 8192)
+            with process_log.open("ab") as stream, \
+                 mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
+                 mock.patch.object(Path, "read_text", side_effect=AssertionError("unbounded read_text")):
+                status, retained, digests = smoke.retain_frontend_logs(log, process_log, stream, captures)
+            self.assertEqual(status, "fail")
+            self.assertEqual(len(retained), 2)
+            self.assertEqual(len(digests), 2)
+            self.assertEqual([Path(path).stat().st_size for path in retained], [4096, 4096])
+
+    def test_active_early_exit_noisy_both_channels_is_bounded_and_nonpassing(self):
+        real_popen = subprocess.Popen
+        children = []
+        def launch(_command, **kwargs):
+            # stdout exceeds a pipe capacity before stderr: a serial/unread pipe
+            # implementation would hang; stderr then exceeds its own sink cap.
+            script = "import os; os.write(1,b'o'*1048576); os.write(2,b'e'*1048576)"
+            process = real_popen([sys.executable, "-c", script], **kwargs)
+            children.append(process)
+            return process
+        with tempfile.TemporaryDirectory() as temporary:
+            captures = Path(temporary) / "captures"
+            args = mock.Mock(timeout=2, capture_dir=captures, child_pid_file=None)
+            with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
+                         {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "launch_window", return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke, "HeldMVSKeys"), \
+                 mock.patch.object(smoke, "request_frontend_quit", return_value=False), \
+                 mock.patch.object(smoke, "_active_scene_process_readbacks", return_value={}), \
+                 mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "log.*budget") as caught:
+                    smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
+                                               invocation_id="public-noisy-child")
+            self.assertEqual(caught.exception.diagnostic["status"], "incomplete")
+            self.assertEqual(len(children), 1)
+            self.assertIsNotNone(children[0].returncode, "owned child must be reaped")
+            self.assertLessEqual(sum(path.stat().st_size for path in captures.iterdir()), 2 * 4096)
+            self.assertFalse((captures / "frontend-stdout-private.log").exists(),
+                             "mirrored stdout is deliberately discarded")
+
+
 class VideoCheckpointTests(unittest.TestCase):
     def test_waits_for_emulated_checkpoint_not_load_or_wall_time(self):
         with tempfile.TemporaryDirectory() as temporary:
