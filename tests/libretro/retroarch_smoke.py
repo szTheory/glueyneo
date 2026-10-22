@@ -910,12 +910,50 @@ def _keyboard_services():
     return services
 
 
-def preflight_keyboard_posting() -> None:
+def _active_scene_process_readbacks(process, *, foreground_pid: int | None = None) -> dict[str, object]:
+    """Collect independent local PIDs without changing foreground ownership."""
+    pid = getattr(process, "pid", None) if process is not None else None
+    if type(pid) is not int or pid <= 0:
+        pid = None
+    if foreground_pid is None:
+        try:
+            foreground = frontmost_pid()
+            foreground_status = "available"
+        except SmokeBlocked:
+            foreground = None
+            foreground_status = "unavailable"
+    else:
+        foreground = foreground_pid
+        foreground_status = "available"
+    try:
+        retroarch_pids = sorted(running_retroarch_pids())
+        retroarch_status = "available"
+    except SmokeBlocked:
+        retroarch_pids = None
+        retroarch_status = "unavailable"
+    try:
+        exited = _exited_unreaped(process) if process is not None else None
+    except (OSError, TypeError, AttributeError):
+        exited = None
+    return {"owned_pid": pid, "owned_process_exited": exited,
+            "foreground_pid": foreground, "foreground_readback": foreground_status,
+            "retroarch_pids": retroarch_pids,
+            "retroarch_process_readback": retroarch_status,
+            "foreground_is_owned": (foreground == pid)
+            if foreground is not None and pid is not None else None,
+            "owned_pid_present": (pid in retroarch_pids)
+            if pid is not None and retroarch_pids is not None else None}
+
+
+def preflight_keyboard_posting(*, process=None) -> None:
     """Check posting authority before focusing or holding any input."""
     try:
         _keyboard_services()
     except (OSError, AttributeError) as error:
-        raise SmokeBlocked("input", "macOS could not inject frontend keyboard input") from error
+        blocked = SmokeBlocked("input", "macOS could not inject frontend keyboard input")
+        blocked.diagnostic = {"preactivation_readbacks":
+                              _active_scene_process_readbacks(process)}
+        raise blocked from error
 
 
 def post_key_transition(key_code: int, down: bool, *, pid: int | None = None) -> None:
@@ -961,11 +999,12 @@ class HeldMVSKeys:
         self.process = process
         self.held: set[int] = set()
         self.observation_burst = False
+        self.preactivation_readbacks: dict[str, object] | None = None
 
     def __enter__(self):
         if frontend_exited(self.process):
             raise SmokeBlocked("input", "frontend exited before input")
-        preflight_keyboard_posting()
+        preflight_keyboard_posting(process=self.process)
         # Wait for the guest-ready callback before activating the newly launched
         # frontend. Its process can exist before macOS accepts it as foreground.
         return self
@@ -975,8 +1014,25 @@ class HeldMVSKeys:
             if down:
                 raise SmokeBlocked("input", "frontend exited before owned input")
             return  # Never address a PID after its child has exited.
-        if down and frontmost_pid() != self.process.pid:
-            focus_owned_frontend(self.process)
+        if down:
+            try:
+                foreground = frontmost_pid()
+            except SmokeBlocked as error:
+                readbacks = _active_scene_process_readbacks(self.process)
+                self.preactivation_readbacks = readbacks
+                error.diagnostic = {"preactivation_readbacks": readbacks}
+                raise
+        else:
+            foreground = None
+        if down and foreground != self.process.pid:
+            readbacks = _active_scene_process_readbacks(
+                self.process, foreground_pid=foreground)
+            self.preactivation_readbacks = readbacks
+            try:
+                focus_owned_frontend(self.process)
+            except SmokeBlocked as error:
+                error.diagnostic = {"preactivation_readbacks": readbacks}
+                raise
             # Cocoa may clear its keyboard state on resigning active. Reassert
             # the complete held state after reacquisition, including diagnostic L3.
             for held in sorted(self.held - {key}):
@@ -1758,11 +1814,14 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
     try:
         return _run_mvs_active_scene_impl(args, schedule, invocation_id=invocation_id)
     except SmokeBlocked as error:
-        if not isinstance(getattr(error, "diagnostic", None), dict):
-            error.diagnostic = dict(status="incomplete", stage=error.stage,
-                                    failure_reason=str(error)[:256],
-                                    invocation_id=invocation_id, observations=[],
-                                    captures=[], observed_events=[])
+        diagnostic=getattr(error,"diagnostic",None)
+        if not isinstance(diagnostic,dict):
+            diagnostic={}
+        error.diagnostic={**diagnostic,"status":"incomplete","stage":error.stage,
+                          "failure_reason":str(error)[:256],"invocation_id":invocation_id,
+                          "observations":diagnostic.get("observations",[]),
+                          "captures":diagnostic.get("captures",[]),
+                          "observed_events":diagnostic.get("observed_events",[])}
         raise
 
 
@@ -1935,10 +1994,16 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                               configuration_sha256=launch_configuration_sha256, selected_bundle_sha256=sha256(content),
                               frontend_command=command)
             except SmokeBlocked as error:
-                error.diagnostic = dict(status="incomplete", stage=error.stage, failure_reason=str(error)[:256],
-                                        invocation_id=invocation_id,
-                                        observations=[] if collector is None else collector.records,
-                                        captures=result["captures"], observed_events=result["observed_events"])
+                diagnostic=getattr(error,"diagnostic",None)
+                if not isinstance(diagnostic,dict):
+                    diagnostic={}
+                error.diagnostic={**diagnostic,"status":"incomplete","stage":error.stage,
+                                  "failure_reason":str(error)[:256],"invocation_id":invocation_id,
+                                  "observations":diagnostic.get(
+                                      "observations",[] if collector is None else collector.records),
+                                  "captures":diagnostic.get("captures",result["captures"]),
+                                  "observed_events":diagnostic.get(
+                                      "observed_events",result["observed_events"])}
                 raise
             finally:
                 try:
