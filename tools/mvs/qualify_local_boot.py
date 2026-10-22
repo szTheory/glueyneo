@@ -4746,12 +4746,15 @@ def main() -> int:
             Path(args.input_root), args.importer, Path(args.scene_contract), **options)
         print(json.dumps(result, sort_keys=True))
         predicates = result.get("predicate_results")
-        return (0 if result.get("status") == "active_scene_frontend_recorded" and
-                result.get("private_identity_recorded") is True and
-                isinstance(predicates, dict) and predicates.get("overall") == "pass"
-                else 0 if args.active_frontend_calibrate and
-                result.get("status") == "active_scene_frontend_calibration_recorded" and
-                result.get("private_identity_recorded") is True else 1)
+        if args.active_frontend_calibrate:
+            success = (result.get("status") == "active_scene_frontend_calibration_recorded" and
+                       result.get("private_identity_recorded") is True and
+                       isinstance(predicates, dict) and predicates.get("overall") == "pass")
+        else:
+            success = (result.get("status") == "active_scene_frontend_recorded" and
+                       result.get("private_identity_recorded") is True and
+                       isinstance(predicates, dict) and predicates.get("overall") == "pass")
+        return 0 if success else 1
 
     if args.check_fresh:
         importer_command = _canonical_importer_command(args.importer)
