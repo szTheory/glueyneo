@@ -975,6 +975,39 @@ class FrontendLogBoundTests(unittest.TestCase):
             self.assertEqual(len(digests), 2)
             self.assertEqual([Path(path).stat().st_size for path in retained], [4096, 4096])
 
+    def test_output_overflow_preserves_primary_failure_and_process_readbacks(self):
+        real_popen = subprocess.Popen
+        def launch(_command, **kwargs):
+            process = real_popen([sys.executable, "-c", "import os; os.write(2,b'e'*1048576)"], **kwargs)
+            process.wait(timeout=5)  # ensure overflow precedes the primary fault
+            return process
+        collector = mock.Mock(records=[])
+        collector.drain.side_effect = smoke.SmokeBlocked("observations", "synthetic primary observation failure")
+        readbacks = {"owned_process_exited": True, "foreground_is_owned": False}
+        with tempfile.TemporaryDirectory() as temporary:
+            args = mock.Mock(timeout=2, capture_dir=Path(temporary) / "captures", child_pid_file=None)
+            with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
+                         {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
+                 mock.patch.object(smoke, "MVSObservationCollector", return_value=collector), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "launch_window", return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke, "HeldMVSKeys"), \
+                 mock.patch.object(smoke, "request_frontend_quit", return_value=False), \
+                 mock.patch.object(smoke, "_active_scene_process_readbacks", return_value=readbacks), \
+                 mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "synthetic primary observation failure") as caught:
+                    smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
+                                               invocation_id="public-dual-fault")
+            diagnostic = caught.exception.diagnostic
+            self.assertEqual(diagnostic["failure_process_readbacks"], readbacks)
+            self.assertEqual(diagnostic["failure_reason"], "synthetic primary observation failure")
+            self.assertEqual(diagnostic["status"], "incomplete")
+            self.assertIn("budget", diagnostic["secondary_output_failure"])
+            self.assertLessEqual(len(diagnostic["secondary_output_failure"]), 256)
+
     def test_active_early_exit_noisy_both_channels_is_bounded_and_nonpassing(self):
         real_popen = subprocess.Popen
         children = []
