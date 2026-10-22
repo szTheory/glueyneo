@@ -793,14 +793,13 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_active_keyboard_preflight_failure_retains_readbacks_before_focus(self):
         process=mock.Mock(pid=4321,returncode=None)
-        failure=smoke.SmokeBlocked("input","synthetic keyboard preflight failure")
         with mock.patch.object(smoke,"frontend_exited",return_value=False), \
              mock.patch.object(smoke,"_exited_unreaped",return_value=False), \
              mock.patch.object(smoke,"frontmost_pid",return_value=1234), \
              mock.patch.object(smoke,"running_retroarch_pids",return_value={1234,4321}), \
-             mock.patch.object(smoke,"preflight_keyboard_posting",side_effect=failure), \
+             mock.patch.object(smoke,"_keyboard_services",side_effect=OSError("synthetic permission denial")), \
              mock.patch.object(smoke,"focus_owned_frontend") as focus:
-            with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic keyboard preflight failure") as caught:
+            with self.assertRaisesRegex(smoke.SmokeBlocked,"could not inject frontend keyboard input") as caught:
                 with smoke.HeldMVSKeys(process):
                     self.fail("failed preflight must not enter the owned-key context")
         diagnostic=getattr(caught.exception,"diagnostic",None)
@@ -812,6 +811,34 @@ class ActiveSceneObservationTests(unittest.TestCase):
             "retroarch_pids":[1234,4321],"retroarch_process_readback":"available",
             "foreground_is_owned":False,"owned_pid_present":True})
         focus.assert_not_called()
+
+    def test_active_owned_focus_reads_process_identity_before_activation(self):
+        process=mock.Mock(pid=4321,returncode=None)
+        keys=smoke.HeldMVSKeys(process)
+        order=[]
+        snapshots=[]
+        def foreground():
+            order.append("foreground")
+            return 1234
+        def processes():
+            order.append("processes")
+            return {4321}
+        def focus(_process):
+            order.append("focus")
+            snapshots.append(getattr(keys,"preactivation_readbacks",None))
+        with mock.patch.object(smoke,"frontend_exited",return_value=False), \
+             mock.patch.object(smoke,"_exited_unreaped",return_value=False), \
+             mock.patch.object(smoke,"frontmost_pid",side_effect=foreground), \
+             mock.patch.object(smoke,"running_retroarch_pids",side_effect=processes), \
+             mock.patch.object(smoke,"focus_owned_frontend",side_effect=focus), \
+             mock.patch.object(smoke,"post_key_transition"):
+            keys.post_key(32,True)
+        self.assertEqual(snapshots[0],{
+            "owned_pid":4321,"owned_process_exited":False,
+            "foreground_pid":1234,"foreground_readback":"available",
+            "retroarch_pids":[4321],"retroarch_process_readback":"available",
+            "foreground_is_owned":False,"owned_pid_present":True})
+        self.assertEqual(order,["foreground","processes","focus"])
 
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
