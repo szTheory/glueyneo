@@ -3234,6 +3234,38 @@ class ImporterTests(unittest.TestCase):
                 current.assert_called_once_with(observations=True)
                 build.assert_not_called()
 
+    def test_phase06_observation_core_rejects_stale_runtime_input_without_rebuilding(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            build = project / "build" / "local-frontend-observations"
+            build.mkdir(parents=True)
+            source = build / "runtime.c"
+            source.write_text("runtime revision one\n", encoding="utf-8")
+            core = build / ("glueyneo_libretro" + suffix)
+            (build / "build.ninja").write_text(
+                "rule compile\n"
+                "  command = cp $in $out\n"
+                f"build {core.name}: compile {source.name}\n"
+                f"build glueyneo_libretro: phony {core.name}\n"
+                "default glueyneo_libretro\n", encoding="utf-8")
+            built = subprocess.run(["ninja", "-C", str(build), "glueyneo_libretro"],
+                                   capture_output=True, text=True, check=False)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            with mock.patch.object(qualification, "PROJECT_ROOT", project):
+                before = qualification._current_frontend_core(observations=True)
+                self.assertIsNotNone(before)
+                core_sha256 = before["sha256"]
+                source.write_text("runtime revision two\n", encoding="utf-8")
+                os.utime(source, ns=(source.stat().st_atime_ns,
+                                     core.stat().st_mtime_ns + 2_000_000_000))
+                self.assertEqual(qualification._file_identity(core)["sha256"], core_sha256)
+                self.assertIsNone(
+                    qualification._current_frontend_core(observations=True),
+                    "read-only freeze/acceptance must reject a changed runtime input even "
+                    "when the previously linked core bytes still match")
+
     def test_phase06_frontend_start_and_scheduled_masks_require_successful_video(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         from retroarch_smoke import parse_mvs_input_observations
