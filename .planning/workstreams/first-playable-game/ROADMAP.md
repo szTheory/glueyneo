@@ -38,16 +38,22 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Focused debug was saved unresolved by user disposition; the historical cause remains unknown.
+Phase06 has three completed plans; Plan04 remains incomplete. Its current-source
+frontend calibration completed10/10 invocations and60 captures, exact-capture
+review passed and the contract was frozen. Final native pairs passed10/10 at
+that identity. Those results are now stale after the independently reviewed
+core-build freshness repair changed the evaluator; saved evidence is unchanged.
+No campaigns were repeated after the repair. Three fresh frontend acceptance attempts
+then failed owned foreground acquisition. In-run readbacks showed a live owned
+child and a different foreground PID; the cause remains unknown. Historical
+failures remain retained. Task03 closeout and named verification remain pending.
+
 Next:
-`$gsd-execute-phase 06 --ws first-playable-game`.
-Phase06 has three completed plans; Plan04 remains incomplete after a complete
-failed calibration and later foreground-acquisition failures. Focused debug
-measured two complete unchanged-code owned launches; historical failure cause
-remains unknown and no repair was applied. Current acquisition recovery does not
-establish multi-case calibration or gameplay acceptance. Named verification
-remains pending. All Phase05 plans are summarized; do not restart execution or
-generate gap plans for historical routing.
+`$gsd-debug continue phase06-owned-foreground --ws first-playable-game`.
+Use the recurrent failure's retained process/foreground evidence before another
+full frontend acceptance. The debug session was previously saved unresolved;
+no historical cause or frontend acceptance is inferred. All Phase05 plans are
+summarized; do not restart them or generate historical routing gap plans.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.

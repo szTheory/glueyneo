@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase 06 Plan 04 incomplete; bounded foreground recovery measured; historical cause unknown
-last_updated: "2026-10-21T22:24:14Z"
-state_head: 3544057a
+stopped_at: Phase 06 Plan 04 incomplete; freshness guard repaired; prior evidence stale and foreground mismatch unresolved
+last_updated: "2026-10-22T01:17:57Z"
+state_head: 293da7d2
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Plans01–03 complete; Plan04 incomplete. Focused debug measured two successful unchanged-code owned launches; historical foreground failure remains unexplained. Resume execute-phase after the debug boundary.
+last_activity_desc: Plans01–03 complete; Plan04 incomplete. Three fresh frontend acceptances failed foreground acquisition. Independent review led to a stale-core freshness repair; prior evaluator-bound evidence is now stale. Resume focused debug with retained readbacks.
 ---
 
 # Project State
@@ -51,44 +51,54 @@ CPU semantics passed ASan/UBSan1/1. Runtime/harness findings were repaired and
 independently re-reviewed. Exact private evidence and failed outcomes remain local.
 
 Plan06-03 added independent composition and actual-clock frame accounting,
-including error prefixes and MVS-specific frontend cadence. Final public checks
-passed72/72 and SDK sanitizers2/2; ten refreshed native invocations and all eight
-scene predicates plus aggregate passed. Plan06-04 has committed opt-in original-guest diagnostics, strict collector,
-calibration/freeze/binding and immutable PNG snapshot paths. Focused public
-regressions and independent source reviews passed. Actual frontend qualification
-remains incomplete. Focused debug repaired foreground targeting, startup
-asset-extraction config saving and default playlist migration. A final
-source-bound actual frontend diagnostic intentionally displaced foreground,
-recovered every scheduled mask, captured six bounded images and preserved exact
-configuration bytes. A separate effective-settings probe preserved38/38
-requested settings; affected registered CTest passed4/4 and independent final
-review found no confirmed defects. Earlier failed diagnostics remain local.
-This measured host repair has no user visual signoff and establishes no gameplay
-or aggregate acceptance. See the current
+including error prefixes and MVS-specific frontend cadence. Its final public
+checks passed72/72 and SDK sanitizers2/2; refreshed native invocations passed.
+
+Plan06-04 Task01 is complete. The latest continuation retained private preflight
+failure reasons and independent process/foreground readbacks, including at
+observation failure. Freeze and frozen acceptance now verify the exact calibrated
+core artifact rather than rebuilding it. These host-only changes have focused
+regression evidence; independent review is recorded at closeout. Earlier failed
+reports and sandboxed attempts remain preserved, with no inferred permission or
+desktop-lock cause.
+
+Before the final freshness repair, frontend calibration completed ten fresh invocations and sixty
+captures with temporal alignment passing. Exact current capture references and
+review yielded all nine evaluated predicates passing; the frontend contract is
+saved as frozen. Final native acceptance at that then-current contract identity completed
+ten unique pair/role invocations, sixty captures and all nine predicates passing.
+Those results are historical after the subsequent evaluator change, and do not
+qualify the repaired source. The private evidence remains unchanged.
+
+Three fresh frozen-contract frontend acceptance attempts were incomplete: the
+first completed six invocations before failure; the next two failed immediately.
+In-run readbacks showed a live owned child, exactly that RetroArch process, and
+a different readable foreground PID. The acquisition cause remains unknown.
+No activation/timing repair or bypass was applied. A separate unscheduled-input
+failure remains retained and unexplained. The focused Python group ran36 tests
+with one existing helper skip; affected registered CTest passed4/4 before the
+freshness repair. No current
+full-integration/security closeout or Plan04 SUMMARY is claimed.
+
+Independent review found that binary hashing alone could accept a core built
+before a runtime source edit. The reviewed repair checks the Ninja target graph
+without rebuilding, before and after artifact hashing, and fails closed on
+pending work, errors or changing bytes. A real temporary-build regression edits
+a runtime input while preserving the artifact bytes and requires both freeze
+and acceptance rejection. Independent re-review found no confirmed findings.
+This evaluator change invalidated prior native/frontend evidence. Current
+acceptance is unavailable; no game campaigns were repeated after this repair.
+
+Task02 remains incomplete; Task03 is pending. GAME-03/GAME-04, Phase06 acceptance,
+named verify-work, Phase07 and shipping remain pending. See the current
 [Plan04 checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
-GAME-03/GAME-04 and named verification remain pending.
 
-The execute continuation completed one ten-case frontend calibration with valid
-input/temporal evidence but failed projectile/combined/release predicates. After
-capture retiming, subsequent calibrations failed owned foreground acquisition,
-including after READY. Bounded readback polling and deferred initial activation
-were committed and independently reviewed; affected CTest passed4/4 in31.55s.
-The frontend contract remains unfrozen; fresh paired acceptance has not passed.
-Desktop locking or absent authorization is not an established cause.
-
-Focused debug subsequently measured two complete bounded owned launches with
-unchanged maintained code. Independent foreground observations covered the first;
-the second used the direct maintained path without probes. Both validated all
-requested sampled masks, six captures and exact configuration bytes. Current
-acquisition works; the historical cause remains unknown and no repair was applied.
-Independent focused review found no confirmed code defect. This establishes
-neither retimed gameplay predicates nor acceptance.
-
-The user selected saving the debug session unresolved. The concrete next named step is
-`$gsd-execute-phase 06 --ws first-playable-game` to resume incomplete Plan04.
-Retain the unresolved debug record and capture independent foreground/process
-evidence during a recurrence before modifying activation again. No named
-verify-work or later phase started.
+The next named step is
+`$gsd-debug continue phase06-owned-foreground --ws first-playable-game`.
+Use the newly retained failure-time evidence to investigate the recurrent
+foreground mismatch before another full acceptance attempt. The earlier debug
+session was saved unresolved at the user's direction; current recurrence does
+not establish the cause of its historical failures.
 
 ## Established Results and Open Work
 
@@ -136,8 +146,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-21T22:24:14Z
-**Stopped at:** Phase06 Plan04 incomplete; bounded foreground recovery measured; historical cause unknown
+**Last session:** 2026-10-22T01:17:57Z
+**Stopped at:** Phase06 Plan04 incomplete; freshness guard repaired; prior evidence stale and foreground mismatch unresolved
 **Resume file:** None
 
 ## Performance Metrics
@@ -172,12 +182,11 @@ local diagnosis; no push, publication or release occurred.
 
 ### Blockers
 
-Plan06-04 lacks frozen fresh actual frontend acceptance. One complete calibration
-failed projectile/combined/release predicates; later attempts failed owned
-foreground acquisition, including after READY. The latest two repairs passed
-public regressions and independent source review but did not restore actual
-focus in those retained attempts. Focused debug later measured two complete
-unchanged-code owned launches, including sampled input and exact configuration
-checks. Historical host/session cause remains unresolved. No user visual signoff or acceptance is
-inferred. Final native pairs must match the final canonical contract after
-frontend freeze. See [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
+Plan06-04 lacks current successful native/frontend acceptance. Calibration,
+freeze and native pairs passed at the earlier identity; the freshness repair
+changed the evaluator and left those results stale. No new campaigns ran.
+Three fresh frontend acceptance attempts failed owned foreground acquisition.
+In-invocation readbacks establish the mismatch with a live owned child, but no
+root cause. Task03 public/security/documentation/review closeout remains pending.
+Preserve PID ownership, configuration equality and causal/pixel/identity/temporal
+criteria. See [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

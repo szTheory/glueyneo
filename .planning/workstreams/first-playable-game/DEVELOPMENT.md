@@ -86,8 +86,12 @@ observations or all historical gates. Never weaken expected results to get green
 Phase06 execution is currently authorized through
 `$gsd-execute-phase 06 --ws first-playable-game`. Its STATE.md and plan summaries
 own current execution progress. Plan04 is currently incomplete and its checkpoint
-routes to focused debug of frontend foreground ownership and configuration
-serialization, followed by resuming execute-phase. After all four plans and execution gates finish,
+routes to `$gsd-debug continue phase06-owned-foreground --ws first-playable-game`
+for recurrent foreground acquisition using retained in-invocation readbacks.
+Frontend calibration/freeze and native pairs passed at the preceding evaluator
+identity; the reviewed build-freshness repair invalidated those results. Current
+acceptance remains unavailable, and saved evidence is unchanged. Resume execute-phase after that debug
+boundary. After all four plans and execution gates finish,
 pause for `$gsd-verify-work 06 --ws first-playable-game`; do not start that named
 step or Phase07 automatically.
 

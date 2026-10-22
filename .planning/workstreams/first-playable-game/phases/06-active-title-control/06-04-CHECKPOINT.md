@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: foreground-recovered-historical-cause-unknown
-source_head: 3544057a
+checkpoint: foreground-mismatch-prior-evidence-stale
+source_head: 293da7d2
 requirements_completed: []
 ---
 
@@ -201,7 +201,7 @@ Task03 and the Plan04 SUMMARY have not started.
 
 The first current-identity native calibration attempt omitted the established
 entry masks and captured SOLDIER SELECT; it is preserved as a failed report.
-The corrected calibration used the existing `3001:0x40,3011:0x0` entry schedule,
+The corrected calibration used the established private entry schedule,
 completed 3,600 frames and six captures, and all six images matched the prior
 reviewed native baseline byte-for-byte. The ignored contract was rebound to
 that current evaluator report while retaining the native schedule, regions,
@@ -220,7 +220,7 @@ and passed temporal alignment plus scene, movement, projectile/release,
 combined and scroll predicates. Existing native composition references used
 capture frames that do not occur in the retimed frontend schedule, so the raw
 composition outcome was unknown. Four references were inspected against exact
-current captures (two layer and two palette regions); independent evaluation
+current captures (two layer and two palette regions); strict reevaluation
 over all ten invocations then passed every predicate, including composition.
 The current report was reviewed and the frontend contract frozen. The full
 frozen-evidence validator passed.
@@ -251,9 +251,67 @@ has been established. Task02 remains incomplete until fresh paired frontend
 acceptance passes. Task03's public/security/documentation/review gates are
 pending.
 
-**Next step:** Restore a local desktop state in which the newly launched owned
-RetroArch process can become foreground, then rerun
-`$gsd-execute-phase 06 --ws first-playable-game`. Preserve the PID guard,
+**Next step:** Run
+`$gsd-debug continue phase06-owned-foreground --ws first-playable-game`
+to investigate the recurrent mismatch using retained in-invocation evidence.
+No specific human desktop change is justified by the unknown cause. After that
+debug boundary, resume execute-phase. Preserve the PID guard,
 configuration equality, causal/pixel thresholds and all retained failures.
 Named verify-work, Phase07 and shipping remain unstarted. No Plan04 SUMMARY is
 created at this checkpoint.
+
+## Continuation repair and retained setup evidence
+
+This continuation also retained an over-horizon capture rejection, stale binary
+binding rejections, and keyboard-posting failures from commands mistakenly run
+in the default sandbox. Later logged-in escalated invocations succeeded; the
+sandboxed failures do not establish a persistent host permission problem. The
+final capture target was moved earlier within the existing compatibility bound,
+without changing control events, regions or thresholds.
+
+The harness now retains preflight failure reasons and read-only process and
+foreground snapshots (`365795c5`, `d3422d52`, `9da54d1d`). Freeze-time rebuilding
+changed the core bytes after calibration. The exact-artifact repair (`d029e25b`)
+uses the existing calibrated binary for freeze and frozen acceptance; current
+source and evidence identity checks remain required. Earlier evidence was
+retained as stale rather than rewritten to match the new evaluator or binary.
+
+Fresh closeout checks ran the36-test observation group with one existing helper
+skip, plus the exact-core freeze regression1/1. A direct invocation of the
+qualification script with a unittest name was rejected by its CLI parser;
+loading the registered unittest explicitly then passed. The current frozen
+frontend evidence validator passed read-only against the exact existing core.
+No new game run or rebuilt calibrated binary was needed for these checks.
+
+## Latest integrity repair and current status
+
+The final focused independent review found a blocker in the no-rebuild core
+reader: binary hashing alone did not reject a core built before a runtime
+source edit. The regression (`a12b122c`) builds a temporary Ninja target, changes
+its runtime input while leaving artifact bytes unchanged, and reproduces stale
+acceptance. The repair (`bef780b3`) brackets hashing with bounded, target-specific
+Ninja dry-run freshness checks. Pending work, errors, unavailable graph/tool,
+timeout or changed artifact bytes reject the read; no core rebuild occurs.
+The strengthened regression (`293da7d2`) also requires freeze to avoid writing
+the contract and frontend acceptance to reject the stale core. The no-rebuild
+regression remains passing. Two independent focused re-reviews found no confirmed
+remaining defect under normal CMake/Ninja incremental freshness semantics.
+Header/flag/regeneration mutations were reviewed through the same graph contract;
+the executable regression directly changes a source input.
+
+This evaluator change invalidated all earlier evaluator-bound frozen/native
+receipts described above. The private contract remains saved as frozen at its
+old identity; none of those identities matches the current evaluator. Evidence
+was not rewritten, rebound or rerun after this repair. Therefore current
+native/frontend acceptance is unavailable. Earlier passing calibration/native
+results remain historical, and three failed frontend acceptances still require
+foreground diagnosis. Task02 is incomplete and Task03 closeout remains pending.
+The next command remains the focused debug continuation above, followed by a
+new execute step for current-source calibration/freeze and paired acceptance.
+
+Final post-repair closeout checks ran36 observation tests with one existing
+helper skip and both exact-core regressions2/2. The actual existing observation
+build passed the read-only freshness check; the historical frozen evidence was
+correctly rejected at current source identity. The three unrelated tracked or
+untracked config/preparation files remain byte-identical. No further game run,
+binary rebuild, named verify-work or phase advancement occurred.
