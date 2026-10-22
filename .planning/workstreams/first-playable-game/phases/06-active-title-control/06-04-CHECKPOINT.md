@@ -190,3 +190,70 @@ When focus is established, resume execute-phase to finish frontend calibration,
 freeze exact reviewed references, run fresh native and actual frontend pairs at
 the final canonical identity, and finish execution gates. Named verify-work,
 Phase07 and shipping remain unstarted.
+
+## Current continuation checkpoint — 2026-10-21
+
+Plan06-04 is still incomplete. Task01 remains complete. Task02's maintained
+frontend calibration and exact-capture review are now complete at the current
+source identities, and the native acceptance was rerun after the frontend was
+frozen. Task02's required fresh paired frontend acceptance has not passed.
+Task03 and the Plan04 SUMMARY have not started.
+
+The first current-identity native calibration attempt omitted the established
+entry masks and captured SOLDIER SELECT; it is preserved as a failed report.
+The corrected calibration used the existing `3001:0x40,3011:0x0` entry schedule,
+completed 3,600 frames and six captures, and all six images matched the prior
+reviewed native baseline byte-for-byte. The ignored contract was rebound to
+that current evaluator report while retaining the native schedule, regions,
+thresholds and retimed frontend schedule. The live validator passed.
+
+The first current-source frontend calibration completed six pair/role
+invocations, then failed at `combined/action` with an unexpected sampled P1_D
+mask before the first active event. Its trace and failure remain preserved.
+The host collector now records in-invocation process/foreground readbacks on
+observation failures; the regression was committed RED/GREEN as `c488730e` and
+`9da54d1d`. The focused Python group passed 36 tests with one existing helper
+skip. The failed-mask path did not recur in the next calibration.
+
+The second current-source frontend calibration completed all ten invocations
+and passed temporal alignment plus scene, movement, projectile/release,
+combined and scroll predicates. Existing native composition references used
+capture frames that do not occur in the retimed frontend schedule, so the raw
+composition outcome was unknown. Four references were inspected against exact
+current captures (two layer and two palette regions); independent evaluation
+over all ten invocations then passed every predicate, including composition.
+The current report was reviewed and the frontend contract frozen. The full
+frozen-evidence validator passed.
+
+Three fresh paired frontend acceptance attempts were run against that frozen
+contract. The first completed six invocations, then stopped at `combined/action`;
+the second and third stopped at `right/action`. Each stopped with
+`owned frontend did not acquire foreground input`, leaving aggregate predicates
+unknown. In-invocation readbacks on the latter two attempts showed the owned
+process remained alive and present as the only RetroArch process, both process
+and foreground readbacks were available, and the foreground PID did not match
+the owned child after the activation request. The earlier unexpected-mask
+failure and all three acceptance failures remain local and intact. These results
+do not establish a locked desktop or missing authorization. No activation logic
+or waits were changed in response.
+
+After the final frontend freeze, a fresh native acceptance completed all ten
+unique pair/role invocations with six captures each. The report bound the
+current importer, qualifier, evaluator, media, configuration and final contract
+identities; scene, composition, right, left, projectile, release, combined,
+scroll and aggregate predicates all passed. The final focused registered CTest
+gate passed 4/4 after `cmake --build --preset owned-debug` reported no work.
+
+**Blocked by:** Three consecutive fresh paired frontend acceptances could not
+establish foreground ownership for the newly launched owned process. The
+available evidence is specific above; no desktop-lock or authorization cause
+has been established. Task02 remains incomplete until fresh paired frontend
+acceptance passes. Task03's public/security/documentation/review gates are
+pending.
+
+**Next step:** Restore a local desktop state in which the newly launched owned
+RetroArch process can become foreground, then rerun
+`$gsd-execute-phase 06 --ws first-playable-game`. Preserve the PID guard,
+configuration equality, causal/pixel thresholds and all retained failures.
+Named verify-work, Phase07 and shipping remain unstarted. No Plan04 SUMMARY is
+created at this checkpoint.
