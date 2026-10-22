@@ -3120,6 +3120,30 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(qualification.main(), expected)
                 run.assert_called_once()
 
+    def test_phase06_frontend_calibration_exit_requires_passing_predicates(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = ["qualify_local_boot.py", "--active-scene", "frontend",
+                "--active-frontend-calibrate", "--scene-contract",
+                "local/qualification/phase06-contract.json"]
+        results = (
+            ({"status": "active_scene_frontend_calibration_recorded",
+              "private_identity_recorded": True,
+              "predicate_results": {"overall": "fail"}}, 1),
+            ({"status": "active_scene_frontend_incomplete",
+              "private_identity_recorded": True,
+              "predicate_results": {"overall": "unknown"}}, 1),
+            ({"status": "active_scene_frontend_calibration_recorded",
+              "private_identity_recorded": True,
+              "predicate_results": {"overall": "pass"}}, 0),
+        )
+        for result, expected in results:
+            with self.subTest(result=result), mock.patch("sys.argv", argv), \
+                 mock.patch.object(qualification, "run_active_scene_frontend",
+                                   return_value=result) as run, \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(qualification.main(), expected)
+                run.assert_called_once()
+
     def test_phase06_frontend_capture_rejects_missing_or_wrong_observations(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         validate = getattr(qualification, "active_scene_frontend_capture_is_valid", None)
