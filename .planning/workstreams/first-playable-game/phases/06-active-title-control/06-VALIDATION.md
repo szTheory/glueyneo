@@ -221,38 +221,41 @@ Concrete next named command:
 
 ### Current post-fix execution — 2026-10-22
 
-The frontend calibration CLI now returns nonzero unless the complete report's
-aggregate predicate is exactly pass. Its regression covers failed, unknown,
-null, list-shaped, missing and incomplete-with-pass predicate results. The
-focused exit regression passed, and the registered import, failure-diagnostics
-and frontend-smoke checks passed3/3 in30.90seconds. An independent source
-review confirmed the CLI fix and resolved its malformed-predicate test warning.
+Fresh native acceptance passed all eight predicates and aggregate. The current
+frontend calibration passed all eight predicates and aggregate before the
+contract was frozen.
+Fresh paired frontend acceptance then passed seven predicates and failed
+combined movement and aggregate. The combined projectile track passed; movement
+produced one qualifying actor-translation observation where two are required.
+At the final held target, the control translation was observable while the
+action silhouette yielded tied best translations and remained ambiguous. The
+input transitions were one successful-video sequence apart and capture
+intervals overlapped. No schedule, threshold, region, reference, source or
+oracle was changed after the failure; no further GUI campaign is planned in
+this execution. Failed runs remain private and indexed, including both complete
+acceptance attempts and the earlier incomplete report.
 
-Fresh post-fix owned-debug configure/build and full CTest passed74/74 in
-114.83seconds. Fresh sdk-asan-ubsan configure/build and the selected board,
-callback, input-observation, import and failure-diagnostic checks passed5/5 in
-147.15seconds with no sanitizer diagnostic. The native current-source receipt
-continues to pass all eight predicates and aggregate. The maintained read-only
-evidence checker validated12/12 current native/frontend identity, replay,
-denominator and pixel-integrity checks; its frontend acceptance field remains
-false.
+Fresh owned-debug configure/build and full CTest passed74/74 in136.40seconds.
+The selected sdk-asan-ubsan command passed3/4 tests: board behavior, failure
+diagnostics and callback contract passed without sanitizer diagnostics;
+`mvs_import_contract` reached its180second CTest timeout. Serial isolation
+reproduced the precise cause: its 3600-frame qualifier subprocess exceeded the
+existing120second per-process bound. The timeout was not increased. No C,
+collector or evaluator source changed during these checks.
 
-The fresh actual frontend calibration completed ten unique pair/role
-invocations and sixty captures. Current source, sampled input, complete RGB
-replay, configuration identity, clean exits and temporal alignment all
-validated. Scene, composition, left and scroll passed; right, projectile,
-release and combined failed, leaving aggregate failed. The frontend contract
-remains unfrozen, and no frontend acceptance or GAME-03/GAME-04 completion is
-claimed. Two earlier current-source attempts stopped before a complete campaign
-and remain retained; the later escalated trace run completed without modifying
-the schedule, thresholds or references. Older failed/source-bound reports were
-not rewritten or rebound.
+The private integrity checker validates12/12 current native/frontend identity,
+replay, denominator and pixel-integrity checks, and reports
+`frontend_acceptance_established=false` with no acceptance receipt. Its focused
+regression passes15/15: the latest failed report replays with valid capture
+integrity but cannot establish acceptance; capture hash, interval and replay
+mutations are rejected. Synthetic malformed-receipt cases are labeled and
+exercise only rejection branches. Independent follow-up review confirmed the
+15/15 regression and current index. A positive acceptance validation remains
+unexercised because there is no passing receipt.
 
-The updated security consistency check passed with one blocking open row;
-`--require-closed` returned the expected nonzero result because high-severity
-T-06-12 is open. The installed coverage classifier parsed the checkpoint block
-with zero errors, auto-passing only public checks, native acceptance and source
-review while retaining frontend and security in its present set. Plan04 Task02
-and the acceptance-dependent part of Task03 remain incomplete. No Plan04 SUMMARY,
-Phase06 acceptance or named verify-work is created at this checkpoint. Continue
-with focused capture-binding/oracle debugging before any new calibration.
+T-06-12 remains high/open, and the `--require-closed` gate remains blocked.
+GAME-03/GAME-04 remain Pending. Plan04 Task02 and acceptance-dependent Task03
+are incomplete. No Plan04 SUMMARY, Phase06 acceptance or named verify-work is
+created. Continue with focused capture-binding/actor-correspondence diagnosis;
+do not start another frontend run until that diagnosis supplies a materially
+new repair candidate.

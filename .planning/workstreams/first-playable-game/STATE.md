@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: first-playable-game
 current_phase: 06
 current_phase_name: Active Title Control
-current_plan: 4 of 4
+current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 Task02; causal capture debug calibration passes, frontend freeze and fresh acceptance pending
-last_updated: "2026-10-22T19:57:29Z"
-state_head: 52c69d1b
+stopped_at: Phase06 Plan04 Task02 acceptance failed combined actor tracking; selected sanitizer import subtest timed out
+last_updated: "2026-10-22T21:58:04.288Z"
+state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Bounded frontend retiming passes all eight predicates and aggregate in one current-source calibration; integrity12/12 and independent review pass. Frontend unfrozen; acceptance false. Plan04 and Phase06 incomplete.
+last_activity_desc: Fresh frontend acceptance failed combined movement after a passing calibration and freeze; owned-debug CTest 74/74, selected sanitizer 3/4 with isolated bounded timeout; acceptance false. Plan04 and Phase06 incomplete.
 ---
 
 # Project State
@@ -29,8 +29,8 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 
 ## Current Position
 
-**Phase:**06 (Active Title Control) — EXECUTING,3/4 plans complete.
-**Current plan:**06-04; Task01 complete, Task02 incomplete, acceptance-dependent Task03 closeout pending.
+**Phase:** 06 (Active Title Control) — EXECUTING
+**Current plan:** 4
 
 Phase05 remains accepted; GAME-03/GAME-04 remain Pending. Plans06-01–03
 remain complete. The approved complete-RGB replay oracle at52ac66d8 preserves
@@ -39,32 +39,34 @@ exact composition and original compositor tests retain renderer-correctness
 ownership. No runtime C, adapter, dependency or ABI changed in this continuation.
 
 Fresh current-source native acceptance passes all eight predicates and aggregate
-across ten roles/sixty captures. Native calibration retains the six previously
-reviewed images exactly. The latest complete frontend calibration also records
-ten roles/sixty captures, with current source, sampled-input, replay,
-configuration, clean-exit and temporal bindings valid. After focused debugging,
-all eight predicates and aggregate pass in one prospectively retimed calibration.
-Serial screenshot acquisition had delayed action onset and undersampled required
-projectile and actor observations. A single-role fire probe distinguished the
-acquisition problem before the affected full calibration. Independent review
-confirmed all paired controls and actual interval bounds. This result establishes
-the measured campaign, not general timing robustness. The frontend remains
-unfrozen; semantic review, freeze and fresh paired acceptance remain pending.
-Earlier failed/incomplete runs and the unsuccessful retiming trial remain
-preserved. Native schedule, thresholds, references and runtime sources are unchanged.
+across ten roles/sixty captures. The frontend calibration passed all predicates,
+was semantically reviewed and frozen under the current contract. A fresh paired
+frontend acceptance completed ten roles/sixty captures; seven predicates passed,
+but combined movement and aggregate failed. Projectile tracking passed. One of
+two required movement observations was unavailable because the final action
+silhouette had tied best actor translations, while the control remained
+trackable. The action/control input transitions differed by one successful
+video sequence although capture intervals overlapped. Native schedule, masks,
+thresholds, regions, references and runtime sources are unchanged. Both failed
+acceptance attempts, the earlier incomplete run, the successful calibration and
+diagnostic probe remain preserved locally. Do not rerun GUI acceptance until a
+focused causal capture/actor-correspondence diagnosis identifies a materially
+new repair.
 
 Independent review found that failed calibration could exit zero when its report
 was written. RED363d9add and fix76369b56 require a recorded, identity-bound,
 exact-pass aggregate; malformed/incomplete results fail. Independent re-review
 confirmed the repair and expanded negatives. The CMake source-manifest entry
-was refreshed at9b229757. Current public CTest passes74/74 in114.83seconds;
-selected ASan/UBSan passes5/5 in147.15seconds. Five post-documentation checks
-pass. The local evidence checker passes12/12 integrity checks and explicitly
-reports frontend acceptance false. Debug additionally passed focused public
-callback/smoke/replay CTest3/3 and Phase06 Python22/22. A separate ignored checker
-incorrectly equated native and frontend schedule identities; its reviewed repair
-passes10/10 policy/identity/boundary cases, with revert/reapply confirmation.
-These results do not close the frontend acceptance claim.
+was refreshed at9b229757. Fresh owned-debug configure/build/full CTest passes
+74/74 in136.40seconds. The selected sdk-asan-ubsan run passes3/4;
+`mvs_import_contract` reaches its180second CTest timeout. Serial isolation
+confirms the 3600-frame qualifier subtest exceeds its unchanged120second
+subprocess bound; no timeout was raised. The private evidence checker passes
+12/12 integrity checks while explicitly reporting frontend acceptance false
+and no acceptance receipt. Its focused regression passes15/15, including
+replay-valid failed evidence and capture corruption negatives; a positive
+accepted-receipt validation is unexercised. Independent review confirmed the
+final regression and index. These results do not close frontend acceptance.
 
 T-06-12 remains high/open; security consistency passes and require-closed
 correctly fails. The owned temporary keep-awake process is stopped. Source
@@ -73,15 +75,15 @@ Plan04 SUMMARY, whole-phase verification, named UAT, Phase07 or shipping is clai
 
 ## Next Action and Blocker
 
-Pause at the debug boundary. Next named command:
-`$gsd-execute-phase 06 --ws first-playable-game`.
+Pause at the combined actor-track diagnostic boundary. Next named command:
+`$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
 
-Resume Plan06-04 Task02 with exact-current-capture review, frontend freeze and
-fresh complete paired acceptance at the reviewed schedule. Preserve failed
-receipts and current native/original renderer evidence. No runtime or mapping
-defect was demonstrated. The earlier transient binding AttributeError remains
-unexplained; later success does not establish its repair. Task02 and Task03
-closeout remain incomplete; do not advance to verify-work or Phase07.
+Inspect frame-correlated action/control screenshots, the one-frame input skew,
+interval uncertainty and actor matching ambiguity. Task02 and acceptance-
+dependent Task03 closeout remain incomplete; keep GAME-03/GAME-04 Pending and
+T-06-12 open. After focused debug, resume with
+`$gsd-execute-phase 06 --ws first-playable-game`. Do not start verify-work,
+Phase07 or shipping before execution is complete and the user continues.
 See [current checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md),
 [validation](phases/06-active-title-control/06-VALIDATION.md) and
 [review dispositions](phases/06-active-title-control/06-REVIEW-DISPOSITION.md).
@@ -116,6 +118,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:**2026-10-22T19:57:29Z.
-**Stopped at:**Plan06-04 Task02; reviewed causal timing calibration passes, frontend remains unfrozen and fresh acceptance is pending.
-**Resume file:**[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).
+**Last session:** 2026-10-22T21:58:03.968Z
+**Stopped at:** Phase06 Plan04 Task02 acceptance failed combined actor tracking; selected sanitizer import subtest timed out
+**Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md

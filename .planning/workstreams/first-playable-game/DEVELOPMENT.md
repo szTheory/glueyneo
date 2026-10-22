@@ -83,19 +83,31 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-Current2026-10-22 route: focused causal timing debug identified acquisition
-undersampling and validated existing-policy frontend-only retiming. One complete
-current-source ten-role/sixty-capture calibration passes all eight predicates
-and aggregate, with all paired intervals/controls and RGB replay independently
-reviewed. The native projection, runtime and thresholds are unchanged. The
-private checker now distinguishes native/frontend schedule identities and
-passes10/10 regression cases; integrity passes12/12 while acceptance remains
-false. This campaign does not establish universal timing robustness. Frontend
-remains unfrozen, T-06-12 high/open and Plan06-04 incomplete. Earlier failures,
-including the unexplained binding AttributeError, remain preserved. Next named
-step: `$gsd-execute-phase 06 --ws first-playable-game` for Plan04 Task02 current
-capture review, freeze and fresh paired acceptance. Pause here; do not advance
-to verify-work or Phase07.
+Current2026-10-22 route: one current-source frontend calibration passed all
+predicates, was reviewed and frozen; a fresh paired acceptance then failed only
+combined movement and aggregate. Its projectile track passed, but only one of
+two required actor-translation observations qualified: the final action
+silhouette had tied best translations while the control remained trackable.
+Action/control input transitions differed by one successful-video sequence even
+though capture intervals overlapped. Preserve both failed acceptance attempts,
+the prior incomplete run, the passing calibration and the diagnostic probe.
+Do not run another GUI campaign until a focused capture-binding/actor-
+correspondence diagnosis identifies a materially new repair. No thresholds,
+regions, references, native schedule or runtime changed.
+
+Fresh owned-debug configure/build/full CTest passed74/74 in136.40seconds.
+The selected sdk-asan-ubsan checks passed3/4; `mvs_import_contract` timed out,
+and serial isolation confirmed its 3600-frame qualifier exceeds the existing
+120second subprocess bound. The local evidence checker passes12/12 integrity
+checks while reporting acceptance false and no receipt. Its focused regression
+passes15/15, including a replay-valid current failed report, receipt-negative,
+and actual capture corruption cases. A positive accepted-receipt test remains
+unexercised because no passing receipt exists. T-06-12 remains high/open and
+Plan06-04 incomplete. Next named step:
+`$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
+After that focused debug, resume with `$gsd-execute-phase 06 --ws first-playable-game`.
+Do not advance to verify-work or Phase07 until execution completes and the user
+continues.
 The older foreground account below is historical, not the current route.
 See [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 
