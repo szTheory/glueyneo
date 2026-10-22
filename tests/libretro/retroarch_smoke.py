@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -471,6 +472,75 @@ MVS_MASK_KEY_CODES = {1: 18, 2: 19, 4: 126, 8: 125,
                       16: 123, 32: 124, 64: 6, 128: 7, 256: 0, 512: 1}
 
 
+class BoundedFrontendLog:
+    """Drain owned stderr continuously, retaining at most one finite prefix.
+
+    stdout is mirrored RetroArch noise and goes to DEVNULL. Overflow is latched
+    independently of protocol parsing and remains a failure after child exit.
+    The reader is nonblocking so even an inherited writer cannot strand cleanup.
+    """
+    def __init__(self, stream, *, limit: int | None = None):
+        self.stream = stream
+        self.limit = MVS_FRONTEND_LOG_LIMIT if limit is None else limit
+        self.reader, self.writer = os.pipe()
+        os.set_blocking(self.reader, False)
+        self.stop = threading.Event()
+        self.exceeded = threading.Event()
+        self.failed = threading.Event()
+        self.thread = threading.Thread(target=self._pump, name="frontend-stderr-pump")
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def close_writer(self):
+        if self.writer is not None:
+            os.close(self.writer)
+            self.writer = None
+
+    def _pump(self):
+        retained = 0
+        try:
+            while not self.stop.is_set():
+                try:
+                    chunk = os.read(self.reader, 64 * 1024)
+                except BlockingIOError:
+                    self.stop.wait(0.005)
+                    continue
+                if not chunk:
+                    break
+                keep = min(len(chunk), self.limit - retained)
+                if keep:
+                    self.stream.write(chunk[:keep])
+                    self.stream.flush()  # live authoritative observation reader
+                    retained += keep
+                if keep < len(chunk):
+                    self.exceeded.set()
+        except (OSError, ValueError):
+            self.failed.set()
+        finally:
+            os.close(self.reader)
+
+    def finish(self):
+        self.close_writer()
+        # The caller first sweeps the owned group. A writer that nevertheless
+        # remains open is an explicit failure, never an unbounded thread join.
+        self.thread.join(1.0)
+        if self.thread.is_alive():
+            self.failed.set()
+            self.stop.set()
+            self.thread.join()
+
+    def check(self):
+        if self.exceeded.is_set():
+            raise SmokeBlocked("observations", "frontend log output budget exhausted")
+        if self.failed.is_set():
+            raise SmokeBlocked("observations", "frontend log pump failed or did not close")
+
+    def __exit__(self, *_exc):
+        self.finish()
+
+
 def parse_mvs_input_observations(log_text: str, *, invocation_id: str,
                                  expected_invocation_id: str | None = None,
                                  complete: bool = True) -> list[dict[str, object]]:
@@ -604,6 +674,7 @@ class MVSObservationCollector:
         if not isinstance(invocation_id, str) or not invocation_id or len(invocation_id) > 128:
             raise SmokeBlocked("observations", "invalid observation invocation")
         self.process, self.log, self.invocation_id = process, log, invocation_id
+        self.log_guard = None
         self.offset = 0
         self.identity = None
         self.pending = b""
@@ -627,6 +698,8 @@ class MVSObservationCollector:
 
     def drain(self) -> list[dict[str, object]]:
         """Drain all current backlog before readiness; later failures win."""
+        if self.log_guard is not None:
+            self.log_guard.check()
         if frontend_exited(self.process):
             raise SmokeBlocked("observations", "frontend exited before capture evidence")
         try:
@@ -734,23 +807,48 @@ def wait_for_mvs_video_checkpoint(process, log: Path, timeout: float) -> None:
 
 def retain_frontend_logs(log: Path, process_log: Path, process_log_stream,
                          capture_dir: Path) -> tuple[str, list[str], list[str]]:
-    """Keep local frontend logs for success and failure while exposing only finite status."""
+    """Retain bounded prefixes; any truncated log is an explicit failure.
+
+    This also serves the ordinary smoke lane, whose existing files may already
+    exceed the limit on early exit. Never read or copy such files wholesale.
+    """
     paths: list[str] = []
     digests: list[str] = []
+    outcome = "unknown"
+    oversized = False
+    marker_bytes = max(len(marker.encode()) for marker in
+                       (MVS_FRONTEND_LOAD_MARKER, *MVS_FRONTEND_FAILURE_MARKERS))
     try:
         process_log_stream.flush()
-        log_text = log.read_text(encoding="utf-8", errors="replace")
         for source, destination in (
                 (log, capture_dir / "retroarch-private.log"),
                 (process_log, capture_dir / "frontend-process-private.log")):
             if destination.exists() or destination.is_symlink() or not source.is_file():
-                return "unknown", paths, digests
-            shutil.copyfile(source, destination)
+                return "fail" if oversized else "unknown", paths, digests
+            retained = 0
+            overlap = b""
+            with source.open("rb") as reader, destination.open("xb") as writer:
+                while True:
+                    chunk = reader.read(min(64 * 1024, MVS_FRONTEND_LOG_LIMIT - retained + 1))
+                    if not chunk:
+                        break
+                    keep = min(len(chunk), MVS_FRONTEND_LOG_LIMIT - retained)
+                    writer.write(chunk[:keep])
+                    retained += keep
+                    if source == log:
+                        observed = overlap + chunk[:keep]
+                        status = mvs_frontend_log_outcome(observed.decode("utf-8", errors="replace"))
+                        if status == "fail" or outcome == "unknown":
+                            outcome = status
+                        overlap = observed[-(marker_bytes - 1):]
+                    if keep < len(chunk):
+                        oversized = True
+                        break
             paths.append(destination.as_posix())
             digests.append(sha256(destination))
-        return mvs_frontend_log_outcome(log_text), paths, digests
+        return "fail" if oversized else outcome, paths, digests
     except (OSError, UnicodeError):
-        return "unknown", paths, digests
+        return "fail" if oversized else "unknown", paths, digests
 
 
 def frontend_acceptance_outcome(*, exited_cleanly: bool,
@@ -1877,7 +1975,6 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             raise SmokeBlocked("identity", "active scene configuration destinations invalid")
         launch_configuration_sha256 = hashlib.sha256(launch_configuration).hexdigest()
         log, process_log = work / "retroarch.log", work / "process-output.log"
-        stdout_log = work / "process-stdout.log"
         # File logging is disabled for this active-only lane; retain an explicit
         # empty placeholder alongside the live stderr stream for local diagnosis.
         log.touch()
@@ -1892,7 +1989,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                          identity=identity, captures=[], observed_events=[],
                                          frontend_log_source="owned-process-stderr")
         preflight_keyboard_posting()
-        with process_log.open("wb") as stream, stdout_log.open("wb") as stdout_stream:
+        with process_log.open("wb") as stream, BoundedFrontendLog(stream) as log_sink:
+            collector.log_guard = log_sink
             refuse_stacked_launch()
             try:
                 with launch_window():
@@ -1901,10 +1999,12 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # to buffered stdout and flushed stderr. Combining them
                         # replays protocol records when stdout's buffer flushes.
                         # https://github.com/libretro/RetroArch/blob/v1.22.2/verbosity.c#L287
-                        process = subprocess.Popen(command, stdout=stdout_stream, stderr=stream,
+                        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log_sink.writer,
                                                    start_new_session=True)
                     except OSError as error:
                         raise SmokeBlocked("launch", "pinned active scene frontend could not be started") from error
+                    finally:
+                        log_sink.close_writer()
                     try:
                         record_child_pid(getattr(args, "child_pid_file", None), process)
                     except OSError as error:
@@ -2016,9 +2116,11 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         finally:
                             kill_launched_group(process)
                 finally:
-                    retain_frontend_logs(log, process_log, stream, captures)
-                    stdout_stream.flush()
-                    shutil.copyfile(stdout_log, captures / "frontend-stdout-private.log")
+                    log_sink.finish()
+                    log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
+                    log_sink.check()
+                    if log_status == "fail":
+                        raise SmokeBlocked("observations", "frontend log retention budget or runtime failure")
         return result
 
 

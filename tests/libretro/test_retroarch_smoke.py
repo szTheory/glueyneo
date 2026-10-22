@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import zlib
@@ -872,7 +873,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
                  mock.patch.object(smoke,"frontend_returncode",return_value=0), \
                  mock.patch.object(smoke,"kill_launched_group"), \
-                 mock.patch.object(smoke,"retain_frontend_logs"), \
+                 mock.patch.object(smoke,"retain_frontend_logs",return_value=("unknown",[],[])), \
                  mock.patch.object(smoke,"focus_owned_frontend") as focus, \
                  mock.patch.object(smoke,"post_key_transition") as post_key, \
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
@@ -942,6 +943,21 @@ class FrontendLogBoundTests(unittest.TestCase):
                             sink.check()
                 self.assertEqual(path.stat().st_size, 4096)
 
+    def test_sink_cleanup_is_bounded_when_another_writer_remains_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with (Path(temporary) / "stderr.log").open("wb") as stream:
+                with smoke.BoundedFrontendLog(stream, limit=4096) as sink:
+                    inherited_writer = os.dup(sink.writer)
+                    try:
+                        started = time.monotonic()
+                        sink.finish()
+                        self.assertLess(time.monotonic() - started, 2.0)
+                        self.assertFalse(sink.thread.is_alive())
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "pump failed"):
+                            sink.check()
+                    finally:
+                        os.close(inherited_writer)
+
     def test_retention_bounds_both_files_and_never_classifies_truncated_load_as_pass(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
@@ -990,6 +1006,8 @@ class FrontendLogBoundTests(unittest.TestCase):
             self.assertEqual(len(children), 1)
             self.assertIsNotNone(children[0].returncode, "owned child must be reaped")
             self.assertLessEqual(sum(path.stat().st_size for path in captures.iterdir()), 2 * 4096)
+            self.assertFalse(any(thread.name == "frontend-stderr-pump"
+                                 for thread in threading.enumerate()), "owned pump must not leak")
             self.assertFalse((captures / "frontend-stdout-private.log").exists(),
                              "mirrored stdout is deliberately discarded")
 
