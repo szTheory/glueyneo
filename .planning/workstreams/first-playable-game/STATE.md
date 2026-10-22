@@ -5,8 +5,8 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 Task02 acceptance failed combined actor tracking; selected sanitizer import subtest timed out
-last_updated: "2026-10-22T21:58:04.288Z"
+stopped_at: Phase06 combined actor debug; public synthetic acquisition blocked by locked console before screenshot; original acceptance unresolved
+last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
   total_phases: 4
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Fresh frontend acceptance failed combined movement after a passing calibration and freeze; owned-debug CTest 74/74, selected sanitizer 3/4 with isolated bounded timeout; acceptance false. Plan04 and Phase06 incomplete.
+last_activity_desc: Combined debug built a reviewed public synthetic acquisition prototype; actual run blocked before screenshot by locked console with owned cleanup complete. Original acceptance, Plan04 and Phase06 remain incomplete.
 ---
 
 # Project State
@@ -75,11 +75,21 @@ Plan04 SUMMARY, whole-phase verification, named UAT, Phase07 or shipping is clai
 
 ## Next Action and Blocker
 
-Pause at the combined actor-track diagnostic boundary. Next named command:
+The selected source-allocation anchor did not qualify. Bounded original-core
+window screening remains diagnostic only; see the
+[reviewed disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
+A concrete public-GNFX source-bound acquisition prototype is built and reviewed.
+Its one actual pinned-frontend attempt failed before a screenshot because the
+console is locked; both owned frontend and keep-awake child were reaped. No
+submission-delay measurement or private acceptance follows from its source logs.
+
+After the user unlocks the console, resume the same bounded public synthetic
+diagnostic with fresh capture directories and current source identities. Named
+continuation command:
 `$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
 
-Inspect frame-correlated action/control screenshots, the one-frame input skew,
-interval uncertainty and actor matching ambiguity. Task02 and acceptance-
+Measure requested/actual successful-video submission, sampled keyboard masks and
+real screenshot interval uncertainty. Preserve the failed locked run. Task02 and acceptance-
 dependent Task03 closeout remain incomplete; keep GAME-03/GAME-04 Pending and
 T-06-12 open. After focused debug, resume with
 `$gsd-execute-phase 06 --ws first-playable-game`. Do not start verify-work,
@@ -118,6 +128,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:** 2026-10-22T21:58:03.968Z
-**Stopped at:** Phase06 Plan04 Task02 acceptance failed combined actor tracking; selected sanitizer import subtest timed out
+**Last session:** 2026-10-22T23:07:56Z
+**Stopped at:** Public synthetic capture diagnostic blocked by locked console; original combined acceptance and selected sanitizer timeout remain unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md

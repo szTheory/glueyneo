@@ -62,3 +62,31 @@ submission uncertainty before attempting prospective targets. The measured
 three-frame-width windows are a design hint, not a new permitted bound or
 acceptance criterion. Keep the existing twelve-frame per-capture and sixteen-frame
 paired bounds, original failures, thresholds and native schedule unchanged.
+
+## Public synthetic acquisition prototype
+
+`submission_stamp.c` writes a duplicated checksummed sequence/mask stamp into
+unused synthetic pixels. `submission_stamp.py` decodes an actual frontend PNG's
+RGB, checks every cell/copy and independently verifies CRC-16. The disposable
+GNFX-only adapter stamps the upcoming successful-video sequence before
+`video_cb`; the existing observer then increments that same clock. Input sampling
+and successful video remain separate counters. The normal fixture guest still
+executes, and real RetroArch keyboard input and software screenshots remain the
+acquisition path. This stamp is neither an unchanged-fixture behavior assertion
+nor a private-game oracle; no replay/core buffer is used as a screenshot.
+
+Run the compiled-C/Python boundary and corruption checks with:
+
+```sh
+python3 -B -m unittest discover -s experiments/actor_anchor -p test_submission_stamp.py -v
+```
+
+A source/build manifest was recorded before one bounded actual pinned-frontend
+attempt. The frontend produced source observations but could not acquire foreground
+input before its first screenshot. The run is incomplete with zero captures;
+read-only session flags confirm a locked console. Both owned frontend and temporary
+keep-awake child were reaped. The failed run is preserved. Requested-to-actual
+submission delay, conservative interval width and actual-PNG stamp decoding remain
+unmeasured. Resume only after the user unlocks the session; retain this failure,
+recheck source identities and use a fresh capture directory. No settings change,
+unlock automation or new private campaign is part of this prototype.

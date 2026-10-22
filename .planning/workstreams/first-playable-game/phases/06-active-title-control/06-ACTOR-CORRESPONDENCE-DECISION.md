@@ -7,6 +7,15 @@ acceptance remains false. All earlier failed evidence is preserved.
 
 ## Current disposition
 
+Latest continuation: the public-GNFX acquisition prototype is built and reviewed,
+with compiled-C/independent-decoder negatives. One actual pinned-frontend attempt
+produced source observations but failed foreground acquisition before its first
+screenshot. Read-only flags confirm the locked console; both owned frontend and
+temporary keep-awake child were reaped. No actual-PNG stamp/timing result exists.
+The next action is physical session unlock followed by the same bounded synthetic
+diagnostic with fresh captures and source identities. Production sources, frontend
+and private acceptance contract remain unchanged; the failed run stays preserved.
+
 The user selected the recommended source-grounded anchor investigation. The
 concrete [experimental prototype](../../../../../experiments/actor_anchor/README.md)
 has fourteen original synthetic tests. A disposable private ownership overlay
