@@ -1754,6 +1754,20 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
 
 def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
                          invocation_id: str) -> dict[str, object]:
+    """Retain a private reason when active-scene preflight blocks before launch."""
+    try:
+        return _run_mvs_active_scene_impl(args, schedule, invocation_id=invocation_id)
+    except SmokeBlocked as error:
+        if not isinstance(getattr(error, "diagnostic", None), dict):
+            error.diagnostic = dict(status="incomplete", stage=error.stage,
+                                    failure_reason=str(error)[:256],
+                                    invocation_id=invocation_id, observations=[],
+                                    captures=[], observed_events=[])
+        raise
+
+
+def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
+                               invocation_id: str) -> dict[str, object]:
     """Run one private owned frontend case; completion is never scene acceptance.
 
     schedule={"events": [[relative_video, complete_mask], ...],
