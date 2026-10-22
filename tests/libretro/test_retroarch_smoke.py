@@ -778,6 +778,19 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
         self.assertIn('config_save_on_exit = "false"',launch_identity["text"])
 
+    def test_active_preflight_failure_retains_private_diagnostic(self):
+        failure=smoke.SmokeBlocked("input","synthetic invalid selected content")
+        with tempfile.TemporaryDirectory() as temporary:
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            with mock.patch.object(smoke,"validate_inputs",side_effect=failure):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic invalid selected content") as caught:
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
+                                               invocation_id="fresh")
+        self.assertEqual(caught.exception.diagnostic,{
+            "status":"incomplete","stage":"input",
+            "failure_reason":"synthetic invalid selected content","invocation_id":"fresh",
+            "observations":[],"captures":[],"observed_events":[]})
+
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
