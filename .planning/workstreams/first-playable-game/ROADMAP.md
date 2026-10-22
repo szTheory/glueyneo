@@ -38,21 +38,24 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Phase06 has three completed plans; Plan04 remains incomplete. Its current-source
+Phase06 has three completed plans; Plan04 remains incomplete. Its earlier
 frontend calibration completed10/10 invocations and60 captures, exact-capture
 review passed and the contract was frozen. Final native pairs passed10/10 at
 that identity. Those results are now stale after the independently reviewed
 core-build freshness repair changed the evaluator; saved evidence is unchanged.
-No campaigns were repeated after the repair. Three fresh frontend acceptance attempts
-then failed owned foreground acquisition. In-run readbacks showed a live owned
-child and a different foreground PID; the cause remains unknown. Historical
-failures remain retained. Task03 closeout and named verification remain pending.
+No acceptance campaign was repeated after the repair. Three earlier fresh
+frontend acceptance attempts failed owned foreground acquisition. Resumed debug
+correlated their retained foreground readbacks and report write times with
+explicit idle-lock logs restricting foreground ownership to loginwindow.
+The logs record a later unlock; an unchanged current-source bounded acquisition
+then completed. No runtime or security-setting repair was justified. Older
+historical failures retain unknown causes. Task03 closeout and named
+verification remain pending.
 
 Next:
-`$gsd-debug continue phase06-owned-foreground --ws first-playable-game`.
-Use the recurrent failure's retained process/foreground evidence before another
-full frontend acceptance. The debug session was previously saved unresolved;
-no historical cause or frontend acceptance is inferred. All Phase05 plans are
+`$gsd-execute-phase 06 --ws first-playable-game` after the debug boundary.
+Resume current-source calibration/freeze and paired acceptance in an available
+interactive session. No stale receipts were rebound or accepted. All Phase05 plans are
 summarized; do not restart them or generate historical routing gap plans.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board

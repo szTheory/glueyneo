@@ -1,5 +1,5 @@
 ---
-status: abandoned
+status: diagnosed
 trigger: "Phase06 Plan04 owned frontend foreground acquisition --ws first-playable-game"
 created: 2026-10-21
 updated: 2026-10-21
@@ -7,13 +7,13 @@ updated: 2026-10-21
 
 ## Current Focus
 
-hypothesis: Historical owned foreground failure is not reproduced under the current unchanged implementation; its initiating condition remains unknown.
-test: Two bounded actual invocations completed, including one without any diagnostic focus wrapper. Independent review and focused registered CTest completed.
-expecting: Current machine-observable recovery can be reported narrowly; neither a root-cause claim nor a repair claim follows from unchanged successful code.
-bug_class: Heisenbug-Mandelbug — earlier owned acquisition succeeded; later attempts fail under unresolved host conditions.
+hypothesis: The latest three recurrent acquisitions failed because macOS idle lock restricted permitted foreground applications to loginwindow.
+test: Correlate retained failure readbacks and report times with bounded historical session lock/unlock logs; compare restored current path.
+expecting: Explicit lock and permitted-foreground transitions must encompass all three failures; the process name alone does not prove session lock.
+bug_class: Heisenbug-Mandelbug — latest recurrence depends on host idle-lock state.
 candidate_causes: [code — activation/readback disagreement, environment — desktop session unavailable, config — launch changes active-window behavior]
-and_gate: yes — an activation implementation may fail only under a particular host session condition.
-next_action: Saved unresolved by the user’s Step3e disposition. Resume historical investigation only through $gsd-debug continue phase06-owned-foreground; the next development step is $gsd-execute-phase 06 --ws first-playable-game to resume incomplete Plan04.
+and_gate: no — the observed system foreground restriction alone explains the latest three failures; no co-occurring activation defect is required.
+next_action: Hand the independently reviewed environmental diagnosis to the manager; the next named step is $gsd-execute-phase 06 --ws first-playable-game for current-source calibration/freeze and paired acceptance.
 
 ## Symptoms
 
@@ -24,6 +24,16 @@ timeline: Earlier source-bound diagnostic completed with intentional focus displ
 reproduction: Use the maintained Phase06 owned frontend path under the current private scene contract. Begin with one bounded diagnostic; do not repeat a full ten-case calibration merely to reproduce focus failure.
 
 ## Evidence
+
+- timestamp: 2026-10-21
+  checked: The three latest retained fresh acceptance failures and bounded historical session logs.
+  found: Each retained preactivation readback names the same foreground process. Read-only process identity maps that live process to loginwindow. Session logs explicitly record idle screen-saver launch, screen lock enabled and loginwindow made the only permitted foreground app before the first retained failure report was written. All three failure report times fall after that transition; no intervening unlock appears in the bounded failure window. The first case began before locking; the next two cases began while locked.
+  implication: The latest recurrence has direct environmental cause evidence, beyond an inferred desktop-lock explanation. Raw process identities, timestamps and log extracts remain ignored. Earlier underdetermined historical failures remain separate.
+
+- timestamp: 2026-10-21
+  checked: Resumed bounded current-source unwrapped owned frontend diagnostic in the logged-in escalated command context.
+  found: Complete in 60.02 seconds without focus wrapper or extra activation. The maintained build path was invoked; artifact modification time predates the invocation, so the artifact was not rebuilt. No full calibration or contract refresh ran; frozen native/frontend evidence remains stale after the evaluator freshness repair.
+  implication: Recurrence is intermittent. This success neither identifies the failure cause nor establishes current gameplay acceptance.
 
 - timestamp: 2026-10-21
   checked: Phase06 Plan04 checkpoint and current workstream state at 3544057a.
@@ -47,7 +57,7 @@ reproduction: Use the maintained Phase06 owned frontend path under the current p
 
 - timestamp: 2026-10-21
   checked: Read-only private checker against both observations and current sources.
-  found: Source identity, configuration hash/destinations, complete sampled inputs, captures, host duration and observation bounds all passed for both invocations. Private checker is local/qualification/phase06-owned-foreground-check.py; report indexes are retained beside it. An initial checker failed on an optional diagnostic field absent from the first report; correcting the checker to default that nonbehavioral field left all behavior checks unchanged and passing.
+  found: At that revision, all eight checks passed for both invocations: source identity, configuration hash/destinations, complete sampled inputs, captures, host duration and observation bounds. Private checker is local/qualification/phase06-owned-foreground-check.py; report indexes are retained beside it. An initial checker failed on an optional diagnostic field absent from the first report; correcting the checker to default that nonbehavioral field left all behavior checks unchanged and passing. These historical source matches are point-in-time evidence, not current-source matches.
   implication: Current recovery is measurable and reproducible without modifying maintained behavior. Historical failure evidence remains intact.
 
 - timestamp: 2026-10-21
@@ -70,7 +80,16 @@ reproduction: Use the maintained Phase06 owned frontend path under the current p
   found: Reviewer reported no confirmed code defect, the same maintained launch/prelude path and no settings divergence; supported current recovery only and left multi-case gameplay qualification unverified.
   implication: No speculative repair, archive, phase completion, frontend freeze or gameplay acceptance is warranted.
 
+- timestamp: 2026-10-21
+  checked: Final private read-only ancestry/result checker and manager-coordinated independent evidence review.
+  found: Thirteen checks passed and the reviewer independently reproduced them. Log process identity and boot identity match; explicit lock/foreground restriction precedes the retained failure report write times and unlock follows them. Individual activation events have no wall timestamps; filesystem report write times supply the timing ancestry. Current complete input/configuration/source/capture checks passed. The existing core artifact predates this invocation, confirming the maintained build was an artifact no-op.
+  implication: Latest-three environmental diagnosis is supported; no repository repair or historical acceptance claim follows. No semantic recall tool is available; the knowledge-base fallback supplied no matching locked-session cause.
+
 ## Eliminated
+
+- hypothesis: The latest three failures require a repository activation or configuration defect.
+  evidence: The exact foreground PID matches the system process whose contemporaneous logs explicitly restrict foreground ownership during screen lock. All three failure report times precede the unlock transition. The unchanged maintained current-source path completes after the session is restored; no activation or configuration change was needed.
+  timestamp: 2026-10-21
 
 - hypothesis: Foreground acquisition is persistently unavailable in the current logged-in host context.
   evidence: Two current actual invocations acquired input and completed with complete sampled masks and clean exit.
@@ -81,16 +100,15 @@ reproduction: Use the maintained Phase06 owned frontend path under the current p
 
 ## Resolution
 
-disposition: ABANDONED — user selected the recommendation to save unresolved and resume Phase06 execution. Retained at this active path for later investigation; no resolved archive.
-root_cause: Unknown; retained historical failure is not reproduced in the current unchanged implementation.
-fix: None; no speculative runtime or test modification applied.
+disposition: DIAGNOSED — latest recurrent failures have an independently reviewed environmental cause. Phase06 Plan04 remains incomplete. No fix or new human verification request is manufactured for machine-observed recovery.
+root_cause: For the latest three fresh frontend failures, macOS idle screen lock made loginwindow the only permitted foreground application. An alive RetroArch child and an acknowledged activation request cannot acquire foreground under that restriction. Earlier historical failures and the separate unexpected-mask failure retain unknown causes.
+fix: No repository repair justified. The host session was subsequently restored independently, and the unchanged current maintained path completed. No unlocking, security-setting change, idle-prevention assertion, extra waits or PID bypass was applied.
 verification:
-  actual_recovery: two complete bounded launches, one independently observed and one unwrapped
-  private_checker: all eight checks passed for each invocation
-  registered_frontend_test: qualification_frontend_smoke 1/1 passed in 9.11 seconds after building its registered helper
-  retained_setup_failures: combined CTest outer timeout; frontend helper absent before target build
-  independent_review: no confirmed defect; current recovery only
-  gameplay_acceptance: not evaluated; frontend contract remains unfrozen
-  fix_acceptance_guardrail: not applicable — no confirmed cause or applied fix
-files_changed: [.planning/debug/phase06-owned-foreground.md]
-prevention: Preserve the owned-PID guard, exact configuration checks and failed observations. Require in-invocation foreground/process evidence on recurrence before another activation repair; retain historical root cause as unknown.
+  historical_session_ancestry: lock and explicit foreground restriction precede latest retained failure report write times; same process and boot identity; unlock occurs afterward; individual activation events lack wall timestamps
+  current_actual_recovery: one complete unwrapped current-source invocation in 60.02 seconds; clean exit; 246 observations; six bounded captures
+  private_checker: thirteen checks passed, including three failure ancestry checks, complete current sampled inputs, configuration bytes/destinations and source identity
+  independent_review: LOOKS_GOOD; reviewer reproduced thirteen checks and verified process/boot identity plus lock/unlock ancestry
+  gameplay_acceptance: not evaluated; saved native/frontend contracts and receipts remain stale after evaluator freshness repair
+  fix_acceptance_guardrail: not applicable — environmental diagnosis; no source fix
+files_changed: [.planning/debug/phase06-owned-foreground.md, .planning/workstreams/first-playable-game/STATE.md, .planning/workstreams/first-playable-game/DEVELOPMENT.md, .planning/workstreams/first-playable-game/ROADMAP.md, .planning/workstreams/first-playable-game/phases/06-active-title-control/06-04-CHECKPOINT.md]
+prevention: Preserve the owned-PID guard and exact configuration/input/capture criteria. Use an available interactive session for actual frontend evidence; on recurrence inspect contemporaneous session state rather than adding activation retries. A locked session remains unavailable, never a pass. Older unexplained failures remain unknown.

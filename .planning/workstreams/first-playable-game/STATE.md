@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase 06 Plan 04 incomplete; freshness guard repaired; prior evidence stale and foreground mismatch unresolved
-last_updated: "2026-10-22T01:17:57Z"
-state_head: 293da7d2
+stopped_at: Phase 06 Plan 04 incomplete; latest foreground failures diagnosed as idle lock; prior acceptance evidence stale
+last_updated: "2026-10-22T01:34:00Z"
+state_head: 1b075c25
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-21
-last_activity_desc: Plans01–03 complete; Plan04 incomplete. Three fresh frontend acceptances failed foreground acquisition. Independent review led to a stale-core freshness repair; prior evaluator-bound evidence is now stale. Resume focused debug with retained readbacks.
+last_activity_desc: Plans01–03 complete; Plan04 incomplete. Latest three foreground failures traced to idle screen lock; unchanged bounded current-source acquisition succeeded. Prior evaluator-bound acceptance evidence remains stale. Resume execute-phase after debug boundary.
 ---
 
 # Project State
@@ -59,8 +59,9 @@ failure reasons and independent process/foreground readbacks, including at
 observation failure. Freeze and frozen acceptance now verify the exact calibrated
 core artifact rather than rebuilding it. These host-only changes have focused
 regression evidence; independent review is recorded at closeout. Earlier failed
-reports and sandboxed attempts remain preserved, with no inferred permission or
-desktop-lock cause.
+reports and sandboxed attempts remain preserved. The latest resumed diagnosis
+below adds direct session evidence; no persistent keyboard-permission failure
+was established.
 
 Before the final freshness repair, frontend calibration completed ten fresh invocations and sixty
 captures with temporal alignment passing. Exact current capture references and
@@ -73,8 +74,13 @@ qualify the repaired source. The private evidence remains unchanged.
 Three fresh frozen-contract frontend acceptance attempts were incomplete: the
 first completed six invocations before failure; the next two failed immediately.
 In-run readbacks showed a live owned child, exactly that RetroArch process, and
-a different readable foreground PID. The acquisition cause remains unknown.
-No activation/timing repair or bypass was applied. A separate unscheduled-input
+a different readable foreground PID. The resumed debug identifies that process
+as loginwindow and correlates all three retained failure report write times
+with an explicit idle-lock restriction allowing only loginwindow foreground.
+The logs record a later unlock. One unchanged current-source bounded diagnostic
+then completed in 60.02 seconds with 246 observations, six captures and all 13
+private ancestry/result checks passing. No activation/timing repair, security
+change or bypass was applied. A separate unscheduled-input
 failure remains retained and unexplained. The focused Python group ran36 tests
 with one existing helper skip; affected registered CTest passed4/4 before the
 freshness repair. No current
@@ -87,18 +93,19 @@ pending work, errors or changing bytes. A real temporary-build regression edits
 a runtime input while preserving the artifact bytes and requires both freeze
 and acceptance rejection. Independent re-review found no confirmed findings.
 This evaluator change invalidated prior native/frontend evidence. Current
-acceptance is unavailable; no game campaigns were repeated after this repair.
+acceptance is unavailable; the subsequent single-scene acquisition diagnostic
+does not refresh any acceptance contract or receipt.
 
 Task02 remains incomplete; Task03 is pending. GAME-03/GAME-04, Phase06 acceptance,
 named verify-work, Phase07 and shipping remain pending. See the current
 [Plan04 checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 
 The next named step is
-`$gsd-debug continue phase06-owned-foreground --ws first-playable-game`.
-Use the newly retained failure-time evidence to investigate the recurrent
-foreground mismatch before another full acceptance attempt. The earlier debug
-session was saved unresolved at the user's direction; current recurrence does
-not establish the cause of its historical failures.
+`$gsd-execute-phase 06 --ws first-playable-game` after the debug boundary.
+Resume current-source calibration/freeze and paired acceptance in an available
+interactive session. The latest three foreground failures have a demonstrated
+environmental cause; older historical failures remain unexplained. No runtime
+repair was justified, and no stale receipt was rebound.
 
 ## Established Results and Open Work
 
@@ -146,8 +153,8 @@ local diagnosis; no push, publication or release occurred.
 
 ## Session
 
-**Last session:** 2026-10-22T01:17:57Z
-**Stopped at:** Phase06 Plan04 incomplete; freshness guard repaired; prior evidence stale and foreground mismatch unresolved
+**Last session:** 2026-10-22T01:34:00Z
+**Stopped at:** Phase06 Plan04 incomplete; latest foreground failures diagnosed as idle lock; prior acceptance evidence stale
 **Resume file:** None
 
 ## Performance Metrics
@@ -184,9 +191,11 @@ local diagnosis; no push, publication or release occurred.
 
 Plan06-04 lacks current successful native/frontend acceptance. Calibration,
 freeze and native pairs passed at the earlier identity; the freshness repair
-changed the evaluator and left those results stale. No new campaigns ran.
+changed the evaluator and left those results stale. No new acceptance campaign ran.
 Three fresh frontend acceptance attempts failed owned foreground acquisition.
-In-invocation readbacks establish the mismatch with a live owned child, but no
-root cause. Task03 public/security/documentation/review closeout remains pending.
+In-invocation readbacks and contemporaneous session logs establish idle-lock
+foreground restriction for the latest three failures. A later unchanged bounded
+acquisition succeeded; earlier failures retain unknown causes. Task03
+public/security/documentation/review closeout remains pending.
 Preserve PID ownership, configuration equality and causal/pixel/identity/temporal
 criteria. See [06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

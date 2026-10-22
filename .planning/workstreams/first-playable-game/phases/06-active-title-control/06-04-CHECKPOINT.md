@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: foreground-mismatch-prior-evidence-stale
-source_head: 293da7d2
+checkpoint: foreground-cause-diagnosed-prior-evidence-stale
+source_head: 1b075c25
 requirements_completed: []
 ---
 
@@ -315,3 +315,34 @@ build passed the read-only freshness check; the historical frozen evidence was
 correctly rejected at current source identity. The three unrelated tracked or
 untracked config/preparation files remain byte-identical. No further game run,
 binary rebuild, named verify-work or phase advancement occurred.
+
+## Resumed foreground diagnosis
+
+The resumed debug established the environmental cause of the latest three
+fresh frontend acquisition failures. Retained foreground readbacks identify
+the same system process as bounded historical session logs. Those logs record
+idle screen lock, an explicit restriction allowing only loginwindow to become
+foreground, and a later unlock after all three retained failure reports were
+written. Failure timing ancestry uses those report write times, rather than
+wall timestamps on individual activation events. The first case began
+before the lock; the next two began while locked. This directly supports the
+latest recurrence and does not establish the causes of older failures or the
+separate unexpected-input-mask failure.
+
+One bounded current-source diagnostic completed through the unchanged maintained
+path in 60.02 seconds, with 246 observations, six captures, clean exit, complete
+sampled masks and exact configuration checks. The maintained build path did
+not rebuild the core artifact. A read-only private checker passed 13 ancestry
+and bounded-result checks. No runtime repair, security-setting change,
+idle-prevention assertion, extra wait or ownership bypass was applied.
+Independent evidence review confirmed the diagnosis and reproduced all 13
+checks, with the report-time limitation stated above. See the current
+[debug diagnosis](../../../../debug/phase06-owned-foreground.md).
+
+This is acquisition diagnosis, not current gameplay acceptance. Saved contracts
+and receipts remain unchanged and stale after the evaluator freshness repair.
+Plan06-04 Task02 remains incomplete, Task03 remains pending and Phase06 remains
+incomplete. After this debug boundary, the concrete next named command is
+`$gsd-execute-phase 06 --ws first-playable-game` for current-source calibration,
+freeze and paired acceptance in an available interactive session. Do not
+advance to verify-work, Phase07 or shipping from this diagnosis.
