@@ -3176,6 +3176,59 @@ class ImporterTests(unittest.TestCase):
             freeze.assert_called_once()
             run.assert_not_called()
 
+    def test_phase06_freeze_and_frozen_acceptance_read_core_without_rebuilding(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        current_core = getattr(qualification, "_current_frontend_core", None)
+        self.assertTrue(callable(current_core),
+                        "freeze and frozen acceptance must read the exact calibrated core")
+        evaluator_identity = {"path": "/private/evaluator.py", "scope": "production",
+                              "sha256": "c" * 64}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            private = root / "local" / "qualification"
+            private.mkdir(parents=True)
+            report_path = private / "frontend-report.json"
+            report_path.write_text(json.dumps({"invocations": []}), encoding="utf-8")
+            review_path = private / "frontend-review.json"
+            review_path.write_text(json.dumps({
+                "schema_version": 1, "review_outcome": "pass",
+                "semantic_review": "observed", "reviewed_capture_identity": "d" * 64,
+                "calibration_report_sha256": "b" * 64,
+                "evaluator_identity": evaluator_identity,
+                "composition_references": []}), encoding="utf-8")
+            contract = {"frontend": {"frozen": False,
+                         "calibration_outcome": "captures_ready",
+                         "calibration_report": str(report_path),
+                         "calibration_report_sha256": "b" * 64}}
+            with mock.patch.object(qualification, "PROJECT_ROOT", root), \
+                 mock.patch.object(qualification, "validate_scene_contract",
+                                   return_value=("active_scene_contract_valid", contract)), \
+                 mock.patch.object(qualification, "ignored", return_value=True), \
+                 mock.patch.object(qualification, "_production_evaluator_identity",
+                                   return_value=evaluator_identity), \
+                 mock.patch.object(qualification, "_active_frontend_frozen_evidence_valid",
+                                   return_value=True), \
+                 mock.patch.object(qualification, "_current_frontend_core",
+                                   return_value={"path": str(root / "core.dylib"),
+                                                 "sha256": "a" * 64}) as current, \
+                 mock.patch.object(qualification, "_build_frontend_core",
+                                   side_effect=AssertionError("freeze must not rebuild")) as build, \
+                 mock.patch.object(qualification, "_create_active_scene_run_directory",
+                                   return_value=private / "run-write"), \
+                 mock.patch.object(qualification, "_write_active_scene_contract",
+                                   return_value=True):
+                frozen = qualification.freeze_active_scene_frontend(root / "contract.json", review_path)
+                self.assertEqual(frozen["status"], "active_scene_frontend_contract_frozen")
+                current.assert_called_once_with(observations=True)
+                build.assert_not_called()
+                current.reset_mock()
+                contract["frontend"]["frozen"] = True
+                result = qualification.run_active_scene_frontend(
+                    Path("local/roms"), None, root / "contract.json", calibrate=False)
+                self.assertEqual(result["status"], "active_scene_frontend_incomplete")
+                current.assert_called_once_with(observations=True)
+                build.assert_not_called()
+
     def test_phase06_frontend_start_and_scheduled_masks_require_successful_video(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         from retroarch_smoke import parse_mvs_input_observations
