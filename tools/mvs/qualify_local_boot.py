@@ -1723,13 +1723,32 @@ def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | N
     return {"command": command, **identity}
 
 
+def _frontend_core_build_is_fresh(build_directory: Path) -> bool:
+    """Check the configured frontend target's dependency graph without building it."""
+    try:
+        result = subprocess.run(
+            ["ninja", "-C", str(build_directory), "-n", "glueyneo_libretro"],
+            capture_output=True, text=True, check=False, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    lines = (getattr(result, "stdout", "") or "").splitlines()
+    return (result.returncode == 0 and bool(lines) and
+            lines[-1].strip() == NINJA_UP_TO_DATE)
+
+
 def _current_frontend_core(*, observations: bool = False) -> dict[str, object] | None:
-    """Read an existing core identity without relinking calibrated evidence."""
+    """Read a fresh existing core identity without relinking calibrated evidence."""
     suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
     build_directory = PROJECT_ROOT / "build" / (
         "local-frontend-observations" if observations else QUALIFIER_PRESET)
     core = build_directory / ("glueyneo_libretro" + suffix)
-    return _file_identity(core)
+    if not _frontend_core_build_is_fresh(build_directory):
+        return None
+    identity = _file_identity(core)
+    if (identity is None or not _frontend_core_build_is_fresh(build_directory) or
+            _file_identity(core) != identity):
+        return None
+    return identity
 
 
 def private_frame_is_valid(path: Path) -> bool:
