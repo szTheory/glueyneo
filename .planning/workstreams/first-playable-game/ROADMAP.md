@@ -38,33 +38,26 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Phase06 has three completed plans; Plan04 remains incomplete. Native acceptance
-remains current for its unchanged native projection. Three independently
-reviewed prospective corrections address moving projectile, scrolling scenery
-and timer references, with narrower exact-pixel claims and unchanged causal
-predicates, counts and thresholds. All failures remain preserved. Fresh full
-calibration after the third correction completed ten roles/sixty captures with
-temporal and all seven causal predicates passing, but composition/aggregate
-failed the initial player snapshot. The three fixed references matched.
-Independent current-identity review supports idle-animation phase ambiguity:
-paired neutral captures differ at the same nominal target within overlapping
-video intervals; exact submitted frame remains unknown. No renderer defect or
-aggregate frontend pass is established. Frontend remains unfrozen.
+Phase06 has three completed plans; Plan04 remains incomplete. Fresh native
+acceptance passes all eight predicates and aggregate at the current evaluator.
+The latest full frontend calibration records ten roles/sixty captures with
+valid source, sampled-input, complete-RGB replay, configuration and temporal
+bindings. Composition, left, scene and scrolling pass; right, projectile,
+release and combined fail. The contract remains unfrozen. Failed/incomplete
+runs and the unsuccessful bounded retiming trial remain preserved.
 
-The subsequent named debug is resolved at52ac66d8. The user approved a
-source-bound complete-RGB replay oracle retaining actual frontend input/video;
-native exact composition and original regressions retain renderer-correctness
-ownership. Focused Phase0621/21, helper11/11, registered checks6/6 and one
-retained invocation's six captures pass, with independent repair review clear.
-This is no fresh calibration, freeze or acceptance. The prior public73/73 and
-ASan/UBSan5/5 results remain dated pre-repair evidence.
+Independent review found and verified the repair of a false-success calibration
+exit (363d9add/76369b56);9b229757 refreshes the CMake source-manifest record.
+Fresh public74/74, selected ASan/UBSan5/5 and post-documentation5/5 pass.
+The local integrity checker passes12/12 while explicitly reporting acceptance
+false. High T-06-12, Task02, acceptance-dependent Task03 and whole-phase
+verification remain open. GAME-03/GAME-04 remain Pending.
 
-Next: `$gsd-execute-phase 06 --ws first-playable-game` for current-policy
-calibration, review, freeze and fresh complete acceptance. Do not rebind failed
-receipts or choose another golden. High T-06-12, Task03 final closeout and
-whole-phase verification remain pending. Do not restart Plans01–03 or advance
-to verify-work/Phase07. See
-[oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md).
+Next: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
+The approved replay-composition repair passes its current claim; debug the
+failed causal input/capture predicates next. No further reference/threshold
+change, failed-receipt rebinding, freeze, named verify-work or Phase07 follows
+from this result. See [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.

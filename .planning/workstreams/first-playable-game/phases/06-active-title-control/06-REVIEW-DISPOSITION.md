@@ -11,9 +11,17 @@ findings:
     severity: warning
     disposition: fixed
     title: "Output-overflow cleanup replaced the original failure diagnostic"
+  - id: CR-01
+    severity: critical
+    disposition: fixed
+    title: "Failed frontend calibration exits successfully"
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "Calibration exit regression omits malformed predicate cases"
 open: 0
-total: 2
-recorded: 2026-10-22T02:47:58Z
+total: 4
+recorded: 2026-10-22T19:20:55Z
 ---
 
 # Phase 06: Code Review Disposition
@@ -22,6 +30,18 @@ recorded: 2026-10-22T02:47:58Z
 |---------|----------|-------------|--------------------|
 | WR-01 | warning | fixed | `16a2bd82`: stdout is discarded, stderr is drained into a bounded sink, and retained prefixes are capped. `FrontendLogBoundTests` covers exact/over-limit output, inherited-writer cleanup, bounded retention and noisy early exit. |
 | WR-02 | warning | fixed | `c31014f8`: cleanup preserves the primary failure/readbacks and appends bounded secondary output-failure detail; otherwise-successful runs still reject overflow. `test_output_overflow_preserves_primary_failure_and_process_readbacks` covers the dual-fault case. |
+| CR-01 | critical | fixed | `76369b56` requires recorded status, identity and an exact-pass aggregate for calibration exit zero. RED `363d9add`; independent follow-up in 06-REVIEW.md confirms source blob `6dfbe2c6de62028f4d9047f9f97e58c99a7d602e`. |
+| WR-03 | warning | fixed | `76369b56` expands missing, malformed and incomplete-result negatives. Independent resolved disposition confirms test blob `cd698a910ac9ffdd5a54d3f0e82b411ae00727ed`; current files match both reviewed blobs. |
+
+
+Current reconciliation: all four recorded source findings are fixed. The original
+review frontmatter retains the finding counts at discovery; its CLI follow-up
+and this ledger own the repair dispositions. No remaining confirmed source
+finding is open at76369b56. T-06-12 remains a separate high/open acceptance
+threat, and frontend calibration remains failed/unfrozen. This ledger does not
+close GAME-03/GAME-04 or establish a phase acceptance result.
+
+## Historical output-repair evidence
 
 The repair worker reported 48 focused tests passing with one existing skip. The
 parent reported the current registered CTest selection passing 4/4 and the full

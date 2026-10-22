@@ -83,14 +83,18 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-Current2026-10-22 route: interval-composition debug resolved at52ac66d8, with
-user-approved source-bound RGB replay preserving actual frontend input/video.
-Native/original composition checks remain mandatory. Focused tests and one
-retained six-capture diagnostic pass; fresh frontend calibration/freeze/acceptance
-remain unqualified. Resume `$gsd-execute-phase 06 --ws first-playable-game`;
-Plan06-04 and Phase06 remain incomplete. The older foreground-debug account
-below is retained history, not the current blocker. See
-[resolved debug](../../debug/resolved/phase06-interval-composition.md).
+Current2026-10-22 route: resumed execution completed current-source native
+acceptance and a full actual frontend calibration. Native passes; frontend
+replay composition passes but right, projectile, release and combined causal
+predicates fail. Frontend remains unfrozen, T-06-12 high/open and Plan06-04
+incomplete. The calibration CLI false-success bug was repaired and independently
+reviewed at76369b56; public74/74 and selected sanitizers5/5 pass. Next named
+step: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
+Pause here; do not repeat fixed-golden composition work or advance to verify-work.
+The older foreground account below is historical, not the current route.
+See [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+
+### Historical foreground continuation
 
 Phase06 execution is currently authorized through
 `$gsd-execute-phase 06 --ws first-playable-game`. Its STATE.md and plan summaries

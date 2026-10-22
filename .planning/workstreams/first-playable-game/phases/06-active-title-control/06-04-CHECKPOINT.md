@@ -27,7 +27,7 @@ coverage:
       - kind: automated_ui
         ref: "Fresh complete calibration validated ten roles, sixty captures and replay bindings, but right, projectile, release and combined predicates failed."
         status: fail
-    human_judgment: true
+    human_judgment: false
     rationale: "The frontend remains unfrozen with aggregate failure; focused capture-binding/oracle debugging is required before acceptance."
   - id: P06-04-SECURITY
     description: No high-severity security finding remains open before acceptance.
@@ -36,7 +36,7 @@ coverage:
       - kind: integration
         ref: "Security consistency is valid, but require-closed remains blocked by open high-severity T-06-12."
         status: fail
-    human_judgment: true
+    human_judgment: false
     rationale: "T-06-12 is an unresolved frontend evidence-binding threat and blocks acceptance."
   - id: P06-04-REVIEW
     description: Independent source review of the frontend calibration CLI exit contract.
@@ -53,27 +53,23 @@ Plans 06-01, 06-02 and 06-03 are complete. Plan 06-04 is incomplete;
 GAME-03/GAME-04 remain pending. No Plan04 SUMMARY or whole-phase completion
 claim is created. Named verification, Phase07 and shipping have not started.
 
-## Current route after resolved oracle debug
+## Current route — frontend causal calibration failed
 
-The user approved replay-bound frontend transfer evidence. Repair52ac66d8
-retains actual sampled keyboard inputs/screenshots, requires complete RGB
-agreement with replayed submissions inside each admitted interval, and reports
-all matching sequences without a unique-phase claim. Receipts bind helper,
-collector and evaluator sources. Native exact composition, original renderer
-regressions and causal predicates remain mandatory. No runtime or ABI changed.
+Current-source native acceptance passes. The latest complete actual frontend
+calibration records ten roles/sixty captures with valid source, input, replay,
+configuration and temporal bindings. Composition, left, scene and scrolling
+pass; right, projectile, release and combined fail. Aggregate fails; frontend
+remains unfrozen, T-06-12 high/open, and Tasks02/03 incomplete. The CLI exit
+repair at76369b56 is independently reviewed; public74/74, selected sanitizers5/5
+and post-documentation5/5 pass. The12/12 local integrity checks explicitly
+report acceptance false. Failed machine checks require debugging, not a human
+visual signoff. No Plan04 SUMMARY or phase completion is claimed.
 
-The inspected pair demonstrates both variable Coin-onset state and asynchronous
-capture phase; no renderer defect was established. Independent repair review
-cleared the implementation. Fresh focused Phase0621/21, replay11/11, registered
-checks6/6 and final source-bound private captures6/6 pass. The private diagnostic
-uses one retained invocation and establishes no new acceptance.
-
-Next named command: `$gsd-execute-phase 06 --ws first-playable-game` for current
-calibration, review, freeze and complete fresh acceptance. Changed source/policy
-identities invalidate old source-bound qualification; preserve failed receipts
-and native projection. Task02 and final closeout remain incomplete; T-06-12
-stays high-open. The dated continuation sections below are historical. See
-[resolved debug](../../../../debug/resolved/phase06-interval-composition.md).
+Next named command: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
+Investigate sampled-input/guest progression and causal capture windows. The
+approved replay-composition claim passes; do not reopen its resolved session
+or adjust another golden. All dated sections below retain historical outcomes
+and commands; this leading section owns the current route.
 
 ## Implemented and checked
 
@@ -572,7 +568,7 @@ route passing checks and the unresolved frontend/security evidence correctly.
 Classification returned three auto-passed entries, two present entries and
 zero errors; the failed frontend and security requirements remain present.
 
-The next named step is `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
+The next named step is `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
 
 
 ## Current checkpoint — complete calibration failed animated player reference
