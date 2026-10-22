@@ -348,16 +348,16 @@ slowdown. Snapshot composition does not establish arbitrary mid-scanline or
 raster-effect accuracy, analog RGB correctness, performance, or full-game
 compatibility. Audible sound qualification remains Phase07.
 
-Current-source native pairs pass. Complete actual frontend campaigns have
-passed all selected causal predicates, but aggregate acceptance remains failed
-at exact composition references affected by screenshot timing. The failures
-remain preserved. macOS session locks also interrupt foreground acquisition;
-loginwindow restriction cannot qualify as guest input. The third prospective
-correction completed new full calibration but failed the animated initial player
-snapshot; all seven causal predicates and the three fixed references passed.
-The frontend is currently unfrozen. The approved replay-bound oracle repair
-requires fresh calibration, review, freezing and acceptance during resumed
-execution; named Phase06 verification remains pending.
+Earlier current-source campaigns passed the selected causal predicates but
+failed exact composition references; their reports remain preserved. The latest
+current-source calibration completed ten frontend roles and sixty captures with
+replay, sampled-input, configuration and temporal bindings valid. Scene,
+composition, left and scroll passed; right, projectile, release and combined
+failed, leaving aggregate failed. The frontend remains unfrozen, and the native
+receipt does not substitute for actual frontend acceptance. Focused
+capture-binding/oracle debugging is required before another calibration;
+thresholds and references remain unchanged. Named Phase06 verification remains
+pending.
 
 ### Replay-bound frontend composition
 

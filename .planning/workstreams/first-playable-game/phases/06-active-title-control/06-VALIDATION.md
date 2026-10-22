@@ -217,3 +217,42 @@ compliance, final security closure and whole-phase goal verification remain
 pending; no failed composition check is reclassified as manual-only or passed.
 Concrete next named command:
 `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
+
+
+### Current post-fix execution — 2026-10-22
+
+The frontend calibration CLI now returns nonzero unless the complete report's
+aggregate predicate is exactly pass. Its regression covers failed, unknown,
+null, list-shaped, missing and incomplete-with-pass predicate results. The
+focused exit regression passed, and the registered import, failure-diagnostics
+and frontend-smoke checks passed3/3 in30.90seconds. An independent source
+review confirmed the CLI fix and resolved its malformed-predicate test warning.
+
+Fresh post-fix owned-debug configure/build and full CTest passed74/74 in
+114.83seconds. Fresh sdk-asan-ubsan configure/build and the selected board,
+callback, input-observation, import and failure-diagnostic checks passed5/5 in
+147.15seconds with no sanitizer diagnostic. The native current-source receipt
+continues to pass all eight predicates and aggregate. The maintained read-only
+evidence checker validated12/12 current native/frontend identity, replay,
+denominator and pixel-integrity checks; its frontend acceptance field remains
+false.
+
+The fresh actual frontend calibration completed ten unique pair/role
+invocations and sixty captures. Current source, sampled input, complete RGB
+replay, configuration identity, clean exits and temporal alignment all
+validated. Scene, composition, left and scroll passed; right, projectile,
+release and combined failed, leaving aggregate failed. The frontend contract
+remains unfrozen, and no frontend acceptance or GAME-03/GAME-04 completion is
+claimed. Two earlier current-source attempts stopped before a complete campaign
+and remain retained; the later escalated trace run completed without modifying
+the schedule, thresholds or references. Older failed/source-bound reports were
+not rewritten or rebound.
+
+The updated security consistency check passed with one blocking open row;
+`--require-closed` returned the expected nonzero result because high-severity
+T-06-12 is open. The installed coverage classifier parsed the checkpoint block
+with zero errors, auto-passing only public checks, native acceptance and source
+review while retaining frontend and security in its present set. Plan04 Task02
+and the acceptance-dependent part of Task03 remain incomplete. No Plan04 SUMMARY,
+Phase06 acceptance or named verify-work is created at this checkpoint. Continue
+with focused capture-binding/oracle debugging before any new calibration.

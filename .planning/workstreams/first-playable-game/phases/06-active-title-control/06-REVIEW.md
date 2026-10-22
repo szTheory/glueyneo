@@ -1,33 +1,37 @@
 ---
 phase: 06-active-title-control
-reviewed: 2026-10-22T02:47:58Z
-reviewed_revision: c31014f8dc026be33c1cf3b039b3ac47da5b22da
+reviewed: 2026-10-22T18:41:04Z
+reviewed_revision: 7b6635a7dd483e31985613c1aec245f72ab03337
 depth: deep
-files_reviewed: 7
+files_reviewed: 9
 files_reviewed_list:
-  - src/instance.c
+  - CMakeLists.txt
+  - experiments/owned_cpu/source-manifest.json
   - src/libretro/libretro_core.c
-  - tests/mvs/test_mvs.c
   - tests/libretro/retroarch_smoke.py
+  - tests/libretro/test_frontend_replay.py
   - tests/libretro/test_retroarch_smoke.py
-  - tools/mvs/qualify_local_boot.py
   - tests/mvs/test_mvs_qualification.py
+  - tools/mvs/frontend_replay.py
+  - tools/mvs/qualify_local_boot.py
 findings:
-  critical: 0
-  warning: 2
+  critical: 1
+  warning: 0
   info: 0
-  total: 2
+  total: 1
 status: issues_found
 ---
 
 # Phase 06: Code Review Report
 
-**Reviewed:** 2026-10-22T02:47:58Z
+**Reviewed:** 2026-10-22T18:41:04Z
 **Depth:** deep
-**Files Reviewed:** 7
-**Status:** issues_found; all confirmed findings are fixed at the reviewed source identity.
+**Files Reviewed:** 9
+**Status:** issues_found
 
 ## Summary
+
+This current deep review is tied to revision `7b6635a7dd483e31985613c1aec245f72ab03337` and covers the nine paths listed above. It traced sampled-input RGB replay through the observation collector, frontend evaluator, frozen-evidence validator, libretro adapter and focused tests. The owned CPU source-manifest entry matches the current `CMakeLists.txt` bytes, including the replay test registration. One blocking CLI result bug remains: frontend calibration can exit successfully when its aggregate predicate fails.
 
 This consolidated execute-step review covers Phase 06 Plans 01–04. The current
 source pass reviewed the seven paths listed above at `c31014f8`; the relevant C
@@ -47,9 +51,25 @@ remain separate gates.
 
 ## Narrative Findings (AI reviewer)
 
-### Warnings
+### Critical Issues
+
+#### CR-01: Failed frontend calibration exits successfully
+
+**Classification:** BLOCKER
+
+**File:** `tools/mvs/qualify_local_boot.py:4178, 4183-4185, 4752-4754`
+
+**Issue:** `run_active_scene_frontend` sets `calibration_outcome` to `incomplete` when the aggregate predicate fails, but can still return `active_scene_frontend_calibration_recorded` when identities and temporal bounds pass. The CLI fallback for frontend calibration checks only that status and `private_identity_recorded`, so it exits 0 despite a failed or unknown calibration. A focused mocked invocation of this state returned exit code 0. This makes the command's success signal disagree with its evidence; the later freeze gate rejects the incomplete contract.
+
+**Fix:** Return success only when calibration outcome is "captures_ready" and the aggregate predicate is "pass"; otherwise exit nonzero. Preserve the report for diagnosis.
+
+## Historical Findings (fixed at the recorded source identities)
+
+### Warnings (resolved)
 
 #### WR-01: Active frontend output and retained log copies were unbounded
+
+**Classification:** WARNING (resolved)
 
 **File:** `tests/libretro/retroarch_smoke.py:1895, 1904, 2019` (pre-fix source at `4812002b43f1afb301ca65cea7247218775b09cf`'s parent)
 
@@ -69,6 +89,8 @@ existing skip and a clean diff check.
 
 #### WR-02: Output-overflow cleanup replaced the original failure diagnostic
 
+**Classification:** WARNING (resolved)
+
 **File:** `tests/libretro/retroarch_smoke.py:2096-2123` (pre-fix source at `16a2bd829b11d8665c21b3a216dc0c7220243537`)
 
 **Issue:** The active-scene handler saved a primary `SmokeBlocked` reason and
@@ -85,7 +107,13 @@ non-passing. `test_output_overflow_preserves_primary_failure_and_process_readbac
 reproduces the coincident faults and checks the original reason, readbacks,
 incomplete status, and bounded secondary detail.
 
-## Consolidated source coverage
+## Current source coverage
+
+- **Input, parser and bounds:** The C adapter retains fixed-size observation records, monotonic sampled-mask/video counters, saturating cycle accumulation, checked pixel format/geometry and callback failure latching. The host collector and replay helper enforce invocation/order checks, record/byte/frame/interval limits, child completion and finite error projection.
+- **Replay and causal binding:** Replay binds validated sampled history, current helper/collector/evaluator identities, core and bundle digests, configuration, and capture hashes/intervals. It reruns the same C core in a bounded child and requires full RGB equality for each capture. Existing event, mask, scene and paired causal predicates remain in the evaluator; the public CLI emits finite status/predicate fields.
+- **Tests and manifest:** Focused tests cover hostile histories, interval boundaries, PNG integrity, callback failures, repeated matches, child timeout/output bounds and an original compiled C callback fixture. The current owned CPU manifest digest matches `CMakeLists.txt` after the replay test registration.
+
+## Prior consolidated source coverage (reviewed at c31014f8)
 
 - **Plan 01 input seam:** The current pass checked active-low P1 input decoding,
   complete held-mask behavior, callback mapping, instance/lifecycle behavior,
@@ -105,7 +133,7 @@ incomplete status, and bounded secondary detail.
   above. The [Plan 04 repair review](06-04-REPAIR-REVIEW.md) retains its
   separate binding and execution follow-up record.
 
-## Verification and limits
+## Prior verification and limits
 
 The parent reported current-revision registered CTest 4/4 in 32.00 seconds and
 the public full suite 73/73 in 138.26 seconds after `c31014f8`. The parent also
@@ -130,6 +158,51 @@ performance claim.
 
 ---
 
-_Reviewed: 2026-10-22T02:47:58Z_
-_Reviewer: independent source review_
+## Current verification
+
+- `python3 -B -m unittest discover -s tests/libretro -p test_frontend_replay.py`: 11/11 passed.
+- `python3 -B -m unittest discover -s tests/libretro -p test_retroarch_smoke.py`: 141 tests, one skipped, all others passed.
+- A focused mocked CLI reproduction confirmed the incomplete-calibration exit-code bug. This source review did not inspect private media, captures, reports or local identities.
+
+_Reviewed: 2026-10-22T18:41:04Z_
+_Reviewer: independent source review (gsd-code-reviewer)_
 _Depth: deep_
+
+## CLI exit-status fix follow-up
+
+Reviewed the in-progress `tools/mvs/qualify_local_boot.py` blob
+`6dfbe2c6de62028f4d9047f9f97e58c99a7d602e` against the regression test at
+`tests/mvs/test_mvs_qualification.py` blob
+`3db91be6479e96f1f6ef9c91f16be6aa580de2ff` (HEAD `363d9add`). The original
+CR-01 behavior is corrected: calibration and normal frontend acceptance now
+exit 0 only for the expected recorded status, `private_identity_recorded is
+True`, and a dictionary predicate result whose aggregate is exactly `pass`.
+The normal frozen-acceptance branch retains its prior predicate; the focused
+dispatch, calibration, and frozen-acceptance tests passed (3/3). A synthetic
+mocked CLI matrix also passed for incomplete-with-pass, fail, unknown, null,
+list, absent predicates (all nonzero), and passing calibration (zero). No
+private qualification was run.
+
+### WR-03: Calibration exit regression omits malformed predicate cases
+
+**Classification:** WARNING
+
+**File:** `tests/mvs/test_mvs_qualification.py:3123-3138`
+
+**Issue:** The regression covers a failed predicate, incomplete status with an
+unknown predicate, and a passing calibration, but it does not lock down the
+malformed or absent predicate cases. The current CLI rejects those payloads,
+confirmed through mocked invocations, but a later relaxation could restore a
+false-success path without failing this regression.
+
+**Fix:** Add table cases for missing `predicate_results`, `None` or a
+non-dictionary value, and incomplete status paired with `overall: pass`; each
+should expect exit code 1.
+
+### WR-03 disposition (resolved)
+
+The regression now covers incomplete status with a passing aggregate, a null
+aggregate, a list predicate payload, and absent predicates, all expecting exit
+1. The focused calibration-exit test passed. This disposition is against test
+blob `cd698a910ac9ffdd5a54d3f0e82b411ae00727ed` and source blob
+`6dfbe2c6de62028f4d9047f9f97e58c99a7d602e`; no private qualification was run.

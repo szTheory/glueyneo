@@ -2,9 +2,49 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: replay-bound-oracle-debug-resolved-fresh-execution-required
-source_head: 52ac66d8
+checkpoint: fresh-current-source-frontend-causal-failure-requires-focused-debug
+source_head: 76369b56
 requirements_completed: []
+coverage:
+  - id: P06-04-PUBLIC
+    description: Current-revision public regression and selected sanitizer checks.
+    verification:
+      - kind: integration
+        ref: "Owned-debug CTest 74/74; selected sdk-asan-ubsan CTests 5/5."
+        status: pass
+    human_judgment: false
+  - id: P06-04-NATIVE
+    description: Current-source native controlled-scene action/control acceptance.
+    verification:
+      - kind: integration
+        ref: "Fresh native receipt passed all eight predicates and aggregate; current evidence integrity validated."
+        status: pass
+    human_judgment: false
+  - id: P06-04-FRONTEND
+    description: Actual frontend controlled-scene causal and composition acceptance.
+    requirement: GAME-03
+    verification:
+      - kind: automated_ui
+        ref: "Fresh complete calibration validated ten roles, sixty captures and replay bindings, but right, projectile, release and combined predicates failed."
+        status: fail
+    human_judgment: true
+    rationale: "The frontend remains unfrozen with aggregate failure; focused capture-binding/oracle debugging is required before acceptance."
+  - id: P06-04-SECURITY
+    description: No high-severity security finding remains open before acceptance.
+    requirement: GAME-04
+    verification:
+      - kind: integration
+        ref: "Security consistency is valid, but require-closed remains blocked by open high-severity T-06-12."
+        status: fail
+    human_judgment: true
+    rationale: "T-06-12 is an unresolved frontend evidence-binding threat and blocks acceptance."
+  - id: P06-04-REVIEW
+    description: Independent source review of the frontend calibration CLI exit contract.
+    verification:
+      - kind: integration
+        ref: "Independent re-review confirmed exact-pass exit enforcement and resolved the regression coverage warning."
+        status: pass
+    human_judgment: false
 ---
 
 # Phase 06 Plan 04 execution checkpoint
@@ -503,6 +543,36 @@ unfrozen with incomplete calibration. Task02 and Task03 final closeout remain
 incomplete; T-06-12 stays high-open. No Summary, whole-phase acceptance, named
 verify-work, Phase07 or shipping. Named resume:
 `$gsd-execute-phase 06 --ws first-playable-game`.
+
+
+## Current execution checkpoint — fresh calibration remains failed
+
+The post-fix public suite passed74/74 in114.83seconds; the selected
+ASan/UBSan suite passed5/5 in147.15seconds. The fresh current-source native
+receipt passes. The maintained current-evidence checker passes12/12 integrity
+checks, but explicitly reports frontend acceptance false.
+
+The latest full frontend calibration completed ten unique roles and sixty
+captures. Current source, replay of complete sampled-input history, clean
+frontend exits, configuration identity and temporal bounds all validate.
+Scene, composition, left and scroll passed; right, projectile, release and
+combined failed. Aggregate failed and the contract remains unfrozen. Earlier
+source-bound reports and two incomplete current-source attempts remain
+preserved; no old evidence was rebound. The approved owned keep-awake process
+was stopped after the GUI run.
+
+Task02 and acceptance-dependent Task03 work remain incomplete. T-06-12 is still
+high/open; consistency does not satisfy `--require-closed`. No Plan04 SUMMARY,
+GAME-03/GAME-04 completion, Phase06 acceptance or named verify-work exists.
+No fourth reference change, timing adjustment or threshold relaxation follows
+from the CLI exit-status repair.
+
+The supported coverage YAML is in frontmatter so the installed classifier can
+route passing checks and the unresolved frontend/security evidence correctly.
+Classification returned three auto-passed entries, two present entries and
+zero errors; the failed frontend and security requirements remain present.
+
+The next named step is `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
 
 
 ## Current checkpoint — complete calibration failed animated player reference
