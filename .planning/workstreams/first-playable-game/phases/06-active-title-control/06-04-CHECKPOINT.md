@@ -63,13 +63,14 @@ passed. Combined movement failed with one qualifying observation where two are
 required; projectile tracking passed. The failed report and the previous failed
 acceptance remain preserved locally.
 
-The combined action input was sampled at successful video sequence4390 and the
-control at4391; release was sampled at4442 in both. Action/control capture
-intervals overlapped at all three held targets. At the middle target the actor
-translations were20px and22px, within the unchanged3px tolerance. At the final
-target the control translated27px, while the action silhouette had tied best
-translations and was correctly returned as ambiguous. The passing calibration
-had a unique final translation pair of22px/22px. No thresholds, references,
+The combined action/control input transitions were sampled one successful
+video sequence apart; release was sampled at the same sequence in both.
+Action/control capture intervals overlapped at all three held targets. The
+middle target's actor translations met the unchanged tolerance. At the final
+target the control remained trackable, while the action silhouette had tied
+best translations and was returned as ambiguous. The passing calibration had
+a unique final translation pair. Exact sequences, targets and derived pixel
+measurements remain in the ignored local evidence. No thresholds, references,
 regions, controls, native schedule, runtime or evaluator were changed for this
 failure. Further timing guesses are stopped; capture-frame pairing and robust
 actor correspondence need focused diagnosis.
