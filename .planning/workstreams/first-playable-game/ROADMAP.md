@@ -42,9 +42,13 @@ Phase06 has three completed plans; Plan04 remains incomplete. Fresh native
 acceptance passes all eight predicates and aggregate at the current evaluator.
 The latest full frontend calibration records ten roles/sixty captures with
 valid source, sampled-input, complete-RGB replay, configuration and temporal
-bindings. Composition, left, scene and scrolling pass; right, projectile,
-release and combined fail. The contract remains unfrozen. Failed/incomplete
-runs and the unsuccessful bounded retiming trial remain preserved.
+bindings. Focused causal timing debug identified serial acquisition
+undersampling; one prospective frontend-only retiming calibration passes all
+eight predicates and aggregate with independent control/interval review.
+Native projection, runtime and thresholds are unchanged. This establishes the
+measured campaign only. The contract remains unfrozen; fresh paired acceptance
+is pending. Failed/incomplete runs and the unsuccessful earlier retiming trial
+remain preserved.
 
 Independent review found and verified the repair of a false-success calibration
 exit (363d9add/76369b56);9b229757 refreshes the CMake source-manifest record.
@@ -53,11 +57,11 @@ The local integrity checker passes12/12 while explicitly reporting acceptance
 false. High T-06-12, Task02, acceptance-dependent Task03 and whole-phase
 verification remain open. GAME-03/GAME-04 remain Pending.
 
-Next: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
-The approved replay-composition repair passes its current claim; debug the
-failed causal input/capture predicates next. No further reference/threshold
-change, failed-receipt rebinding, freeze, named verify-work or Phase07 follows
-from this result. See [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+Next: `$gsd-execute-phase 06 --ws first-playable-game` for Plan04 Task02 current
+capture review, frontend freeze and fresh complete paired acceptance. The debug
+boundary does not start that step. No phase completion, named verify-work or
+Phase07 follows from calibration alone. See
+[checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.

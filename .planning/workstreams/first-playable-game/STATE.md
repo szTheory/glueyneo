@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase06 Plan04 Task02; current-source frontend causal calibration failed, focused debug required
-last_updated: "2026-10-22T19:20:55Z"
-state_head: d7471efa
+stopped_at: Phase06 Plan04 Task02; causal capture debug calibration passes, frontend freeze and fresh acceptance pending
+last_updated: "2026-10-22T19:57:29Z"
+state_head: 52c69d1b
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Current native acceptance passes; complete frontend calibration fails right, projectile, release and combined. CLI false-success repaired and reviewed; public74/74 and sanitizers5/5 pass. Plan04 and Phase06 incomplete.
+last_activity_desc: Bounded frontend retiming passes all eight predicates and aggregate in one current-source calibration; integrity12/12 and independent review pass. Frontend unfrozen; acceptance false. Plan04 and Phase06 incomplete.
 ---
 
 # Project State
@@ -42,12 +42,16 @@ Fresh current-source native acceptance passes all eight predicates and aggregate
 across ten roles/sixty captures. Native calibration retains the six previously
 reviewed images exactly. The latest complete frontend calibration also records
 ten roles/sixty captures, with current source, sampled-input, replay,
-configuration, clean-exit and temporal bindings valid. Composition, left, scene
-and scrolling pass; right, projectile, release and combined fail. Aggregate
-fails. The frontend contract remains unfrozen; no freeze or acceptance was
-attempted from the failed calibration. Earlier failed and incomplete runs,
-including the bounded frontend retiming trial, remain preserved independently.
-No thresholds, references or native projection were relaxed.
+configuration, clean-exit and temporal bindings valid. After focused debugging,
+all eight predicates and aggregate pass in one prospectively retimed calibration.
+Serial screenshot acquisition had delayed action onset and undersampled required
+projectile and actor observations. A single-role fire probe distinguished the
+acquisition problem before the affected full calibration. Independent review
+confirmed all paired controls and actual interval bounds. This result establishes
+the measured campaign, not general timing robustness. The frontend remains
+unfrozen; semantic review, freeze and fresh paired acceptance remain pending.
+Earlier failed/incomplete runs and the unsuccessful retiming trial remain
+preserved. Native schedule, thresholds, references and runtime sources are unchanged.
 
 Independent review found that failed calibration could exit zero when its report
 was written. RED363d9add and fix76369b56 require a recorded, identity-bound,
@@ -56,7 +60,11 @@ confirmed the repair and expanded negatives. The CMake source-manifest entry
 was refreshed at9b229757. Current public CTest passes74/74 in114.83seconds;
 selected ASan/UBSan passes5/5 in147.15seconds. Five post-documentation checks
 pass. The local evidence checker passes12/12 integrity checks and explicitly
-reports frontend acceptance false. These results do not close the frontend claim.
+reports frontend acceptance false. Debug additionally passed focused public
+callback/smoke/replay CTest3/3 and Phase06 Python22/22. A separate ignored checker
+incorrectly equated native and frontend schedule identities; its reviewed repair
+passes10/10 policy/identity/boundary cases, with revert/reapply confirmation.
+These results do not close the frontend acceptance claim.
 
 T-06-12 remains high/open; security consistency passes and require-closed
 correctly fails. The owned temporary keep-awake process is stopped. Source
@@ -65,16 +73,15 @@ Plan04 SUMMARY, whole-phase verification, named UAT, Phase07 or shipping is clai
 
 ## Next Action and Blocker
 
-Pause at this execute checkpoint. Next named command:
-`$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
+Pause at the debug boundary. Next named command:
+`$gsd-execute-phase 06 --ws first-playable-game`.
 
-Investigate actual sampled input, guest/projectile progression and capture
-intervals behind the failed paired causal predicates. Do not reopen the resolved
-composition debug merely because this is a frontend failure: current replay
-composition passes. Do not infer a renderer or mapping defect from these
-results alone. Preserve failed receipts, current identities, thresholds and
-native/original renderer evidence. Do not continue timing/golden adjustments,
-freeze failed calibration, or advance to verify-work before focused debugging.
+Resume Plan06-04 Task02 with exact-current-capture review, frontend freeze and
+fresh complete paired acceptance at the reviewed schedule. Preserve failed
+receipts and current native/original renderer evidence. No runtime or mapping
+defect was demonstrated. The earlier transient binding AttributeError remains
+unexplained; later success does not establish its repair. Task02 and Task03
+closeout remain incomplete; do not advance to verify-work or Phase07.
 See [current checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md),
 [validation](phases/06-active-title-control/06-VALIDATION.md) and
 [review dispositions](phases/06-active-title-control/06-REVIEW-DISPOSITION.md).
@@ -109,6 +116,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:**2026-10-22T17:07:39Z.
-**Stopped at:**Plan06-04 Task02; oracle debug resolved, fresh execution evidence required.
+**Last session:**2026-10-22T19:57:29Z.
+**Stopped at:**Plan06-04 Task02; reviewed causal timing calibration passes, frontend remains unfrozen and fresh acceptance is pending.
 **Resume file:**[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: fresh-current-source-frontend-causal-failure-requires-focused-debug
-source_head: 76369b56
+checkpoint: reviewed-causal-timing-calibration-passes-frontend-freeze-and-acceptance-pending
+source_head: 52c69d1b
 requirements_completed: []
 coverage:
   - id: P06-04-PUBLIC
@@ -25,10 +25,10 @@ coverage:
     requirement: GAME-03
     verification:
       - kind: automated_ui
-        ref: "Fresh complete calibration validated ten roles, sixty captures and replay bindings, but right, projectile, release and combined predicates failed."
+        ref: "One reviewed current-source calibration passes all eight predicates and aggregate over ten roles/sixty captures; frontend remains unfrozen and fresh acceptance is pending."
         status: fail
     human_judgment: false
-    rationale: "The frontend remains unfrozen with aggregate failure; focused capture-binding/oracle debugging is required before acceptance."
+    rationale: "Calibration passes, but freeze and fresh complete paired acceptance have not occurred; the acceptance requirement remains unmet."
   - id: P06-04-SECURITY
     description: No high-severity security finding remains open before acceptance.
     requirement: GAME-04
@@ -39,10 +39,10 @@ coverage:
     human_judgment: false
     rationale: "T-06-12 is an unresolved frontend evidence-binding threat and blocks acceptance."
   - id: P06-04-REVIEW
-    description: Independent source review of the frontend calibration CLI exit contract.
+    description: Independent review of calibration CLI enforcement and the causal timing debug repair.
     verification:
       - kind: integration
-        ref: "Independent re-review confirmed exact-pass exit enforcement and resolved the regression coverage warning."
+        ref: "Prior CLI re-review remains valid; current debug review confirms all controls/intervals, unchanged sources/predicates, and the private checker repair with ten positive/negative regression cases."
         status: pass
     human_judgment: false
 ---
@@ -53,22 +53,36 @@ Plans 06-01, 06-02 and 06-03 are complete. Plan 06-04 is incomplete;
 GAME-03/GAME-04 remain pending. No Plan04 SUMMARY or whole-phase completion
 claim is created. Named verification, Phase07 and shipping have not started.
 
-## Current route — frontend causal calibration failed
+## Current route — causal timing calibration passes; acceptance pending
 
 Current-source native acceptance passes. The latest complete actual frontend
 calibration records ten roles/sixty captures with valid source, input, replay,
-configuration and temporal bindings. Composition, left, scene and scrolling
-pass; right, projectile, release and combined fail. Aggregate fails; frontend
+configuration and temporal bindings. Focused debugging identified serial
+baseline/screenshot acquisition delays that undersampled required guest
+projectile and actor observations. A bounded single-role fire diagnostic
+supported a prospective frontend-only retiming under the existing policy;
+the affected full calibration passes all eight predicates and aggregate.
+Native projection, masks, thresholds, regions and runtime sources are unchanged.
+Independent review confirms all paired controls and actual capture intervals.
+This is one measured campaign, not a general timing-robustness claim. Frontend
 remains unfrozen, T-06-12 high/open, and Tasks02/03 incomplete. The CLI exit
 repair at76369b56 is independently reviewed; public74/74, selected sanitizers5/5
 and post-documentation5/5 pass. The12/12 local integrity checks explicitly
-report acceptance false. Failed machine checks require debugging, not a human
-visual signoff. No Plan04 SUMMARY or phase completion is claimed.
+report acceptance false. Current debug also passes public callback/smoke/replay
+CTest3/3 and Phase06 Python22/22. A separate ignored checker wrongly equated
+native/frontend schedule hashes; its reviewed correction passes10/10 policy,
+identity and isolated boundary cases, including revert/reapply confirmation.
+Earlier failed/incomplete reports, the unsuccessful retiming trial and the
+unexplained transient binding AttributeError remain retained. The owned temporary
+keep-awake process stopped after the bounded campaign. No Plan04 SUMMARY or
+phase completion is claimed.
 
-Next named command: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
-Investigate sampled-input/guest progression and causal capture windows. The
-approved replay-composition claim passes; do not reopen its resolved session
-or adjust another golden. All dated sections below retain historical outcomes
+Next named command: `$gsd-execute-phase 06 --ws first-playable-game`.
+Resume Plan04 Task02 with exact-current-capture review, freeze and fresh complete
+paired frontend acceptance at the reviewed schedule. Pause at this debug boundary;
+do not start that step, named verify-work or Phase07 automatically. The approved
+replay-composition claim and original renderer evidence remain unchanged.
+All dated sections below retain historical outcomes
 and commands; this leading section owns the current route.
 
 ## Implemented and checked

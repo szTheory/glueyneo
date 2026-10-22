@@ -83,14 +83,19 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-Current2026-10-22 route: resumed execution completed current-source native
-acceptance and a full actual frontend calibration. Native passes; frontend
-replay composition passes but right, projectile, release and combined causal
-predicates fail. Frontend remains unfrozen, T-06-12 high/open and Plan06-04
-incomplete. The calibration CLI false-success bug was repaired and independently
-reviewed at76369b56; public74/74 and selected sanitizers5/5 pass. Next named
-step: `$gsd-debug Phase06 Plan04 frontend causal capture timing --ws first-playable-game`.
-Pause here; do not repeat fixed-golden composition work or advance to verify-work.
+Current2026-10-22 route: focused causal timing debug identified acquisition
+undersampling and validated existing-policy frontend-only retiming. One complete
+current-source ten-role/sixty-capture calibration passes all eight predicates
+and aggregate, with all paired intervals/controls and RGB replay independently
+reviewed. The native projection, runtime and thresholds are unchanged. The
+private checker now distinguishes native/frontend schedule identities and
+passes10/10 regression cases; integrity passes12/12 while acceptance remains
+false. This campaign does not establish universal timing robustness. Frontend
+remains unfrozen, T-06-12 high/open and Plan06-04 incomplete. Earlier failures,
+including the unexplained binding AttributeError, remain preserved. Next named
+step: `$gsd-execute-phase 06 --ws first-playable-game` for Plan04 Task02 current
+capture review, freeze and fresh paired acceptance. Pause here; do not advance
+to verify-work or Phase07.
 The older foreground account below is historical, not the current route.
 See [checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
 
