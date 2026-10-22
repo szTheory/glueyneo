@@ -1032,10 +1032,11 @@ class FrontendLogBoundTests(unittest.TestCase):
                  mock.patch.object(smoke, "request_frontend_quit", return_value=False), \
                  mock.patch.object(smoke, "_active_scene_process_readbacks", return_value={}), \
                  mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
-                with self.assertRaisesRegex(smoke.SmokeBlocked, "log.*budget") as caught:
+                with self.assertRaises(smoke.SmokeBlocked) as caught:
                     smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
                                                invocation_id="public-noisy-child")
             self.assertEqual(caught.exception.diagnostic["status"], "incomplete")
+            self.assertIn("log output budget", json.dumps(caught.exception.diagnostic))
             self.assertEqual(len(children), 1)
             self.assertIsNotNone(children[0].returncode, "owned child must be reaped")
             self.assertLessEqual(sum(path.stat().st_size for path in captures.iterdir()), 2 * 4096)

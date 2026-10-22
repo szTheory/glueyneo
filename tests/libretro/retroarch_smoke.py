@@ -1992,6 +1992,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         with process_log.open("wb") as stream, BoundedFrontendLog(stream) as log_sink:
             collector.log_guard = log_sink
             refuse_stacked_launch()
+            primary_error = None
             try:
                 with launch_window():
                     try:
@@ -2094,6 +2095,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                               configuration_sha256=launch_configuration_sha256, selected_bundle_sha256=sha256(content),
                               frontend_command=command)
             except SmokeBlocked as error:
+                primary_error = error
                 diagnostic=getattr(error,"diagnostic",None)
                 if not isinstance(diagnostic,dict):
                     diagnostic={}
@@ -2107,6 +2109,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                   "observed_events":diagnostic.get(
                                       "observed_events",result["observed_events"])}
                 raise
+            except BaseException as error:
+                primary_error = error
+                raise
             finally:
                 try:
                     if process is not None:
@@ -2118,9 +2123,17 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 finally:
                     log_sink.finish()
                     log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
-                    log_sink.check()
-                    if log_status == "fail":
-                        raise SmokeBlocked("observations", "frontend log retention budget or runtime failure")
+                    try:
+                        log_sink.check()
+                        if log_status == "fail":
+                            raise SmokeBlocked("observations", "frontend log retention budget or runtime failure")
+                    except SmokeBlocked as output_error:
+                        if primary_error is None:
+                            raise
+                        # Keep the first fault and its process readbacks. Output
+                        # failure is still explicit, including after early exit.
+                        if isinstance(primary_error, SmokeBlocked):
+                            primary_error.diagnostic["secondary_output_failure"] = str(output_error)[:256]
         return result
 
 
