@@ -1997,6 +1997,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 diagnostic=getattr(error,"diagnostic",None)
                 if not isinstance(diagnostic,dict):
                     diagnostic={}
+                if process is not None and error.stage == "observations":
+                    diagnostic["failure_process_readbacks"] = _active_scene_process_readbacks(process)
                 error.diagnostic={**diagnostic,"status":"incomplete","stage":error.stage,
                                   "failure_reason":str(error)[:256],"invocation_id":invocation_id,
                                   "observations":diagnostic.get(
