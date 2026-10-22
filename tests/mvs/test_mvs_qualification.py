@@ -3246,7 +3246,7 @@ class ImporterTests(unittest.TestCase):
             core = build / ("glueyneo_libretro" + suffix)
             (build / "build.ninja").write_text(
                 "rule compile\n"
-                "  command = cp $in $out\n"
+                "  command = cmake -E copy $in $out\n"
                 f"build {core.name}: compile {source.name}\n"
                 f"build glueyneo_libretro: phony {core.name}\n"
                 "default glueyneo_libretro\n", encoding="utf-8")
@@ -3265,6 +3265,50 @@ class ImporterTests(unittest.TestCase):
                     qualification._current_frontend_core(observations=True),
                     "read-only freeze/acceptance must reject a changed runtime input even "
                     "when the previously linked core bytes still match")
+                report_path = project / "local" / "qualification" / "frontend-report.json"
+                report_path.parent.mkdir(parents=True)
+                report_path.write_text("{}", encoding="utf-8")
+                review_path = report_path.parent / "review.json"
+                evaluator_identity = {"path": "/private/evaluator.py", "scope": "production",
+                                      "sha256": "c" * 64}
+                review_path.write_text(json.dumps({
+                    "schema_version": 1, "review_outcome": "pass",
+                    "calibration_report_sha256": "b" * 64,
+                    "evaluator_identity": evaluator_identity,
+                    "composition_references": []}), encoding="utf-8")
+                contract = {"schedule": {}, "frontend": {
+                    "frozen": False, "calibration_outcome": "captures_ready",
+                    "calibration_report": str(report_path),
+                    "calibration_report_sha256": "b" * 64}}
+                contract_path = project / "contract.json"
+                with mock.patch.object(qualification, "validate_scene_contract",
+                                       return_value=("active_scene_contract_valid", contract)), \
+                     mock.patch.object(qualification, "ignored", return_value=True), \
+                     mock.patch.object(qualification, "_production_evaluator_identity",
+                                       return_value=evaluator_identity), \
+                     mock.patch.object(qualification, "_active_frontend_frozen_evidence_valid",
+                                       return_value=True), \
+                     mock.patch.object(qualification, "_load_retroarch_smoke",
+                                       return_value=mock.Mock()), \
+                     mock.patch.object(qualification, "_create_active_scene_run_directory",
+                                       return_value=build), \
+                     mock.patch.object(qualification, "_write_active_scene_contract",
+                                       return_value=True) as write_contract:
+                    frozen = qualification.freeze_active_scene_frontend(contract_path, review_path)
+                    self.assertEqual(frozen["status"], "active_scene_frontend_freeze_rejected")
+                    write_contract.assert_not_called()
+                contract["frontend"]["frozen"] = True
+                with mock.patch.object(qualification, "validate_scene_contract",
+                                       return_value=("active_scene_contract_valid", contract)), \
+                     mock.patch.object(qualification, "_active_frontend_frozen_evidence_valid",
+                                       return_value=True), \
+                     mock.patch.object(qualification, "_active_frontend_schedule_compatible",
+                                       return_value=True), \
+                     mock.patch.object(qualification, "_create_active_scene_run_directory",
+                                       return_value=None):
+                    accepted = qualification.run_active_scene_frontend(
+                        project, None, contract_path, calibrate=False)
+                    self.assertEqual(accepted["status"], "active_scene_frontend_build_failed")
 
     def test_phase06_frontend_start_and_scheduled_masks_require_successful_video(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
