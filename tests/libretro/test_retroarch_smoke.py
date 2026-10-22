@@ -840,6 +840,55 @@ class ActiveSceneObservationTests(unittest.TestCase):
             "foreground_is_owned":False,"owned_pid_present":True})
         self.assertEqual(order,["foreground","processes","focus"])
 
+    def test_active_observation_failure_records_process_readbacks_before_cleanup(self):
+        process=mock.Mock(pid=4321,returncode=None)
+        collector=mock.Mock()
+        collector.drain.side_effect=smoke.SmokeBlocked(
+            "observations","synthetic unexpected sampled input mask")
+        order=[]
+        def frontmost():
+            order.append("foreground")
+            return 1234
+        def process_list():
+            order.append("processes")
+            return {1234,4321}
+        def quit_frontend(*_args):
+            order.append("quit")
+            process.returncode=0
+            return True
+        with tempfile.TemporaryDirectory() as temporary:
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
+                         {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"frontend_exited",return_value=False), \
+                 mock.patch.object(smoke,"_exited_unreaped",return_value=False), \
+                 mock.patch.object(smoke,"frontmost_pid",side_effect=frontmost), \
+                 mock.patch.object(smoke,"running_retroarch_pids",side_effect=process_list), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"launch_window",return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke,"record_child_pid"), \
+                 mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
+                 mock.patch.object(smoke,"frontend_returncode",return_value=0), \
+                 mock.patch.object(smoke,"kill_launched_group"), \
+                 mock.patch.object(smoke,"retain_frontend_logs"), \
+                 mock.patch.object(smoke,"focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke,"post_key_transition") as post_key, \
+                 mock.patch.object(smoke.subprocess,"Popen",return_value=process):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"unexpected sampled input mask") as caught:
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
+                                               invocation_id="fresh")
+        self.assertEqual(getattr(caught.exception,"diagnostic",{}).get("failure_process_readbacks"),{
+            "owned_pid":4321,"owned_process_exited":False,
+            "foreground_pid":1234,"foreground_readback":"available",
+            "retroarch_pids":[1234,4321],"retroarch_process_readback":"available",
+            "foreground_is_owned":False,"owned_pid_present":True})
+        self.assertEqual(order,["foreground","processes","quit"],
+                         "capture readbacks inside the owned invocation before cleanup")
+        focus.assert_not_called()
+        post_key.assert_not_called()
+
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
