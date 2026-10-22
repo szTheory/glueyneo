@@ -1011,6 +1011,11 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_retroarch_smoke.py)
   set_property(TEST qualification_frontend_smoke APPEND PROPERTY ENVIRONMENT
     "GLUEYNEO_MVS_OBSERVATION_TEST=$<TARGET_FILE:mvs_observations_test>")
+  add_test(NAME qualification_frontend_replay
+    COMMAND ${Python3_EXECUTABLE} -B -m unittest discover
+            -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_frontend_replay.py)
+  set_tests_properties(qualification_frontend_replay PROPERTIES
+    LABELS "qualification-tools;libretro" TIMEOUT 30)
   # The register consistency check reads planning state, which a source archive
   # may not carry. An empty GLUEYNEO_PLANNING_WORKSTREAM means auto: the default
   # workstream is checked when its directory exists and silently skipped when it

@@ -1666,6 +1666,16 @@ def _load_retroarch_smoke():
     return module
 
 
+def _load_frontend_replay():
+    spec = importlib.util.spec_from_file_location(
+        "glueyneo_frontend_replay", PROJECT_ROOT / "tools/mvs/frontend_replay.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("frontend replay module is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _selected_v3_bundle_has_zoom_role(path: Path, smoke_module) -> bool:
     try:
         if path.stat().st_size > smoke_module.GNMV_MAX_BYTES:
@@ -3729,7 +3739,45 @@ def _active_frontend_events_valid(actual, events, invocation_id) -> bool:
 def _active_frontend_sources(core: dict[str, object]) -> dict[str, object]:
     return {"core_sha256": core["sha256"],
             "evaluator": _production_evaluator_identity(),
-            "collector_sha256": _sha256_path(PROJECT_ROOT / "tests/libretro/retroarch_smoke.py")}
+            "collector_sha256": _sha256_path(PROJECT_ROOT / "tests/libretro/retroarch_smoke.py"),
+            "replay_sha256": _sha256_path(PROJECT_ROOT / "tools/mvs/frontend_replay.py")}
+
+
+FRONTEND_COMPOSITION_POLICY = "sampled_input_rgb_replay_v1"
+
+
+def _active_frontend_transfer_valid(invocation, sources, configuration_identity) -> bool:
+    """Private receipt is correlated transfer evidence, never renderer truth."""
+    if (not isinstance(invocation, dict) or not isinstance(sources, dict) or
+            not isinstance(invocation.get("identity"), dict) or
+            invocation["identity"].get("core_sha256") != sources.get("core_sha256") or
+            not isinstance(invocation.get("selected_bundle_sha256"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", invocation["selected_bundle_sha256"]) is None):
+        return False
+    replay = _load_frontend_replay()
+    return replay.validate_receipt(
+        invocation.get("replay"), sources["core_sha256"],
+        invocation["selected_bundle_sha256"], invocation, configuration_identity)
+
+
+def _evaluate_active_frontend_pairs(contract, runs, invocations, sources,
+                                    configuration_identity):
+    # Preserve the native exact composition evaluator and every existing causal
+    # predicate. Actual frontend composition now means full RGB transfer from at
+    # least one admitted replay submission, with all matching sequences retained.
+    outcomes = evaluate_active_scene_pairs(contract, runs, frontend_intervals=True)
+    expected = {(pair, role) for pair in _ACTIVE_SCENE_PAIR_NAMES
+                for role in ("action", "control")}
+    complete = (isinstance(invocations, list) and len(invocations) == len(expected) and
+                {(row.get("pair"), row.get("role")) for row in invocations
+                 if isinstance(row, dict)} == expected and
+                all(_active_frontend_transfer_valid(row, sources, configuration_identity)
+                    for row in invocations))
+    outcomes["composition"] = "pass" if complete else "fail"
+    predicates = [value for key, value in outcomes.items() if key != "overall"]
+    outcomes["overall"] = ("pass" if all(value == "pass" for value in predicates) else
+                           "fail" if "fail" in predicates else "unknown")
+    return outcomes
 
 
 def _active_frontend_temporal_bounds_valid(schedule, invocations) -> bool:
@@ -3824,6 +3872,7 @@ def _active_frontend_frozen_evidence_valid(frontend, sources, contract) -> bool:
             frontend.get("sources") != sources or
             frontend.get("calibration_outcome") != "captures_ready" or
             frontend.get("semantic_review") != "observed" or
+            frontend.get("composition_policy") != FRONTEND_COMPOSITION_POLICY or
             not isinstance(frontend.get("reviewed_capture_identity"), str) or
             re.fullmatch(r"[0-9a-f]{64}", frontend["reviewed_capture_identity"]) is None):
         return False
@@ -3850,6 +3899,11 @@ def _active_frontend_frozen_evidence_valid(frontend, sources, contract) -> bool:
         return False
     invocations = report.get("invocations")
     if (report.get("status") != "complete" or report.get("sources") != sources or
+            report.get("composition_policy") != FRONTEND_COMPOSITION_POLICY or
+            not isinstance(report.get("predicates"), dict) or
+            any(report["predicates"].get(name) != "pass" for name in
+                ("scene", "composition", "right", "left", "projectile", "release",
+                 "combined", "scroll", "overall")) or
             report.get("temporal_alignment") != "pass" or
             report.get("native_contract_identity") != _active_frontend_native_identity(contract) or
             report.get("frontend_schedule_identity") != active_scene_configuration_identity(frontend.get("schedule")) or
@@ -3874,6 +3928,8 @@ def _active_frontend_frozen_evidence_valid(frontend, sources, contract) -> bool:
                 invocation.get("frontend_exit_code") != 0 or
                 not isinstance(images, list) or len(images) != MAX_ACTIVE_CAPTURE_FRAMES):
             return False
+        if not _active_frontend_transfer_valid(invocation, sources, report["configuration_identity"]):
+            return False
         seen.add(pair_role)
         ids.add(identifier)
         events = _active_scene_input_events(frontend.get("schedule"), *pair_role)
@@ -3897,11 +3953,7 @@ def _active_frontend_frozen_evidence_valid(frontend, sources, contract) -> bool:
                     _sha256_path(capture) != image.get("sha256")):
                 return False
             captures.add(image["sha256"])
-    return (seen == expected and frontend["reviewed_capture_identity"] in captures and
-            _active_scene_composition_references_valid(
-                frontend.get("composition_references"),
-                dict(contract, schedule=frontend.get("schedule")),
-                contract["predicates"]["composition"]["min_observations"]))
+    return seen == expected and frontend["reviewed_capture_identity"] in captures
 
 
 def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict[str, object]:
@@ -3926,27 +3978,13 @@ def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict
                 review.get("calibration_report_sha256") != frontend.get("calibration_report_sha256") or
                 review.get("evaluator_identity") != _production_evaluator_identity()):
             return rejected
-        references = review.get("composition_references")
         candidate = {**frontend, "frozen": True, "semantic_review": "observed",
-                     "reviewed_capture_identity": review.get("reviewed_capture_identity"),
-                     "composition_references": references}
+                     "reviewed_capture_identity": review.get("reviewed_capture_identity")}
+        candidate.pop("composition_references", None)
         core = _current_frontend_core(observations=True)
         if core is None or not _active_frontend_frozen_evidence_valid(
                 candidate, _active_frontend_sources(core), contract):
             return rejected
-        report = json.loads(Path(frontend["calibration_report"]).read_text(encoding="utf-8"))
-        smoke = _load_retroarch_smoke()
-        for reference in references:
-            invocation = next(row for row in report["invocations"]
-                              if row["pair"] == reference["pair"] and row["role"] == reference["role"])
-            image = next(row for row in invocation["captures"]
-                         if row["target_frame"] == reference["frame"])
-            width, height, channels, pixels = smoke.decode_png(Path(image["path"]))
-            if channels == 4:
-                pixels = b"".join(pixels[index:index + 3] for index in range(0, len(pixels), 4))
-            patch = _scene_region_bytes(pixels, reference["box"])
-            if (width, height) != (320, 224) or patch is None or hashlib.sha256(patch).hexdigest() != reference["sha256"]:
-                return rejected
         contract["frontend"] = candidate
         contract.pop("contract_identity", None)
         contract["contract_identity"] = hashlib.sha256(json.dumps(
@@ -3988,11 +4026,6 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     # contract. Host capture windows may retime these same controls; calibration
     # and exact-capture review freeze that explicit translation before acceptance.
     evaluation_contract = dict(contract, schedule=schedule)
-    if isinstance(frontend, dict) and isinstance(frontend.get("composition_references"), list):
-        evaluation_contract["predicates"] = {
-            **contract["predicates"], "composition": {
-                **contract["predicates"]["composition"],
-                "references": frontend["composition_references"]}}
     report_directory = _create_active_scene_run_directory()
     if report_directory is None:
         return {**failure, "status": "private_capture_path_unavailable"}
@@ -4032,6 +4065,18 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         child_pid_file=None), {
                             "events": events, "capture_frames": schedule["pairs"][pair]["capture_frames"],
                             "active_frames": schedule["active_frames"]}, invocation_id=invocation_id)
+                    # A replay failure must retain the original real frontend
+                    # observations and captures, rather than erase that evidence.
+                    record.update(actual)
+                    work = actual.get("configuration_work_directory")
+                    replay_configuration = _frontend_configuration_identity(
+                        actual.get("configuration_text"),
+                        work_directory=Path(work) if isinstance(work, str) else None,
+                        capture_directory=(directory / "captures").resolve())
+                    if replay_configuration is None:
+                        raise ValueError("configuration")
+                    actual["replay"] = _load_frontend_replay().run_replay(
+                        core, normalized, actual, replay_configuration)
                 record.update(actual)
                 identity = actual.get("identity")
                 if not isinstance(identity, dict) or identity.get("core_sha256") != core["sha256"]:
@@ -4109,10 +4154,12 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         neutral = runs["right"]["control"]
         runs["scene"] = {"status": "complete", "t0": neutral[0], "endpoint": neutral[-1]}
     temporal_ok = identities_ok and _active_frontend_temporal_bounds_valid(schedule, invocations)
-    outcomes = evaluate_active_scene_pairs(evaluation_contract, runs, frontend_intervals=True)
+    outcomes = _evaluate_active_frontend_pairs(
+        evaluation_contract, runs, invocations, sources, configuration_identity)
     if not identities_ok or not temporal_ok:
         outcomes = unknown
     report = {"status": "complete" if identities_ok else "incomplete", "sources": sources,
+              "composition_policy": FRONTEND_COMPOSITION_POLICY,
               "native_contract_identity": _active_frontend_native_identity(contract),
               "frontend_schedule_identity": active_scene_configuration_identity(schedule),
               "temporal_alignment": "pass" if temporal_ok else "unknown",
@@ -4122,13 +4169,13 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     written = write_report(report_directory / "frontend-report.json", report)
     if calibrate and written:
         contract["frontend"] = {"frozen": False, "sources": sources,
+                                "composition_policy": FRONTEND_COMPOSITION_POLICY,
                                 "schedule_policy": "same_controls_bounded_retiming_v1",
                                 "native_schedule_identity": active_scene_configuration_identity(contract["schedule"]),
                                 "app_identity": app_identity, "configuration_identity": configuration_identity,
                                 "schedule": schedule, "calibration_report": str(report_directory / "frontend-report.json"),
                                 "calibration_report_sha256": _sha256_path(report_directory / "frontend-report.json"),
-                                "calibration_outcome": "captures_ready" if temporal_ok else "incomplete",
-                                "composition_references": evaluation_contract["predicates"]["composition"]["references"]}
+                                "calibration_outcome": "captures_ready" if temporal_ok and outcomes["overall"] == "pass" else "incomplete"}
         contract.pop("contract_identity", None)
         contract["contract_identity"] = hashlib.sha256(json.dumps(
             contract, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()

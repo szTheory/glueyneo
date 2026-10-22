@@ -3176,6 +3176,115 @@ class ImporterTests(unittest.TestCase):
             freeze.assert_called_once()
             run.assert_not_called()
 
+    def test_phase06_frozen_replay_validates_complete_synthetic_calibration(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        replay = q._load_frontend_replay()
+        smoke = q._load_retroarch_smoke()
+        contract, _, _ = self._phase06_pair_evidence_fixture()
+        contract.update(t0_frame=0, endpoint_frame=40)
+        schedule = contract["schedule"]
+        schedule["active_frames"] = 48
+        for pair in schedule["pairs"].values():
+            pair["capture_frames"] = [0, 8, 16, 24, 32, 40]
+            for role in ("action", "control"):
+                mask = int(pair[role].split(":0x")[1].split(",")[0], 16)
+                pair[role] = f"10:0x{mask:x},30:0x0"
+        for role in ("action", "control"):
+            schedule["pairs"]["scroll"][role] = schedule["pairs"]["scroll"][role].replace("30:", "40:")
+        sources = {"core_sha256": "a" * 64}
+        config = "synthetic config"
+        config_hash = hashlib.sha256(config.encode()).hexdigest()
+        report = dict(status="complete", sources=sources,
+                      composition_policy=q.FRONTEND_COMPOSITION_POLICY,
+                      temporal_alignment="pass", media_identity=[], app_identity={},
+                      configuration_identity="configuration",
+                      native_contract_identity=q._active_frontend_native_identity(contract),
+                      frontend_schedule_identity=q.active_scene_configuration_identity(schedule),
+                      predicates={key: "pass" for key in ("scene", "composition", "right", "left",
+                                  "projectile", "release", "combined", "scroll", "overall")},
+                      invocations=[])
+        contract["media_identity"] = []
+        report["native_contract_identity"] = q._active_frontend_native_identity(contract)
+        old_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            try:
+                os.chdir(root)
+                for index, (pair, role) in enumerate((p, r) for p in sorted(schedule["pairs"])
+                                                    for r in ("action", "control")):
+                    identifier = f"{index:032x}"
+                    directory = Path("local/qualification/phase06") / ("run-" + identifier) / "captures"
+                    directory.mkdir(parents=True)
+                    events = q._active_scene_input_events(schedule, pair, role)
+                    changes = {1: 0, 2: 1, 3: 0, 4: 2, 5: 0}
+                    changes.update({6 + target: mask for target, mask in events})
+                    records, mask = [], 0
+                    def record(kind, sample, value, video):
+                        return dict(event_kind=kind, sample_sequence=sample, sampled_mask=value,
+                                    successful_video_sequence=video, executed_cycles=video * 100,
+                                    invocation_id=identifier)
+                    records.append(record("B", 0, 0, 0))
+                    for seq in range(1, 49):
+                        if seq in changes and (seq == 1 or changes[seq] != mask):
+                            mask = changes[seq]
+                            records.append(record("S", seq, mask, seq - 1))
+                        records.append(record("V", seq, mask, seq))
+                        if seq == 4:
+                            records.append(record("P", seq, mask, seq))
+                    inv = dict(pair=pair, role=role, invocation_id=identifier,
+                               status="complete", frontend_exit_code=0,
+                               active_origin_video_sequence=6, observations=records,
+                               observed_events=[dict(target_frame=t, mask=m, sample_sequence=6+t,
+                                                     successful_video_sequence=6+t) for t, m in events],
+                               identity={"core_sha256": "a" * 64}, selected_bundle_sha256="b" * 64,
+                               configuration_text=config, configuration_sha256=config_hash, captures=[])
+                    for target in schedule["pairs"][pair]["capture_frames"]:
+                        path = directory / f"capture-{target}.png"
+                        path.write_bytes(b"original synthetic capture")
+                        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                        inv["captures"].append(dict(path=str(path.resolve()), sha256=digest,
+                            invocation_id=identifier, capture_sha256=digest, exact_frame="unknown",
+                            target_frame=target, sampled_mask=next(r["sampled_mask"] for r in records
+                                if r["event_kind"] == "V" and r["sample_sequence"] == 6+target),
+                            successful_video_interval=[6+target, 7+target]))
+                    inv["replay"] = dict(policy=replay.POLICY, status="pass", core_sha256="a" * 64,
+                        bundle_sha256="b" * 64, binding=replay.replay_binding("a" * 64, "b" * 64, inv, "configuration"),
+                        captures=[dict(capture_sha256=c["sha256"], successful_video_interval=c["successful_video_interval"],
+                                       matching_sequences=c["successful_video_interval"]) for c in inv["captures"]])
+                    report["invocations"].append(inv)
+                report_path = Path("local/qualification/phase06/run-" + "f"*32 + "/frontend-report.json")
+                report_path.parent.mkdir(parents=True)
+                frontend = dict(frozen=True, sources=sources, semantic_review="observed",
+                    composition_policy=q.FRONTEND_COMPOSITION_POLICY, calibration_outcome="captures_ready",
+                    schedule_policy="same_controls_bounded_retiming_v1", schedule=schedule,
+                    native_schedule_identity=q.active_scene_configuration_identity(schedule),
+                    app_identity={}, configuration_identity="configuration",
+                    reviewed_capture_identity=report["invocations"][0]["captures"][0]["sha256"],
+                    calibration_report=str(report_path))
+                def check(candidate):
+                    report_path.write_text(json.dumps(candidate))
+                    frontend["calibration_report_sha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+                    return q._active_frontend_frozen_evidence_valid(frontend, sources, contract)
+                with mock.patch.object(q, "PROJECT_ROOT", root), \
+                        mock.patch.object(q, "ignored", return_value=True), \
+                        mock.patch.object(q, "_load_frontend_replay", return_value=replay), \
+                        mock.patch.object(q, "_load_retroarch_smoke", return_value=smoke):
+                    self.assertTrue(check(report))
+                    for mutate in (
+                            lambda r: r["invocations"][0].pop("replay"),
+                            lambda r: r["invocations"][0]["replay"].update(binding="0"*64),
+                            lambda r: r["predicates"].update(right="fail"),
+                            lambda r: r.update(composition_policy="legacy_fixed_crop")):
+                        bad = copy.deepcopy(report)
+                        mutate(bad)
+                        self.assertFalse(check(bad))
+                    self.assertTrue(check(report))
+                    with mock.patch.object(replay, "_implementation_identity", return_value={"changed": "source"}):
+                        self.assertFalse(check(report))
+                    self.assertTrue(check(report))
+            finally:
+                os.chdir(old_cwd)
+
     def test_phase06_freeze_and_frozen_acceptance_read_core_without_rebuilding(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         current_core = getattr(qualification, "_current_frontend_core", None)
@@ -3946,6 +4055,36 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["scroll"], "pass", result)
         self.assertEqual(result["composition"], "pass", result)
         self.assertEqual(result["overall"], "pass", result)
+
+        # Frontend transfer has a different oracle owner: every actual role
+        # needs its own bound replay receipt, while native composition retains
+        # independently reviewed exact references. A shared renderer defect can
+        # therefore agree with replay and still fail the native oracle.
+        invocations = [{"pair": pair, "role": role} for pair in
+                       ("right", "left", "fire", "combined", "scroll")
+                       for role in ("action", "control")]
+        changed_composition = copy.deepcopy(runs)
+        changed_pixels = bytearray(changed_composition["right"]["action"][1])
+        changed_pixels[(2 * 320 + 10) * 3] ^= 1
+        changed_composition["right"]["action"][1] = bytes(changed_pixels)
+        self.assertEqual(evaluate_active_scene_pairs(
+            contract, changed_composition)["composition"], "fail")
+        with mock.patch.object(qualification, "_active_frontend_transfer_valid", return_value=True):
+            evaluated = qualification._evaluate_active_frontend_pairs(
+                contract, changed_composition, invocations, {}, "configuration")
+            self.assertEqual(evaluated["composition"], "pass")
+            self.assertEqual(evaluated["overall"], "pass")
+            for incomplete in (invocations[:-1], invocations[:-1] + invocations[:1], None):
+                self.assertEqual(qualification._evaluate_active_frontend_pairs(
+                    contract, runs, incomplete, {}, "configuration")["composition"], "fail")
+            no_right = copy.deepcopy(runs)
+            no_right["right"]["action"] = no_movement
+            self.assertEqual(qualification._evaluate_active_frontend_pairs(
+                contract, no_right, invocations, {}, "configuration")["overall"], "fail")
+        with mock.patch.object(qualification, "_active_frontend_transfer_valid",
+                               side_effect=[True] * 9 + [False]):
+            self.assertEqual(qualification._evaluate_active_frontend_pairs(
+                contract, runs, invocations, {}, "configuration")["composition"], "fail")
 
         # A frontend capture is an interval, so unrelated unobserved pixels may
         # differ at T0. Actor, HUD and scenery anchors must still match.
@@ -5405,6 +5544,7 @@ def main() -> int:
             ImporterTests("test_phase06_movement_requires_matched_t0_and_nontrivial_actor_track"),
             ImporterTests("test_phase06_pixel_predicates_require_complete_distinct_pair_captures"),
             ImporterTests("test_phase06_causal_evidence_accepts_coherent_matched_native_tracks"),
+            ImporterTests("test_phase06_frozen_replay_validates_complete_synthetic_calibration"),
             ImporterTests("test_phase06_evaluator_identity_tracks_acceptance_source_bytes"),
             ImporterTests("test_scripted_start_keeps_qualifier_freshness"),
             ImporterTests("test_selected_qualification_rejects_qualifier_substitution"),

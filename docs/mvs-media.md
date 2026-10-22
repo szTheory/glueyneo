@@ -338,8 +338,10 @@ character on foot at the opening of Mission1, through horizontal movement,
 firing away from melee, release, combined direction/fire and a short sustained
 camera/background-scroll segment. Under Classic mapping, RetroPad B drives
 Neo Geo A, observed as firing in this segment; other title-specific A–D action
-labels remain unqualified. Required player/scenery/projectile/HUD layers,
-transparency/overlap and palette landmarks use separately reviewed references.
+labels remain unqualified. Native player/scenery/projectile/HUD composition,
+transparency/overlap and palette landmarks retain separately reviewed references
+and original guest regressions. Frontend composition establishes correlated
+pixel transfer at an admitted replay submission, as described below.
 The logical frame cadence follows the source-qualified MVS model documented
 below; host pacing is separate, and no speed correction removes modeled guest
 slowdown. Snapshot composition does not establish arbitrary mid-scanline or
@@ -353,33 +355,39 @@ remain preserved. macOS session locks also interrupt foreground acquisition;
 loginwindow restriction cannot qualify as guest input. The third prospective
 correction completed new full calibration but failed the animated initial player
 snapshot; all seven causal predicates and the three fixed references passed.
-The frontend is currently unfrozen. Focused capture-binding/oracle debugging is
-required before further qualification; named Phase06 verification remains pending.
+The frontend is currently unfrozen. The approved replay-bound oracle repair
+requires fresh calibration, review, freezing and acceptance during resumed
+execution; named Phase06 verification remains pending.
 
-### Interval-safe frontend composition references
+### Replay-bound frontend composition
 
-Exact frontend RGB references must use landmarks stable within the admitted
-capture context. Moving projectile, scrolling scenery and timer crops exposed
-interval-only screenshot ambiguity; those intervals do not identify the exact
-submitted frame. Independent calibration-only review supports a fixed HUD label
-for the second layer observation, stationary neutral-control scenery for its
-palette observation, and a timer-free neutral HUD palette crop. These mean
-HUD/FIX overlay and unscrolled scenery/status palette evidence, not exact moving
-projectile or scrolling-frame pixels, persistent player appearance, standalone
-transparency proof or hardware truth. The player reference is an initial layer
-snapshot. Counts, color floors, controls and causal movement/projectile/release/
-combined/scrolling predicates remain unchanged. Original-guest compositor
-regressions independently cover overlap and transparency.
+The frontend policy `sampled_input_rgb_replay_v1` retains actual keyboard inputs
+and screenshots. After each clean frontend invocation, an isolated bounded
+consumer loads the identical core and normalized media, applies every recorded
+sampled-input transition at its actual sample sequence, and generates every
+submitted frame in each admitted screenshot interval. The complete decoded RGB
+must equal at least one submission in that interval. Every matching sequence is
+recorded; repeated identical frames do not establish a unique actual phase.
+Pixels outside earlier reference crops are included. Missing candidates, wrong
+geometry/format/pitch, callback errors and incomplete input history cannot pass.
 
-Each correction is prospective; failed observations are never rebound to pass.
-A new complete calibration, four exact-capture reviews, freezing and fresh
-acceptance are required after a reference change. The first timer-free
-calibration was interrupted by session lock. After unlock, a new full calibration
-failed only the player snapshot: neutral paired crops differ at the same nominal
-target within overlapping intervals, while the three fixed references match.
-Stop further golden adjustments. Investigate exact submitted-frame/phase binding
-or a justified phase-independent player-layer oracle; this is not a demonstrated
-renderer defect. No runtime, collector or evaluator source changed.
+Replay is correlated transfer evidence: it uses the same renderer. Native exact
+composition/palette references and original guest overlap/transparency
+regressions continue to own renderer correctness. The actual frontend mapping,
+scene anchors, movement, projectile, release, combined-input and scrolling
+predicates remain mandatory at their existing regions and thresholds. A shared
+renderer defect can agree with replay and still fail the independent native
+composition checks; replay alone cannot establish correct layers or hardware
+truth.
+
+This policy replaces the previous frontend fixed nominal-target crop digests,
+not the native composition contract. The inspected retained pair demonstrated
+both earlier setup-input variation and asynchronous capture variation. Equal
+active origins or later masks did not establish equal complete input history.
+The earlier failed calibrations/contracts remain failed and preserved; there is
+no fourth golden or relaxed RGB tolerance. Core, media, configuration, complete
+history, capture and helper-source identities bind each replay receipt. Any
+relevant identity change requires fresh evidence.
 
 `--active-scene frontend --active-frontend-calibrate` records frontend-specific
 capture windows in the canonical ignored scene contract. A translated schedule
@@ -395,9 +403,11 @@ host synchronization. It does not change the native schedule or establish
 equal response latency across consumers. Pixel thresholds and regions
 are inherited, not weakened to accommodate screenshots. Calibration leaves
 frontend acceptance unfrozen. An exact-capture local review supplies the
-semantic outcome and explicit cropped composition references;
-`--active-frontend-freeze PRIVATE_REVIEW` validates those references, current
-identities and all ten complete calibration invocations before freezing.
+semantic outcome;
+`--active-frontend-freeze PRIVATE_REVIEW` validates the explicit replay policy,
+current identities, all causal predicates and bound replay receipts for all ten
+complete calibration invocations before freezing. Legacy fixed-crop receipts
+cannot freeze or qualify under this policy.
 `--active-scene frontend` then requires ten fresh actual application
 invocations and every required predicate. Native and callback tests cannot
 substitute for those frontend results. Current execution and any unresolved

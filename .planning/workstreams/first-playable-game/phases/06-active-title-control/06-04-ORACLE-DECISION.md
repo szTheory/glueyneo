@@ -153,3 +153,35 @@ source change requires appropriately fresh calibration/freeze/acceptance.
 
 Next named step: `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
 Plan06-04 and Phase06 remain incomplete; all failed reports/contracts stay local.
+
+## Approved replay-bound repair
+
+The user selected `sampled_input_rgb_replay_v1` during focused debug. This
+supersedes the frontend fixed-crop policy above prospectively. The inspected
+pair demonstrated two mechanisms: different earlier sampled setup inputs can
+change the player pose at equal later submission sequences, and asynchronous
+screenshots can admit several changing submissions. Either invalidates the
+fixed nominal-target golden; the result does not diagnose every historical
+failure or establish a renderer defect.
+
+Retain actual frontend inputs and screenshots. Replay every recorded sampled
+transition using the identical core/media, generate every admitted candidate,
+and require complete RGB equality with at least one candidate. Retain every
+matching sequence without claiming a unique actual phase. Bind receipts to
+complete inputs, captures, invocation/configuration, artifact/media and helper
+source identities. Isolate native loading in a bounded child and fail closed
+on malformed history, incomplete generation, callback errors and identities.
+
+This is correlated frontend transfer evidence. Native exact composition and
+palette assertions, original guest overlap/transparency regressions, actual
+keyboard mapping and all causal scene/control predicates remain mandatory.
+A renderer defect shared with replay can still pass transfer; the independent
+native/original assertions must detect it. No fourth golden or relaxed pixel,
+color, causal or interval threshold is adopted.
+
+The policy requires a fresh complete calibration, bound semantic review,
+freeze and fresh ten-role acceptance during resumed execution. Evaluator/source
+changes also invalidate source-bound prior evidence; do not rebind failed
+reports or claim that retained native receipts qualify changed identities.
+This debug repair does not complete Plan06-04 or Phase06 and does not begin
+named verification, Phase07 or shipping.

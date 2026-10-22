@@ -1,0 +1,251 @@
+"""Public synthetic regressions for private sampled-input RGB replay."""
+import copy
+import hashlib
+import importlib.util
+from pathlib import Path
+import struct
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+import zlib
+
+SPEC = importlib.util.spec_from_file_location("frontend_replay", Path(__file__).resolve().parents[2] / "tools/mvs/frontend_replay.py")
+replay = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(replay)
+
+
+def invocation():
+    def record(kind, sample, mask, video, cycles):
+        return dict(event_kind=kind, sample_sequence=sample, sampled_mask=mask,
+                    successful_video_sequence=video, executed_cycles=cycles, invocation_id="test")
+    return dict(invocation_id="test", selected_bundle_sha256="b" * 64,
+                configuration_text="config", configuration_sha256=hashlib.sha256(b"config").hexdigest(),
+                observations=[record("B", 0, 0, 0, 0), record("S", 1, 0, 0, 0),
+                              record("V", 1, 0, 1, 100), record("V", 3, 0, 3, 300)],
+                captures=[dict(path="capture.png", sha256="c" * 64, successful_video_interval=[1, 3], target_frame=1)])
+
+
+def receipt(inv):
+    return dict(policy=replay.POLICY, binding=replay.replay_binding("a" * 64, "b" * 64, inv, "configuration"),
+                core_sha256="a" * 64, bundle_sha256="b" * 64, status="pass",
+                captures=[dict(capture_sha256=inv["captures"][0]["sha256"], successful_video_interval=[1, 3], matching_sequences=[1, 2, 3])])
+
+
+class ReplayTests(unittest.TestCase):
+    def test_receipt_rejects_changed_implementation_sources(self):
+        inv = invocation()
+        original = receipt(inv)
+        self.assertTrue(replay.validate_receipt(original, "a" * 64, "b" * 64, inv, "configuration"))
+        identity = replay._implementation_identity()
+        self.assertEqual(set(identity), {"helper", "collector", "evaluator"})
+        for component in identity:
+            changed = dict(identity, **{component: "0" * 64})
+            with self.subTest(component=component), mock.patch.object(replay, "_implementation_identity", return_value=changed):
+                self.assertFalse(replay.validate_receipt(original, "a" * 64, "b" * 64, inv, "configuration"))
+
+    def test_binding_covers_complete_input_and_configuration_and_capture(self):
+        original = invocation()
+        binding = receipt(original)["binding"]
+        for field, value in (("path", "other.png"), ("sha256", "d" * 64), ("target_frame", 2)):
+            changed = copy.deepcopy(original)
+            changed["captures"][0][field] = value
+            self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"))
+        changed = copy.deepcopy(original)
+        changed["observations"][-1]["executed_cycles"] += 1
+        self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"))
+        self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, original, "other"))
+
+    def test_read_only_receipt_preserves_all_repeated_matches_and_rejects_mutation(self):
+        inv = invocation()
+        result = receipt(inv)
+        with mock.patch.object(replay, "_child", side_effect=AssertionError("must not execute")):
+            self.assertTrue(replay.validate_receipt(result, "a" * 64, "b" * 64, inv, "configuration"))
+        for matches in ([], [0], [4], [True], [1, 1], [3, 1], "1"):
+            bad = copy.deepcopy(result)
+            bad["captures"][0]["matching_sequences"] = matches
+            self.assertFalse(replay.validate_receipt(bad, "a" * 64, "b" * 64, inv, "configuration"))
+        for key in ("binding", "core_sha256", "bundle_sha256", "policy", "status"):
+            bad = copy.deepcopy(result)
+            bad[key] = "changed"
+            self.assertFalse(replay.validate_receipt(bad, "a" * 64, "b" * 64, inv, "configuration"))
+
+    def test_hostile_history_and_intervals_fail_before_execution(self):
+        for mutate in (
+                lambda i: i["observations"].pop(0),
+                lambda i: i["observations"].pop(1),
+                lambda i: i["observations"][1].update(sample_sequence=2),
+                lambda i: i["observations"][-1].update(sample_sequence=4),
+                lambda i: i["observations"][-1].update(sampled_mask=1),
+                lambda i: i["observations"][-1].update(invocation_id="stale"),
+                lambda i: i["observations"][-1].update(successful_video_sequence=8193, sample_sequence=8193),
+                lambda i: i["captures"][0].update(successful_video_interval=[1, 14]),
+                lambda i: i["captures"][0].update(successful_video_interval=[2, 3]),
+                lambda i: i.update(captures=i["captures"] * 7),
+                lambda i: i.update(configuration_text="changed")):
+            inv = invocation()
+            mutate(inv)
+            with self.subTest(inv=inv), mock.patch.object(replay, "_child") as child:
+                with self.assertRaises(replay.ReplayError):
+                    replay.run_replay(dict(path="core", sha256="a" * 64), Path("bundle"), inv, "configuration")
+                child.assert_not_called()
+
+    def test_interval_width_boundary(self):
+        inv = invocation()
+        inv["observations"][-1].update(sample_sequence=13, successful_video_sequence=13)
+        inv["captures"][0]["successful_video_interval"] = [1, 13]
+        replay.replay_binding("a" * 64, "b" * 64, inv, "configuration")
+        inv["observations"][-1].update(sample_sequence=14, successful_video_sequence=14)
+        inv["captures"][0]["successful_video_interval"] = [1, 14]
+        with self.assertRaises(replay.ReplayError):
+            replay.replay_binding("a" * 64, "b" * 64, inv, "configuration")
+
+    def test_png_complete_rgb_and_rgba_and_bad_crc(self):
+        def png(channels):
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 320, 224, 8, 2 if channels == 3 else 6, 0, 0, 0)) +
+                    chunk(b"IDAT", zlib.compress((b"\0" + bytes([1, 2, 3] + ([255] if channels == 4 else [])) * 320) * 224)) + chunk(b"IEND", b""))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "capture.png"
+            for channels in (3, 4):
+                raw = png(channels)
+                path.write_bytes(raw)
+                capture = dict(path=str(path), sha256=hashlib.sha256(raw).hexdigest())
+                self.assertEqual(replay._capture_rgb(capture), bytes([1, 2, 3]) * (320 * 224))
+                with self.assertRaises(replay.ReplayError):
+                    replay._capture_rgb(dict(capture, sha256="a" * 64))
+                corrupt = raw[:-1] + bytes([raw[-1] ^ 1])
+                path.write_bytes(corrupt)
+                with self.assertRaises(replay.ReplayError):
+                    replay._capture_rgb(dict(capture, sha256=hashlib.sha256(corrupt).hexdigest()))
+
+    def test_worker_matches_every_candidate_and_preserves_all_matches(self):
+        inv = invocation()
+        core = dict(path="core", sha256="a" * 64)
+        request = dict(core=core, bundle="bundle", invocation=inv, configuration_identity="configuration")
+        blob = b"bundle"
+        inv["selected_bundle_sha256"] = hashlib.sha256(blob).hexdigest()
+        with mock.patch.object(replay, "_read", return_value=blob), \
+                mock.patch.object(replay.smoke, "sha256", return_value="a" * 64), \
+                mock.patch.object(replay.smoke, "is_normalized_mvs_bundle", return_value=True), \
+                mock.patch.object(replay, "_capture_rgb", return_value=b"rgb"), \
+                mock.patch.object(replay, "_replay_frames", return_value={1: b"rgb", 2: b"rgb", 3: b"rgb"}) as run:
+            result = replay._worker(request)
+            self.assertEqual(result["captures"][0]["matching_sequences"], [1, 2, 3])
+            self.assertEqual(run.call_args.args[2:], ({1: 0}, {1, 2, 3}))
+            run.return_value = {1: b"bad", 2: b"bad", 3: b"bad"}
+            with self.assertRaises(replay.ReplayError):
+                replay._worker(request)
+
+    def test_subprocess_invalid_request_exits_with_finite_failure(self):
+        with self.assertRaisesRegex(replay.ReplayError, "replay child failure"):
+            replay._child({"private_path": "do-not-emit"})
+
+    def test_native_callback_contract_and_exception_latching(self):
+        import ctypes as c
+        class Function:
+            def __init__(self, action):
+                self.action = action
+            def __call__(self, *args):
+                return self.action(*args)
+
+        def core_for(mode):
+            callbacks = {}
+            raw = c.create_string_buffer(bytes([3, 2, 1, 0]) * (320 * 224))
+            core = type("Core", (), {})()
+            for name in ("environment", "video_refresh", "input_poll", "input_state", "audio_sample_batch"):
+                setattr(core, "retro_set_" + name, Function(lambda cb, name=name: callbacks.update({name: cb})))
+            core.retro_init = Function(lambda: None)
+            def load(game):
+                pixel_format = c.c_int(0 if mode == "format" else 1)
+                callbacks["environment"](10, c.byref(pixel_format))
+                return True
+            core.retro_load_game = Function(load)
+            def run():
+                callbacks["input_poll"]()
+                if mode == "double_poll":
+                    callbacks["input_poll"]()
+                callbacks["input_state"](0, 1, 0, 2)
+                if mode == "invalid_input":
+                    callbacks["input_state"](9, 1, 0, 2)
+                if mode == "no_video":
+                    return
+                callbacks["video_refresh"](None if mode == "null" else c.cast(raw, c.c_void_p),
+                                             321 if mode == "geometry" else 320, 224, 1280)
+            core.retro_run = Function(run)
+            core.retro_unload_game = Function(lambda: None)
+            core.retro_deinit = Function(lambda: None)
+            return core
+        with mock.patch.object(replay.c, "CDLL", return_value=core_for("valid")):
+            frames = replay._replay_frames("core", b"bundle", {1: 0}, {1, 2})
+            self.assertEqual(frames, {1: bytes([1, 2, 3]) * (320 * 224), 2: bytes([1, 2, 3]) * (320 * 224)})
+        for mode in ("format", "double_poll", "invalid_input", "no_video", "null", "geometry"):
+            with self.subTest(mode=mode), mock.patch.object(replay.c, "CDLL", return_value=core_for(mode)):
+                with self.assertRaises(replay.ReplayError):
+                    replay._replay_frames("core", b"bundle", {1: 0}, {1})
+
+    def test_child_timeout_output_overflow_and_crash_are_failures(self):
+        import subprocess
+        original = subprocess.Popen
+        for script, settings in (
+                ("import time; time.sleep(1)", {"TIMEOUT_SECONDS": 0.01}),
+                ("print('x'*10000)", {"MAX_OUTPUT_BYTES": 100}),
+                ("import os, signal; os.kill(os.getpid(), signal.SIGKILL)", {"TIMEOUT_SECONDS": 1})):
+            def child(*args, **kwargs):
+                return original([sys.executable, "-c", script], **kwargs)
+            with self.subTest(script=script), mock.patch.object(replay.subprocess, "Popen", side_effect=child), \
+                    mock.patch.multiple(replay, **settings):
+                with self.assertRaises(replay.ReplayError):
+                    replay._child({})
+
+    def test_compiled_original_core_exercises_ctypes_callbacks_in_child(self):
+        compiler = shutil.which("cc")
+        if compiler is None:
+            self.skipTest("C compiler unavailable")
+        # Original public fixture: no game bytes, dependencies, or host devices.
+        source = r'''
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+static bool (*env)(unsigned, void*);
+static void (*video)(const void*, unsigned, unsigned, size_t);
+static void (*poll)(void);
+static int16_t (*input)(unsigned, unsigned, unsigned, unsigned);
+static size_t (*audio)(const int16_t*, size_t);
+static uint32_t pixels[320*224];
+void retro_set_environment(bool (*f)(unsigned, void*)) { env=f; }
+void retro_set_video_refresh(void (*f)(const void*,unsigned,unsigned,size_t)) { video=f; }
+void retro_set_input_poll(void (*f)(void)) { poll=f; }
+void retro_set_input_state(int16_t (*f)(unsigned,unsigned,unsigned,unsigned)) { input=f; }
+void retro_set_audio_sample_batch(size_t (*f)(const int16_t*,size_t)) { audio=f; }
+void retro_init(void) { }
+bool retro_load_game(const void *game) { int format=1; (void)game; return env(10,&format); }
+void retro_run(void) {
+  poll(); uint32_t rgb=input(0,1,0,2) ? 0x00010203 : 0x00040506;
+  for(unsigned i=0;i<320*224;i++) pixels[i]=rgb;
+  video(pixels,320,224,1280); audio(0,0);
+}
+void retro_unload_game(void) { }
+void retro_deinit(void) { }
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "core.c").write_text(source)
+            library = path / ("core.dylib" if sys.platform == "darwin" else "core.so")
+            result = subprocess.run([compiler, "-shared", "-fPIC", str(path / "core.c"), "-o", str(library)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+            self.assertEqual(result.returncode, 0, "original C fixture must compile")
+            code = ("import sys; sys.path.insert(0,sys.argv[1]); import frontend_replay as r; "
+                    "frames=r._replay_frames(sys.argv[2],b'original',{1:0,2:1},{1,2,3}); "
+                    "assert frames[1]==bytes([4,5,6])*(320*224); "
+                    "assert frames[2]==frames[3]==bytes([1,2,3])*(320*224)")
+            result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+            self.assertEqual(result.returncode, 0, "isolated original C callback replay must pass")
+
+
+if __name__ == "__main__":
+    unittest.main()
