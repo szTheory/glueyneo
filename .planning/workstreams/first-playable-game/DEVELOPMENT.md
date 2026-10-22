@@ -83,6 +83,15 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
+Current2026-10-22 route: interval-composition debug resolved at52ac66d8, with
+user-approved source-bound RGB replay preserving actual frontend input/video.
+Native/original composition checks remain mandatory. Focused tests and one
+retained six-capture diagnostic pass; fresh frontend calibration/freeze/acceptance
+remain unqualified. Resume `$gsd-execute-phase 06 --ws first-playable-game`;
+Plan06-04 and Phase06 remain incomplete. The older foreground-debug account
+below is retained history, not the current blocker. See
+[resolved debug](../../debug/resolved/phase06-interval-composition.md).
+
 Phase06 execution is currently authorized through
 `$gsd-execute-phase 06 --ws first-playable-game`. Its STATE.md and plan summaries
 own current execution progress. Plan04 remains incomplete. The resumed debug

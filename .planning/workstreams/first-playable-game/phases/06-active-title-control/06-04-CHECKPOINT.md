@@ -2,8 +2,8 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: interval-only-composition-oracle-debug-escalation
-source_head: c31014f8
+checkpoint: replay-bound-oracle-debug-resolved-fresh-execution-required
+source_head: 52ac66d8
 requirements_completed: []
 ---
 
@@ -12,6 +12,28 @@ requirements_completed: []
 Plans 06-01, 06-02 and 06-03 are complete. Plan 06-04 is incomplete;
 GAME-03/GAME-04 remain pending. No Plan04 SUMMARY or whole-phase completion
 claim is created. Named verification, Phase07 and shipping have not started.
+
+## Current route after resolved oracle debug
+
+The user approved replay-bound frontend transfer evidence. Repair52ac66d8
+retains actual sampled keyboard inputs/screenshots, requires complete RGB
+agreement with replayed submissions inside each admitted interval, and reports
+all matching sequences without a unique-phase claim. Receipts bind helper,
+collector and evaluator sources. Native exact composition, original renderer
+regressions and causal predicates remain mandatory. No runtime or ABI changed.
+
+The inspected pair demonstrates both variable Coin-onset state and asynchronous
+capture phase; no renderer defect was established. Independent repair review
+cleared the implementation. Fresh focused Phase0621/21, replay11/11, registered
+checks6/6 and final source-bound private captures6/6 pass. The private diagnostic
+uses one retained invocation and establishes no new acceptance.
+
+Next named command: `$gsd-execute-phase 06 --ws first-playable-game` for current
+calibration, review, freeze and complete fresh acceptance. Changed source/policy
+identities invalidate old source-bound qualification; preserve failed receipts
+and native projection. Task02 and final closeout remain incomplete; T-06-12
+stays high-open. The dated continuation sections below are historical. See
+[resolved debug](../../../../debug/resolved/phase06-interval-composition.md).
 
 ## Implemented and checked
 

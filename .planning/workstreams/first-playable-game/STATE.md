@@ -5,9 +5,9 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4 of 4
 status: executing
-stopped_at: Phase06 Plan04 Task02; repeated exact-pixel reference failures require focused debug
-last_updated: "2026-10-22T16:25:44Z"
-state_head: c31014f8
+stopped_at: Phase06 Plan04 Task02; replay-bound oracle debug resolved, fresh execution evidence required
+last_updated: "2026-10-22T17:07:39Z"
+state_head: 52ac66d8
 progress:
   total_phases: 4
   completed_phases: 2
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Public73/73 and fresh ASan/UBSan5/5 pass. Full current frontend calibration passes temporal and all causal predicates but fails animated player exact pixels after three prospective reference corrections. Independent review confirms phase ambiguity; frontend unfrozen, debug escalation required.
+last_activity_desc: Approved replay-bound oracle implemented and independently reviewed at52ac66d8. Focused Phase0621/21, replay11/11, registered6/6 and retained private captures6/6 pass. Fresh calibration/freeze/acceptance required; Plan04 and Phase06 incomplete.
 ---
 
 # Project State
@@ -81,6 +81,35 @@ T-06-13 resource mitigations are closed; high T-06-12 remains open pending full
 actual frontend acceptance. Whole-phase hooks and goal verification remain pending.
 
 ## Next Action and Blocker
+
+The named interval-composition debug step is resolved at52ac66d8, with the
+resolved session committed at8c9fe4c3. The user approved changing frontend
+composition ownership to correlated complete-RGB transfer evidence. Actual
+frontend keyboard inputs and screenshots remain required. A bounded isolated
+replay uses the complete recorded sampled-input history and requires each full
+screenshot to match an admitted submitted frame; every matching sequence is
+reported, without claiming a unique actual capture phase. Receipts bind current
+helper, collector and evaluator sources. Native exact composition, original
+renderer regressions and all causal predicates remain mandatory.
+
+Identical-artifact replay and a single-variable Coin-onset counterfactual proved
+two mechanisms for the inspected pair: setup-input timing changes player pose,
+and asynchronous capture admits multiple animation phases. No renderer defect
+was established. Independent repair review is clean. Fresh focused checks pass
+Phase0621/21, helper11/11 and six registered checks; a final source-bound replay
+matches all six captures in one retained actual invocation. These are source
+repair results, not a fresh campaign or acceptance. See the
+[resolved debug](../../debug/resolved/phase06-interval-composition.md).
+
+Next: `$gsd-execute-phase 06 --ws first-playable-game` for source-current
+calibration, review, freeze and fresh complete acceptance. Changed source/policy
+identities invalidate old source-bound qualification. Retain the native contract
+projection and original receipts; determine affected fresh evidence from current
+identity checks. Do not rebind failed reports or select another golden.
+Plan04 Tasks02/03, T-06-12, GAME-03/GAME-04 and whole-phase verification remain
+open. Pause at this debug boundary; do not begin execute or verify-work yet.
+
+### Historical execute escalation
 
 Three independently reviewed prospective reference corrections addressed moving
 projectile, scrolling scenery and timer pixels. All failures and prior contracts
@@ -154,6 +183,6 @@ failed results remain in their committed artifacts and the
 
 ## Session
 
-**Last session:**2026-10-22T16:25:44Z.
-**Stopped at:**Plan06-04 Task02; interval-only composition oracle requires focused debug.
+**Last session:**2026-10-22T17:07:39Z.
+**Stopped at:**Plan06-04 Task02; oracle debug resolved, fresh execution evidence required.
 **Resume file:**[06-04-CHECKPOINT.md](phases/06-active-title-control/06-04-CHECKPOINT.md).

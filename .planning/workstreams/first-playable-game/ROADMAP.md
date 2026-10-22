@@ -51,14 +51,19 @@ paired neutral captures differ at the same nominal target within overlapping
 video intervals; exact submitted frame remains unknown. No renderer defect or
 aggregate frontend pass is established. Frontend remains unfrozen.
 
-Further reference adjustment stops at the execute workflow deviation limit.
-Next: `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
-Investigate bounded private submitted-frame/phase binding or a justified
-phase-independent player-layer oracle; do not choose another golden. Fresh
-public checks passed73/73 and selected ASan/UBSan checks5/5. High T-06-12,
-Task03 final closeout and whole-phase verification remain pending. Keep-awake
-is stopped; no frontend child remains. Do not restart Plans01–03 or advance to
-verify-work/Phase07. See
+The subsequent named debug is resolved at52ac66d8. The user approved a
+source-bound complete-RGB replay oracle retaining actual frontend input/video;
+native exact composition and original regressions retain renderer-correctness
+ownership. Focused Phase0621/21, helper11/11, registered checks6/6 and one
+retained invocation's six captures pass, with independent repair review clear.
+This is no fresh calibration, freeze or acceptance. The prior public73/73 and
+ASan/UBSan5/5 results remain dated pre-repair evidence.
+
+Next: `$gsd-execute-phase 06 --ws first-playable-game` for current-policy
+calibration, review, freeze and fresh complete acceptance. Do not rebind failed
+receipts or choose another golden. High T-06-12, Task03 final closeout and
+whole-phase verification remain pending. Do not restart Plans01–03 or advance
+to verify-work/Phase07. See
 [oracle decision](phases/06-active-title-control/06-04-ORACLE-DECISION.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
