@@ -1,5 +1,5 @@
 ---
-status: awaiting_human_verify
+status: resolved
 trigger: "Phase06 Plan04 frontend causal capture timing --ws first-playable-game"
 created: 2026-10-22
 updated: 2026-10-22
@@ -10,7 +10,7 @@ updated: 2026-10-22
 hypothesis: Confirmed acquisition undersampling from serial screenshot latency and tightly spaced scheduling; the existing-policy retiming supplies required causal observations in the measured campaign. A separate ignored checker rejected valid distinct native/frontend schedule identities.
 test: Completed retained-input dense replay, fresh discriminating fire probe, full affected calibration, checker regression/revert/reapply and independent all-controls/interval/privacy review.
 expecting: Debug findings remain limited to the measured passing calibration; frontend freeze and fresh paired acceptance remain the next named execution step.
-next_action: Await the installed debug protocol's archival confirmation; no human-only measurement remains. Next named development step is `$gsd-execute-phase 06 --ws first-playable-game` for Plan06-04 Task02 exact-current-capture review, frontend freeze and fresh complete paired acceptance.
+next_action: Pause at the completed scoped debug boundary. Next named development step is `$gsd-execute-phase 06 --ws first-playable-game` for Plan06-04 Task02 exact-current-capture review, frontend freeze and fresh complete paired acceptance.
 bug_class: heisenbug-mandelbug
 candidate_causes:
   - code: evaluator tracking may reject genuine guest animation between asynchronous captures
@@ -105,4 +105,19 @@ verification:
   revert_and_reconfirm: {result: pass, bug_returned_on_revert: true, fixed_on_reapply: true, scope: "private checker; reverted gate rejects3 valid cases, reapplied gate10/10"}
   integration: {result: pass, scope: "One complete10-role/60-capture actual frontend calibration; all8 predicates plus aggregate, temporal alignment and source/config/RGB bindings pass; integrity12/12 and independent final review pass"}
   guardrail_verdict: accepted
-archive_status: Awaiting the installed debugger protocol's required user confirmation before resolved/archive; automated repair verification is complete. This is not an additional acceptance or physical-evidence gap.
+archive_status: Archived by the root orchestrator after fresh automated evidence reconciliation under the project's machine-verification policy. No human confirmation is claimed. The child debugger and manager stopped at their injected generic confirmation rule; root performed this administrative disposition under the already-authorized debug scope. This resolves only the diagnosed capture timing and private checker defects; frontend freeze, fresh acceptance, Plan04 and Phase06 remain incomplete.
+
+## Root Orchestrator Disposition
+
+The child-role generic human-verification checkpoint required confirmation before
+its own archival. No human-only measurement or acceptance decision remained.
+AGENTS.md and METHODOLOGY.md direct the orchestrator to decide machine-observable
+checks from commands and reserve user checkpoints for actual decisions or physical
+evidence. Existing authorization covers recording the verified debug result.
+The root therefore closes this scoped record without asserting human verification
+or broader frontend acceptance. No named workflow was chained.
+
+Fresh root verification after the child's commit: Phase06 Python22/22 passes;
+the read-only current-evidence checker passes12/12 and replays all eight frontend
+predicates plus aggregate as pass, while explicitly reporting unfrozen and
+acceptance false. No implementation changed during this disposition.
