@@ -501,11 +501,18 @@ void retro_run(void) {
             result.audio_frames_delivered > mvs_audio_capacity_frames ||
             result.audio_frames_generated != result.audio_frames_delivered ||
             result.video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
-            log_mvs_runtime_failure(result.reason == GN_RUN_FAULT
-                ? "glueyneo: MVS guest run fault"
-                : frame_status != GN_STATUS_OK
-                    ? "glueyneo: MVS frame advance failed"
-                    : "glueyneo: MVS frame result exceeded its capacity");
+            const char *failure_message =
+                result.reason == GN_RUN_FAULT
+                    ? "glueyneo: MVS guest run fault"
+                    : frame_status != GN_STATUS_OK &&
+                      result.version == GN_MVS_FRAME_RESULT_V1_VERSION &&
+                      result.reason == GN_RUN_STOPPED &&
+                      result.video_pixels_produced == 0u
+                        ? "glueyneo: MVS video rendering failed"
+                        : frame_status != GN_STATUS_OK
+                            ? "glueyneo: MVS frame advance failed"
+                            : "glueyneo: MVS frame result exceeded its capacity";
+            log_mvs_runtime_failure(failure_message);
             submit_blank_video_frame();
             return;
         }
