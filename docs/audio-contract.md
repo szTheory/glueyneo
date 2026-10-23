@@ -170,3 +170,15 @@ These references establish source lineage for this emulator path. They do not
 establish electrical YM2610 response, original BIOS behavior, full game sound,
 adapter audio submission, or whether a listener heard audio. Those claims need
 separate evidence under the Phase 07 requirements.
+
+
+### Internal watchdog reset during output
+
+A watchdog reset is an emulated event inside the synchronous frame call. It
+resets chip/filter state while preserving that call's active caller-owned sink,
+capacity and delivered prefix. Later samples append once; the reset does not
+turn an output request into discard. External `gn_reset`, unload and teardown
+run outside active capture and retain no caller sink. The native watchdog test
+positions expiry inside a block and verifies18 frames, at least two resets,
+exact generated/delivered accounting and output canaries; the adapter observer
+regression also preserves uninterrupted successful-video numbering.

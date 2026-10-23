@@ -44,3 +44,17 @@ bounded capacity/canaries and at least two actual watchdog resets across18
 frames. It fails at the expected generated/delivered assertion before repair.
 The exact raw RED log remains ignored local evidence. Temporary diagnostic
 prints were removed. No observer assertions were weakened.
+
+
+Wave2 repair preserves the active sink/capacity across internal sound reset,
+with chip/filter state reset and generated/delivered prefixes retained. An
+external reset remains sink-free because no capture call is active. The direct
+watchdog regression and existing observer sequence now pass unchanged.
+
+Fresh repair checks pass6/6 in12.62 seconds; selected ASan/UBSan checks pass3/3
+in66.43 seconds without diagnostics. The full wave rerun passes77/77 in142.46
+seconds. Source manifest regeneration changed only the root `CMakeLists.txt`
+digest, reflecting the intentional fixture/CTest integration; owned CPU code,
+state and behavioral acceptance are unchanged. Schema/codebase drift hooks
+remain nonblocking. Plan07-03 and07-04 are ready; they serialize under the
+project's disabled-worktree configuration. Phase07 remains incomplete at2/7.

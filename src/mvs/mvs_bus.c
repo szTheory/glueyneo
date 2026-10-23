@@ -605,6 +605,10 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     if (sound == NULL || sound->cpu == NULL || sound->program == NULL)
         return GN_STATUS_INVALID_STATE;
     const uint8_t capture_active = sound->pcm_capture_active;
+    int16_t *const active_sink = capture_active != 0u
+        ? sound->pcm_active_sink : NULL;
+    const size_t active_capacity = capture_active != 0u
+        ? sound->pcm_active_capacity_frames : 0u;
     const size_t call_generated = sound->pcm_call_generated_frames;
     const size_t call_delivered = sound->pcm_call_delivered_frames;
     memset(sound->ram, 0, sizeof(sound->ram));
@@ -625,10 +629,12 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     memset(sound->pcm_right_history, 0, sizeof(sound->pcm_right_history));
     sound->pcm_history_next = 0u;
     sound->pcm_output_phase = 0u;
-    sound->pcm_active_sink = NULL;
-    sound->pcm_active_capacity_frames = 0u;
-    /* Watchdog reset inside a frame drops the sink, while preserving count of
-     * output later discarded during that same public call. */
+    /* An emulated reset inside a synchronous frame call resets chip/filter
+     * state, but the caller still owns this live output block. Preserve its
+     * sink and prefix so the remaining generated samples append exactly once.
+     * External reset has capture_active == 0 and cannot retain a sink. */
+    sound->pcm_active_sink = active_sink;
+    sound->pcm_active_capacity_frames = active_capacity;
     sound->pcm_call_generated_frames = call_generated;
     sound->pcm_call_delivered_frames = call_delivered;
     sound->pcm_capture_active = capture_active;
