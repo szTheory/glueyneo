@@ -122,10 +122,17 @@ with an injected NULL allocator, then verifies caller snapshot release.
 
 The diagnostic GNFX adapter compiled and linked. The three modified frontend seam
 objects compiled. **No disposable frontend executable linked and no actual PNG
-measurement of this new protocol exists.** Full builds stopped on pinned-source
-configuration errors: menu-disabled runloop locals, Apple MD5 object selection,
-then menu display-list undeclared locals. All failed logs and old GUI results stay
-retained locally. Do not replace actual frontend measurements with native tests.
+measurement of this new protocol exists.** Clean pinned baseline and integrated
+copies reproduced the same six missing CoreFoundation declarations with identical
+menu source/config bytes. A target-local additive header include compiled both
+objects. An initial CLI-CFLAGS attempt accidentally replaced normal include flags;
+that invalid setup failure is retained separately. Disabling the unused microphone
+feature advanced compilation past SDL microphone errors; selecting existing macOS
+system zlib advanced past bundled zlib's old-MACOS `fdopen` macro conflict. The
+last bounded build failed on six Cocoa UI declarations; those source bytes also
+match the untouched pin. This qualifies the narrow build-profile diagnosis, not
+a linked frontend, broad portability or the snapshot's actual screenshot behavior.
+All failed logs/configs remain local. No GUI attempt was made this cycle.
 
 Reproduce the source integration from RetroArch revision
 `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576`:
@@ -142,11 +149,24 @@ cp /path/to/glueyneo/experiments/actor_anchor/submission_snapshot.[ch] .
 Both runtime patches replayed to exact byte equality. The separate
 `snapshot_build_macos.patch` records only the failed GNU-build discovery/object
 workarounds: adding the installed Homebrew include directory, and omitting bundled
-MD5 because the Apple header maps calls to CommonCrypto. It is not snapshot logic,
-a qualified frontend build recipe or an adopted dependency. The attempted profile
-used configure with optional ffmpeg/Vulkan/Metal/Qt/Cg/Freetype/X11/Wayland disabled,
-SDL2 enabled, then `make -j2`. Further build work should first reproduce the failure
-in the clean pinned baseline under the same generated configuration.
+MD5 because the Apple header maps calls to CommonCrypto, plus a target-local
+CoreFoundation include for the menu object. It is not snapshot logic,
+a qualified frontend build recipe or an adopted dependency. The final attempted profile used configure with optional ffmpeg/Vulkan/Metal/Qt/
+Cg/Freetype/X11/Wayland/microphone/bundled-zlib disabled and SDL2 enabled, then
+`make -j2`. Only microphone and bundled-zlib feature flags changed in the retained
+successive config diffs. System zlib is a frontend-diagnostic host dependency;
+no native dependency or production profile was admitted.
+
+Next use a fresh pristine disposable copy and inspect the pinned upstream macOS
+CI profile, rather than continue GNU-source porting. The immutable
+[macOS workflow](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/.github/workflows/MacOS.yml)
+uses workspace `pkg/apple/RetroArch.xcworkspace`, scheme `RetroArch`, Release and
+`pkg/apple/GitHubCI.xcconfig`. First run its `xcodebuild` profile with
+`-showBuildSettings`, fresh ignored `-derivedDataPath`,
+`-disableAutomaticPackageResolution` and `CODE_SIGNING_ALLOWED=NO`; then select a
+bounded clean-baseline build from the observed settings. Do not carry GNU-generated
+config files into the fresh copy. This route has not been executed or qualified on
+the current toolchain; no credentials, package install or publication is requested.
 
 Standalone original snapshot code and adapter changes are MIT. RetroArch frontend
 and build patches contain upstream source context and remain subject to its

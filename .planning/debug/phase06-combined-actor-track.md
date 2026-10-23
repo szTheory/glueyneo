@@ -10,22 +10,23 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: Reproduce the final menu/menu_displaylist.c compilation failure on an untouched pinned frontend baseline under the same generated config before further porting. The approved public-only snapshot C protocol, adapter and reproducible patches exist, nine compiled checks and three seam objects pass; full executable/new-protocol actual PNG measurement remain UNKNOWN. Qualify reproducible frontend build and independent identities before one bounded GNFX run; no private adoption.
+next_action: On a fresh pristine disposable copy inspect pinned .github/workflows/MacOS.yml Xcode profile: xcodebuild -workspace pkg/apple/RetroArch.xcworkspace -scheme RetroArch -configuration Release -xcconfig pkg/apple/GitHubCI.xcconfig -showBuildSettings -derivedDataPath <fresh-ignored-directory> -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO. Do not carry GNU configs. Use observed settings for bounded baseline build before runtime patch and real GNFX capture; upstream profile is untested locally. Current GNU profile remains unlinked after six unchanged Cocoa UI declaration errors; no private adoption.
 checkpoint: User explicitly selected implement synthetic prototype (option1). Same debug, architecture scope limited to disposable public-synthetic interface; no reapproval required within that scope.
 
 reasoning_checkpoint:
-  hypothesis: The synthetic screenshot can omit the stamp because the frontend screenshot task retains the reused callback pointer and reads pixels during the next unstamped render, instead of copying submitted bytes when queued.
+  hypothesis: The pinned macOS GNU build profile omits CoreFoundation declarations for menu_displaylist.c although its Apple-only block uses CFBundleRef, CFStringRef and Boolean.
   confirming_evidence:
-    - Exact diagnostic binary emits valid stamps in immediate native callbacks, while the actual PNG contains unstamped all-black stamp rows; original fixture marker is visible.
-    - Native pointer probe shows callback1 memory changes to submission2; pinned frontend source stores frame_cache_data pointer and passes it through queued screenshot state to later conversion without a raw-path copy.
-  falsification_test: If the same actual frontend screenshot still omits/corrupts the stamp when each submitted buffer is immutable for the complete bounded invocation, reused mutable submission memory does not sufficiently explain this failure.
-  fix_rationale: A synthetic-only per-invocation array retains every submitted buffer unchanged through frontend worker completion, removing overwrite during rerender without changing screenshot source or guest input.
-  blind_spots: Actual worker read time is not observed; source plus native aliasing supports but does not fully prove that exact race. Private replay-valid captures remain a separate original failure; no transfer or hardware truth follows.
+    - Clean pinned baseline and snapshot copy have byte-identical menu source and generated configs, and both fail at the same six identifiers on lines1979–1990.
+    - The Apple-only code uses CoreFoundation APIs without an explicit CoreFoundation include in that translation unit.
+  falsification_test: Compiling the same baseline/modified menu object with only a target-local forced CoreFoundation header still yields these declaration errors.
+  fix_rationale: A disposable target-local compiler include supplies the exact platform declarations before source compilation without changing runtime behavior, snapshot protocol, native production or private acceptance.
+  blind_spots: Full executable link and actual protocol capture remain unqualified; further source/build problems may exist beyond this object.
   candidate_causes:
-    - code: diagnostic reuses render/submission memory while raw screenshot task retains borrowed pointer
-    - environment: screenshot worker scheduling overlaps rerender
-    - configuration: first screenshot also acquired foreground, widening request interval independently of pixel ownership
-  and_gate: Yes for the candidate ownership mechanism; borrowed mutable memory and delayed worker read are both required. Source-frame phase/tolerance failure in original private evidence remains unresolved.
+    - configuration: minimal GNU macOS profile lacks implicit umbrella-header inclusion supplied by other build profiles
+    - code: upstream Apple block omits its direct header dependency
+    - environment: current SDK/header visibility differs from prior upstream build environments
+  and_gate: Yes; Apple platform code is compiled while its required declarations are absent. This build cause is separate from the original unresolved actor predicate.
+
 bug_class: heisenbug-mandelbug (host acquisition varies; offline evaluator is deterministic)
 sbfl: skipped; no per-test coverage spectrum represents the retained asynchronous capture failure
 candidate_causes:
@@ -43,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Clean pinned GNU-profile differential and bounded header/microphone/system-zlib experiments, independently reviewed.
+  found: Identical menu source/configs fail the same six CoreFoundation declarations. Both menu objects pass with a target-local additive include; initial overriding-CFLAGS setup error retained. Optional microphone disable changes only expected flags and advances build, then bundled zlib fails. Existing system-zlib profile changes only expected flags and advances build, then unchanged Cocoa UI fails six declarations. Full continuations exit2 without timeout in31.431s and34.053s. No linked executable or GUI invocation. Public runtime/build/adapter patches replay exact bytes; baseline/profile/log identities retained.
+  implication: Snapshot changes do not cause the reproduced menu failure; narrow selected build profile/header cause is established. Stop GNU porting here. The pinned macOS CI supplies a concrete Xcode workspace/profile to inspect next on a fresh pristine copy; actual protocol PNG behavior and original actor acceptance remain unknown/unresolved.
+
 
 - timestamp: 2026-10-22
   checked: User-selected option1 snapshot implementation, compiled tests, adapter/seam compilation, public patch replay and independent source review.
@@ -127,6 +134,11 @@ reproduction: Begin offline with ignored local/qualification current-execute ind
   implication: Diagnose combined actor correspondence without relaxing thresholds, changing goldens, or treating calibration as acceptance. Preserve all failures.
 
 ## Eliminated
+
+- hypothesis: Snapshot integration introduced the observed menu CoreFoundation compilation failure.
+  evidence: Untouched pinned source under identical generated configs reproduces the same six identifiers; both copies compile that object with only the additive required platform header.
+  timestamp: 2026-10-22
+
 
 - hypothesis: The latest null actor translation is a score-ordering implementation defect rather than an actual tied best result.
   evidence: Independent full enumeration of normal/reflected vectors yields distinct equal-overlap maxima, matching the production rejection rule.

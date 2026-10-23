@@ -19,3 +19,7 @@
         playlist.o \
         $(LIBRETRO_COMM_DIR)/features/features_cpu.o \
         verbosity.o \
+--- /dev/null
++++ b/Makefile.local
+@@ -0,0 +1 @@
++obj-unix/release/menu/menu_displaylist.o: CFLAGS += -include CoreFoundation/CoreFoundation.h

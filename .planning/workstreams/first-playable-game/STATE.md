@@ -82,7 +82,10 @@ Actual public-GNFX screenshots are independently reviewed; final mutable-buffer/
 false-task-config widths are 8/3/4, skews 6/1/2. Prior failures are retained and
 owned children reaped. There is no current physical unlock prerequisite.
 
-Next: reproduce the pinned baseline menu compilation failure under the same generated configuration, then qualify the approved public-only snapshot frontend build. See the
+The clean baseline reproduced the menu failure; both objects pass with the
+target-local header. Later bounded builds stop in unchanged Cocoa UI code. Next:
+inspect the pinned upstream macOS CI Xcode workspace/settings on a fresh pristine
+disposable copy, then bound its baseline build before protocol capture. See the
 [disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
 for implemented protocol, source patches and unmeasured actual execution. Exact continuation:
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.

@@ -64,9 +64,10 @@ No universal width-at-most-three, private exact-frame or semantic-player claim f
 
 The user selected that public-only interface. Nine compiled checks pass; adapter
 links and modified seam objects compile, but full disposable frontend build fails
-in other pinned menu code. Actual new-protocol PNG execution remains UNKNOWN.
-Next reproduce this compile failure on the untouched pinned baseline under the
-same generated configuration; no further GUI until a reviewed build exists. Continue with
+in pinned Cocoa UI code after a clean-baseline menu differential and narrow
+profile corrections. Actual new-protocol PNG execution remains UNKNOWN. Next
+inspect the source-backed upstream macOS CI Xcode workspace/settings on a fresh
+pristine disposable copy; no further GUI until a reviewed build exists. Continue with
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
 all acceptance/security failures below retain their status.
