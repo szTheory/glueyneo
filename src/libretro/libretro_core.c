@@ -3,10 +3,8 @@
 #include "libretro.h"
 #include "../sdk_private.h"
 
-#include <string.h>
-#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 #include <inttypes.h>
-#endif
+#include <string.h>
 
 #define GNFX_HEADER_SIZE 16u
 #define GNFX_ROM_SIZE 512u
@@ -42,6 +40,13 @@ static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
 static int16_t mvs_audio_samples[GN_MVS_AUDIO_MAX_FRAMES * 2u];
 static size_t mvs_audio_capacity_frames;
+static uint64_t mvs_audio_frames_generated;
+static uint64_t mvs_audio_frames_submitted;
+static uint64_t mvs_audio_frames_processed;
+static uint64_t mvs_audio_frames_discarded;
+static uint64_t mvs_audio_overreported_callbacks;
+static bool mvs_audio_drop_warning_logged;
+static bool mvs_audio_overreport_warning_logged;
 
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 /* Local frontend evidence only. The host owns the invocation/log binding.
@@ -163,6 +168,58 @@ static void log_mvs_outcome(enum retro_log_level level, const char *message) {
     if (log_cb != NULL) log_cb(level, "%s\n", message);
 }
 
+static uint64_t add_bounded_audio_count(uint64_t current, size_t amount) {
+    const uintmax_t increment = (uintmax_t)amount;
+    if (increment > (uintmax_t)(UINT64_MAX - current)) return UINT64_MAX;
+    return current + (uint64_t)increment;
+}
+
+static void reset_mvs_audio_delivery_state(void) {
+    mvs_audio_frames_generated = 0u;
+    mvs_audio_frames_submitted = 0u;
+    mvs_audio_frames_processed = 0u;
+    mvs_audio_frames_discarded = 0u;
+    mvs_audio_overreported_callbacks = 0u;
+    mvs_audio_drop_warning_logged = false;
+    mvs_audio_overreport_warning_logged = false;
+}
+
+static void log_mvs_audio_delivery(const char *message) {
+    if (log_cb == NULL) return;
+    log_cb(RETRO_LOG_WARN,
+           "glueyneo: %s: generated=%" PRIu64 " submitted=%" PRIu64
+           " processed=%" PRIu64 " discarded=%" PRIu64
+           " overreports=%" PRIu64 "\n",
+           message, mvs_audio_frames_generated, mvs_audio_frames_submitted,
+           mvs_audio_frames_processed, mvs_audio_frames_discarded,
+           mvs_audio_overreported_callbacks);
+}
+
+static void account_mvs_audio_batch(size_t submitted, size_t reported) {
+    mvs_audio_frames_submitted = add_bounded_audio_count(
+        mvs_audio_frames_submitted, submitted);
+    const bool overreported = reported > submitted;
+    if (overreported) {
+        reported = submitted;
+        mvs_audio_overreported_callbacks = add_bounded_audio_count(
+            mvs_audio_overreported_callbacks, 1u);
+    }
+    mvs_audio_frames_processed = add_bounded_audio_count(
+        mvs_audio_frames_processed, reported);
+    const size_t discarded = submitted - reported;
+    mvs_audio_frames_discarded = add_bounded_audio_count(
+        mvs_audio_frames_discarded, discarded);
+    if (overreported && !mvs_audio_overreport_warning_logged) {
+        log_mvs_audio_delivery(
+            "MVS audio callback count exceeded submitted frames");
+        mvs_audio_overreport_warning_logged = true;
+    }
+    if (discarded > 0u && !mvs_audio_drop_warning_logged) {
+        log_mvs_audio_delivery("MVS audio callback left PCM unprocessed");
+        mvs_audio_drop_warning_logged = true;
+    }
+}
+
 static void log_mvs_runtime_failure(const char *message) {
     if (mvs_runtime_failure_logged) return;
     log_mvs_outcome(RETRO_LOG_ERROR, message);
@@ -186,6 +243,7 @@ static void unload_instance(void) {
     mvs_runtime_failure_logged = false;
     mvs_video_frames = 0u;
     mvs_audio_capacity_frames = 0u;
+    reset_mvs_audio_delivery_state();
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
     reset_mvs_observations();
 #endif
@@ -274,6 +332,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
 void retro_reset(void) {
     if (instance != NULL && gn_reset(instance) == GN_STATUS_OK) {
         mvs_video_frames = 0u;
+        if (instance_is_mvs) reset_mvs_audio_delivery_state();
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         reset_mvs_observations();
 #endif
@@ -518,15 +577,29 @@ void retro_run(void) {
         }
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
         if (result.audio_frames_delivered > 0u) {
+            mvs_audio_frames_generated = add_bounded_audio_count(
+                mvs_audio_frames_generated, result.audio_frames_generated);
             if (audio_batch_cb != NULL) {
-                (void)audio_batch_cb(mvs_audio_samples,
-                                     result.audio_frames_delivered);
+                const size_t reported = audio_batch_cb(
+                    mvs_audio_samples, result.audio_frames_delivered);
+                account_mvs_audio_batch(result.audio_frames_delivered,
+                                        reported);
             } else if (audio_cb != NULL) {
                 for (size_t frame = 0u;
                      frame < result.audio_frames_delivered; ++frame) {
                     audio_cb(mvs_audio_samples[frame * 2u],
                              mvs_audio_samples[frame * 2u + 1u]);
                 }
+                mvs_audio_frames_submitted = add_bounded_audio_count(
+                    mvs_audio_frames_submitted,
+                    result.audio_frames_delivered);
+                mvs_audio_frames_processed = add_bounded_audio_count(
+                    mvs_audio_frames_processed,
+                    result.audio_frames_delivered);
+            } else {
+                mvs_audio_frames_discarded = add_bounded_audio_count(
+                    mvs_audio_frames_discarded,
+                    result.audio_frames_delivered);
             }
         }
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS

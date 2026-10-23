@@ -54,6 +54,36 @@ image intact. MVS input lines remain held until changed and clear on successful
 load or reset. These rules apply per instance, so resetting or reloading one
 instance does not alter another instance's ongoing history.
 
+## Frontend submission and consumption
+
+The Libretro MVS adapter queries `gn_mvs_audio_capacity_v1` for each loaded
+machine and keeps one fixed, interleaved buffer sized to the published 812-frame
+maximum. Each `retro_run` advances exactly one `gn_mvs_advance_frame_v1`
+request, which produces video and PCM at the same emulated boundary. The
+adapter submits a nonempty block once to `retro_audio_sample_batch_t` when
+available. Its returned frame count records what the frontend accepted from
+that submission; it does not prove device playback or that a listener heard
+the samples.
+
+A full batch return accounts for the full block. A short or zero return drops
+only the unaccepted suffix: the adapter does not call the callback again, run
+the guest again, or keep a queue for a later frame. A return greater than the
+submitted block is clamped to that block for accounting and diagnosed. The
+adapter maintains saturating generated, submitted, processed, discarded, and
+over-report counters, with one bounded warning for partial acceptance and one
+for impossible over-reporting during each load/reset interval. Reset and unload
+clear these counters and warning flags. If the batch callback is absent, the
+adapter sends every frame through the per-sample callback; if both callbacks
+are absent, the produced block is discarded after bounded frame execution.
+
+This frontend accounting is separate from the native result fields: native
+`audio_frames_delivered` means written into the caller-owned buffer, while
+Libretro callback return values describe submission consumption. `GNFX`
+continues to use its existing 800-frame fixture path and does not share the MVS
+buffer or timing behavior. The callback harness exercises full, short, zero,
+over-reported, per-sample, absent-callback, reset, and unload/reload paths with
+the same generated sound guest and native comparison stream.
+
 ## Filter design and independent response
 
 `tools/audio/design_mvs_pcm.py` derives the coefficients using only Python's
