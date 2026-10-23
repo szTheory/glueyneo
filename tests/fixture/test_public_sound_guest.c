@@ -11,6 +11,7 @@ enum {
     SOUND_HEADER_BYTES = 16u,
     SOUND_REGION_COUNT = 8u,
     SOUND_DESCRIPTOR_BYTES = 12u,
+    SOUND_MAIN_ENTRY_OFFSET = 0x100u,
     SOUND_WIDTH = 320u,
     SOUND_HEIGHT = 224u
 };
@@ -305,6 +306,127 @@ static void public_sound_guest_runs_sustained_tone_and_fire_burst(void) {
 
 static void generated_sound_fixture_matches_its_tracked_recipe(void) {
     TEST_ASSERT_TRUE(read_fixture());
+
+    TEST_ASSERT_EQUAL_UINT8('G', content[0]);
+    TEST_ASSERT_EQUAL_UINT8('N', content[1]);
+    TEST_ASSERT_EQUAL_UINT8('M', content[2]);
+    TEST_ASSERT_EQUAL_UINT8('V', content[3]);
+    TEST_ASSERT_EQUAL_UINT32(GN_MVS_MANIFEST_VERSION_ZOOM,
+                             read_u32_be(content + 4u));
+    TEST_ASSERT_EQUAL_UINT32(GN_MVS_PROFILE_MSX, read_u32_be(content + 8u));
+    TEST_ASSERT_EQUAL_UINT32(SOUND_REGION_COUNT, read_u32_be(content + 12u));
+
+    static const gn_mvs_region_role roles[SOUND_REGION_COUNT] = {
+        GN_MVS_REGION_BIOS, GN_MVS_REGION_PROGRAM, GN_MVS_REGION_FIXED,
+        GN_MVS_REGION_AUDIO_PROGRAM, GN_MVS_REGION_SAMPLES,
+        GN_MVS_REGION_SPRITES, GN_MVS_REGION_AUDIO_BIOS,
+        GN_MVS_REGION_Y_ZOOM
+    };
+    static const size_t sizes[SOUND_REGION_COUNT] = {
+        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
+        GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_SAMPLES_BYTES,
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES,
+        GN_MVS_Y_ZOOM_BYTES
+    };
+    size_t cursor = SOUND_HEADER_BYTES;
+    for (size_t index = 0u; index < SOUND_REGION_COUNT; ++index) {
+        TEST_ASSERT_TRUE(cursor <= content_size);
+        TEST_ASSERT_TRUE(content_size - cursor >= SOUND_DESCRIPTOR_BYTES);
+        TEST_ASSERT_EQUAL_UINT32(roles[index], read_u32_be(content + cursor));
+        TEST_ASSERT_EQUAL_UINT32(0u, read_u32_be(content + cursor + 4u));
+        TEST_ASSERT_EQUAL_UINT32(sizes[index],
+                                 read_u32_be(content + cursor + 8u));
+        cursor += SOUND_DESCRIPTOR_BYTES;
+        TEST_ASSERT_TRUE(sizes[index] <= content_size - cursor);
+        cursor += sizes[index];
+    }
+    TEST_ASSERT_EQUAL_UINT(content_size, cursor);
+    TEST_ASSERT_EQUAL_UINT(67108976u, content_size);
+
+    /* These are fixture launch instructions in the BIOS role, not a BIOS. */
+    static const uint8_t launch_vectors[] = {
+        0x00u, 0x10u, 0xffu, 0xfeu, 0x00u, 0xc0u, 0x01u, 0x00u
+    };
+    size_t main_region_size = 0u;
+    uint8_t *main_region = find_bundle_region(GN_MVS_REGION_BIOS,
+                                              &main_region_size);
+    TEST_ASSERT_NOT_NULL(main_region);
+    TEST_ASSERT_TRUE(main_region_size >= SOUND_MAIN_ENTRY_OFFSET);
+    TEST_ASSERT_EQUAL_MEMORY(launch_vectors, main_region,
+                             sizeof(launch_vectors));
+    static const uint8_t initial_music_command[] = {
+        0x13u, 0xfcu, 0x00u, 0x3cu, 0x00u, 0x32u, 0x00u, 0x00u
+    };
+    TEST_ASSERT_EQUAL_UINT(2u, find_pattern_offsets(
+        main_region, main_region_size, initial_music_command,
+        sizeof(initial_music_command), NULL, 0u));
+    static const uint8_t active_low_fire_poll[] = {
+        0x10u, 0x39u, 0x00u, 0x30u, 0x00u, 0x00u,
+        0x0cu, 0x00u, 0x00u, 0xefu
+    };
+    TEST_ASSERT_EQUAL_UINT(1u, find_pattern_offsets(
+        main_region, main_region_size, active_low_fire_poll,
+        sizeof(active_low_fire_poll), NULL, 0u));
+
+    static const uint8_t sound_boot[] = {
+        0x31u, 0xffu, 0xffu, 0x3eu, 0x00u, 0xd3u,
+        0x08u, 0xfbu, 0x76u, 0x18u, 0xfdu
+    };
+    size_t sound_region_size = 0u;
+    uint8_t *sound_region = find_bundle_region(GN_MVS_REGION_AUDIO_BIOS,
+                                                &sound_region_size);
+    TEST_ASSERT_NOT_NULL(sound_region);
+    TEST_ASSERT_TRUE(sound_region_size >= 0x68u);
+    TEST_ASSERT_EQUAL_MEMORY(sound_boot, sound_region, sizeof(sound_boot));
+    static const uint8_t music_dispatch[] = {0xfeu, 0x3cu};
+    static const uint8_t action_dispatch[] = {0xfeu, 0xa5u};
+    TEST_ASSERT_EQUAL_UINT(1u, find_pattern_offsets(
+        sound_region + 0x66u, sound_region_size - 0x66u,
+        music_dispatch, sizeof(music_dispatch), NULL, 0u));
+    TEST_ASSERT_EQUAL_UINT(1u, find_pattern_offsets(
+        sound_region + 0x66u, sound_region_size - 0x66u,
+        action_dispatch, sizeof(action_dispatch), NULL, 0u));
+    static const uint8_t adpcm_b_fixture_program[] = {
+        0x3eu, 0x11u, 0xd3u, 0x04u, 0x3eu, 0xc0u, 0xd3u, 0x05u,
+        0x3eu, 0x12u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u,
+        0x3eu, 0x13u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u,
+        0x3eu, 0x14u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u,
+        0x3eu, 0x15u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u,
+        0x3eu, 0x19u, 0xd3u, 0x04u, 0x3eu, 0xffu, 0xd3u, 0x05u,
+        0x3eu, 0x1au, 0xd3u, 0x04u, 0x3eu, 0xffu, 0xd3u, 0x05u,
+        0x3eu, 0x1bu, 0xd3u, 0x04u, 0x3eu, 0xffu, 0xd3u, 0x05u,
+        0x3eu, 0x10u, 0xd3u, 0x04u, 0x3eu, 0x80u, 0xd3u, 0x05u
+    };
+    TEST_ASSERT_EQUAL_UINT(1u, find_pattern_offsets(
+        sound_region + 0x66u, sound_region_size - 0x66u,
+        adpcm_b_fixture_program, sizeof(adpcm_b_fixture_program), NULL, 0u));
+
+    size_t fixed_size = 0u;
+    uint8_t *fixed = find_bundle_region(GN_MVS_REGION_FIXED, &fixed_size);
+    TEST_ASSERT_NOT_NULL(fixed);
+    TEST_ASSERT_TRUE(fixed_size >= 0x39u);
+    static const size_t original_tile_offsets[] = {
+        0x20u, 0x28u, 0x30u, 0x38u
+    };
+    static const uint8_t original_tile_rows[] = {0x05u, 0x07u, 0x20u, 0x03u};
+    for (size_t row = 0u; row < sizeof(original_tile_rows); ++row)
+        TEST_ASSERT_EQUAL_UINT8(original_tile_rows[row],
+                                fixed[original_tile_offsets[row]]);
+
+    size_t sample_region_size = 0u;
+    uint8_t *sample = find_bundle_region(GN_MVS_REGION_SAMPLES,
+                                         &sample_region_size);
+    TEST_ASSERT_NOT_NULL(sample);
+    TEST_ASSERT_TRUE(sample_region_size >= 256u);
+    for (size_t index = 0u; index < 256u; ++index) {
+        const uint8_t high = (uint8_t)((index * 3u + 5u) & 0x0fu);
+        const uint8_t low = (uint8_t)((index * 7u + 2u) & 0x0fu);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)((uint8_t)(high << 4) | low),
+                                sample[index]);
+    }
+    for (size_t index = 256u; index < sample_region_size; ++index)
+        TEST_ASSERT_EQUAL_UINT8(0u, sample[index]);
+
     uint8_t *rebuilt = (uint8_t *)malloc(content_size);
     TEST_ASSERT_NOT_NULL(rebuilt);
     TEST_ASSERT_TRUE(public_sound_guest_build(rebuilt, content_size));

@@ -116,3 +116,112 @@ glueyneo-public-fixture public_guest_test && ctest --preset sdk-debug -R
 and runs the ordinary C API consumer and negative controls. The pinned
 RetroArch invocation is recorded in the adjacent 04-02 summary; a real frontend
 pass remains unknown until load, input, pixels, and unload are all observed.
+
+## Public sound fixture: original GNMV v3 recipe
+
+The sound workload is a separate original source-built fixture. The generator
+is `tests/fixture/public_sound_guest.c`; the ordinary C consumer and executable
+recipe checks are in `tests/fixture/test_public_sound_guest.c`. CMake's
+`glueyneo-public-sound-fixture` target runs
+`public_sound_test --write-fixture <build-dir>/public-sound-mvs.bin`, and both
+`public_sound_fixture` and the Libretro callback harness load that same
+generated path. The deterministic output is 67,108,976 bytes: a 16-byte GNMV
+header, eight 12-byte region descriptors, and 64 MiB of region data. Its
+recorded build identity and source identities are in
+[`rights-manifest.json`](rights-manifest.json). The binary remains ignored
+build output and is not committed or released.
+
+The header records GNMV manifest version 3, the normalized MSX profile, and
+eight regions serialized as descriptor followed immediately by that region's
+bytes, in this order:
+
+| Role | Bytes | Recipe |
+|---|---:|---|
+| BIOS | `0x80000` | Zero-filled launch substitute except for the original fixture vectors and main-CPU program at `0x100`; it is not SNK firmware. |
+| Program | `0x500000` | Zero-filled; the main fixture setup is intentionally in the BIOS-role substitute. |
+| Fixed | `0x20000` | Zero-filled except four first-party tile bytes at offsets `0x20`, `0x28`, `0x30`, and `0x38`. |
+| Audio program | `0x20000` | Zero-filled; the synthetic Z80 boot and command handler are in the audio-BIOS-role substitute. |
+| Samples | `0xa00000` | 256 generated ADPCM-B bytes followed by zeroes. For byte index `i`, high nibble is `(3*i+5) mod 16`, low nibble is `(7*i+2) mod 16`. |
+| Sprites | `0x3000000` | Zero-filled. |
+| Audio BIOS | `0x20000` | Original fixture Z80 boot, NMI handler, and YM2610 register-write routines. It is not a production BIOS. |
+| Y zoom | `0x20000` | Zero-filled. |
+
+The native recipe test checks the exact header, role order and sizes, the launch
+vectors, the active-low P1-A polling sequence, sound boot bytes, both command
+dispatch values, the ADPCM-B register-write sequence, the four fixed-layer
+bytes, all 256 formula-generated sample bytes, zero-filled sample tail, and
+byte equality with a fresh generator call. This makes the synthetic launch
+substitute and the generated sample part of the executable source contract,
+not undocumented fixture data.
+
+The launch main guest writes the fixed-layer palette and tile landmark, sends
+music command `0x3c`, and waits for the sound-CPU acknowledgment. It then polls
+the MVS input word at `0x00300000`; active-low P1 A sends action command `0xa5`,
+waits for acknowledgment, and returns to music after release. The synthetic
+Z80 boot enables the fixture command NMI. Its handler reads the command from
+port `0x00`, replies through port `0x0c`, and programs the actual YM2610 ports
+`0x04/0x05`. Command `0x3c` sets SSG channel A period 125, enables only its tone,
+and releases ADPCM-B. Command `0xa5` keeps that tone and starts ADPCM-B from
+address block zero through block zero, with Delta-N `0xffff`, maximum output
+level, and both left/right routes. Other commands key off the tone and stop
+ADPCM-B. The audio-channel distinction is therefore SSG plus ADPCM-B; this
+fixture does not exercise FM or ADPCM-A.
+
+### Oracle ancestry and test boundaries
+
+Primary chip documentation is separate from the expected emulator output:
+
+* The [Yamaha YM2610 data sheet](https://dtech.lv/files_ym/ym2610.pdf), pp. 2,
+  4, 5, and 8–9, identifies the standard 8 MHz master-clock input, SSG period
+  registers, ADPCM-B controls, sample-address registers, Delta-N, and 4-bit
+  ADPCM. The available copy is a scan hosted by a third-party mirror.
+* The [Yamaha YM2610 Application Manual, version 1.12, dated
+  1995-01-20](https://ajworld.net/neogeodev/ym2610am_en.html), Functional Overview and
+  ADPCM-B register sections, describes SSG fine/coarse period fields, ADPCM-B
+  start, stereo route, 256-byte address units, maximum level, and Delta-N.
+  The hosted manual is a translated copy; its Delta-N section explicitly notes
+  an ambiguity in the source divisor. The fixture records register values and
+  does not claim a physical-chip sample rate from that translated formula.
+
+The `0x7d` SSG period with a zero coarse register and the test's 48-output-frame
+correlation are the fixture's 1 kHz source-model expectation. The modified
+period `0x3e` is expected to correlate at 24 output frames (about 2 kHz in the
+48 kHz consumer stream). These converted periodicities are qualified against
+the pinned YMFM implementation plus Glueyneo's clocking and converter path;
+they are not measurements of a physical YM2610. The exact register image,
+sample data formula, command meanings, CPU launch code, fixed tile, and video
+landmark are first-party fixture definitions.
+
+The independent converter source is `tools/audio/design_mvs_pcm.py`; it derives
+the normalized 12-phase, 80-tap Q1.30 Kaiser-windowed sinc coefficients and
+analytic response with Python's standard library. `src/mvs/mvs_bus.c` contains
+the runtime coefficient table and conversion path. Their exact file identities
+are recorded in the manifest. The YM2610 implementation is the selected
+third-party `ymfm` source closure at revision
+`81aec25ccbb98f4873a255f7551ac4dadac59b4a`, with its BSD-3-Clause notice and
+Glueyneo reset patch recorded in `third_party/ymfm/NOTICE.md`. YMFM's behavior
+is implementation-model evidence; none of its source is claimed as Glueyneo
+authorship or physical-chip truth. The native and callback consumer claims are
+limited to the verified same-content, same-input, same-frame PCM/video
+transfer. Callback acceptance does not establish host-device playback.
+
+The native assertions require the sustained tone, generated sample burst,
+equal channels for the dual-route case, tone after burst release, and a fixed
+video landmark. Controls make the intended causes discriminating: period 62
+must replace the baseline 48-frame correlation with a 24-frame correlation;
+a wrong sound-handler command, key-off main command, and omitted launch command
+must be silent; left-only routing must alter burst stereo balance; zeroed
+original sample bytes must change fire-burst PCM. The consumer and
+`libretro_audio_contract` compare transferred PCM/video at matched emulated
+frame boundaries. These tests do not qualify FM, ADPCM-A, clipping limits,
+physical timing, BIOS behavior, commercial titles, or audible frontend output.
+They preserve the separate GNFX v1 silent fixture and its existing byte identity
+and timing checks.
+
+`cmake --preset owned-debug && cmake --build --preset owned-debug && ctest
+--preset owned-debug -R
+'^(public_sound_fixture|public_guest_contract|public_guest_trace|public_guest_negative_left|public_guest_negative_none)$'
+--output-on-failure --no-tests=error` regenerates and checks the sound recipe
+alongside the unchanged GNFX consumer and its input controls. The separate
+`libretro_audio_contract` test exercises the real C adapter callbacks; actual
+frontend/device playback remains a later qualification.

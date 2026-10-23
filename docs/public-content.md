@@ -60,15 +60,26 @@ Unity subset pinned to upstream commit
 save states, capture files, private corpora, and the experimental Musashi tree
 remain excluded.
 
-The public playable tracer has a separate
+The silent public playable GNFX v1 tracer has a separate
 [`tests/fixture/rights-manifest.json`](../tests/fixture/rights-manifest.json)
-that binds the tracked guest recipe and assertion source to the 602-byte build
-output. `tests/fixture/check_fixture.py` checks those identities, affirmative
-MIT rights, the single CMake producer, and the common native/RetroArch artifact
-path. With `--check-rebuild --negative-control`, it invokes the named CMake
-target twice and verifies that a mutated artifact is rejected. The output stays
-build-only; its digest is an identity record, not a claim that the binary is a
-public source asset or independent rights evidence.
+record that binds its tracked guest recipe and assertion source to the 602-byte
+build output. `tests/fixture/check_fixture.py` checks those identities,
+affirmative MIT rights, the single CMake producer, and the common native/
+RetroArch artifact path. With `--check-rebuild --negative-control`, it invokes
+the named CMake target twice and verifies that a mutated artifact is rejected.
+GNFX remains a separate silent, reset-per-frame fixture.
+
+The same manifest also records the independent GNMV v3 sound fixture:
+[`public_sound_guest.c`](../tests/fixture/public_sound_guest.c) builds its
+first-party launch substitute, Z80 sound program, fixed-layer marker, and
+formula-generated 256-byte ADPCM-B sample; the native consumer tests the exact
+recipe, signal controls, and the generated build digest. The observed owned-
+debug output is 67,108,976 bytes and remains ignored build output. The manifest
+also binds the original standard-library FIR design tool and the runtime
+converter source. It explicitly identifies the pinned BSD-3-Clause YMFM code
+as a third-party emulator dependency, not fixture authorship. The rights rows
+document ownership and source provenance; a digest is an identity record, not
+proof that rights apply or that the binary is a public source asset.
 
 Rights are an evidence question distinct from pattern detection. A digest binds
 bytes to a record; it does not prove ownership, license scope, or permission.
