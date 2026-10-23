@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: ready_to_plan
-stopped_at: Phase07 context gathered; pause before $gsd-plan-phase 07 --ws first-playable-game. No plan executed; Phase07 incomplete.
-last_updated: "2026-10-23T20:04:07.709Z"
-state_head: 098acd60d068799381c5cb090939218bbc4ed90c
+status: ready_to_execute
+stopped_at: Phase07 Plans07-01–07 planned and independently checked; pause before $gsd-execute-phase 07 --ws first-playable-game. Phase07 incomplete; no plan executed.
+last_updated: "2026-10-23T21:47:09.418Z"
+state_head: 328d2e5e2af2f28498d156d33526f0f28d5c60cd
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 70
+  total_plans: 77
   completed_plans: 70
 milestone_name: First Playable Game
 last_activity: 2026-10-23
-current_phase: 07
 current_phase_name: Sound and Scenario Qualification
+current_phase: 07
 current_plan: Not started
-last_activity_desc: "Phase07 discussion complete with 16 decisions; next: $gsd-plan-phase 07 --ws first-playable-game; no implementation plans or runtime qualification yet."
+last_activity_desc: "Phase07 planning complete: 7 plans, 17 tasks, 6 waves; independent checker passed after two revisions. Next: $gsd-execute-phase 07 --ws first-playable-game. No runtime qualification."
 ---
 
 # Project State
@@ -23,7 +23,24 @@ last_activity_desc: "Phase07 discussion complete with 16 decisions; next: $gsd-p
 Phase06 is complete and accepted on 2026-10-23: Plans06-01–04 are complete,
 the phase-goal assessment passes18/18, and named automated UAT passes9/9 with
 zero issues or residual human-only criteria. GAME-03/GAME-04 are Complete.
-Phase07 is unstarted; discussion is the next named step.
+Phase07 planning is complete: Plans07-01–07 cover 17 tasks in six waves.
+The independent plan checker passed after two revisions. Execution is the next
+named step; Phase07 itself remains incomplete with 0/7 plans executed.
+
+## Phase07 planning evidence
+
+- Installed OpenGSD identity: @opengsd/gsd-core 1.18.0. Research, pattern map,
+  draft validation strategy, seven executable plans and libretro capability
+  matrix are present in the Phase07 directory.
+- Requirement/decision gap gate passes 22/22: six requirements and all 16
+  discussion decisions. API coverage gate passes 13 capability decisions.
+- All seven plan structures pass. All 23 automated commands carry failure
+  signals. The path probe reports not_applicable for these command forms;
+  it does not validate their target paths or CTest names.
+- Earlier checker findings and their repairs are recorded in 07-PLAN-CHECK.md.
+  Independent signal criteria now precede tracer acceptance, final plan scope
+  is split, and research dispositions distinguish planned validation from
+  unknown measurements. No runtime/private qualification was run in planning.
 
 ## Current evidence
 
@@ -45,9 +62,9 @@ Phase07 is unstarted; discussion is the next named step.
 
 ## Next action
 
-`$gsd-discuss-phase 07 --ws first-playable-game`
+`$gsd-execute-phase 07 --ws first-playable-game`
 
-Pause before Phase07 discussion, planning, execution or shipping. PROJECT-D-45
+Pause before Phase07 execution or any other named workflow step. PROJECT-D-45
 closes fully machine-covered UAT without a redundant confirmation; it preserves
 this workflow/model pause. Do not reopen Phase06 for administrative changes or
 an unchanged playthrough. Optional brief normal play remains feedback when it
@@ -82,13 +99,13 @@ configuration/preparation edits remain untouched and unstaged.
 [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md), [METHODOLOGY.md](../../METHODOLOGY.md).
 
-Current focus: Phase07 discussion complete; ready for $gsd-plan-phase 07 --ws first-playable-game. This route and Session supersede the earlier pre-discussion Next action snapshot.
+Current focus: Phase07 ready to execute Plans07-01–07; no implementation or sound acceptance yet.
 Core value: Trustworthy Neo Geo emulation that other software can embed easily.
 Owned runtime remains C17 with the approved private ymfm exception. Keep
 workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-23T20:04:07.402Z
-Stopped at: Phase07 context gathered; pause before $gsd-plan-phase 07 --ws first-playable-game. No plan executed; Phase07 incomplete.
-Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-CONTEXT.md
+Last session: 2026-10-23
+Stopped at: Phase07 planning/checking complete; pause before $gsd-execute-phase 07 --ws first-playable-game. Phase07 incomplete.
+Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-PLAN.md
