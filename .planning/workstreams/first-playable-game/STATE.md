@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; Blind model landmark study complete; uncertainty agreement without independent truth; strict metric retained; original acceptance unresolved
+stopped_at: Phase06 Plan04 human landmark pilot prepared; awaiting real human labeling; strict acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -26,6 +26,10 @@ See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
 **Current focus:** Phase 06 — Active Title Control
+
+Human pilot preparation is ready; no human labels have been collected. The frozen, shuffled10-image local task contains4 uniformly sampled byte-identical retained captures,5 original source-known toy controls and1 hidden exact repeat. The loopback-only interface provides native-coordinate uncertainty boxes,1–3× visual zoom, figure correction, explicit unknown/occluded handling, Start/Pause session timing, notes and local JSON download; it uploads no labels. Protocol/interface identities and full eligible-pool selection provenance are retained privately. Actual toy-only browser interaction verified equal native rectangles at2×/3×, figure removal and a downloaded5-image empty-candidate automated export (no human attestation; candidate export not exercised);58 public tests pass. The download-event waiter timed out after the file was successfully downloaded; the actual file was independently validated.
+
+Next action requires the human: open the local task using the private server receipt, read the frozen protocol, start labeling, inspect10 images with uncertainty/unknown allowed, then export the JSON locally. This single-human pilot tests usability and toy task understanding, not inter-rater agreement, real-game specificity, animation invariance, semantic identity or hardware truth. Self-reported human export is not authorship proof. Two independent humans would require separately prepared blinded replication if pilot feasibility supports it; no assumption humans are better. Strict acceptance remains unchanged and Phase06/Plan04 remain incomplete.
 
 ## Current Position
 

@@ -307,5 +307,16 @@
     "new_private_execution": false,
     "oracle_adoption": false,
     "recommendation": "retain strict rejection; independent human/evidence-grounded labels plus invariance/specificity or narrower-claim decision needed"
+  },
+  "human_pilot_preparation": {
+    "scope": "Preparation only; human labels absent; actual toy-browser export verified; strict criterion unchanged",
+    "tests": 58,
+    "public_files": {
+      "HUMAN-LANDMARK-PROTOCOL.md": "3376206d42e0bdeead3e12c0b93fb1ecfc040bd9db1176219793b8f1758d4ec2",
+      "human_landmark_task.py": "244485aff729af38155bd40b0e1b75d6a97b4040578c2516974b638ce2aad937",
+      "human_landmark.html": "cf0ad206decf8488c9c263688dcd29aa6bbd0fef6194e6a25bb2f40a78ce02f3",
+      "human_landmark.js": "26b4fa53b327ee901882839e99a9366e5d4ec0b1e044a3d8d740ca99b7f94b13",
+      "test_human_landmark_task.py": "e05deb42410bc4e5e48090e856da69670d2261164e602428757ea7294f10902d"
+    }
   }
 }

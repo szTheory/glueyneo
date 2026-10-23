@@ -1,5 +1,5 @@
 ---
-status: investigating
+status: awaiting_human_verify
 trigger: "Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game"
 created: 2026-10-22
 updated: 2026-10-22
@@ -8,10 +8,11 @@ updated: 2026-10-22
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Completed the user-approved capture-only landmark study. Two fresh context-isolated MODEL annotators each actually viewed14 byte-identical shuffled PNGs, including2 hidden repeats. Protocol/analysis preregistered before outputs, frozen before comparison; contextual orchestrator excluded as annotator. Independent schema/lineage/arithmetic review passes.
-expecting: Ambiguous image-region agreement supports model consistency only. Independent human/semantic truth, animation invariance, unknown specificity and physical-pivot evidence remain missing; no oracle adoption/original repair.
-next_action: Present the reviewed remaining evidence/claim decision. Recommend strict metric and incomplete phase. For a prospective oracle, user must choose independent human/evidence-grounded actor or visible-landmark annotations with unknown/occlusion/disagreement and invariance/specificity evidence, or explicitly narrower visible-feature claim design. Do not add another model rater, guest-semantic research, private execution or timing campaign under this completed capture-only scope.
-checkpoint: decision on remaining evidence/claim scope, not human verification of a fix. All original failures remain unchanged; original debug unresolved, not archived.
+test: User selected the recommended preparation-only independent HUMAN evidence protocol/task. Preregister a10-image single-human pilot:4 randomly chosen retained byte-identical captures,5 original source-known toy controls,1 hidden exact repeat. No new guest execution/GUI qualification/reverse engineering or oracle adoption.
+expecting: Pilot checks task usability and label/unknown handling only, not agreement or hardware truth. Eventual two independent humans require separate blinded replication if feasibility justifies it; humans are not assumed better. No human labels may be fabricated.
+next_action: Human opens the prepared loopback task using the ignored pilot/server.json receipt, reads frozen instructions, clicks Start labeling, inspects10 shuffled images and exports local JSON. Retain labels privately; validate task/interface identities and feasibility before any independent replication. No oracle/acceptance adoption.
+checkpoint: human-action; preparation and actual toy-browser export verification complete. Cannot fabricate human observations. Original acceptance unresolved.
+
 
 reasoning_checkpoint:
   hypothesis: Exact callback selection plus matched held fullmask input age does not suffice to make the current silhouette criterion qualify this measured pair; early and final action correspondence remains nonunique.
@@ -44,6 +45,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Approved preparation-only human pilot, actual toy-only browser interaction/export, frozen private package and public tests.
+  found: Human pilot preparation is ready; no human labels have been collected. The frozen, shuffled10-image local task contains4 uniformly sampled byte-identical retained captures,5 original source-known toy controls and1 hidden exact repeat. The loopback-only interface provides native-coordinate uncertainty boxes,1–3× visual zoom, figure correction, explicit unknown/occluded handling, Start/Pause session timing, notes and local JSON download; it uploads no labels. Protocol/interface identities and full eligible-pool selection provenance are retained privately. Actual toy-only browser interaction verified equal native rectangles at2×/3×, figure removal and a downloaded5-image empty-candidate automated export (no human attestation; candidate export not exercised);58 public tests pass. The download-event waiter timed out after the file was successfully downloaded; the actual file was independently validated. Next action requires the human: open the local task using the private server receipt, read the frozen protocol, start labeling, inspect10 images with uncertainty/unknown allowed, then export the JSON locally. This single-human pilot tests usability and toy task understanding, not inter-rater agreement, real-game specificity, animation invariance, semantic identity or hardware truth. Self-reported human export is not authorship proof. Two independent humans would require separately prepared blinded replication if pilot feasibility supports it; no assumption humans are better. Strict acceptance remains unchanged and Phase06/Plan04 remain incomplete.
+  implication: Genuine human-action checkpoint; no human labels or original acceptance repair.
+
 
 - timestamp: 2026-10-22
   checked: Preregistered capture-only landmark protocol, two fresh context-isolated model annotators, frozen outputs, exact-repeat controls and independent schema/lineage/arithmetic review.
