@@ -1,0 +1,13 @@
+{
+  "command": "ctest --preset owned-debug -R '^mvs_board_behavior$' --output-on-failure --no-tests=error --output-junit ../../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-03-red.xml",
+  "exitCode": 8,
+  "output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"(empty)\"\n\ttests=\"1\"\n\tfailures=\"1\"\n\tdisabled=\"0\"\n\tskipped=\"0\"\n\thostname=\"\"\n\ttime=\"0\"\n\ttimestamp=\"2026-10-23T18:34:52\"\n\t>\n\t<testcase name=\"mvs_board_behavior\" classname=\"mvs_board_behavior\" time=\"0.0409573\" status=\"fail\">\n\t\t<failure message=\"Subprocess aborted\"/>\n\t\t<properties>\n\t\t\t<property name=\"cmake_labels\" value=\"mvs\"/>\n\t\t</properties>\n\t\t<system-out>Assertion failed: (gn_mvs_advance_frame_v1(instance, &amp;request, sizeof(request), &amp;result, sizeof(result)) == GN_STATUS_INVALID_ARGUMENT), function check_mvs_pcm_rejects_misaligned_audio, file test_mvs.c, line 5818.\n</system-out>\n\t</testcase>\n</testsuite>\n",
+  "targetTest": "mvs_board_behavior",
+  "targetFile": "tests/mvs/test_mvs.c",
+  "expected": "The public MVS API should reject an improperly aligned int16_t audio sink before changing any instance or caller state.",
+  "actual": "The planned mvs_board_behavior assertion failed because gn_mvs_advance_frame_v1 accepted the misaligned sink and ran the frame.",
+  "reportPath": ".planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-03-red.xml",
+  "runStartedAt": "2026-10-23T22:34:52Z",
+  "reportModifiedAt": "2026-10-23T22:34:52Z",
+  "semanticAssessment": "The named CTest built and executed the planned public-call assertion. The API returned success for an invalidly aligned int16_t sink, confirming a preflight gap rather than a setup, discovery, or fixture failure."
+}

@@ -5790,7 +5790,47 @@ static void check_mvs_pcm_streaming_converter(void) {
     }
 }
 
+static void check_mvs_pcm_rejects_misaligned_audio(const uint8_t *bundle,
+                                                  size_t bundle_size) {
+    guest_media media;
+    open_guest_media(bundle, bundle_size, &media);
+    pcm_test_build_audio_bios(media.audio_bios);
+    uint8_t *main_code = emit_move_b_imm(media.bios + 0x100u,
+                                        0x3cu, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *instance = bb_start(&media);
+    const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
+    uint32_t *pixels = (uint32_t *)malloc(pixel_bytes);
+    assert(pixels != NULL);
+    union {
+        uint64_t alignment;
+        uint8_t bytes[1u + GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u * sizeof(int16_t)];
+    } audio_storage;
+    memset(pixels, 0xa5, pixel_bytes);
+    memset(audio_storage.bytes, 0x5a, sizeof(audio_storage.bytes));
+    gn_mvs_frame_request_v1 request = pcm_test_request(
+        0u, pixels, pixel_bytes,
+        (int16_t *)(void *)(audio_storage.bytes + 1u),
+        GN_MVS_AUDIO_CAPACITY_FRAMES_V1);
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0xa5, sizeof(result));
+    assert(gn_mvs_advance_frame_v1(instance, &request, sizeof(request), &result,
+                                   sizeof(result)) == GN_STATUS_INVALID_ARGUMENT);
+    const uint8_t *result_bytes = (const uint8_t *)&result;
+    for (size_t index = 0u; index < sizeof(result); ++index)
+        assert(result_bytes[index] == 0xa5u);
+    const uint8_t *pixel_bytes_view = (const uint8_t *)pixels;
+    for (size_t index = 0u; index < pixel_bytes; ++index)
+        assert(pixel_bytes_view[index] == 0xa5u);
+    for (size_t index = 0u; index < sizeof(audio_storage.bytes); ++index)
+        assert(audio_storage.bytes[index] == 0x5au);
+    gn_destroy(instance);
+    free(media.copy);
+    free(pixels);
+}
+
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
+    check_mvs_pcm_rejects_misaligned_audio(bundle, size);
     check_mvs_pcm_streaming_converter();
     assert(GN_MVS_FRAME_REQUEST_V1_VERSION == 1u);
     const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
