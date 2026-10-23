@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 from-boot manual repair actually diagnosed; explicit5512 revalidation; awaiting availability for final human session3
+stopped_at: Phase06 Plan04 original strict frontend receipt/checker positive; debug boundary before Plan04 closeout; optional play harness bug separate
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -19,6 +19,16 @@ last_activity_desc: Hybrid machine gates passed under prospectively fixed policy
 ---
 
 # Project State
+
+Current qualification route: original strict automation, with all eight behavioral predicates unchanged. A truthful `original_strict_equivalent_producer_v1` receipt has been issued for the new5512 cohort and indexed; the existing local evidence checker returns `evidence_valid` and `frontend_acceptance_established: true`. The receipt preserves the actual hybrid-producer command/status instead of inventing the legacy CLI provenance. It binds the exact validated report, frozen parent contract/calibration/review, original source epochs and current evaluation. The new cohort is distinct from the old frozen calibration; criteria/regions/schedules/thresholds were fixed before data and no references were fitted. Old failed receipts and the frozen parent are untouched.
+
+Independent source/data proof covers the original frozen collector/replay epoch to5512 and current unchanged automated defaults, current core/media/app/configuration, old semantic-review membership, raw capture ownership/history/temporal/fullRGB evidence and all native/strict predicates. The legacy validator route remains strict. This is the original bounded causal claim, not a new hardware/stability claim or a newly acquired dataset under a forged command. There is no mandatory hybrid human row and no request to retry gameplay for qualification.
+
+The third play attempt failed the harness's32-change guard after menu input (33 changes;163 records below the source cap), not a demonstrated core crash. The input-heavy optional-play harness bug remains open and its READY wrapper is retired; it is not a current route. Future ordinary owned-frontend play without an input-count abort is optional, separately prepared/stress-tested work, not implemented or promised here. Labeling is retired. The user removed the lifetime human-attempt cap: past participation is history only; occasional brief play is acceptable, recurring tedious manual testing is not. No compact logging, savestate work or new GUI run occurred in this receipt audit.
+
+Phase06/Plan04 are not declared complete. Pause at this debug boundary; next named step is `$gsd-execute-phase 06 --ws first-playable-game` for Plan04 evidence/security/sanitizer closeout, followed by its named verification boundary. Do not auto-chain. The separate sanitizer import timeout and remaining closeout gates stay explicit.
+
+## Historical state below — superseded routes
 
 Current manual-path repair: the failed real play attempt is human session2, even though the old runner failed before its handoff record. Its automated Coin/Start/neutral setup conflicted with legitimate early user input. The repaired manual branch is human-owned FROM BOOT: 1 coin,2 start, arrows move,Z fires; no automated Coin/Start or expected-mask/preceding-neutral/end-neutral gate. Actual R/P and full history remain required; the active origin is the real P callback with any held mask.
 

@@ -1,5 +1,5 @@
 ---
-status: awaiting_human_verify
+status: verifying
 trigger: "Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game"
 created: 2026-10-22
 updated: 2026-10-23
@@ -8,10 +8,10 @@ updated: 2026-10-23
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: The failed human play attempt exposed automated startup/neutral-mask logic before the supposed manual handoff. The new branch is human-owned from boot and has passed a separate agent-driven actual-frontend diagnostic with early held Start+Right+Fire.
-expecting: Real human Coin/Start/gameplay input is recorded from B; actual R/P establishes start at any mask. Source-bound screenshots/fullRGB replay and clean lifecycle remain mandatory. Diagnostic evidence never counts as human feedback or a human session.
-next_action: After the user's actual availability/READY, recheck console, explicit5512 revalidation certificate and runtime identities; execute python3 local/qualification/run-hybrid-gameplay.py once. The updated wrapper supplies --revalidation. Human attempt1 was the abandoned pilot; attempt2 was the failed startup conflict; next is final ordinal3. No automatic retry, annotations or savestate work. Bind only that real session's explicit feedback to its actual artifact.
-checkpoint: human-action/availability; exact from-boot path actually diagnosed, explicit old-producer/current-evaluator revalidation required. Keys:1 coin,2 start,arrows move,Z fire; follow on-screen menu if shown. Human semantics/overall and phase remain pending.
+test: Audit/route the new prospectively fixed5512 all-eight strict actual cohort through a truthful equivalent-producer original-strict receipt, preserving old calibration/reviews/failures and legacy validator behavior.
+expecting: Existing checker establishes frontend acceptance from exact source/provenance/raw-data proof, without a mandatory human row. No weaker predicate, fitted reference, forged old CLI identity or failed-report promotion.
+next_action: Pause at the debug workflow boundary with the issued original-strict receipt and actual checker positive. Next named step after user continuation: $gsd-execute-phase 06 --ws first-playable-game for Plan04 closeout. Do not invite another mandatory gameplay/label task or run the retired READY wrapper. Optional normal-play harness32-change bug remains separately open; no lifetime human quota.
+checkpoint: workflow boundary; original strict frontend acceptance established automatically. Phase/Plan04 closure and separate sanitizer gap remain pending named execution/verification. No new GUI in this audit.
 
 
 reasoning_checkpoint:
@@ -45,6 +45,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-23
+  checked: Original-strict frozen-parent/source-epoch audit, issued equivalent-producer receipt, current index and existing local checker.
+  found: New5512 cohort differs from old frozen calibration and passes all eight strict predicates/native aggregate under criteria fixed before data. Only collector/replay source epochs differed; immutable old-to5512-to-current automated-default proofs and raw-data reevaluation validate them. New receipt keeps actual producer command/mode and current graph/proof identities; checker returns evidence_valid and frontend_acceptance_established true. Old failed receipts and frozen parent remain unchanged. No human row is required for this original claim.
+  implication: Qualification can be fully automated without weakening behavior. Optional play failed an independent32-change harness guard and remains open; user removed lifetime human caps. Stop mandatory retries and proceed only at the next named workflow boundary.
+
 
 - timestamp: 2026-10-23
   checked: User attempt2 failure, repaired from-boot collector, held-input fixtures and actual agent-driven frontend diagnostic.
