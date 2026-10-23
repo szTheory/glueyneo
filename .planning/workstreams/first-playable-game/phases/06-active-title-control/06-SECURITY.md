@@ -1,15 +1,16 @@
 ---
 phase: "06"
-status: in_progress
-threats_open: 1
+status: verified
+threats_open: 0
 review_scope: active-title-control
 ---
 
 # Phase 06 security register
 
-Execution register, not phase admission. Current public tests and private local
-outcomes are separate. Plans 01–03 have committed evidence; Plan 04 review and
-actual frontend integration remain incomplete at the execution checkpoint. No new dependency is admitted.
+Execution register, not phase admission. Public test results and private local
+outcomes are separate. Plan04 execution closeout records the current source
+review and bounded frontend receipt; named Phase06 verification remains
+pending. No new dependency is admitted.
 
 | Threat ID | Category | Component | Severity | Status | Evidence and disposition |
 |---|---|---|---|---|---|
@@ -23,14 +24,14 @@ actual frontend integration remain incomplete at the execution checkpoint. No ne
 | T-06-08 | Tampering | renderer arithmetic | high | closed | Plan 03 original scenery/player/projectile/fixed overlay/transparent-hole assertions, native/callback equality, clipping/wrap/zoom and output boundaries. Final affected ASan/UBSan board/callback checks passed. |
 | T-06-09 | Denial of Service | conditional event buffer | high | closed | No event buffer was introduced: original composition and private scene evidence did not establish a required temporal-renderer defect. Existing traversal/output limits remain covered. |
 | T-06-10 | Tampering | frame clocks and AV transitions | medium | closed | Plan 03 repeated-frame independent budget assertions, actual executed-prefix errors, carry/reset/isolation, crossed raster events and content/AV transitions. Independent repair review found no remaining actionable defect. |
-| T-06-11 | Information Disclosure | adapter diagnostics/frontend reports | high | closed | Current full public checks74/74, the CLI non-pass regression, strict public projection/private payload mutations and independent current source review cover finite diagnostic projection and ignored captures. No private media/capture identities enter this register. |
-| T-06-12 | Tampering | actual frontend observation binding | high | open | The current frontend contract is frozen after a ten-role/sixty-capture calibration passed. A fresh ten-role/sixty-capture acceptance passed seven predicates but failed combined movement and aggregate; the projectile track passed while only one of two required actor-translation observations qualified. Captures and callback evidence remain bound and locally replayable, but this repeated causal ambiguity leaves frontend acceptance unestablished. Preserve both failed attempts and use focused capture-binding/actor-correspondence debugging; do not adjust thresholds or promote calibration to acceptance. |
+| T-06-11 | Information Disclosure | adapter diagnostics/frontend reports | high | closed | The Plan03 public regression suite, CLI non-pass regression, strict public projection/private payload mutations and independent source review cover finite diagnostic projection and ignored captures. Plan04's 75-test run passed the 74 non-inventory checks; after the maintained CMake digest refresh, the targeted inventory gate passed 1/1. No private media/capture identities enter this register. |
+| T-06-12 | Tampering | actual frontend observation binding | high | closed | Current strict-equivalent producer receipt validates the exact report, source proof, frozen contract, parent binding and current frontend/native identities; all eight original predicates and aggregate pass across ten roles and sixty captures. Criteria, regions, schedules and thresholds are unchanged. Earlier failed and incomplete campaigns remain preserved. See the current private checker result and [Plan 04 validation reconciliation](06-VALIDATION.md#final-plan-04-current-revision-reconciliation). This closes the observation-binding threat for this bounded evidence set; it does not claim general stability or hardware truth. |
 | T-06-13 | Denial of Service | frontend lifecycle/logs | medium | closed | Owned process cleanup, timeout, record/protocol bounds and active stderr16MiB write cap are covered by original and noisy-child regressions. Mirrored stdout goes to DEVNULL; retention streams capped prefixes. Exact/+1, early exit, inherited writer and coincident-fault tests pass; independent repair re-review has no open finding. Current actual calibration also completed within bounds. |
 | T-06-SC | Tampering | dependency surface | high | accepted | No dependency install, copied runtime or pin change in this phase. Existing licensed pins and provenance retained. Diagnostics use the existing libretro log/input callbacks and remain opt-in. |
 
-`threats_open` counts the one open high-severity row under the configured
-high threshold. The validator checks consistency; a passing consistency check
-does not close the remaining actual frontend acceptance requirement.
+`threats_open` counts open rows at or above the configured high threshold. The
+require-closed gate passes for the current evidence register. Named Phase 06
+verification remains a separate workflow step and determines phase acceptance.
 
 Adapter record allowance is per content/reset epoch. The host collector caps
 the entire owned invocation and rejects a second begin record; reset/reload
@@ -38,11 +39,11 @@ cannot replenish the host allowance. Private failed runs remain preserved.
 
 Evidence: [06-01-SUMMARY.md](06-01-SUMMARY.md),
 [06-02-SUMMARY.md](06-02-SUMMARY.md),
-[06-03-SUMMARY.md](06-03-SUMMARY.md), and the corresponding committed repair
-reviews. Plan 04 final source-bound verification will update its pending rows.
+[06-03-SUMMARY.md](06-03-SUMMARY.md), [06-VALIDATION.md](06-VALIDATION.md), and
+the corresponding committed repair reviews. Plan04 source review and
+documentation disposition are recorded in the final review artifacts below.
 
-Current incomplete execution route: [06-04-CHECKPOINT.md](06-04-CHECKPOINT.md).
-The consistency validator reports the remaining blocking open row;
-the require-closed gate remains a non-pass. Current independent source review
-and fixed findings are in [06-REVIEW.md](06-REVIEW.md) and
-[06-REVIEW-DISPOSITION.md](06-REVIEW-DISPOSITION.md).
+The independent source review for this plan is in
+[06-04-FINAL-REVIEW.md](06-04-FINAL-REVIEW.md); the final documentation and
+register review is recorded separately. Prior checkpoint and failure reports
+remain historical evidence.

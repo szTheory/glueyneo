@@ -348,15 +348,18 @@ slowdown. Snapshot composition does not establish arbitrary mid-scanline or
 raster-effect accuracy, analog RGB correctness, performance, or full-game
 compatibility. Audible sound qualification remains Phase07.
 
-Earlier current-source campaigns passed the selected causal predicates but
-failed exact composition references; their reports remain preserved. The latest
-current-source calibration completed ten frontend roles and sixty captures with
-replay, sampled-input, configuration and temporal bindings valid. Scene,
-composition, left and scroll passed; right, projectile, release and combined
-failed, leaving aggregate failed. The frontend remains unfrozen, and the native
-receipt does not substitute for actual frontend acceptance. Focused
-capture-binding/oracle debugging is required before another calibration;
-thresholds and references remain unchanged. Named Phase06 verification remains
+Earlier current-source campaigns passed selected causal predicates but failed
+exact composition references; their reports remain preserved. The subsequent
+current strict-equivalent producer run completed ten frontend roles and sixty
+captures with replay, sampled-input, configuration and temporal bindings valid.
+The private receipt validator confirms all eight original predicates and the
+aggregate pass. Criteria, regions, schedules and thresholds were unchanged. This
+is bounded evidence for the selected first-character on-foot opening Mission1
+scene: horizontal movement, firing away from melee, release, combined
+direction/fire and a short sustained camera/background-scroll segment. It does
+not establish general stability, physical-board truth, analog RGB accuracy,
+performance or full-game compatibility. The successful-video callback bounds
+leave exact screenshot frames unresolved. Named Phase06 verification remains
 pending.
 
 ### Replay-bound frontend composition

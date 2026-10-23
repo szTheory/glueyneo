@@ -37,9 +37,12 @@ recorded: 2026-10-22T19:20:55Z
 Current reconciliation: all four recorded source findings are fixed. The original
 review frontmatter retains the finding counts at discovery; its CLI follow-up
 and this ledger own the repair dispositions. No remaining confirmed source
-finding is open at76369b56. T-06-12 remains a separate high/open acceptance
-threat, and frontend calibration remains failed/unfrozen. This ledger does not
-close GAME-03/GAME-04 or establish a phase acceptance result.
+finding is open at76369b56. The current strict-equivalent producer receipt now
+passes all eight original frontend predicates and aggregate under the frozen
+contract, with source proof and current identities validated; T-06-12 is closed
+for that bounded evidence set. See [06-04-FINAL-REVIEW.md](06-04-FINAL-REVIEW.md)
+and [06-VALIDATION.md](06-VALIDATION.md#final-plan-04-current-revision-reconciliation).
+This ledger does not close GAME-03/GAME-04 or establish a phase acceptance result.
 
 ## Historical output-repair evidence
 
@@ -59,6 +62,7 @@ They remain distinct evidence records; this disposition does not re-number or
 close their phase security rows.
 
 No confirmed code-review finding remains open at reviewed source identity
-`c31014f8dc026be33c1cf3b039b3ac47da5b22da`. The separate security register
-still lists T-06-11/12/13 as open at report time. Fresh frontend acceptance is
-ongoing; no frontend acceptance or phase acceptance is claimed here.
+`c31014f8dc026be33c1cf3b039b3ac47da5b22da`. The original source review and
+historical dispositions remain unchanged. The current security register and
+final Plan04 review cover the accepted bounded receipt and its current bindings;
+the named verify-work step remains pending.
