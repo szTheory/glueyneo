@@ -5829,8 +5829,398 @@ static void check_mvs_pcm_rejects_misaligned_audio(const uint8_t *bundle,
     free(pixels);
 }
 
+static void pcm_test_prepare_guest(const uint8_t *bundle, size_t bundle_size,
+                                   guest_media *media) {
+    open_guest_media(bundle, bundle_size, media);
+    pcm_test_build_audio_bios(media->audio_bios);
+    uint8_t *code = emit_move_b_imm(media->bios + 0x100u,
+                                    0x3cu, UINT32_C(0x320000));
+    code = emit16(code, 0x4e71u); /* NOP */
+    emit16(code, 0x60fcu);        /* BRA.S back to NOP */
+}
+
+static void pcm_test_expect_preflight_rejection(
+    gn_instance *instance, const gn_mvs_frame_request_v1 *request,
+    size_t request_size, size_t result_size, uint32_t *pixels,
+    size_t pixel_bytes, int16_t *audio, size_t audio_frames) {
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0xc3, sizeof(result));
+    memset(pixels, 0xa5, pixel_bytes);
+    memset(audio, 0x5a, audio_frames * (size_t)2u * sizeof(int16_t));
+    assert(gn_mvs_advance_frame_v1(instance, request, request_size, &result,
+                                   result_size) == GN_STATUS_INVALID_ARGUMENT);
+    const uint8_t *result_bytes = (const uint8_t *)&result;
+    for (size_t index = 0u; index < sizeof(result); ++index)
+        assert(result_bytes[index] == 0xc3u);
+    const uint8_t *pixel_bytes_view = (const uint8_t *)pixels;
+    for (size_t index = 0u; index < pixel_bytes; ++index)
+        assert(pixel_bytes_view[index] == 0xa5u);
+    const uint8_t *audio_bytes_view = (const uint8_t *)audio;
+    for (size_t index = 0u;
+         index < audio_frames * (size_t)2u * sizeof(int16_t); ++index)
+        assert(audio_bytes_view[index] == 0x5au);
+}
+
+static void pcm_test_same_execution(const gn_mvs_frame_result_v1 *first,
+                                    const gn_mvs_frame_result_v1 *second) {
+    assert(first->version == second->version);
+    assert(first->requested_cycles == second->requested_cycles);
+    assert(first->elapsed_cycles == second->elapsed_cycles);
+    assert(first->instructions == second->instructions);
+    assert(first->frame_time_numerator == second->frame_time_numerator);
+    assert(first->frame_time_denominator == second->frame_time_denominator);
+    assert(first->machine_clock_hz_numerator ==
+           second->machine_clock_hz_numerator);
+    assert(first->machine_clock_hz_denominator ==
+           second->machine_clock_hz_denominator);
+    assert(first->reason == second->reason);
+    assert(first->audio_format == second->audio_format);
+    assert(first->audio_sample_rate == second->audio_sample_rate);
+    assert(first->audio_channels == second->audio_channels);
+    assert(first->video_pixels_produced == second->video_pixels_produced);
+}
+
+static void check_mvs_pcm_preflight_and_discard(const uint8_t *bundle,
+                                               size_t bundle_size) {
+    guest_media media;
+    pcm_test_prepare_guest(bundle, bundle_size, &media);
+    const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
+    const size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    const size_t storage_frames = capacity + 1u;
+    uint32_t *pixels_a = (uint32_t *)malloc(pixel_bytes);
+    uint32_t *pixels_b = (uint32_t *)malloc(pixel_bytes);
+    int16_t *audio_a = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    int16_t *audio_b = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    assert(pixels_a != NULL && pixels_b != NULL && audio_a != NULL &&
+           audio_b != NULL);
+
+    gn_instance *preflight = bb_start(&media);
+    gn_instance *control = bb_start(&media);
+    size_t queried = 0u;
+    assert(gn_mvs_audio_capacity_v1(preflight, &queried) == GN_STATUS_OK &&
+           queried == capacity);
+    gn_mvs_frame_request_v1 request = pcm_test_request(
+        0u, pixels_a, pixel_bytes, audio_a, capacity);
+    pcm_test_expect_preflight_rejection(
+        preflight, &request, sizeof(request) - 1u, sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    pcm_test_expect_preflight_rejection(
+        preflight, &request, sizeof(request), sizeof(gn_mvs_frame_result_v1) - 1u,
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    gn_mvs_frame_request_v1 invalid = request;
+    invalid.version++;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.input_mask = UINT32_MAX;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.audio = NULL;
+    invalid.audio_capacity_frames = 1u;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.audio_capacity_frames = 0u;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.audio_capacity_frames = capacity - 1u;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.pitch_bytes = SIZE_MAX;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.pixel_capacity_bytes = SIZE_MAX;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+    invalid = request;
+    invalid.audio_capacity_frames = SIZE_MAX;
+    pcm_test_expect_preflight_rejection(
+        preflight, &invalid, sizeof(invalid), sizeof(gn_mvs_frame_result_v1),
+        pixels_a, pixel_bytes, audio_a, storage_frames);
+
+    gn_mvs_frame_result_v1 alias_result;
+    memset(&alias_result, 0xc3, sizeof(alias_result));
+    memset(pixels_a, 0xa5, pixel_bytes);
+    invalid = request;
+    invalid.audio = (int16_t *)(void *)pixels_a;
+    assert(gn_mvs_advance_frame_v1(preflight, &invalid, sizeof(invalid),
+                                   &alias_result, sizeof(alias_result)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    for (size_t index = 0u; index < sizeof(alias_result); ++index)
+        assert(((const uint8_t *)&alias_result)[index] == 0xc3u);
+    for (size_t index = 0u; index < pixel_bytes; ++index)
+        assert(((const uint8_t *)pixels_a)[index] == 0xa5u);
+
+    memset(&alias_result, 0xc3, sizeof(alias_result));
+    invalid = request;
+    invalid.pixels = (uint8_t *)&alias_result;
+    assert(gn_mvs_advance_frame_v1(preflight, &invalid, sizeof(invalid),
+                                   &alias_result, sizeof(alias_result)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    for (size_t index = 0u; index < sizeof(alias_result); ++index)
+        assert(((const uint8_t *)&alias_result)[index] == 0xc3u);
+
+    size_t capacity_after_rejections = 0u;
+    assert(gn_mvs_audio_capacity_v1(preflight, &capacity_after_rejections) ==
+           GN_STATUS_OK && capacity_after_rejections == capacity);
+    memset(pixels_a, 0, pixel_bytes);
+    memset(pixels_b, 0, pixel_bytes);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    gn_mvs_frame_result_v1 first_result, second_result;
+    assert(gn_mvs_advance_frame_v1(preflight, &request, sizeof(request),
+                                   &first_result, sizeof(first_result)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(control, &request, sizeof(request),
+                                   &second_result, sizeof(second_result)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first_result, &second_result);
+    assert(first_result.audio_frames_generated ==
+           first_result.audio_frames_delivered);
+    assert(first_result.audio_frames_discarded == 0u);
+    assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+    for (size_t index = first_result.audio_frames_delivered * 2u * sizeof(int16_t);
+         index < storage_frames * 2u * sizeof(int16_t); ++index)
+        assert(((const uint8_t *)audio_a)[index] == 0x5au);
+
+    /* Oversized caller capacity is accepted, with the bounded frame prefix
+     * written and every byte after it retained as a canary. */
+    memset(pixels_b, 0, pixel_bytes);
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity + 1u);
+    assert(gn_mvs_advance_frame_v1(control, &request, sizeof(request),
+                                   &second_result, sizeof(second_result)) == GN_STATUS_OK);
+    assert(second_result.audio_frames_delivered <= capacity);
+    for (size_t index = second_result.audio_frames_delivered * 2u * sizeof(int16_t);
+         index < storage_frames * 2u * sizeof(int16_t); ++index)
+        assert(((const uint8_t *)audio_b)[index] == 0x5au);
+
+    gn_instance *discard = bb_start(&media);
+    gn_instance *capture = bb_start(&media);
+    gn_instance *plain_run = bb_start(&media);
+    memset(pixels_a, 0, pixel_bytes);
+    memset(pixels_b, 0, pixel_bytes);
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, NULL, 0u);
+    assert(gn_mvs_advance_frame_v1(discard, &request, sizeof(request),
+                                   &first_result, sizeof(first_result)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    assert(gn_mvs_advance_frame_v1(capture, &request, sizeof(request),
+                                   &second_result, sizeof(second_result)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first_result, &second_result);
+    assert(first_result.audio_frames_generated ==
+           second_result.audio_frames_generated);
+    assert(first_result.audio_frames_delivered == 0u &&
+           first_result.audio_frames_discarded ==
+               first_result.audio_frames_generated);
+    assert(second_result.audio_frames_delivered ==
+           second_result.audio_frames_generated &&
+           second_result.audio_frames_discarded == 0u);
+    assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
+
+    gn_run_result raw_run;
+    assert(gn_run_mvs(plain_run, GN_MVS_FRAME_BUDGET_CYCLES, &raw_run) ==
+           GN_STATUS_OK);
+    assert(raw_run.requested_cycles == first_result.requested_cycles &&
+           raw_run.elapsed_cycles == first_result.elapsed_cycles &&
+           raw_run.instructions == first_result.instructions);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(pixels_a, 0, pixel_bytes);
+    memset(pixels_b, 0, pixel_bytes);
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(discard, &request, sizeof(request),
+                                   &first_result, sizeof(first_result)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(capture, &request, sizeof(request),
+                                   &second_result, sizeof(second_result)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first_result, &second_result);
+    assert(first_result.audio_frames_delivered ==
+           second_result.audio_frames_delivered);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(plain_run, &request, sizeof(request),
+                                   &second_result, sizeof(second_result)) == GN_STATUS_OK);
+    assert(second_result.audio_frames_delivered == first_result.audio_frames_delivered);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+
+    gn_destroy(plain_run);
+    gn_destroy(capture);
+    gn_destroy(discard);
+    gn_destroy(control);
+    gn_destroy(preflight);
+    free(audio_b);
+    free(audio_a);
+    free(pixels_b);
+    free(pixels_a);
+    free(media.copy);
+}
+
+static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
+                                               size_t bundle_size) {
+    guest_media media;
+    pcm_test_prepare_guest(bundle, bundle_size, &media);
+    const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
+    const size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    const size_t storage_frames = capacity + 1u;
+    uint32_t *pixels_a = (uint32_t *)malloc(pixel_bytes);
+    uint32_t *pixels_b = (uint32_t *)malloc(pixel_bytes);
+    int16_t *audio_a = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    int16_t *audio_b = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    assert(pixels_a != NULL && pixels_b != NULL && audio_a != NULL &&
+           audio_b != NULL);
+
+    gn_instance *subject = bb_start(&media);
+    gn_instance *peer = bb_start(&media);
+    gn_instance *peer_reference = bb_start(&media);
+    gn_mvs_frame_result_v1 first, second;
+    gn_mvs_frame_request_v1 request = pcm_test_request(
+        0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(subject, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(peer, &request, sizeof(request), &second,
+                                   sizeof(second)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(peer_reference, &request, sizeof(request),
+                                   &second, sizeof(second)) == GN_STATUS_OK);
+
+    assert(gn_reset(subject) == GN_STATUS_OK);
+    gn_instance *fresh = bb_start(&media);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(subject, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(fresh, &request, sizeof(request), &second,
+                                   sizeof(second)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first, &second);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+    assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
+
+    /* A rejected replacement load leaves the live machine and its history
+     * unchanged. */
+    gn_mvs_manifest invalid_manifest = media.manifest;
+    invalid_manifest.region_count--;
+    assert(gn_load_mvs(subject, &invalid_manifest) == GN_STATUS_INVALID_MEDIA);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(subject, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(fresh, &request, sizeof(request), &second,
+                                   sizeof(second)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first, &second);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+
+    assert(gn_unload(subject) == GN_STATUS_OK);
+    size_t capacity_after_unload = 77u;
+    assert(gn_mvs_audio_capacity_v1(subject, &capacity_after_unload) ==
+           GN_STATUS_INVALID_STATE);
+    assert(capacity_after_unload == 77u);
+    assert(gn_load_mvs(subject, &invalid_manifest) == GN_STATUS_INVALID_MEDIA);
+    assert(gn_load_mvs(subject, &media.manifest) == GN_STATUS_OK);
+    gn_instance *reload_reference = bb_start(&media);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(subject, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(reload_reference, &request, sizeof(request),
+                                   &second, sizeof(second)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first, &second);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+
+    /* Reset and unload of the subject have not disturbed the peer's stream. */
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(peer, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(peer_reference, &request, sizeof(request),
+                                   &second, sizeof(second)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first, &second);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+
+    /* A fault after VBlank reports the real clock prefix and the audio prefix
+     * already written. Rendering does not begin after the failed run. */
+    gn_instance *fault = bb_start(&media);
+    assert(gn_test_mvs_set_failure(fault,
+        GN_TEST_MVS_FAILURE_MAIN_IRQ_UPDATE) == GN_STATUS_OK);
+    memset(pixels_a, 0xa5, pixel_bytes);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    const gn_status fault_status = gn_mvs_advance_frame_v1(
+        fault, &request, sizeof(request), &first, sizeof(first));
+    assert(fault_status == GN_STATUS_CPU_FAILURE && first.reason == GN_RUN_ERROR);
+    assert(first.elapsed_cycles > 0u && first.elapsed_cycles < first.requested_cycles);
+    assert(first.audio_frames_generated > 0u &&
+           first.audio_frames_delivered == first.audio_frames_generated &&
+           first.audio_frames_discarded == 0u);
+    assert(first.audio_frames_delivered <= capacity &&
+           first.video_pixels_produced == 0u);
+    for (size_t index = 0u; index < pixel_bytes; ++index)
+        assert(((const uint8_t *)pixels_a)[index] == 0xa5u);
+    for (size_t index = first.audio_frames_delivered * 2u * sizeof(int16_t);
+         index < storage_frames * 2u * sizeof(int16_t); ++index)
+        assert(((const uint8_t *)audio_a)[index] == 0x5au);
+
+    assert(gn_reset(fault) == GN_STATUS_OK);
+    gn_instance *fault_reference = bb_start(&media);
+    memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
+    assert(gn_mvs_advance_frame_v1(fault, &request, sizeof(request), &first,
+                                   sizeof(first)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels_b, pixel_bytes, audio_b, capacity);
+    assert(gn_mvs_advance_frame_v1(fault_reference, &request, sizeof(request),
+                                   &second, sizeof(second)) == GN_STATUS_OK);
+    pcm_test_same_execution(&first, &second);
+    assert(memcmp(audio_a, audio_b,
+                  storage_frames * 2u * sizeof(int16_t)) == 0);
+
+    gn_destroy(fault_reference);
+    gn_destroy(fault);
+    gn_destroy(reload_reference);
+    gn_destroy(fresh);
+    gn_destroy(peer_reference);
+    gn_destroy(peer);
+    gn_destroy(subject);
+    free(media.copy);
+    free(audio_b);
+    free(audio_a);
+    free(pixels_b);
+    free(pixels_a);
+}
+
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
     check_mvs_pcm_rejects_misaligned_audio(bundle, size);
+    check_mvs_pcm_preflight_and_discard(bundle, size);
+    check_mvs_pcm_lifecycle_and_failure(bundle, size);
     check_mvs_pcm_streaming_converter();
     assert(GN_MVS_FRAME_REQUEST_V1_VERSION == 1u);
     const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);

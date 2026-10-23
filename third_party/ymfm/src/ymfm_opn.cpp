@@ -532,6 +532,18 @@ void ssg_resampler<OutputType, FirstOutput, MixTo1>::save_restore(ymfm_saved_sta
 
 
 //-------------------------------------------------
+//  reset - clear stream position and held SSG output
+//-------------------------------------------------
+
+template<typename OutputType, int FirstOutput, bool MixTo1>
+void ssg_resampler<OutputType, FirstOutput, MixTo1>::reset()
+{
+	m_sampindex = 0;
+	m_last.clear();
+}
+
+
+//-------------------------------------------------
 //  configure - configure a new ratio
 //-------------------------------------------------
 
@@ -1863,6 +1875,7 @@ void ym2610::reset()
 	// reset the engines
 	m_fm.reset();
 	m_ssg.reset();
+	m_ssg_resampler.reset();
 	m_adpcm_a.reset();
 	m_adpcm_b.reset();
 

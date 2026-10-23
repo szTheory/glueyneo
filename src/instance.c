@@ -3606,6 +3606,8 @@ GN_API gn_status gn_mvs_advance_frame_v1(
         frame.pixel_format != GN_PIXEL_XRGB8888 || frame.width != 320u ||
         frame.height != 224u || frame.pixels == NULL ||
         (frame.audio == NULL && frame.audio_capacity_frames != 0u) ||
+        (frame.audio != NULL &&
+         (uintptr_t)frame.audio % (uintptr_t)_Alignof(int16_t) != 0u) ||
         (frame.audio != NULL && frame.audio_capacity_frames <
                                     GN_MVS_PCM_MAX_OUTPUT_FRAMES) ||
         frame.audio_capacity_frames > SIZE_MAX /

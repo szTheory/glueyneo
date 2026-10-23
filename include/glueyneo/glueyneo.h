@@ -345,12 +345,17 @@ GN_API gn_status gn_advance_frame(gn_instance *instance,
 /* Advances one logical MVS frame and returns caller-owned signed-16 interleaved
  * stereo PCM at 48 kHz. The native frame is 320x224 XRGB8888. Audio may be
  * discarded with audio == NULL and capacity == 0; the emulated YM2610 and
- * converter still advance. A non-null audio buffer must advertise at least the
- * side-effect-free v1 capacity. Invalid sizes, version, input, geometry,
- * capacity, or aliased buffers are rejected before guest input or emulation
- * state changes. The result distinguishes generated, discarded, and delivered
- * PCM frames and reports actual CPU progress. This native source-derived path
- * does not claim private-game playback, device output, or silicon equivalence. */
+ * converter still advance. A non-null audio buffer must be naturally aligned
+ * for int16_t and advertise at least the side-effect-free v1 capacity. Invalid
+ * sizes, version, input, geometry, capacity, alignment, or aliased buffers are
+ * rejected before guest input or emulation state changes and leave out_result
+ * untouched. audio_frames_generated counts converter outputs during this call;
+ * audio_frames_delivered counts frames written to audio; audio_frames_discarded
+ * is the generated prefix that was not delivered. A NULL audio buffer delivers
+ * zero frames and retains no pending queue. Runtime errors report actual CPU
+ * progress and any valid PCM prefix already written. Reset and successful load
+ * start a fresh converter history; unload releases it. This native source-derived
+ * path does not claim private-game playback, device output, or silicon equivalence. */
 GN_API gn_status gn_mvs_audio_capacity_v1(const gn_instance *instance,
                                          size_t *out_capacity_frames);
 GN_API gn_status gn_mvs_advance_frame_v1(

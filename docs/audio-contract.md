@@ -22,6 +22,38 @@ source stream therefore produces exactly 48,000 output frames. The 80-tap
 linear-phase midpoint is 39.5 source samples (79 microseconds, or 3.792 output
 frames); startup silence is part of that delay.
 
+## Caller ownership, discard, and lifecycle
+
+The capacity query is side-effect-free and returns 812 frames for a loaded
+supported MVS instance. A non-null audio pointer must be aligned for `int16_t`
+and advertise at least 812 stereo frames; larger capacities are accepted. A
+null pointer is valid only with capacity zero. The request, result, pixel, and
+audio ranges may not overlap. The caller owns all buffers for the duration of
+the call and provides storage for the full advertised capacity.
+
+`audio_frames_generated` counts output frames produced by the converter during
+the call. `audio_frames_delivered` counts the prefix written into the caller's
+buffer. `audio_frames_discarded` is the generated count minus the delivered
+count. With `audio == NULL` and capacity zero, the YM2610, converter history,
+and rational phase still advance; all generated frames are reported as
+discarded, and the core retains no queued samples. `gn_run` and `gn_run_mvs`
+also advance the same bounded converter state without attaching a sink.
+
+Preflight rejects malformed versions/sizes, unsupported inputs, bad geometry,
+short capacity, misalignment, overflow, and buffer overlap before changing
+guest inputs, CPU state, converter state, result storage, or caller buffers.
+After emulation begins, an error returns the actual consumed CPU clocks and
+the valid PCM prefix already written. It does not rewind the guest or claim
+that the requested frame was untouched; the caller decides whether to continue
+from that state or explicitly reset it.
+
+`gn_reset` clears guest and converter history while keeping the loaded media.
+A successful load creates a fresh machine and converter state; unload releases
+the image and its history. A failed replacement load leaves the prior loaded
+image intact. MVS input lines remain held until changed and clear on successful
+load or reset. These rules apply per instance, so resetting or reloading one
+instance does not alter another instance's ongoing history.
+
 ## Filter design and independent response
 
 `tools/audio/design_mvs_pcm.py` derives the coefficients using only Python's

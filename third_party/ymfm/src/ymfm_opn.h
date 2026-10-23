@@ -361,6 +361,9 @@ public:
 	// save/restore
 	void save_restore(ymfm_saved_state &state);
 
+	// reset mutable sample-index and last-output state without changing ratio
+	void reset();
+
 	// get the current sample index
 	uint32_t sampindex() const { return m_sampindex; }
 
