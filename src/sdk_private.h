@@ -295,11 +295,14 @@ typedef struct {
     uint32_t tp_period;
 } gn_mvs_calendar;
 
-/* Narrow, per-instance boot sound handshake. The ROM is borrowed from the
- * owned MVS image; the candidate owns its private CPU state and the RAM/latches
- * below remain tied to this image's lifetime. YM2610 chip samples are clocked
- * internally and discarded; no host audio or public output claim is made. */
+/* Narrow, per-instance boot sound handshake and native converter. The ROM is
+ * borrowed from the owned MVS image; CPU, RAM, resampler history and optional
+ * caller-owned sink are tied to this image's lifetime. Host audio stays out of
+ * the core. */
 #define GN_MVS_SOUND_RAM_BYTES ((size_t)0x800u)
+#define GN_MVS_PCM_FILTER_PHASES 12u
+#define GN_MVS_PCM_FILTER_TAPS 80u
+#define GN_MVS_PCM_MAX_OUTPUT_FRAMES 812u
 typedef struct {
     const uint8_t *program;
     size_t program_size;
@@ -318,6 +321,15 @@ typedef struct {
     uint8_t command_pending;
     uint8_t nmi_enabled;
     uint8_t main_clock_remainder;
+    int32_t pcm_history[GN_MVS_PCM_FILTER_TAPS];
+    int32_t pcm_right_history[GN_MVS_PCM_FILTER_TAPS];
+    size_t pcm_history_next;
+    uint16_t pcm_output_phase;
+    int16_t *pcm_active_sink;
+    size_t pcm_active_capacity_frames;
+    size_t pcm_call_generated_frames;
+    size_t pcm_call_delivered_frames;
+    uint8_t pcm_capture_active;
     uint8_t failed;
     uint8_t failure_stage;
     uint8_t failure_reason;

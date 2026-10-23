@@ -8,6 +8,104 @@
 #include <stdint.h>
 #include <string.h>
 
+/* Q1.30 12/125 polyphase coefficients. Phases 7..11 are the reversed
+ * complements of phases 5..1; phase 6 is symmetric and phase 0 is stored. */
+static const int32_t gn_mvs_pcm_q30_coefficients[7][80] = {
+    {
+        -118330, -55311, 72989, 274876, 550493, 889410, 1268988, 1653867,
+        1996884, 2241585, 2326387, 2190222, 1779345, 1054818, 0, -1372677,
+        -3016426, -4847049, -6742713, -8546981, -10075264, -11124558, -11486038, -10959757,
+        -9370471, -6583386, -2518567, 2837282, 9422800, 17098639, 25649411, 34791119,
+        44183842, 53449003, 62190178, 70016067, 76564030, 81522500, 84650642, 85793776,
+        84893424, 81991186, 77226177, 70826187, 63093246, 54384657, 45090926, 35612183,
+        26334823, 17609964, 9735202, 2940782, -2619029, -6869062, -9810926, -11515800,
+        -12113160, -11776591, -10707925, -9121036, -7226504, -5218233, -3262826, -1492253,
+        0, 1159376, 1967678, 2438059, 2608290, 2533110, 2276411, 1903973,
+        1477283, 1048835, 659100, 335192, 91056, -71068, -158293, -184215
+    },
+    {
+        -124284, -64320, 60729, 259646, 533175, 871571, 1252898, 1642435,
+        1993492, 2249842, 2349778, 2231692, 1840848, 1136851, 101189, -1255910,
+        -2890058, -4719478, -6624581, -8450778, -10014720, -11113847, -11538839, -11088223,
+        -9584184, -6888383, -2916507, 2349721, 8854235, 16462960, 24965402, 34081726,
+        43475112, 52768765, 61566544, 69475839, 76131138, 81216575, 84485819, 85777822,
+        85027251, 82268789, 77634995, 71347869, 63704759, 55059663, 45801319, 36329699,
+        27032579, 18263860, 10325069, 3451230, -2198126, -6542429, -9578114, -11371713,
+        -12048841, -11780175, -10765694, -9218475, -7349301, -5353137, -3398336, -1619081,
+        -111329, 1067859, 1897934, 2389997, 2580177, 2522039, 2278781, 1915936,
+        1495125, 1069276, 679495, 353627, 106359, -59395, -150189, -179218
+    },
+    {
+        -130159, -73261, 48502, 244381, 515719, 853459, 1236370, 1630377,
+        1989287, 2257113, 2372049, 2271976, 1901192, 1217870, 201644, -1139448,
+        -2763419, -4590924, -6504640, -8351864, -9950536, -11098602, -11586304, -11210714,
+        -9791509, -7186858, -3308113, 1867959, 8290583, 15830975, 24283579, 33372778,
+        42764937, 52085139, 60937622, 68928575, 75689712, 80900951, 84310533, 85751090,
+        85150452, 82536375, 78034828, 71861962, 64310361, 55730624, 46509623, 37047059,
+        27731998, 18921033, 10919555, 3967312, -1770922, -6209184, -9338717, -11221372,
+        -11978848, -11778855, -10819450, -9312850, -7469975, -5486802, -3533383, -1746092,
+        -223336, 975324, 1826976, 2340655, 2550826, 2509853, 2280210, 1927156,
+        1512427, 1089367, 699700, 371996, 121683, -47647, -141990, -174126
+    },
+    {
+        -135954, -82131, 36311, 229086, 498134, 835081, 1219411, 1617704,
+        1984275, 2263400, 2393199, 2311069, 1960363, 1297853, 301337, -1023330,
+        -2636555, -4461438, -6382946, -8250298, -9882770, -11078870, -11628474, -11327257,
+        -9992455, -7478800, -3693353, 1392051, 7731921, 15202783, 23604053, 32664399,
+        42053447, 51398252, 60303535, 68374384, 75239839, 80575691, 84124823, 85713588,
+        85263003, 82793892, 78425599, 72368365, 64909936, 56397415, 47215705, 37764136,
+        28432961, 19581379, 11518571, 4488963, -1337461, -5869350, -9092738, -11064759,
+        -11903147, -11772585, -10869140, -9404103, -7588468, -5619169, -3667917, -1873242,
+        -335985, 881796, 1754823, 2290045, 2520242, 2496549, 2280692, 1937627,
+        1529182, 1109097, 719704, 390292, 137023, -35830, -133697, -168940
+    },
+    {
+        -141666, -90927, 24161, 213768, 480426, 816447, 1202030, 1604422,
+        1978463, 2268708, 2413228, 2348962, 2018349, 1376779, 400235, -907595,
+        -2509513, -4331073, -6259557, -8146137, -9811477, -11054703, -11665387, -11437878,
+        -10187031, -7764198, -4072192, 922053, 7178327, 14578479, 22926937, 31956712,
+        41340772, 50708233, 59664403, 67813374, 74781610, 80240863, 83928724, 85665323,
+        85364883, 83041289, 78807229, 72866979, 65503367, 57059909, 47919435, 38480801,
+        29135347, 20244790, 12122030, 5016114, -897789, -5522950, -8840177, -10901855,
+        -11821704, -11761317, -10914708, -9492173, -7704720, -5750182, -3801885, -2000487,
+        -449241, 787303, 1681492, 2238177, 2488428, 2482127, 2280220, 1947340,
+        1545379, 1128458, 739501, 408507, 152374, -23947, -125314, -163663
+    },
+    {
+        -147295, -99646, 12056, 198432, 462602, 797563, 1184235, 1590541,
+        1971856, 2273039, 2432135, 2385650, 2075136, 1454626, 498310, -792280,
+        -2382340, -4199884, -6134528, -8039439, -9736713, -11026152, -11697086, -11542604,
+        -10375246, -8043042, -4444601, 458019, 6629876, 13958159, 22252343, 31249841,
+        40627041, 50015213, 59020351, 67245656, 74315117, 79896532, 83722279, 85606307,
+        85456072, 83278517, 79179643, 73357706, 66090540, 57717980, 48620684, 39196926,
+        29839037, 20911160, 12729842, 5548697, -451952, -5170008, -8581038, -10732645,
+        -11734487, -11745008, -10956102, -9577004, -7818672, -5879784, -3935237, -2127781,
+        -563066, 691873, 1607003, 2185062, 2455388, 2466584, 2278791, 1956287,
+        1561010, 1147440, 759082, 426636, 167729, -12002, -116842, -158295
+    },
+    {
+        -152839, -108285, 0, 183084, 444670, 778439, 1166036, 1576067,
+        1964461, 2276399, 2449921, 2421127, 2130711, 1531374, 595532, -677425,
+        -2255080, -4067921, -6007918, -7930265, -9658537, -10993267, -11723612, -11641463,
+        -10557114, -8315325, -4810549, 0, 6086642, 13341915, 21580381, 30543909,
+        39912382, 49319319, 58371502, 66671341, 73840451, 79542768, 83505529, 85536552,
+        85536552, 83505529, 79542768, 73840451, 66671341, 58371502, 49319319, 39912382,
+        30543909, 21580381, 13341915, 6086642, 0, -4810549, -8315325, -10557114,
+        -11641463, -11723612, -10993267, -9658537, -7930265, -6007918, -4067921, -2255080,
+        -677425, 595532, 1531374, 2130711, 2421127, 2449921, 2276399, 1964461,
+        1576067, 1166036, 778439, 444670, 183084, 0, -108285, -152839
+    }
+};
+
+static int32_t gn_mvs_pcm_coefficient(unsigned phase, size_t tap) {
+    if (phase < 7u) return gn_mvs_pcm_q30_coefficients[phase][tap];
+    return gn_mvs_pcm_q30_coefficients[12u - phase][79u - tap];
+}
+
+_Static_assert(GN_MVS_PCM_MAX_OUTPUT_FRAMES ==
+                   GN_MVS_AUDIO_CAPACITY_FRAMES_V1,
+               "public PCM capacity must match the checked private bound");
+
 typedef struct {
     uint8_t *bytes;
     size_t size;
@@ -496,11 +594,17 @@ void gn_mvs_sound_destroy(gn_mvs_sound *sound) {
     sound->cpu = NULL;
     sound->program = NULL;
     sound->program_size = 0u;
+    sound->pcm_active_sink = NULL;
+    sound->pcm_active_capacity_frames = 0u;
+    sound->pcm_capture_active = 0u;
 }
 
 gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     if (sound == NULL || sound->cpu == NULL || sound->program == NULL)
         return GN_STATUS_INVALID_STATE;
+    const uint8_t capture_active = sound->pcm_capture_active;
+    const size_t call_generated = sound->pcm_call_generated_frames;
+    const size_t call_delivered = sound->pcm_call_delivered_frames;
     memset(sound->ram, 0, sizeof(sound->ram));
     sound->banks[0] = UINT8_C(0x1e);
     sound->banks[1] = UINT8_C(0x0e);
@@ -515,6 +619,17 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
      * entry1 (S25o) is not the reset source. Missing BIOS stays unsupported. */
     sound->cart_selected = 0u;
     sound->main_clock_remainder = 0u;
+    memset(sound->pcm_history, 0, sizeof(sound->pcm_history));
+    memset(sound->pcm_right_history, 0, sizeof(sound->pcm_right_history));
+    sound->pcm_history_next = 0u;
+    sound->pcm_output_phase = 0u;
+    sound->pcm_active_sink = NULL;
+    sound->pcm_active_capacity_frames = 0u;
+    /* Watchdog reset inside a frame drops the sink, while preserving count of
+     * output later discarded during that same public call. */
+    sound->pcm_call_generated_frames = call_generated;
+    sound->pcm_call_delivered_frames = call_delivered;
+    sound->pcm_capture_active = capture_active;
     sound->failed = 0u;
     sound->failure_stage = 0u;
     sound->failure_reason = 0u;
@@ -553,6 +668,83 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     return GN_STATUS_OK;
 }
 
+static int64_t gn_mvs_pcm_round_away(int64_t numerator, int64_t denominator) {
+    if (numerator >= 0) return (numerator + denominator / 2) / denominator;
+    return -((-numerator + denominator / 2) / denominator);
+}
+
+static int16_t gn_mvs_pcm_saturate_s16(int64_t accumulator) {
+    const int64_t scale = INT64_C(1) << 30;
+    const int64_t rounded = gn_mvs_pcm_round_away(accumulator, scale);
+    if (rounded > INT16_MAX) return INT16_MAX;
+    if (rounded < INT16_MIN) return INT16_MIN;
+    return (int16_t)rounded;
+}
+
+/* Capture the source YM triplet at the same edge at which it is generated,
+ * before the next Z80 bus tick. This causal converter keeps all latency and
+ * rational phase in the owning instance and also advances in discard mode. */
+static int gn_mvs_pcm_push(gn_mvs_sound *sound, const int32_t samples[3]) {
+    const int64_t left_numerator = (int64_t)samples[0] * 2 + samples[2];
+    const int64_t right_numerator = (int64_t)samples[1] * 2 + samples[2];
+    const int32_t mixed_left = (int32_t)gn_mvs_pcm_round_away(
+        left_numerator, INT64_C(4));
+    const int32_t mixed_right = (int32_t)gn_mvs_pcm_round_away(
+        right_numerator, INT64_C(4));
+
+    sound->pcm_history[sound->pcm_history_next] = mixed_left;
+    sound->pcm_right_history[sound->pcm_history_next] = mixed_right;
+    sound->pcm_history_next =
+        (sound->pcm_history_next + 1u) % GN_MVS_PCM_FILTER_TAPS;
+
+    const unsigned next_phase = (unsigned)sound->pcm_output_phase + 12u;
+    if (next_phase < 125u) {
+        sound->pcm_output_phase = (uint16_t)next_phase;
+        return 1;
+    }
+    sound->pcm_output_phase = (uint16_t)(next_phase - 125u);
+    if (sound->pcm_capture_active != 0u) {
+        if (sound->pcm_call_generated_frames >= GN_MVS_PCM_MAX_OUTPUT_FRAMES ||
+            (sound->pcm_active_sink != NULL &&
+             sound->pcm_call_delivered_frames >=
+                 sound->pcm_active_capacity_frames)) {
+            sound->failed = 1u;
+            gn_mvs_sound_record_failure(
+                sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,
+                GN_MVS_FAILURE_REASON_INTERNAL_FAILURE,
+                GN_MVS_FAILURE_STATUS_UNKNOWN,
+                GN_MVS_FAILURE_SITE_SOUND_TICK,
+                GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK);
+            return 0;
+        }
+        ++sound->pcm_call_generated_frames;
+    }
+    if (sound->pcm_capture_active == 0u || sound->pcm_active_sink == NULL)
+        return 1;
+
+    const unsigned phase = (unsigned)sound->pcm_output_phase;
+    int64_t left_accumulator = 0;
+    int64_t right_accumulator = 0;
+    size_t history_index = sound->pcm_history_next == 0u
+        ? GN_MVS_PCM_FILTER_TAPS - 1u : sound->pcm_history_next - 1u;
+    for (size_t tap = 0u; tap < GN_MVS_PCM_FILTER_TAPS; ++tap) {
+        const int32_t coefficient = gn_mvs_pcm_coefficient(phase, tap);
+        left_accumulator +=
+            (int64_t)sound->pcm_history[history_index] * coefficient;
+        right_accumulator +=
+            (int64_t)sound->pcm_right_history[history_index] * coefficient;
+        if (history_index == 0u) history_index = GN_MVS_PCM_FILTER_TAPS - 1u;
+        else --history_index;
+    }
+    const int16_t left = gn_mvs_pcm_saturate_s16(left_accumulator);
+    const int16_t right = gn_mvs_pcm_saturate_s16(right_accumulator);
+    const size_t frame = sound->pcm_call_delivered_frames;
+    sound->pcm_active_sink[frame * 2u] = left;
+    sound->pcm_active_sink[frame * 2u + 1u] = right;
+    ++sound->pcm_call_delivered_frames;
+    return 1;
+}
+
 gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
     if (sound == NULL || sound->cpu == NULL || sound->failed != 0u)
         return GN_STATUS_CPU_FAILURE;
@@ -585,8 +777,7 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
     for (uint64_t tick = 0u; tick < ticks; ++tick) {
         /* Pinned neogeo.h: YM master/3, Z80 master/6. Advance the old
          * register/timer state to the Z80 bus edge before servicing it.
-         * MAX fidelity generates at most one sample per two input clocks;
-         * discard locally until a separate audio-output contract exists. */
+         * MAX fidelity generates at most one sample per two input clocks. */
         int32_t samples[3];
         size_t produced = 0u;
         const ym2610_candidate_status ym_status =
@@ -600,6 +791,8 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
                                         GN_MVS_FAILURE_CAUSE_YM2610_CALLBACK);
             return GN_STATUS_CPU_FAILURE;
         }
+        if (produced != 0u && !gn_mvs_pcm_push(sound, samples))
+            return GN_STATUS_CPU_FAILURE;
         z80_candidate_tick_result result;
         const z80_candidate_status status = z80_candidate_tick(
             sound->cpu, sound->ym_irq != 0u,

@@ -5535,21 +5535,25 @@ static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
  * accepted (D7-04). The pinned ymfm candidate's 8 MHz YM clock at MAX fidelity
  * emits one triplet per 16 clocks (500 kHz); the consumer contract is 48 kHz,
  * so the rational output count is floor((12*N + phase)/125), with phase in
- * [0,124]. The guest tone below uses SSG channel A, period 500 at the 1 MHz
- * SSG engine clock (8 MHz / 8), mixer 0x3e and amplitude 0x0f:
- * 1 MHz/(2*500)=1 kHz.
+ * [0,124]. The guest tone uses SSG channel A, period 125, mixer 0x3e and
+ * amplitude 0x0f. ym2610::update_prescale configures MAX SSG at 2:1, and the
+ * pinned resample_n_1 implementation clocks the SSG once per two 500 kHz chip
+ * samples: 250 kHz. ssg_engine::clock toggles after each tone period, giving
+ * 250 kHz/(2*125)=1 kHz for a complete tone cycle.
  * These are source-derived emulator expectations, not silicon or game evidence.
  *
  * The independent converter oracle is a causal 12-phase, 80-tap Kaiser-windowed
- * sinc, cutoff 20 kHz, beta 5.0, with each phase DC-normalized, zero-initialized
- * history, Q1.30 coefficients rounded ties-away-from-zero, and no frame-end
- * flush. For each phase, the design response is checked every 50 Hz from DC
- * through 12 kHz against the mean phase magnitude at 1 kHz; the worst deviation
- * is 0.248341 dB. At 30 kHz, worst-phase rejection relative to that same
- * reference is 51.248738 dB. The same calculation gives respectively
- * 48 taps: 1.387148 dB / 21.038646 dB, 64: 0.638334 / 31.049542,
- * 72: 0.410914 / 37.994965, 80: 0.248341 / 51.248738,
- * 96: 0.056968 / 54.539907, and 224: 0.008000 / 64.090532. Therefore 80 is
+ * sinc, cutoff 20 kHz, beta 5.0. For tap k and phase p, the unnormalized
+ * coefficient is 0.08*sinc(0.08*(k-39.5+0.5-p/12))*Kaiser(k); each phase is
+ * divided by its floating coefficient sum, then coefficients are rounded
+ * ties-away-from-zero to signed Q1.30. History begins at zero and is never
+ * flushed at frame end. For each phase, the design response is checked every
+ * 50 Hz from DC through 12 kHz against the mean phase magnitude at 1 kHz; the
+ * worst deviation is 0.248329 dB. At 30 kHz, worst-phase rejection relative to
+ * that reference is 51.349654 dB. The same calculation gives respectively
+ * 48 taps: 1.387119 dB / 21.058337 dB, 64: 0.638353 / 31.068987,
+ * 72: 0.410923 / 37.994974, 80: 0.248329 / 51.349654,
+ * 96: 0.056964 / 54.555501, and 224: 0.007969 / 64.175647. Therefore 80 is
  * the shortest passing member of this evaluated set under <=1 dB passband and
  * >=40 dB rejection criteria; it is not a claim about every possible length.
  * The coefficients are original Glueyneo work; no third-party code or media
@@ -5565,21 +5569,208 @@ static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
  * INT64_MAX). The symmetric 80-tap midpoint delay is 39.5 native samples,
  * 79 us or 3.792 output frames; this delay is retained and never end-flushed.
  *
+ * The public per-frame capacity is separately derived from B=202752 main
+ * clocks and maximum single-event excess O=131. `experiments/owned_cpu/SUBSET.md`
+ * bounds ordinary instructions at 132 clocks (the supported RESET opcode is
+ * the maximum), while `experiments/owned_cpu/cpu.c` and the same subset record
+ * address-error exception 50, IRQ exception 44, instruction exception 34,
+ * external reset recovery 40, and stopped idle as exact/capped. Their largest
+ * excess over a one-clock step request is O=131; therefore M=B+O=202883 even
+ * when prior carry reduces the next
+ * requested budget. With main/Z80 remainder r3<=2, at most
+ * floor((M+r3)/3)=67628 Z80 ticks and 135256 YM clocks occur. With native YM
+ * remainder r16<=15, at most floor((135256+r16)/16)=8454 chip samples occur.
+ * With converter phase r125<=124, output is at most
+ * floor((12*8454+r125)/125)=812 frames. The causal filter emits online and
+ * retains no pending output (P=0); its group delay is history, not capacity.
+ * The implementation checks this maximum at runtime. The selected 80-tap
+ * filter costs 160 MACs per output frame (7.68 million MAC/s); 224 taps cost
+ * 448 MACs per frame.
+ *
  * Sources: ymfm revision 81aec25ccbb98f4873a255f7551ac4dadac59b4a,
- * src/ymfm_opn.cpp ym2610::update_prescale/generate and src/ymfm_ssg.cpp
- * amplitude table; owned Neo Geo master/3 YM clock evidence in the Phase 07
+ * src/ymfm_opn.cpp ym2610::update_prescale/generate,
+ * ssg_resampler::resample_n_1 and src/ymfm_ssg.cpp ssg_engine::clock/amplitude
+ * table; `src/chips/ym2610_candidate.cpp`'s 16-clock sample divider,
+ * `src/mvs/mvs_bus.c`'s 3:1 main/Z80 ratio, `src/instance.c`'s frame carry,
+ * `src/sdk_private.h`'s B=202752 budget, and owned Neo Geo master/3 YM clock
+ * evidence in the Phase 07
  * research. These references describe emulation-source ancestry, not hardware
- * truth. Frozen response limits and routing must not be relaxed after PCM runs.
+ * truth. Quantizing any coefficient contributes at most half a Q1.30 unit;
+ * with 80 taps and the frozen input bound, worst output quantization error is
+ * below 0.002 S16 units. The runtime tone window excludes its first 32 frames,
+ * then measures 768 frames (16 whole 1 kHz periods) with maximum phase of a
+ * 48-sample square-wave correlation; its score must be >=256 S16 counts, and
+ * left/right must match. Wrong command PCM must remain exactly zero; key-off PCM
+ * must become exactly zero after the causal history drains. Frozen response
+ * limits and routing must not be relaxed after PCM runs.
  */
+static void pcm_test_emit_ym_write(uint8_t *bios, size_t *cursor,
+                                   uint8_t reg, uint8_t value) {
+    bios[(*cursor)++] = 0x3eu; bios[(*cursor)++] = reg;
+    bios[(*cursor)++] = 0xd3u; bios[(*cursor)++] = 0x04u;
+    bios[(*cursor)++] = 0x3eu; bios[(*cursor)++] = value;
+    bios[(*cursor)++] = 0xd3u; bios[(*cursor)++] = 0x05u;
+}
+
+static void pcm_test_build_audio_bios(uint8_t *bios) {
+    memset(bios, 0, GN_MVS_AUDIO_BIOS_BYTES);
+    const uint8_t boot[] = {
+        0x31u, 0xffu, 0xffu, /* LD SP,$ffff */
+        0x3eu, 0x00u, 0xd3u, 0x08u, /* enable command NMI */
+        0xfbu, 0x76u, 0x18u, 0xfdu /* EI; HALT; JR HALT */
+    };
+    memcpy(bios, boot, sizeof(boot));
+
+    size_t cursor = 0x66u; /* synthetic Z80 NMI handler */
+    bios[cursor++] = 0xdbu; bios[cursor++] = 0x00u; /* IN A,($00), consume */
+    bios[cursor++] = 0xd3u; bios[cursor++] = 0x0cu; /* publish handled command */
+    bios[cursor++] = 0xfeu; bios[cursor++] = 0x3cu; /* CP $3c: tone on */
+    bios[cursor++] = 0x28u;
+    const size_t on_displacement = cursor++;
+    bios[cursor++] = 0xfeu; bios[cursor++] = 0x00u; /* CP $00: key off */
+    bios[cursor++] = 0x28u;
+    const size_t off_displacement = cursor++;
+    bios[cursor++] = 0xedu; bios[cursor++] = 0x45u; /* RETN: wrong command */
+
+    const size_t on_handler = cursor;
+    pcm_test_emit_ym_write(bios, &cursor, 0u, 0x7du); /* tone A period 125 */
+    pcm_test_emit_ym_write(bios, &cursor, 1u, 0x00u);
+    pcm_test_emit_ym_write(bios, &cursor, 7u, 0x3eu); /* tone A only */
+    pcm_test_emit_ym_write(bios, &cursor, 8u, 0x0fu); /* max fixed volume */
+    bios[cursor++] = 0xedu; bios[cursor++] = 0x45u;
+
+    const size_t off_handler = cursor;
+    pcm_test_emit_ym_write(bios, &cursor, 8u, 0x00u);
+    bios[cursor++] = 0xedu; bios[cursor++] = 0x45u;
+    bios[on_displacement] = (uint8_t)(on_handler - (on_displacement + 1u));
+    bios[off_displacement] = (uint8_t)(off_handler - (off_displacement + 1u));
+}
+
+static gn_mvs_frame_request_v1 pcm_test_request(uint32_t input_mask,
+                                                uint32_t *pixels,
+                                                size_t pixel_bytes,
+                                                int16_t *audio,
+                                                size_t audio_frames) {
+    return (gn_mvs_frame_request_v1){
+        GN_MVS_FRAME_REQUEST_V1_VERSION, input_mask, GN_PIXEL_XRGB8888,
+        320u, 224u, (size_t)320u * sizeof(uint32_t), (uint8_t *)pixels,
+        pixel_bytes, audio, audio_frames
+    };
+}
+
+static void pcm_test_check_tone(const int16_t *pcm, size_t frames) {
+    assert(frames >= 800u && frames <= GN_MVS_AUDIO_CAPACITY_FRAMES_V1);
+    int64_t best = 0;
+    for (size_t offset = 0u; offset < 48u; ++offset) {
+        int64_t correlation = 0;
+        for (size_t frame = 32u; frame < 800u; ++frame) {
+            const int sign = ((frame + offset) % 48u) < 24u ? 1 : -1;
+            const int16_t left = pcm[frame * 2u];
+            const int16_t right = pcm[frame * 2u + 1u];
+            assert(left == right);
+            correlation += (int64_t)left * sign;
+        }
+        const int64_t magnitude = correlation < 0 ? -correlation : correlation;
+        if (magnitude > best) best = magnitude;
+    }
+    assert(best / INT64_C(768) >= INT64_C(256));
+}
+
+static void pcm_test_check_silence(const int16_t *pcm, size_t frames) {
+    for (size_t frame = 0u; frame < frames; ++frame)
+        assert(pcm[frame * 2u] == 0 && pcm[frame * 2u + 1u] == 0);
+}
+
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
-    (void)bundle;
-    (void)size;
-#ifndef GN_MVS_FRAME_REQUEST_V1_VERSION
-    assert(0 && "versioned native MVS PCM API is not declared yet");
-#else
-    /* Filled out against the additive public API after its red test commit. */
     assert(GN_MVS_FRAME_REQUEST_V1_VERSION == 1u);
-#endif
+    const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
+    uint32_t *pixels = (uint32_t *)malloc(pixel_bytes);
+    int16_t *pcm = (int16_t *)malloc(
+        GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * (size_t)2u * sizeof(int16_t));
+    assert(pixels != NULL && pcm != NULL);
+
+    guest_media tone_media;
+    open_guest_media(bundle, size, &tone_media);
+    pcm_test_build_audio_bios(tone_media.audio_bios);
+    uint8_t *main_code = emit_move_b_imm(tone_media.bios + 0x100u,
+                                        0x3cu, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *tone = bb_start(&tone_media);
+    size_t capacity = 0u;
+    assert(gn_mvs_audio_capacity_v1(tone, &capacity) == GN_STATUS_OK);
+    assert(capacity == GN_MVS_AUDIO_CAPACITY_FRAMES_V1);
+
+    gn_mvs_frame_request_v1 request = pcm_test_request(
+        0u, pixels, pixel_bytes, pcm, capacity);
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    assert(gn_mvs_advance_frame_v1(tone, &request, sizeof(request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+    assert(result.version == GN_MVS_FRAME_RESULT_V1_VERSION);
+    assert(result.audio_format == GN_AUDIO_S16_INTERLEAVED_STEREO &&
+           result.audio_sample_rate == 48000u && result.audio_channels == 2u);
+    assert(result.audio_frames_generated >= 800u &&
+           result.audio_frames_generated <= capacity &&
+           result.audio_frames_delivered == result.audio_frames_generated &&
+           result.audio_frames_discarded == 0u);
+    assert(result.video_pixels_produced == (size_t)320u * (size_t)224u);
+    assert(result.elapsed_cycles >= result.requested_cycles &&
+           result.elapsed_cycles - result.requested_cycles <= UINT64_C(131));
+    assert(result.frame_time_numerator == result.elapsed_cycles &&
+           result.frame_time_denominator == UINT64_C(12000000));
+    uint8_t reply = 0u;
+    assert(gn_test_mvs_read_bus8(tone, UINT32_C(0x320000), &reply) ==
+           GN_STATUS_OK);
+    assert(reply == 0x3cu);
+    pcm_test_check_tone(pcm, result.audio_frames_delivered);
+    gn_destroy(tone);
+    free(tone_media.copy);
+
+    guest_media wrong_media;
+    open_guest_media(bundle, size, &wrong_media);
+    pcm_test_build_audio_bios(wrong_media.audio_bios);
+    main_code = emit_move_b_imm(wrong_media.bios + 0x100u,
+                                0x55u, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *wrong = bb_start(&wrong_media);
+    request = pcm_test_request(0u, pixels, pixel_bytes, pcm, capacity);
+    assert(gn_mvs_advance_frame_v1(wrong, &request, sizeof(request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(wrong, UINT32_C(0x320000), &reply) ==
+           GN_STATUS_OK);
+    assert(reply == 0x55u);
+    pcm_test_check_silence(pcm, result.audio_frames_delivered);
+    gn_destroy(wrong);
+    free(wrong_media.copy);
+
+    guest_media keyoff_media;
+    open_guest_media(bundle, size, &keyoff_media);
+    pcm_test_build_audio_bios(keyoff_media.audio_bios);
+    main_code = emit_move_b_imm(keyoff_media.bios + 0x100u,
+                                0x3cu, UINT32_C(0x320000));
+    main_code = emit16(main_code, 0x303cu); /* MOVE.W #$ffff,D0 */
+    main_code = emit16(main_code, UINT16_C(0xffff));
+    main_code = emit16(main_code, 0x5340u); /* SUBQ.W #1,D0 */
+    main_code = emit16(main_code, 0x66fcu); /* BNE.S back to SUBQ */
+    main_code = emit_move_b_imm(main_code, 0x00u, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *keyoff = bb_start(&keyoff_media);
+    request = pcm_test_request(0u, pixels, pixel_bytes, pcm, capacity);
+    assert(gn_mvs_advance_frame_v1(keyoff, &request, sizeof(request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+    pcm_test_check_tone(pcm, result.audio_frames_delivered);
+    request = pcm_test_request(0u, pixels, pixel_bytes, NULL, 0u);
+    for (size_t frame = 0u; frame < 6u; ++frame)
+        assert(gn_mvs_advance_frame_v1(keyoff, &request, sizeof(request),
+                                       &result, sizeof(result)) == GN_STATUS_OK);
+    request = pcm_test_request(0u, pixels, pixel_bytes, pcm, capacity);
+    assert(gn_mvs_advance_frame_v1(keyoff, &request, sizeof(request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+    pcm_test_check_silence(pcm, result.audio_frames_delivered);
+    gn_destroy(keyoff);
+    free(keyoff_media.copy);
+    free(pcm);
+    free(pixels);
 }
 
 static void check_board_behavior(const uint8_t *bundle, size_t size) {

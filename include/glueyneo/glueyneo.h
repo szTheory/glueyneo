@@ -241,6 +241,44 @@ typedef struct {
     gn_run_reason reason;
 } gn_frame_result;
 
+/* Additive native MVS PCM contract. These separate v1 request/result layouts
+ * leave gn_frame_request and gn_frame_result unchanged. The request and result
+ * sizes passed to gn_mvs_advance_frame_v1 must equal their v1 structure sizes. */
+#define GN_MVS_FRAME_REQUEST_V1_VERSION UINT32_C(1)
+#define GN_MVS_FRAME_RESULT_V1_VERSION UINT32_C(1)
+#define GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ((size_t)812u)
+typedef struct {
+    uint32_t version;
+    uint32_t input_mask;
+    gn_pixel_format pixel_format;
+    uint32_t width;
+    uint32_t height;
+    size_t pitch_bytes;
+    uint8_t *pixels;
+    size_t pixel_capacity_bytes;
+    int16_t *audio;
+    size_t audio_capacity_frames;
+} gn_mvs_frame_request_v1;
+
+typedef struct {
+    uint32_t version;
+    uint64_t requested_cycles;
+    uint64_t elapsed_cycles;
+    uint64_t instructions;
+    uint64_t frame_time_numerator;
+    uint64_t frame_time_denominator;
+    uint32_t machine_clock_hz_numerator;
+    uint32_t machine_clock_hz_denominator;
+    gn_run_reason reason;
+    gn_audio_format audio_format;
+    uint32_t audio_sample_rate;
+    uint32_t audio_channels;
+    size_t audio_frames_generated;
+    size_t audio_frames_discarded;
+    size_t audio_frames_delivered;
+    size_t video_pixels_produced;
+} gn_mvs_frame_result_v1;
+
 /* All pointers in a manifest must reference readable caller storage for the
  * duration of gn_load. Successful loads copy every source byte. One instance
  * is single-threaded and non-reentrant; distinct instances may run in parallel.
@@ -304,6 +342,21 @@ GN_API gn_status gn_observe(const gn_instance *instance,
 GN_API gn_status gn_advance_frame(gn_instance *instance,
                                   const gn_frame_request *request,
                                   gn_frame_result *out_result);
+/* Advances one logical MVS frame and returns caller-owned signed-16 interleaved
+ * stereo PCM at 48 kHz. The native frame is 320x224 XRGB8888. Audio may be
+ * discarded with audio == NULL and capacity == 0; the emulated YM2610 and
+ * converter still advance. A non-null audio buffer must advertise at least the
+ * side-effect-free v1 capacity. Invalid sizes, version, input, geometry,
+ * capacity, or aliased buffers are rejected before guest input or emulation
+ * state changes. The result distinguishes generated, discarded, and delivered
+ * PCM frames and reports actual CPU progress. This native source-derived path
+ * does not claim private-game playback, device output, or silicon equivalence. */
+GN_API gn_status gn_mvs_audio_capacity_v1(const gn_instance *instance,
+                                         size_t *out_capacity_frames);
+GN_API gn_status gn_mvs_advance_frame_v1(
+    gn_instance *instance, const gn_mvs_frame_request_v1 *request,
+    size_t request_size, gn_mvs_frame_result_v1 *out_result,
+    size_t result_size);
 GN_API gn_status gn_unload(gn_instance *instance);
 GN_API void gn_destroy(gn_instance *instance);
 GN_API const char *gn_status_string(gn_status status);

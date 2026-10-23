@@ -3381,6 +3381,63 @@ static void gn_mvs_draw_sprite_line(const gn_image *image,
     }
 }
 
+static gn_status gn_private_mvs_render_frame_preflight(
+    const gn_instance *instance, uint32_t width, uint32_t height,
+    size_t pitch_bytes, const uint8_t *pixels, size_t pixel_capacity_bytes) {
+    if (instance == NULL || pixels == NULL || width != UINT32_C(320) ||
+        height != UINT32_C(224)) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    const gn_image *image = instance->image;
+    if (image->mvs_region_count == 0u) return GN_STATUS_UNSUPPORTED_PROFILE;
+
+    const size_t row_bytes = (size_t)width * sizeof(uint32_t);
+    if (pitch_bytes < row_bytes ||
+        pitch_bytes > (SIZE_MAX - row_bytes) / (size_t)(height - 1u))
+        return GN_STATUS_INVALID_ARGUMENT;
+    const size_t required = pitch_bytes * (size_t)(height - 1u) + row_bytes;
+    if (pixel_capacity_bytes < required) return GN_STATUS_INVALID_ARGUMENT;
+
+    const gn_mvs_owned_region *fixed = NULL;
+    const gn_mvs_owned_region *sprites = NULL;
+    const gn_mvs_owned_region *y_zoom = gn_mvs_y_zoom_region(image);
+    for (size_t index = 0u;
+         index < image->mvs_region_count && index < GN_MVS_V3_MAX_REGIONS;
+         ++index) {
+        if (image->mvs_regions[index].role == GN_MVS_REGION_FIXED)
+            fixed = &image->mvs_regions[index];
+        else if (image->mvs_regions[index].role == GN_MVS_REGION_SPRITES)
+            sprites = &image->mvs_regions[index];
+    }
+    if (fixed == NULL || fixed->bytes == NULL ||
+        fixed->size != GN_MVS_FIXED_BYTES || sprites == NULL ||
+        sprites->bytes == NULL || sprites->size < 0x80u ||
+        sprites->size > SIZE_MAX / (size_t)2u ||
+        sprites->size % (size_t)0x80u != 0u ||
+        image->mvs_palette_ram == NULL ||
+        image->mvs_palette_ram_size < (size_t)0x4000u ||
+        image->mvs_video_ram == NULL ||
+        image->mvs_video_ram_words < (size_t)0x8800u)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+
+    const uint32_t last_scanline = UINT32_C(0x10) + height - 1u;
+    const size_t last_fixed_word =
+        (size_t)(UINT32_C(0x7000) | (last_scanline >> 3)) +
+        (size_t)39u * (size_t)0x20u;
+    if (last_fixed_word >= image->mvs_video_ram_words)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    const size_t decoded_size = sprites->size * (size_t)2u;
+    size_t decoded_capacity = (size_t)1u;
+    while (decoded_capacity < decoded_size) {
+        if (decoded_capacity > SIZE_MAX / (size_t)2u)
+            return GN_STATUS_UNSUPPORTED_PROFILE;
+        decoded_capacity *= (size_t)2u;
+    }
+    if (decoded_capacity == 0u ||
+        !gn_mvs_sprite_zoom_supported(image, y_zoom))
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    return GN_STATUS_OK;
+}
+
 gn_status gn_private_mvs_render_frame(const gn_instance *instance,
                                       uint32_t width, uint32_t height,
                                       size_t pitch_bytes, uint8_t *pixels,
@@ -3494,6 +3551,160 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
         }
     }
     *out_pixels_produced = (size_t)width * (size_t)height;
+    return GN_STATUS_OK;
+}
+
+static int gn_mvs_buffer_range(const void *buffer, size_t bytes,
+                               uintptr_t *out_begin, uintptr_t *out_end) {
+    if (buffer == NULL || bytes == 0u || out_begin == NULL || out_end == NULL)
+        return 0;
+    const uintptr_t begin = (uintptr_t)buffer;
+    if (bytes > UINTPTR_MAX - begin) return 0;
+    *out_begin = begin;
+    *out_end = begin + (uintptr_t)bytes;
+    return 1;
+}
+
+static int gn_mvs_ranges_overlap(uintptr_t first_begin, uintptr_t first_end,
+                                 uintptr_t second_begin, uintptr_t second_end) {
+    return first_begin < second_end && second_begin < first_end;
+}
+
+GN_API gn_status gn_mvs_audio_capacity_v1(const gn_instance *instance,
+                                           size_t *out_capacity_frames) {
+    if (instance == NULL || out_capacity_frames == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    if (instance->image->profile != GN_MVS_PROFILE_MSX)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    *out_capacity_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_advance_frame_v1(
+    gn_instance *instance, const gn_mvs_frame_request_v1 *request,
+    size_t request_size, gn_mvs_frame_result_v1 *out_result,
+    size_t result_size) {
+    if (instance == NULL || request == NULL || out_result == NULL ||
+        request_size != sizeof(*request) || result_size != sizeof(*out_result))
+        return GN_STATUS_INVALID_ARGUMENT;
+
+    const gn_mvs_frame_request_v1 frame = *request;
+    uintptr_t request_begin = 0u, request_end = 0u;
+    uintptr_t result_begin = 0u, result_end = 0u;
+    if (!gn_mvs_buffer_range(request, sizeof(*request), &request_begin,
+                             &request_end) ||
+        !gn_mvs_buffer_range(out_result, sizeof(*out_result), &result_begin,
+                             &result_end) ||
+        gn_mvs_ranges_overlap(request_begin, request_end,
+                              result_begin, result_end))
+        return GN_STATUS_INVALID_ARGUMENT;
+
+    if (frame.version != GN_MVS_FRAME_REQUEST_V1_VERSION ||
+        (frame.input_mask & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u ||
+        frame.pixel_format != GN_PIXEL_XRGB8888 || frame.width != 320u ||
+        frame.height != 224u || frame.pixels == NULL ||
+        (frame.audio == NULL && frame.audio_capacity_frames != 0u) ||
+        (frame.audio != NULL && frame.audio_capacity_frames <
+                                    GN_MVS_PCM_MAX_OUTPUT_FRAMES) ||
+        frame.audio_capacity_frames > SIZE_MAX /
+            (sizeof(int16_t) * (size_t)2u))
+        return GN_STATUS_INVALID_ARGUMENT;
+
+    const size_t row_bytes = (size_t)frame.width * sizeof(uint32_t);
+    if (frame.pitch_bytes < row_bytes ||
+        frame.pitch_bytes >
+            (SIZE_MAX - row_bytes) / (size_t)(frame.height - 1u))
+        return GN_STATUS_INVALID_ARGUMENT;
+    const size_t required_pixels = frame.pitch_bytes *
+        (size_t)(frame.height - 1u) + row_bytes;
+    if (frame.pixel_capacity_bytes < required_pixels)
+        return GN_STATUS_INVALID_ARGUMENT;
+
+    size_t audio_capacity_bytes = 0u;
+    if (frame.audio != NULL)
+        audio_capacity_bytes = frame.audio_capacity_frames * sizeof(int16_t) *
+                               (size_t)2u;
+    uintptr_t pixels_begin = 0u, pixels_end = 0u;
+    uintptr_t audio_begin = 0u, audio_end = 0u;
+    if (!gn_mvs_buffer_range(frame.pixels, frame.pixel_capacity_bytes,
+                             &pixels_begin, &pixels_end))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (frame.audio != NULL &&
+        !gn_mvs_buffer_range(frame.audio, audio_capacity_bytes,
+                             &audio_begin, &audio_end))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (gn_mvs_ranges_overlap(request_begin, request_end,
+                              pixels_begin, pixels_end) ||
+        gn_mvs_ranges_overlap(result_begin, result_end,
+                              pixels_begin, pixels_end) ||
+        (frame.audio != NULL &&
+         (gn_mvs_ranges_overlap(request_begin, request_end,
+                                audio_begin, audio_end) ||
+          gn_mvs_ranges_overlap(result_begin, result_end,
+                                audio_begin, audio_end) ||
+          gn_mvs_ranges_overlap(pixels_begin, pixels_end,
+                                audio_begin, audio_end))))
+        return GN_STATUS_INVALID_ARGUMENT;
+
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    if (instance->image->mvs_region_count == 0u ||
+        instance->image->profile != GN_MVS_PROFILE_MSX)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    const gn_status video_status = gn_private_mvs_render_frame_preflight(
+        instance, frame.width, frame.height, frame.pitch_bytes, frame.pixels,
+        frame.pixel_capacity_bytes);
+    if (video_status != GN_STATUS_OK) return video_status;
+
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->version = GN_MVS_FRAME_RESULT_V1_VERSION;
+    out_result->reason = GN_RUN_ERROR;
+    out_result->audio_format = GN_AUDIO_S16_INTERLEAVED_STEREO;
+    out_result->audio_sample_rate = UINT32_C(48000);
+    out_result->audio_channels = 2u;
+    out_result->frame_time_denominator = UINT64_C(12000000);
+    out_result->machine_clock_hz_numerator = UINT32_C(12000000);
+    out_result->machine_clock_hz_denominator = 1u;
+
+    const gn_status input_status =
+        gn_set_mvs_inputs(instance, frame.input_mask);
+    if (input_status != GN_STATUS_OK) return input_status;
+
+    gn_mvs_sound *sound = &instance->image->mvs_sound;
+    sound->pcm_active_sink = frame.audio;
+    sound->pcm_active_capacity_frames = frame.audio_capacity_frames;
+    sound->pcm_call_generated_frames = 0u;
+    sound->pcm_call_delivered_frames = 0u;
+    sound->pcm_capture_active = 1u;
+    gn_run_result run;
+    const gn_status run_status = gn_mvs_run_frame_budget(instance, &run);
+    const size_t generated = sound->pcm_call_generated_frames;
+    const size_t delivered = sound->pcm_call_delivered_frames;
+    sound->pcm_active_sink = NULL;
+    sound->pcm_active_capacity_frames = 0u;
+    sound->pcm_capture_active = 0u;
+    sound->pcm_call_generated_frames = 0u;
+    sound->pcm_call_delivered_frames = 0u;
+
+    out_result->requested_cycles = run.requested_cycles;
+    out_result->elapsed_cycles = run.elapsed_cycles;
+    out_result->instructions = run.instructions;
+    out_result->frame_time_numerator = run.elapsed_cycles;
+    out_result->reason = run.reason;
+    out_result->audio_frames_generated = generated;
+    out_result->audio_frames_delivered = delivered;
+    out_result->audio_frames_discarded = generated - delivered;
+    if (run_status != GN_STATUS_OK) return run_status;
+    if (run.reason == GN_RUN_FAULT || run.reason == GN_RUN_ERROR)
+        return GN_STATUS_CPU_FAILURE;
+
+    size_t pixels_produced = 0u;
+    const gn_status render_status = gn_private_mvs_render_frame(
+        instance, frame.width, frame.height, frame.pitch_bytes, frame.pixels,
+        frame.pixel_capacity_bytes, &pixels_produced);
+    if (render_status != GN_STATUS_OK) return render_status;
+    out_result->video_pixels_produced = pixels_produced;
     return GN_STATUS_OK;
 }
 
