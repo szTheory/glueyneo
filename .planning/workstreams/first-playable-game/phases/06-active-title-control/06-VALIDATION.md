@@ -1,8 +1,8 @@
 ---
 phase: "06"
 slug: "active-title-control"
-status: in_progress
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-20"
 ---
@@ -12,8 +12,8 @@ created: "2026-10-20"
 Execution is in Plan 04 after committed Plans 01–03. Four dependent plans contain
 ten tasks. Existing CTest/Unity and Python unittest infrastructure now includes
 the original guest observation/collector chain. The current Plan04 private
-receipt is established; whole-phase compliance and acceptance remain pending
-named verification.
+receipt is established. The task-to-test audit has no uncovered requirement;
+whole-phase goal assessment and named acceptance remain separate.
 
 ## Test Infrastructure
 
@@ -310,3 +310,23 @@ are incomplete. No Plan04 SUMMARY, Phase06 acceptance or named verify-work is
 created. Continue with focused capture-binding/actor-correspondence diagnosis;
 do not start another frontend run until that diagnosis supplies a materially
 new repair candidate.
+
+## Validation Audit 2026-10-23
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+
+## Post-manifest-refresh full-suite rerun — 2026-10-23
+
+After the maintained owned-CPU source manifest was refreshed, the final
+post-wave integration rerun executed
+`ctest --preset owned-debug --output-on-failure --no-tests=error` and exited
+0: **75/75 tests passed** in **138.72 seconds**. `qualification_runner` took
+138.71 seconds; `mvs_import_max_horizon` passed in 19.19 seconds. The owned-debug
+build reported no work. This supersedes the earlier 74/75 suite outcome only
+for current integration status; the original stale-manifest failure remains
+recorded above. The separate selected ASan/UBSan result remains 5/5 without
+diagnostics, and the 3,600-frame test is still ordinary-build-only.

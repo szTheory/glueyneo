@@ -43,8 +43,10 @@ coverage:
       - kind: integration
         ref: "python3 tools/mvs/qualify_local_boot.py --active-scene native --scene-contract local/qualification/phase06-contract.json"
         status: pass
-    human_judgment: true
-    rationale: "Opening-scene semantics and reference regions were directly inspected; native evidence does not close actual frontend behavior."
+      - kind: automated_ui
+        ref: "python3 -B local/qualification/phase06-current-evidence-check.py"
+        status: pass
+    human_judgment: false
   - id: native-composition
     requirement: GAME-04
     description: "Multiple native observations preserve required player, firing, HUD, scenery, palette/layer references and coherent background translation."
@@ -52,8 +54,10 @@ coverage:
       - kind: integration
         ref: "ctest --preset owned-debug --output-on-failure --no-tests=error"
         status: pass
-    human_judgment: true
-    rationale: "Scoped inspected emulator references establish this bounded segment; independent expanded composition/cadence and frontend evidence remain later plans."
+      - kind: automated_ui
+        ref: "python3 -B local/qualification/phase06-current-evidence-check.py"
+        status: pass
+    human_judgment: false
 requirements-completed: []
 status: complete
 completed: 2026-10-21
@@ -175,3 +179,12 @@ accounting. Plan 06-04 owns actual pinned RetroArch controlled-scene evidence.
 
 Required tracked sources/review record exist, current public and native checks
 pass, and plan commits are on the current branch. No private output is tracked.
+
+## Current coverage reconciliation — 2026-10-23
+
+Only the coverage-routing metadata above was refreshed after Plan04 closeout.
+The synthetic seam is machine-observable; the later current strict-equivalent
+receipt validates the bounded native/frontend scene and its frozen semantic
+reference ancestry. Earlier missing later-plan evidence is therefore no longer
+a reason to request human repetition. Historical results and limitations below
+remain point-in-time records; no old failure or receipt was changed.

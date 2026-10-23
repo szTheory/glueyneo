@@ -22,7 +22,7 @@ they do not supply current executable instructions.
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
-- [ ] **Phase 6: Active Title Control** — in progress; Plans06-01–03 complete, Plan04 remains.
+- [ ] **Phase 6: Active Title Control** — 4/4 plans executed; goal verification passed 18/18; named verify-work acceptance pending.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
@@ -38,36 +38,27 @@ privacy/provenance reviews passed. Current security is16/16 closed; historical
 failures and security dispositions remain preserved. Active play and audible
 qualification remain later phases.
 
-Phase06 has three completed plans; Plan04 remains incomplete. Fresh native
-acceptance passes all eight predicates and aggregate at the current evaluator.
-The frontend calibration passed all predicates, was reviewed and frozen; fresh
-paired acceptance completed ten roles/sixty captures, then failed combined
-movement and aggregate while the other seven predicates passed. Projectile
-tracking passed. Only one of two required actor-translation observations
-qualified because the final action silhouette produced tied best translations;
-the paired input transitions were one successful-video sequence apart although
-capture intervals overlapped. Native projection, runtime, schedule, thresholds
-and references are unchanged. Preserve both failed acceptance attempts, the
-earlier incomplete run and passing calibration. Stop further GUI campaigns
-until focused capture-binding/actor-correspondence diagnosis identifies a
-materially new repair.
+Phase06 execution is complete across all four plans. The current original-strict
+frontend receipt validates all eight predicates and aggregate; private native
+and actual pinned RetroArch evidence remain separate from public fixture tests.
+Final owned-debug integration passed75/75 in138.72seconds. The affected
+ASan/UBSan selection passed5/5 in87.30seconds; the3600-frame execution is
+covered separately in the ordinary suite, without claiming sanitizer coverage
+of that full horizon. Initial timeout and stale-manifest failures are preserved.
+Security reports zero blocking open threats; independent reviews are clean.
 
-The calibration exit fix (363d9add/76369b56) remains independently reviewed;
-9b229757 refreshes the CMake source-manifest record. Fresh owned-debug CTest
-passes74/74 in136.40seconds. The selected sdk-asan-ubsan run passes3/4; its
-import-contract CTest timed out at180seconds, and serial reproduction confirmed
-the 3600-frame qualifier subtest exceeds its unchanged120second subprocess
-limit. The private integrity checker validates12/12 and reports acceptance
-false; its focused live-failure and mutation regression passes15/15. A positive
-acceptance receipt remains unexercised. High T-06-12, Task02, acceptance-
-dependent Task03 and whole-phase verification remain open. GAME-03/GAME-04
-remain Pending.
+The whole-phase [goal assessment](phases/06-active-title-control/06-VERIFICATION.md)
+passes18/18 must-haves at its covered source identities. Formal Phase06 and
+GAME-03/GAME-04 acceptance remain pending the separate named verify-work step.
+No labeling or gameplay retry is needed for the current machine-covered claims.
+The optional manual-play input-count guard remains an open usability issue;
+its retired wrapper is not the accepted evidence path. No savestate support,
+audible sound, universal stability or hardware-truth claim follows.
 
-Next: `$gsd-debug Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game`.
-After the focused diagnosis, resume with `$gsd-execute-phase 06 --ws first-playable-game`.
-No phase completion, named verify-work or Phase07 follows from calibration or a
-failed acceptance. See
-[checkpoint](phases/06-active-title-control/06-04-CHECKPOINT.md).
+Next: `$gsd-verify-work 06 --ws first-playable-game`.
+Pause here; do not begin Phase07 or shipping. Older failed campaigns and
+superseded routes remain in the committed checkpoints, debug records and
+[validation history](phases/06-active-title-control/06-VALIDATION.md).
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.
@@ -131,7 +122,7 @@ Plans:
   1. A user can enter the selected active scene in RetroArch and use the documented mapping to move and fire; the effects come from guest execution and emulated input, not title-specific canned output.
   2. A user can see the scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing behavior stated precisely and original slowdown preserved where modeled.
 
-**Plans**: 3/4 plans executed; ten tasks in four dependent waves. Execution is in progress; named verification remains pending.
+**Plans**: 4/4 plans executed; ten tasks in four dependent waves. Goal verification passed18/18; named verify-work acceptance remains pending.
 
 Plans:
 
@@ -149,7 +140,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 06-04-PLAN.md — Actual pinned RetroArch sampled-input/video-bound scene proof, public checks and independent review.
+- [x] 06-04-PLAN.md — Actual pinned RetroArch sampled-input/video-bound scene proof, public checks and independent review.
 
 All waves retain private media/captures locally. Calibration freezes exact
 landmarks, schedules, regions and predicates before fresh paired acceptance;
@@ -189,7 +180,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
-|6. Active Title Control| 3/4 | In Progress; one plan remains |—|
+|6. Active Title Control| 4/4 | Execution complete; verify-work pending | — |
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;

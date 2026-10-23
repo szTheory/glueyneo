@@ -46,8 +46,7 @@ coverage:
       - kind: integration
         ref: "ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_media_contract|mvs_callback_contract|libretro_callback|public_guest_negative_left)$' --output-on-failure --no-tests=error"
         status: pass
-    human_judgment: true
-    rationale: "This proves the synthetic input seam only. Active-title movement, firing, and game-specific action meanings remain unverified."
+    human_judgment: false
 duration: 17min
 completed: 2026-10-20
 status: complete
@@ -122,3 +121,12 @@ Plan 06-01 is complete. Its input seam is ready for Plan 06-02, but GAME-03 rema
 ## Self-Check: PASSED
 
 All six plan artifacts and all four task commits exist in the current history.
+
+## Current coverage reconciliation — 2026-10-23
+
+Only the coverage-routing metadata above was refreshed after Plan04 closeout.
+The synthetic seam is machine-observable; the later current strict-equivalent
+receipt validates the bounded native/frontend scene and its frozen semantic
+reference ancestry. Earlier missing later-plan evidence is therefore no longer
+a reason to request human repetition. Historical results and limitations below
+remain point-in-time records; no old failure or receipt was changed.

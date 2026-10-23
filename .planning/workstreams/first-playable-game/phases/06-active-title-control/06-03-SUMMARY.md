@@ -59,8 +59,10 @@ coverage:
       - kind: integration
         ref: "python3 tools/mvs/qualify_local_boot.py --active-scene native --scene-contract local/qualification/phase06-contract.json"
         status: pass
-    human_judgment: true
-    rationale: "Semantic opening scene and one deliberately revised exact patch were directly inspected; actual frontend evidence remains Plan04."
+      - kind: automated_ui
+        ref: "python3 -B local/qualification/phase06-current-evidence-check.py"
+        status: pass
+    human_judgment: false
 requirements-completed: []
 status: complete
 completed: 2026-10-21
@@ -158,3 +160,12 @@ GAME-03/GAME-04 remain pending remaining execution and named verification.
 Required sources and review record exist; commits are on the current branch.
 Current public, sanitizer and refreshed native evidence pass. Private media,
 images, frame identities and reports remain ignored.
+
+## Current coverage reconciliation — 2026-10-23
+
+Only the coverage-routing metadata above was refreshed after Plan04 closeout.
+The synthetic seam is machine-observable; the later current strict-equivalent
+receipt validates the bounded native/frontend scene and its frozen semantic
+reference ancestry. Earlier missing later-plan evidence is therefore no longer
+a reason to request human repetition. Historical results and limitations below
+remain point-in-time records; no old failure or receipt was changed.

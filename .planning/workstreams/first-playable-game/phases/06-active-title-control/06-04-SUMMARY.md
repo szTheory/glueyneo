@@ -40,6 +40,37 @@ actuals:
   tasks: 3
   commits: 64
 requirements-completed: []
+coverage:
+  - id: sampled-input-video-binding
+    requirement: GAME-03
+    description: "Sampled complete input masks and successful video progress bind original guest output to bounded frontend capture intervals."
+    verification:
+      - kind: integration
+        ref: "ctest --preset owned-debug -R '^(mvs_input_observations|mvs_callback_contract|qualification_frontend_smoke)$' --output-on-failure --no-tests=error"
+        status: pass
+    human_judgment: false
+  - id: strict-frontend-scene
+    requirement: GAME-03
+    description: "Current strict-equivalent producer evidence passes all eight original selected-scene predicates and aggregate."
+    verification:
+      - kind: automated_ui
+        ref: "python3 -B local/qualification/phase06-current-evidence-check.py"
+        status: pass
+    human_judgment: false
+  - id: bounded-composition-and-closeout
+    requirement: GAME-04
+    description: "Selected composition, maximum-horizon execution, sanitizer boundaries and the closed security register have automated evidence and independent review."
+    verification:
+      - kind: integration
+        ref: "ctest --preset sdk-asan-ubsan -R '^(mvs_board_behavior|mvs_callback_contract|mvs_input_observations|mvs_import_contract|mvs_failure_diagnostics)$' --output-on-failure --no-tests=error"
+        status: pass
+      - kind: integration
+        ref: "ctest --preset owned-debug -R '^mvs_import_max_horizon$' --output-on-failure --no-tests=error"
+        status: pass
+      - kind: integration
+        ref: "python3 -B tests/tools/check_security_register.py first-playable-game --require-closed --phase 06"
+        status: pass
+    human_judgment: false
 ---
 
 # Phase 06 Plan 04: Bounded frontend acceptance and closeout
@@ -129,3 +160,16 @@ Phase06 acceptance is claimed by this plan summary.
 The summary path, task commits and both independent review artifacts were
 verified in the current checkout. The private receipt, require-closed gate,
 four affected public CTests, documentation gate and whitespace check passed.
+
+## Post-manifest-refresh full-suite rerun — 2026-10-23
+
+After the maintained owned-CPU source manifest was refreshed, the final
+post-wave integration rerun executed
+`ctest --preset owned-debug --output-on-failure --no-tests=error` and exited
+0: **75/75 tests passed** in **138.72 seconds**. `qualification_runner` took
+138.71 seconds; `mvs_import_max_horizon` passed in 19.19 seconds. The owned-debug
+build reported no work. This fresh run includes the previously failing source
+inventory check. The earlier 74/75 result and its stale-manifest diagnosis are
+preserved in the Evidence and results section. Sanitizer scope is unchanged:
+the selected ASan/UBSan checks passed 5/5, while the 3,600-frame workload stays
+ordinary-build-only.
