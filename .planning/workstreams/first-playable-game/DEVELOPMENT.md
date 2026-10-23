@@ -50,8 +50,8 @@ observations or all historical gates. Never weaken expected results to get green
 - The owned C17 68000 foundation was admitted for a diagnostic subset. That does
   not establish complete 68000 or Neo Geo BIOS/game coverage.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are complete after named Phase05
-  verification on 2026-10-20. Phase06 execution is in progress; GAME-03/GAME-04
-  remain pending. Phase07 has not started.
+  verification on 2026-10-20. Phase06 accepted GAME-03/GAME-04 through 9/9
+  automated UAT checks on 2026-10-23. Phase07 has not started.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
@@ -67,8 +67,8 @@ observations or all historical gates. Never weaken expected results to get green
   frontend, recognizable title and exact identities. The bound capture and
   identity record remain local. Earlier black-frame failure and the second
   debug OCR `unknown` remain preserved; the exact screenshot frame is known
-  only to be at or beyond the 720-successful-video-frame lower bound. This is
-  execution evidence, not named Phase05 verification or phase acceptance. See
+  only to be at or beyond the 720-successful-video-frame lower bound. At that point this was
+  execution evidence; named Phase05 verification subsequently accepted it. See
   [05-04-CHECKPOINT.md](phases/05-selected-mvs-boot/05-04-CHECKPOINT.md).
 - The earlier private main-bus event's exact access and cause remain unknown.
   The earlier title-independent BIOS request/entry predicate (`attract_start`)
@@ -83,7 +83,23 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-Current2026-10-22 route: one current-source frontend calibration passed all
+Current 2026-10-23 route: Phase06 is complete, with 4/4 plans, 18/18 goal
+truths and [9/9 automated UAT checks](phases/06-active-title-control/06-UAT.md).
+Next: `$gsd-discuss-phase 07 --ws first-playable-game`. Pause before starting it.
+
+Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):
+close fully machine-covered UAT from evidence, without a redundant approval
+prompt or mandatory playthrough. Reopen only affected claims after relevant
+implementation/environment/criteria changes or a concrete regression. Add CI
+coverage only for recurring fault value. Optional play and any residual human
+observation must have a specific useful purpose.
+
+## Historical 2026-10-22 route — superseded
+
+The following failed campaign, timeout and open-threat account is preserved
+history, superseded by the current UAT and STATE.md; do not execute its route.
+
+Earlier2026-10-22 route: one current-source frontend calibration passed all
 predicates, was reviewed and frozen; a fresh paired acceptance then failed only
 combined movement and aggregate. Its projectile track passed, but only one of
 two required actor-translation observations qualified: the final action

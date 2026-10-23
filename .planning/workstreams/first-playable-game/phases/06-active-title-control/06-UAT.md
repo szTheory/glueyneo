@@ -150,12 +150,14 @@ check. It is withdrawn rather than recorded as a fabricated human pass or skippe
 acceptance criterion. The nine original automated results and evidence are intact.
 
 The standing project rule in [METHODOLOGY.md](../../../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff)
-supersedes the installed all-auto confirmation prompt. Close this session through
-the installed completion predicate and phase transition. Preserve named GSD pauses:
+supersedes the installed all-auto confirmation prompt. The installed completion
+predicate passed all nine checks with canonical verification required and no
+blockers; `phase.complete` completed Phase06, updated both requirements and
+selected Phase07 as the next phase. Preserve named GSD pauses:
 Phase07 discussion/planning/execution and shipping require their own user direction.
 
-This UAT is closed for its covered source, environment and acceptance scope once
-the completion gate passes. Do not reopen it for administrative document changes
+This UAT is closed for its covered source, environment and acceptance scope.
+Do not reopen it for administrative document changes
 or request another unchanged gameplay run. The next step is
 `$gsd-discuss-phase 07 --ws first-playable-game`.
 

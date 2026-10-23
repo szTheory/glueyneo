@@ -98,6 +98,26 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
+**Standing user direction, reaffirmed 2026-10-23 (PROJECT-D-45):** Target zero
+required human verification/UAT. When every acceptance criterion has adequate
+passing machine evidence, close verify-work from that evidence and report the
+result. Do not invent an approval test or ask for a ceremonial confirmation of
+an automated summary. This project direction supersedes the installed
+verify-work workflow's all-auto-covered confirmation prompt and transition's
+redundant mark-complete prompt for an already authorized verification step.
+It does not auto-start the next named GSD step or phase: retain the separate
+workflow/model pause and concrete next command.
+
+Optional brief gameplay is welcome when it can reveal a specific remaining
+subjective issue; it is not a prerequisite for machine-covered acceptance.
+Before a human handoff, name the narrow claim, the automated route attempted,
+why it cannot decide that claim, and the minimum useful human action. Add
+recurring seam/integration/end-to-end/smoke coverage to existing local/CI
+entrypoints when the fault value justifies its cost. Keep private game evidence
+local. A completed UAT is durable for its covered implementation, environment
+and criteria; administrative planning edits alone do not reopen it or justify
+another gameplay campaign. Record an actual regression as a new finding.
+
 The user clarified that occasional brief normal gameplay feedback is fine; tedious labeling and recurring manual testing are not. There is **no lifetime human-session limit**. Earlier attempts are history, not permission counters. Retire the landmark-labeling route. Automate every claim that machine evidence can reasonably establish; request only brief residual human observations when genuinely needed. Current original-strict qualification is fully automated, so no mandatory human semantic row or gameplay retry remains. Per-invocation host/emulation/output bounds and named workflow pauses still apply. Partial old labels remain unknown/unvalidated, and optional play usability must not be confused with qualified causal evidence.
 
 Default to zero human UAT when deterministic evidence can establish the

@@ -22,7 +22,7 @@ they do not supply current executable instructions.
 
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
-- [ ] **Phase 6: Active Title Control** — 4/4 plans executed; goal verification passed 18/18; named verify-work acceptance pending.
+- [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
 - [ ] **Phase 7: Sound and Scenario Qualification** — unstarted.
 
 ## Current Position
@@ -35,27 +35,30 @@ through pinned RetroArch. The current whole-phase assessment verifies18/18
 truths with no failed behavioral truths and its canonical status is `passed`
 after the user confirmed the bound frontend title capture and the scoped
 privacy/provenance reviews passed. Current security is16/16 closed; historical
-failures and security dispositions remain preserved. Active play and audible
-qualification remain later phases.
+failures and security dispositions remain preserved. That Phase05 evidence
+established boot/title behavior; Phase06 adds the bounded active-play scope
+below. Audible qualification remains Phase07 work.
 
 Phase06 execution is complete across all four plans. The current original-strict
 frontend receipt validates all eight predicates and aggregate; private native
 and actual pinned RetroArch evidence remain separate from public fixture tests.
-Final owned-debug integration passed75/75 in138.72seconds. The affected
-ASan/UBSan selection passed5/5 in87.30seconds; the3600-frame execution is
+The named verify-work rerun passed75/75 in132.17seconds. The affected
+ASan/UBSan selection passed5/5 in89.49seconds; the3600-frame execution is
 covered separately in the ordinary suite, without claiming sanitizer coverage
 of that full horizon. Initial timeout and stale-manifest failures are preserved.
 Security reports zero blocking open threats; independent reviews are clean.
 
 The whole-phase [goal assessment](phases/06-active-title-control/06-VERIFICATION.md)
-passes18/18 must-haves at its covered source identities. Formal Phase06 and
-GAME-03/GAME-04 acceptance remain pending the separate named verify-work step.
-No labeling or gameplay retry is needed for the current machine-covered claims.
+passes18/18 must-haves at its covered source identities. Named
+[UAT](phases/06-active-title-control/06-UAT.md) accepted Phase06 and
+GAME-03/GAME-04 on 2026-10-23: 9/9 checks passed from automated evidence, zero
+issues and zero required human actions. PROJECT-D-45 closes machine-covered
+UAT directly; no approval-summary prompt or gameplay retry remains.
 The optional manual-play input-count guard remains an open usability issue;
 its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
-Next: `$gsd-verify-work 06 --ws first-playable-game`.
+Next: `$gsd-discuss-phase 07 --ws first-playable-game`.
 Pause here; do not begin Phase07 or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
@@ -122,7 +125,7 @@ Plans:
   1. A user can enter the selected active scene in RetroArch and use the documented mapping to move and fire; the effects come from guest execution and emulated input, not title-specific canned output.
   2. A user can see the scene's required graphics, layering, palettes, and scrolling, with the supported scene and unresolved raster/timing behavior stated precisely and original slowdown preserved where modeled.
 
-**Plans**: 4/4 plans executed; ten tasks in four dependent waves. Goal verification passed18/18; named verify-work acceptance remains pending.
+**Plans**: 4/4 plans complete; ten tasks in four dependent waves. Goal verification passed18/18; named automated UAT passed9/9 on 2026-10-23.
 
 Plans:
 
@@ -180,7 +183,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |-------|----------------|--------|-----------|
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
-|6. Active Title Control| 4/4 | Execution complete; verify-work pending | — |
+|6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
 |7. Sound and Scenario Qualification|0/0|Not started|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;

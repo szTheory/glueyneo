@@ -18,6 +18,8 @@ Trustworthy Neo Geo emulation that other software can embed easily.
 
 - First Playable Game Phase05 (accepted 2026-10-20) establishes the selected unmodified local MVS import path, distinct load failures and safe recovery, and guest-executed title/attract output in pinned RetroArch 1.22.2. All four plans and three named UAT checks passed; the user confirmed the bound title capture. Exact media identities and captures stay local. Active play, scrolling, audible sound, broad compatibility and hardware fidelity remain unqualified. See [05-UAT.md](workstreams/first-playable-game/phases/05-selected-mvs-boot/05-UAT.md).
 
+- First Playable Game Phase06 (accepted 2026-10-23) establishes guest-driven movement, firing, release, combined controls, required composition and scrolling for the first-character Mission1 opening segment in pinned RetroArch. All four plans, 18/18 phase-goal truths and 9/9 automated UAT checks pass; no manual confirmation is required under PROJECT-D-45. Exact media/captures remain local; sound and broader compatibility remain unqualified. See [06-UAT.md](workstreams/first-playable-game/phases/06-active-title-control/06-UAT.md).
+
 ### Active
 
 Current milestone: **v0.1 — CPU/bus diagnostic SDK alpha**. Its first delivery target is an offline installable C library that executes an original deterministic diagnostic through its ordinary native API. A stub API or green automation without meaningful execution does not satisfy it.
@@ -86,7 +88,7 @@ The local repository began with preparation only. During Phase 03 execution on 2
 | PROJECT-D-27–33: Source-qualified diagnostics and measurement before optimization | Prevents correlated oracle errors and unsupported performance claims | — No baseline measured |
 | PROJECT-D-34–40: Small CI, reviewed PRs, release-please and complete draft publication | Makes frequent delivery repeatable while binding artifacts to tested commits | — Remote authority/event qualification pending |
 | PROJECT-D-41–44: One current contract and rolling milestones | Preserves provenance without freezing speculative designs | — Adopted for planning; implementation unverified |
-| PROJECT-D-45: Shift-left automated acceptance; human handoff only for irreducibly human or external evidence | Removes repeat UAT toil while keeping unknowns honest and CI proportional | — Default for planning and verification; apply per-phase |
+| PROJECT-D-45: Shift-left automated acceptance; human handoff only for irreducibly human or external evidence | Removes repeat UAT toil while keeping unknowns honest and CI proportional | — Reaffirmed 2026-10-23: close fully machine-covered UAT without a summary approval prompt; reopen only for relevant evidence/criteria changes or an actual regression. Optional play is feedback; named workflow/model pauses remain. See [METHODOLOGY.md](METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff) |
 | PROJECT-D-46: Reconcile current evidence before planning more gap work | Prevents stale reports and status routing from generating unchanged plans; ordinary in-scope debugging does not require another whole-phase audit | — Phase 01 routing workaround remains specific to the demonstrated runtime defect in [preparation evidence](preparation/2026-10-04-gsd-verification-loop.md); refreshed phase verdicts remain required for phase acceptance |
 | PROJECT-D-47: Keep candidate receipt disposition separate from phase admission | A frozen experiment receipt can remain unqualified while a fresh whole-phase verifier admits the bounded scope; status routing follows the verifier and canonical planning docs | — Phase 01 passed 10/10; candidate receipt remains unchanged and original-silicon saved PC remains unknown |
 | PROJECT-D-48: Permit a bounded C++14 ymfm exception for first-playable-game | The user prioritizes reaching playable sound efficiently and accepts this isolated dependency; retain a private C interface so later replacement can proceed incrementally | — User approved 2026-10-07; admitted 2026-10-12 with Phase 04 for the bounded synthetic YM2610 workload behind the private C interface (source/state, isolation, deterministic timing and static/shared consumer evidence). Game sound remains Phase 07 scope. C remains the default, and no C rewrite is promised |
@@ -112,4 +114,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-20 after First Playable Game Phase05 acceptance; milestone lifecycle remains workstream-scoped.*
+*Last updated: 2026-10-23 after First Playable Game Phase06 automated acceptance; milestone lifecycle remains workstream-scoped.*

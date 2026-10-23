@@ -1,29 +1,30 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-milestone_name: First Playable Game
-current_phase: 06
-current_phase_name: Active Title Control
-current_plan: 4
-status: ready_for_verification
-stopped_at: Phase06 Plan04 complete; phase-goal assessment passed 18/18; named verify-work pending
-last_updated: "2026-10-23T18:50:43Z"
-state_head: df182537ebd4bef22986370cc7a977d11d6febe5
+status: ready_to_discuss
+stopped_at: Phase06 automated UAT complete; pause before Phase07 discussion
+last_updated: "2026-10-23T19:48:02Z"
+state_head: a77027d15101e572c981f879ee57166ebcc14064
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 70
   completed_plans: 70
+  percent: 75
+milestone_name: First Playable Game
 last_activity: 2026-10-23
-last_activity_desc: Plan04 closeout committed; full suite 75/75, sanitizers 5/5, strict frontend receipt valid, phase goal passed18/18.
+current_phase: 07
+current_phase_name: Sound and Scenario Qualification
+current_plan: Not started
+last_activity_desc: Phase06 accepted with 9/9 automated UAT checks; GAME-03/GAME-04 Complete; zero required human verification.
 ---
 
 # Project State
 
-Phase06 execution is complete: Plans06-01–04 have committed summaries. The
-whole-phase goal assessment passes18/18 must-haves at its recorded covered
-identities. Formal Phase06 acceptance and GAME-03/GAME-04 remain pending the
-separate named verify-work step. Phase07 is unstarted.
+Phase06 is complete and accepted on 2026-10-23: Plans06-01–04 are complete,
+the phase-goal assessment passes18/18, and named automated UAT passes9/9 with
+zero issues or residual human-only criteria. GAME-03/GAME-04 are Complete.
+Phase07 is unstarted; discussion is the next named step.
 
 ## Current evidence
 
@@ -33,8 +34,8 @@ separate named verify-work step. Phase07 is unstarted.
   source/configuration binding and clean exit. Native evidence remains
   distinct. Criteria, regions, schedules and thresholds were fixed before
   acquisition; previous failed reports and frozen references are preserved.
-- Final owned-debug integration and prior-phase regression gate passed75/75 in
-  138.72seconds. Selected ASan/UBSan checks passed5/5 in87.30seconds without
+- Named verify-work integration and prior-phase regression gate passed75/75 in
+  132.17seconds. Selected ASan/UBSan checks passed5/5 in89.49seconds without
   diagnostics. The3600-frame guest/capture test runs separately in the ordinary
   suite; no full-horizon sanitizer coverage is claimed. Earlier timeout and
   stale-manifest failures remain recorded.
@@ -45,12 +46,13 @@ separate named verify-work step. Phase07 is unstarted.
 
 ## Next action
 
-`$gsd-verify-work 06 --ws first-playable-game`
+`$gsd-discuss-phase 07 --ws first-playable-game`
 
-Pause at this named workflow boundary. Do not auto-chain verify-work, Phase07,
-shipping or a new GUI campaign. No labeling or gameplay retry is required for
-this accepted machine-evidence scope. Occasional brief normal play remains
-optional feedback, with clear instructions and a prepared harness.
+Pause before Phase07 discussion, planning, execution or shipping. PROJECT-D-45
+closes fully machine-covered UAT without a redundant confirmation; it preserves
+this workflow/model pause. Do not reopen Phase06 for administrative changes or
+an unchanged playthrough. Optional brief normal play remains feedback when it
+answers a specific residual question; it is not an acceptance prerequisite.
 
 ## Limits and preserved history
 
@@ -66,7 +68,8 @@ renderer correctness and physical hardware truth remain distinct. No audible
 sound, full-game, performance or universal stability claim follows. The next
 sound/scenario phase requires its own user-directed workflow.
 
-See [Plan04 summary](phases/06-active-title-control/06-04-SUMMARY.md),
+See [completed automated UAT](phases/06-active-title-control/06-UAT.md),
+[Plan04 summary](phases/06-active-title-control/06-04-SUMMARY.md),
 [goal verification](phases/06-active-title-control/06-VERIFICATION.md),
 [validation history](phases/06-active-title-control/06-VALIDATION.md),
 [review dispositions](phases/06-active-title-control/06-REVIEW-DISPOSITION.md),
@@ -80,12 +83,13 @@ configuration/preparation edits remain untouched and unstaged.
 [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md), [METHODOLOGY.md](../../METHODOLOGY.md).
 
+Current focus: Phase07 Sound and Scenario Qualification (not started).
 Core value: Trustworthy Neo Geo emulation that other software can embed easily.
 Owned runtime remains C17 with the approved private ymfm exception. Keep
 workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-23T18:50:43Z
-Stopped at: Phase06 Plan04 execution and goal assessment complete; verify-work pending.
-Resume file: phases/06-active-title-control/06-04-SUMMARY.md
+Last session: 2026-10-23T19:48:02Z
+Stopped at: Phase06 automated UAT complete; pause before Phase07 discussion.
+Resume file: None

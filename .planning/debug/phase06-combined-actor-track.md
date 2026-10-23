@@ -1,11 +1,27 @@
 ---
-status: verifying
+status: complete
 trigger: "Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game"
 created: 2026-10-22
 updated: 2026-10-23
 ---
 
-## Current Focus
+## Current Disposition — 2026-10-23
+
+Investigation complete; the old execution route below is superseded by
+[Phase06 automated UAT](../workstreams/first-playable-game/phases/06-active-title-control/06-UAT.md).
+All four plans, 18/18 phase-goal truths and 9/9 machine-covered UAT checks
+passed. The current strict receipt validates all eight predicates and aggregate;
+security has zero blocking open findings. The accepted source/criteria scope
+needs no new campaign, labeling, manual confirmation or unchanged debug rerun.
+Next named step: `$gsd-discuss-phase 07 --ws first-playable-game`; pause there.
+
+This closes the investigation's routing, not every historical causal question.
+No fix to the original silhouette metric, explanation of all older acquisition
+failures, general stability or optional manual-play wrapper repair is claimed.
+The retained failures, diagnoses and unknowns below remain point-in-time evidence.
+Reopen only for a concrete new regression or relevant evidence/criteria change.
+
+## Historical Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Audit/route the new prospectively fixed5512 all-eight strict actual cohort through a truthful equivalent-producer original-strict receipt, preserving old calibration/reviews/failures and legacy validator behavior.
