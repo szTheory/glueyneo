@@ -40,7 +40,10 @@
     "scheduled_snapshot.py": "af62f6daf00b2cbf06fcc58af437f10df0fd1c23f7cbfbc0836eb0798f2c44c7",
     "test_scheduled_snapshot.py": "7f1ee078f1317de4a8c96f540327a8a7e417a428baa5e4892eae73001fa1d5a3",
     "quit_policy.py": "787975d4532725e4eed84768106d0c7e264461f0805466dde220053ab49e873c",
-    "test_quit_policy.py": "a917d248d6f6c48a81ec47b6b638f5cb86ab6141617289d9a0328afd49d8d794"
+    "test_quit_policy.py": "a917d248d6f6c48a81ec47b6b638f5cb86ab6141617289d9a0328afd49d8d794",
+    "LANDMARK-PROTOCOL.md": "a39b6756e526c5e1329b18eaf0d11c971fa0350b546781ffa5d00dbc74a79a01",
+    "landmark_review.py": "c4437c46f669ea2b1bc48cd246339e03435ea013b746ab8e8d336cfa7677b2f1",
+    "test_landmark_review.py": "0535b423a509295e716e83414702349a9177ccf018d4c193dd16f220b6a70e10"
   },
   "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
   "patch_scope": {
@@ -269,5 +272,40 @@
     "compiled_test": "actual extracted source branch rejects first press with default and accepts it with explicit single-press setting; strict time-window boundary preserved",
     "runtime_validation": "UNKNOWN; no GUI invocation",
     "prior_evidence": "failed configs/results unchanged; original bound runner retained with identity map"
+  },
+  "landmark_annotation_study": {
+    "scope": "user-approved capture-only; original criterion/receipts unchanged",
+    "annotators": "two fresh context-isolated model agents, not independent humans/model families",
+    "originals": 12,
+    "images_each": 14,
+    "hidden_exact_repeats_each": 2,
+    "copies_byte_identical": true,
+    "protocol_analysis_preregistered": true,
+    "outputs_frozen_before_comparison": true,
+    "orchestrator_not_annotator": true,
+    "association": {
+      "explicit_marker_identity_agreement": 10,
+      "appearance_only_identity_disagreed": 2,
+      "fallback": "preregistered unblinded description-only review; not third annotation"
+    },
+    "all_localized_landmarks": "ambiguous",
+    "definite_visible_agreement": 0,
+    "uncertainty_overlap": {
+      "head": 12,
+      "sole": 12,
+      "pelvis": 7,
+      "pelvis_unlocalized": 5
+    },
+    "repeat_each": {
+      "candidate_identity_consistent": 2,
+      "landmark_status_consistent": 6,
+      "uncertainty_overlap": 5,
+      "unlocalized": 1
+    },
+    "control_limit": "repeats only; semantic absence/distractor/switch and animation-pivot truth unavailable",
+    "private_coordinates_ids_hashes": "ignored only",
+    "new_private_execution": false,
+    "oracle_adoption": false,
+    "recommendation": "retain strict rejection; independent human/evidence-grounded labels plus invariance/specificity or narrower-claim decision needed"
   }
 }

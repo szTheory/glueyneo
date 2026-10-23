@@ -8,10 +8,10 @@ updated: 2026-10-22
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Completed the bounded offline composite-source audit and separate quit source/config check; independent review confirms available renderer/API provenance cannot ground semantic grouping. No new prototype or private execution.
-expecting: Preserve strict rejection until independent semantic/visible-feature evidence supports a concrete prospective oracle decision; no hardware/physical identity inference from strip provenance.
-next_action: Present the reviewed evidence/claim options in 06-ACTOR-CORRESPONDENCE-DECISION.md. Recommend retaining strict metric and incomplete phase. User may select independent private actor/landmark annotation research with unknown/occlusion/bias controls, or separately scoped guest-semantic research; any oracle adoption requires a new concrete decision. Do not repeat source audit or private timing campaign. Automatic continuation3of3 is exhausted: stop now. Original failure remains unresolved; no archive/phase advance.
-checkpoint: decision on additional evidence/claim scope, not human verification of a repair. Composite prototype was gated out by insufficient source grounding. The one approved private pair remains FAILED/unload.
+test: Completed the user-approved capture-only landmark study. Two fresh context-isolated MODEL annotators each actually viewed14 byte-identical shuffled PNGs, including2 hidden repeats. Protocol/analysis preregistered before outputs, frozen before comparison; contextual orchestrator excluded as annotator. Independent schema/lineage/arithmetic review passes.
+expecting: Ambiguous image-region agreement supports model consistency only. Independent human/semantic truth, animation invariance, unknown specificity and physical-pivot evidence remain missing; no oracle adoption/original repair.
+next_action: Present the reviewed remaining evidence/claim decision. Recommend strict metric and incomplete phase. For a prospective oracle, user must choose independent human/evidence-grounded actor or visible-landmark annotations with unknown/occlusion/disagreement and invariance/specificity evidence, or explicitly narrower visible-feature claim design. Do not add another model rater, guest-semantic research, private execution or timing campaign under this completed capture-only scope.
+checkpoint: decision on remaining evidence/claim scope, not human verification of a fix. All original failures remain unchanged; original debug unresolved, not archived.
 
 reasoning_checkpoint:
   hypothesis: Exact callback selection plus matched held fullmask input age does not suffice to make the current silhouette criterion qualify this measured pair; early and final action correspondence remains nonunique.
@@ -44,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Preregistered capture-only landmark protocol, two fresh context-isolated model annotators, frozen outputs, exact-repeat controls and independent schema/lineage/arithmetic review.
+  found: Each annotator actually viewed14 shuffled byte-identical PNGs (12 originals+2 repeats), without roles/order/desired vectors. Orchestrator excluded. All12 same-image appearances match:10 explicit-marker identity agreements,2 preregistered appearance-only/identity-disagreed via unblinded description review. All localized landmarks ambiguous; head/sole uncertainty overlaps12/12, pelvis7/12 plus5unlocalized, no definite-visible agreement. Per-rater repeats retain identity/candidate2/2 and statuses6/6;5 localized comparisons overlap,1 unlocalized. Sole-airborne schema and unknown/ambiguity handling verified by6 regressions. Original/packaged PNGs and sealed outputs unchanged.
+  implication: Model consistency is not independent human/physical truth, animation-invariant pivot or semantic-negative-control specificity. No threshold or criterion change. Preserve strict failure; remaining scope requires independent evidence or explicitly narrower prospective claim decision, not another model rater/timing rerun.
+
 
 - timestamp: 2026-10-22
   checked: Bounded offline source-only composite semantic-grounding audit, retained ownership negative, separate actual-config/quit-source check and independent review.

@@ -170,23 +170,36 @@ byte-identical. This establishes neither semantic-player position nor identical
 hidden guest/hardware phase; source selection and matched held age alone did not
 repair the silhouette rejection in this pair. Original acceptance stays false.
 
-The bounded offline composite-source audit is complete and negative. Available
-renderer/API provenance does not ground semantic actor grouping: VRAM writes store
-raw offset/value; active lists contain strip indices; sticky links inherit raster
-placement while independent heads reset it. The protocol exposes start flags, not
-an actor-to-sprite map. Combining heads by proximity or favorable motion would add
-an ungrounded heuristic. Retained six captures/twelve candidate components remain
-multi-root with no unanimous baseline; the prior launch-lineage caveat remains.
-No composite prototype, new private execution or GUI run was performed. This does
-not prove that all possible semantic-association methods are impossible.
+The approved capture-only landmark study is complete. Protocol and analysis
+rules were preregistered before outputs. Two fresh context-isolated MODEL
+annotators each viewed14 shuffled opaque-ID PNGs (12 originals+2 hidden exact
+repeats). All copies are byte-identical; outputs were frozen before comparison.
+The contextual orchestrator was excluded as an annotator. Actual images,
+coordinates, IDs and maps stay ignored; no new emulation/GUI execution occurred.
 
-Recommend retaining the strict metric and incomplete phase. Before expanding
-scope, choose either independent private actor-component/visible-landmark
-annotations with explicit unknown/occlusion and bias controls, or separately
-approved guest-semantic research. Any prospective oracle must state whether it
-measures visible feature displacement or independently grounded semantic position;
-neither is hardware truth automatically. No criterion, receipt or runtime change
-is approved here. The automatic continuation budget is exhausted; stop now.
+All12 same-image appearances match:10 share explicit marker identity;2 retain
+identity disagreement and use preregistered appearance-only association. That
+fallback was unblinded description-only review, not a third visual annotation.
+Every localized landmark is ambiguous. Head/sole uncertainty rectangles overlap
+12/12; pelvis overlaps7/12, with5 unlocalized. Definite-visible agreement is0;
+this does not mean localization is absent. Each rater's hidden repeats retain
+candidate/identity2/2 and landmark-status6/6;5 uncertainty comparisons overlap,
+with1 unlocalized. Independent schema/byte-lineage/arithmetic review agrees.
+
+This is model consistency/uncertainty evidence, not independent human truth,
+model-family independence, physical position or animation-invariant actor pivot.
+Exact repeats do not establish semantic-absence/distractor/switch specificity or
+animation invariance; those known-truth controls are unavailable in this set.
+Validation tests are not semantic negative controls. No displacement threshold,
+acceptance criterion, oracle or original failed receipt was changed.
+
+Recommend retaining strict rejection and the incomplete phase. A prospective
+oracle needs independent human/evidence-grounded actor or visible-landmark labels
+with unknown/occlusion/disagreement controls, plus invariance/specificity evidence.
+Alternatively, explicitly select a narrower visible-feature displacement claim
+before reviewing a new design. Another model rater or timing rerun supplies no
+missing truth. Prior composite-source/single-anchor negatives and lineage caveats
+remain valid; no new source association or original repair is claimed.
 
 The separate quit check confirms both measured configs omit quit_press_twice;
 pinned defaults require two presses, but each helper call posts one immediate
@@ -260,3 +273,10 @@ disposable local translation unit. It skips explicitly when that cache is absent
 The extracted frontend code retains the pinned GPL license/notices already linked
 above; the small original policy constant and test orchestration use MIT. This is
 not a runtime dependency and does not validate OS event arrival or GUI shutdown.
+
+LANDMARK-PROTOCOL.md preregisters the capture-only annotation study.
+landmark_review.py validates complete coverage, finite semantic/airborne labels,
+uncertainty bounds and required unknowns. It separates definite-visible agreement
+from ambiguous-region overlap and never computes acceptance or displacement.
+The six regressions validate data handling, not semantic-truth specificity. All
+actual annotation content remains ignored.
