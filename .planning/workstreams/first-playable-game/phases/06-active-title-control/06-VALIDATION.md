@@ -11,8 +11,9 @@ created: "2026-10-20"
 
 Execution is in Plan 04 after committed Plans 01–03. Four dependent plans contain
 ten tasks. Existing CTest/Unity and Python unittest infrastructure now includes
-the original guest observation/collector chain. Whole-phase compliance and
-acceptance remain pending final private frontend evidence and named verification.
+the original guest observation/collector chain. The current Plan04 private
+receipt is established; whole-phase compliance and acceptance remain pending
+named verification.
 
 ## Test Infrastructure
 
@@ -22,7 +23,7 @@ acceptance remain pending final private frontend evidence and named verification
 | Config file | CMakeLists.txt; CMakePresets.json |
 | Quick run command | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_board_behavior|mvs_media_contract|mvs_callback_contract)$' --output-on-failure --no-tests=error` |
 | Full suite command | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --output-on-failure --no-tests=error` |
-| Measured runtime | Current full public suite: 73/73 in 138.26 seconds. Final affected four public checks: 32.00 seconds; importer checks dominate that focused run. No guest performance claim. |
+| Measured runtime | Plan04 full owned-debug run: 74/75; the sole failure was the stale generated CMake source digest. After the maintained manifest refresh, the affected inventory gate passed 1/1. The full suite was not repeated after this metadata-only change. No guest performance claim. |
 
 ## Sampling Rate
 
@@ -118,10 +119,10 @@ No machine-observable criterion is assigned to a person by default. After trying
 - [x] No three consecutive implementation tasks without automated feedback.
 - [x] Missing test cases are introduced before their acceptance command is used.
 - [x] No watch-mode commands or zero-test success.
-- [ ] Current-revision public and private outcomes recorded separately.
-- [ ] Validation execution complete; only then set compliance fields based on evidence.
+- [x] Current-revision public and private outcomes recorded separately.
+- [x] Plan04 validation execution and closeout evidence recorded; phase-level compliance remains for named verification.
 
-**Approval:** Finalized planning map; execution and named phase verification pending.
+**Approval:** Plan04 execution evidence recorded; named phase verification pending.
 
 ## Current execution evidence
 
@@ -217,6 +218,56 @@ compliance, final security closure and whole-phase goal verification remain
 pending; no failed composition check is reclassified as manual-only or passed.
 Concrete next named command:
 `$gsd-debug Phase06 Plan04 interval-only composition oracle --ws first-playable-game`.
+
+
+### Final Plan 04 current-revision reconciliation — 2026-10-23
+
+This section supersedes the preceding continuation status for the current
+receipt and Plan04 closeout. Earlier failed, incomplete and rejected campaigns
+remain retained as historical evidence; this reconciliation does not erase or
+reclassify them.
+
+- `python3 -B local/qualification/phase06-current-evidence-check.py` returned
+  `evidence_valid` with `frontend_acceptance_established=true`. The exact strict
+  receipt validates its parent, current source/configuration identities,
+  producer proof and report binding. All eight original predicates and the
+  aggregate pass for ten frontend roles and sixty captures. No criterion,
+  region, schedule, threshold or frozen contract changed. Private report,
+  receipt and capture identities remain local.
+- The accepted scene remains the first character on foot at the opening of
+  Mission1: horizontal movement, firing away from melee, release, combined
+  direction/fire, and a short sustained camera/background-scroll segment.
+  Classic mapping is Up/Down/Left/Right to P1 directions, RetroPad B/A/Y/X to
+  Neo Geo A/B/C/D, Select to Coin1 and Start to P1 Start. Only Neo Geo A was
+  observed as firing; other title-specific button actions remain unqualified.
+- Source-qualified cadence remains 202,752 MVS clocks per nominal frame from
+  the documented 24 MHz master clock, 12 MHz 68000 clock and 264 x 768 CPU
+  clocks per frame. Host pacing is distinct. Screenshot intervals remain
+  bounded observations; exact submitted capture frames are unresolved. This
+  evidence is not analog RGB, performance, general stability, physical-board
+  truth or full-game compatibility. Audible sound remains Phase07.
+- `cmake --preset owned-debug` and `cmake --build --preset owned-debug` passed.
+  The full registered suite ran 75 tests: 74 passed and only
+  `owned_cpu_inventory_check` failed because the tracked CMake source digest was
+  stale after the new CTest registration. The maintained manifest refresh
+  updated that digest; the affected inventory gate then passed 1/1. All other
+  74 checks passed in that full run. The entire 75-test suite was not repeated
+  after this metadata-only refresh.
+- The 3,600-frame guest/capture boundary is a separate ordinary-build CTest and
+  passed 1/1 in 18.61 seconds, asserting all requested/completed frames, input
+  masks and captures at frames 0 and 3599. The original 120-second subprocess
+  timeout was retained. The bounded sanitizer selection passed 5/5 in 87.30
+  seconds without diagnostics. It retains real short guest pixels, malformed
+  inputs and over-limit rejection; the 3,600-frame workload is not claimed as
+  ASan/UBSan-covered. The original sanitizer timeout is recorded as resource
+  diagnosis, not a sanitizer fault.
+- Independent source review found no critical, warning or informational
+  findings. The separate documentation, source-manifest and security
+  disposition review is recorded in the final review artifact. Security
+  consistency and require-closed gates are reported with the closeout checks.
+- The separate named `$gsd-verify-work 06 --ws first-playable-game` remains
+  pending. This plan-level reconciliation does not mark GAME-03/GAME-04 or
+  Phase06 accepted.
 
 
 ### Current post-fix execution — 2026-10-22
