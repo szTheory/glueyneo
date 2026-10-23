@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: combined-debug-snapshot-frontend-ready-console-locked
+checkpoint: combined-debug-public-target-prototype-measured-mvs-decision
 source_head: 52c69d1b
 requirements_completed: []
 coverage:
@@ -59,16 +59,17 @@ The [reviewed disposition](06-ACTOR-CORRESPONDENCE-DECISION.md) records actual
 synthetic PNG measurements and exact source trace. Final mutable-buffer/false-task-
 config widths are 8/3/4 and requested skews 6/1/2; all three stamps/masks 0/1/0,
 source identities and cleanup passed independent review. Earlier locked and
-missing-stamp failures remain preserved. Current physical unlock is required before the prepared run.
+missing-stamp failures remain preserved. The public run completed after the user restored readiness.
 No universal width-at-most-three, private exact-frame or semantic-player claim follows.
 
-The user selected that public-only interface. Both pristine and integrated
-OpenGL Xcode frontends now build on host arm64 with distinct identities and no
-GNU configs/workarounds. Independent actual-run preflight passes, conditional on
-physical availability. Current flags positively report locked/on-console; no
-new-protocol GUI invocation or PNG result exists. After unlock/readiness, recheck
-availability and manifests, then execute one40s/200-frame public diagnostic with
-owned cleanup. Continue with
+The selected public-only interface and prearm extension now have independently
+reviewed actual PNG results. Absolute64/right-edge70+4/release-edge93+3 match
+three PNG/source/copy records64/74/96 and masks0/1/0, clean exit and owned cleanup.
+No current physical blocker remains. Original actor acceptance is unresolved.
+The next scope decision is the concrete diagnostic-only MVS metadata extension
+and one two-role/twelve-shot combined pair in the disposition, preserving all
+existing bounds/criteria/frozen receipts. No private code/use before approval.
+Continue after that decision with
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
 all acceptance/security failures below retain their status.

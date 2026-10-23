@@ -115,27 +115,35 @@ After successful enqueue only the encoding worker releases storage; the producer
 releases on failed enqueue before handoff. One producer and one load per process
 are assumed. This is experimental host state, not a reentrant native-core API.
 
-Nine compiled checks cover delayed encoding/producer overwrite, dispatch order,
-mask binding, redraw bypass, malformed metadata, ownership and allocation failure.
-The allocation test compiles the actual task-init guard extracted from the patch
-with an injected NULL allocator, then verifies caller snapshot release.
+Fifteen compiled protocol/dispatch/allocator checks plus a PNG filename-reuse
+regression cover exact future targets, future full-mask edges (already-held masks
+are not edges), continuous hold through the offset, deadline boundaries/expiry,
+integer overflow, missed/blank callbacks and one pending ownership. Requests use
+the existing environment transport; no sockets or files control the frontend.
+The old F8-next mode remains distinct from explicit source targets.
 
-The diagnostic GNFX adapter compiled and linked. The existing pinned OpenGL
-Xcode profile now builds both pristine baseline (27.264s) and snapshot-integrated
-frontend (25.418s), arm64, with two jobs and 120-second invocation bounds.
-Only the runtime patch and owned C/header enter the successful integration;
-GNU-generated configs and build-workaround patches are absent. Both artifact
-identities and full source ancestry are retained. Independent preflight checked
-the experimental identity separately from the official frontend, mutable producer
-buffer, threaded encoding, real software PNG path, armed-target/metadata-to-PNG
-checks and owned cleanup.
+Both actual public runs are independently reviewed. The first next-callback run
+captured 61/78/95 with masks0/1/0; Python readiness skews3/4/2 and conservative
+source widths4/4/4 remain distinct from the frontend's actual selected frames.
+The extension prearmed absolute64, then right-edge+4 and release-edge+3. Actual
+sampled edges70/93 selected64/74/96 with masks0/1/0; all three real PNG stamps,
+source records, full ACK tuples and copied metadata agree exactly. The threaded
+worker read mutable-producer submissions through owned copies. One producer
+filename was reused, while all three immutable PNG evidence copies stayed valid.
+The 3.035s run had114 source records, clean0 exit and both owned children reaped.
 
-**Actual new-protocol PNG behavior is UNKNOWN.** A fresh read-only console query
-reports on-console and screen-locked. No new GUI invocation or keep-awake child
-was started. After physical unlock, recheck availability and current identities,
-then run exactly one prepared bounded public-GNFX diagnostic (40s/200 frames,
-threaded worker, owned temporary keep-awake assertion, finally cleanup). No private
-campaign, semantic-player, equal-phase or acceptance claim follows.
+The existing OpenGL Xcode profile built the extension in30.514s with host arm64,
+two jobs and a120s bound. Only runtime patch/module enter; GNU configs/build
+workarounds remain absent. A sandbox keyboard preflight failure with zero children
+was retained; the reviewed run used normal event-service permissions after fresh
+unlocked-console and full identity checks. No more GUI runs are proposed here.
+
+This is a measured public-synthetic source-selection result, not an original-game
+fix. It does not identify a semantic player, synchronize independent guest states,
+prove equal absolute input/hardware phase, or establish a private accepted receipt.
+See the [next decision](../../.planning/workstreams/first-playable-game/phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
+for a bounded diagnostic-only MVS extension requiring approval beyond the current
+explicit public-only scope. No private implementation or run has been performed.
 
 Earlier failures remain preserved: the GNU profile's menu header omission was
 reproduced on pristine source and corrected for both objects; unused-microphone

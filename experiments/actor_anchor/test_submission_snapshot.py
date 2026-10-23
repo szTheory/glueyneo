@@ -10,6 +10,12 @@ class Metadata(c.Structure):
     _fields_ = [(name, c.c_uint32) for name in ('version', 'size', 'sequence', 'mask')]
 
 
+class Request(c.Structure):
+    _fields_ = [(name, c.c_uint32) for name in
+               ('version', 'size', 'mode', 'target_sequence', 'transition_mask',
+                'offset', 'deadline_sequence')]
+
+
 class SnapshotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,6 +37,8 @@ class SnapshotTests(unittest.TestCase):
         cls.lib.gn_snapshot_release.argtypes = [c.c_void_p]
         cls.lib.gn_snapshot_release.restype = c.c_bool
         cls.lib.gn_snapshot_target.restype = c.c_uint32
+        cls.lib.gn_snapshot_arm.argtypes = [c.POINTER(Request)]
+        cls.lib.gn_snapshot_arm.restype = c.c_bool
         cls.render_type = c.CFUNCTYPE(None, c.c_void_p, c.c_uint, c.c_uint, c.c_size_t)
         cls.capture_type = c.CFUNCTYPE(None)
         cls.lib.gn_snapshot_dispatch.argtypes = [c.c_void_p, c.c_uint, c.c_uint,
@@ -141,6 +149,91 @@ class SnapshotTests(unittest.TestCase):
         capture = self.capture_type(lambda: events.append('queue'))
         self.lib.gn_snapshot_dispatch(self.pixels, 320, 224, 1280, False, render, capture)
         self.assertEqual(events, ['render'])
+        self.assertFalse(self.lib.gn_snapshot_ready())
+
+    def tick(self, seq, mask=0):
+        self.assertTrue(self.metadata(seq, mask))
+        return self.submit()
+
+    def arm(self, mode=2, target=4, mask=0, offset=0, deadline=4, **changes):
+        request = Request(1, c.sizeof(Request), mode, target, mask, offset, deadline)
+        for name, value in changes.items():
+            setattr(request, name, value)
+        return self.lib.gn_snapshot_arm(c.byref(request))
+
+    def decoded(self):
+        metadata = Metadata()
+        pixels = self.lib.gn_snapshot_begin_encode(c.byref(metadata))
+        self.assertTrue(bool(pixels))
+        self.assertTrue(self.lib.gn_snapshot_release(pixels))
+        return metadata.sequence, metadata.mask
+
+    def test_absolute_prearm_captures_exact_future_target_not_next_callback(self):
+        self.assertFalse(self.tick(1))
+        self.assertTrue(self.arm())
+        self.assertFalse(self.arm(target=5, deadline=5))  # one pending
+        self.assertFalse(self.tick(2))
+        self.assertFalse(self.tick(3))
+        self.assertTrue(self.tick(4))
+        self.assertEqual(self.decoded(), (4, 0))
+        self.assertTrue(self.lib.gn_snapshot_request())
+        self.assertEqual(self.lib.gn_snapshot_target(), 5)  # old F8-next mode
+        self.assertTrue(self.tick(5))
+        self.assertEqual(self.decoded(), (5, 0))
+
+    def test_transition_requires_future_successful_edge_and_continuous_hold(self):
+        self.assertFalse(self.tick(1, 1))  # already held at arm is not an edge
+        self.assertTrue(self.arm(3, 0, 1, 2, 8))
+        for seq, mask in ((2, 1), (3, 0), (4, 1), (5, 1)):
+            self.assertFalse(self.tick(seq, mask))
+        self.assertEqual(self.lib.gn_snapshot_target(), 6)
+        self.assertTrue(self.tick(6, 1))
+        self.assertEqual(self.decoded(), (6, 1))
+
+    def test_transition_offset_zero_at_deadline_captures_same_callback(self):
+        self.assertFalse(self.tick(1))
+        self.assertTrue(self.arm(3, 0, 1, 0, 2))
+        self.assertTrue(self.tick(2, 1))
+        self.assertEqual(self.decoded(), (2, 1))
+
+    def test_deadline_missing_edge_or_late_latch_never_falls_back(self):
+        for offset, masks in ((0, (0, 0)), (1, (0, 1))):
+            self.assertTrue(self.lib.gn_snapshot_reset())
+            self.assertFalse(self.tick(1))
+            self.assertTrue(self.arm(3, 0, 1, offset, 3))
+            self.assertFalse(self.tick(2, masks[0]))
+            self.assertFalse(self.tick(3, masks[1]))
+            self.assertFalse(self.lib.gn_snapshot_ready())
+            self.assertFalse(self.metadata(4, 1))
+
+    def test_transition_hold_break_and_offset_overflow_reject(self):
+        self.assertFalse(self.tick(1))
+        self.assertTrue(self.arm(3, 0, 1, 2, 8))
+        self.assertFalse(self.tick(2, 1))
+        self.assertFalse(self.tick(3, 0))
+        self.assertFalse(self.metadata(4, 1))
+        self.assertTrue(self.lib.gn_snapshot_reset())
+        self.assertFalse(self.tick(1))
+        self.assertTrue(self.arm(3, 0, 1, 0xfffffffd, 0xffffffff))
+        self.assertFalse(self.tick(2, 0))
+        self.assertFalse(self.tick(3, 1))  # late edge addition would wrap
+        self.assertFalse(self.lib.gn_snapshot_ready())
+
+    def test_malformed_stale_request_and_missed_video_fail_closed(self):
+        cases = ({'target': 1, 'deadline': 1}, {'deadline': 5}, {'version': 0},
+                 {'size': 27}, {'size': 29}, {'mode': 0}, {'mask': 1},
+                 {'mode': 3, 'target': 0, 'mask': 1024},
+                 {'mode': 3, 'target': 0, 'offset': 3},
+                 {'mode': 3, 'target': 0, 'offset': 0xffffffff})
+        for changes in cases:
+            self.assertTrue(self.lib.gn_snapshot_reset())
+            self.assertFalse(self.tick(1))
+            self.assertFalse(self.arm(**changes))
+            self.assertFalse(self.metadata(2))
+        self.assertTrue(self.lib.gn_snapshot_reset())
+        self.assertFalse(self.tick(1))
+        self.assertTrue(self.arm(target=2, deadline=2))
+        self.assertFalse(self.metadata(3))  # missing target callback cannot be replaced
         self.assertFalse(self.lib.gn_snapshot_ready())
 
 

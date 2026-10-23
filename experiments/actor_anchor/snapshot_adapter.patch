@@ -38,10 +38,40 @@
      const gn_frame_request request = {
          input_mask, GN_PIXEL_XRGB8888, GN_FRAME_WIDTH, GN_FRAME_HEIGHT,
          GN_FRAME_PITCH, (uint8_t *)pixels, GN_FRAME_BYTES, audio_samples,
-@@ -540,7 +542,16 @@
+@@ -540,7 +542,46 @@
          return;
      }
 
++    static unsigned gn_probe_request_stage;
++    static uint32_t gn_probe_right_edge;
++    static uint32_t gn_probe_previous_mask;
++    const uint32_t gn_probe_sequence = (uint32_t)(mvs_observations.successful_video_sequence + 1u);
++    gn_snapshot_request_spec gn_probe_request = {GN_SNAPSHOT_VERSION, sizeof(gn_snapshot_request_spec),
++        GN_SNAPSHOT_ABSOLUTE, 64u, 0u, 0u, 64u};
++    bool gn_probe_offer = false;
++    if (gn_probe_previous_mask != 1u && input_mask == 1u)
++        gn_probe_right_edge = gn_probe_sequence;
++    if (gn_probe_request_stage == 0u && gn_probe_sequence >= 8u)
++        gn_probe_offer = true;
++    else if (gn_probe_request_stage == 1u && gn_probe_sequence > 64u) {
++        gn_probe_request.mode = GN_SNAPSHOT_TRANSITION;
++        gn_probe_request.target_sequence = 0u;
++        gn_probe_request.transition_mask = 1u;
++        gn_probe_request.offset = 4u;
++        gn_probe_request.deadline_sequence = 150u;
++        gn_probe_offer = true;
++    } else if (gn_probe_request_stage == 2u && gn_probe_right_edge != 0u &&
++               gn_probe_sequence > gn_probe_right_edge + 4u) {
++        gn_probe_request.mode = GN_SNAPSHOT_TRANSITION;
++        gn_probe_request.target_sequence = 0u;
++        gn_probe_request.transition_mask = 0u;
++        gn_probe_request.offset = 3u;
++        gn_probe_request.deadline_sequence = 190u;
++        gn_probe_offer = true;
++    }
++    if (gn_probe_offer && environment_cb(GN_SNAPSHOT_REQUEST_ENV, &gn_probe_request))
++        ++gn_probe_request_stage;
++    gn_probe_previous_mask = (uint32_t)input_mask;
 +    const gn_snapshot_metadata metadata = {GN_SNAPSHOT_VERSION, sizeof(gn_snapshot_metadata),
 +        (uint32_t)(mvs_observations.successful_video_sequence + 1u), (uint32_t)input_mask};
 +    if (!environment_cb(GN_SNAPSHOT_ENV, (void*)&metadata)) {

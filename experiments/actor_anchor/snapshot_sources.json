@@ -1,10 +1,10 @@
 {
-  "scope": "Public synthetic experimental frontend baseline and patched builds observed; preflight reviewed; actual protocol PNG UNKNOWN due locked console; no private acceptance",
+  "scope": "Public synthetic prearmed absolute/transition capture measured and independently reviewed; original private acceptance unresolved",
   "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
   "frontend_source_pairs": {
     "runloop.c": {
       "original": "0a7414cce55674b37a2c08f371b95b1533b83d895bf3d1083d7fc48fb1e8c657",
-      "modified": "115ef47315332156107e99c1e0859490c651e34fe5f8243907b48286790cc518"
+      "modified": "4701c4d2a59a3c073e5c9f04019951af7a12c9beb977c75793d652f9b9421bb7"
     },
     "retroarch.c": {
       "original": "a7558611e34d6b800cde3290ec155bafb05820fcfc9c9e59543c6c7407ea8fd6",
@@ -28,12 +28,12 @@
     }
   },
   "adapter_original_sha256": "98bf316f3abee0ccbdd689d98e2e63bf3e69a56548ab199eb06e7e5edc658cb7",
-  "adapter_patched_sha256": "a4da288124c3de1f02ecc66188e21ffccb127a359109744e61d2154293686ea1",
+  "adapter_patched_sha256": "6159f9bba6bd33e36cc047f6a62a65b9edd580756cb7cf89f3c0dfb20ec98d2d",
   "public_files_sha256": {
-    "snapshot_frontend.patch": "fe0363d2030c25483ddabf18b3511b4a6ed66ed2b41d9da6f35495889f1de094",
-    "snapshot_adapter.patch": "8d426dca025a349c166473ad3a5565318f717b4f3dcf0c3f79bbd528c261c794",
-    "submission_snapshot.c": "ad1b3cfee212215499b8012e16ffa92807253da85cc67f1bdf3124dc9d3c95b7",
-    "submission_snapshot.h": "e76ceef4e44f7e5c18ecdeb02baa5a213a5f5a00fb52ba5e9ad0825fd559dde3",
+    "snapshot_frontend.patch": "5926bdc0ecee31f320525134aedb7da4bc86b0dc302a8d63fb5944306228e9be",
+    "snapshot_adapter.patch": "63fc5a3bcb2c1b4d2e1926cfeec34d8a4db0c5ff38301dda82963c1e48cc57db",
+    "submission_snapshot.c": "27a7da6a3f506fc2e90bc210b66d714e1fb2f73f4be4b4dde3c4a32ebf39e5a5",
+    "submission_snapshot.h": "c9d4c8047e8a371bce4e29b40b7a5dc91828bbd264ed47befc63359d6b779f52",
     "snapshot_build_macos.patch": "0fb0b21a139378ca383e3527af856e0e72fcf5ff3bf6e4e64bb5a9cfaf652f25"
   },
   "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
@@ -52,11 +52,11 @@
   "failed_gnu_build_profile": "GNU macOS profile tested with target-local CoreFoundation include, microphone disabled, system zlib; full build fails in unchanged Cocoa UI sources",
   "observed_opengl_xcode_build": {
     "baseline_executable_sha256": "cfa7d7e667d1ac1efa0905c5123fe7fe58397ec82142f8cb88423019f354b3c5",
-    "integrated_executable_sha256": "6d00b103487ec2ac49bd8edb6d1856106e6a2f582ffff12678aad58ab7d76e85",
+    "integrated_executable_sha256": "3340e5e3cf5653f3437a99c8b0f118158196eaeef7223ff2760eac414c195149",
     "app_info_sha256": "17e93675fc15091856248655c77cc7c90a5634edeac01354fe4f72caa57ba4bc",
-    "run_manifest_sha256": "a7183c7095436311c6996e367f95f04d5bc50f96d0d139d24f4e6ea1681a5e6b",
+    "run_manifest_sha256": "00f568ad0b09be2a694a2ed18d98536b3e4cb0d0a517811e6923efd4db3a796c",
     "baseline_build_seconds": 27.264460083999438,
-    "integrated_build_seconds": 25.418270082998788,
+    "integrated_build_seconds": 30.51415674999589,
     "xcode_version": "Xcode 26.6\nBuild version 17F113",
     "project": "pkg/apple/RetroArch.xcodeproj",
     "scheme": "RetroArch",
@@ -69,6 +69,115 @@
     ],
     "bounds": "jobs2;120s per build; automatic package resolution disabled",
     "runtime_changes": "snapshot_frontend.patch plus owned submission_snapshot.c/h only; no GNU build patch/config files",
-    "actual_protocol_png": "UNKNOWN; physical console locked; no GUI attempt"
+    "actual_protocol_png": "three reviewed prearm captures match ABS64/right-edge70+4/release-edge93+3; public only"
+  },
+  "actual_next_callback_result": {
+    "selected": [
+      [
+        61,
+        0
+      ],
+      [
+        78,
+        1
+      ],
+      [
+        95,
+        0
+      ]
+    ],
+    "source_interval_widths": [
+      4,
+      4,
+      4
+    ],
+    "readiness_target_skews": [
+      3,
+      4,
+      2
+    ],
+    "duration_seconds": 2.575,
+    "cleanup": {
+      "owned_frontend_reaped": true,
+      "owned_assertion_reaped": true
+    },
+    "retained_manifest_sha256": "a7183c7095436311c6996e367f95f04d5bc50f96d0d139d24f4e6ea1681a5e6b",
+    "qualification": "one public synthetic run; readiness target differs from frontend selection"
+  },
+  "actual_prearm_result": {
+    "request_acknowledgements": [
+      [
+        2,
+        64,
+        0,
+        0,
+        64
+      ],
+      [
+        3,
+        0,
+        1,
+        4,
+        150
+      ],
+      [
+        3,
+        0,
+        0,
+        3,
+        190
+      ]
+    ],
+    "sampled_input_edges": [
+      [
+        70,
+        1
+      ],
+      [
+        93,
+        0
+      ]
+    ],
+    "expected_selected_submissions": [
+      [
+        64,
+        0
+      ],
+      [
+        74,
+        1
+      ],
+      [
+        96,
+        0
+      ]
+    ],
+    "frontend_copied_metadata": [
+      [
+        64,
+        0
+      ],
+      [
+        74,
+        1
+      ],
+      [
+        96,
+        0
+      ]
+    ],
+    "duration_seconds": 3.035,
+    "cleanup": {
+      "owned_frontend_reaped": true,
+      "owned_assertion_reaped": true
+    },
+    "frontend_exit_code": 0,
+    "source_records": 114,
+    "png_sha256": [
+      "ba7ae8159acfda18f31fc8de82ce407d48d09c65e7763dbc78eae497ed812142",
+      "af6352e32066ecf80fd776719aa9d98ce1ceb6df4cf2157ea94e748e2e7f66a7",
+      "b74462590df341285cc2f7d29bb035f89822b1e51c421e88a1a6e27c6b7889b7"
+    ],
+    "qualification": "one public synthetic run; exact requested successful-video selection; no semantic player/equal guest phase/hardware/private acceptance claim"
   }
 }

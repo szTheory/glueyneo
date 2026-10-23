@@ -5,11 +5,18 @@
 #include <stddef.h>
 #include <stdint.h>
 #define GN_SNAPSHOT_ENV 0x47534e50u
+#define GN_SNAPSHOT_REQUEST_ENV 0x47534e51u
 #define GN_SNAPSHOT_VERSION 1u
 #define GN_SNAPSHOT_PIXELS (320u * 224u)
 typedef struct {
     uint32_t version, size, sequence, mask;
 } gn_snapshot_metadata;
+enum { GN_SNAPSHOT_ABSOLUTE = 2, GN_SNAPSHOT_TRANSITION = 3 };
+typedef struct {
+    uint32_t version, size, mode, target_sequence, transition_mask, offset,
+             deadline_sequence;
+} gn_snapshot_request_spec;
+bool gn_snapshot_arm(const gn_snapshot_request_spec *request);
 bool gn_snapshot_metadata_set(const gn_snapshot_metadata *metadata);
 bool gn_snapshot_enabled(void);
 bool gn_snapshot_request(void);

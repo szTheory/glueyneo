@@ -10,8 +10,8 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: Physical unlock/readiness pending with root; no GUI while current read-only flags report locked/on-console. Once actual readiness arrives, recheck ioreg console availability and current run-manifest hashes, then run python3 local/qualification/phase06-snapshot-acquisition.py run once (40s/200frames/threadedworker/ownedcaffeinate-d-i120/finallycleanup). Pristine/integrated OpenGL arm64 builds and independent preflight pass; actual new-protocol PNG remains UNKNOWN. No private adoption.
-checkpoint: human-action; user selected option1 implementation scope persists, but current screen lock requires physical unlock. Root owns the single pending readiness question. No duplicate question, unlock automation, GUI retry or architecture approval request.
+next_action: Present the concrete PUBLIC-SAFE decision proposal in 06-ACTOR-CORRESPONDENCE-DECISION.md: diagnostic-only MVS callback metadata plus exactly one combined action/control pair at existing caps (2roles/12shots,<=3600active+8192safetyframes/role,<=120s/role,unchanged255/256records). Current approval was explicitly public-only; do not implement/run private extension or mutate frozen receipts before decision. Public prearm actual3PNG64/74/96 matches edges70+4/93+3; original actor acceptance remains unresolved.
+checkpoint: decision; selected public prototype is complete and independently measured, not original debug resolution. Approve or decline only the concrete experimental MVS extension/pair scope; no production/acceptance adoption. No physical blocker remains.
 
 reasoning_checkpoint:
   hypothesis: The pinned macOS GNU build profile omits CoreFoundation declarations for menu_displaylist.c although its Apple-only block uses CFBundleRef, CFStringRef and Boolean.
@@ -44,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Actual next-callback and public prearm extension runs, compiled boundary/filename regressions and independent final result review.
+  found: Next-callback PNGs match61/78/95 masks0/1/0, widths4/4/4 and earlier readiness skews3/4/2. The reviewed extension prearms ABS64/right-edge+4/release-edge+3 through existing environment transport; actual edges70/93 produce three immutable PNG/copy/source matches64/74/96 masks0/1/0. Full ACK precedes each relevant edge. One producer filename reused; owned snapshots preserve all bytes. Prearm run3.035s/114records, clean0exit, both cleanup true. Malformed/stale/deadline/overflow/hold checks pass; reviewer repaired impossible-offset admission and harness filename reuse with meaningful regressions. Sandbox-only zero-child preflight failure and all prior evidence retained.
+  implication: Public source-selection mechanism measured, not semantic-player/equal guest phase/hardware/private acceptance proof. Selected public task is complete; original actor failure remains. Concrete bounded diagnostic-only MVS extension/pair requires scope decision before private implementation/use; no frozen contract/adoption change.
+
 
 - timestamp: 2026-10-22
   checked: Fresh pristine Xcode profiles, bounded baseline/integrated builds, independent source/artifact/actual-run preflight and current read-only availability.

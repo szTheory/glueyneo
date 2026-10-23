@@ -7,24 +7,21 @@ acceptance remains false. All earlier failed evidence is preserved.
 
 ## Current disposition
 
-The user selected option1: implement the proposed public-synthetic-only snapshot
-interface. That C prototype and reproducible source patches are now implemented;
-nine compiled ownership/protocol/allocator checks pass, the metadata adapter links,
-and the three modified frontend seam objects compile. The pristine and snapshot-integrated frontends now build using the existing
-OpenGL Xcode project with explicit host arm64, in27.264s and25.418s. No GNU configs
-or build workarounds enter this route; only the runtime patch and owned module.
-Distinct artifacts, source identities and bounded actual-run harness passed
-independent preflight. Prior GNU, sandbox-query and missing-Metal failures remain
-preserved; no component installation or production/private change occurred.
+The user selected the public-only snapshot prototype; it is now implemented,
+built and measured in two independently reviewed actual frontend runs. The first
+next-callback run matched selected61/78/95, masks0/1/0, while its earlier Python
+readiness targets differed by3/4/2. The prearm extension selected absolute64 and
+future right-edge+4/release-edge+3; sampled edges70/93 yielded exact PNG/copy/source
+matches64/74/96, masks0/1/0. The 3.035s invocation had114 records, clean0 exit,
+threaded encoding and complete owned cleanup. One producer filename was reused;
+three immutable capture copies retained the evidence. Earlier failures and inputs
+are preserved. No current physical blocker remains; no further GUI run is planned.
 
-Current physical checkpoint: fresh read-only console flags report locked and
-on-console. **No actual new-protocol GUI invocation or PNG measurement exists.**
-After the user unlocks and indicates readiness, recheck availability/manifest
-identities and run `python3 local/qualification/phase06-snapshot-acquisition.py run`
-once. It bounds40s/200 frames, compares actual PNG stamps against frontend-armed
-submission and copied metadata (distinct from Python readiness target), and cleans
-up owned frontend/keep-awake children. Original acceptance/Plan04/Phase06 remain
-incomplete. The earlier measurements below belong to the prior frontend diagnostic.
+This completes the selected public diagnostic, not the original actor defect.
+Source-selected successful-video identity is established for this synthetic run;
+semantic-player identity, equal independent guest phase and private acceptance
+remain unproven. The next scope decision is the diagnostic-only MVS proposal below.
+No private code/use or frozen contract/receipt change has been made.
 
 The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
 measurements and independent review. Preserve the earlier locked/zero-capture
@@ -75,11 +72,11 @@ the synthetic tests. It did not independently replay the overlay. Source and
 exact private measurements remain ignored. No evaluator, native schedule,
 threshold, region, control or acceptance contract changed.
 
-## Approved bounded acquisition prototype (actual execution unmeasured)
+## Implemented public acquisition design (measured above)
 
-The selected public-synthetic-only producer-owned snapshot experiment requires
+The implemented public-synthetic-only producer-owned snapshot experiment uses
 a new disposable frontend/adapter diagnostic interface and artifact identity;
-this is a prospective architecture proposal, not an adopted acceptance repair.
+this design is measured above; private acceptance adoption remains out of scope.
 The adapter supplies versioned metadata immediately before its valid software
 `video_cb`: next successful-video sequence and the input mask sampled for that
 submission. The frontend pairs that metadata with exactly that callback, deep-copies
@@ -210,3 +207,50 @@ resolved. The selected source-anchor diagnostic is complete; continue the
 unresolved original debug with the acquisition diagnostic above. Return to
 `$gsd-execute-phase 06 --ws first-playable-game` only after the debug disposition.
 Do not start named verify-work, Phase07 or shipping.
+
+## Next decision: diagnostic-only MVS metadata and one combined pair
+
+Recommend extending only a disposable adapter's valid MVS video-callback seam
+with the same versioned next-successful-video/full-sampled-mask metadata and
+one-pending request API. Use immutable request descriptors derived from the
+existing combined action/control role schedule; keep native masks/cycles, role
+horizon, capture targets, regions, thresholds, controls and evaluator unchanged.
+No player-memory lookup, title-specific runtime rule or semantic-position oracle.
+Restore/preserve the original MVS observation cadence: do not transfer the public
+per-frame GNFX diagnostic cadence into private runs.
+
+Before launch, bind production/native archive, experimental adapter/frontend,
+patches/module, compiler/profile/configuration, request descriptors and local input
+identities. Independently review callback ancestry and a dry-run record budget.
+Keep the official frontend validator and all frozen receipts unchanged; experimental
+identities must have a separate diagnostic route and must never mint acceptance.
+Do not mutate selected media or import new inputs.
+
+Proposed execution is exactly **two serial roles**, combined action and matching
+control, at most **six real immutable screenshots each (twelve total)**. Use the
+maintained bounds in `tests/libretro/retroarch_smoke.py`: at most3600 active frames
+per role, frontend safety cap8192 frames per role, and wall deadline
+`min(existing role timeout,120 seconds)` per role (at most240 seconds pair total).
+Keep at most64 existing mask events per role, producer255/collector256 record caps,
+and existing bounded logs. No cap increase; abort if a prelaunch budget cannot fit.
+Owned keep-awake, if needed, is `-d -i -t300` with finally stop/wait; no `-u`, unlock
+or system-setting changes. All commercial captures/reports remain ignored locally.
+No ten-role campaign, unrelated sanitizer rerun, frozen receipt rewrite or adoption.
+
+Predeclare source request targets from the current schedule before the fresh pair.
+Require ACK before its relevant input edge, exact selected metadata/PNG/source
+binding and unchanged producer masks; reject late/missed/expired targets, altered
+ownership or missing ancestry. Revalidate captured RGB with the existing retained
+replay method, preserving its implementation-oracle limits. Evaluate the existing
+combined criterion diagnostically, preserving failures even if results improve.
+Neither a selected frame nor a passing pair establishes semantic-player truth,
+equal absolute guest/input phase, hardware correctness or aggregate acceptance.
+
+The strongest alternative is further public-only stress of timing/blank/ownership
+failure paths, which avoids private scope but cannot settle the original private
+silhouette failure. Confidence is high in the measured public mechanism, moderate
+in transfer of callback metadata to MVS, and low that it alone repairs the original
+metric. A private source mismatch, insufficient unchanged record budget or a failed
+pair would change the recommendation. **Approval needed:** only this experimental
+MVS metadata extension and one bounded diagnostic pair; no production/private
+acceptance-contract adoption. No implementation begins before that decision.

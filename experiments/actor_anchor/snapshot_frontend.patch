@@ -8,17 +8,28 @@
  #include <stdlib.h>
  #include <stdarg.h>
  #include <stdint.h>
-@@ -2576,6 +2577,9 @@
+@@ -2576,6 +2577,20 @@
           break;
        }
 
++      case GN_SNAPSHOT_REQUEST_ENV:
++      {
++         const gn_snapshot_request_spec *request = (const gn_snapshot_request_spec*)data;
++         bool accepted = gn_snapshot_arm(request);
++         if (accepted)
++            RARCH_LOG("[GN_REQUEST] mode=%u target=%u mask=%u offset=%u deadline=%u accepted=1\n",
++                  request->mode, request->target_sequence, request->transition_mask,
++                  request->offset, request->deadline_sequence);
++         return accepted;
++      }
++
 +      case GN_SNAPSHOT_ENV:
 +         return gn_snapshot_metadata_set((const gn_snapshot_metadata*)data);
 +
        case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
        {
           struct retro_log_callback *cb = (struct retro_log_callback*)data;
-@@ -4628,12 +4632,25 @@
+@@ -4628,12 +4643,25 @@
   * Initializes libretro callbacks, and binds the libretro callbacks
   * to default callback functions.
   **/

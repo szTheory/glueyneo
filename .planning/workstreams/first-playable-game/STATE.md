@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; snapshot frontend built/preflight reviewed; physical console locked; original acceptance unresolved
+stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; MVS diagnostic scope decision pending; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Approved snapshot frontend now builds on existing OpenGL Xcode profile; actual new-protocol PNG remains unmeasured because console is locked. Original acceptance, Plan04 and Phase06 remain incomplete.
+last_activity_desc: Public snapshot and prearmed target selection pass actual synthetic PNG review; diagnostic-only MVS extension/pair proposal pending. Original acceptance, Plan04 and Phase06 remain incomplete.
 ---
 
 # Project State
@@ -80,15 +80,16 @@ window screening remains diagnostic only; see the
 [reviewed disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
 Actual public-GNFX screenshots are independently reviewed; final mutable-buffer/
 false-task-config widths are 8/3/4, skews 6/1/2. Prior failures are retained and
-owned children reaped. Current physical unlock is required before the prepared run.
+owned children reaped. The public run completed after the user restored readiness.
 
-Pristine and integrated OpenGL Xcode builds pass with distinct arm64 artifacts;
-source identities and bounded-run preflight are reviewed. Current console flags
-confirm locked/on-console; no new-protocol GUI invocation occurred. After physical
-unlock/readiness, recheck availability and current manifests, then run the single
-prepared public diagnostic. See the
-[disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
-Exact continuation: `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
+Public next-callback and prearmed target runs are complete/reviewed. Exact
+prearmed source targets64/74/96 matched three real PNGs, masks0/1/0, with owned
+cleanup; no current physical blocker remains. The original actor defect is open.
+Next decision: approve only experimental MVS metadata plus one bounded combined
+pair (two roles/twelve shots at unchanged existing caps), as concretely specified
+in the [disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
+No private implementation/use or frontend-contract adoption before that decision.
+Continuation after decision: `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 No private adoption or acceptance repair follows from synthetic frame identity.
 Task02 and acceptance-dependent Task03 remain incomplete; GAME-03/GAME-04 Pending,
 T-06-12 open. After focused debug, resume
@@ -129,5 +130,5 @@ failed results remain in their committed artifacts and the
 ## Session
 
 **Last session:** 2026-10-22T23:07:56Z
-**Stopped at:** Approved snapshot frontend built/preflight reviewed; console locked; original combined acceptance and selected sanitizer timeout unresolved
+**Stopped at:** Public snapshot prototype measured; MVS diagnostic scope decision pending; original combined acceptance and selected sanitizer timeout unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md
