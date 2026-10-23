@@ -170,18 +170,32 @@ byte-identical. This establishes neither semantic-player position nor identical
 hidden guest/hardware phase; source selection and matched held age alone did not
 repair the silhouette rejection in this pair. Original acceptance stays false.
 
-Next bounded diagnostic: inspect whether composite sprite ownership can be
-independently grounded in source before prototyping actor correspondence. The
-prior single-allocation-anchor negative remains valid. Require a source-defined
-association independent of favorable displacement, then test animation-offset
-compensation, slot reuse, occlusion and merged actors with known synthetic truth.
-If semantic identity cannot be grounded, record that limitation and present the
-concrete oracle alternatives/evidence needed for decision. Keep strict rejection
-as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
-passing receipt or additional private pair follows without a reviewed decision.
-The cleanup failure is separately source-qualified for investigation: pinned
-RetroArch defaults to requiring two quit presses, while the harness sent one;
-actual causal sufficiency and a future clean-exit repair remain unverified.
+The bounded offline composite-source audit is complete and negative. Available
+renderer/API provenance does not ground semantic actor grouping: VRAM writes store
+raw offset/value; active lists contain strip indices; sticky links inherit raster
+placement while independent heads reset it. The protocol exposes start flags, not
+an actor-to-sprite map. Combining heads by proximity or favorable motion would add
+an ungrounded heuristic. Retained six captures/twelve candidate components remain
+multi-root with no unanimous baseline; the prior launch-lineage caveat remains.
+No composite prototype, new private execution or GUI run was performed. This does
+not prove that all possible semantic-association methods are impossible.
+
+Recommend retaining the strict metric and incomplete phase. Before expanding
+scope, choose either independent private actor-component/visible-landmark
+annotations with explicit unknown/occlusion and bias controls, or separately
+approved guest-semantic research. Any prospective oracle must state whether it
+measures visible feature displacement or independently grounded semantic position;
+neither is hardware truth automatically. No criterion, receipt or runtime change
+is approved here. The automatic continuation budget is exhausted; stop now.
+
+The separate quit check confirms both measured configs omit quit_press_twice;
+pinned defaults require two presses, but each helper call posts one immediate
+Escape down/up pulse. A source-extracted compiled regression shows that the first
+press is rejected by the default and accepted with an explicit false setting;
+strict double-press time boundaries are retained. The future disposable runner
+now writes that setting using quit_policy.py. Original bound runner bytes and all
+failed configs/results are retained. No GUI validation followed: effective key
+arrival/actual cleanup causality remain unknown; no runtime repair is claimed.
 
 Earlier failures remain preserved: the GNU profile's menu header omission was
 reproduced on pristine source and corrected for both objects; unused-microphone
@@ -239,3 +253,10 @@ Retain the upstream [COPYING](https://github.com/libretro/RetroArch/blob/69a4f0e
 and original file notices. No frontend binary or runtime dependency is admitted.
 Original acceptance, semantic player association and equal-phase evidence remain
 unresolved. No production/private predicate, schedule or configuration changed.
+
+The optional test_quit_policy.py reads the separately pinned open-source frontend
+cache and checks its digests before compiling the original quit branch into a
+disposable local translation unit. It skips explicitly when that cache is absent.
+The extracted frontend code retains the pinned GPL license/notices already linked
+above; the small original policy constant and test orchestration use MIT. This is
+not a runtime dependency and does not validate OS event arrival or GUI shutdown.

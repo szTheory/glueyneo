@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; MVS exact-source pair measured; combined still fails and both unloads failed; original acceptance unresolved
+stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; Composite source audit ungrounded; strict metric retained; evidence/claim decision needed; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -105,18 +105,32 @@ byte-identical. This establishes neither semantic-player position nor identical
 hidden guest/hardware phase; source selection and matched held age alone did not
 repair the silhouette rejection in this pair. Original acceptance stays false.
 
-Next bounded diagnostic: inspect whether composite sprite ownership can be
-independently grounded in source before prototyping actor correspondence. The
-prior single-allocation-anchor negative remains valid. Require a source-defined
-association independent of favorable displacement, then test animation-offset
-compensation, slot reuse, occlusion and merged actors with known synthetic truth.
-If semantic identity cannot be grounded, record that limitation and present the
-concrete oracle alternatives/evidence needed for decision. Keep strict rejection
-as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
-passing receipt or additional private pair follows without a reviewed decision.
-The cleanup failure is separately source-qualified for investigation: pinned
-RetroArch defaults to requiring two quit presses, while the harness sent one;
-actual causal sufficiency and a future clean-exit repair remain unverified.
+The bounded offline composite-source audit is complete and negative. Available
+renderer/API provenance does not ground semantic actor grouping: VRAM writes store
+raw offset/value; active lists contain strip indices; sticky links inherit raster
+placement while independent heads reset it. The protocol exposes start flags, not
+an actor-to-sprite map. Combining heads by proximity or favorable motion would add
+an ungrounded heuristic. Retained six captures/twelve candidate components remain
+multi-root with no unanimous baseline; the prior launch-lineage caveat remains.
+No composite prototype, new private execution or GUI run was performed. This does
+not prove that all possible semantic-association methods are impossible.
+
+Recommend retaining the strict metric and incomplete phase. Before expanding
+scope, choose either independent private actor-component/visible-landmark
+annotations with explicit unknown/occlusion and bias controls, or separately
+approved guest-semantic research. Any prospective oracle must state whether it
+measures visible feature displacement or independently grounded semantic position;
+neither is hardware truth automatically. No criterion, receipt or runtime change
+is approved here. The automatic continuation budget is exhausted; stop now.
+
+The separate quit check confirms both measured configs omit quit_press_twice;
+pinned defaults require two presses, but each helper call posts one immediate
+Escape down/up pulse. A source-extracted compiled regression shows that the first
+press is rejected by the default and accepted with an explicit false setting;
+strict double-press time boundaries are retained. The future disposable runner
+now writes that setting using quit_policy.py. Original bound runner bytes and all
+failed configs/results are retained. No GUI validation followed: effective key
+arrival/actual cleanup causality remain unknown; no runtime repair is claimed.
 
 Continue: `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 No private adoption or acceptance repair follows from synthetic frame identity.
@@ -159,5 +173,5 @@ failed results remain in their committed artifacts and the
 ## Session
 
 **Last session:** 2026-10-22T23:07:56Z
-**Stopped at:** Public snapshot prototype measured; MVS exact-source pair measured; combined still fails and both unloads failed; original combined acceptance and selected sanitizer timeout unresolved
+**Stopped at:** Public snapshot prototype measured; Composite source audit ungrounded; strict metric retained; evidence/claim decision needed; original combined acceptance and selected sanitizer timeout unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md

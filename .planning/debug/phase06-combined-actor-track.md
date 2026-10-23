@@ -8,10 +8,10 @@ updated: 2026-10-22
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
-expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: Inspect source-defined composite sprite ownership/association without GUI; preserve the prior single-allocation negative. Only prototype actor correspondence if semantic association can be grounded independently of favorable displacement; test animation compensation, slot reuse, occlusion and merged actors against synthetic truth. If ungroundable, specify concrete oracle alternatives/evidence for decision; retain strict rejection as strongest alternative. Any changed acceptance oracle requires a concrete reviewed decision before adoption. No further private GUI pair is authorized by the spent one-pair approval. Separately investigate source-qualified single-press vs default two-press quit behavior without claiming its causal sufficiency. Both actual roles failed unload; original actor acceptance remains false/unresolved.
-checkpoint: original defect unresolved; selected diagnostic pair finished as FAILED with12 retained RGB-matched captures. No request to verify a fix, no archive, no named workflow advance.
+test: Completed the bounded offline composite-source audit and separate quit source/config check; independent review confirms available renderer/API provenance cannot ground semantic grouping. No new prototype or private execution.
+expecting: Preserve strict rejection until independent semantic/visible-feature evidence supports a concrete prospective oracle decision; no hardware/physical identity inference from strip provenance.
+next_action: Present the reviewed evidence/claim options in 06-ACTOR-CORRESPONDENCE-DECISION.md. Recommend retaining strict metric and incomplete phase. User may select independent private actor/landmark annotation research with unknown/occlusion/bias controls, or separately scoped guest-semantic research; any oracle adoption requires a new concrete decision. Do not repeat source audit or private timing campaign. Automatic continuation3of3 is exhausted: stop now. Original failure remains unresolved; no archive/phase advance.
+checkpoint: decision on additional evidence/claim scope, not human verification of a repair. Composite prototype was gated out by insufficient source grounding. The one approved private pair remains FAILED/unload.
 
 reasoning_checkpoint:
   hypothesis: Exact callback selection plus matched held fullmask input age does not suffice to make the current silhouette criterion qualify this measured pair; early and final action correspondence remains nonunique.
@@ -44,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Bounded offline source-only composite semantic-grounding audit, retained ownership negative, separate actual-config/quit-source check and independent review.
+  found: VRAM register writes carry raw offset/value/modulo; active lists identify raster strips; sticky controls inherit placement and independent heads reset it. No cross-head semantic actor relation exists in inspected renderer/API; progress protocol only provides start flags. Existing six captures/twelve candidate components are multi-root and baseline is not unanimous; original overlay launch-lineage caveat remains. No composite prototype/new private execution. Both measured configs omit quit_press_twice, whose pinned default is true; helper sends one immediate Escape pulse per call. A source-extracted compiled regression verifies the default first-press rejection and future explicit-false acceptance, including strict time-window boundary. Future disposable runner writes that setting; original bound runner/configs/results are retained. No GUI follows; actual policy/key arrival and cleanup repair remain unverified.
+  implication: Stop composite implementation before inventing a favorable-motion grouping. Retain strict current rejection and incomplete phase; broader independent annotation or guest-semantic evidence needs an explicit scoped decision. No global impossibility/physical-truth/cleanup-fix claim. Automatic continuation budget exhausted; root must return to user rather than resume.
+
 
 - timestamp: 2026-10-22
   checked: Independently reviewed conditional admission/actual pair, source masks/ages, immutable PNG ownership, bounded full RGB replay and unchanged combined evaluator.

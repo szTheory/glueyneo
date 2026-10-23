@@ -38,7 +38,9 @@
     "scheduled_snapshot.c": "9c6bac02dedc51546d4f87d309454f0fe416650f151490076b3c24c700eb64f0",
     "scheduled_snapshot.h": "b28b16594b3b692ab1307ad8beb6f6b29ee25c5d407b580c261f574e4627685b",
     "scheduled_snapshot.py": "af62f6daf00b2cbf06fcc58af437f10df0fd1c23f7cbfbc0836eb0798f2c44c7",
-    "test_scheduled_snapshot.py": "7f1ee078f1317de4a8c96f540327a8a7e417a428baa5e4892eae73001fa1d5a3"
+    "test_scheduled_snapshot.py": "7f1ee078f1317de4a8c96f540327a8a7e417a428baa5e4892eae73001fa1d5a3",
+    "quit_policy.py": "787975d4532725e4eed84768106d0c7e264461f0805466dde220053ab49e873c",
+    "test_quit_policy.py": "a917d248d6f6c48a81ec47b6b638f5cb86ab6141617289d9a0328afd49d8d794"
   },
   "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
   "patch_scope": {
@@ -230,5 +232,42 @@
     "projectile_track": true,
     "early_final_action_tied_best_count": 2,
     "original_acceptance": "unresolved"
+  },
+  "composite_source_grounding": {
+    "inspected_head": "a9d63531",
+    "outcome": "available renderer/API provenance insufficient for semantic composite grouping",
+    "new_prototype": false,
+    "new_private_execution": false,
+    "source_sha256": {
+      "src/instance.c": "6a6711c381d43157d4ee2e36c50091011c79f1417700e619b00784f8f26b675e",
+      "src/sdk_private.h": "20d35adc96d2b63b81f9298c4f340c0d95e192418321db0c6ce198b7e174162f",
+      "include/glueyneo/glueyneo.h": "d4413527d472a9a37e0b66eb2f33459676d469a5dc32dad9dcdc66ebe56de748",
+      "experiments/actor_anchor/probe.py": "ab81cdba10ae34cae21f0076c3f5ddd688ef99957f7cbcfba4718c9935ef596e"
+    },
+    "retained_negative": {
+      "captures": 6,
+      "candidate_components": 12,
+      "baseline_unanimous": false,
+      "lineage": "original overlay driver identity not recorded at launch; prior caveat retained"
+    },
+    "source_ancestry": "MAME31e52312 register S35/S35a/S35b, previously recorded raster mechanics; not refetched",
+    "conclusion_limit": "not impossibility of all independently grounded association methods",
+    "recommendation": "retain strict metric; user decision on independent annotations or guest-semantic evidence before expanded scope"
+  },
+  "diagnostic_quit_policy": {
+    "scope": "future disposable diagnostic config only; no GUI validation or original cleanup-failure repair claim",
+    "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
+    "source_sha256": {
+      "runloop.c": "0a7414cce55674b37a2c08f371b95b1533b83d895bf3d1083d7fc48fb1e8c657",
+      "config.def.h": "bab4d0abf62f3e022bad1533d1adced28b7d211e108fc78410b5f76db99afc90",
+      "configuration.c": "67d33a5933bd3464df2c7846b05e644ca9d4da7596258e6814dcc782bdbffdca"
+    },
+    "default_requires_two_presses": true,
+    "measured_configs_have_explicit_override": false,
+    "measured_helper_pulses_per_call": 1,
+    "future_config_setting": "quit_press_twice=false",
+    "compiled_test": "actual extracted source branch rejects first press with default and accepts it with explicit single-press setting; strict time-window boundary preserved",
+    "runtime_validation": "UNKNOWN; no GUI invocation",
+    "prior_evidence": "failed configs/results unchanged; original bound runner retained with identity map"
   }
 }

@@ -30,29 +30,62 @@ byte-identical. This establishes neither semantic-player position nor identical
 hidden guest/hardware phase; source selection and matched held age alone did not
 repair the silhouette rejection in this pair. Original acceptance stays false.
 
-Next bounded diagnostic: inspect whether composite sprite ownership can be
-independently grounded in source before prototyping actor correspondence. The
-prior single-allocation-anchor negative remains valid. Require a source-defined
-association independent of favorable displacement, then test animation-offset
-compensation, slot reuse, occlusion and merged actors with known synthetic truth.
-If semantic identity cannot be grounded, record that limitation and present the
-concrete oracle alternatives/evidence needed for decision. Keep strict rejection
-as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
-passing receipt or additional private pair follows without a reviewed decision.
-The cleanup failure is separately source-qualified for investigation: pinned
-RetroArch defaults to requiring two quit presses, while the harness sent one;
-actual causal sufficiency and a future clean-exit repair remain unverified.
+The bounded offline composite-source audit is complete and negative. Available
+renderer/API provenance does not ground semantic actor grouping: VRAM writes store
+raw offset/value; active lists contain strip indices; sticky links inherit raster
+placement while independent heads reset it. The protocol exposes start flags, not
+an actor-to-sprite map. Combining heads by proximity or favorable motion would add
+an ungrounded heuristic. Retained six captures/twelve candidate components remain
+multi-root with no unanimous baseline; the prior launch-lineage caveat remains.
+No composite prototype, new private execution or GUI run was performed. This does
+not prove that all possible semantic-association methods are impossible.
 
-Recommended next scope is one offline composite-association investigation, bounded
-to20 minutes and existing source/retained ownership evidence, with no new private
-execution. Identify a source-defined grouping independently of displacement; if
-one exists, test original synthetic animation/facing, compensated artwork offsets,
-slot reuse, occlusion and merged/crossing objects before any retained-data claim.
-Stop if source cannot ground semantic identity and return that negative. The
-strongest alternative is retaining strict rejection and the incomplete phase.
-Confidence in source-level feasibility is low; an independently grounded grouping
-that survives those counterexamples would change it. No oracle adoption follows
-from this proposal; that remains a separate reviewed decision.
+Recommend retaining the strict metric and incomplete phase. Before expanding
+scope, choose either independent private actor-component/visible-landmark
+annotations with explicit unknown/occlusion and bias controls, or separately
+approved guest-semantic research. Any prospective oracle must state whether it
+measures visible feature displacement or independently grounded semantic position;
+neither is hardware truth automatically. No criterion, receipt or runtime change
+is approved here. The automatic continuation budget is exhausted; stop now.
+
+The separate quit check confirms both measured configs omit quit_press_twice;
+pinned defaults require two presses, but each helper call posts one immediate
+Escape down/up pulse. A source-extracted compiled regression shows that the first
+press is rejected by the default and accepted with an explicit false setting;
+strict double-press time boundaries are retained. The future disposable runner
+now writes that setting using quit_policy.py. Original bound runner bytes and all
+failed configs/results are retained. No GUI validation followed: effective key
+arrival/actual cleanup causality remain unknown; no runtime repair is claimed.
+
+### Source grounding and concrete next decision
+
+Inspected owned source at commit a9d63531:
+
+- `src/instance.c:1258`: video-register stores preserve raw words/modulo only.
+- `src/instance.c:3078`: scanline lists contain strip indices, not game objects.
+- `src/instance.c:3259`: sticky placement inheritance stops at each new head;
+  attributes select graphics/animation/palette, without semantic ownership.
+- `src/instance.c:3467`: later sprite/FIX writes can replace earlier visible pixels.
+- `src/instance.c:2974` and `src/sdk_private.h:350`: progress/start protocol has no
+  actor allocation association. The existing MAME source register S35/S35a/S35b
+  corroborates modeled raster mechanics only; it was not refetched in this audit.
+
+Two semantic interpretations of identical raster input can assign independent
+heads to one character or separate objects. Available provenance alone cannot
+choose between them. A tile/palette/proximity/co-motion grouping would need an
+additional independently justified rule. No prototype was built after this gate
+failed. Existing synthetic slot-reuse and artwork-offset counterexamples remain.
+
+| Option | Concrete evidence/work | Claim and limit |
+|---|---|---|
+| Retain strict rejection (recommended now) | Preserve failed pair and current criterion; phase remains incomplete | No unsupported semantic/physical-position claim |
+| Independent private annotation research | Label actor components or visible landmarks across existing captures, blind to desired displacement; allow unknown/occluded results and test annotation agreement | Could support a prospective visible-feature oracle, not an animation-invariant physical pivot without further evidence |
+| Separately approved guest-semantic research | Ground object identity/assembly independently in guest semantics, then test slot reuse, merged actors and animation compensation | New diagnostic scope; no title-specific production logic or hardware-truth claim follows |
+
+Confidence is high that the inspected renderer/API lacks the needed map, not that
+all external methods are impossible. An independent association plus invariance
+and negative-control evidence would change the recommendation. User direction is
+needed before selecting a broader evidence/claim scope; no adoption is approved.
 
 The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
 measurements and independent review. Preserve the earlier locked/zero-capture
