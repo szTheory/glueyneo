@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: combined-debug-snapshot-prototype-build-blocked
+checkpoint: combined-debug-snapshot-frontend-ready-console-locked
 source_head: 52c69d1b
 requirements_completed: []
 coverage:
@@ -59,15 +59,16 @@ The [reviewed disposition](06-ACTOR-CORRESPONDENCE-DECISION.md) records actual
 synthetic PNG measurements and exact source trace. Final mutable-buffer/false-task-
 config widths are 8/3/4 and requested skews 6/1/2; all three stamps/masks 0/1/0,
 source identities and cleanup passed independent review. Earlier locked and
-missing-stamp failures remain preserved. No current physical prerequisite remains.
+missing-stamp failures remain preserved. Current physical unlock is required before the prepared run.
 No universal width-at-most-three, private exact-frame or semantic-player claim follows.
 
-The user selected that public-only interface. Nine compiled checks pass; adapter
-links and modified seam objects compile, but full disposable frontend build fails
-in pinned Cocoa UI code after a clean-baseline menu differential and narrow
-profile corrections. Actual new-protocol PNG execution remains UNKNOWN. Next
-inspect the source-backed upstream macOS CI Xcode workspace/settings on a fresh
-pristine disposable copy; no further GUI until a reviewed build exists. Continue with
+The user selected that public-only interface. Both pristine and integrated
+OpenGL Xcode frontends now build on host arm64 with distinct identities and no
+GNU configs/workarounds. Independent actual-run preflight passes, conditional on
+physical availability. Current flags positively report locked/on-console; no
+new-protocol GUI invocation or PNG result exists. After unlock/readiness, recheck
+availability and manifests, then execute one40s/200-frame public diagnostic with
+owned cleanup. Continue with
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
 all acceptance/security failures below retain their status.

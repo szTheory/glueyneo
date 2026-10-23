@@ -10,8 +10,8 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: On a fresh pristine disposable copy inspect pinned .github/workflows/MacOS.yml Xcode profile: xcodebuild -workspace pkg/apple/RetroArch.xcworkspace -scheme RetroArch -configuration Release -xcconfig pkg/apple/GitHubCI.xcconfig -showBuildSettings -derivedDataPath <fresh-ignored-directory> -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO. Do not carry GNU configs. Use observed settings for bounded baseline build before runtime patch and real GNFX capture; upstream profile is untested locally. Current GNU profile remains unlinked after six unchanged Cocoa UI declaration errors; no private adoption.
-checkpoint: User explicitly selected implement synthetic prototype (option1). Same debug, architecture scope limited to disposable public-synthetic interface; no reapproval required within that scope.
+next_action: Physical unlock/readiness pending with root; no GUI while current read-only flags report locked/on-console. Once actual readiness arrives, recheck ioreg console availability and current run-manifest hashes, then run python3 local/qualification/phase06-snapshot-acquisition.py run once (40s/200frames/threadedworker/ownedcaffeinate-d-i120/finallycleanup). Pristine/integrated OpenGL arm64 builds and independent preflight pass; actual new-protocol PNG remains UNKNOWN. No private adoption.
+checkpoint: human-action; user selected option1 implementation scope persists, but current screen lock requires physical unlock. Root owns the single pending readiness question. No duplicate question, unlock automation, GUI retry or architecture approval request.
 
 reasoning_checkpoint:
   hypothesis: The pinned macOS GNU build profile omits CoreFoundation declarations for menu_displaylist.c although its Apple-only block uses CFBundleRef, CFStringRef and Boolean.
@@ -44,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Fresh pristine Xcode profiles, bounded baseline/integrated builds, independent source/artifact/actual-run preflight and current read-only availability.
+  found: Exact workspace metadata succeeds outside sandbox; prior sandbox-only exit66 revoked as toolchain/source evidence. Pristine Metal build exits65 in2.203s for missing optional Metal Toolchain; no installation. Existing OpenGL project selects only system frameworks/libz and two griffin units, no Metal inputs. Explicit host-arm64 baseline/integrated builds exit0 in27.264s/25.418s, runtimepatch+ownedmodule only; no GNU configs/workarounds. Distinct identities, original source ancestry, real-PNG/threadedworker/armedtarget checks and bounded ownedcleanup pass independent preflight. Plain ioreg readback positively reports locked/on-console. No new-protocol GUI invocation or keep-awake child started; actual PNG result UNKNOWN.
+  implication: Technical build blocker is resolved through existing installed-tools profile, with no new architecture/installation/private claim. Physical unlock is now the genuine checkpoint; root owns pending readiness question. On readiness recheck availability/manifests then execute one prepared public diagnostic. Original actor acceptance remains unresolved.
+
 
 - timestamp: 2026-10-22
   checked: Clean pinned GNU-profile differential and bounded header/microphone/system-zlib experiments, independently reviewed.

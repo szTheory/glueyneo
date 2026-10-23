@@ -1,5 +1,5 @@
 {
-  "scope": "Public synthetic experimental source manifest; baseline object differential confirmed; no linked frontend or actual protocol screenshot claim",
+  "scope": "Public synthetic experimental frontend baseline and patched builds observed; preflight reviewed; actual protocol PNG UNKNOWN due locked console; no private acceptance",
   "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
   "frontend_source_pairs": {
     "runloop.c": {
@@ -43,11 +43,32 @@
   },
   "frontend_original_tree_manifest_sha256": "8edb76266a4d2bfedf4b214782e55a4f67241dcc71ac243be9aa4593c9e8c7a9",
   "frontend_original_tree_file_count": 11145,
-  "build_profile": "GNU macOS profile tested with target-local CoreFoundation include, microphone disabled, system zlib; full build fails in unchanged Cocoa UI sources",
   "upstream_macos_recipe": {
     "path": ".github/workflows/MacOS.yml",
     "sha256": "7c72d08b30ce604148a6c80cff436c8f1b4f08889888aceceae7707e894c4e2d",
     "command": "xcodebuild -workspace pkg/apple/RetroArch.xcworkspace -scheme RetroArch -config Release -xcconfig pkg/apple/GitHubCI.xcconfig -derivedDataPath build",
-    "qualification": "not executed; upstream CI recipe, not evidence current local toolchain succeeds"
+    "qualification": "Metal workspace metadata succeeded with normal permissions; pristine Metal build failed missing optional Metal Toolchain; no installation"
+  },
+  "failed_gnu_build_profile": "GNU macOS profile tested with target-local CoreFoundation include, microphone disabled, system zlib; full build fails in unchanged Cocoa UI sources",
+  "observed_opengl_xcode_build": {
+    "baseline_executable_sha256": "cfa7d7e667d1ac1efa0905c5123fe7fe58397ec82142f8cb88423019f354b3c5",
+    "integrated_executable_sha256": "6d00b103487ec2ac49bd8edb6d1856106e6a2f582ffff12678aad58ab7d76e85",
+    "app_info_sha256": "17e93675fc15091856248655c77cc7c90a5634edeac01354fe4f72caa57ba4bc",
+    "run_manifest_sha256": "a7183c7095436311c6996e367f95f04d5bc50f96d0d139d24f4e6ea1681a5e6b",
+    "baseline_build_seconds": 27.264460083999438,
+    "integrated_build_seconds": 25.418270082998788,
+    "xcode_version": "Xcode 26.6\nBuild version 17F113",
+    "project": "pkg/apple/RetroArch.xcodeproj",
+    "scheme": "RetroArch",
+    "configuration": "Release",
+    "xcconfig": "pkg/apple/OpenGL_GitLabCI.xcconfig",
+    "overrides": [
+      "ARCHS=arm64",
+      "ONLY_ACTIVE_ARCH=YES",
+      "CODE_SIGNING_ALLOWED=NO"
+    ],
+    "bounds": "jobs2;120s per build; automatic package resolution disabled",
+    "runtime_changes": "snapshot_frontend.patch plus owned submission_snapshot.c/h only; no GNU build patch/config files",
+    "actual_protocol_png": "UNKNOWN; physical console locked; no GUI attempt"
   }
 }

@@ -120,19 +120,31 @@ mask binding, redraw bypass, malformed metadata, ownership and allocation failur
 The allocation test compiles the actual task-init guard extracted from the patch
 with an injected NULL allocator, then verifies caller snapshot release.
 
-The diagnostic GNFX adapter compiled and linked. The three modified frontend seam
-objects compiled. **No disposable frontend executable linked and no actual PNG
-measurement of this new protocol exists.** Clean pinned baseline and integrated
-copies reproduced the same six missing CoreFoundation declarations with identical
-menu source/config bytes. A target-local additive header include compiled both
-objects. An initial CLI-CFLAGS attempt accidentally replaced normal include flags;
-that invalid setup failure is retained separately. Disabling the unused microphone
-feature advanced compilation past SDL microphone errors; selecting existing macOS
-system zlib advanced past bundled zlib's old-MACOS `fdopen` macro conflict. The
-last bounded build failed on six Cocoa UI declarations; those source bytes also
-match the untouched pin. This qualifies the narrow build-profile diagnosis, not
-a linked frontend, broad portability or the snapshot's actual screenshot behavior.
-All failed logs/configs remain local. No GUI attempt was made this cycle.
+The diagnostic GNFX adapter compiled and linked. The existing pinned OpenGL
+Xcode profile now builds both pristine baseline (27.264s) and snapshot-integrated
+frontend (25.418s), arm64, with two jobs and 120-second invocation bounds.
+Only the runtime patch and owned C/header enter the successful integration;
+GNU-generated configs and build-workaround patches are absent. Both artifact
+identities and full source ancestry are retained. Independent preflight checked
+the experimental identity separately from the official frontend, mutable producer
+buffer, threaded encoding, real software PNG path, armed-target/metadata-to-PNG
+checks and owned cleanup.
+
+**Actual new-protocol PNG behavior is UNKNOWN.** A fresh read-only console query
+reports on-console and screen-locked. No new GUI invocation or keep-awake child
+was started. After physical unlock, recheck availability and current identities,
+then run exactly one prepared bounded public-GNFX diagnostic (40s/200 frames,
+threaded worker, owned temporary keep-awake assertion, finally cleanup). No private
+campaign, semantic-player, equal-phase or acceptance claim follows.
+
+Earlier failures remain preserved: the GNU profile's menu header omission was
+reproduced on pristine source and corrected for both objects; unused-microphone
+and existing-system-zlib profile changes advanced compilation but stopped at
+unchanged Cocoa UI declarations. A sandbox-only Xcode query falsely reported the
+valid workspace unusable; the exact query succeeded with normal metadata access.
+The pristine Metal profile then failed explicitly on missing optional Metal
+Toolchain. Nothing was installed. Existing OpenGL source/settings offered the
+successful installed-tools route; this does not qualify broad platform support.
 
 Reproduce the source integration from RetroArch revision
 `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576`:
@@ -157,16 +169,22 @@ Cg/Freetype/X11/Wayland/microphone/bundled-zlib disabled and SDL2 enabled, then
 successive config diffs. System zlib is a frontend-diagnostic host dependency;
 no native dependency or production profile was admitted.
 
-Next use a fresh pristine disposable copy and inspect the pinned upstream macOS
-CI profile, rather than continue GNU-source porting. The immutable
-[macOS workflow](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/.github/workflows/MacOS.yml)
-uses workspace `pkg/apple/RetroArch.xcworkspace`, scheme `RetroArch`, Release and
-`pkg/apple/GitHubCI.xcconfig`. First run its `xcodebuild` profile with
-`-showBuildSettings`, fresh ignored `-derivedDataPath`,
-`-disableAutomaticPackageResolution` and `CODE_SIGNING_ALLOWED=NO`; then select a
-bounded clean-baseline build from the observed settings. Do not carry GNU-generated
-config files into the fresh copy. This route has not been executed or qualified on
-the current toolchain; no credentials, package install or publication is requested.
+The pinned [GitLab CI profile](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/.gitlab-ci.yml)
+provides the existing OpenGL project/configuration. In separate pristine and
+runtime-patched copies, without GNU configs, the successful diagnostic command is:
+
+```sh
+xcodebuild -project pkg/apple/RetroArch.xcodeproj -scheme RetroArch \
+  -configuration Release -xcconfig pkg/apple/OpenGL_GitLabCI.xcconfig \
+  -derivedDataPath <fresh-ignored-directory> -disableAutomaticPackageResolution \
+  -jobs 2 ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+```
+
+Upstream CI defaults this profile to x86_64; the explicit arm64 override is an
+observed local build, supported by reported valid architectures, not an upstream
+arm64 qualification claim. Build execution requires normal Xcode metadata/XPC
+access. Signing, automatic package resolution and publication remain disabled.
+The prepared runner and complete manifests remain ignored local diagnostics.
 
 Standalone original snapshot code and adapter changes are MIT. RetroArch frontend
 and build patches contain upstream source context and remain subject to its

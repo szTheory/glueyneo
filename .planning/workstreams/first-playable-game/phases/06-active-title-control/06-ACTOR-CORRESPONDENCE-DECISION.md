@@ -10,23 +10,21 @@ acceptance remains false. All earlier failed evidence is preserved.
 The user selected option1: implement the proposed public-synthetic-only snapshot
 interface. That C prototype and reproducible source patches are now implemented;
 nine compiled ownership/protocol/allocator checks pass, the metadata adapter links,
-and the three modified frontend seam objects compile. The complete disposable frontend remains unlinked and actual new-protocol PNG
-execution UNKNOWN. A clean-baseline differential reproduced the menu failure,
-then both menu objects passed with an additive target-local CoreFoundation header.
-Supported optional microphone/system-zlib profile changes advanced compilation;
-the last bounded build stopped in unchanged Cocoa UI code. All failures/configs
-are retained. No GUI attempt, production change or private acceptance follows.
-The earlier measurements below belong to the previous frontend diagnostic.
+and the three modified frontend seam objects compile. The pristine and snapshot-integrated frontends now build using the existing
+OpenGL Xcode project with explicit host arm64, in27.264s and25.418s. No GNU configs
+or build workarounds enter this route; only the runtime patch and owned module.
+Distinct artifacts, source identities and bounded actual-run harness passed
+independent preflight. Prior GNU, sandbox-query and missing-Metal failures remain
+preserved; no component installation or production/private change occurred.
 
-Next ordinary same-debug action: inspect the pinned upstream macOS CI workspace
-profile on a fresh pristine disposable copy using `xcodebuild -showBuildSettings`
-(workspace `pkg/apple/RetroArch.xcworkspace`, scheme `RetroArch`, Release,
-`pkg/apple/GitHubCI.xcconfig`, ignored fresh derived data, automatic package
-resolution disabled, signing disabled). Do not carry GNU-generated configs.
-Use observed settings to bound a clean-baseline build before integrating/capturing.
-The upstream route is source-backed but untested on this toolchain. No new user
-decision is needed within the approved public scope. Original acceptance/Plan04/
-Phase06 remain incomplete.
+Current physical checkpoint: fresh read-only console flags report locked and
+on-console. **No actual new-protocol GUI invocation or PNG measurement exists.**
+After the user unlocks and indicates readiness, recheck availability/manifest
+identities and run `python3 local/qualification/phase06-snapshot-acquisition.py run`
+once. It bounds40s/200 frames, compares actual PNG stamps against frontend-armed
+submission and copied metadata (distinct from Python readiness target), and cleans
+up owned frontend/keep-awake children. Original acceptance/Plan04/Phase06 remain
+incomplete. The earlier measurements below belong to the prior frontend diagnostic.
 
 The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
 measurements and independent review. Preserve the earlier locked/zero-capture
