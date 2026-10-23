@@ -5531,7 +5531,59 @@ static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
     free(media.copy);
 }
 
+/* Frozen independent MVS PCM contract, established before any runtime PCM is
+ * accepted (D7-04). The pinned ymfm candidate's 8 MHz YM clock at MAX fidelity
+ * emits one triplet per 16 clocks (500 kHz); the consumer contract is 48 kHz,
+ * so the rational output count is floor((12*N + phase)/125), with phase in
+ * [0,124]. The guest tone below uses SSG channel A, period 500 at the 1 MHz
+ * SSG engine clock (8 MHz / 8), mixer 0x3e and amplitude 0x0f:
+ * 1 MHz/(2*500)=1 kHz.
+ * These are source-derived emulator expectations, not silicon or game evidence.
+ *
+ * The independent converter oracle is a causal 12-phase, 80-tap Kaiser-windowed
+ * sinc, cutoff 20 kHz, beta 5.0, with each phase DC-normalized, zero-initialized
+ * history, Q1.30 coefficients rounded ties-away-from-zero, and no frame-end
+ * flush. For each phase, the design response is checked every 50 Hz from DC
+ * through 12 kHz against the mean phase magnitude at 1 kHz; the worst deviation
+ * is 0.248341 dB. At 30 kHz, worst-phase rejection relative to that same
+ * reference is 51.248738 dB. The same calculation gives respectively
+ * 48 taps: 1.387148 dB / 21.038646 dB, 64: 0.638334 / 31.049542,
+ * 72: 0.410914 / 37.994965, 80: 0.248341 / 51.248738,
+ * 96: 0.056968 / 54.539907, and 224: 0.008000 / 64.090532. Therefore 80 is
+ * the shortest passing member of this evaluated set under <=1 dB passband and
+ * >=40 dB rejection criteria; it is not a claim about every possible length.
+ * The coefficients are original Glueyneo work; no third-party code or media
+ * is embedded by this design.
+ *
+ * Preserve FM left/right separately and mix the mono SSG lane into each side:
+ * ties-away round((2*FM + SSG)/4), then 80-tap Q1.30 convolution with signed
+ * int64 accumulation, ties-away rounding to S16, and final S16 saturation.
+ * ymfm bounds FM at 32768 per side and each SSG channel at 16382, so the
+ * conservative prefilter numerator is <= 2*32768 + 3*16382 = 114682 and the
+ * mixed sample magnitude <= 28671. Each Q1.30 phase has coefficient L1 norm
+ * <2, bounding the accumulator below 28671*2*2^30 < 6.2e13 (well within
+ * INT64_MAX). The symmetric 80-tap midpoint delay is 39.5 native samples,
+ * 79 us or 3.792 output frames; this delay is retained and never end-flushed.
+ *
+ * Sources: ymfm revision 81aec25ccbb98f4873a255f7551ac4dadac59b4a,
+ * src/ymfm_opn.cpp ym2610::update_prescale/generate and src/ymfm_ssg.cpp
+ * amplitude table; owned Neo Geo master/3 YM clock evidence in the Phase 07
+ * research. These references describe emulation-source ancestry, not hardware
+ * truth. Frozen response limits and routing must not be relaxed after PCM runs.
+ */
+static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
+    (void)bundle;
+    (void)size;
+#ifndef GN_MVS_FRAME_REQUEST_V1_VERSION
+    assert(0 && "versioned native MVS PCM API is not declared yet");
+#else
+    /* Filled out against the additive public API after its red test commit. */
+    assert(GN_MVS_FRAME_REQUEST_V1_VERSION == 1u);
+#endif
+}
+
 static void check_board_behavior(const uint8_t *bundle, size_t size) {
+    check_mvs_pcm_public_api(bundle, size);
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_logical_frame_budget(bundle, size);
