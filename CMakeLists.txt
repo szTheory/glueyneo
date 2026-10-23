@@ -531,6 +531,40 @@ if(GLUEYNEO_BUILD_TESTS)
     public_guest_negative_left public_guest_negative_none PROPERTIES
     LABELS "public-fixture;native-tracer")
 
+  add_executable(public_sound_test
+    tests/fixture/test_public_sound_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(public_sound_test PRIVATE tests/fixture)
+  target_compile_features(public_sound_test PRIVATE c_std_17)
+  set_target_properties(public_sound_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(public_sound_test PRIVATE glueyneo glueyneo_unity)
+  if(MSVC)
+    target_compile_options(public_sound_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(public_sound_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(public_sound_test)
+  set(GLUEYNEO_PUBLIC_SOUND_FIXTURE
+      "${CMAKE_CURRENT_BINARY_DIR}/public-sound-mvs.bin")
+  add_custom_command(
+    OUTPUT "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}"
+    COMMAND $<TARGET_FILE:public_sound_test> --write-fixture
+            "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}"
+    DEPENDS public_sound_test tests/fixture/public_sound_guest.c
+    VERBATIM
+  )
+  add_custom_target(glueyneo-public-sound-fixture ALL
+    DEPENDS "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
+  add_test(NAME public_sound_fixture
+    COMMAND public_sound_test "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
+  set_tests_properties(public_sound_fixture PROPERTIES
+    LABELS "public-fixture;mvs-audio-contract" TIMEOUT 180)
+
   add_executable(libretro_callback_test tests/libretro/callback_harness.c)
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
@@ -553,9 +587,14 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(libretro_callback_test)
   add_dependencies(libretro_callback_test glueyneo-public-fixture)
+  add_dependencies(libretro_callback_test glueyneo-public-sound-fixture)
   add_test(NAME libretro_callback
     COMMAND libretro_callback_test "${GLUEYNEO_PUBLIC_FIXTURE}")
   set_tests_properties(libretro_callback PROPERTIES LABELS "libretro;callback-contract")
+  add_test(NAME libretro_audio_contract
+    COMMAND libretro_callback_test --sound "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
+  set_tests_properties(libretro_audio_contract PROPERTIES
+    LABELS "libretro;mvs-audio-contract" TIMEOUT 180)
 
   add_library(mvs_import_lib STATIC tools/mvs/mvs_import.c)
   target_compile_definitions(mvs_import_lib PRIVATE MVS_IMPORT_NO_MAIN)

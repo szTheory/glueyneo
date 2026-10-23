@@ -17,6 +17,8 @@
 #define FRAME_HEIGHT 224u
 #define FRAME_PITCH (FRAME_WIDTH * sizeof(uint32_t))
 #define FRAME_BYTES (FRAME_PITCH * FRAME_HEIGHT)
+#define SOUND_AUDIO_CAPACITY GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+#define SOUND_CONTENT_LIMIT (GN_MVS_MAX_MEDIA_BYTES + 16u + 8u * 12u)
 
 static uint8_t content[CONTENT_BYTES];
 static uint32_t observed_pixels[FRAME_WIDTH * FRAME_HEIGHT];
@@ -28,6 +30,14 @@ static unsigned format_calls;
 static unsigned right_state;
 static bool reject_pixel_format;
 static bool callback_frame_valid;
+static bool sound_mode;
+static uint16_t sound_buttons;
+static uint8_t *sound_content;
+static size_t sound_content_size;
+static int16_t observed_audio[SOUND_AUDIO_CAPACITY * 2u];
+static size_t observed_audio_frames;
+static uint32_t native_sound_pixels[FRAME_WIDTH * FRAME_HEIGHT];
+static int16_t native_sound_audio[SOUND_AUDIO_CAPACITY * 2u];
 static unsigned failures;
 static gn_instance *native_reference;
 
@@ -54,14 +64,19 @@ static void video_callback(const void *data, unsigned width, unsigned height,
 }
 
 static void audio_callback(int16_t left, int16_t right) {
-    (void)left;
-    (void)right;
+    if (sound_mode && observed_audio_frames < SOUND_AUDIO_CAPACITY) {
+        observed_audio[observed_audio_frames * 2u] = left;
+        observed_audio[observed_audio_frames * 2u + 1u] = right;
+        ++observed_audio_frames;
+    }
     ++audio_calls;
 }
 
 static size_t audio_batch_callback(const int16_t *data, size_t frames) {
-    (void)data;
-    (void)frames;
+    if (sound_mode && data != NULL && frames <= SOUND_AUDIO_CAPACITY) {
+        memcpy(observed_audio, data, frames * 2u * sizeof(int16_t));
+        observed_audio_frames = frames;
+    }
     ++audio_batch_calls;
     return frames;
 }
@@ -70,6 +85,15 @@ static void input_poll_callback(void) { ++poll_calls; }
 
 static int16_t input_state_callback(unsigned port, unsigned device,
                                     unsigned index, unsigned id) {
+    if (sound_mode) {
+        CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
+              "sound input query uses player 1 RetroPad");
+        if (id == RETRO_DEVICE_ID_JOYPAD_B)
+            return (sound_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
+        if (id == RETRO_DEVICE_ID_JOYPAD_RIGHT)
+            return right_state != 0u;
+        return 0;
+    }
     CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
           "input query uses player 1 RetroPad");
     CHECK(id == RETRO_DEVICE_ID_JOYPAD_RIGHT,
@@ -138,7 +162,156 @@ static void run_and_compare(bool right_pressed, const char *label) {
     }
 }
 
+static uint32_t sound_read_u32_be(const uint8_t *bytes) {
+    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
+}
+
+static bool read_sound_content(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) return false;
+    if (fseek(file, 0L, SEEK_END) != 0) {
+        (void)fclose(file);
+        return false;
+    }
+    const long measured = ftell(file);
+    if (measured < 0L || (uint64_t)measured > SOUND_CONTENT_LIMIT ||
+        fseek(file, 0L, SEEK_SET) != 0) {
+        (void)fclose(file);
+        return false;
+    }
+    sound_content_size = (size_t)measured;
+    sound_content = (uint8_t *)malloc(sound_content_size);
+    if (sound_content == NULL) {
+        (void)fclose(file);
+        return false;
+    }
+    const size_t count = fread(sound_content, 1u, sound_content_size, file);
+    const int extra = fgetc(file);
+    const int close_status = fclose(file);
+    return count == sound_content_size && extra == EOF && close_status == 0;
+}
+
+static bool create_native_sound_reference(void) {
+    if (sound_content == NULL || sound_content_size < 16u ||
+        memcmp(sound_content, "GNMV", 4u) != 0 ||
+        sound_read_u32_be(sound_content + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
+        sound_read_u32_be(sound_content + 8u) != GN_MVS_PROFILE_MSX ||
+        sound_read_u32_be(sound_content + 12u) != GN_MVS_V3_MAX_REGIONS)
+        return false;
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (size_t index = 0u; index < manifest.region_count; ++index) {
+        if (cursor > sound_content_size || sound_content_size - cursor < 12u)
+            return false;
+        const uint32_t role = sound_read_u32_be(sound_content + cursor);
+        const uint32_t high = sound_read_u32_be(sound_content + cursor + 4u);
+        const uint32_t low = sound_read_u32_be(sound_content + cursor + 8u);
+        cursor += 12u;
+        if (high != 0u || low == 0u || (size_t)low > sound_content_size - cursor)
+            return false;
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, sound_content + cursor, (size_t)low,
+            (size_t)low, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)low;
+    }
+    if (cursor != sound_content_size || gn_create(&native_reference) != GN_STATUS_OK)
+        return false;
+    if (gn_load_mvs_v3(native_reference, &manifest) != GN_STATUS_OK) {
+        gn_destroy(native_reference);
+        native_reference = NULL;
+        return false;
+    }
+    return true;
+}
+
+static void run_and_compare_sound_frame(bool fire_pressed, const char *label) {
+    const unsigned old_polls = poll_calls;
+    const unsigned old_videos = video_calls;
+    const unsigned old_batches = audio_batch_calls;
+    right_state = 0u;
+    sound_buttons = fire_pressed
+        ? (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B) : 0u;
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    memset(observed_audio, 0, sizeof(observed_audio));
+    retro_run();
+    CHECK(poll_calls == old_polls + 1u, "one sound input poll per retro_run");
+    CHECK(video_calls == old_videos + 1u, "one sound video callback per retro_run");
+    CHECK(callback_frame_valid, "sound frame pixels are valid during callback");
+
+    const uint32_t input_mask = fire_pressed ? GN_MVS_INPUT_P1_A : 0u;
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, input_mask, GN_PIXEL_XRGB8888,
+        FRAME_WIDTH, FRAME_HEIGHT, FRAME_PITCH,
+        (uint8_t *)native_sound_pixels, FRAME_BYTES, native_sound_audio,
+        SOUND_AUDIO_CAPACITY
+    };
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    CHECK(gn_mvs_advance_frame_v1(native_reference, &request, sizeof(request),
+                                  &result, sizeof(result)) == GN_STATUS_OK,
+          "native comparison advances one bounded MVS frame");
+    CHECK(result.audio_frames_delivered == result.audio_frames_generated,
+          "native comparison receives every generated PCM frame");
+    CHECK(audio_batch_calls == old_batches + 1u,
+          "one batch callback receives each nonempty MVS audio block");
+    CHECK(observed_audio_frames == result.audio_frames_delivered,
+          "batch callback frame count matches the native result");
+    if (callback_frame_valid) {
+        CHECK(memcmp(observed_pixels, native_sound_pixels, FRAME_BYTES) == 0,
+              "same sound guest and input produce identical native/libretro video");
+    }
+    if (observed_audio_frames == result.audio_frames_delivered) {
+        CHECK(memcmp(observed_audio, native_sound_audio,
+                     observed_audio_frames * 2u * sizeof(int16_t)) == 0,
+              label);
+    }
+}
+
+static int run_sound_contract(const char *path) {
+    sound_mode = true;
+    if (!read_sound_content(path)) {
+        fprintf(stderr, "could not read generated public sound fixture\n");
+        return 2;
+    }
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+
+    struct retro_game_info game = {NULL, sound_content, sound_content_size, NULL};
+    CHECK(retro_load_game(&game), "ordinary libretro load accepts generated GNMV v3");
+    CHECK(create_native_sound_reference(), "native control loads the same GNMV bytes");
+    if (native_reference != NULL) {
+        run_and_compare_sound_frame(false,
+            "neutral-frame libretro PCM matches native output");
+        run_and_compare_sound_frame(false,
+            "sustained-tone libretro PCM matches native output");
+        run_and_compare_sound_frame(true,
+            "fire-burst libretro PCM matches native output");
+        run_and_compare_sound_frame(false,
+            "released-fire libretro PCM matches native output");
+    }
+    retro_unload_game();
+    gn_destroy(native_reference);
+    native_reference = NULL;
+    retro_deinit();
+    free(sound_content);
+    sound_content = NULL;
+    return failures == 0u ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--sound") == 0)
+        return run_sound_contract(argv[2]);
     if (argc != 2 || !read_content(argv[1])) {
         fprintf(stderr, "usage: libretro_callback_test <generated-content>\n");
         return 2;
