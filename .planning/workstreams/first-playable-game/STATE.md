@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; bounded synthetic acquisition measured/reviewed; original acceptance unresolved
+stopped_at: Phase06 combined actor debug; snapshot prototype compiled; disposable frontend build blocked; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Combined debug measured reviewed actual synthetic PNG acquisition; final widths 8/3/4 remain insufficient for a universal narrow bound. Original acceptance, Plan04 and Phase06 remain incomplete.
+last_activity_desc: Approved snapshot prototype has nine compiled checks and metadata adapter/seam objects; no linked disposable frontend or new actual PNG result. Original acceptance, Plan04 and Phase06 remain incomplete.
 ---
 
 # Project State
@@ -82,9 +82,9 @@ Actual public-GNFX screenshots are independently reviewed; final mutable-buffer/
 false-task-config widths are 8/3/4, skews 6/1/2. Prior failures are retained and
 owned children reaped. There is no current physical unlock prerequisite.
 
-Next: review the concrete public-only producer-owned snapshot interface in the
+Next: reproduce the pinned baseline menu compilation failure under the same generated configuration, then qualify the approved public-only snapshot frontend build. See the
 [disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
-before changing the pinned frontend/adapter diagnostic protocol. Exact continuation:
+for implemented protocol, source patches and unmeasured actual execution. Exact continuation:
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 No private adoption or acceptance repair follows from synthetic frame identity.
 Task02 and acceptance-dependent Task03 remain incomplete; GAME-03/GAME-04 Pending,
@@ -126,5 +126,5 @@ failed results remain in their committed artifacts and the
 ## Session
 
 **Last session:** 2026-10-22T23:07:56Z
-**Stopped at:** Bounded synthetic acquisition reviewed; producer-owned snapshot proposal pending; original combined acceptance and selected sanitizer timeout unresolved
+**Stopped at:** Approved snapshot prototype compiled; disposable frontend build blocked; original combined acceptance and selected sanitizer timeout unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md

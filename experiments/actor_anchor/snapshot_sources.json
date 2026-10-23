@@ -1,0 +1,42 @@
+{
+  "scope": "Public synthetic experimental source manifest; compiled seams only; no linked frontend or actual screenshot claim",
+  "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
+  "frontend_source_pairs": {
+    "runloop.c": {
+      "original": "0a7414cce55674b37a2c08f371b95b1533b83d895bf3d1083d7fc48fb1e8c657",
+      "modified": "115ef47315332156107e99c1e0859490c651e34fe5f8243907b48286790cc518"
+    },
+    "retroarch.c": {
+      "original": "a7558611e34d6b800cde3290ec155bafb05820fcfc9c9e59543c6c7407ea8fd6",
+      "modified": "a5a5254c010b95cd7f5fb3c3aedc98c9b228cf599c1fc3d5f7069da7791c06c9"
+    },
+    "tasks/task_screenshot.c": {
+      "original": "ed15b68f66047b2149480da05e0bb1698b2260cbcba7d6b552d759e0cc5b433b",
+      "modified": "3100408ebd2b71a2fee4cd49576adc52ef0a1b36185d8099926e69b4652c2318"
+    },
+    "qb/config.libs.sh": {
+      "original": "16824195479f3f4d39fb23491260308da821f0a22dd2f44d4f2c53eb4799ca51",
+      "modified": "a06304b5993694404e2e2bd6e8c277debb86cd6687f3e21c53ff13d9e06af436"
+    },
+    "Makefile.common": {
+      "original": "c622f56d79967cd81e47c04bf06f0eb37ef52210f7c4466bf8a1ab5983a20c47",
+      "modified": "2b03b430b0fb62c32d5999f1c75d76b897ccb7cba2bdfd620ab93a274abd03da"
+    }
+  },
+  "adapter_original_sha256": "98bf316f3abee0ccbdd689d98e2e63bf3e69a56548ab199eb06e7e5edc658cb7",
+  "adapter_patched_sha256": "a4da288124c3de1f02ecc66188e21ffccb127a359109744e61d2154293686ea1",
+  "public_files_sha256": {
+    "snapshot_frontend.patch": "fe0363d2030c25483ddabf18b3511b4a6ed66ed2b41d9da6f35495889f1de094",
+    "snapshot_adapter.patch": "8d426dca025a349c166473ad3a5565318f717b4f3dcf0c3f79bbd528c261c794",
+    "submission_snapshot.c": "ad1b3cfee212215499b8012e16ffa92807253da85cc67f1bdf3124dc9d3c95b7",
+    "submission_snapshot.h": "e76ceef4e44f7e5c18ecdeb02baa5a213a5f5a00fb52ba5e9ad0825fd559dde3",
+    "snapshot_build_macos.patch": "dcb33c04fc7da0ba05a37e9d240ce6d147ac0d81321a6676177687b878a5596e"
+  },
+  "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
+  "patch_scope": {
+    "snapshot_frontend.patch": "runtime synthetic integration only",
+    "snapshot_build_macos.patch": "separate failed-build host discovery/object-selection workaround; not part of snapshot protocol"
+  },
+  "frontend_original_tree_manifest_sha256": "8edb76266a4d2bfedf4b214782e55a4f67241dcc71ac243be9aa4593c9e8c7a9",
+  "frontend_original_tree_file_count": 11145
+}

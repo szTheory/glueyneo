@@ -7,6 +7,22 @@ acceptance remains false. All earlier failed evidence is preserved.
 
 ## Current disposition
 
+The user selected option1: implement the proposed public-synthetic-only snapshot
+interface. That C prototype and reproducible source patches are now implemented;
+nine compiled ownership/protocol/allocator checks pass, the metadata adapter links,
+and the three modified frontend seam objects compile. The complete disposable
+frontend build fails in other pinned menu sources, so actual execution of the new
+protocol is UNKNOWN. No new GUI run was attempted or substituted. The earlier
+measurements below belong to the previous unmodified-frontend diagnostic.
+
+Next action is ordinary same-debug build diagnosis: reproduce the final menu
+compile failure on an untouched pinned baseline with the same generated config
+before any further port changes. Then qualify a reproducible disposable frontend
+build, independently review its identities, and attempt one bounded public GNFX
+actual-PNG measurement. No new user decision is currently required for that
+approved scope. Original acceptance/Plan04/Phase06 remain incomplete.
+
+
 The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
 measurements and independent review. Preserve the earlier locked/zero-capture
 attempt and the later mutable-buffer PNG rejected for missing stamp. Immutable
@@ -56,9 +72,9 @@ the synthetic tests. It did not independently replay the overlay. Source and
 exact private measurements remain ignored. No evaluator, native schedule,
 threshold, region, control or acceptance contract changed.
 
-## Proposed next bounded acquisition prototype
+## Approved bounded acquisition prototype (actual execution unmeasured)
 
-Recommend a public-synthetic-only producer-owned snapshot experiment. It requires
+The selected public-synthetic-only producer-owned snapshot experiment requires
 a new disposable frontend/adapter diagnostic interface and artifact identity;
 this is a prospective architecture proposal, not an adopted acceptance repair.
 The adapter supplies versioned metadata immediately before its valid software

@@ -99,3 +99,59 @@ hazard without observing the precise worker race. See the current
 [reviewed disposition](../../.planning/workstreams/first-playable-game/phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
 for exact source revision/seams and a producer-owned snapshot proposal. No
 production frontend/configuration, private oracle or acceptance criterion changed.
+
+## Approved producer-owned snapshot experiment
+
+The user selected this bounded public-only prototype. `submission_snapshot.c`
+implements one pending request and one 286,720-byte XRGB8888 snapshot. The adapter
+supplies version/size/next successful-video sequence/sampled mask immediately
+before its callback. A frontend-only wrapper copies the selected callback pixels
+before rendering can overwrite them, then queues the retained bytes. Cached
+redraws use the original callback and cannot consume metadata. F8 arms the *next*
+submission at frontend event processing; that target differs from the earlier
+Python collector readiness target and is logged explicitly. Duplicate/stale/missing
+metadata, blank submissions, wrong geometry/format and busy requests fail closed.
+After successful enqueue only the encoding worker releases storage; the producer
+releases on failed enqueue before handoff. One producer and one load per process
+are assumed. This is experimental host state, not a reentrant native-core API.
+
+Nine compiled checks cover delayed encoding/producer overwrite, dispatch order,
+mask binding, redraw bypass, malformed metadata, ownership and allocation failure.
+The allocation test compiles the actual task-init guard extracted from the patch
+with an injected NULL allocator, then verifies caller snapshot release.
+
+The diagnostic GNFX adapter compiled and linked. The three modified frontend seam
+objects compiled. **No disposable frontend executable linked and no actual PNG
+measurement of this new protocol exists.** Full builds stopped on pinned-source
+configuration errors: menu-disabled runloop locals, Apple MD5 object selection,
+then menu display-list undeclared locals. All failed logs and old GUI results stay
+retained locally. Do not replace actual frontend measurements with native tests.
+
+Reproduce the source integration from RetroArch revision
+`69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576`:
+
+```sh
+# In a disposable checkout at that revision:
+patch -p1 < /path/to/glueyneo/experiments/actor_anchor/snapshot_frontend.patch
+cp /path/to/glueyneo/experiments/actor_anchor/submission_snapshot.[ch] .
+# Apply snapshot_adapter.patch in a disposable Glueyneo checkout; compile its
+# adapter with -Isrc -Iexperiments/actor_anchor, preserving the normal archive.
+```
+
+`snapshot_sources.json` binds the exact original/patched sources and public files.
+Both runtime patches replayed to exact byte equality. The separate
+`snapshot_build_macos.patch` records only the failed GNU-build discovery/object
+workarounds: adding the installed Homebrew include directory, and omitting bundled
+MD5 because the Apple header maps calls to CommonCrypto. It is not snapshot logic,
+a qualified frontend build recipe or an adopted dependency. The attempted profile
+used configure with optional ffmpeg/Vulkan/Metal/Qt/Cg/Freetype/X11/Wayland disabled,
+SDL2 enabled, then `make -j2`. Further build work should first reproduce the failure
+in the clean pinned baseline under the same generated configuration.
+
+Standalone original snapshot code and adapter changes are MIT. RetroArch frontend
+and build patches contain upstream source context and remain subject to its
+GPL-3.0-or-later license and notices; a patched frontend aggregate is not MIT.
+Retain the upstream [COPYING](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/COPYING)
+and original file notices. No frontend binary or runtime dependency is admitted.
+Original acceptance, semantic player association and equal-phase evidence remain
+unresolved. No production/private predicate, schedule or configuration changed.

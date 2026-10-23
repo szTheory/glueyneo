@@ -1,0 +1,57 @@
+--- a/src/libretro/libretro_core.c
++++ b/src/libretro/libretro_core.c
+@@ -1,7 +1,9 @@
+ /* SPDX-License-Identifier: MIT */
+ #include "glueyneo/glueyneo.h"
+ #include "libretro.h"
+-#include "../sdk_private.h"
++#include "sdk_private.h"
++#include "submission_stamp.c"
++#include "submission_snapshot.h"
+
+ #include <string.h>
+ #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+@@ -101,8 +103,7 @@
+     if (mvs_observations.frames_since_change < 9u)
+         ++mvs_observations.frames_since_change;
+     if (mvs_observations.pending_video || ready || started ||
+-        (observation_burst_requested &&
+-         mvs_observations.successful_video_sequence % 2u == 0u) ||
++        observation_burst_requested ||
+         (mvs_observations.frames_since_change <= 8u &&
+          mvs_observations.frames_since_change % 4u == 0u) ||
+         mvs_observations.successful_video_sequence % 32u == 0u) {
+@@ -421,7 +422,7 @@
+             log_mvs_outcome(RETRO_LOG_WARN, "glueyneo: AV timing update unsupported");
+     }
+ #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+-    if (instance_is_mvs && !mvs_observations.begun) {
++    if (!mvs_observations.begun) {
+         emit_mvs_observation('B', 0u);
+         mvs_observations.begun = true;
+     }
+@@ -528,6 +529,7 @@
+         input_mask |= GN_INPUT_RIGHT;
+     }
+
++    note_mvs_sample(input_mask);
+     const gn_frame_request request = {
+         input_mask, GN_PIXEL_XRGB8888, GN_FRAME_WIDTH, GN_FRAME_HEIGHT,
+         GN_FRAME_PITCH, (uint8_t *)pixels, GN_FRAME_BYTES, audio_samples,
+@@ -540,7 +542,16 @@
+         return;
+     }
+
++    const gn_snapshot_metadata metadata = {GN_SNAPSHOT_VERSION, sizeof(gn_snapshot_metadata),
++        (uint32_t)(mvs_observations.successful_video_sequence + 1u), (uint32_t)input_mask};
++    if (!environment_cb(GN_SNAPSHOT_ENV, (void*)&metadata)) {
++        (void)environment_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++        return;
++    }
++    gn_probe_stamp(pixels, (uint32_t)(mvs_observations.successful_video_sequence + 1u), (uint16_t)input_mask);
+     video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
++    mvs_observations.executed_cycles += result.elapsed_cycles;
++    note_mvs_successful_video(true);
+     if (result.audio_frames_produced > 0u) {
+         if (audio_batch_cb != NULL) {
+             (void)audio_batch_cb(audio_samples, result.audio_frames_produced);

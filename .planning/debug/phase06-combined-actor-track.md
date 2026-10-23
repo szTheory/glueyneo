@@ -10,8 +10,8 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: Review the concrete public-only producer-owned snapshot proposal in 06-ACTOR-CORRESPONDENCE-DECISION.md before changing frontend/adapter protocol: pair versioned next-successful-video/mask metadata with exactly its valid callback, deep-copy selected bytes before producer return, queue owned immutable snapshot; reject stale/missing metadata and redraw consumption. No further GUI this bounded cycle. Original acceptance remains unresolved; private adoption requires prospective review/calibration.
-checkpoint: User explicitly resumed this debug; current read-only availability permits the authorized bounded diagnostic. No generic permission or human-verification gate.
+next_action: Reproduce the final menu/menu_displaylist.c compilation failure on an untouched pinned frontend baseline under the same generated config before further porting. The approved public-only snapshot C protocol, adapter and reproducible patches exist, nine compiled checks and three seam objects pass; full executable/new-protocol actual PNG measurement remain UNKNOWN. Qualify reproducible frontend build and independent identities before one bounded GNFX run; no private adoption.
+checkpoint: User explicitly selected implement synthetic prototype (option1). Same debug, architecture scope limited to disposable public-synthetic interface; no reapproval required within that scope.
 
 reasoning_checkpoint:
   hypothesis: The synthetic screenshot can omit the stamp because the frontend screenshot task retains the reused callback pointer and reads pixels during the next unstamped render, instead of copying submitted bytes when queued.
@@ -43,6 +43,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: User-selected option1 snapshot implementation, compiled tests, adapter/seam compilation, public patch replay and independent source review.
+  found: One bounded copy binds callback sequence/mask before render overwrite; cached redraw bypasses wrapper. Eight C protocol/dispatch checks plus injected task-allocation failure pass. Diagnostic GNFX metadata adapter links and modified runloop/retroarch/task_screenshot objects compile. Full frontend builds fail in pinned configuration/menu sources; no new GUI invocation or executable. Runtime and separate build-only patches replay exactly; source/artifact manifests retained. Reviewer required and obtained format/raw/threaded guards, original-base release and task_init NULL cleanup.
+  implication: Approved synthetic prototype implemented at source/compiled seam level, actual frontend behavior unknown. Next ordinary debug is clean-baseline build reproduction, not a private acceptance campaign or another architecture approval. Original acceptance remains false and active debug is not resolved/archived.
+
 
 - timestamp: 2026-10-22
   checked: Final mutable-buffer/false-task-config actual GNFX run, pinned source trace and independent review.

@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: combined-debug-public-synthetic-acquisition-measured
+checkpoint: combined-debug-snapshot-prototype-build-blocked
 source_head: 52c69d1b
 requirements_completed: []
 coverage:
@@ -53,7 +53,7 @@ Plans 06-01, 06-02 and 06-03 are complete. Plan 06-04 is incomplete;
 GAME-03/GAME-04 remain pending. No Plan04 SUMMARY or whole-phase completion
 claim is created. Named verification, Phase07 and shipping have not started.
 
-## Current debug continuation — bounded synthetic acquisition measured
+## Current debug continuation — approved snapshot prototype compiled
 
 The [reviewed disposition](06-ACTOR-CORRESPONDENCE-DECISION.md) records actual
 synthetic PNG measurements and exact source trace. Final mutable-buffer/false-task-
@@ -62,8 +62,11 @@ source identities and cleanup passed independent review. Earlier locked and
 missing-stamp failures remain preserved. No current physical prerequisite remains.
 No universal width-at-most-three, private exact-frame or semantic-player claim follows.
 
-Next review the concrete public-only producer-owned snapshot interface before
-changing the pinned frontend/adapter diagnostic protocol. Continue with
+The user selected that public-only interface. Nine compiled checks pass; adapter
+links and modified seam objects compile, but full disposable frontend build fails
+in other pinned menu code. Actual new-protocol PNG execution remains UNKNOWN.
+Next reproduce this compile failure on the untouched pinned baseline under the
+same generated configuration; no further GUI until a reviewed build exists. Continue with
 `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
 all acceptance/security failures below retain their status.

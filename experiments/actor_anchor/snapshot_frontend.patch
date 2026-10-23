@@ -1,0 +1,153 @@
+--- a/runloop.c
++++ b/runloop.c
+@@ -47,6 +47,7 @@
+ #endif
+
+ #include <stdio.h>
++#include "submission_snapshot.c"
+ #include <stdlib.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+@@ -2576,6 +2577,9 @@
+          break;
+       }
+
++      case GN_SNAPSHOT_ENV:
++         return gn_snapshot_metadata_set((const gn_snapshot_metadata*)data);
++
+       case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+       {
+          struct retro_log_callback *cb = (struct retro_log_callback*)data;
+@@ -4628,12 +4632,25 @@
+  * Initializes libretro callbacks, and binds the libretro callbacks
+  * to default callback functions.
+  **/
++static void gn_probe_queue_snapshot(void)
++{
++   command_event(CMD_EVENT_TAKE_SCREENSHOT, NULL);
++}
++
++static void gn_probe_video_callback(const void *data, unsigned width,
++      unsigned height, size_t pitch)
++{
++   gn_snapshot_dispatch(data, width, height, pitch,
++         video_state_get_ptr()->pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888,
++         video_driver_frame, gn_probe_queue_snapshot);
++}
++
+ static void core_init_libretro_cbs(runloop_state_t *runloop_st,
+       struct retro_callbacks *cbs)
+ {
+    retro_input_state_t state_cb = core_input_state_poll_return_cb();
+
+-   runloop_st->current_core.retro_set_video_refresh(video_driver_frame);
++   runloop_st->current_core.retro_set_video_refresh(gn_probe_video_callback);
+    runloop_st->current_core.retro_set_audio_sample(audio_driver_sample);
+    runloop_st->current_core.retro_set_audio_sample_batch(audio_driver_sample_batch);
+    runloop_st->current_core.retro_set_input_state(state_cb);
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -48,6 +48,7 @@
+ #endif
+
+ #include <stdio.h>
++#include "submission_snapshot.h"
+ #include <stdlib.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+@@ -3598,6 +3599,12 @@
+ #ifdef HAVE_SCREENSHOTS
+          {
+             const char *dir_screenshot      = settings->paths.directory_screenshot;
++            if (gn_snapshot_enabled() && !gn_snapshot_ready())
++            {
++               bool armed = gn_snapshot_request();
++               RARCH_LOG("[GN_SNAPSHOT] armed=%u accepted=%u\n", gn_snapshot_target(), armed ? 1 : 0);
++               return armed;
++            }
+             video_driver_state_t *video_st  = video_state_get_ptr();
+             if (!take_screenshot(dir_screenshot,
+                      runloop_st->runtime_content_path_basename,
+--- a/tasks/task_screenshot.c
++++ b/tasks/task_screenshot.c
+@@ -16,6 +16,8 @@
+  */
+
+ #include <stdint.h>
++#include "../submission_snapshot.h"
++#include "../verbosity.h"
+ #include <stddef.h>
+ #include <string.h>
+ #include <time.h>
+@@ -219,7 +221,7 @@
+    if (task->title)
+       task_free_title(task);
+
+-   if (state && state->userbuf)
++   if (state && state->userbuf && !gn_snapshot_release(state->userbuf))
+       free(state->userbuf);
+
+ #if defined(HAVE_GFX_WIDGETS)
+@@ -413,6 +415,12 @@
+    if (use_thread)
+    {
+       retro_task_t *task = task_init();
++      if (!task)
++      {
++         free(state->out_buffer);
++         free(state);
++         return false;
++      }
+
+       task->type         = TASK_TYPE_BLOCKING;
+       task->state        = state;
+@@ -519,10 +527,24 @@
+    unsigned width   = video_st->frame_cache_width;
+    unsigned height  = video_st->frame_cache_height;
+    size_t pitch     = video_st->frame_cache_pitch;
++   gn_snapshot_metadata metadata;
++   const uint32_t *owned = gn_snapshot_begin_encode(&metadata);
++   bool result;
++   if (gn_snapshot_enabled() && !owned)
++      return false;
++   if (owned)
++   {
++      data = owned;
++      userbuf = (void*)owned;
++      width = 320;
++      height = 224;
++      pitch = 1280;
++      RARCH_LOG("[GN_SNAPSHOT] sequence=%u mask=%u\n", metadata.sequence, metadata.mask);
++   }
+    /* Negative pitch is needed as screenshot takes bottom-up,
+     * but we use top-down.
+     */
+-   return screenshot_dump(screenshot_dir,
++   result = screenshot_dump(screenshot_dir,
+             name_base,
+             (const uint8_t*)data + (height - 1) * pitch,
+             width,
+@@ -535,6 +557,9 @@
+             fullpath,
+             use_thread,
+             pixel_format_type);
++   if (!result && owned)
++      gn_snapshot_release(owned);
++   return result;
+ }
+
+ static bool take_screenshot_choice(
+@@ -551,6 +576,13 @@
+       unsigned pixel_format_type
+       )
+ {
++   if (gn_snapshot_enabled())
++   {
++      if (!use_thread || has_valid_framebuffer || supports_vp_read)
++         return false;
++      return take_screenshot_raw(video_st, screenshot_dir, name_base, NULL,
++            savestate, runloop_flags, fullpath, use_thread, pixel_format_type);
++   }
+    if (supports_vp_read)
+    {
+       /* Avoid taking screenshot of GUI overlays. */

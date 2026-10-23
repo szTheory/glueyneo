@@ -1,0 +1,21 @@
+--- a/qb/config.libs.sh
++++ b/qb/config.libs.sh
+@@ -33,7 +33,7 @@
+ PTHREADLIB=-lpthread
+ SOCKETLIB=-lc
+ SOCKETHEADER=
+-INCLUDES='usr/include usr/local/include'
++INCLUDES='usr/include usr/local/include opt/homebrew/include'
+ SORT='sort'
+ EXTRA_GL_LIBS=''
+ VC_PREFIX=''
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -428,7 +428,6 @@
+ endif
+
+ OBJ += \
+-       $(LIBRETRO_COMM_DIR)/utils/md5.o \
+        playlist.o \
+        $(LIBRETRO_COMM_DIR)/features/features_cpu.o \
+        verbosity.o \
