@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 hybrid implementation tested; fresh automated machine qualification pending; no human gameplay yet
+stopped_at: Phase06 Plan04 prospective machine qualification and real manual preflight passed; awaiting user READY for one brief gameplay session
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -15,10 +15,19 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Blind model landmark study completed on existing captures; ambiguous region agreement without independent truth/invariance; strict rejection and original incomplete status retained.
+last_activity_desc: Hybrid machine gates passed under prospectively fixed policy; human gameplay and aggregate remain pending.
 ---
 
 # Project State
+
+Current result: the repaired prospective machine qualification completed in1279.9s with all ten machine gates passing, all ten frontend roles exiting0, sixty owned frontend PNGs matching fullRGB replay, and native all-eight/overall pass. The same fresh frontend sample also passes all eight original strict metrics; this point-in-time result does not rewrite older failures, establish stability, or issue an old strict accepted receipt. Policy, schedules, regions, thresholds and native references were fixed before capture; no references were fitted to this sample. The CLI calibration label denotes this machine-profile stage. Freeze only records its identity: human semantics and aggregate remain pending.
+
+Independent review confirmed current identities, events, markers, configuration, temporal bounds, ownership, raw frontend/native images and clean lifecycle. A noninteractive real manual preparation now cross-checks the actual frontend, core, media and normalized configuration against that machine evidence. The source-backed keys are Left/Right arrows for movement and Z for fire. The abandoned annotation page/server/input was untouched; no human gameplay has started.
+
+The only remaining human step in this debug scope is the approved consolidated gameplay session (ordinal2 after the abandoned pilot; at most two minutes as a ceiling, not a measured duration promise). Wait for actual user READY before launching. Brief actions: wait for gameplay, move right while holding Z briefly, then release all keys and wait for automatic closure; Left is also configured. Ask only: “Did moving and firing work together?” and “Anything visibly wrong?” Unknown is valid. No boxes, landmarks, authorship UI or repeated labels. The manual source window is1800 frames with the existing120s frontend cap; actual duration remains unmeasured. User feedback cannot override any failed automated gate. Phase06/Plan04 and GAME-03/GAME-04 remain incomplete pending actual session evidence/feedback and named verification; sanitizer gap remains open.
+
+
+## Historical records below — superseded; commands are not current
 
 Latest development result: the first automated hybrid campaign was stopped after a fatal prelaunch-intent bug was identified (relative preview screenshot path produced a null configuration identity). Native aggregate passed all eight predicates; six frontend roles had clean exit and fullRGB replay pass, while a seventh replay was interrupted. The956.489s stopped run and invalid intent remain preserved, with owned process/assertion reaped. This is failed development evidence, not hybrid acceptance. Path resolution/non-null admission and a separate variable-mask manual capture binder are repaired with regressions; fresh repaired acquisition is next. No human gameplay has launched.
 

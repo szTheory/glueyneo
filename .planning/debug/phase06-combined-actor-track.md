@@ -1,5 +1,5 @@
 ---
-status: investigating
+status: awaiting_human_verify
 trigger: "Phase06 Plan04 combined actor-track capture interval ambiguity --ws first-playable-game"
 created: 2026-10-22
 updated: 2026-10-23
@@ -8,10 +8,11 @@ updated: 2026-10-23
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Repair two confirmed harness defects before any human gameplay: preview configuration wrote a relative screenshot destination and obtained None; manual capture reused a strict constant-mask binder that rejects natural key changes.
-expecting: Resolved paths produce the same non-null normalized identity as the actual runner and reject invalid preview before intent/launch. Manual-only any-video capture/full-history binding accepts mask transitions while strict binding remains unchanged.
-next_action: Independently review repaired code and targeted regressions, commit scoped repairs, prepare a NEW output/intent, and run a fresh authorized automated calibration. Preserve the stopped first campaign and its invalid intent; do not retrofit its frontend results. No human gameplay until all fresh machine gates pass plus actual readiness.
-checkpoint: none; engineering repairs and fresh automated qualification authorized. Original Plan04/Phase06 and human semantic stage remain unresolved.
+test: Repaired prospective machine qualification and freeze passed; independent raw/source review and real noninteractive manual configuration/frontend/core/media preflight passed. No human gameplay has launched.
+expecting: One brief actual user-controlled session supplies only the residual visible joint movement/fire judgment. Source-bound manual captures/history and clean lifecycle must still validate; human feedback cannot override automation failure. Original strict failures and the first invalid-intent campaign remain unchanged.
+next_action: Wait for the user's actual READY. Then recheck console/machine freshness and execute python3 local/qualification/run-hybrid-gameplay.py once. The ignored preflight/launch inputs are under local/qualification/phase06-hybrid-manual-preflight; the machine/freeze/boundary audit are under phase06-hybrid-preparation-repaired. Do not run without readiness or reopen the annotation task. After the actual session validate raw evidence and bind the user's explicit feedback to that exact artifact before any acceptance/phase claim.
+checkpoint: human-action/readiness; prospective machine gates qualified, human semantics/overall pending. Brief actions: wait for gameplay, Right+Z briefly, release/wait for automatic closure. Prompts: did movement and firing work together, and anything visibly wrong? No labels/coordinates. Ordinal2, ceiling two minutes; no automatic human retry.
+
 
 reasoning_checkpoint:
   hypothesis: Relative preview destinations cause configuration validation to return None; separately, a fixed-mask screenshot wait and binder reject legitimate manual input transitions.
@@ -44,6 +45,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-23
+  checked: Corrected full machine campaign, independent raw/source review, prospective-boundary audit, freeze and real noninteractive manual preparation.
+  found: Campaign completed1279.9s/exit0 with owned assertion/process reaped. All ten machine gates pass; native and fresh frontend strict metrics each all-eight/overall pass. Sixty frontend PNGs and sixty native PPMs were independently checked. Original contract/policy expectations and implementations remained fixed before all captures; no fitting or strict contract rewrite. Freeze keeps human/aggregate pending. Real manual normalized config/app/core/media match the machine profile; keys Left/Right/Z. No human gameplay or old accepted receipt issued.
+  implication: Genuine readiness checkpoint for one approved brief gameplay session, not phase closure or a claim that the old metric is now stable.
+
 
 - timestamp: 2026-10-23
   checked: First fresh hybrid automated campaign and source-reviewed harness regressions.
