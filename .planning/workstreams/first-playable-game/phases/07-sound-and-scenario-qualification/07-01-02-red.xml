@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="1"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="0"
+	timestamp="2026-10-23T18:26:52"
+	>
+	<testcase name="mvs_board_behavior" classname="mvs_board_behavior" time="0.0584076" status="fail">
+		<failure message="Subprocess aborted"/>
+		<properties>
+			<property name="cmake_labels" value="mvs"/>
+		</properties>
+		<system-out>Assertion failed: (gn_test_mvs_pcm_convert(triplets, source_frames, partitions, partition_count, output, output_capacity, &amp;output_frames)), function check_mvs_pcm_streaming_converter, file test_mvs.c, line 5714.
+</system-out>
+	</testcase>
+</testsuite>

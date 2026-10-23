@@ -745,6 +745,23 @@ static int gn_mvs_pcm_push(gn_mvs_sound *sound, const int32_t samples[3]) {
     return 1;
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+int gn_test_mvs_pcm_convert(const int32_t *triplets, size_t source_frames,
+                            const size_t *partitions, size_t partition_count,
+                            int16_t *stereo_output,
+                            size_t output_capacity_frames,
+                            size_t *out_output_frames) {
+    (void)triplets;
+    (void)source_frames;
+    (void)partitions;
+    (void)partition_count;
+    (void)stereo_output;
+    (void)output_capacity_frames;
+    if (out_output_frames != NULL) *out_output_frames = 0u;
+    return 0;
+}
+#endif
+
 gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
     if (sound == NULL || sound->cpu == NULL || sound->failed != 0u)
         return GN_STATUS_CPU_FAILURE;

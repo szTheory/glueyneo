@@ -1,0 +1,14 @@
+{
+  "command": "ctest --preset owned-debug -R '^mvs_board_behavior$' --output-on-failure --no-tests=error --output-junit /Users/jon/projects/glueyneo/.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-02-red.xml",
+  "exitCode": 8,
+  "output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"(empty)\"\n\ttests=\"1\"\n\tfailures=\"1\"\n\tdisabled=\"0\"\n\tskipped=\"0\"\n\thostname=\"\"\n\ttime=\"0\"\n\ttimestamp=\"2026-10-23T18:26:52\"\n\t>\n\t<testcase name=\"mvs_board_behavior\" classname=\"mvs_board_behavior\" time=\"0.0584076\" status=\"fail\">\n\t\t<failure message=\"Subprocess aborted\"/>\n\t\t<properties>\n\t\t\t<property name=\"cmake_labels\" value=\"mvs\"/>\n\t\t</properties>\n\t\t<system-out>Assertion failed: (gn_test_mvs_pcm_convert(triplets, source_frames, partitions, partition_count, output, output_capacity, &amp;output_frames)), function check_mvs_pcm_streaming_converter, file test_mvs.c, line 5714.\n</system-out>\n\t</testcase>\n</testsuite>\n",
+  "targetTest": "mvs_board_behavior",
+  "targetFile": "tests/mvs/test_mvs.c",
+  "expected": "mvs_board_behavior should produce 48000 frames from 500000 source samples through the production converter test seam.",
+  "actual": "The planned mvs_board_behavior assertion failed because the RED-phase test converter hook returned failure.",
+  "reportPath": ".planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-02-red.xml",
+  "runStartedAt": "2026-10-23T22:26:52Z",
+  "reportModifiedAt": "2026-10-23T22:26:52Z",
+  "priorInvocation": "The first JUnit destination was relative to CTest's build directory and was ignored by git; the recorded rerun used an absolute path inside the repository.",
+  "semanticAssessment": "The named CTest executed the new converter streaming assertion after a successful build. It failed at the intentionally incomplete test hook, not at build, fixture, setup, or discovery."
+}

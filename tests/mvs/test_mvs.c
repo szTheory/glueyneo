@@ -16,6 +16,11 @@
 
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
                       uint8_t **out_bundle, size_t *out_size);
+int gn_test_mvs_pcm_convert(const int32_t *triplets, size_t source_frames,
+                            const size_t *partitions, size_t partition_count,
+                            int16_t *stereo_output,
+                            size_t output_capacity_frames,
+                            size_t *out_output_frames);
 
 void public_guest_build(uint8_t out[602]);
 enum { REGION_COUNT = 7 };
@@ -5681,7 +5686,91 @@ static void pcm_test_check_silence(const int16_t *pcm, size_t frames) {
         assert(pcm[frame * 2u] == 0 && pcm[frame * 2u + 1u] == 0);
 }
 
+static void check_mvs_pcm_streaming_converter(void) {
+    const size_t source_frames = 500000u;
+    const size_t max_partition = 8454u;
+    const size_t partition_count =
+        (source_frames + max_partition - 1u) / max_partition;
+    int32_t *triplets = (int32_t *)malloc(source_frames * 3u * sizeof(int32_t));
+    size_t *partitions = (size_t *)malloc(partition_count * sizeof(size_t));
+    const size_t output_capacity = 48000u;
+    int16_t *output = (int16_t *)malloc(output_capacity * 2u * sizeof(int16_t));
+    assert(triplets != NULL && partitions != NULL && output != NULL);
+    for (size_t sample = 0u; sample < source_frames; ++sample) {
+        triplets[sample * 3u] = 10000;
+        triplets[sample * 3u + 1u] = -10000;
+        triplets[sample * 3u + 2u] = 4000;
+    }
+    size_t partitioned = 0u;
+    for (size_t index = 0u; index < partition_count; ++index) {
+        const size_t remaining = source_frames - partitioned;
+        partitions[index] = remaining < max_partition ? remaining : max_partition;
+        partitioned += partitions[index];
+    }
+    assert(partitioned == source_frames);
+    size_t output_frames = 0u;
+    assert(gn_test_mvs_pcm_convert(triplets, source_frames, partitions,
+                                   partition_count, output, output_capacity,
+                                   &output_frames));
+    assert(output_frames == 48000u);
+    for (size_t frame = 32u; frame < output_frames; ++frame) {
+        assert(output[frame * 2u] == 6000);
+        assert(output[frame * 2u + 1u] == -4000);
+        assert(output[frame * 2u] > INT16_MIN &&
+               output[frame * 2u] < INT16_MAX);
+        assert(output[frame * 2u + 1u] > INT16_MIN &&
+               output[frame * 2u + 1u] < INT16_MAX);
+    }
+    free(output);
+    free(partitions);
+    free(triplets);
+
+    enum { SHORT_FRAMES = 4000u, IMPULSE_FRAMES = 512u };
+    const size_t short_frames = SHORT_FRAMES;
+    const size_t partition_sizes[] = {13u, 125u, 126u, 2047u, 1689u};
+    int32_t short_triplets[SHORT_FRAMES * 3u];
+    for (size_t sample = 0u; sample < short_frames; ++sample) {
+        short_triplets[sample * 3u] = (int32_t)((sample * 73u) % 40001u) - 20000;
+        short_triplets[sample * 3u + 1u] = (int32_t)((sample * 97u) % 30001u) - 15000;
+        short_triplets[sample * 3u + 2u] = (int32_t)((sample * 29u) % 12001u);
+    }
+    int16_t one_chunk[400u * 2u];
+    int16_t split_chunks[400u * 2u];
+    size_t one_count = 0u, split_count = 0u;
+    const size_t one_partition[] = {short_frames};
+    assert(gn_test_mvs_pcm_convert(short_triplets, short_frames, one_partition,
+                                   1u, one_chunk, 400u, &one_count));
+    assert(gn_test_mvs_pcm_convert(short_triplets, short_frames, partition_sizes,
+                                   sizeof(partition_sizes) / sizeof(partition_sizes[0]),
+                                   split_chunks, 400u, &split_count));
+    assert(one_count == split_count);
+    assert(memcmp(one_chunk, split_chunks,
+                  one_count * 2u * sizeof(int16_t)) == 0);
+
+    const size_t impulse_frames = IMPULSE_FRAMES;
+    int32_t impulse[IMPULSE_FRAMES * 3u] = {0};
+    impulse[0] = 30000;
+    int16_t impulse_output[64u * 2u];
+    size_t impulse_count = 0u;
+    const size_t impulse_partition[] = {impulse_frames};
+    assert(gn_test_mvs_pcm_convert(impulse, impulse_frames, impulse_partition,
+                                   1u, impulse_output, 64u, &impulse_count));
+    int64_t peak = 0;
+    size_t peak_frame = 0u;
+    for (size_t frame = 0u; frame < impulse_count; ++frame) {
+        assert(impulse_output[frame * 2u + 1u] == 0);
+        const int64_t sample = impulse_output[frame * 2u];
+        const int64_t magnitude = sample < 0 ? -sample : sample;
+        if (magnitude > peak) {
+            peak = magnitude;
+            peak_frame = frame;
+        }
+    }
+    assert(peak > 10000 && peak_frame >= 3u && peak_frame <= 5u);
+}
+
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
+    check_mvs_pcm_streaming_converter();
     assert(GN_MVS_FRAME_REQUEST_V1_VERSION == 1u);
     const size_t pixel_bytes = (size_t)320u * (size_t)224u * sizeof(uint32_t);
     uint32_t *pixels = (uint32_t *)malloc(pixel_bytes);
