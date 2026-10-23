@@ -2,7 +2,7 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 current_plan: 2
-status: ready_to_execute
+status: executing
 stopped_at: Completed 07-01-PLAN.md; Plan07-02 remains next and Phase07 is incomplete
 last_updated: "2026-10-23T22:49:27.151Z"
 state_head: 4b7896af254a9c0f381143a48ec770c51e616efe
@@ -70,7 +70,8 @@ Total Plans in Phase: 7
 
 `$gsd-execute-phase 07 --ws first-playable-game`
 
-Pause before Phase07 execution or any other named workflow step. PROJECT-D-45
+The user authorized full Phase07 execution on 2026-10-23; continue the remaining
+plans inside this step. Pause before the next named workflow step. PROJECT-D-45
 closes fully machine-covered UAT without a redundant confirmation; it preserves
 this workflow/model pause. Do not reopen Phase06 for administrative changes or
 an unchanged playthrough. Optional brief normal play remains feedback when it
@@ -88,8 +89,8 @@ remain unvalidated. Keep private media/captures/reports ignored.
 Capture timing remains interval-based; model cadence, frontend transfer,
 renderer correctness and physical hardware truth remain distinct. No audible
 sound, full-game, performance or universal stability claim follows. The
-remaining Phase07 plans require their own named execution and verification
-steps.
+remaining Phase07 plans are part of the current authorized execution step;
+named verification/UAT and shipping retain their workflow pauses.
 
 See [completed automated UAT](phases/06-active-title-control/06-UAT.md),
 [Plan04 summary](phases/06-active-title-control/06-04-SUMMARY.md),

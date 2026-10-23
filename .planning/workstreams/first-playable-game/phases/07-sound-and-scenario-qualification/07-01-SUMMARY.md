@@ -45,7 +45,8 @@ key-decisions:
 patterns-established:
   - "Freeze independent response, headroom, timing, rounding, and delay criteria before accepting production PCM."
   - "Reject malformed or overlapping buffers before changing guest, converter, result, or caller-buffer state."
-requirements-completed: [SND-03, QUAL-01]
+requirements-completed: []
+requirements-contributed: [SND-03, QUAL-01]
 coverage:
   - id: D1
     description: "A synthetic original guest command reaches the Z80/YM2610 path and returns bounded 48 kHz native PCM; wrong-command and key-off controls are distinct."
