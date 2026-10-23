@@ -8,6 +8,7 @@
 #else
 #include <dlfcn.h>
 #endif
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,12 +33,28 @@ static bool reject_pixel_format;
 static bool callback_frame_valid;
 static bool sound_mode;
 static uint16_t sound_buttons;
+enum sound_batch_return_mode {
+    SOUND_BATCH_FULL = 0,
+    SOUND_BATCH_SHORT,
+    SOUND_BATCH_ZERO,
+    SOUND_BATCH_OVER
+};
+static enum sound_batch_return_mode sound_batch_return_mode;
 static uint8_t *sound_content;
 static size_t sound_content_size;
 static int16_t observed_audio[SOUND_AUDIO_CAPACITY * 2u];
 static size_t observed_audio_frames;
+static size_t last_batch_offered_frames;
+static size_t last_batch_reported_frames;
+static size_t sound_total_submitted_frames;
+static size_t sound_total_processed_frames;
+static size_t sound_total_discarded_frames;
+static size_t sound_total_unsubmitted_frames;
+static size_t sound_total_generated_frames;
 static uint32_t native_sound_pixels[FRAME_WIDTH * FRAME_HEIGHT];
 static int16_t native_sound_audio[SOUND_AUDIO_CAPACITY * 2u];
+static char log_lines[32][192];
+static size_t log_line_count;
 static unsigned failures;
 static gn_instance *native_reference;
 
@@ -48,11 +65,28 @@ static gn_instance *native_reference;
     } \
 } while (0)
 
+static void capture_log(enum retro_log_level level, const char *format, ...);
+
 static bool environment_callback(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE && data != NULL) {
+        ((struct retro_log_callback *)data)->log = capture_log;
+        return true;
+    }
     if (command != RETRO_ENVIRONMENT_SET_PIXEL_FORMAT || data == NULL) return false;
     ++format_calls;
     if (*(enum retro_pixel_format *)data != RETRO_PIXEL_FORMAT_XRGB8888) return false;
     return !reject_pixel_format;
+}
+
+static void capture_log(enum retro_log_level level, const char *format, ...) {
+    (void)level;
+    if (log_line_count >= sizeof(log_lines) / sizeof(log_lines[0])) return;
+    va_list arguments;
+    va_start(arguments, format);
+    (void)vsnprintf(log_lines[log_line_count], sizeof(log_lines[0]),
+                    format, arguments);
+    va_end(arguments);
+    ++log_line_count;
 }
 
 static void video_callback(const void *data, unsigned width, unsigned height,
@@ -68,17 +102,43 @@ static void audio_callback(int16_t left, int16_t right) {
         observed_audio[observed_audio_frames * 2u] = left;
         observed_audio[observed_audio_frames * 2u + 1u] = right;
         ++observed_audio_frames;
+        ++sound_total_submitted_frames;
+        ++sound_total_processed_frames;
     }
     ++audio_calls;
 }
 
 static size_t audio_batch_callback(const int16_t *data, size_t frames) {
-    if (sound_mode && data != NULL && frames <= SOUND_AUDIO_CAPACITY) {
-        memcpy(observed_audio, data, frames * 2u * sizeof(int16_t));
-        observed_audio_frames = frames;
+    size_t reported = frames;
+    if (sound_mode) {
+        last_batch_offered_frames = frames;
+        last_batch_reported_frames = frames;
+        if (data != NULL && frames <= SOUND_AUDIO_CAPACITY) {
+            memcpy(observed_audio, data, frames * 2u * sizeof(int16_t));
+            observed_audio_frames = frames;
+        }
+        sound_total_submitted_frames += frames;
+        switch (sound_batch_return_mode) {
+            case SOUND_BATCH_SHORT:
+                reported = frames / 2u;
+                break;
+            case SOUND_BATCH_ZERO:
+                reported = 0u;
+                break;
+            case SOUND_BATCH_OVER:
+                reported = frames + 1u;
+                break;
+            case SOUND_BATCH_FULL:
+            default:
+                break;
+        }
+        last_batch_reported_frames = reported;
+        const size_t processed = reported < frames ? reported : frames;
+        sound_total_processed_frames += processed;
+        sound_total_discarded_frames += frames - processed;
     }
     ++audio_batch_calls;
-    return frames;
+    return reported;
 }
 
 static void input_poll_callback(void) { ++poll_calls; }
@@ -258,6 +318,7 @@ static void run_and_compare_sound_frame(bool fire_pressed, const char *label) {
           "native comparison advances one bounded MVS frame");
     CHECK(result.audio_frames_delivered == result.audio_frames_generated,
           "native comparison receives every generated PCM frame");
+    sound_total_generated_frames += result.audio_frames_generated;
     CHECK(audio_batch_calls == old_batches + 1u,
           "one batch callback receives each nonempty MVS audio block");
     CHECK(observed_audio_frames == result.audio_frames_delivered,
@@ -273,8 +334,132 @@ static void run_and_compare_sound_frame(bool fire_pressed, const char *label) {
     }
 }
 
+static size_t count_log_lines_containing(const char *needle) {
+    size_t matches = 0u;
+    for (size_t index = 0u; index < log_line_count; ++index)
+        if (strstr(log_lines[index], needle) != NULL) ++matches;
+    return matches;
+}
+
+static void run_sound_delivery_case(bool fire_pressed,
+                                    enum sound_batch_return_mode return_mode,
+                                    bool use_batch, bool use_sample_callback,
+                                    const char *label) {
+    const unsigned old_polls = poll_calls;
+    const unsigned old_videos = video_calls;
+    const unsigned old_batches = audio_batch_calls;
+    const unsigned old_samples = audio_calls;
+    const size_t old_submitted = sound_total_submitted_frames;
+    const size_t old_processed = sound_total_processed_frames;
+    const size_t old_discarded = sound_total_discarded_frames;
+    const size_t old_unsubmitted = sound_total_unsubmitted_frames;
+    right_state = 0u;
+    sound_buttons = fire_pressed
+        ? (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B) : 0u;
+    sound_batch_return_mode = return_mode;
+    last_batch_offered_frames = 0u;
+    last_batch_reported_frames = 0u;
+    observed_audio_frames = 0u;
+    memset(observed_audio, 0, sizeof(observed_audio));
+    retro_set_audio_sample(use_sample_callback ? audio_callback : NULL);
+    retro_set_audio_sample_batch(use_batch ? audio_batch_callback : NULL);
+    callback_frame_valid = false;
+    retro_run();
+
+    CHECK(poll_calls == old_polls + 1u,
+          "one sound input poll for each callback-consumption case");
+    CHECK(video_calls == old_videos + 1u,
+          "one video frame for each callback-consumption case");
+    CHECK(callback_frame_valid,
+          "callback-consumption frame pixels are valid");
+
+    const uint32_t input_mask = fire_pressed ? GN_MVS_INPUT_P1_A : 0u;
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, input_mask, GN_PIXEL_XRGB8888,
+        FRAME_WIDTH, FRAME_HEIGHT, FRAME_PITCH,
+        (uint8_t *)native_sound_pixels, FRAME_BYTES, native_sound_audio,
+        SOUND_AUDIO_CAPACITY
+    };
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    CHECK(gn_mvs_advance_frame_v1(native_reference, &request, sizeof(request),
+                                  &result, sizeof(result)) == GN_STATUS_OK,
+          "native frame advances once for callback-consumption control");
+    CHECK(result.audio_frames_generated == result.audio_frames_delivered,
+          "native control captures all generated frames");
+    sound_total_generated_frames += result.audio_frames_generated;
+
+    const size_t expected_batches = use_batch ? 1u : 0u;
+    CHECK(audio_batch_calls == old_batches + expected_batches,
+          "MVS submits each produced block once to the selected batch path");
+    const size_t expected_sample_calls = use_batch || !use_sample_callback
+        ? 0u : result.audio_frames_delivered;
+    CHECK(audio_calls == old_samples + expected_sample_calls,
+          "sample fallback runs only when the batch callback is absent");
+    CHECK(observed_audio_frames == (use_batch || use_sample_callback
+              ? result.audio_frames_delivered : 0u),
+          "callback captures the exact submitted frame count");
+    if (use_batch) {
+        size_t expected_report = result.audio_frames_delivered;
+        if (return_mode == SOUND_BATCH_SHORT)
+            expected_report /= 2u;
+        else if (return_mode == SOUND_BATCH_ZERO)
+            expected_report = 0u;
+        else if (return_mode == SOUND_BATCH_OVER)
+            ++expected_report;
+        const size_t expected_processed = expected_report <
+                result.audio_frames_delivered
+            ? expected_report : result.audio_frames_delivered;
+        CHECK(last_batch_offered_frames == result.audio_frames_generated,
+              "batch submission equals the native generated block");
+        CHECK(last_batch_reported_frames == expected_report,
+              "frontend return scenario is applied to the submitted block");
+        CHECK(sound_total_processed_frames - old_processed == expected_processed,
+              "processed count is bounded by submitted frames");
+        CHECK(sound_total_discarded_frames - old_discarded ==
+                  result.audio_frames_delivered - expected_processed,
+              "only the unprocessed suffix is discarded");
+        CHECK(sound_total_submitted_frames - old_submitted ==
+                  result.audio_frames_generated,
+              "submitted count matches one native output block");
+        CHECK(sound_total_unsubmitted_frames == old_unsubmitted,
+              "a callback-present block is not classified as unsubmitted");
+        CHECK(observed_audio_frames == result.audio_frames_delivered &&
+                  memcmp(observed_audio, native_sound_audio,
+                         observed_audio_frames * 2u * sizeof(int16_t)) == 0,
+              label);
+    } else if (use_sample_callback) {
+        CHECK(sound_total_processed_frames - old_processed ==
+                  result.audio_frames_delivered,
+              "void sample callbacks process the full submitted frame");
+        CHECK(sound_total_discarded_frames == old_discarded,
+              "per-sample fallback has no unprocessed suffix");
+        CHECK(sound_total_submitted_frames - old_submitted ==
+                  result.audio_frames_generated,
+              "per-sample path submits exactly the native block size");
+        CHECK(observed_audio_frames == result.audio_frames_delivered &&
+                  memcmp(observed_audio, native_sound_audio,
+                         observed_audio_frames * 2u * sizeof(int16_t)) == 0,
+              label);
+    } else {
+        sound_total_unsubmitted_frames += result.audio_frames_generated;
+        CHECK(sound_total_unsubmitted_frames - old_unsubmitted ==
+                  result.audio_frames_generated,
+              "missing callbacks discard this bounded block after execution");
+    }
+    CHECK(memcmp(observed_pixels, native_sound_pixels, FRAME_BYTES) == 0,
+          "callback outcome does not change guest frame time or video");
+}
+
 static int run_sound_contract(const char *path) {
     sound_mode = true;
+    sound_batch_return_mode = SOUND_BATCH_FULL;
+    sound_total_submitted_frames = 0u;
+    sound_total_processed_frames = 0u;
+    sound_total_discarded_frames = 0u;
+    sound_total_unsubmitted_frames = 0u;
+    sound_total_generated_frames = 0u;
+    log_line_count = 0u;
     if (!read_sound_content(path)) {
         fprintf(stderr, "could not read generated public sound fixture\n");
         return 2;
@@ -299,6 +484,39 @@ static int run_sound_contract(const char *path) {
             "fire-burst libretro PCM matches native output");
         run_and_compare_sound_frame(false,
             "released-fire libretro PCM matches native output");
+        run_sound_delivery_case(false, SOUND_BATCH_SHORT, true, true,
+            "short batch submission preserves the exact offered PCM block");
+        run_sound_delivery_case(false, SOUND_BATCH_ZERO, true, true,
+            "zero batch return drops only this block");
+        run_sound_delivery_case(false, SOUND_BATCH_OVER, true, true,
+            "over-reported batch return is bounded to the submitted block");
+        run_sound_delivery_case(true, SOUND_BATCH_FULL, false, true,
+            "per-sample fallback matches native fire-burst PCM");
+        run_sound_delivery_case(false, SOUND_BATCH_FULL, false, false,
+            "no callback still advances guest and discards one bounded block");
+        retro_set_audio_sample(audio_callback);
+        retro_set_audio_sample_batch(audio_batch_callback);
+        sound_batch_return_mode = SOUND_BATCH_FULL;
+        run_sound_delivery_case(false, SOUND_BATCH_FULL, true, true,
+            "full callback after discard has no stale queued audio");
+        CHECK(count_log_lines_containing(
+                  "MVS audio callback left PCM unprocessed") > 0u,
+              "short and zero callbacks produce a bounded drop diagnostic");
+        CHECK(count_log_lines_containing(
+                  "MVS audio callback count exceeded submitted frames") > 0u,
+              "impossible callback count is diagnosed");
+        CHECK(sound_total_processed_frames + sound_total_discarded_frames ==
+                  sound_total_submitted_frames,
+              "processed and discarded frames account for every submission");
+        CHECK(sound_total_submitted_frames + sound_total_unsubmitted_frames ==
+                  sound_total_generated_frames,
+              "generated frames are submitted or deliberately discarded");
+
+        retro_reset();
+        CHECK(gn_reset(native_reference) == GN_STATUS_OK,
+              "native reference reset clears its converter state");
+        run_sound_delivery_case(false, SOUND_BATCH_FULL, true, true,
+            "reset frame PCM starts from clean per-instance state");
     }
     retro_unload_game();
     gn_destroy(native_reference);
