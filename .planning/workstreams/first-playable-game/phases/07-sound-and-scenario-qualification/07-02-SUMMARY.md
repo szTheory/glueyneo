@@ -4,9 +4,7 @@ plan: "02"
 subsystem: audio
 tags: [C17, GNMV, YM2610, SSG, ADPCM-B, libretro]
 
-requires:
-  - phase: 07-sound-and-scenario-qualification-07-01
-    provides: Bounded native MVS PCM frame API, converter, capacity contract, and independent response criteria
+requires: [07-01]
 provides:
   - One original source-built GNMV sound fixture exercised by native and real C libretro consumers at matched frame boundaries
   - Bounded frontend callback consumption accounting with short, zero, over-report, fallback, and no-callback controls
@@ -19,6 +17,7 @@ actuals:
   commits: 7
 plan_head_before: 86ed877b81eb6a74ede1f6b0da803215c6610e89
 plan_head_after: 38035ba75efc5f67941e987028b4e6013e9b2fcb
+commits: 7
 
 tech-stack:
   added: []
@@ -109,7 +108,7 @@ status: complete
 | 2. Causal fixture signal and callback-consumption controls | `41872459`, `9d19cf25` | `8dd5c3e7` |
 | 3. Rights and independently reproducible fixture recipe | — | `38035ba7` |
 
-The three task test groups and the legacy GNFX rights rebuild were committed atomically. The final execution-metadata commit is listed in the completion record.
+The task test groups were committed atomically, alongside the legacy GNFX rights rebuild. Execution-metadata commits are listed in the completion record.
 
 ## Files Created and Modified
 
