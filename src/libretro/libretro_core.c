@@ -19,6 +19,11 @@
 #define GN_FRAME_PITCH (GN_FRAME_WIDTH * sizeof(uint32_t))
 #define GN_FRAME_BYTES (GN_FRAME_PITCH * GN_FRAME_HEIGHT)
 #define GN_AUDIO_MAX_FRAMES 800u
+#define GN_MVS_AUDIO_MAX_FRAMES GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+
+_Static_assert(GN_MVS_AUDIO_CAPACITY_FRAMES_V1 <=
+                   SIZE_MAX / (sizeof(int16_t) * (size_t)2u),
+               "MVS PCM capacity must fit its interleaved S16 byte buffer");
 
 static retro_environment_t environment_cb;
 static retro_log_printf_t log_cb;
@@ -35,6 +40,8 @@ static bool mvs_runtime_failure_logged;
 static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
+static int16_t mvs_audio_samples[GN_MVS_AUDIO_MAX_FRAMES * 2u];
+static size_t mvs_audio_capacity_frames;
 
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 /* Local frontend evidence only. The host owns the invocation/log binding.
@@ -178,6 +185,7 @@ static void unload_instance(void) {
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
     mvs_video_frames = 0u;
+    mvs_audio_capacity_frames = 0u;
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
     reset_mvs_observations();
 #endif
@@ -348,6 +356,18 @@ bool retro_load_game(const struct retro_game_info *game) {
                 ? "glueyneo: MVS bundle rejected: allocation failed"
                 : "glueyneo: MVS bundle rejected: native load rejected");
         }
+        size_t audio_capacity_frames = 0u;
+        if (gn_mvs_audio_capacity_v1(instance, &audio_capacity_frames) !=
+                GN_STATUS_OK ||
+            audio_capacity_frames == 0u ||
+            audio_capacity_frames > GN_MVS_AUDIO_MAX_FRAMES ||
+            audio_capacity_frames >
+                SIZE_MAX / (sizeof(int16_t) * (size_t)2u)) {
+            unload_instance();
+            return reject_mvs(
+                "glueyneo: MVS bundle rejected: audio capacity unavailable");
+        }
+        mvs_audio_capacity_frames = audio_capacity_frames;
         instance_is_mvs = true;
         av_timing_update_pending = true;
         (void)environment_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
@@ -451,12 +471,6 @@ void retro_run(void) {
             input_mask |= GN_MVS_INPUT_P1_C;
         if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_X))
             input_mask |= GN_MVS_INPUT_P1_D;
-        if (gn_set_mvs_inputs(instance, input_mask) != GN_STATUS_OK) {
-            log_mvs_runtime_failure(
-                "glueyneo: MVS input update failed");
-            submit_blank_video_frame();
-            return;
-        }
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         /* L3 requests denser host observations only in this opt-in build.
          * It never enters the complete emulated Neo Geo input mask. */
@@ -464,36 +478,50 @@ void retro_run(void) {
             retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_L3);
         note_mvs_sample(input_mask);
 #endif
-        gn_run_result run = {0};
-        const gn_status run_status =
-            gn_mvs_run_frame_budget(instance, &run);
+        const gn_mvs_frame_request_v1 request = {
+            GN_MVS_FRAME_REQUEST_V1_VERSION, input_mask, GN_PIXEL_XRGB8888,
+            GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH,
+            (uint8_t *)pixels, sizeof(pixels), mvs_audio_samples,
+            mvs_audio_capacity_frames
+        };
+        gn_mvs_frame_result_v1 result;
+        memset(&result, 0, sizeof(result));
+        const gn_status frame_status = gn_mvs_advance_frame_v1(
+            instance, &request, sizeof(request), &result, sizeof(result));
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         /* Preserve actual executed clocks, including any failed run prefix.
          * Saturation is defined even for a host that runs indefinitely. */
-        if (UINT64_MAX - mvs_observations.executed_cycles < run.elapsed_cycles)
+        if (UINT64_MAX - mvs_observations.executed_cycles < result.elapsed_cycles)
             mvs_observations.executed_cycles = UINT64_MAX;
         else
-            mvs_observations.executed_cycles += run.elapsed_cycles;
+            mvs_observations.executed_cycles += result.elapsed_cycles;
 #endif
-        if (run_status != GN_STATUS_OK || run.reason == GN_RUN_ERROR ||
-            run.reason == GN_RUN_FAULT) {
-            log_mvs_runtime_failure(run.reason == GN_RUN_FAULT
+        if (frame_status != GN_STATUS_OK || result.reason == GN_RUN_ERROR ||
+            result.reason == GN_RUN_FAULT ||
+            result.audio_frames_delivered > mvs_audio_capacity_frames ||
+            result.audio_frames_generated != result.audio_frames_delivered ||
+            result.video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
+            log_mvs_runtime_failure(result.reason == GN_RUN_FAULT
                 ? "glueyneo: MVS guest run fault"
-                : "glueyneo: MVS guest run error");
-            submit_blank_video_frame();
-            return;
-        }
-        size_t video_pixels_produced = 0u;
-        if (gn_private_mvs_render_frame(
-                instance, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH,
-                (uint8_t *)pixels, sizeof(pixels), &video_pixels_produced) != GN_STATUS_OK ||
-            video_pixels_produced != GN_FRAME_WIDTH * GN_FRAME_HEIGHT) {
-            log_mvs_runtime_failure(
-                "glueyneo: MVS video rendering failed");
+                : frame_status != GN_STATUS_OK
+                    ? "glueyneo: MVS frame advance failed"
+                    : "glueyneo: MVS frame result exceeded its capacity");
             submit_blank_video_frame();
             return;
         }
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
+        if (result.audio_frames_delivered > 0u) {
+            if (audio_batch_cb != NULL) {
+                (void)audio_batch_cb(mvs_audio_samples,
+                                     result.audio_frames_delivered);
+            } else if (audio_cb != NULL) {
+                for (size_t frame = 0u;
+                     frame < result.audio_frames_delivered; ++frame) {
+                    audio_cb(mvs_audio_samples[frame * 2u],
+                             mvs_audio_samples[frame * 2u + 1u]);
+                }
+            }
+        }
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         note_mvs_successful_video(observation_burst_requested);
 #endif
