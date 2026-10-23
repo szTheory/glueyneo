@@ -215,6 +215,8 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_destroy",
     "gn_status_string",
     "gn_load_mvs_v3",
+    "gn_mvs_audio_capacity_v1",
+    "gn_mvs_advance_frame_v1",
 }
 
 

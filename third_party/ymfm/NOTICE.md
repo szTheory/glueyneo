@@ -1,6 +1,6 @@
 # ymfm YM2610 candidate notice and inventory
 
-Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). No upstream source has been modified.
+Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). The local reset patch described below modifies two source files; all other included source bytes remain upstream-identical.
 
 ## Included source closure
 
@@ -14,12 +14,35 @@ All paths below are copied from upstream `src/`; SHA-256 is over the exact track
 | `src/ymfm_adpcm.h` | `5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d` |
 | `src/ymfm_fm.h` | `1b27bfb7fa4963d7c54cb06fd9bf659450362d8ed496c6af7d487b068cac45c9` |
 | `src/ymfm_fm.ipp` | `4fb7fe59d4494a19e9f9c7888eb644a63d86e109fdefb27a8117bf6a5f6ab4b9` |
-| `src/ymfm_opn.cpp` | `8734c6d5a6e1bf49a08eeb33d260d39c17cd1d26f5db506e5d0d3e416913b489` |
-| `src/ymfm_opn.h` | `1950990c3ea0c6d492a20f66a683a372a7367ef39f7830aa65b20a20d1bcbef5` |
+| `src/ymfm_opn.cpp` | `d4f5b1bb05dbd697e9bc428fe6bcf208436bcece451dc48832365e034803ffbe` |
+| `src/ymfm_opn.h` | `e32dc9432f0c79a008e952a1af5d03ebc330353c14592f2fde1b8f91d5ee4ed6` |
 | `src/ymfm_ssg.cpp` | `73a3028a77f13f3769b7705079659eb8325431a67b8164ded25e12f324f42bfd` |
 | `src/ymfm_ssg.h` | `27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584` |
 
 The closure is determined by the YM2610 implementation's direct header includes and the linked object references from `ymfm_opn.cpp`: FM templates are included from `ymfm_fm.ipp`; YM2610 owns SSG and ADPCM-A/B engines implemented by the included SSG and ADPCM units. `ymfm_misc.cpp`, other chip families, examples, and the upstream repository build system are not needed. This was checked by compiling the four selected C++ units and inspecting undefined object references on Apple Clang 21.0.1; compiler/runtime support symbols are not additional ymfm source dependencies.
+
+## Local reset patch (2026-10-23)
+
+Plan07-01 commit `4b7896af` adds `ssg_resampler::reset()` and calls it from
+`ym2610::reset()`. It clears the per-instance sample index and held SSG output
+while preserving the configured ratio. A native regression showed that reset
+after a partial-frame failure otherwise differed from a fresh instance at the
+first PCM sample. The regression and the selected ASan/UBSan matrix pass with
+the patch. This is a Glueyneo lifecycle repair, not a claim about physical chip
+reset timing. It adds no global state, allocation, callback or host dependency.
+The patch remains under the imported BSD-3-Clause license.
+
+The source table above pins the exact patched bytes. Original upstream hashes
+are preserved here for update review:
+
+| Upstream path | Original SHA-256 |
+|---|---|
+| `src/ymfm_opn.cpp` | `8734c6d5a6e1bf49a08eeb33d260d39c17cd1d26f5db506e5d0d3e416913b489` |
+| `src/ymfm_opn.h` | `1950990c3ea0c6d492a20f66a683a372a7367ef39f7830aa65b20a20d1bcbef5` |
+
+On an upstream update, the maintainer must compare this patch with upstream
+reset behavior and rerun native reset/failure continuation plus source-closure,
+mutable-state, and installed-consumer checks before removing or changing it.
 
 ## State, callback, timing, and failure inventory
 
@@ -55,6 +78,7 @@ write/clock and writes the output byte only after successful completion.
 
 The runtime embeds this same pinned source closure with hidden symbols and
 C++14 behind the private C interface, including builds with admission tests
-disabled. Samples are generated into a bounded local scratch buffer and
-discarded. No frontend device, host timing, audible-output, snapshot format,
+disabled. At the original integration boundary samples were discarded. Phase07 now
+streams samples into the per-instance bounded PCM converter described in
+`docs/audio-contract.md`; discard remains an explicit caller option. No frontend device, host timing, audible-output, snapshot format,
 selected-driver or physical-hardware claim is added.

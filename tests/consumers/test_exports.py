@@ -40,6 +40,8 @@ File Type: DLL
          13   12 000010c0 gn_destroy
          14   13 000010d0 gn_status_string
          15   14 000010e0 gn_load_mvs_v3
+         16   15 000010f0 gn_mvs_audio_capacity_v1
+         17   16 00001100 gn_mvs_advance_frame_v1
 """
 
 WINDOWS_SYMBOLS = """
