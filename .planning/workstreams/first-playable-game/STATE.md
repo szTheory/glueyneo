@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 human pilot abandoned for usability; prospective narrower automation claim awaits decision; original acceptance unresolved
+stopped_at: Phase06 Plan04 human pilot abandoned for usability; prospective hybrid/automated/strict acceptance routes await decision; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -33,7 +33,7 @@ Historical superseded instruction (do not resume labeling): open the local task 
 
 The human pilot is abandoned after the user reported that the task was unusable and too time-consuming. Any unsaved or partial labels are unknown and unvalidated. The page, server and possible input have been left untouched; no further labeling is requested. Earlier browser/tool tests remain tooling evidence, not human usability or semantic truth. Original frontend acceptance remains false; Phase06/Plan04 remain incomplete.
 
-Current recommendation is to review the prospective composition claim in `06-ACTOR-CORRESPONDENCE-DECISION.md`: retain the other seven actual frontend predicates and combined projectile track, replacing only combined movement with a newly named joint-input/transfer gate while reporting native combined movement separately, without claiming frontend semantic actor position. This changes acceptance scope and needs explicit adoption before implementation. The strongest alternative is to retain the current strict criterion and pending phase, with no human work. Human participation is limited to 1–3 sessions total for this debugging scope, including the attempted pilot; no recurring labeling or automatic replication.
+Current recommendation is to compare one consolidated, at-most-two-minute normal-gameplay/actual-frontend clip observation (no coordinates or labeling) against the prospective automated composition claim in `06-ACTOR-CORRESPONDENCE-DECISION.md`: retain the other seven actual frontend predicates and combined projectile track, replacing only combined movement with a newly named joint-input/transfer gate while reporting native combined movement separately, without claiming frontend semantic actor position. Either route changes acceptance scope and needs explicit adoption before implementation. Existing screenshots are not a continuous clip; no new clip preparation or human session is authorized here. The strongest alternative is to retain the current strict criterion and pending phase, with no human work. Human participation is limited to 1–3 sessions total for this debugging scope, including the attempted pilot; no recurring labeling or automatic replication.
 
 ## Current Position
 

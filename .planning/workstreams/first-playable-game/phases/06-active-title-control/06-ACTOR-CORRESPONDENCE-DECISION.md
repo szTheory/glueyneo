@@ -4,7 +4,7 @@ The human pilot is abandoned after the user reported that the task was unusable 
 
 Current recommendation is to review the prospective composition claim in `06-ACTOR-CORRESPONDENCE-DECISION.md`: preserve native causal evidence and separately prove actual frontend input/transfer/lifecycle behavior, without claiming frontend semantic actor position. This changes acceptance scope and needs explicit adoption before implementation. The strongest alternative is to retain the current strict criterion and pending phase, with no human work. Human participation is limited to 1–3 sessions total for this debugging scope, including the attempted pilot; no recurring labeling or automatic replication.
 
-## Current decision: prospective automated composition, not semantic equivalence
+## Current decision: three prospective routes; short semantic check first
 
 **Status: proposed only; no contract, validator, receipt or runtime change.**
 
@@ -14,7 +14,7 @@ The present contract's combined predicate counts unique baseline-to-held actor t
 
 | Choice | Evidence and cost | Supported claim / unresolved limit |
 |---|---|---|
-| Prospective automated composition (recommended for review) | Retain the other seven actual frontend predicates and combined projectile track; replace only combined movement with a newly named joint-input/transfer gate, with native combined movement reported separately | Separate frontend direction movement and native combined movement, plus simultaneous direction/fire delivery, projectile progression and exact RGB transfer. Does not establish actual frontend combined actor translation/position, hardware truth or identical hidden phase. |
+| Prospective automated composition (zero-further-human alternative) | Retain the other seven actual frontend predicates and combined projectile track; replace only combined movement with a newly named joint-input/transfer gate, with native combined movement reported separately | Separate frontend direction movement and native combined movement, plus simultaneous direction/fire delivery, projectile progression and exact RGB transfer. Does not establish actual frontend combined actor translation/position, hardware truth or identical hidden phase. |
 | Retain strict acceptance and pending phase (strongest alternative) | Preserve existing failures; no new human work or oracle | Keeps the original semantic observation requirement; completion remains blocked until independent evidence supports it. |
 
 ### Exact before/after boundary
@@ -43,9 +43,19 @@ The separate sanitizer import timeout remains an open resource/check gap; this p
 
 ### Recommendation, risk and decision
 
-Recommend reviewing this narrower automated claim because the other seven frontend predicates, combined projectile track, frontend transport/callback ownership and native causal behavior already have concrete, separately testable seams. This avoids recurrent human work but deliberately reduces the original end-to-end semantic claim. Main risk is presenting conjunction as semantic equivalence; keep separate named results, explicit omissions and fail-closed composition. Confidence is high in that logical boundary and lower in implementation completeness until consumer inventory and positive/negative regressions run. Independent semantic evidence or a uniquely trackable actual frontend result would favor retaining the original stronger criterion. If actual frontend semantic player motion remains required, retain strict pending status rather than adopt composition.
+A third option is closer to the original product goal: automate all machine-verifiable gates above and reserve **one consolidated normal-gameplay or short actual-frontend clip check, at most two minutes in one session (a ceiling, not a measured completion-time promise)**, for whether simultaneous movement and firing visibly behaves as intended. Ask for no boxes, coordinates, landmarks or repeated labels. Count the abandoned pilot as the first human session, so this would be a second session within the total1–3 ceiling. This is a prospective option requiring approval, not a current human task.
 
-**Decision needed:** explicitly adopt this narrower future acceptance design for implementation, or retain the original strict pending criterion. Neither choice authorizes new human labeling, guest-semantic research, private execution or retroactive acceptance of failed receipts.
+| Option | Product coverage and human cost | Limitation / work before use |
+|---|---|---|
+| Automated evidence plus one short gameplay/actual-frontend clip check (recommended for discussion) | Keeps the combined movement-and-fire product question, with at most one further two-minute session; automates input, RGB transfer, identity, timing and lifecycle checks | Use a separate versioned human semantic joint-movement-and-fire row. Human judgment is subjective, not coordinates or hardware truth; unknown, occluded or unbound footage cannot pass. Requires approved revised acceptance route and source-bound real footage/gameplay. |
+| Fully automated narrower delivery claim | Zero further human work; exact seven predicates, projectile track and delivery/transfer gates retained | Deliberately leaves actual frontend combined movement unsupported; requires explicit claim reduction. |
+| Retain strict pending criterion | Zero further human work and no weakened claim | Current uniquely tracked frontend movement requirement still fails; phase remains incomplete. |
+
+The existing twelve retained screenshots are still images, not a continuous clip. Do not synthesize/interpolate a clip or present replay frames as actual frontend footage. If no source-bound actual clip exists, obtain approval for bounded real frontend clip preparation first; keep current role/frame/time/output limits unless a separate resource decision changes them. Before that work, preregister a single consolidated question about visible simultaneous movement/fire, an explicit uncertain/unobservable outcome, a maximum two-minute viewing budget and unchanged automated negative controls. Bind the actual video interval, source input/control history, identities and ownership. Use preserved real no-movement/no-fire/control context as negative controls when available; missing control coverage remains a gap, never fabricated footage. A cleanly bound clip still does not prove hardware truth, hidden guest phase or physical actor coordinates. The old strict metric remains failed even if a future revised observational route qualifies.
+
+Recommend discussing the one-short-check option first because the failed pilot demonstrates annotation UX burden, not that normal gameplay observation is unusable. Confidence is moderate that it better preserves the product goal with less effort; actual clip availability/observability and user willingness remain unknown. Main risk is replacing an objective semantic test with an unrepeatable impression; require exact footage identity, one narrow question, allow unknown and retain the separate automated results. If the user wants zero further human work, the narrower automated claim is the concrete alternative. Independent semantic evidence or a uniquely trackable actual frontend result would instead favor the original stronger criterion.
+
+**Decision needed:** select the prospective one-short-check route and its bounded clip preparation, explicitly adopt the narrower automated claim for implementation, or retain the original strict pending criterion. No route is implemented/adopted here; GAME-03/GAME-04 or Phase06 closure would require fresh applicable gates and the named verification workflow, never automatic closure from this design. No new labeling, guest-semantic research, private execution or retroactive acceptance is authorized by this proposal.
 
 ## Historical pilot preparation (superseded; no further human action)
 
