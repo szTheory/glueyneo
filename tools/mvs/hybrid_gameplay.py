@@ -24,7 +24,7 @@ MAX_CHANGES = 32
 def budget(prefix=47, changes=MAX_CHANGES):
     # Each change emits S + pending V + context V at ages4/8. Periodic
     # callbacks can overlap those; counting them again is conservative.
-    # Attract/start R/P already occurred before the neutral handoff origin.
+    # The prefix includes boot/R/P; future input-change costs are conservative.
     return prefix + (ACTIVE_FRAMES + 128 + 31) // 32 + 4 * changes
 
 
@@ -35,7 +35,8 @@ def instructions(configuration):
     return {"move_left": settings["input_player1_left"],
             "move_right": settings["input_player1_right"],
             "fire": settings["input_player1_b"],
-            "actions": ["Move using the left/right keys.",
+            "coin": settings["input_player1_select"], "start": settings["input_player1_start"],
+            "actions": ["Press 1 for coin, then 2 to start.", "Move using the left/right keys.",
                         "While moving, hold the fire key briefly.",
                         "Release all keys and wait for automatic closure."],
             "feedback": ["Did movement and firing work together? pass / fail / unknown",
@@ -65,8 +66,8 @@ def prepare(machine, output):
                        "collector_cap": 256, "changes": MAX_CHANGES,
                        "safety_frames": 8192, "wall_seconds": 120},
             "configuration_sha256": hashlib.sha256(config.read_bytes()).hexdigest()}
-    plan["human_session_ordinal"] = 2
-    plan["prior_human_sessions"] = 1
+    plan["human_session_ordinal"] = 3
+    plan["prior_human_sessions"] = 2
     if budget() > 255:
         raise ValueError("manual record budget does not fit")
     (output / "gameplay-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
@@ -80,9 +81,17 @@ def run(args, machine):
     string alone is deliberately insufficient to launch from this CLI.
     """
     args.output = args.output.resolve()
-    if not args.ready:
+    diagnostic = getattr(args, "automated_diagnostic", False)
+    if not args.ready and not diagnostic:
         raise ValueError("actual user readiness required")
-    if not h.machine_is_current(machine):
+    sealed = machine.get('machine_identity') == h.identity({k:v for k,v in machine.items() if k!='machine_identity'})
+    certificate = None
+    compatible = False
+    if getattr(args,'revalidation',None) is not None:
+        from tools.mvs.hybrid_revalidation import validated_bridge
+        certificate = json.loads(Path(args.revalidation).read_text())
+        compatible = validated_bridge(machine,certificate)
+    if not h.machine_is_current(machine) and not compatible and not (diagnostic and sealed and machine.get('machine_status')=='pass'):
         raise ValueError("fresh hybrid machine acquisition required before live launch")
     smoke = q._load_retroarch_smoke()
     iid = args.output.name.removeprefix("run-")
@@ -107,17 +116,21 @@ def run(args, machine):
         raise ValueError("manual configuration was not bound before machine acquisition")
     print(json.dumps(plan["instructions"]), flush=True)
     assertion = None
-    retained = {"policy": h.POLICY, "status": "incomplete", "machine_identity": machine["machine_identity"]}
+    retained = {"policy": h.POLICY, "status": "incomplete", "machine_identity": machine["machine_identity"],
+                "session_kind": "automated_diagnostic" if diagnostic else "human_gameplay"}
+    if certificate is not None:
+        retained['machine_revalidation'] = certificate
     session_record = q.PROJECT_ROOT / "local/qualification/phase06-hybrid-human-session.json"
-    if session_record.exists():
+    if not diagnostic and session_record.exists():
         raise ValueError("the approved consolidated human session already has a handoff record")
     try:
         assertion = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-t", "120"])
         def handoff(origin):
-            with session_record.open("x") as stream:
-                json.dump({"ordinal": 2, "prior_pilot": 1, "status": "handed_off",
+            if not diagnostic:
+                with session_record.open("x") as stream:
+                    json.dump({"ordinal": 3, "prior_human_sessions": 2, "status": "handed_off",
                     "invocation_id": iid, "machine_identity": machine["machine_identity"]}, stream)
-            print("PLAY NOW: move with " + plan["instructions"]["move_left"] + "/" + plan["instructions"]["move_right"] + "; hold " + plan["instructions"]["fire"] + " while moving, then release all keys and wait for closure.", flush=True)
+            print("FROM BOOT: 1 coin, 2 start; move with " + plan["instructions"]["move_left"] + "/" + plan["instructions"]["move_right"] + "; " + plan["instructions"]["fire"] + " fires.", flush=True)
         actual = smoke._run_mvs_active_scene_impl(args,
             {"events": [], "capture_frames": CAPTURES, "active_frames": ACTIVE_FRAMES},
             invocation_id=iid, manual_handoff=handoff)
@@ -127,12 +140,12 @@ def run(args, machine):
             {"path": str(core), "sha256": hashlib.sha256(core.read_bytes()).hexdigest()},
             content, actual, manual_cfg)
         retained.update(status="complete", clean_exit=True, invocation=actual,
-                        sources=machine["expected_sources"], configuration_identity=manual_cfg,
+                        sources=q._active_frontend_sources({'sha256':hashlib.sha256(core.read_bytes()).hexdigest()}), configuration_identity=manual_cfg,
                         active_frames=ACTIVE_FRAMES)
         retained["artifact_sha256"] = h.identity({"invocation": actual,
             "sources": retained["sources"], "configuration_identity": manual_cfg,
             "machine_identity": machine["machine_identity"]})
-        if not h.gameplay_session_valid(retained, machine):
+        if not h.gameplay_session_valid(retained, machine, allow_diagnostic=diagnostic):
             retained["status"] = "incomplete"
         return retained
     except BaseException as error:
@@ -150,12 +163,14 @@ def main():
     parser.add_argument("--machine", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ready", action="store_true")
+    parser.add_argument("--automated-diagnostic", action="store_true")
+    parser.add_argument("--revalidation",type=Path)
     parser.add_argument("--retroarch", type=Path)
     parser.add_argument("--core", type=Path)
     parser.add_argument("--content", type=Path)
     args = parser.parse_args()
     machine = json.loads(args.machine.read_text())
-    if args.ready:
+    if args.ready or args.automated_diagnostic:
         run(args, machine)
     else:
         plan = prepare(machine, args.output)

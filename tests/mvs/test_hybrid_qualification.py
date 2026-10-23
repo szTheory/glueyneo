@@ -35,7 +35,7 @@ class ProducerTests(unittest.TestCase):
     def test_manual_budget_and_actual_config_keys(self):
         self.assertEqual(236, g.budget())
         self.assertLessEqual(g.budget(), 255)
-        config = 'input_player1_left = "left"\ninput_player1_right = "right"\ninput_player1_b = "z"\n'
+        config = 'input_player1_left = "left"\ninput_player1_right = "right"\ninput_player1_b = "z"\ninput_player1_select = "num1"\ninput_player1_start = "num2"\n'
         self.assertEqual('z', g.instructions(config)['fire'])
         self.assertEqual('custom', g.instructions(config.replace('"z"', '"custom"'))['fire'])
 

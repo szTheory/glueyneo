@@ -215,7 +215,11 @@ def review_feedback(machine, session, feedback):
     result["overall"] = "fail" if machine.get("machine_status") != "pass" else "pending"
     if machine.get("policy") != POLICY or machine.get("machine_status") != "pass":
         return result
-    if not machine_is_current(machine):
+    compatible = False
+    if isinstance(session, dict) and isinstance(session.get('machine_revalidation'), dict):
+        from tools.mvs.hybrid_revalidation import validated_bridge
+        compatible = validated_bridge(machine, session['machine_revalidation'])
+    if not machine_is_current(machine) and not compatible:
         result["overall"] = "fail"
         return result
     unsealed = {k: v for k, v in machine.items() if k != "machine_identity"}
@@ -242,13 +246,16 @@ def review_feedback(machine, session, feedback):
     return result
 
 
-def gameplay_session_valid(session, machine):
+def gameplay_session_valid(session, machine, *, allow_diagnostic=False):
     """Validate live-session history separately from frozen scripted controls."""
     try:
         row = session["invocation"]
         sources = session["sources"]
         configuration = session["configuration_identity"]
-        if (sources != machine.get("expected_sources") or
+        expected_sources = machine.get('expected_sources', {})
+        if session.get('session_kind') not in ({'human_gameplay','automated_diagnostic'} if allow_diagnostic else {'human_gameplay'}):
+            return False
+        if (sources != q._active_frontend_sources({'sha256':expected_sources.get('core_sha256')}) or
             row.get("hybrid_policy") != POLICY or
             row.get("hybrid_machine_identity") != machine.get("machine_identity") or
             configuration != machine.get("expected_manual_configuration_identity") or
@@ -263,22 +270,27 @@ def gameplay_session_valid(session, machine):
         if not records or len(records) > 255:
             return False
         begin, end = row["handoff_record_count"], row["close_record_count"]
-        if type(begin) is not int or type(end) is not int or not 1 <= begin < end <= len(records) or begin > 47:
+        if type(begin) is not int or type(end) is not int or begin != 1 or not begin < end <= len(records):
             return False
         window = records[begin:end]
         changes = [r for r in window if r["event_kind"] == "S"]
         videos = [r for r in window if r["event_kind"] == "V"]
-        preceding = [r for r in records[:begin] if r["event_kind"] == "V"]
+        ready = [r for r in records if r["event_kind"] == "R"]
+        started = [r for r in records if r["event_kind"] == "P"]
         # The user, never automated HeldMVSKeys transitions, owns these masks.
-        if (row.get("input_mode") != "manual" or len(changes) > 32 or not videos or not preceding or
-            preceding[-1]["sampled_mask"] != 0 or videos[-1]["sampled_mask"] != 0):
-            return False
-        if not any(r["sampled_mask"] & joint_mask() == joint_mask() for r in videos):
+        if (row.get("input_mode") != "manual" or row.get("manual_boot_policy") != "human_coin_start_from_boot_v1" or
+            len(changes) > 32 or not videos or len(ready) != 1 or len(started) != 1 or
+            ready[0]["successful_video_sequence"] > started[0]["successful_video_sequence"]):
             return False
         horizon, origin = session["active_frames"], row["active_origin_video_sequence"]
         if (type(horizon) is not int or not 1 <= horizon <= 1800 or
             type(origin) is not int or origin < 1 or
             videos[-1]["successful_video_sequence"] < origin + horizon):
+            return False
+        if origin != started[0]["successful_video_sequence"] or not any(
+            r["event_kind"] == "S" and r["sampled_mask"] & 2 and r["sample_sequence"] <= started[0]["sample_sequence"] for r in records):
+            return False
+        if not any(r["successful_video_sequence"] >= origin and r["sampled_mask"] & joint_mask() == joint_mask() for r in videos):
             return False
         if len(row["captures"]) != 3:
             return False

@@ -1964,7 +1964,29 @@ def request_manual_gameplay_screenshot(collector, directory, timeout, *, post_tr
         post_transition(SCREENSHOT_KEY_CODE, False)
 
 
-def _manual_active_window(collector, keys, captures, origin, total, targets, remaining, handoff):
+def _manual_from_boot(collector, keys, captures, total, targets, remaining, handoff):
+    """Human owns Coin/Start and all gameplay input from the first callback."""
+    collector.expected_mask = None
+    handoff(0)
+    while True:
+        records = collector.drain()
+        if len(records) > 250:
+            raise SmokeBlocked("observations", "manual boot record budget")
+        ready = [r for r in records if r["event_kind"] == "R"]
+        started = [r for r in records if r["event_kind"] == "P"]
+        if ready and started:
+            origin = started[0]["successful_video_sequence"]
+            result = _manual_active_window(collector, keys, captures, origin,
+                total, targets, remaining, lambda _origin: None, from_boot=True)
+            result["active_origin_video_sequence"] = origin
+            result["manual_boot_policy"] = "human_coin_start_from_boot_v1"
+            return result
+        if frontend_exited(collector.process):
+            raise SmokeBlocked("unload", "manual boot exited before actual readiness/start")
+        time.sleep(min(.005, remaining()))
+
+
+def _manual_active_window(collector, keys, captures, origin, total, targets, remaining, handoff, *, from_boot=False):
     """Owned live human window; only screenshot hotkeys after explicit handoff.
 
     This lane never interprets the scripted schedule as human input evidence.
@@ -1972,12 +1994,13 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
     """
     if total > 1800 or len(targets) != 3 or not callable(handoff):
         raise SmokeBlocked("input", "manual window requires <=1800 frames and three captures")
-    keys.release_all()
+    if not from_boot:
+        keys.release_all()
     before = collector.drain()
     if len(before) > 47:
         raise SmokeBlocked("observations", "manual preactive record budget")
     collector.expected_mask = None
-    begin = len(before)
+    begin = 1 if from_boot else len(before)
     original_drain = collector.drain
     def bounded_drain():
         records = original_drain()
@@ -2006,7 +2029,7 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
                                                target_frame=target, **binding))
                 target = next(pending, None)
             if video["successful_video_sequence"] >= origin + total:
-                if target is not None or video["sampled_mask"] != 0:
+                if target is not None:
                     raise SmokeBlocked("observations", "manual window incomplete or unreleased")
                 break
             if frontend_exited(collector.process):
@@ -2081,7 +2104,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                    "--sram-mode=noload-nosave", "--config", str(config), "-L", str(core), str(content)]
         process = None
         collector = MVSObservationCollector(None, process_log, invocation_id)
-        collector.expect_mask(0)
+        if manual_handoff is None:
+            collector.expect_mask(0)
         result: dict[str, object] = dict(status="incomplete", invocation_id=invocation_id,
                                          identity=identity, captures=[], observed_events=[],
                                          frontend_log_source="owned-process-stderr")
@@ -2123,29 +2147,28 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 with HeldMVSKeys(process) as keys:
                     if manual_handoff is not None:
                         focus_owned_frontend(process)
-                    def transition(mask):
-                        collector.drain()
-                        collector.expect_mask(mask)
-                        keys.set_mask(mask)
-                    ready = wait_event("R")
-                    ready_video = ready["successful_video_sequence"]
-                    transition(1)
-                    coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
-                    collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
-                    transition(0)
-                    collector.wait_for_video(ready_video + 600, 0, remaining())
-                    transition(2)
-                    start = wait_event("P")
-                    if start["sampled_mask"] != 2:
-                        raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
-                    transition(0)
-                    origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
-                                                                    0, remaining()))["successful_video_sequence"]
-                    result["active_origin_video_sequence"] = origin
-                    if manual_handoff is not None:
-                        result.update(_manual_active_window(collector, keys, captures, origin,
+                        result.update(_manual_from_boot(collector, keys, captures,
                             total, targets, remaining, manual_handoff))
                     else:
+                        def transition(mask):
+                            collector.drain()
+                            collector.expect_mask(mask)
+                            keys.set_mask(mask)
+                        ready = wait_event("R")
+                        ready_video = ready["successful_video_sequence"]
+                        transition(1)
+                        coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
+                        collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
+                        transition(0)
+                        collector.wait_for_video(ready_video + 600, 0, remaining())
+                        transition(2)
+                        start = wait_event("P")
+                        if start["sampled_mask"] != 2:
+                            raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
+                        transition(0)
+                        origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
+                                                                        0, remaining()))["successful_video_sequence"]
+                        result["active_origin_video_sequence"] = origin
                         mask = 0
                         timeline = [(frame, 0, value) for frame, value in events]
                         timeline += [(frame, 1, None) for frame in targets]

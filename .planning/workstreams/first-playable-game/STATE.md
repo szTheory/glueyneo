@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 Plan04 prospective machine qualification and real manual preflight passed; awaiting user READY for one brief gameplay session
+stopped_at: Phase06 Plan04 from-boot manual repair actually diagnosed; explicit5512 revalidation; awaiting availability for final human session3
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -19,6 +19,16 @@ last_activity_desc: Hybrid machine gates passed under prospectively fixed policy
 ---
 
 # Project State
+
+Current manual-path repair: the failed real play attempt is human session2, even though the old runner failed before its handoff record. Its automated Coin/Start/neutral setup conflicted with legitimate early user input. The repaired manual branch is human-owned FROM BOOT: 1 coin,2 start, arrows move,Z fires; no automated Coin/Start or expected-mask/preceding-neutral/end-neutral gate. Actual R/P and full history remain required; the active origin is the real P callback with any held mask.
+
+An agent-driven actual-frontend diagnostic using this exact collector passed: external driver held Start+Right+Fire at P, actual origin equals P, history begins at B, three owned PNGs match current fullRGB replay,96 records, exit0 and cleanup. An actual screenshot was visually inspected and shows the game Mission1 scene. This is explicitly automated diagnostic evidence: no human feedback and no human session consumed. It does not establish a default character/menu choice or make Z a general confirmation key. Follow the on-screen menu if shown; no savestate work was added.
+
+The5512 producer machine/intent/replays remain immutable. Its exact machine_is_current check now correctly returns false after manual-only source changes. A separately named one-epoch revalidation verifies archived5512 producer hashes, unchanged automated source projection/criteria, current core/media/frontend/config, all60 frontend PNGs and all60 native PPMs with current evaluation. Its certificate names old producer and current evaluator; it is neither a new acquisition nor a rewritten current-hash receipt. Unknown automated/source/runtime changes reject. Human semantics/aggregate and Phase06/Plan04 remain pending.
+
+The next real gameplay session is ordinal3, the last within the agreed total human budget. Do not launch automatically. After the user's actual READY, the ignored launch wrapper uses the explicit revalidation certificate and the tested from-boot path. Brief keys: 1 coin,2 start, arrows,Z; then report whether moving/firing worked together and any visible problem. No labels, timing choreography, forms or automatic retry. Existing annotation page/server/input and failed attempt evidence are untouched.
+
+## Earlier state records — superseded routes
 
 Current result: the repaired prospective machine qualification completed in1279.9s with all ten machine gates passing, all ten frontend roles exiting0, sixty owned frontend PNGs matching fullRGB replay, and native all-eight/overall pass. The same fresh frontend sample also passes all eight original strict metrics; this point-in-time result does not rewrite older failures, establish stability, or issue an old strict accepted receipt. Policy, schedules, regions, thresholds and native references were fixed before capture; no references were fitted to this sample. The CLI calibration label denotes this machine-profile stage. Freeze only records its identity: human semantics and aggregate remain pending.
 

@@ -78,11 +78,11 @@ class HybridPolicyTests(unittest.TestCase):
             def event(kind, sample, mask, video):
                 records.append(dict(event_kind=kind, sample_sequence=sample, sampled_mask=mask,
                     successful_video_sequence=video, executed_cycles=video*100, invocation_id=iid))
-            event("B",0,0,0);event("S",1,0,0);event("V",1,0,1)
-            begin=len(records)
-            event("S",2,0x60,1)
-            for seq in range(2,10): event("V",seq,0x60,seq)
-            event("S",10,0,9);event("V",10,0,10);event("V",11,0,11)
+            event("B",0,0,0);event("S",1,1,0);event("V",1,1,1);event("R",1,1,1)
+            begin=1
+            event("S",2,98,1);event("V",2,98,2);event("P",2,98,2);event("S",3,96,2)
+            for seq in range(3,10): event("V",seq,0x60,seq)
+            event("S",10,0,9);event("V",10,0,10);event("V",11,0,11);event("V",12,0,12)
             captures=[]
             for n,(lo,hi) in enumerate(((2,3),(4,5),(9,10))):
                 path=capdir/(str(n)+".png");path.write_bytes(raw)
@@ -90,13 +90,13 @@ class HybridPolicyTests(unittest.TestCase):
                 last=next(i+1 for i,r in enumerate(records) if r['event_kind']=='V' and r['successful_video_sequence']==hi)
                 binding=smoke.bind_manual_gameplay_capture(records[:first],records[:last],
                     invocation_id=iid,capture_sha256=hashlib.sha256(raw).hexdigest())
-                captures.append(dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),target_frame=lo-1,**binding))
+                captures.append(dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),target_frame=lo-2,**binding))
             sources={"core_sha256":"b"*64}
             app={"core_sha256":"b"*64}
             text='config_save_on_exit = "false"\n'
             row=dict(status="complete",frontend_exit_code=0,owned_child_reaped=True,identity=app,
-                invocation_id=iid,input_mode="manual",handoff_record_count=begin,close_record_count=len(records),
-                observations=records,captures=captures,active_origin_video_sequence=1,
+                invocation_id=iid,input_mode="manual",manual_boot_policy="human_coin_start_from_boot_v1",handoff_record_count=begin,close_record_count=len(records),
+                observations=records,captures=captures,active_origin_video_sequence=2,
                 configuration_text=text,configuration_sha256=hashlib.sha256(text.encode()).hexdigest(),
                 selected_bundle_sha256="c"*64)
             row["replay"]={"policy":replay.POLICY,"binding":replay.replay_binding("b"*64,"c"*64,row,"cfg"),
@@ -109,7 +109,7 @@ class HybridPolicyTests(unittest.TestCase):
             row.update(hybrid_policy=h.POLICY, hybrid_machine_identity=machine["machine_identity"])
             row["replay"]["policy"] = replay.MANUAL_POLICY
             row["replay"]["binding"] = replay.replay_binding("b"*64,"c"*64,row,"cfg")
-            session=dict(policy=h.POLICY,machine_identity=machine["machine_identity"],status="complete",
+            session=dict(policy=h.POLICY,session_kind="human_gameplay",machine_identity=machine["machine_identity"],status="complete",
                 clean_exit=True,active_frames=10,invocation=row,sources=sources,configuration_identity="cfg")
             def seal(s):
                 s["artifact_sha256"]=h.identity({"invocation":s["invocation"],"sources":s["sources"],
@@ -118,7 +118,7 @@ class HybridPolicyTests(unittest.TestCase):
             with mock.patch.object(h.q,"PROJECT_ROOT",root), mock.patch.object(h.q,"ignored",return_value=True), \
                  mock.patch.object(h.q,"_load_frontend_replay",return_value=replay), \
                  mock.patch.object(h.q,"_load_retroarch_smoke",return_value=smoke), \
-                 mock.patch.object(h,"joint_mask",return_value=joint):
+                 mock.patch.object(h,"joint_mask",return_value=joint), mock.patch.object(h.q,"_active_frontend_sources",return_value=sources):
                 self.assertTrue(h.gameplay_session_valid(session,machine))
                 bad=copy.deepcopy(session);bad["invocation"]["hybrid_machine_identity"]="d"*64
                 bad["invocation"]["replay"]["binding"]=replay.replay_binding("b"*64,"c"*64,bad["invocation"],"cfg")

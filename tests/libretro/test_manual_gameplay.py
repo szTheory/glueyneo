@@ -12,6 +12,33 @@ def record(kind, sample, mask, video):
 
 
 class ManualWindowTests(unittest.TestCase):
+    def test_from_boot_early_start_direction_fire_never_injects_coin_start(self):
+        rows=[record('B',0,0,0),record('S',1,1,0),record('V',1,1,1),record('R',1,1,1),
+              record('S',2,98,1),record('V',2,98,2),record('P',2,98,2)]
+        class Collector:
+            invocation_id='manual-test';process=object();expected_mask=0;calls=0
+            def drain(self):
+                self.calls+=1
+                if self.calls>=3:
+                    seq=self.calls
+                    rows.append(record('V',seq,98,seq))
+                s._validated_observation_records(rows,'manual-test')
+                return list(rows)
+        c=Collector();keys=mock.Mock();handoff=mock.Mock()
+        def capture(*args,**kwargs):
+            kwargs['post_transition'](s.SCREENSHOT_KEY_CODE,True)
+            kwargs['post_transition'](s.SCREENSHOT_KEY_CODE,False)
+            return Path('capture.png'),{'capture_sha256':'a'*64}
+        with mock.patch.object(s,'request_manual_gameplay_screenshot',side_effect=capture), \
+             mock.patch.object(s,'frontend_exited',return_value=False),mock.patch.object(s.time,'sleep'):
+            result=s._manual_from_boot(c,keys,Path('captures'),3,[1,2,3],lambda:10,handoff)
+        self.assertEqual(2,result['active_origin_video_sequence'])
+        self.assertEqual(1,result['handoff_record_count'])
+        self.assertIsNone(c.expected_mask)
+        keys.set_mask.assert_not_called();keys.release_all.assert_not_called()
+        self.assertTrue(all(call.args[0]==s.SCREENSHOT_KEY_CODE for call in keys.post_key.call_args_list))
+        handoff.assert_called_once_with(0)
+
     def test_real_protocol_and_only_screenshot_posts_after_handoff(self):
         lines = [record("B", 0, 0, 0), record("S", 1, 0, 0), record("V", 1, 0, 1)]
         s._validated_observation_records(lines, "manual-test")

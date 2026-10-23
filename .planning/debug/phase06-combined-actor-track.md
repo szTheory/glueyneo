@@ -8,10 +8,10 @@ updated: 2026-10-23
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Repaired prospective machine qualification and freeze passed; independent raw/source review and real noninteractive manual configuration/frontend/core/media preflight passed. No human gameplay has launched.
-expecting: One brief actual user-controlled session supplies only the residual visible joint movement/fire judgment. Source-bound manual captures/history and clean lifecycle must still validate; human feedback cannot override automation failure. Original strict failures and the first invalid-intent campaign remain unchanged.
-next_action: Wait for the user's actual READY. Then recheck console/machine freshness and execute python3 local/qualification/run-hybrid-gameplay.py once. The ignored preflight/launch inputs are under local/qualification/phase06-hybrid-manual-preflight; the machine/freeze/boundary audit are under phase06-hybrid-preparation-repaired. Do not run without readiness or reopen the annotation task. After the actual session validate raw evidence and bind the user's explicit feedback to that exact artifact before any acceptance/phase claim.
-checkpoint: human-action/readiness; prospective machine gates qualified, human semantics/overall pending. Brief actions: wait for gameplay, Right+Z briefly, release/wait for automatic closure. Prompts: did movement and firing work together, and anything visibly wrong? No labels/coordinates. Ordinal2, ceiling two minutes; no automatic human retry.
+test: The failed human play attempt exposed automated startup/neutral-mask logic before the supposed manual handoff. The new branch is human-owned from boot and has passed a separate agent-driven actual-frontend diagnostic with early held Start+Right+Fire.
+expecting: Real human Coin/Start/gameplay input is recorded from B; actual R/P establishes start at any mask. Source-bound screenshots/fullRGB replay and clean lifecycle remain mandatory. Diagnostic evidence never counts as human feedback or a human session.
+next_action: After the user's actual availability/READY, recheck console, explicit5512 revalidation certificate and runtime identities; execute python3 local/qualification/run-hybrid-gameplay.py once. The updated wrapper supplies --revalidation. Human attempt1 was the abandoned pilot; attempt2 was the failed startup conflict; next is final ordinal3. No automatic retry, annotations or savestate work. Bind only that real session's explicit feedback to its actual artifact.
+checkpoint: human-action/availability; exact from-boot path actually diagnosed, explicit old-producer/current-evaluator revalidation required. Keys:1 coin,2 start,arrows move,Z fire; follow on-screen menu if shown. Human semantics/overall and phase remain pending.
 
 
 reasoning_checkpoint:
@@ -45,6 +45,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-23
+  checked: User attempt2 failure, repaired from-boot collector, held-input fixtures and actual agent-driven frontend diagnostic.
+  found: Old runner still injected Coin/Start and expected neutral setup while user legitimately played. New manual branch precedes that logic, accepts early held inputs, records full B history and anchors at actual P. Actual automated diagnostic completed with P mask98, three owned PNGs/fullRGB replay pass,96 records, exit0/reaped; no human feedback/session consumed. Old producer records are unchanged; a separately named5512-source/current-evaluator raw-data revalidation preserves exact-current failure instead of replacing hashes.
+  implication: Tested readiness for one final real human session only after availability; no human success, phase completion or savestate support claimed.
+
 
 - timestamp: 2026-10-23
   checked: Corrected full machine campaign, independent raw/source review, prospective-boundary audit, freeze and real noninteractive manual preparation.
