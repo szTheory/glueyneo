@@ -2898,24 +2898,6 @@ class ImporterTests(unittest.TestCase):
                              b"\xff\xff\xff")
             self.assertEqual(frames[1][len(header):len(header) + 24], bytes(24))
 
-            limit_capture_dir = (capture_root / "local" / "qualification" /
-                                 "phase06" / ("run-" + "d" * 32))
-            limit_capture_dir.mkdir()
-            limit_capture_arg = limit_capture_dir.relative_to(capture_root).as_posix()
-            limit_execution = subprocess.run(
-                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
-                 "--frame-inputs", "0:0x20,3599:0x0",
-                 "--active-frames", "3600", "--capture-frames", "0,3599",
-                 "--capture-directory", limit_capture_arg],
-                cwd=capture_root, capture_output=True, text=True, check=False,
-                timeout=120)
-            self.assertEqual(limit_execution.returncode, 0, limit_execution.stdout)
-            limit_report = json.loads(limit_execution.stdout)
-            self.assertEqual(limit_report["active_frames_requested"], 3600)
-            self.assertEqual(limit_report["active_frames_completed"], 3600)
-            self.assertEqual(limit_report["capture_frames"], [0, 3599])
-            self.assertTrue((limit_capture_dir / "frame-3599.ppm").is_file())
-
             invalid_commands = (
                 ["--active-frames", "0"],
                 ["--active-frames", "3601"],
@@ -2962,6 +2944,48 @@ class ImporterTests(unittest.TestCase):
                     cwd=symlink_root, capture_output=True, text=True, check=False)
                 self.assertEqual(rejected_link.returncode, 2)
                 self.assertEqual(rejected_link.stdout, "")
+
+    def test_maximum_active_frame_horizon_completes_guest_and_capture(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, active_input_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-max-horizon-") as directory:
+            root = Path(directory)
+            game_path = root / "game.zip"
+            bios_path = root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+            capture_root = root / "capture-root"
+            capture_dir = (capture_root / "local" / "qualification" /
+                           "phase06" / ("run-" + "d" * 32))
+            capture_dir.mkdir(parents=True)
+            capture_arg = capture_dir.relative_to(capture_root).as_posix()
+            execution = subprocess.run(
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
+                 "--frame-inputs", "0:0x20,3599:0x0",
+                 "--active-frames", "3600", "--capture-frames", "0,3599",
+                 "--capture-directory", capture_arg],
+                cwd=capture_root, capture_output=True, text=True, check=False,
+                timeout=120)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            report = json.loads(execution.stdout)
+            self.assertEqual(report["status"], "active_frames_completed")
+            self.assertEqual(report["active_frames_requested"], 3600)
+            self.assertEqual(report["active_frames_completed"], 3600)
+            self.assertEqual(report["capture_frames"], [0, 3599])
+            self.assertEqual(report["sampled_inputs"], [
+                {"frame": 0, "mask": 0x20},
+                {"frame": 3599, "mask": 0},
+            ])
+            self.assertTrue((capture_dir / "frame-0000.ppm").is_file())
+            self.assertTrue((capture_dir / "frame-3599.ppm").is_file())
 
     def test_scripted_coin_stays_held_until_delayed_bios_poll(self) -> None:
         game, bios = make_split_archives(
@@ -5505,7 +5529,7 @@ def main() -> int:
     parser.add_argument("--importer")
     parser.add_argument("--failure-driver")
     parser.add_argument("--fuzzer")
-    parser.add_argument("--mode", choices=("positive", "mutation", "fuzz", "failure"))
+    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure"))
     args = parser.parse_args()
     if args.mode == "fuzz":
         if not args.fuzzer:
@@ -5525,11 +5549,15 @@ def main() -> int:
     if args.failure_driver:
         ImporterTests.failure_driver = args.failure_driver
     test_importer_dir = None
-    if args.mode in ("positive", "mutation", "failure") and args.importer:
+    if args.mode in ("positive", "maximum-horizon", "mutation", "failure") and args.importer:
         ImporterTests.production_importer = args.importer
         test_importer, test_importer_dir = test_identity_importer(args.importer)
         ImporterTests.importer = test_importer
-    if args.mode == "positive":
+    if args.mode == "maximum-horizon":
+        suite = unittest.TestSuite([
+            ImporterTests("test_maximum_active_frame_horizon_completes_guest_and_capture"),
+        ])
+    elif args.mode == "positive":
         suite = unittest.TestSuite([
             ImporterTests("test_identity_importer_links_configured_sdk_sanitizer"),
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),

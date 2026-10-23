@@ -632,6 +632,17 @@ if(GLUEYNEO_BUILD_TESTS)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer>
             --failure-driver $<TARGET_FILE:mvs_failure_driver> --mode positive)
+  # Keep the full 3,600-frame guest run in ordinary integration coverage. Its
+  # sanitizer-instrumented -O0 workload exceeds the existing 120-second child
+  # bound; shorter guest, input and maximum-bound rejection checks remain in
+  # mvs_import_contract under ASan/UBSan.
+  if(GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
+    add_test(NAME mvs_import_max_horizon
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
+              --importer $<TARGET_FILE:mvs_importer> --mode maximum-horizon)
+    set_tests_properties(mvs_import_max_horizon PROPERTIES
+      LABELS "mvs;resource-boundary" TIMEOUT 180)
+  endif()
   add_test(NAME mvs_failure_diagnostics
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer>
