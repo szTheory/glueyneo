@@ -23,7 +23,7 @@ they do not supply current executable instructions.
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
-- [ ] **Phase 7: Sound and Scenario Qualification** — planned; 0/7 plans executed.
+- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 1/7 plans executed, Phase07 incomplete.
 
 ## Current Position
 
@@ -164,15 +164,15 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 7 plans; 17 tasks in six execution waves. Planned only; Phase07 remains incomplete.
+**Plans**: 1/7 plans executed; Plan07-01 is complete and 17 tasks remain across the six-wave plan set. Phase07 remains incomplete.
 
 Plans:
 
 **Wave 1**
 
-- [ ] 07-01-PLAN.md — Wave 1: Original guest-to-native PCM, additive bounded API and independent conversion contract.
+- [x] 07-01-PLAN.md — Wave 1: Original guest-to-native PCM, additive bounded API and independent conversion contract.
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2** *(next; Wave 1 complete)*
 
 - [ ] 07-02-PLAN.md — Wave 2: Source-built sound fixture, native/libretro parity and callback controls.
 
@@ -213,7 +213,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification|0/7|Planned; not executed|—|
+|7. Sound and Scenario Qualification| 1/7 | In Progress; Plan07-01 complete |—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.

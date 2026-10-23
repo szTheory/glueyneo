@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
+current_plan: 2
 status: ready_to_execute
-stopped_at: Phase07 Plans07-01–07 planned and independently checked; pause before $gsd-execute-phase 07 --ws first-playable-game. Phase07 incomplete; no plan executed.
-last_updated: "2026-10-23T21:47:09.418Z"
-state_head: 328d2e5e2af2f28498d156d33526f0f28d5c60cd
+stopped_at: Completed 07-01-PLAN.md; Plan07-02 remains next and Phase07 is incomplete
+last_updated: "2026-10-23T22:49:27.151Z"
+state_head: 4b7896af254a9c0f381143a48ec770c51e616efe
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 77
-  completed_plans: 70
+  completed_plans: 71
 milestone_name: First Playable Game
 last_activity: 2026-10-23
-current_phase_name: Sound and Scenario Qualification
 current_phase: 07
-current_plan: Not started
-last_activity_desc: "Phase07 planning complete: 7 plans, 17 tasks, 6 waves; independent checker passed after two revisions. Next: $gsd-execute-phase 07 --ws first-playable-game. No runtime qualification."
+current_phase_name: Sound and Scenario Qualification
+last_activity_desc: "Plan07-01 complete: original guest-to-native PCM API, independently qualified conversion, and bounded lifecycle contract. Phase07 remains incomplete at 1/7 plans; Plan07-02 is next."
 ---
 
 # Project State
@@ -24,8 +24,14 @@ Phase06 is complete and accepted on 2026-10-23: Plans06-01–04 are complete,
 the phase-goal assessment passes18/18, and named automated UAT passes9/9 with
 zero issues or residual human-only criteria. GAME-03/GAME-04 are Complete.
 Phase07 planning is complete: Plans07-01–07 cover 17 tasks in six waves.
-The independent plan checker passed after two revisions. Execution is the next
-named step; Phase07 itself remains incomplete with 0/7 plans executed.
+The independent plan checker passed after two revisions. Plan07-01 is complete;
+Phase07 itself remains incomplete with 1/7 plans executed.
+
+## Current Position
+
+Phase 07: Sound and Scenario Qualification
+Current Plan: 2
+Total Plans in Phase: 7
 
 ## Phase07 planning evidence
 
@@ -81,8 +87,9 @@ remain unvalidated. Keep private media/captures/reports ignored.
 
 Capture timing remains interval-based; model cadence, frontend transfer,
 renderer correctness and physical hardware truth remain distinct. No audible
-sound, full-game, performance or universal stability claim follows. The next
-sound/scenario phase requires its own user-directed workflow.
+sound, full-game, performance or universal stability claim follows. The
+remaining Phase07 plans require their own named execution and verification
+steps.
 
 See [completed automated UAT](phases/06-active-title-control/06-UAT.md),
 [Plan04 summary](phases/06-active-title-control/06-04-SUMMARY.md),
@@ -99,13 +106,26 @@ configuration/preparation edits remain untouched and unstaged.
 [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md), [METHODOLOGY.md](../../METHODOLOGY.md).
 
-Current focus: Phase07 ready to execute Plans07-01–07; no implementation or sound acceptance yet.
+Current focus: Plan07-01 has qualified the bounded native PCM path. Plan07-02
+is next; native/libretro parity and private-scene sound remain unqualified.
 Core value: Trustworthy Neo Geo emulation that other software can embed easily.
 Owned runtime remains C17 with the approved private ymfm exception. Keep
 workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-23
-Stopped at: Phase07 planning/checking complete; pause before $gsd-execute-phase 07 --ws first-playable-game. Phase07 incomplete.
-Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-01-PLAN.md
+Last session: 2026-10-23T22:49:26.732Z
+Stopped at: Completed 07-01-PLAN.md; Plan07-02 remains next and Phase07 is incomplete
+Resume file: None
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 07 P01 | 42m46s | 3 tasks | 17 files |
+
+## Decisions
+
+- [Phase 07]: Selected the 80-tap 12-phase Q1.30 FIR as the shortest passing candidate among six evaluated lengths under the frozen response limits.
+- [Phase 07]: Derived the 812-frame safe capacity from the supported CPU/event excess and all clock/converter remainders; online conversion retains no pending queue.
+- [Phase 07]: Keep native PCM caller-owned and per-instance; NULL/zero advances bounded audio state as discard and makes no private-game or device-playback claim.
