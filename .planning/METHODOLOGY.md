@@ -98,6 +98,8 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
+For the Phase06 combined-actor debugging scope, the user's human-effort ceiling is **1–3 human sessions total**, including the attempted landmark pilot. This applies to human participation, not automated development iterations. The pilot was abandoned for user-reported usability/time failure; do not schedule recurring labels, replication or another human task by default. Prefer an explicitly reviewed narrower automated claim or retain the original strict pending result. A preparation/tool smoke pass is not human usability validation; partial human labels remain unknown/unvalidated unless explicitly recovered and validated within approved scope.
+
 Default to zero human UAT when deterministic evidence can establish the
 acceptance criteria. For each phase, map each observable claim to the earliest
 useful check: boundary/unit tests, public API or module-seam tests, integration
