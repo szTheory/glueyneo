@@ -8,10 +8,10 @@ updated: 2026-10-23
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: Preparation-only comparison of the current strict semantic criterion with a prospective automated composition claim; no implementation, labeling, page access or guest execution.
-expecting: Preserve the distinction between frozen native causal behavior and actual frontend input/video integration; composition cannot establish actual frontend semantic actor position.
-next_action: Present the reviewed three-way decision: automation plus one consolidated at-most-two-minute actual gameplay/clip observation, narrower automated claim, or strict pending. No labeling/coordinates; actual source-bound clip preparation needs explicit approval because current evidence is still images. User must explicitly adopt narrower future acceptance before implementation; otherwise retain strict pending status. Do not request further human labeling or modify existing failed receipts.
-checkpoint: decision; pilot abandoned on user-reported usability/time grounds. Partial labels unknown/unvalidated; page/server/input left untouched. Human budget 1–3 sessions total in this debugging scope, attempted pilot included.
+test: User-selected hybrid implementation has opt-in prepare/calibrate/freeze producers and separately bounded live manual collection. Fresh automated qualification is the next experiment; no human gameplay or annotation page access has occurred.
+expecting: Seven frontend predicates plus combined projectile/source/input/fullRGB/ownership/lifecycle gates and native combined evidence must pass before a current hybrid machine freeze; aggregate remains pending human semantics. Old strict policy remains default and old failed receipts unchanged.
+next_action: After independent code review and scoped commit, prepare fresh policy output and run the authorized automated calibration on an available console under maintained per-role limits. Preserve failures and fix scoped defects with regressions. Do not launch the manual lane or ask for gameplay until machine gates genuinely pass and the user says ready.
+checkpoint: none; automated qualification is authorized engineering work. Human semantic stage remains pending; original Plan04/Phase06 unresolved.
 
 
 reasoning_checkpoint:

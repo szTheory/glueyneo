@@ -1923,8 +1923,62 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
         raise
 
 
+def _manual_active_window(collector, keys, captures, origin, total, targets, remaining, handoff):
+    """Owned live human window; only screenshot hotkeys after explicit handoff.
+
+    This lane never interprets the scripted schedule as human input evidence.
+    Thirty-two changes and the existing source cap are fail-closed resource limits.
+    """
+    if total > 1800 or len(targets) != 3 or not callable(handoff):
+        raise SmokeBlocked("input", "manual window requires <=1800 frames and three captures")
+    keys.release_all()
+    before = collector.drain()
+    if len(before) > 47:
+        raise SmokeBlocked("observations", "manual preactive record budget")
+    collector.expected_mask = None
+    begin = len(before)
+    original_drain = collector.drain
+    def bounded_drain():
+        records = original_drain()
+        if (len(records) > 250 or
+            sum(r["event_kind"] == "S" for r in records[begin:]) > 32 or
+            any(r["successful_video_sequence"] > origin + total + 128 for r in records[begin:])):
+            raise SmokeBlocked("observations", "manual observation/input/horizon budget")
+        return records
+    collector.drain = bounded_drain
+    try:
+        handoff(origin)
+        result = {"input_mode": "manual", "handoff_record_count": begin, "captures": []}
+        pending = iter(targets); target = next(pending, None)
+        while True:
+            records = collector.drain()
+            if len(records) > 250 or sum(r["event_kind"] == "S" for r in records[begin:]) > 32:
+                raise SmokeBlocked("observations", "manual observation/input budget")
+            videos = [r for r in records if r["event_kind"] == "V"]
+            if not videos:
+                raise SmokeBlocked("observations", "manual video missing")
+            video = videos[-1]
+            if target is not None and video["successful_video_sequence"] >= origin + target:
+                path, binding = request_active_scene_screenshot(collector, captures,
+                    video["sampled_mask"], min(8.0, remaining()), post_transition=keys.post_key)
+                result["captures"].append(dict(path=path.as_posix(), sha256=binding["capture_sha256"],
+                                               target_frame=target, **binding))
+                target = next(pending, None)
+            if video["successful_video_sequence"] >= origin + total:
+                if target is not None or video["sampled_mask"] != 0:
+                    raise SmokeBlocked("observations", "manual window incomplete or unreleased")
+                break
+            if frontend_exited(collector.process):
+                raise SmokeBlocked("unload", "manual window exited before horizon")
+            time.sleep(min(.005, remaining()))
+        result["close_record_count"] = len(collector.drain())
+        return result
+    finally:
+        collector.drain = original_drain
+
+
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
-                               invocation_id: str) -> dict[str, object]:
+                               invocation_id: str, manual_handoff=None) -> dict[str, object]:
     """Run one private owned frontend case; completion is never scene acceptance.
 
     schedule={"events": [[relative_video, complete_mask], ...],
@@ -1970,6 +2024,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         # explicit contract with a serialized defaults/runtime configuration.
         with config.open("a", encoding="utf-8") as configuration:
             configuration.write('config_save_on_exit = "false"\n')
+            if manual_handoff is not None:
+                configuration.write('quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n')
         launch_configuration = config.read_bytes()
         if not validate_active_config_destinations(launch_configuration.decode("utf-8"), work, captures):
             raise SmokeBlocked("identity", "active scene configuration destinations invalid")
@@ -2024,6 +2080,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         raise SmokeBlocked("observations", "missing successful callback video")
                     return videos[-1]
                 with HeldMVSKeys(process) as keys:
+                    if manual_handoff is not None:
+                        focus_owned_frontend(process)
                     def transition(mask):
                         collector.drain()
                         collector.expect_mask(mask)
@@ -2043,33 +2101,37 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
                                                                     0, remaining()))["successful_video_sequence"]
                     result["active_origin_video_sequence"] = origin
-                    mask = 0
-                    timeline = [(frame, 0, value) for frame, value in events]
-                    timeline += [(frame, 1, None) for frame in targets]
-                    # Ordinary observation checkpoints may lag by 31 callbacks;
-                    # arm the diagnostic burst before the first capture target.
-                    timeline.append((max(0, targets[0] - 40), -1, None))
-                    for frame, kind, value in sorted(timeline):
-                        records = collector.wait_for_video(max(1, origin + frame), mask, remaining())
-                        if kind == -1:
-                            keys.set_observation_burst(True)
-                        elif kind == 0:
-                            before_video = latest_video(records)["successful_video_sequence"]
-                            transition(value)
-                            observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
-                            result["observed_events"].append(dict(target_frame=frame, mask=value,
-                                sample_sequence=observed["sample_sequence"],
-                                successful_video_sequence=observed["successful_video_sequence"]))
-                            mask = value
-                        else:
-                            path, binding = request_active_scene_screenshot(collector, captures, mask,
-                                                                            min(10.0, remaining()),
-                                                                            post_transition=keys.post_key)
-                            result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
-                                sha256=binding["capture_sha256"], **binding))
-                            if frame == targets[-1]:
-                                keys.set_observation_burst(False)
-                    collector.wait_for_video(origin + total, mask, remaining())
+                    if manual_handoff is not None:
+                        result.update(_manual_active_window(collector, keys, captures, origin,
+                            total, targets, remaining, manual_handoff))
+                    else:
+                        mask = 0
+                        timeline = [(frame, 0, value) for frame, value in events]
+                        timeline += [(frame, 1, None) for frame in targets]
+                        # Ordinary observation checkpoints may lag by 31 callbacks;
+                        # arm the diagnostic burst before the first capture target.
+                        timeline.append((max(0, targets[0] - 40), -1, None))
+                        for frame, kind, value in sorted(timeline):
+                            records = collector.wait_for_video(max(1, origin + frame), mask, remaining())
+                            if kind == -1:
+                                keys.set_observation_burst(True)
+                            elif kind == 0:
+                                before_video = latest_video(records)["successful_video_sequence"]
+                                transition(value)
+                                observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
+                                result["observed_events"].append(dict(target_frame=frame, mask=value,
+                                    sample_sequence=observed["sample_sequence"],
+                                    successful_video_sequence=observed["successful_video_sequence"]))
+                                mask = value
+                            else:
+                                path, binding = request_active_scene_screenshot(collector, captures, mask,
+                                                                                min(10.0, remaining()),
+                                                                                post_transition=keys.post_key)
+                                result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
+                                    sha256=binding["capture_sha256"], **binding))
+                                if frame == targets[-1]:
+                                    keys.set_observation_burst(False)
+                        collector.wait_for_video(origin + total, mask, remaining())
                     result["observations"] = collector.drain()
                 quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
                 code = frontend_returncode(process)

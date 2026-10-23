@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "tests" / "libretro"))
 import retroarch_smoke as smoke
 
 POLICY = "sampled_input_rgb_replay_v1"
+MANUAL_POLICY = "manual_sampled_input_rgb_replay_v1"
 MAX_FRAMES = 8192
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -56,6 +57,10 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
     _require(_hash(core_sha256) and _hash(bundle_sha256))
     _require(isinstance(configuration_identity, str) and 0 < len(configuration_identity) <= 4096)
     _require(isinstance(invocation, dict))
+    manual = (invocation.get("input_mode") == "manual" and
+              invocation.get("hybrid_policy") == "frontend_joint_delivery_human_semantics_v1" and
+              _hash(invocation.get("hybrid_machine_identity")))
+    maximum_interval = 64 if manual else 12
     _require(invocation.get("selected_bundle_sha256") == bundle_sha256)
     text = invocation.get("configuration_text")
     _require(isinstance(text, str) and len(text.encode()) <= 128 * 1024)
@@ -83,7 +88,7 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
         _require(isinstance(interval, list) and len(interval) == 2 and
                  all(type(n) is int for n in interval))
         lo, hi = interval
-        _require(1 <= lo <= hi <= MAX_FRAMES and hi - lo <= 12, "invalid replay interval")
+        _require(1 <= lo <= hi <= MAX_FRAMES and hi - lo <= maximum_interval, "invalid replay interval")
         _require(any(r["event_kind"] == "V" and r["successful_video_sequence"] == lo for r in records)
                  and any(r["event_kind"] == "V" and r["successful_video_sequence"] == hi for r in records),
                  "unobserved interval endpoint")
@@ -92,11 +97,14 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
         _require(type(capture.get("target_frame")) is int and capture["target_frame"] >= 0)
         selected.append({key: capture[key] for key in
                          ("path", "sha256", "successful_video_interval", "target_frame")})
-    return dict(policy=POLICY, core_sha256=core_sha256, bundle_sha256=bundle_sha256,
+    result = dict(policy=MANUAL_POLICY if manual else POLICY, core_sha256=core_sha256, bundle_sha256=bundle_sha256,
                 implementation_identity=_implementation_identity(),
                 invocation_id=invocation_id, observations=records, captures=selected,
                 configuration_text=text, configuration_sha256=invocation["configuration_sha256"],
                 configuration_identity=configuration_identity)
+    if manual:
+        result["hybrid_machine_identity"] = invocation["hybrid_machine_identity"]
+    return result
 
 
 def replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity):
@@ -112,7 +120,8 @@ def validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configurat
         if not isinstance(receipt, dict) or set(receipt) != {
                 "policy", "binding", "core_sha256", "bundle_sha256", "captures", "status"}:
             return False
-        if any(receipt.get(k) != v for k, v in dict(policy=POLICY, binding=binding,
+        policy = _evidence(core_sha256, bundle_sha256, invocation, configuration_identity)["policy"]
+        if any(receipt.get(k) != v for k, v in dict(policy=policy, binding=binding,
                 core_sha256=core_sha256, bundle_sha256=bundle_sha256, status="pass").items()):
             return False
         results = receipt["captures"]
@@ -254,6 +263,7 @@ def _worker(request):
     bundle_hash = hashlib.sha256(bundle).hexdigest()
     _require(smoke.sha256(Path(core["path"])) == core["sha256"], "core identity changed")
     binding = replay_binding(core["sha256"], bundle_hash, invocation, identity)
+    evidence = _evidence(core["sha256"], bundle_hash, invocation, identity)
     wanted = [_capture_rgb(cap) for cap in invocation["captures"]]
     candidates = {n for cap in invocation["captures"] for n in range(cap["successful_video_interval"][0], cap["successful_video_interval"][1] + 1)}
     changes = {r["sample_sequence"]: r["sampled_mask"] for r in invocation["observations"] if r["event_kind"] == "S"}
@@ -267,7 +277,7 @@ def _worker(request):
         results.append(dict(capture_sha256=capture["sha256"], successful_video_interval=[lo, hi], matching_sequences=matches))
     _require(smoke.sha256(Path(core["path"])) == core["sha256"] and
              _read(bundle_path, smoke.GNMV_MAX_BYTES) == bundle, "replay identity changed")
-    return dict(policy=POLICY, binding=binding, core_sha256=core["sha256"], bundle_sha256=bundle_hash,
+    return dict(policy=evidence["policy"], binding=binding, core_sha256=core["sha256"], bundle_sha256=bundle_hash,
                 captures=results, status="pass")
 
 

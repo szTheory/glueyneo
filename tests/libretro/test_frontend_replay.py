@@ -35,6 +35,25 @@ def receipt(inv):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_manual_interval_policy_does_not_expand_strict_admission(self):
+        inv = invocation()
+        inv['observations'][-1].update(sample_sequence=33, successful_video_sequence=33, executed_cycles=3300)
+        inv['captures'][0]['successful_video_interval'] = [1, 33]
+        with self.assertRaises(replay.ReplayError):
+            replay.replay_binding('a'*64, 'b'*64, inv, 'configuration')
+        inv.update(input_mode='manual', hybrid_policy='frontend_joint_delivery_human_semantics_v1',
+                   hybrid_machine_identity='d'*64)
+        evidence = replay._evidence('a'*64, 'b'*64, inv, 'configuration')
+        self.assertEqual(replay.MANUAL_POLICY, evidence['policy'])
+        for key, bad in [('hybrid_policy','strict'), ('hybrid_machine_identity','stale'), ('input_mode','scripted')]:
+            broken = copy.deepcopy(inv); broken[key] = bad
+            with self.assertRaises(replay.ReplayError):
+                replay.replay_binding('a'*64, 'b'*64, broken, 'configuration')
+        inv['observations'][-1].update(sample_sequence=66, successful_video_sequence=66, executed_cycles=6600)
+        inv['captures'][0]['successful_video_interval'] = [1, 66]
+        with self.assertRaises(replay.ReplayError):
+            replay.replay_binding('a'*64, 'b'*64, inv, 'configuration')
+
     def test_receipt_rejects_changed_implementation_sources(self):
         inv = invocation()
         original = receipt(inv)
