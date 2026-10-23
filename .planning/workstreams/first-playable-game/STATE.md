@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 07-01-PLAN.md; Plan07-02 remains next and Phase07 is incomplete
-last_updated: "2026-10-23T22:49:27.151Z"
-state_head: 4b7896af254a9c0f381143a48ec770c51e616efe
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-10-23T23:31:37.251Z"
+state_head: 38035ba75efc5f67941e987028b4e6013e9b2fcb
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 77
-  completed_plans: 71
+  completed_plans: 72
 milestone_name: First Playable Game
 last_activity: 2026-10-23
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
-last_activity_desc: "Plan07-01 complete: original guest-to-native PCM API, independently qualified conversion, and bounded lifecycle contract. Phase07 remains incomplete at 1/7 plans; Plan07-02 is next."
+last_activity_desc: "Plan07-02 complete: public GNMV sound fixture, native/libretro parity, bounded callback accounting, and source/oracle provenance. Phase07 remains incomplete at 2/7 plans; Plan07-03 is next."
 ---
 
 # Project State
@@ -24,13 +24,13 @@ Phase06 is complete and accepted on 2026-10-23: Plans06-01–04 are complete,
 the phase-goal assessment passes18/18, and named automated UAT passes9/9 with
 zero issues or residual human-only criteria. GAME-03/GAME-04 are Complete.
 Phase07 planning is complete: Plans07-01–07 cover 17 tasks in six waves.
-The independent plan checker passed after two revisions. Plan07-01 is complete;
-Phase07 itself remains incomplete with 1/7 plans executed.
+The independent plan checker passed after two revisions. Plans07-01 and 07-02
+are complete; Phase07 itself remains incomplete with 2/7 plans executed.
 
 ## Current Position
 
 Phase 07: Sound and Scenario Qualification
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 7
 
 ## Phase07 planning evidence
@@ -107,16 +107,18 @@ configuration/preparation edits remain untouched and unstaged.
 [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),
 [ROADMAP.md](ROADMAP.md), [METHODOLOGY.md](../../METHODOLOGY.md).
 
-Current focus: Plan07-01 has qualified the bounded native PCM path. Plan07-02
-is next; native/libretro parity and private-scene sound remain unqualified.
+Current focus: Plan07-01 qualified the bounded native PCM path. Plan07-02
+qualified public-fixture native/libretro PCM and video transfer plus bounded
+callback consumption. Plan07-03 is next; private-scene sound and frontend
+device playback remain unqualified.
 Core value: Trustworthy Neo Geo emulation that other software can embed easily.
 Owned runtime remains C17 with the approved private ymfm exception. Keep
 workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-23T22:49:26.732Z
-Stopped at: Completed 07-01-PLAN.md; Plan07-02 remains next and Phase07 is incomplete
+Last session: 2026-10-23T23:31:36.838Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None
 
 ## Performance Metrics
@@ -124,9 +126,12 @@ Resume file: None
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 07 P01 | 42m46s | 3 tasks | 17 files |
+| Phase 07 P02 | 19m | 3 tasks | 9 files |
 
 ## Decisions
 
 - [Phase 07]: Selected the 80-tap 12-phase Q1.30 FIR as the shortest passing candidate among six evaluated lengths under the frozen response limits.
 - [Phase 07]: Derived the 812-frame safe capacity from the supported CPU/event excess and all clock/converter remainders; online conversion retains no pending queue.
 - [Phase 07]: Keep native PCM caller-owned and per-instance; NULL/zero advances bounded audio state as discard and makes no private-game or device-playback claim.
+- [Phase 07]: Public sound fixture exercises SSG and ADPCM-B according to the guest's actual programmed workload; this plan does not qualify FM or ADPCM-A.
+- [Phase 07]: Libretro batch returns account accepted submitted frames; short or zero suffixes are dropped without retry, guest re-execution, or a later-frame queue.
