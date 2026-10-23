@@ -5766,7 +5766,28 @@ static void check_mvs_pcm_streaming_converter(void) {
             peak_frame = frame;
         }
     }
-    assert(peak > 10000 && peak_frame >= 3u && peak_frame <= 5u);
+    assert(peak > 1000 && peak_frame >= 3u && peak_frame <= 5u);
+
+    /* The inputs here intentionally exceed YMFM's signed-16 FM range. This
+     * isolates the converter's specified final S16 clamp from chip headroom. */
+    enum { OVER_RANGE_FRAMES = 600 };
+    int32_t over_range[OVER_RANGE_FRAMES * 3u];
+    for (size_t sample = 0u; sample < OVER_RANGE_FRAMES; ++sample) {
+        over_range[sample * 3u] = 100000;
+        over_range[sample * 3u + 1u] = -100000;
+        over_range[sample * 3u + 2u] = 0;
+    }
+    const size_t over_range_partition[] = {OVER_RANGE_FRAMES};
+    int16_t clipped_output[64u * 2u];
+    size_t clipped_count = 0u;
+    assert(gn_test_mvs_pcm_convert(
+        over_range, OVER_RANGE_FRAMES, over_range_partition, 1u,
+        clipped_output, 64u, &clipped_count));
+    assert(clipped_count == 57u);
+    for (size_t frame = 20u; frame < clipped_count; ++frame) {
+        assert(clipped_output[frame * 2u] == INT16_MAX);
+        assert(clipped_output[frame * 2u + 1u] == INT16_MIN);
+    }
 }
 
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {

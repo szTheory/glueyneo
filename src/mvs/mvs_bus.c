@@ -8,8 +8,10 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Q1.30 12/125 polyphase coefficients. Phases 7..11 are the reversed
- * complements of phases 5..1; phase 6 is symmetric and phase 0 is stored. */
+/* Original Glueyneo Q1.30 12/125 coefficients, derived by
+ * tools/audio/design_mvs_pcm.py using its documented 20 kHz, beta-5 Kaiser
+ * fractional-delay sinc recipe. Store phases 0..6; phases 7..11 are the
+ * reversed complements of phases 5..1. The generated table is MIT-licensed. */
 static const int32_t gn_mvs_pcm_q30_coefficients[7][80] = {
     {
         -118330, -55311, 72989, 274876, 550493, 889410, 1268988, 1653867,
@@ -751,14 +753,53 @@ int gn_test_mvs_pcm_convert(const int32_t *triplets, size_t source_frames,
                             int16_t *stereo_output,
                             size_t output_capacity_frames,
                             size_t *out_output_frames) {
-    (void)triplets;
-    (void)source_frames;
-    (void)partitions;
-    (void)partition_count;
-    (void)stereo_output;
-    (void)output_capacity_frames;
-    if (out_output_frames != NULL) *out_output_frames = 0u;
-    return 0;
+    if (out_output_frames == NULL ||
+        (source_frames != 0u && triplets == NULL) ||
+        (partition_count != 0u && partitions == NULL) ||
+        (source_frames != 0u &&
+         (partition_count == 0u || stereo_output == NULL)) ||
+        source_frames > SIZE_MAX / (size_t)3u ||
+        output_capacity_frames > SIZE_MAX / (size_t)2u)
+        return 0;
+    *out_output_frames = 0u;
+    if (source_frames == 0u) return partition_count == 0u;
+
+    size_t partitioned_frames = 0u;
+    for (size_t index = 0u; index < partition_count; ++index) {
+        const size_t partition = partitions[index];
+        if (partition > (size_t)8454u ||
+            partition > source_frames - partitioned_frames)
+            return 0;
+        partitioned_frames += partition;
+    }
+    if (partitioned_frames != source_frames) return 0;
+
+    gn_mvs_sound converter;
+    memset(&converter, 0, sizeof(converter));
+    size_t source_offset = 0u;
+    size_t output_offset = 0u;
+    for (size_t segment = 0u; segment < partition_count; ++segment) {
+        converter.pcm_capture_active = 1u;
+        converter.pcm_call_generated_frames = 0u;
+        converter.pcm_call_delivered_frames = 0u;
+        converter.pcm_active_sink = stereo_output + output_offset * (size_t)2u;
+        converter.pcm_active_capacity_frames =
+            output_capacity_frames - output_offset;
+        for (size_t frame = 0u; frame < partitions[segment]; ++frame) {
+            const int32_t *sample = triplets +
+                (source_offset + frame) * (size_t)3u;
+            if (!gn_mvs_pcm_push(&converter, sample)) return 0;
+        }
+        if (converter.pcm_call_generated_frames !=
+            converter.pcm_call_delivered_frames)
+            return 0;
+        output_offset += converter.pcm_call_delivered_frames;
+        source_offset += partitions[segment];
+    }
+    converter.pcm_active_sink = NULL;
+    converter.pcm_capture_active = 0u;
+    *out_output_frames = output_offset;
+    return 1;
 }
 #endif
 

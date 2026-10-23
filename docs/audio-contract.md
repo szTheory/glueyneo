@@ -1,0 +1,110 @@
+# Native MVS PCM contract
+
+The native MVS API returns caller-owned signed 16-bit interleaved stereo PCM at
+48 kHz. This contract describes the owned YM2610 emulation and converter path.
+It does not establish playback from a private game, host audio-device output,
+SNK BIOS compatibility, or equivalence to physical silicon.
+
+## Source stream and rational conversion
+
+The pinned `ymfm` source is revision
+`81aec25ccbb98f4873a255f7551ac4dadac59b4a`, retained under
+`third_party/ymfm/NOTICE.md`. At YM2610 MAX fidelity, `sample_rate()` returns
+input clock divided by 16. Glueyneo clocks the candidate by two YM input clocks
+per Z80 tick, with one Z80 tick per three main CPU clocks. This yields a 500 kHz
+native source for the owned 8 MHz YM input. The consumer rate is 48 kHz, so the
+exact conversion ratio is 12/125.
+
+The converter keeps a causal, zero-initialized history and rational phase in
+each MVS instance. It emits samples as the source advances, retains history
+between calls, and does not flush or pad at frame boundaries. A 500,000-sample
+source stream therefore produces exactly 48,000 output frames. The 80-tap
+linear-phase midpoint is 39.5 source samples (79 microseconds, or 3.792 output
+frames); startup silence is part of that delay.
+
+## Filter design and independent response
+
+`tools/audio/design_mvs_pcm.py` derives the coefficients using only Python's
+standard library. For each of 12 phases it evaluates
+
+`0.08 * sinc(0.08 * (k - 39.5 + 0.5 - phase/12)) * Kaiser(k, beta=5)`
+
+for each tap `k`, then normalizes each phase by its floating-point sum. The
+normalized coefficients are quantized ties away from zero to signed Q1.30.
+Phases 0 through 6 are stored in C; phases 7 through 11 are their reversed
+complements. The Python test independently derives the bank and checks every
+expanded integer coefficient against `src/mvs/mvs_bus.c`.
+
+The response check directly sums the analytic frequency response of every
+floating-point phase. It measures DC through 12 kHz in 50 Hz steps, relative to
+the mean phase magnitude at 1 kHz. The 30 kHz rejection is the worst phase
+magnitude relative to that same reference. These fixed acceptance limits were
+set before the public guest-to-PCM tracer: passband deviation at most 1 dB and
+30 kHz rejection at least 40 dB.
+
+| Taps | Worst passband deviation | 30 kHz rejection | Stereo MACs per output frame | Result |
+| ---: | ---: | ---: | ---: | --- |
+| 48 | 1.387119 dB | 21.058337 dB | 96 | Fails both limits |
+| 64 | 0.638353 dB | 31.068987 dB | 128 | Fails rejection |
+| 72 | 0.410923 dB | 37.994974 dB | 144 | Fails rejection |
+| 80 | 0.248329 dB | 51.349654 dB | 160 | Shortest passing candidate evaluated |
+| 96 | 0.056964 dB | 54.555501 dB | 192 | Passes |
+| 224 | 0.007969 dB | 64.175647 dB | 448 | Passes |
+
+The 80-tap filter costs 7.68 million multiply-accumulates per second at 48 kHz.
+“Shortest” applies only to the candidate lengths listed above; no claim is made
+about every possible tap count or every frequency outside the measured points.
+Directly selecting samples at 48 kHz would fold a 30 kHz input to 18 kHz; the
+chosen low-pass response attenuates the tested 30 kHz input by more than 51 dB.
+
+Each floating coefficient is rounded with an error no greater than half a
+Q1.30 unit. With 80 taps and the frozen 28,671 mixed-sample bound, the total
+coefficient quantization contribution is below 0.002 S16 counts. The largest
+quantized phase L1 norm is about 1.333409; the integer proof uses the looser
+strict bound of 2.
+
+## Routing, arithmetic, and saturation
+
+The YMFM candidate supplies separate FM left and right samples plus one mono
+SSG sample. Each output channel uses
+
+`round_away_from_zero((2 * FM_channel + SSG_mono) / 4)`.
+
+The mixer therefore preserves FM stereo and places the same SSG signal in both
+channels. Every source sample enters its channel's 80-sample history. Each
+output is an int64 Q1.30 dot product, rounded ties away from zero, then clamped
+to signed 16-bit range. The output clamp is part of the defined conversion.
+
+The pinned `ymfm` YM2610 FM path clamps its FM samples to signed 16-bit values.
+The SSG output uses the source's three-channel table, whose largest channel
+entry is 16,382. A conservative prefilter bound treats the mono lane as no
+larger than the sum of all three channel peaks (49,146), even though YMFM's
+`MixTo1` resampler scales that sum down. Thus the mixer numerator is bounded by
+`2*32,768 + 3*16,382 = 114,682`, and the ties-away mixed sample magnitude is at
+most 28,671. With the phase L1 norm below 2, the absolute Q1.30 accumulator is
+less than `28,671 * 2 * 2^30`, or 6.2e13, safely within `INT64_MAX`.
+
+The tool tests the 12/125 count, ties-away behavior, alias control, phase L1
+norm, group delay, and this accumulator bound. The native C suite feeds
+synthetic FM/SSG triplets through the production converter seam to check
+500,000-to-48,000 frame count, distinct stereo routing, impulse delay, and
+identical output across different source partitions. These synthetic samples
+are mathematical converter fixtures, not YM2610 recordings or game-derived
+goldens.
+
+## Evidence ancestry and limits
+
+The 500 kHz source rate and triplet ordering come from the pinned `ymfm`
+YM2610 API plus Glueyneo's `src/chips/ym2610_candidate.c` and
+`src/mvs/mvs_bus.c` clock sequence. The SSG channel amplitude table and the
+YM2610 MAX-fidelity 2:1 SSG resampler are in `third_party/ymfm/src/ymfm_ssg.cpp`
+and `third_party/ymfm/src/ymfm_opn.cpp`; FM clamping and the left/right sample
+assignment are also in `ymfm_opn.cpp`. The test tone's 1 kHz register setting is
+derived from these emulation-source rules and the original synthetic BIOS
+substitute. Analytic response and arithmetic bounds come from the formulas and
+code in `tools/audio/design_mvs_pcm.py`.
+
+These references establish source lineage for this emulator path. They do not
+establish electrical YM2610 response, original BIOS behavior, full game sound,
+adapter audio submission, or whether a listener heard audio. Those claims need
+separate evidence under the Phase 07 requirements.
