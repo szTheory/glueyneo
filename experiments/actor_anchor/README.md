@@ -141,9 +141,47 @@ unlocked-console and full identity checks. No more GUI runs are proposed here.
 This is a measured public-synthetic source-selection result, not an original-game
 fix. It does not identify a semantic player, synchronize independent guest states,
 prove equal absolute input/hardware phase, or establish a private accepted receipt.
-See the [next decision](../../.planning/workstreams/first-playable-game/phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md)
-for a bounded diagnostic-only MVS extension requiring approval beyond the current
-explicit public-only scope. No private implementation or run has been performed.
+The user subsequently approved the bounded diagnostic-only MVS extension.
+`scheduled_snapshot.c/.h` provide generic absolute selection and actual edge/burst
+context guards; `scheduled_snapshot.py` checks origin/ACK/resource admission.
+Fourteen new tests cover missed/busy targets, mask/sequence/overflow, source-origin
+mismatch, full ACK tuples, record boundaries, lag32/33 and premature burst release.
+
+The user approved the diagnostic-only MVS extension and exactly one combined
+pair. Both role adapters linked. The first conservative certificate257/255 aborted
+before GUI and is retained. Independent review then established conditional254:
+prefix<=47, four expected source edges within32 frames, two contexts actually
+burst-enabled through+7, original cadence through the final required callback,
+then emission close with monotonic counters and one retained horizon terminal.
+No inputs were retimed and no caps, frozen criteria or native code changed.
+
+The single approved pair received all twelve real immutable PNGs. Each role used
+241 records; source and maintained host origins agreed. All twelve copied/selected
+callbacks and full sampled masks match source/ACKs and complete production-core
+RGB replay. Both roles remain FAILED at unload: the single immediate Escape pulse
+did not yield clean exit. Finally reaped both frontend children and the keep-awake
+assertion. Pair duration127.552s (roles65.539s/61.980s); no repeat campaign.
+
+The unchanged combined evaluator still fails: one qualifying movement observation
+versus two required, with projectile track present. All three held source-S input
+ages match across roles; early/final action matches each have two tied best
+vectors, while the middle qualifies. Baseline ages differ but baseline RGB is
+byte-identical. This establishes neither semantic-player position nor identical
+hidden guest/hardware phase; source selection and matched held age alone did not
+repair the silhouette rejection in this pair. Original acceptance stays false.
+
+Next bounded diagnostic: inspect whether composite sprite ownership can be
+independently grounded in source before prototyping actor correspondence. The
+prior single-allocation-anchor negative remains valid. Require a source-defined
+association independent of favorable displacement, then test animation-offset
+compensation, slot reuse, occlusion and merged actors with known synthetic truth.
+If semantic identity cannot be grounded, record that limitation and present the
+concrete oracle alternatives/evidence needed for decision. Keep strict rejection
+as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
+passing receipt or additional private pair follows without a reviewed decision.
+The cleanup failure is separately source-qualified for investigation: pinned
+RetroArch defaults to requiring two quit presses, while the harness sent one;
+actual causal sufficiency and a future clean-exit repair remain unverified.
 
 Earlier failures remain preserved: the GNU profile's menu header omission was
 reproduced on pristine source and corrected for both objects; unused-microphone

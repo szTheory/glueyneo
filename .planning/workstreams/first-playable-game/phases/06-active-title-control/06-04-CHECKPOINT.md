@@ -2,7 +2,7 @@
 phase: 06-active-title-control
 plan: "04"
 status: incomplete
-checkpoint: combined-debug-public-target-prototype-measured-mvs-decision
+checkpoint: combined-debug-mvs-pair-measured-failed
 source_head: 52c69d1b
 requirements_completed: []
 coverage:
@@ -62,15 +62,43 @@ source identities and cleanup passed independent review. Earlier locked and
 missing-stamp failures remain preserved. The public run completed after the user restored readiness.
 No universal width-at-most-three, private exact-frame or semantic-player claim follows.
 
-The selected public-only interface and prearm extension now have independently
-reviewed actual PNG results. Absolute64/right-edge70+4/release-edge93+3 match
-three PNG/source/copy records64/74/96 and masks0/1/0, clean exit and owned cleanup.
-No current physical blocker remains. Original actor acceptance is unresolved.
-The next scope decision is the concrete diagnostic-only MVS metadata extension
-and one two-role/twelve-shot combined pair in the disposition, preserving all
-existing bounds/criteria/frozen receipts. No private code/use before approval.
-Continue after that decision with
-`$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
+The user approved the diagnostic-only MVS extension and exactly one combined
+pair. Both role adapters linked. The first conservative certificate257/255 aborted
+before GUI and is retained. Independent review then established conditional254:
+prefix<=47, four expected source edges within32 frames, two contexts actually
+burst-enabled through+7, original cadence through the final required callback,
+then emission close with monotonic counters and one retained horizon terminal.
+No inputs were retimed and no caps, frozen criteria or native code changed.
+
+The single approved pair received all twelve real immutable PNGs. Each role used
+241 records; source and maintained host origins agreed. All twelve copied/selected
+callbacks and full sampled masks match source/ACKs and complete production-core
+RGB replay. Both roles remain FAILED at unload: the single immediate Escape pulse
+did not yield clean exit. Finally reaped both frontend children and the keep-awake
+assertion. Pair duration127.552s (roles65.539s/61.980s); no repeat campaign.
+
+The unchanged combined evaluator still fails: one qualifying movement observation
+versus two required, with projectile track present. All three held source-S input
+ages match across roles; early/final action matches each have two tied best
+vectors, while the middle qualifies. Baseline ages differ but baseline RGB is
+byte-identical. This establishes neither semantic-player position nor identical
+hidden guest/hardware phase; source selection and matched held age alone did not
+repair the silhouette rejection in this pair. Original acceptance stays false.
+
+Next bounded diagnostic: inspect whether composite sprite ownership can be
+independently grounded in source before prototyping actor correspondence. The
+prior single-allocation-anchor negative remains valid. Require a source-defined
+association independent of favorable displacement, then test animation-offset
+compensation, slot reuse, occlusion and merged actors with known synthetic truth.
+If semantic identity cannot be grounded, record that limitation and present the
+concrete oracle alternatives/evidence needed for decision. Keep strict rejection
+as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
+passing receipt or additional private pair follows without a reviewed decision.
+The cleanup failure is separately source-qualified for investigation: pinned
+RetroArch defaults to requiring two quit presses, while the harness sent one;
+actual causal sufficiency and a future clean-exit repair remain unverified.
+
+Continue with `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 Production/private acceptance is unchanged. Plan04/Phase06 remain incomplete;
 all acceptance/security failures below retain their status.
 

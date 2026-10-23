@@ -7,21 +7,52 @@ acceptance remains false. All earlier failed evidence is preserved.
 
 ## Current disposition
 
-The user selected the public-only snapshot prototype; it is now implemented,
-built and measured in two independently reviewed actual frontend runs. The first
-next-callback run matched selected61/78/95, masks0/1/0, while its earlier Python
-readiness targets differed by3/4/2. The prearm extension selected absolute64 and
-future right-edge+4/release-edge+3; sampled edges70/93 yielded exact PNG/copy/source
-matches64/74/96, masks0/1/0. The 3.035s invocation had114 records, clean0 exit,
-threaded encoding and complete owned cleanup. One producer filename was reused;
-three immutable capture copies retained the evidence. Earlier failures and inputs
-are preserved. No current physical blocker remains; no further GUI run is planned.
+The user approved the diagnostic-only MVS extension and exactly one combined
+pair. Both role adapters linked. The first conservative certificate257/255 aborted
+before GUI and is retained. Independent review then established conditional254:
+prefix<=47, four expected source edges within32 frames, two contexts actually
+burst-enabled through+7, original cadence through the final required callback,
+then emission close with monotonic counters and one retained horizon terminal.
+No inputs were retimed and no caps, frozen criteria or native code changed.
 
-This completes the selected public diagnostic, not the original actor defect.
-Source-selected successful-video identity is established for this synthetic run;
-semantic-player identity, equal independent guest phase and private acceptance
-remain unproven. The next scope decision is the diagnostic-only MVS proposal below.
-No private code/use or frozen contract/receipt change has been made.
+The single approved pair received all twelve real immutable PNGs. Each role used
+241 records; source and maintained host origins agreed. All twelve copied/selected
+callbacks and full sampled masks match source/ACKs and complete production-core
+RGB replay. Both roles remain FAILED at unload: the single immediate Escape pulse
+did not yield clean exit. Finally reaped both frontend children and the keep-awake
+assertion. Pair duration127.552s (roles65.539s/61.980s); no repeat campaign.
+
+The unchanged combined evaluator still fails: one qualifying movement observation
+versus two required, with projectile track present. All three held source-S input
+ages match across roles; early/final action matches each have two tied best
+vectors, while the middle qualifies. Baseline ages differ but baseline RGB is
+byte-identical. This establishes neither semantic-player position nor identical
+hidden guest/hardware phase; source selection and matched held age alone did not
+repair the silhouette rejection in this pair. Original acceptance stays false.
+
+Next bounded diagnostic: inspect whether composite sprite ownership can be
+independently grounded in source before prototyping actor correspondence. The
+prior single-allocation-anchor negative remains valid. Require a source-defined
+association independent of favorable displacement, then test animation-offset
+compensation, slot reuse, occlusion and merged actors with known synthetic truth.
+If semantic identity cannot be grounded, record that limitation and present the
+concrete oracle alternatives/evidence needed for decision. Keep strict rejection
+as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
+passing receipt or additional private pair follows without a reviewed decision.
+The cleanup failure is separately source-qualified for investigation: pinned
+RetroArch defaults to requiring two quit presses, while the harness sent one;
+actual causal sufficiency and a future clean-exit repair remain unverified.
+
+Recommended next scope is one offline composite-association investigation, bounded
+to20 minutes and existing source/retained ownership evidence, with no new private
+execution. Identify a source-defined grouping independently of displacement; if
+one exists, test original synthetic animation/facing, compensated artwork offsets,
+slot reuse, occlusion and merged/crossing objects before any retained-data claim.
+Stop if source cannot ground semantic identity and return that negative. The
+strongest alternative is retaining strict rejection and the incomplete phase.
+Confidence in source-level feasibility is low; an independently grounded grouping
+that survives those counterexamples would change it. No oracle adoption follows
+from this proposal; that remains a separate reviewed decision.
 
 The public-GNFX acquisition diagnostic now has actual pinned-frontend PNG
 measurements and independent review. Preserve the earlier locked/zero-capture
@@ -201,14 +232,14 @@ Independent read-only review reproduced the private diagnostic from the retained
 hash-checked captures and reviewed this proposal. Its causal-precision finding
 was incorporated: the rejection mechanism is established, while a complete
 physical-position cause is unknown. The unchanged focused Phase06 suite passes
-22/22 in the debug session. No implementation repair was applied, so fix-acceptance
+22/22 in the debug session. No repair of the original acceptance failure was applied, so fix-acceptance
 signals and revert/reconfirm do not apply. Do not archive the debug session as
 resolved. The selected source-anchor diagnostic is complete; continue the
-unresolved original debug with the acquisition diagnostic above. Return to
+unresolved original debug with the bounded source-grounded composite-association diagnostic above. Return to
 `$gsd-execute-phase 06 --ws first-playable-game` only after the debug disposition.
 Do not start named verify-work, Phase07 or shipping.
 
-## Next decision: diagnostic-only MVS metadata and one combined pair
+## Approved diagnostic-only MVS extension: one failed paired measurement
 
 Recommend extending only a disposable adapter's valid MVS video-callback seam
 with the same versioned next-successful-video/full-sampled-mask metadata and
@@ -251,6 +282,6 @@ failure paths, which avoids private scope but cannot settle the original private
 silhouette failure. Confidence is high in the measured public mechanism, moderate
 in transfer of callback metadata to MVS, and low that it alone repairs the original
 metric. A private source mismatch, insufficient unchanged record budget or a failed
-pair would change the recommendation. **Approval needed:** only this experimental
-MVS metadata extension and one bounded diagnostic pair; no production/private
-acceptance-contract adoption. No implementation begins before that decision.
+pair would change the recommendation. The user approved only this experimental MVS metadata extension and one bounded
+diagnostic pair. Implementation linked; the initial resource-fit abort and the subsequently
+reviewed conditional pair are recorded above. Both measured roles failed unload. No production/private acceptance-contract adoption is approved.

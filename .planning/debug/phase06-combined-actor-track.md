@@ -10,22 +10,22 @@ updated: 2026-10-22
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
 test: Completed retained-image translation enumeration, source-allocation prototype/negative overlay, and bounded dense original-core conservative window screen. Independent review covers prototype, source instrumentation, measured results and search arithmetic.
 expecting: Source-bound capture acquisition may reduce actual submission uncertainty enough to test prospective windows; source-allocation association alone is falsified for this data. Future-history robustness remains unproven.
-next_action: Present the concrete PUBLIC-SAFE decision proposal in 06-ACTOR-CORRESPONDENCE-DECISION.md: diagnostic-only MVS callback metadata plus exactly one combined action/control pair at existing caps (2roles/12shots,<=3600active+8192safetyframes/role,<=120s/role,unchanged255/256records). Current approval was explicitly public-only; do not implement/run private extension or mutate frozen receipts before decision. Public prearm actual3PNG64/74/96 matches edges70+4/93+3; original actor acceptance remains unresolved.
-checkpoint: decision; selected public prototype is complete and independently measured, not original debug resolution. Approve or decline only the concrete experimental MVS extension/pair scope; no production/acceptance adoption. No physical blocker remains.
+next_action: Inspect source-defined composite sprite ownership/association without GUI; preserve the prior single-allocation negative. Only prototype actor correspondence if semantic association can be grounded independently of favorable displacement; test animation compensation, slot reuse, occlusion and merged actors against synthetic truth. If ungroundable, specify concrete oracle alternatives/evidence for decision; retain strict rejection as strongest alternative. Any changed acceptance oracle requires a concrete reviewed decision before adoption. No further private GUI pair is authorized by the spent one-pair approval. Separately investigate source-qualified single-press vs default two-press quit behavior without claiming its causal sufficiency. Both actual roles failed unload; original actor acceptance remains false/unresolved.
+checkpoint: original defect unresolved; selected diagnostic pair finished as FAILED with12 retained RGB-matched captures. No request to verify a fix, no archive, no named workflow advance.
 
 reasoning_checkpoint:
-  hypothesis: The pinned macOS GNU build profile omits CoreFoundation declarations for menu_displaylist.c although its Apple-only block uses CFBundleRef, CFStringRef and Boolean.
+  hypothesis: Exact callback selection plus matched held fullmask input age does not suffice to make the current silhouette criterion qualify this measured pair; early and final action correspondence remains nonunique.
   confirming_evidence:
-    - Clean pinned baseline and snapshot copy have byte-identical menu source and generated configs, and both fail at the same six identifiers on lines1979–1990.
-    - The Apple-only code uses CoreFoundation APIs without an explicit CoreFoundation include in that translation unit.
-  falsification_test: Compiling the same baseline/modified menu object with only a target-local forced CoreFoundation header still yields these declaration errors.
-  fix_rationale: A disposable target-local compiler include supplies the exact platform declarations before source compilation without changing runtime behavior, snapshot protocol, native production or private acceptance.
-  blind_spots: Full executable link and actual protocol capture remain unqualified; further source/build problems may exist beyond this object.
+    - All12 copied/source callbacks agree with complete production-core RGB replay; both source and maintained origins agree and all3 held input ages match.
+    - Baseline RGB is identical across roles, while independent enumeration finds2 tied best action vectors early/final; unchanged evaluator qualifies only1 observation of2 required.
+  falsification_test: Recomputing the unchanged evaluator on these bound captures qualifies2 observations, or independent enumeration establishes unique best vectors at the disputed samples.
+  fix_rationale: No original repair is claimed. Source binding removes acquisition ambiguity for this evidence; a prospective correspondence design requires independent semantic grounding before adoption.
+  blind_spots: Physical player position and hidden guest/hardware phase remain unknown; baseline ages differ despite equal RGB; both roles failed unload.
   candidate_causes:
-    - configuration: minimal GNU macOS profile lacks implicit umbrella-header inclusion supplied by other build profiles
-    - code: upstream Apple block omits its direct header dependency
-    - environment: current SDK/header visibility differs from prior upstream build environments
-  and_gate: Yes; Apple platform code is compiled while its required declarations are absent. This build cause is separate from the original unresolved actor predicate.
+    - code: the strict silhouette metric rejects actual nonunique image correspondences
+    - data: animation/composite artwork can give equal overlap for distinct translations
+    - environment: independently sampled setup and hidden guest phase may differ despite equal held ages
+  and_gate: Unknown for physical causality; observed rejection requires the actual images and current tie policy. Equal held ages alone did not remove it.
 
 bug_class: heisenbug-mandelbug (host acquisition varies; offline evaluator is deterministic)
 sbfl: skipped; no per-test coverage spectrum represents the retained asynchronous capture failure
@@ -44,6 +44,18 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-22
+  checked: Independently reviewed conditional admission/actual pair, source masks/ages, immutable PNG ownership, bounded full RGB replay and unchanged combined evaluator.
+  found: Original257 certificate abort retained. Conditional254 enforces actual prefix<=47, expected edges/lag<=32, burst held through credited+7 context, original cadence through final required callback, closed emission afterward with monotonic counters and horizon terminal. Exactly2 serial roles yielded12 real PNGs; all12 copy/ACK/source/fullRGB bindings match. Both origins agree, each has241 records. Both roles FAILED/unload after single immediate Escape; children/assertion reaped. Pair127.552s. All3 held ages match but early/final action each have2 tied best vectors; middle alone qualifies. Baseline ages differ while baseline RGB is identical. Unchanged combined criterion fails1/2; projectile present. Reviewer independently recomputed metric and age findings.
+  implication: Source selection plus matched held input age did not repair this pair. No semantic-player/physical-position/equal hidden phase or accepted-receipt claim. Exact causal quit failure unproven; upstream default requires2 quit presses. Next work is bounded source-grounded composite association/negative controls with adoption decision, not another private campaign or criterion weakening.
+
+
+- timestamp: 2026-10-22
+  checked: User-approved MVS callback metadata/controller, both disposable adapter links, compiled/shared regressions and executed fit-or-abort command.
+  found: Metadata binds only validated successful callback and full sampled mask; original sparse observer remains unchanged. Separate source-origin and maintained-host-origin disagreement fails closed. Busy/missed target, masks, overflow, ACK and record reserve checks pass11 new tests. Reviewer identified up to3 postcallback V/R/P emissions; guard now reserves them at252/253 boundary. Initial nominal250 count was incomplete. Conservative certificate257 = prefix47 + cadence189 + transitions16 + origin3 + horizon-tail1 + terminal1, with additional capture-delay tail still unqualified. Command returns prelaunch-budget-abort before GUI,0 roles/0 captures/no children; original failures retained.
+  implication: Selected implementation is compiled, private actual selection/age evidence UNKNOWN. Failure is conservative certification, not proof all reachable histories exceed the cap. Continue only offline exact budget refinement under unchanged caps/schedules; original actor root cause and acceptance remain unresolved.
+
 
 - timestamp: 2026-10-22
   checked: Actual next-callback and public prearm extension runs, compiled boundary/filename regressions and independent final result review.

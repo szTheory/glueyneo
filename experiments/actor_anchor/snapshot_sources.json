@@ -34,7 +34,11 @@
     "snapshot_adapter.patch": "63fc5a3bcb2c1b4d2e1926cfeec34d8a4db0c5ff38301dda82963c1e48cc57db",
     "submission_snapshot.c": "27a7da6a3f506fc2e90bc210b66d714e1fb2f73f4be4b4dde3c4a32ebf39e5a5",
     "submission_snapshot.h": "c9d4c8047e8a371bce4e29b40b7a5dc91828bbd264ed47befc63359d6b779f52",
-    "snapshot_build_macos.patch": "0fb0b21a139378ca383e3527af856e0e72fcf5ff3bf6e4e64bb5a9cfaf652f25"
+    "snapshot_build_macos.patch": "0fb0b21a139378ca383e3527af856e0e72fcf5ff3bf6e4e64bb5a9cfaf652f25",
+    "scheduled_snapshot.c": "9c6bac02dedc51546d4f87d309454f0fe416650f151490076b3c24c700eb64f0",
+    "scheduled_snapshot.h": "b28b16594b3b692ab1307ad8beb6f6b29ee25c5d407b580c261f574e4627685b",
+    "scheduled_snapshot.py": "af62f6daf00b2cbf06fcc58af437f10df0fd1c23f7cbfbc0836eb0798f2c44c7",
+    "test_scheduled_snapshot.py": "7f1ee078f1317de4a8c96f540327a8a7e417a428baa5e4892eae73001fa1d5a3"
   },
   "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
   "patch_scope": {
@@ -179,5 +183,52 @@
       "b74462590df341285cc2f7d29bb035f89822b1e51c421e88a1a6e27c6b7889b7"
     ],
     "qualification": "one public synthetic run; exact requested successful-video selection; no semantic player/equal guest phase/hardware/private acceptance claim"
+  },
+  "mvs_diagnostic_prelaunch": {
+    "scope": "user-approved diagnostic only; no acceptance adoption",
+    "adapter_build": "both roles linked",
+    "launch_status": "prelaunch-budget-abort",
+    "launched_roles": 0,
+    "captures": 0,
+    "record_certificate_per_role": {
+      "prefix": 47,
+      "base_burst": 189,
+      "events": 16,
+      "origin_context": 3,
+      "horizon_tail": 1,
+      "terminal": 1,
+      "total": 257,
+      "cap": 255
+    },
+    "additional_capture_delay_cost": "unqualified",
+    "meaning": "failed conservative certificate, not inevitable actual overflow",
+    "original_acceptance": "unresolved",
+    "status": "initial abort preserved, later reviewed conditional254 admitted one pair"
+  },
+  "mvs_diagnostic_actual": {
+    "scope": "single approved diagnostic-only pair; not acceptance",
+    "roles": 2,
+    "retained_real_captures": 12,
+    "source_and_rgb_matches": 12,
+    "records_per_role": [
+      241,
+      241
+    ],
+    "role_durations_seconds": [
+      65.539,
+      61.98
+    ],
+    "pair_duration_seconds": 127.552,
+    "both_role_status": "failed-unload",
+    "owned_cleanup": true,
+    "all_held_fullmask_ages_equal": true,
+    "baseline_fullmask_age_equal": false,
+    "baseline_rgb_equal": true,
+    "combined_evaluator": "fail",
+    "qualifying_movement": 1,
+    "required_movement": 2,
+    "projectile_track": true,
+    "early_final_action_tied_best_count": 2,
+    "original_acceptance": "unresolved"
   }
 }

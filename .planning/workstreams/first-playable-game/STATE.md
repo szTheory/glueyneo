@@ -5,7 +5,7 @@ current_phase: 06
 current_phase_name: Active Title Control
 current_plan: 4
 status: executing
-stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; MVS diagnostic scope decision pending; original acceptance unresolved
+stopped_at: Phase06 combined actor debug; public snapshot/target prototype measured; MVS exact-source pair measured; combined still fails and both unloads failed; original acceptance unresolved
 last_updated: "2026-10-22T23:07:56Z"
 state_head: 1b5ab683a531fb6c795c775675a21a32e51734dc
 progress:
@@ -15,7 +15,7 @@ progress:
   completed_plans: 69
 milestone_name: First Playable Game
 last_activity: 2026-10-22
-last_activity_desc: Public snapshot and prearmed target selection pass actual synthetic PNG review; diagnostic-only MVS extension/pair proposal pending. Original acceptance, Plan04 and Phase06 remain incomplete.
+last_activity_desc: Public snapshot and prearmed target selection pass actual synthetic PNG review; approved MVS pair captured12 RGB-matched PNGs; combined still fails1/2 and both roles failed unload. Original acceptance, Plan04 and Phase06 remain incomplete.
 ---
 
 # Project State
@@ -82,14 +82,43 @@ Actual public-GNFX screenshots are independently reviewed; final mutable-buffer/
 false-task-config widths are 8/3/4, skews 6/1/2. Prior failures are retained and
 owned children reaped. The public run completed after the user restored readiness.
 
-Public next-callback and prearmed target runs are complete/reviewed. Exact
-prearmed source targets64/74/96 matched three real PNGs, masks0/1/0, with owned
-cleanup; no current physical blocker remains. The original actor defect is open.
-Next decision: approve only experimental MVS metadata plus one bounded combined
-pair (two roles/twelve shots at unchanged existing caps), as concretely specified
-in the [disposition](phases/06-active-title-control/06-ACTOR-CORRESPONDENCE-DECISION.md).
-No private implementation/use or frontend-contract adoption before that decision.
-Continuation after decision: `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
+The user approved the diagnostic-only MVS extension and exactly one combined
+pair. Both role adapters linked. The first conservative certificate257/255 aborted
+before GUI and is retained. Independent review then established conditional254:
+prefix<=47, four expected source edges within32 frames, two contexts actually
+burst-enabled through+7, original cadence through the final required callback,
+then emission close with monotonic counters and one retained horizon terminal.
+No inputs were retimed and no caps, frozen criteria or native code changed.
+
+The single approved pair received all twelve real immutable PNGs. Each role used
+241 records; source and maintained host origins agreed. All twelve copied/selected
+callbacks and full sampled masks match source/ACKs and complete production-core
+RGB replay. Both roles remain FAILED at unload: the single immediate Escape pulse
+did not yield clean exit. Finally reaped both frontend children and the keep-awake
+assertion. Pair duration127.552s (roles65.539s/61.980s); no repeat campaign.
+
+The unchanged combined evaluator still fails: one qualifying movement observation
+versus two required, with projectile track present. All three held source-S input
+ages match across roles; early/final action matches each have two tied best
+vectors, while the middle qualifies. Baseline ages differ but baseline RGB is
+byte-identical. This establishes neither semantic-player position nor identical
+hidden guest/hardware phase; source selection and matched held age alone did not
+repair the silhouette rejection in this pair. Original acceptance stays false.
+
+Next bounded diagnostic: inspect whether composite sprite ownership can be
+independently grounded in source before prototyping actor correspondence. The
+prior single-allocation-anchor negative remains valid. Require a source-defined
+association independent of favorable displacement, then test animation-offset
+compensation, slot reuse, occlusion and merged actors with known synthetic truth.
+If semantic identity cannot be grounded, record that limitation and present the
+concrete oracle alternatives/evidence needed for decision. Keep strict rejection
+as the strongest current alternative. No acceptance-oracle adoption, relaxed ties,
+passing receipt or additional private pair follows without a reviewed decision.
+The cleanup failure is separately source-qualified for investigation: pinned
+RetroArch defaults to requiring two quit presses, while the harness sent one;
+actual causal sufficiency and a future clean-exit repair remain unverified.
+
+Continue: `$gsd-debug continue phase06-combined-actor-track --ws first-playable-game`.
 No private adoption or acceptance repair follows from synthetic frame identity.
 Task02 and acceptance-dependent Task03 remain incomplete; GAME-03/GAME-04 Pending,
 T-06-12 open. After focused debug, resume
@@ -130,5 +159,5 @@ failed results remain in their committed artifacts and the
 ## Session
 
 **Last session:** 2026-10-22T23:07:56Z
-**Stopped at:** Public snapshot prototype measured; MVS diagnostic scope decision pending; original combined acceptance and selected sanitizer timeout unresolved
+**Stopped at:** Public snapshot prototype measured; MVS exact-source pair measured; combined still fails and both unloads failed; original combined acceptance and selected sanitizer timeout unresolved
 **Resume file:** phases/06-active-title-control/06-04-CHECKPOINT.md
