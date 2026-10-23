@@ -26,3 +26,21 @@ enforced. No runtime code changed in this wave-gate repair.
 The schema drift gate returns block=false; the codebase drift gate skips
 because no structure map exists. Plan07-02 is DAG-ready. Phase07 remains
 incomplete at1/7 plans.
+
+
+## Wave2 initial gate
+
+At `16de823c`, build passed; full CTest ran77 tests in128.52 seconds:
+74 passed,3 failed. `mvs_input_observations` and its downstream
+`qualification_frontend_smoke` regression exposed truncated audio delivery
+across internal watchdog reset. The API generated811 frames but delivered1
+in one observed call; the adapter correctly rejected that unequal accounting,
+which interrupted the successful-video sequence. Separately,
+`owned_cpu_inventory_check` rejected a stale `CMakeLists.txt` manifest digest.
+
+A direct native regression deliberately positions watchdog expiry inside the
+next output block, then checks exact generated/delivered counts, zero discard,
+bounded capacity/canaries and at least two actual watchdog resets across18
+frames. It fails at the expected generated/delivered assertion before repair.
+The exact raw RED log remains ignored local evidence. Temporary diagnostic
+prints were removed. No observer assertions were weakened.

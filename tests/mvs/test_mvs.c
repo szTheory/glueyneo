@@ -6217,7 +6217,56 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     free(pixels_a);
 }
 
+/* A watchdog reset is an emulated event inside a synchronous caller-owned
+ * output call; it must reset sound state without detaching that call's sink. */
+static void check_mvs_pcm_watchdog_delivery(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    pcm_test_build_audio_bios(media.audio_bios);
+    uint8_t *main_code = emit_move_b_imm(media.bios + 0x100u,
+                                        0x3cu, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *instance = bb_start(&media);
+    /* Place watchdog expiry inside the next output block, rather than at its
+     * edge where no later sample may need the sink in that call. */
+    gn_run_result prefix;
+    run_mvs_in_bounded_chunks(instance, MAME_MVS_WATCHDOG_CPU_CYCLES -
+                              GN_MVS_FRAME_BUDGET_CYCLES / 2u, &prefix);
+    const size_t pixel_bytes = (size_t)320u * 224u * sizeof(uint32_t);
+    uint32_t *pixels = (uint32_t *)malloc(pixel_bytes);
+    const size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    int16_t *audio = (int16_t *)malloc((capacity + 1u) * 2u * sizeof(int16_t));
+    assert(pixels != NULL && audio != NULL);
+    gn_mvs_frame_request_v1 request = pcm_test_request(
+        0u, pixels, pixel_bytes, audio, capacity);
+    uint64_t total_cycles = 0u;
+    for (unsigned frame = 0u; frame < 18u; ++frame) {
+        memset(audio, 0x5a, (capacity + 1u) * 2u * sizeof(int16_t));
+        gn_mvs_frame_result_v1 result;
+        assert(gn_mvs_advance_frame_v1(instance, &request, sizeof(request),
+                                      &result, sizeof(result)) == GN_STATUS_OK);
+        assert(result.audio_frames_generated > 0u &&
+               result.audio_frames_generated == result.audio_frames_delivered &&
+               result.audio_frames_discarded == 0u);
+        assert(result.audio_frames_delivered <= capacity);
+        total_cycles += result.elapsed_cycles;
+        for (size_t byte = result.audio_frames_delivered * 2u * sizeof(int16_t);
+             byte < (capacity + 1u) * 2u * sizeof(int16_t); ++byte)
+            assert(((const uint8_t *)audio)[byte] == 0x5au);
+    }
+    gn_mvs_bus_fault_observation observation;
+    assert(gn_observe_mvs_bus_fault(instance, &observation, sizeof(observation)) ==
+           GN_STATUS_OK);
+    assert(total_cycles > 2u * MAME_MVS_WATCHDOG_CPU_CYCLES &&
+           observation.mame_watchdog_reset_count >= 2u);
+    gn_destroy(instance);
+    free(audio);
+    free(pixels);
+    free(media.copy);
+}
+
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
+    check_mvs_pcm_watchdog_delivery(bundle, size);
     check_mvs_pcm_rejects_misaligned_audio(bundle, size);
     check_mvs_pcm_preflight_and_discard(bundle, size);
     check_mvs_pcm_lifecycle_and_failure(bundle, size);
