@@ -517,6 +517,21 @@ static int run_sound_contract(const char *path) {
               "native reference reset clears its converter state");
         run_sound_delivery_case(false, SOUND_BATCH_FULL, true, true,
             "reset frame PCM starts from clean per-instance state");
+        const size_t partial_warnings_before_reset = count_log_lines_containing(
+            "MVS audio callback left PCM unprocessed");
+        run_sound_delivery_case(false, SOUND_BATCH_SHORT, true, true,
+            "reset short callback drops only its new suffix");
+        CHECK(count_log_lines_containing(
+                  "MVS audio callback left PCM unprocessed") ==
+                  partial_warnings_before_reset + 1u,
+              "reset clears the one-time audio drop diagnostic state");
+
+        retro_unload_game();
+        CHECK(retro_load_game(&game), "MVS content reloads after audio discard");
+        CHECK(gn_reset(native_reference) == GN_STATUS_OK,
+              "native control reload starts with clean converter history");
+        run_sound_delivery_case(false, SOUND_BATCH_FULL, true, true,
+            "unload and reload leave no stale audio suffix");
     }
     retro_unload_game();
     gn_destroy(native_reference);
