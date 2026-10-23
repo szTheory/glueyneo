@@ -1923,6 +1923,47 @@ def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], 
         raise
 
 
+def bind_manual_gameplay_capture(before, after, *, invocation_id, capture_sha256):
+    """Full history supports variable input; no semantic or exact-phase claim."""
+    _validated_observation_records(before, invocation_id)
+    _validated_observation_records(after, invocation_id)
+    if after[:len(before)] != before:
+        raise SmokeBlocked("observations", "manual capture history prefix changed")
+    earlier = [r for r in before if r["event_kind"] == "V"]
+    later = [r for r in after[len(before):] if r["event_kind"] == "V"]
+    if not earlier or not later or re.fullmatch(r"[0-9a-f]{64}", capture_sha256) is None:
+        raise SmokeBlocked("observations", "manual capture lacks progressing endpoints")
+    lo, hi = earlier[-1]["successful_video_sequence"], later[-1]["successful_video_sequence"]
+    if not 0 < hi - lo <= 64:
+        raise SmokeBlocked("observations", "manual capture interval exceeded")
+    masks = sorted({r["sampled_mask"] for r in after
+                    if lo <= r["successful_video_sequence"] <= hi and r["event_kind"] in ("S", "V")})
+    return dict(manual_capture_policy="manual_full_history_interval_v1",
+        capture_sha256=capture_sha256, successful_video_interval=[lo, hi],
+        sampled_masks=masks, before_record_count=len(before), after_record_count=len(after),
+        exact_frame="unknown", invocation_id=invocation_id)
+
+
+def request_manual_gameplay_screenshot(collector, directory, timeout, *, post_transition):
+    """Actual screenshot, any progressing input mask, immutable byte ownership."""
+    before = collector.drain(); prior = screenshot_snapshot(directory)
+    deadline = time.monotonic() + timeout
+    post_transition(SCREENSHOT_KEY_CODE, True)
+    try:
+        while True:
+            after = collector.drain()
+            fresh = select_active_scene_png(directory, prior)
+            if fresh is not None and any(r["event_kind"] == "V" for r in after[len(before):]):
+                path, sha = fresh
+                return path, bind_manual_gameplay_capture(before, after,
+                    invocation_id=collector.invocation_id, capture_sha256=sha)
+            if frontend_exited(collector.process) or time.monotonic() >= deadline:
+                raise SmokeBlocked("video", "manual screenshot unavailable")
+            time.sleep(.005)
+    finally:
+        post_transition(SCREENSHOT_KEY_CODE, False)
+
+
 def _manual_active_window(collector, keys, captures, origin, total, targets, remaining, handoff):
     """Owned live human window; only screenshot hotkeys after explicit handoff.
 
@@ -1959,8 +2000,8 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
                 raise SmokeBlocked("observations", "manual video missing")
             video = videos[-1]
             if target is not None and video["successful_video_sequence"] >= origin + target:
-                path, binding = request_active_scene_screenshot(collector, captures,
-                    video["sampled_mask"], min(8.0, remaining()), post_transition=keys.post_key)
+                path, binding = request_manual_gameplay_screenshot(collector, captures,
+                    min(8.0, remaining()), post_transition=keys.post_key)
                 result["captures"].append(dict(path=path.as_posix(), sha256=binding["capture_sha256"],
                                                target_frame=target, **binding))
                 target = next(pending, None)

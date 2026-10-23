@@ -287,11 +287,16 @@ def gameplay_session_valid(session, machine):
             if not _owned_capture(capture, row["invocation_id"]):
                 return False
             interval = capture["successful_video_interval"]
-            if (not isinstance(interval, list) or len(interval) != 2 or
-                not preceding[-1]["successful_video_sequence"] <= interval[0] <= interval[1] <= videos[-1]["successful_video_sequence"] or
-                not q.active_scene_frontend_capture_is_valid(capture, records,
-                    invocation_id=row["invocation_id"], expected_mask=capture["sampled_mask"],
-                    origin=origin, target_frame=capture["target_frame"])):
+            first, last = capture["before_record_count"], capture["after_record_count"]
+            if (type(first) is not int or type(last) is not int or
+                not begin <= first < last <= end or
+                not isinstance(interval, list) or len(interval) != 2 or
+                not origin + capture["target_frame"] <= interval[0] < interval[1] <= videos[-1]["successful_video_sequence"] or
+                interval[1] > origin + capture["target_frame"] + 128):
+                return False
+            binding = q._load_retroarch_smoke().bind_manual_gameplay_capture(
+                records[:first], records[:last], invocation_id=row["invocation_id"], capture_sha256=capture["sha256"])
+            if any(capture.get(key) != value for key, value in binding.items()):
                 return False
             width, height, channels, pixels = q._load_retroarch_smoke().decode_png(path)
             if (width, height) != (320, 224) or channels not in (3, 4):

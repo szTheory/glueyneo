@@ -16,6 +16,7 @@ class ManualWindowTests(unittest.TestCase):
         lines = [record("B", 0, 0, 0), record("S", 1, 0, 0), record("V", 1, 0, 1)]
         s._validated_observation_records(lines, "manual-test")
         class Collector:
+            invocation_id = "manual-test"
             process = object()
             expected_mask = 0
             step = 0
@@ -30,12 +31,12 @@ class ManualWindowTests(unittest.TestCase):
                 s._validated_observation_records(lines, "manual-test")
                 return list(lines)
         keys = mock.Mock(); keys.post_key = mock.Mock()
-        def capture(collector, directory, mask, timeout, post_transition):
+        def capture(collector, directory, timeout, post_transition):
             post_transition(s.SCREENSHOT_KEY_CODE, True)
             post_transition(s.SCREENSHOT_KEY_CODE, False)
             return Path("owned.png"), {"capture_sha256": "a"*64}
         handoff = mock.Mock()
-        with mock.patch.object(s, "request_active_scene_screenshot", side_effect=capture), \
+        with mock.patch.object(s, "request_manual_gameplay_screenshot", side_effect=capture), \
              mock.patch.object(s, "frontend_exited", return_value=False), \
              mock.patch.object(s.time, "sleep"):
             result = s._manual_active_window(Collector(), keys, Path("captures"), 1,
@@ -46,6 +47,23 @@ class ManualWindowTests(unittest.TestCase):
         keys.set_mask.assert_not_called()
         self.assertTrue(all(c.args[0] == s.SCREENSHOT_KEY_CODE for c in keys.post_key.call_args_list))
         handoff.assert_called_once_with(1)
+
+    def test_variable_mask_capture_is_manual_only(self):
+        before = [record('B',0,0,0),record('S',1,0,0),record('V',1,0,1),
+                  record('S',2,32,1),record('V',2,32,2)]
+        after = before + [record('S',3,96,2),record('V',3,96,3),record('V',4,96,4)]
+        binding = s.bind_manual_gameplay_capture(before, after,
+            invocation_id='manual-test',capture_sha256='a'*64)
+        self.assertEqual([32,96],binding['sampled_masks'])
+        self.assertEqual([2,4],binding['successful_video_interval'])
+        with self.assertRaises(s.SmokeBlocked):
+            s.bind_active_scene_capture(before,after,invocation_id='manual-test',
+                expected_mask=32,capture_sha256='a'*64)
+        for broken in [before, after[:-3] + after[-2:]]:
+            with self.assertRaises(s.SmokeBlocked):
+                s.bind_manual_gameplay_capture(before,broken,invocation_id='manual-test',capture_sha256='a'*64)
+        with self.assertRaises(s.SmokeBlocked):
+            s.bind_manual_gameplay_capture(before,after,invocation_id='stale',capture_sha256='a'*64)
 
     def test_unknown_or_oversized_window_rejected_before_handoff(self):
         for total, targets in [(1801, [1, 2, 3]), (1800, [1, 2])]:

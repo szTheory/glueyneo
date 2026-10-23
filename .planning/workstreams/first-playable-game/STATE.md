@@ -20,6 +20,9 @@ last_activity_desc: Blind model landmark study completed on existing captures; a
 
 # Project State
 
+Latest development result: the first automated hybrid campaign was stopped after a fatal prelaunch-intent bug was identified (relative preview screenshot path produced a null configuration identity). Native aggregate passed all eight predicates; six frontend roles had clean exit and fullRGB replay pass, while a seventh replay was interrupted. The956.489s stopped run and invalid intent remain preserved, with owned process/assertion reaped. This is failed development evidence, not hybrid acceptance. Path resolution/non-null admission and a separate variable-mask manual capture binder are repaired with regressions; fresh repaired acquisition is next. No human gameplay has launched.
+
+
 ## Project Reference
 
 See [PROJECT.md](../../PROJECT.md), [REQUIREMENTS.md](REQUIREMENTS.md),

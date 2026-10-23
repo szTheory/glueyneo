@@ -46,6 +46,7 @@ def instructions(configuration):
 
 
 def prepare(machine, output):
+    output = output.resolve()
     smoke = q._load_retroarch_smoke()
     if output.exists() or not q.ignored(output):
         raise ValueError("fresh ignored output required")
@@ -78,6 +79,7 @@ def run(args, machine):
     Callers must refresh the machine receipt before this function; a JSON pass
     string alone is deliberately insufficient to launch from this CLI.
     """
+    args.output = args.output.resolve()
     if not args.ready:
         raise ValueError("actual user readiness required")
     if not h.machine_is_current(machine):

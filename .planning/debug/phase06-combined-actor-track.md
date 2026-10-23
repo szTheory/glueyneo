@@ -8,25 +8,24 @@ updated: 2026-10-23
 ## Current Focus
 
 hypothesis: Confirmed rejection mechanism is nonunique or tolerance-exceeding baseline-to-held silhouette correspondence. Animation, segmentation/association, input timing and actual actor motion remain contributing hypotheses because no independent physical-position oracle establishes their sufficiency.
-test: User-selected hybrid implementation has opt-in prepare/calibrate/freeze producers and separately bounded live manual collection. Fresh automated qualification is the next experiment; no human gameplay or annotation page access has occurred.
-expecting: Seven frontend predicates plus combined projectile/source/input/fullRGB/ownership/lifecycle gates and native combined evidence must pass before a current hybrid machine freeze; aggregate remains pending human semantics. Old strict policy remains default and old failed receipts unchanged.
-next_action: After independent code review and scoped commit, prepare fresh policy output and run the authorized automated calibration on an available console under maintained per-role limits. Preserve failures and fix scoped defects with regressions. Do not launch the manual lane or ask for gameplay until machine gates genuinely pass and the user says ready.
-checkpoint: none; automated qualification is authorized engineering work. Human semantic stage remains pending; original Plan04/Phase06 unresolved.
-
+test: Repair two confirmed harness defects before any human gameplay: preview configuration wrote a relative screenshot destination and obtained None; manual capture reused a strict constant-mask binder that rejects natural key changes.
+expecting: Resolved paths produce the same non-null normalized identity as the actual runner and reject invalid preview before intent/launch. Manual-only any-video capture/full-history binding accepts mask transitions while strict binding remains unchanged.
+next_action: Independently review repaired code and targeted regressions, commit scoped repairs, prepare a NEW output/intent, and run a fresh authorized automated calibration. Preserve the stopped first campaign and its invalid intent; do not retrofit its frontend results. No human gameplay until all fresh machine gates pass plus actual readiness.
+checkpoint: none; engineering repairs and fresh automated qualification authorized. Original Plan04/Phase06 and human semantic stage remain unresolved.
 
 reasoning_checkpoint:
-  hypothesis: Exact callback selection plus matched held fullmask input age does not suffice to make the current silhouette criterion qualify this measured pair; early and final action correspondence remains nonunique.
+  hypothesis: Relative preview destinations cause configuration validation to return None; separately, a fixed-mask screenshot wait and binder reject legitimate manual input transitions.
   confirming_evidence:
-    - All12 copied/source callbacks agree with complete production-core RGB replay; both source and maintained origins agree and all3 held input ages match.
-    - Baseline RGB is identical across roles, while independent enumeration finds2 tied best action vectors early/final; unchanged evaluator qualifies only1 observation of2 required.
-  falsification_test: Recomputing the unchanged evaluator on these bound captures qualifies2 observations, or independent enumeration establishes unique best vectors at the disputed samples.
-  fix_rationale: No original repair is claimed. Source binding removes acquisition ambiguity for this evidence; a prospective correspondence design requires independent semantic grounding before adoption.
-  blind_spots: Physical player position and hidden guest/hardware phase remain unknown; baseline ages differ despite equal RGB; both roles failed unload.
+    - The first predeclared intent has configuration_identity null, while actual resolved-run configurations have valid identities; source preview passed a relative captures path.
+    - Independent source review and a real parsed before/after right-to-right-plus-fire chain show the strict binder rejects the transition while complete sampled history is valid.
+  falsification_test: Real relative-path preview differs from the actual resolved configuration, invalid preview reaches acquisition/launch, or changed-mask manual capture fails its full-history binder/replay regression.
+  fix_rationale: Resolve paths before writing preview/manual configs and reject missing identities before side effects; use a separately versioned manual history binder instead of the strict constant-mask capture path.
+  blind_spots: Fresh repaired frontend qualification and real human gameplay are unmeasured; stop/cleanup evidence does not make the invalid first campaign acceptable.
   candidate_causes:
-    - code: the strict silhouette metric rejects actual nonunique image correspondences
-    - data: animation/composite artwork can give equal overlap for distinct translations
-    - environment: independently sampled setup and hidden guest phase may differ despite equal held ages
-  and_gate: Unknown for physical causality; observed rejection requires the actual images and current tie policy. Equal held ages alone did not remove it.
+    - code: preview did not mirror actual path resolution; scripted capture helper assumed unchanged mask
+    - configuration: relative output/destination paths reach a validator requiring absolute owned paths
+    - data: natural user input changes during capture are legitimate full-history evidence
+  and_gate: Two independent stage failures; either can block the end-to-end path, so both repairs are needed. Neither repairs the original silhouette metric.
 
 bug_class: heisenbug-mandelbug (host acquisition varies; offline evaluator is deterministic)
 sbfl: skipped; no per-test coverage spectrum represents the retained asynchronous capture failure
@@ -45,6 +44,12 @@ timeline: Latest execution at commits 3e43b088 and 121dc832 followed the causal-
 reproduction: Begin offline with ignored local/qualification current-execute index, retained passing calibration and both failed acceptance reports, screenshots, sampled inputs and RGB replay bindings. Avoid blind full GUI campaigns. Exact private measurements remain ignored.
 
 ## Evidence
+
+- timestamp: 2026-10-23
+  checked: First fresh hybrid automated campaign and source-reviewed harness regressions.
+  found: Fresh native aggregate passed all eight predicates. Six frontend roles retained six captures each, exit0 and fullRGB replay pass; a seventh exited0 with six captures but replay was interrupted. The invalid predeclared configuration identity was null due to relative screenshot preview paths. Campaign stopped with SIGINT after956.489s; wrapper and owned assertion reaped. Original intent and partial outputs preserved. No hybrid machine acceptance or human gameplay occurred.
+  implication: Confirmed harness defect, not a core/guest failure. New acquisition required after repair; no backdated identity or partial promotion.
+
 
 - timestamp: 2026-10-23
   checked: User-reported pilot usability failure and source/current-contract claim boundary.

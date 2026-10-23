@@ -53,6 +53,22 @@ def prepare(strict_path, output):
     return plan
 
 
+def preview_configuration(args):
+    """Mirror actual smoke path resolution before declaring any acquisition."""
+    smoke = q._load_retroarch_smoke()
+    captures = Path(args.capture_dir).resolve()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory).resolve()
+        config = smoke.write_frontend_config(work, captures, direct_log=True)
+        text = config.read_text() + 'config_save_on_exit = "false"\n'
+        cfg = q._frontend_configuration_identity(text, work_directory=work, capture_directory=captures)
+        manual = text + 'quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n'
+        manual_cfg = q._frontend_configuration_identity(manual, work_directory=work, capture_directory=captures)
+    if cfg is None or manual_cfg is None:
+        raise ValueError("configuration preview invalid; acquisition/launch prohibited")
+    return cfg, manual_cfg
+
+
 def calibrate(output, importer=None):
     plan = json.loads((output / "preparation.json").read_text())
     strict_path = Path(plan["strict_path"])
@@ -68,12 +84,7 @@ def calibrate(output, importer=None):
         nonlocal intent
         _exe, core, _content, app = smoke.validate_inputs(args)
         sources = q._active_frontend_sources({"sha256": q._sha256_path(core)})
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory); config = smoke.write_frontend_config(work, Path(args.capture_dir), direct_log=True)
-            text = config.read_text() + 'config_save_on_exit = "false"\n'
-            cfg = q._frontend_configuration_identity(text, work_directory=work, capture_directory=Path(args.capture_dir).resolve())
-            manual = text + 'quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n'
-            manual_cfg = q._frontend_configuration_identity(manual, work_directory=work, capture_directory=Path(args.capture_dir).resolve())
+        cfg, manual_cfg = preview_configuration(args)
         if not intent:
             intent = h.prepare_acquisition(frontend_sink["strict_contract"], sources, cfg, app, manual_cfg)
             (output / "acquisition-intent.json").write_text(json.dumps(intent, indent=2) + "\n")

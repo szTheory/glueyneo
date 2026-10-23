@@ -84,11 +84,13 @@ class HybridPolicyTests(unittest.TestCase):
             for seq in range(2,10): event("V",seq,0x60,seq)
             event("S",10,0,9);event("V",10,0,10);event("V",11,0,11)
             captures=[]
-            for n,(lo,hi) in enumerate(((2,3),(4,5),(6,7))):
+            for n,(lo,hi) in enumerate(((2,3),(4,5),(9,10))):
                 path=capdir/(str(n)+".png");path.write_bytes(raw)
-                captures.append(dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),
-                    capture_sha256=hashlib.sha256(raw).hexdigest(),successful_video_interval=[lo,hi],
-                    target_frame=lo-1,sampled_mask=0x60,exact_frame="unknown",invocation_id=iid))
+                first=next(i+1 for i,r in enumerate(records) if r['event_kind']=='V' and r['successful_video_sequence']==lo)
+                last=next(i+1 for i,r in enumerate(records) if r['event_kind']=='V' and r['successful_video_sequence']==hi)
+                binding=smoke.bind_manual_gameplay_capture(records[:first],records[:last],
+                    invocation_id=iid,capture_sha256=hashlib.sha256(raw).hexdigest())
+                captures.append(dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),target_frame=lo-1,**binding))
             sources={"core_sha256":"b"*64}
             app={"core_sha256":"b"*64}
             text='config_save_on_exit = "false"\n'
