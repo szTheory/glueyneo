@@ -229,6 +229,44 @@ class ReplayTests(unittest.TestCase):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core", b"bundle", {1: 0}, {1})
 
+    def test_audio_replay_matches_complete_callback_bytes_at_an_actual_frame_boundary(self):
+        import ctypes as c
+        class Function:
+            def __init__(self, action): self.action = action
+            def __call__(self, *args): return self.action(*args)
+        callbacks = {}
+        core = type("Core", (), {})()
+        pixels = c.create_string_buffer(bytes([3, 2, 1, 0]) * (320 * 224))
+        samples = (c.c_int16 * 4)(17, -19, 23, -29)
+        block = struct.pack("<hhhh", 17, -19, 23, -29)
+        for name in ("environment", "video_refresh", "input_poll", "input_state", "audio_sample_batch"):
+            setattr(core, "retro_set_" + name, Function(lambda cb, name=name: callbacks.update({name: cb})))
+        core.retro_init = Function(lambda: None)
+        def load(game):
+            format_ = c.c_int(1)
+            callbacks["environment"](10, c.byref(format_)); return True
+        core.retro_load_game = Function(load)
+        def run():
+            callbacks["input_poll"](); callbacks["input_state"](0, 1, 0, 2)
+            callbacks["video_refresh"](c.cast(pixels,c.c_void_p),320,224,1280)
+            self.assertEqual(callbacks["audio_sample_batch"](samples,2),2)
+        core.retro_run = Function(run)
+        core.retro_unload_game = Function(lambda: None)
+        core.retro_deinit = Function(lambda: None)
+        with mock.patch.object(replay.c, "CDLL", return_value=core):
+            frames, audio = replay._replay_frames(
+                "core", b"original", {1:0}, {1}, audio_pcm=block * 3)
+            self.assertEqual(audio["completed_sequences"],3)
+            self.assertEqual(audio["sample_frames"],6)
+            self.assertEqual(audio["pcm_sha256"],hashlib.sha256(block*3).hexdigest())
+            self.assertEqual(audio["frame_sample_counts"],[2,2,2])
+            self.assertEqual(set(frames),{1})
+            for invalid in (block*3+b"xx", block*3+b"\0\0\0\0", b"\0"*24):
+                with self.assertRaises(replay.ReplayError):
+                    replay._replay_frames("core",b"original",{1:0},{1},audio_pcm=invalid)
+            with self.assertRaises(replay.ReplayError):
+                replay._replay_frames("core",b"original",{1:0},{4},audio_pcm=block*3)
+
     def test_child_timeout_output_overflow_and_crash_are_failures(self):
         import subprocess
         original = subprocess.Popen
