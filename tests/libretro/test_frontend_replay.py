@@ -65,6 +65,29 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(component=component), mock.patch.object(replay, "_implementation_identity", return_value=changed):
                 self.assertFalse(replay.validate_receipt(original, "a" * 64, "b" * 64, inv, "configuration"))
 
+    def test_retained_receipt_checks_original_binding_without_executing_or_refreshing(self):
+        inv = invocation()
+        original_identity = replay._implementation_identity()
+        original = receipt(inv)
+        with mock.patch.object(replay, "_implementation_identity", return_value={
+                name: "0" * 64 for name in original_identity}), \
+                mock.patch.object(replay, "_child", side_effect=AssertionError("no execution")):
+            self.assertFalse(replay.validate_receipt(original, "a" * 64, "b" * 64, inv, "configuration"))
+            self.assertTrue(replay.validate_retained_receipt(
+                original, "a" * 64, "b" * 64, inv, "configuration", original_identity))
+            for mutate in (
+                    lambda i: i["observations"][-1].update(executed_cycles=301),
+                    lambda i: i["captures"][0].update(sha256="d" * 64),
+                    lambda i: i.update(configuration_sha256="d" * 64)):
+                changed = copy.deepcopy(inv); mutate(changed)
+                self.assertFalse(replay.validate_retained_receipt(
+                    original, "a" * 64, "b" * 64, changed, "configuration", original_identity))
+            for bad in ({}, dict(original_identity, helper="invalid"),
+                        dict(original_identity, helper="0" * 64)):
+                self.assertFalse(replay.validate_retained_receipt(
+                    original, "a" * 64, "b" * 64, inv, "configuration", bad))
+        self.assertEqual(original, receipt(inv), "retained evaluation must not rewrite acquisition")
+
     def test_binding_covers_complete_input_and_configuration_and_capture(self):
         original = invocation()
         binding = receipt(original)["binding"]

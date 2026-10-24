@@ -3277,6 +3277,18 @@ class ImporterTests(unittest.TestCase):
             Path("local/qualification/phase07-sound-contract.json"),
         )
 
+    def test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical(self):
+        from tools.mvs import qualify_local_boot as q
+        with mock.patch.object(q, "_load_retroarch_smoke") as collector, \
+                mock.patch.object(q, "_build_frontend_core") as build, \
+                mock.patch.object(q, "run_active_scene_frontend") as acquire:
+            result = q.evaluate_retained_frontend_captures(
+                Path("outside/frontend-report.json"), q.PHASE06_CONTRACT_PATH)
+        self.assertEqual(result["status"], "retained_frontend_evaluation_rejected")
+        self.assertFalse(result["new_frontend_observation"])
+        self.assertEqual(result["device_evidence"], "not-refreshed")
+        collector.assert_not_called(); build.assert_not_called(); acquire.assert_not_called()
+
     def test_phase07_frontend_traces_audio_before_visual_campaign(self) -> None:
         from contextlib import ExitStack
         from tools.mvs import qualify_local_boot as q
@@ -6480,6 +6492,7 @@ def main() -> int:
             ImporterTests("test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm"),
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
             ImporterTests("test_phase07_family_status_never_equates_register_writes_with_output"),
+            ImporterTests("test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
