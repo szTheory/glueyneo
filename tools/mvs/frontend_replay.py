@@ -15,6 +15,8 @@ import selectors
 import subprocess
 import sys
 import time
+import io
+import wave
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "libretro"))
@@ -22,6 +24,7 @@ import retroarch_smoke as smoke
 
 POLICY = "sampled_input_rgb_replay_v1"
 MANUAL_POLICY = "manual_sampled_input_rgb_replay_v1"
+AUDIO_POLICY = "sampled_input_rgb_pcm_replay_v1"
 MAX_FRAMES = 8192
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -51,6 +54,34 @@ def _implementation_identity():
         ("helper", Path(__file__).resolve()),
         ("collector", ROOT / "tests/libretro/retroarch_smoke.py"),
         ("evaluator", ROOT / "tools/mvs/qualify_local_boot.py"))}
+
+
+def _audio_binding(invocation):
+    context = invocation.get("audio_replay_context")
+    if context is None:
+        return None
+    _require(isinstance(context, dict) and set(context) == {
+        "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
+        "converter_identity", "control"}, "invalid audio replay context")
+    _require(all(_hash(context[key]) for key in
+                 ("scene_contract_sha256", "sound_contract_sha256", "schedule_identity")))
+    converter = context["converter_identity"]
+    _require(isinstance(converter, dict) and set(converter) == {"board", "chip"} and
+             all(_hash(value) for value in converter.values()))
+    evidence = invocation.get("audio_evidence")
+    _require(isinstance(evidence, dict) and smoke.frontend_audio_evidence_is_valid(
+        evidence.get("capture"), evidence.get("route"), expected_control=context["control"],
+        delivery=evidence.get("delivery")), "invalid audio stages")
+    relative = evidence["capture"].get("recording_relative_path")
+    _require(isinstance(relative, str) and 0 < len(relative) <= 256)
+    path = Path(relative)
+    # RetroArch's WAV driver may restart under the default .mkv filename.
+    # The checked header and declared PCM format determine the container.
+    _require(not path.is_absolute() and "\0" not in relative and
+             all(part not in (".", "..") for part in path.parts) and
+             1 <= len(path.parts) <= 2 and
+             (len(path.parts) == 1 or path.parts[0] == "recordings"), "invalid recording path")
+    return dict(context=context, evidence=evidence)
 
 
 def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
@@ -108,6 +139,10 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
                 configuration_identity=configuration_identity)
     if manual:
         result["hybrid_machine_identity"] = invocation["hybrid_machine_identity"]
+    audio = _audio_binding(invocation)
+    if audio is not None:
+        _require(not manual, "manual audio replay is unsupported")
+        result.update(policy=AUDIO_POLICY, audio=audio)
     return result
 
 
@@ -125,8 +160,11 @@ def _validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configura
     try:
         binding = replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity,
                                  _recorded_identity=_recorded_identity)
-        if not isinstance(receipt, dict) or set(receipt) != {
-                "policy", "binding", "core_sha256", "bundle_sha256", "captures", "status"}:
+        audio = _audio_binding(invocation)
+        fields = {"policy", "binding", "core_sha256", "bundle_sha256", "captures", "status"}
+        if audio is not None:
+            fields.add("audio")
+        if not isinstance(receipt, dict) or set(receipt) != fields:
             return False
         policy = _evidence(core_sha256, bundle_sha256, invocation, configuration_identity,
                            _recorded_identity=_recorded_identity)["policy"]
@@ -147,6 +185,23 @@ def _validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configura
                     not isinstance(matches, list) or not matches or
                     any(type(n) is not int or not lo <= n <= hi for n in matches) or
                     matches != sorted(set(matches))):
+                return False
+        if audio is not None:
+            actual = receipt["audio"]
+            capture = audio["evidence"]["capture"]
+            expected = dict(status="pass", stage=capture["stage"], format=capture["format"],
+                            sample_rate_hz=48000, sample_frames=capture["sample_frames"],
+                            pcm_sha256=capture["pcm_sha256"])
+            if (not isinstance(actual, dict) or set(actual) != set(expected) | {
+                    "completed_sequences", "frame_sample_counts"} or
+                    any(actual.get(key) != value for key, value in expected.items())):
+                return False
+            counts, completed = actual["frame_sample_counts"], actual["completed_sequences"]
+            if (type(completed) is not int or not 1 <= completed <= MAX_FRAMES or
+                    not isinstance(counts, list) or len(counts) != completed or
+                    any(type(n) is not int or not 0 < n <= 812 for n in counts) or
+                    sum(counts) != capture["sample_frames"] or
+                    max(cap["successful_video_interval"][1] for cap in invocation["captures"]) > completed):
                 return False
         return True
     except (ReplayError, OSError, TypeError, ValueError, KeyError):
@@ -195,7 +250,33 @@ def _capture_rgb(capture):
     return pixels if channels == 3 else bytes(v for i in range(0, len(pixels), 4) for v in pixels[i:i + 3])
 
 
-def _replay_frames(core_path, bundle, changes, candidates):
+def _capture_pcm(invocation):
+    bound = _audio_binding(invocation)
+    _require(bound is not None, "missing audio stages")
+    capture = bound["evidence"]["capture"]
+    root = Path(invocation["captures"][0]["path"]).parent
+    path = root / capture["recording_relative_path"]
+    _require(not root.is_symlink() and not path.parent.is_symlink())
+    try:
+        parsed = smoke.parse_frontend_audio_capture(
+            path, owned_directory=root, started_ns=capture["capture_started_ns"],
+            finished_ns=capture["capture_finished_ns"])
+    except smoke.SmokeBlocked:
+        raise ReplayError("invalid recorded PCM") from None
+    _require(all(capture.get(key) == value for key, value in parsed.items()), "audio metadata changed")
+    encoded = _read(path, smoke.AUDIO_CAPTURE_MAX_BYTES)
+    _require(hashlib.sha256(encoded).hexdigest() == capture["recording_sha256"], "audio identity changed")
+    if capture["container"] == "retroarch_v1_22_2_wav_padded56":
+        pcm = encoded[56:]
+    else:
+        with wave.open(io.BytesIO(encoded), "rb") as stream:
+            pcm = stream.readframes(capture["sample_frames"])
+    _require(len(pcm) == capture["sample_frames"] * 4 and
+             hashlib.sha256(pcm).hexdigest() == capture["pcm_sha256"], "audio identity changed")
+    return pcm
+
+
+def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
     """Only called in the disposable child. Callback failures are latched."""
     env_t = c.CFUNCTYPE(c.c_bool, c.c_uint, c.c_void_p)
     video_t = c.CFUNCTYPE(None, c.c_void_p, c.c_uint, c.c_uint, c.c_size_t)
@@ -209,6 +290,24 @@ def _replay_frames(core_path, bundle, changes, candidates):
 
     state = dict(sequence=0, mask=0, polls=0, videos=0, format=False)
     errors, frames = [], {}
+    if audio_pcm is not None:
+        _require(isinstance(audio_pcm, bytes) and 0 < len(audio_pcm) <= smoke.AUDIO_CAPTURE_MAX_BYTES
+                 and len(audio_pcm) % 4 == 0, "invalid replay PCM")
+    audio_offset, audio_counts = 0, []
+
+    def audio(data, count):
+        nonlocal audio_offset
+        if audio_pcm is None:
+            return count
+        _require(bool(data) and 0 < count <= 812 and len(audio_counts) == state["sequence"] - 1,
+                 "invalid audio callback")
+        raw = c.string_at(data, count * 4)
+        if sys.byteorder != "little":
+            raw = b"".join(raw[index:index + 2][::-1] for index in range(0, len(raw), 2))
+        _require(audio_pcm[audio_offset:audio_offset + len(raw)] == raw, "complete PCM mismatch")
+        audio_offset += len(raw)
+        audio_counts.append(count)
+        return count
 
     def guarded(function, fallback=None):
         def call(*args):
@@ -255,7 +354,7 @@ def _replay_frames(core_path, bundle, changes, candidates):
     logger = log_t(guarded(log))
     callbacks = [env_t(guarded(environment, False)), video_t(guarded(video)),
                  poll_t(guarded(poll)), input_t(guarded(inputs, 0)),
-                 audio_t(guarded(lambda data, count: count, 0))]
+                 audio_t(guarded(audio, 0))]
     core = c.CDLL(str(Path(core_path).resolve()))
     for name, callback in zip(("environment", "video_refresh", "input_poll", "input_state", "audio_sample_batch"), callbacks):
         setter = getattr(core, "retro_set_" + name)
@@ -271,16 +370,30 @@ def _replay_frames(core_path, bundle, changes, candidates):
     try:
         loaded = bool(core.retro_load_game(c.byref(game)))
         _require(loaded and not errors, "native load failure")
-        for sequence in range(1, max(candidates) + 1):
+        maximum = max(candidates) if audio_pcm is None else MAX_FRAMES
+        for sequence in range(1, maximum + 1):
             state.update(sequence=sequence, mask=changes.get(sequence, state["mask"]), polls=0, videos=0)
             core.retro_run()
             _require(not errors and state["polls"] == state["videos"] == 1, "native replay failure")
+            if audio_pcm is not None:
+                _require(len(audio_counts) == sequence, "missing audio callback")
+                if audio_offset == len(audio_pcm):
+                    _require(sequence >= max(candidates), "video outside recorded audio horizon")
+                    break
         _require(set(frames) == candidates, "missing replay candidate")
+        if audio_pcm is not None:
+            _require(audio_offset == len(audio_pcm), "incomplete PCM replay")
     finally:
         if loaded:
             core.retro_unload_game()
         core.retro_deinit()
     _require(not errors, "native cleanup failure")
+    if audio_pcm is not None:
+        return frames, dict(status="pass", stage="frontend_libretro_audio_callback_pre_flush",
+                            format="pcm_s16le_interleaved_stereo", sample_rate_hz=48000,
+                            sample_frames=audio_offset // 4,
+                            pcm_sha256=hashlib.sha256(audio_pcm).hexdigest(),
+                            completed_sequences=len(audio_counts), frame_sample_counts=audio_counts)
     return frames
 
 
@@ -295,7 +408,10 @@ def _worker(request):
     wanted = [_capture_rgb(cap) for cap in invocation["captures"]]
     candidates = {n for cap in invocation["captures"] for n in range(cap["successful_video_interval"][0], cap["successful_video_interval"][1] + 1)}
     changes = {r["sample_sequence"]: r["sampled_mask"] for r in invocation["observations"] if r["event_kind"] == "S"}
-    frames = _replay_frames(core["path"], bundle, changes, candidates)
+    pcm = _capture_pcm(invocation) if "audio" in evidence else None
+    replayed = (_replay_frames(core["path"], bundle, changes, candidates) if pcm is None else
+                _replay_frames(core["path"], bundle, changes, candidates, audio_pcm=pcm))
+    frames, audio = (replayed, None) if pcm is None else replayed
     results = []
     for capture, rgb in zip(invocation["captures"], wanted):
         lo, hi = capture["successful_video_interval"]
@@ -305,8 +421,12 @@ def _worker(request):
         results.append(dict(capture_sha256=capture["sha256"], successful_video_interval=[lo, hi], matching_sequences=matches))
     _require(smoke.sha256(Path(core["path"])) == core["sha256"] and
              _read(bundle_path, smoke.GNMV_MAX_BYTES) == bundle, "replay identity changed")
-    return dict(policy=evidence["policy"], binding=binding, core_sha256=core["sha256"], bundle_sha256=bundle_hash,
-                captures=results, status="pass")
+    result = dict(policy=evidence["policy"], binding=binding, core_sha256=core["sha256"], bundle_sha256=bundle_hash,
+                  captures=results, status="pass")
+    if audio is not None:
+        _require(_capture_pcm(invocation) == pcm, "audio identity changed")
+        result["audio"] = audio
+    return result
 
 
 def _child(request):
@@ -350,10 +470,12 @@ def _child(request):
             process.stderr.close()
 
 
-def run_replay(core, bundle, invocation, configuration_identity):
+def run_replay(core, bundle, invocation, configuration_identity, *, require_audio=False):
     """Execute one isolated bounded replay, returning private reviewable evidence."""
     try:
         _require(isinstance(core, dict) and isinstance(core.get("path"), str) and _hash(core.get("sha256")))
+        _require(type(require_audio) is bool and
+                 (not require_audio or _audio_binding(invocation) is not None), "missing audio stages")
         bundle_hash = invocation.get("selected_bundle_sha256")
         replay_binding(core["sha256"], bundle_hash, invocation, configuration_identity)
         receipt = _child(dict(core=core, bundle=str(bundle), invocation=invocation,

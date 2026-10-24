@@ -229,6 +229,64 @@ class ReplayTests(unittest.TestCase):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core", b"bundle", {1: 0}, {1})
 
+    def test_audio_binding_requires_stages_contract_converter_and_complete_receipt(self):
+        import wave
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); path = root / "capture.wav"
+            block = struct.pack("<hhhh",17,-19,23,-29)
+            with wave.open(str(path), "wb") as stream:
+                stream.setparams((2,2,48000,0,"NONE","not compressed")); stream.writeframes(block*3)
+            modified = path.stat().st_mtime_ns
+            capture = replay.smoke.parse_frontend_audio_capture(
+                path, owned_directory=root, started_ns=modified-1, finished_ns=modified+1)
+            capture["recording_relative_path"] = "capture.wav"
+            log = root / "driver.log"
+            log.write_text("[CoreAudio3] Using buffer size of 3840 bytes: (latency = 20 ms).\n"
+                           "Started synchronous audio driver\n")
+            route = replay.smoke.parse_frontend_audio_route(log,control="normal")
+            inv = invocation(); inv["captures"][0]["path"] = str(root / "capture.png")
+            inv["audio_evidence"] = dict(capture=capture, route=route, delivery=dict(
+                status="pass", stage="adapter_callback_return_totals", generated=6,submitted=6,
+                processed=6,discarded=0,overreports=0))
+            inv["audio_replay_context"] = dict(scene_contract_sha256="d"*64,
+                sound_contract_sha256="e"*64, schedule_identity="f"*64,control="normal",
+                converter_identity={"board":"1"*64,"chip":"2"*64})
+            self.assertEqual(replay._capture_pcm(inv),block*3)
+            result = receipt(inv); result["policy"] = replay.AUDIO_POLICY
+            result["audio"] = dict(status="pass",stage=capture["stage"],format=capture["format"],
+                sample_rate_hz=48000,sample_frames=6,pcm_sha256=capture["pcm_sha256"],
+                completed_sequences=3,frame_sample_counts=[2,2,2])
+            self.assertTrue(replay.validate_receipt(result,"a"*64,"b"*64,inv,"configuration"))
+            for field, value in (("frame_sample_counts",[2,2]),("frame_sample_counts",[2,2,3]),
+                                 ("frame_sample_counts",[True,2,3]),("completed_sequences",2),
+                                 ("stage","device"),("pcm_sha256","0"*64)):
+                bad=copy.deepcopy(result); bad["audio"][field]=value
+                self.assertFalse(replay.validate_receipt(bad,"a"*64,"b"*64,inv,"configuration"))
+            for mutate in (
+                    lambda i: i["audio_evidence"].pop("delivery"),
+                    lambda i: i["audio_evidence"]["capture"].update(stage="device"),
+                    lambda i: i["audio_evidence"]["capture"].update(sample_rate_hz=44100),
+                    lambda i: i["audio_evidence"]["capture"].update(recording_relative_path="../capture.wav"),
+                    lambda i: i["audio_replay_context"].pop("converter_identity"),
+                    lambda i: i["audio_replay_context"].update(control="disabled"),
+                    lambda i: i["audio_replay_context"].update(sound_contract_sha256="0"*64)):
+                bad=copy.deepcopy(inv); mutate(bad)
+                self.assertFalse(replay.validate_receipt(result,"a"*64,"b"*64,bad,"configuration"))
+            with mock.patch.object(replay,"_child") as child:
+                with self.assertRaises(replay.ReplayError):
+                    replay.run_replay(dict(path="core",sha256="a"*64),Path("bundle"),
+                                      invocation(),"configuration",require_audio=True)
+                child.assert_not_called()
+            # The pinned WAV recorder can restart under RetroArch's default .mkv
+            # filename. Container metadata, not the suffix, determines format.
+            restarted=root/"recordings"/"restart.mkv"; restarted.parent.mkdir()
+            path.rename(restarted); path=restarted
+            capture["recording_relative_path"]="recordings/restart.mkv"
+            self.assertEqual(replay._capture_pcm(inv),block*3)
+            # A changed recorder with retained metadata must fail before any core load.
+            path.write_bytes(path.read_bytes()[:-4])
+            with self.assertRaises(replay.ReplayError): replay._capture_pcm(inv)
+
     def test_audio_replay_matches_complete_callback_bytes_at_an_actual_frame_boundary(self):
         import ctypes as c
         class Function:
@@ -249,7 +307,7 @@ class ReplayTests(unittest.TestCase):
         def run():
             callbacks["input_poll"](); callbacks["input_state"](0, 1, 0, 2)
             callbacks["video_refresh"](c.cast(pixels,c.c_void_p),320,224,1280)
-            self.assertEqual(callbacks["audio_sample_batch"](samples,2),2)
+            callbacks["audio_sample_batch"](samples,2)
         core.retro_run = Function(run)
         core.retro_unload_game = Function(lambda: None)
         core.retro_deinit = Function(lambda: None)
@@ -306,7 +364,8 @@ bool retro_load_game(const void *game) { int format=1; (void)game; return env(10
 void retro_run(void) {
   poll(); uint32_t rgb=input(0,1,0,2) ? 0x00010203 : 0x00040506;
   for(unsigned i=0;i<320*224;i++) pixels[i]=rgb;
-  video(pixels,320,224,1280); audio(0,0);
+  static const int16_t samples[4]={17,-19,23,-29};
+  video(pixels,320,224,1280); audio(samples,2);
 }
 void retro_unload_game(void) { }
 void retro_deinit(void) { }
@@ -321,7 +380,10 @@ void retro_deinit(void) { }
             code = ("import sys; sys.path.insert(0,sys.argv[1]); import frontend_replay as r; "
                     "frames=r._replay_frames(sys.argv[2],b'original',{1:0,2:1},{1,2,3}); "
                     "assert frames[1]==bytes([4,5,6])*(320*224); "
-                    "assert frames[2]==frames[3]==bytes([1,2,3])*(320*224)")
+                    "assert frames[2]==frames[3]==bytes([1,2,3])*(320*224); "
+                    "import struct; pcm=struct.pack('<hhhh',17,-19,23,-29)*3; "
+                    "frames,a=r._replay_frames(sys.argv[2],b'original',{1:0,2:1},{1,2,3},audio_pcm=pcm); "
+                    "assert a['frame_sample_counts']==[2,2,2] and a['sample_frames']==6")
             result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
             self.assertEqual(result.returncode, 0, "isolated original C callback replay must pass")
