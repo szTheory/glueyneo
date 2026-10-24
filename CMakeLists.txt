@@ -719,7 +719,8 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
-  target_link_libraries(mvs_import_fuzz PRIVATE mvs_import_lib)
+  target_link_libraries(mvs_import_fuzz PRIVATE mvs_import_lib Glueyneo::glueyneo)
+  add_dependencies(mvs_import_fuzz glueyneo-public-sound-fixture)
   if(MSVC)
     target_compile_options(mvs_import_fuzz PRIVATE /W4 /WX)
   else()
@@ -733,6 +734,11 @@ if(GLUEYNEO_BUILD_TESTS)
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
     LABELS "mvs;fuzz" TIMEOUT 180)
+  add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
+    --audio-calls "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
+  set_tests_properties(mvs_audio_call_corpus PROPERTIES
+    LABELS "mvs-audio-contract;fuzz" TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "MVS_AUDIO_CALLS success=[1-9][0-9]* rejected=[1-9][0-9]*")
 
   # mvs_qualify reads the private fetch trace, which a shared libglueyneo
   # hides, so it links the static runtime copy in every build mode.
