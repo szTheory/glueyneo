@@ -2034,8 +2034,8 @@ def _sound_window_observation_is_valid(
                 frame.get("frame") != int(spec["first_frame"]) + offset or
                 type(frame.get("input_mask")) is not int or
                 frame["input_mask"] & ~ACTIVE_INPUT_MASK or
-                type(frame.get("elapsed_cycles")) is not int or
-                frame["elapsed_cycles"] <= 0 or
+                not _phase07_elapsed_frame_clocks_are_valid(
+                    frame.get("elapsed_cycles")) or
                 type(frame.get("audio_frames")) is not int or
                 not 0 < frame["audio_frames"] <= 812):
             return False, features
@@ -2490,6 +2490,12 @@ PHASE06_RUN_ROOT = Path("local/qualification/phase06")
 PHASE07_SOUND_CONTRACT_PATH = Path("local/qualification/phase07-sound-contract.json")
 PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
+# The existing frame API repays the previous frame's instruction excess. A
+# logical frame is 202,752 clocks and the supported CPU/event atomic excess is
+# at most 131 clocks (07-01-SUMMARY); therefore actual frame elapsed time is
+# within 131 clocks of the logical frame budget.
+PHASE07_FRAME_CYCLE_BUDGET = 202752
+PHASE07_MAX_EVENT_EXCESS_CYCLES = 131
 SOUND_WINDOW_NAMES = frozenset(("music", "fire", "control", "release"))
 SOUND_WINDOW_MAX_FRAMES = 120
 SOUND_PCM_BYTES_PER_FRAME = 4
@@ -2529,6 +2535,12 @@ PHASE07_SOUND_THRESHOLDS = {
         "accept_same_window_chip_stop_event": True,
     },
 }
+
+
+def _phase07_elapsed_frame_clocks_are_valid(value: object) -> bool:
+    return (type(value) is int and
+            abs(value - PHASE07_FRAME_CYCLE_BUDGET) <=
+            PHASE07_MAX_EVENT_EXCESS_CYCLES)
 
 
 def _phase07_criteria_identity(thresholds: object) -> str | None:
@@ -4391,8 +4403,8 @@ def _phase07_window_causal_frames(
                 frame.get("frame") != frame_id or
                 type(frame.get("input_mask")) is not int or
                 frame["input_mask"] != expected_mask or
-                type(frame.get("elapsed_cycles")) is not int or
-                frame["elapsed_cycles"] <= 0 or
+                not _phase07_elapsed_frame_clocks_are_valid(
+                    frame.get("elapsed_cycles")) or
                 type(frame.get("audio_frames")) is not int or
                 not 0 < frame["audio_frames"] <= 812 or
                 not isinstance(chip, dict) or set(chip) != chip_keys or
@@ -4434,12 +4446,41 @@ def _phase07_family_output_on_frame(row: dict[str, object]) -> bool:
 
 def _phase07_aligned_windows(
         left: list[dict[str, object]] | None,
-        right: list[dict[str, object]] | None) -> bool:
-    if left is None or right is None or len(left) != len(right):
+        right: list[dict[str, object]] | None,
+        *, clock_divergence_limit: int = PHASE07_MAX_EVENT_EXCESS_CYCLES
+        ) -> bool:
+    if (left is None or right is None or not left or
+            len(left) != len(right) or
+            type(clock_divergence_limit) is not int or
+            clock_divergence_limit < 0):
         return False
-    return all((a["frame"], a["elapsed_cycles"], a["audio_frames"]) ==
-               (b["frame"], b["elapsed_cycles"], b["audio_frames"])
-               for a, b in zip(left, right))
+    # Calls close on the same logical guest frame but can execute different
+    # instruction tails. Compare cumulative audio positions at every frame
+    # boundary and retain actual cumulative clocks with the proven carry bound;
+    # exact independent cycle equality would reject valid instruction overshoot.
+    left_samples = right_samples = 0
+    left_cycles = right_cycles = 0
+    for a, b in zip(left, right):
+        if (not isinstance(a, dict) or not isinstance(b, dict) or
+                type(a.get("frame")) is not int or
+                type(b.get("frame")) is not int or
+                a.get("frame") != b.get("frame") or
+                type(a.get("audio_frames")) is not int or
+                type(b.get("audio_frames")) is not int or
+                a["audio_frames"] <= 0 or b["audio_frames"] <= 0 or
+                not _phase07_elapsed_frame_clocks_are_valid(
+                    a.get("elapsed_cycles")) or
+                not _phase07_elapsed_frame_clocks_are_valid(
+                    b.get("elapsed_cycles"))):
+            return False
+        left_samples += a["audio_frames"]
+        right_samples += b["audio_frames"]
+        left_cycles += a["elapsed_cycles"]
+        right_cycles += b["elapsed_cycles"]
+        if (left_samples != right_samples or
+                abs(left_cycles - right_cycles) > clock_divergence_limit):
+            return False
+    return True
 
 
 def _phase07_calibration_outcomes(
@@ -4471,7 +4512,8 @@ def _phase07_calibration_outcomes(
     control_effect = _phase07_window_causal_frames(control, "control", 0)
     visual_ok = (isinstance(visual_predicates, dict) and
                  visual_predicates.get("overall") == "pass")
-    if visual_ok and _phase07_aligned_windows(action_fire, control_effect):
+    if (visual_ok and outcomes["music"] == "pass" and
+            _phase07_aligned_windows(action_fire, control_effect)):
         fire_supported = False
         for action_frame, control_frame in zip(action_fire, control_effect):
             action_samples = action_frame["samples"]
@@ -4492,7 +4534,9 @@ def _phase07_calibration_outcomes(
     action_release = _phase07_window_causal_frames(action, "release", 0)
     control_release = _phase07_window_causal_frames(control, "release", 0)
     if (outcomes["fire"] == "pass" and
-            _phase07_aligned_windows(action_release, control_release) and
+            _phase07_aligned_windows(
+                action_release, control_release,
+                clock_divergence_limit=2 * PHASE07_MAX_EVENT_EXCESS_CYCLES) and
             len(action_release) >= criteria["release"]["trailing_equal_pcm_frames"] and
             all(row["input_mask"] == 0 for row in action_release + control_release)):
         stop_event = any(

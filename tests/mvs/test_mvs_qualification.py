@@ -3620,6 +3620,8 @@ class ImporterTests(unittest.TestCase):
             [{"frame": 10, "audio_frames": 2}],
             frames([2], [frame_cycles])))
         self.assertFalse(qualification._phase07_aligned_windows(
+            frames([2], [0]), frames([2], [frame_cycles])))
+        self.assertFalse(qualification._phase07_aligned_windows(
             frames([0], [frame_cycles]), frames([0], [frame_cycles])))
 
     def test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm(self) -> None:
