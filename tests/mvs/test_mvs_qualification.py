@@ -3289,6 +3289,27 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(result["device_evidence"], "not-refreshed")
         collector.assert_not_called(); build.assert_not_called(); acquire.assert_not_called()
 
+    def test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance(self):
+        from tools.mvs import qualify_local_boot as q
+        argv = ["qualify_local_boot.py", "--active-scene", "frontend",
+                "--scene-contract", "local/qualification/phase06-contract.json",
+                "--sound-contract", "local/qualification/phase07-sound-contract.json"]
+        tracer = dict(status="active_scene_frontend_audio_recorded", private_identity_recorded=True,
+                      predicate_results={"overall": "unknown"}, audio_evidence={"status": "pass"})
+        with mock.patch.object(q, "run_active_scene_frontend", return_value=tracer) as run, \
+                mock.patch("sys.argv", argv + ["--frontend-audio-only"]), redirect_stdout(io.StringIO()):
+            self.assertEqual(q.main(), 0)
+            self.assertTrue(run.call_args.kwargs["audio_only"])
+        with mock.patch.object(q, "run_active_scene_frontend", return_value=tracer), \
+                mock.patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            self.assertEqual(q.main(), 1, "an audio tracer is not a passing full scene")
+        for bad in (["qualify_local_boot.py", "--frontend-audio-only"],
+                    argv + ["--frontend-audio-only", "--active-frontend-calibrate"]):
+            with mock.patch("sys.argv", bad), mock.patch("sys.stderr", new_callable=io.StringIO), \
+                    mock.patch.object(q, "run_active_scene_frontend") as run:
+                with self.assertRaises(SystemExit): q.main()
+                run.assert_not_called()
+
     def test_phase07_frontend_traces_audio_before_visual_campaign(self) -> None:
         from contextlib import ExitStack
         from tools.mvs import qualify_local_boot as q
@@ -3333,10 +3354,16 @@ class ImporterTests(unittest.TestCase):
             self.assertNotEqual(result["predicate_results"]["overall"], "pass")
             audio.return_value = {"status": "pass", "capture_status": "pass",
                                   "route_status": "pass"}
+            tracer = q.run_active_scene_frontend(
+                root, None, root / "scene.json", audio_only=True,
+                sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
+            self.assertEqual(tracer["status"], "active_scene_frontend_audio_recorded")
+            self.assertEqual(tracer["predicate_results"]["overall"], "unknown")
+            self.assertFalse((root / "frontend-case.json").exists())
             result = q.run_active_scene_frontend(
                 root, None, root / "scene.json",
                 sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
-            self.assertEqual(audio.call_count, 2)
+            self.assertEqual(audio.call_count, 3)
             self.assertTrue((root / "frontend-case.json").exists(),
                             "a passing tracer must still run the visual campaign")
             self.assertEqual(result["audio_evidence"]["status"], "pass")
@@ -4088,12 +4115,16 @@ class ImporterTests(unittest.TestCase):
                 pair[role] = f"10:0x{mask:x},30:0x0"
         for role in ("action", "control"):
             schedule["pairs"]["scroll"][role] = schedule["pairs"]["scroll"][role].replace("30:", "40:")
-        sources = {"core_sha256": "a" * 64}
+        implementation = replay._implementation_identity()
+        sources = {"core_sha256": "a" * 64, "evaluator": {"sha256": implementation["evaluator"]},
+                   "collector_sha256": implementation["collector"], "replay_sha256": implementation["helper"]}
+        app = dict(core_sha256="a" * 64, retroarch_version="1.22.2",
+                   retroarch_executable_sha256="f" * 64, bundle_id="org.example.original")
         config = "synthetic config"
         config_hash = hashlib.sha256(config.encode()).hexdigest()
         report = dict(status="complete", sources=sources,
                       composition_policy=q.FRONTEND_COMPOSITION_POLICY,
-                      temporal_alignment="pass", media_identity=[], app_identity={},
+                      temporal_alignment="pass", media_identity=[], app_identity=app, contract_identity="d" * 64,
                       configuration_identity="configuration",
                       native_contract_identity=q._active_frontend_native_identity(contract),
                       frontend_schedule_identity=q.active_scene_configuration_identity(schedule),
@@ -4101,6 +4132,7 @@ class ImporterTests(unittest.TestCase):
                                   "projectile", "release", "combined", "scroll", "overall")},
                       invocations=[])
         contract["media_identity"] = []
+        contract["contract_identity"] = "d" * 64
         report["native_contract_identity"] = q._active_frontend_native_identity(contract)
         old_cwd = Path.cwd()
         with tempfile.TemporaryDirectory() as temporary:
@@ -4133,11 +4165,16 @@ class ImporterTests(unittest.TestCase):
                                active_origin_video_sequence=6, observations=records,
                                observed_events=[dict(target_frame=t, mask=m, sample_sequence=6+t,
                                                      successful_video_sequence=6+t) for t, m in events],
-                               identity={"core_sha256": "a" * 64}, selected_bundle_sha256="b" * 64,
+                               identity=app, selected_bundle_sha256="b" * 64,
                                configuration_text=config, configuration_sha256=config_hash, captures=[])
                     for target in schedule["pairs"][pair]["capture_frames"]:
                         path = directory / f"capture-{target}.png"
-                        path.write_bytes(b"original synthetic capture")
+                        import zlib
+                        def chunk(kind, data):
+                            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+                        path.write_bytes(b"\x89PNG\r\n\x1a\n" +
+                            chunk(b"IHDR", struct.pack(">IIBBBBB", 320, 224, 8, 2, 0, 0, 0)) +
+                            chunk(b"IDAT", zlib.compress((b"\0" + b"\0" * 960) * 224)) + chunk(b"IEND", b""))
                         digest = hashlib.sha256(path.read_bytes()).hexdigest()
                         inv["captures"].append(dict(path=str(path.resolve()), sha256=digest,
                             invocation_id=identifier, capture_sha256=digest, exact_frame="unknown",
@@ -4155,7 +4192,7 @@ class ImporterTests(unittest.TestCase):
                     composition_policy=q.FRONTEND_COMPOSITION_POLICY, calibration_outcome="captures_ready",
                     schedule_policy="same_controls_bounded_retiming_v1", schedule=schedule,
                     native_schedule_identity=q.active_scene_configuration_identity(schedule),
-                    app_identity={}, configuration_identity="configuration",
+                    app_identity=app, configuration_identity="configuration",
                     reviewed_capture_identity=report["invocations"][0]["captures"][0]["sha256"],
                     calibration_report=str(report_path))
                 def check(candidate, *, update_digest=True):
@@ -4186,6 +4223,29 @@ class ImporterTests(unittest.TestCase):
                     with mock.patch.object(replay, "_implementation_identity", return_value={"changed": "source"}):
                         self.assertTrue(check(report))
                     self.assertTrue(check(report))
+                    contract["frontend"] = frontend
+                    with mock.patch.object(q, "validate_scene_contract", return_value=("valid", contract)), \
+                            mock.patch.object(q, "_sha256_path", return_value="e" * 64), \
+                            mock.patch.object(q, "run_active_scene_frontend", side_effect=AssertionError("no GUI")), \
+                            mock.patch.object(replay, "_child", side_effect=AssertionError("no native execution")):
+                        original = report_path.read_bytes()
+                        evaluated = q.evaluate_retained_frontend_captures(report_path, q.PHASE06_CONTRACT_PATH)
+                        self.assertEqual(evaluated["status"], "retained_frontend_evaluated")
+                        self.assertNotEqual(evaluated["predicate_results"]["overall"], "pass",
+                                            "black PNGs and an incomplete scene oracle cannot pass")
+                        self.assertFalse(evaluated["new_frontend_observation"])
+                        self.assertEqual(original, report_path.read_bytes())
+                        for mutate in (
+                                lambda r: r["invocations"][0]["replay"].update(binding="0" * 64),
+                                lambda r: r["invocations"].pop(),
+                                lambda r: r.update(frontend_schedule_identity="0" * 64),
+                                lambda r: r["sources"].update(replay_sha256="0" * 64),
+                                lambda r: r["invocations"][0]["captures"][0].update(sha256="0" * 64)):
+                            bad = copy.deepcopy(report); mutate(bad)
+                            report_path.write_text(json.dumps(bad))
+                            rejected = q.evaluate_retained_frontend_captures(report_path, q.PHASE06_CONTRACT_PATH)
+                            self.assertEqual(rejected["status"], "retained_frontend_evaluation_rejected")
+                        report_path.write_bytes(original)
             finally:
                 os.chdir(old_cwd)
 
@@ -6493,6 +6553,7 @@ def main() -> int:
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
             ImporterTests("test_phase07_family_status_never_equates_register_writes_with_output"),
             ImporterTests("test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical"),
+            ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),

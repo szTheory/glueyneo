@@ -44,6 +44,73 @@ Run focused checks during a fix; run broader applicable checks at the integratio
 acceptance boundary. A documentation-only change does not justify replaying game
 observations or all historical gates. Never weaken expected results to get green.
 
+## Headless development and shared desktop
+
+User direction, 2026-10-24: repeated foreground game windows disrupt ordinary
+computer use. Default to focused headless checks during development. Before a
+foreground run, explain the particular missing integration fact, expected window
+count/duration and desktop availability. Do not silently fall back from a failed
+headless check to a GUI launch. Execution authorization does not mean the shared
+desktop is available continuously. Keep focused diagnostics and final acceptance
+distinct; the full qualification path retains its criteria.
+
+| Need | First path | Evidence boundary |
+|------|------------|-------------------|
+| Runtime, input, PCM, lifecycle or determinism repair | Native C tests and real libretro callback harness, headless on macOS | Executes the actual core; does not observe the OS renderer or audio device |
+| Pixel predicate or capture-binding diagnosis | Retained-capture evaluator below | Checks original capture hashes/input/configuration/transfer binding and current predicates; never refreshes acquisition or playback |
+| Recorder or active-route seam | Explicit targeted audio-only tracer during an available desktop window | One actual foreground boot; no full graphics acceptance |
+| Affected final frontend integration | Full frontend campaign at an integration boundary | Actual pinned app, captures, current core and enabled route; heard/recognizable sound stays separate |
+
+Evaluate a specific retained campaign without opening RetroArch:
+
+```sh
+python3 tools/mvs/frontend_replay.py \
+  --evaluate-captures "local/qualification/phase06/run-<run-id>/frontend-report.json" \
+  --scene-contract local/qualification/phase06-contract.json
+```
+
+Choose the explicit report for the defect or known acquisition; the command does
+not pick a favorable run automatically. It preserves the original report and
+writes a separate ignored evaluation. Changed captures, input/configuration,
+source binding, schedule or contract reject evaluation. A newly changed evaluator
+can diagnose the old pixels with their original implementation identity; that
+result is labeled `retained_frontend_evaluated`, `new_frontend_observation=false`,
+`native_execution=not-run`, `device_evidence=not-refreshed`. A failed/unknown
+behavioral aggregate exits nonzero. This is a diagnostic lane, not a replacement
+for current-core execution or a new frontend acceptance receipt.
+
+When the desktop is available and only the recorder/route needs measurement:
+
+```sh
+python3 tools/mvs/qualify_local_boot.py --active-scene frontend \
+  --scene-contract local/qualification/phase06-contract.json \
+  --sound-contract local/qualification/phase07-sound-contract.json \
+  --frontend-audio-only
+```
+
+This is explicitly foreground, retains the same per-invocation bounds, and skips
+the ten visual boots. Its result is `active_scene_frontend_audio_recorded` with
+unknown visual predicates. It cannot satisfy full-scene acceptance. The command
+without that last option remains the complete integration campaign.
+
+Prefer existing local C/libretro tools over adding a container, display server or
+capture dependency to get a headless loop. Docker is a possible later Linux
+build/CI isolation option; it is not selected as a dependency. Docker Desktop's
+[Linux VM](https://docs.docker.com/faqs/platform/) means container results cannot
+qualify the pinned macOS app, CoreAudio or physical playback. Likewise a null
+video/audio driver changes the measured route. The pinned RetroArch source
+provides [bounded frame execution and replay CLI options](https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c),
+but those options alone do not prove compatible replay, renderer or device
+behavior in this build. Do not build a new replay/virtual-display subsystem until
+it provides a concrete benefit beyond the existing callback harness.
+
+For comparisons involving runtime speed, distinguish optimized versus Debug
+builds, emulated time and host pacing; do not attribute slowdown to contention
+without a representative profile. Background tests still use host CPU: keep
+parallelism bounded and avoid running heavy builds/tests during live pacing
+measurements. No performance improvement or original-hardware timing claim is
+made by a faster retained-capture evaluation.
+
 ## Current implementation facts
 
 - Phase04 is accepted for its public fixture and bounded dependency workloads.
@@ -51,7 +118,9 @@ observations or all historical gates. Never weaken expected results to get green
   not establish complete 68000 or Neo Geo BIOS/game coverage.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are complete after named Phase05
   verification on 2026-10-20. Phase06 accepted GAME-03/GAME-04 through 9/9
-  automated UAT checks on 2026-10-23. Phase07 has not started.
+  automated UAT checks on 2026-10-23. Phase07 is executing: Plans01–04 are
+  complete, and Plan05 Task01 passed its actual recorder/route and visual run.
+  Task02 controls/audio replay and Plans06/07 remain pending.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
@@ -83,9 +152,11 @@ observations or all historical gates. Never weaken expected results to get green
 
 ## Next GSD step
 
-Current 2026-10-23 route: Phase06 is complete, with 4/4 plans, 18/18 goal
-truths and [9/9 automated UAT checks](phases/06-active-title-control/06-UAT.md).
-Next: `$gsd-discuss-phase 07 --ws first-playable-game`. Pause before starting it.
+Current 2026-10-24 route: continue the authorized
+`$gsd-execute-phase 07 --ws first-playable-game` inline. Phase07 remains4/7 plans
+complete; Plan05 is1/2 tasks complete. STATE.md owns current routing. Do not
+start named verification/UAT or shipping before the execute boundary and user
+continuation.
 
 Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):
 close fully machine-covered UAT from evidence, without a redundant approval

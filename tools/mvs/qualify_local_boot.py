@@ -5526,15 +5526,144 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
     return result
 
 
+def evaluate_retained_frontend_captures(report_path: Path, contract_path: Path
+                                       ) -> dict[str, object]:
+    """Fast pixel diagnosis of one immutable campaign; no frontend/core execution.
+
+    Original acquisition and transfer identities remain historical. Current
+    evaluator results are written separately and cannot refresh device, audio,
+    pacing, or current-core execution evidence.
+    """
+    result = {"status": "retained_frontend_evaluation_rejected",
+              "new_frontend_observation": False, "device_evidence": "not-refreshed",
+              "native_execution": "not-run", "predicate_results": {"overall": "unknown"}}
+    if (contract_path != PHASE06_CONTRACT_PATH or
+            re.fullmatch(r"local/qualification/phase06/run-[0-9a-f]{32}/frontend-report\.json",
+                         report_path.as_posix()) is None or
+            not private_active_capture_directory_is_safe(report_path.parent) or
+            report_path.is_symlink() or not report_path.is_file()):
+        return result
+    try:
+        with report_path.open("rb") as stream:
+            original = stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1)
+        if not 0 < len(original) <= QUALIFICATION_REPORT_MAX_BYTES:
+            return result
+        report = json.loads(original)
+        contract_before = _sha256_path(contract_path)
+        _, contract = validate_scene_contract(contract_path, Path("local/roms"),
+                                              check_current_identity=False)
+        if contract is None or not isinstance(report, dict):
+            return result
+        schedule = contract.get("frontend", {}).get("schedule")
+        sources = report.get("sources")
+        app_identity = report.get("app_identity")
+        configuration = report.get("configuration_identity")
+        invocations = report.get("invocations")
+        if (report.get("status") != "complete" or
+                report.get("composition_policy") != FRONTEND_COMPOSITION_POLICY or
+                report.get("contract_identity") != contract.get("contract_identity") or
+                report.get("media_identity") != contract.get("media_identity") or
+                report.get("native_contract_identity") != _active_frontend_native_identity(contract) or
+                not _active_frontend_schedule_compatible(contract, schedule) or
+                report.get("frontend_schedule_identity") != active_scene_configuration_identity(schedule) or
+                not isinstance(sources, dict) or not isinstance(sources.get("evaluator"), dict) or
+                not isinstance(app_identity, dict) or not _active_frontend_identity_matches(
+                    contract.get("frontend", {}).get("app_identity"), app_identity, sources) or
+                not isinstance(invocations, list) or len(invocations) != 10 or
+                not isinstance(configuration, str) or not configuration):
+            return result
+        recorded_identity = dict(helper=sources.get("replay_sha256"),
+                                 collector=sources.get("collector_sha256"),
+                                 evaluator=sources["evaluator"].get("sha256"))
+        replay = _load_frontend_replay()
+        runs: dict[str, dict[str, list[bytes]]] = {}
+        seen = set()
+        for row in invocations:
+            if not isinstance(row, dict):
+                return result
+            pair, role, identifier = row.get("pair"), row.get("role"), row.get("invocation_id")
+            if (pair not in _ACTIVE_SCENE_PAIR_NAMES or role not in ("action", "control") or
+                    (pair, role) in seen or not isinstance(identifier, str) or
+                    re.fullmatch(r"[0-9a-f]{32}", identifier) is None or
+                    row.get("status") != "complete" or type(row.get("frontend_exit_code")) is not int or
+                    row["frontend_exit_code"] != 0 or
+                    not isinstance(row.get("identity"), dict) or
+                    {key: row["identity"].get(key) for key in app_identity} != app_identity or
+                    not replay.validate_retained_receipt(
+                        row.get("replay"), sources.get("core_sha256"), row.get("selected_bundle_sha256"),
+                        row, configuration, recorded_identity)):
+                return result
+            seen.add((pair, role))
+            events = _active_scene_input_events(schedule, pair, role)
+            if not _active_frontend_events_valid(row, events, identifier):
+                return result
+            captures = row.get("captures")
+            targets = schedule["pairs"][pair]["capture_frames"]
+            if not isinstance(captures, list) or len(captures) != MAX_ACTIVE_CAPTURE_FRAMES:
+                return result
+            owned = Path("local/qualification/phase06") / ("run-" + identifier)
+            if not private_active_capture_directory_is_safe(owned) or (owned / "captures").is_symlink():
+                return result
+            frames = []
+            for capture, target in zip(captures, targets):
+                expected_mask = 0
+                for event_frame, mask in events:
+                    if event_frame <= target:
+                        expected_mask = mask
+                if not active_scene_frontend_capture_is_valid(
+                        capture, row["observations"], invocation_id=identifier,
+                        expected_mask=expected_mask, origin=row.get("active_origin_video_sequence"),
+                        target_frame=target):
+                    return result
+                path = Path(capture["path"])
+                if (path.is_symlink() or path.parent.resolve() != (owned / "captures").resolve() or
+                        not ignored(path)):
+                    return result
+                frames.append(replay._capture_rgb(capture))
+            runs.setdefault(pair, {})[role] = frames
+        if not _active_frontend_temporal_bounds_valid(schedule, invocations):
+            return result
+        neutral = runs["right"]["control"]
+        runs["scene"] = {"status": "complete", "t0": neutral[0], "endpoint": neutral[-1]}
+        outcomes = evaluate_active_scene_pairs(dict(contract, schedule=schedule), runs,
+                                               frontend_intervals=True)
+        # Composition here means the already acquired, hash-bound full-RGB
+        # transfer. No current-core replay or renderer/device truth is implied.
+        outcomes["composition"] = "pass"
+        values = [value for key, value in outcomes.items() if key != "overall"]
+        outcomes["overall"] = ("pass" if all(value == "pass" for value in values) else
+                               "fail" if "fail" in values else "unknown")
+        with report_path.open("rb") as stream:
+            if stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1) != original:
+                return result
+        if contract_before != _sha256_path(contract_path):
+            return result
+        directory = _create_active_scene_run_directory()
+        if directory is None:
+            return result
+        evidence = dict(result, status="retained_frontend_evaluated", predicate_results=outcomes,
+                        acquisition_report_sha256=hashlib.sha256(original).hexdigest(),
+                        acquisition_sources=sources, evaluation_identity=_production_evaluator_identity(),
+                        scene_contract_sha256=contract_before, transfer_evidence="retained-binding-validated")
+        if write_report(directory / "retained-evaluation.json", evidence):
+            return {key: evidence[key] for key in result}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+        return result
+    return result
+
+
 def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               *, calibrate: bool = False,
-                              sound_contract_path: Path | None = None) -> dict[str, object]:
+                              sound_contract_path: Path | None = None,
+                              audio_only: bool = False) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
                 "combined", "scroll", "overall")}
     failure = {"status": "active_scene_frontend_incomplete",
                "private_identity_recorded": False, "predicate_results": unknown}
+    if type(audio_only) is not bool or audio_only and calibrate:
+        return failure
     status, contract = validate_scene_contract(
         contract_path, input_root, check_current_identity=calibrate)
     if contract is None:
@@ -5597,6 +5726,11 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
                     ("status", "capture_status", "route_status", "audibility",
                      "recognizable_sound")}}
+        if audio_only:
+            return {"status": "active_scene_frontend_audio_recorded",
+                    "private_identity_recorded": True, "predicate_results": unknown,
+                    "audio_evidence": {key: audio_trace.get(key) for key in
+                        ("status", "capture_status", "route_status", "audibility", "recognizable_sound")}}
     invocations = []
     runs = {}
     identities_ok = True
@@ -6237,6 +6371,9 @@ def main() -> int:
                         help="calibrate local active-scene captures or validate a frozen contract")
     parser.add_argument("--active-frontend-calibrate", action="store_true",
                         help="record frontend-specific intervals before freezing local acceptance")
+    parser.add_argument("--frontend-audio-only", action="store_true",
+                        help="foreground audio tracer only; skip the ten-boot visual campaign "
+                             "and do not claim full scenario acceptance")
     parser.add_argument("--active-frontend-freeze", metavar="PRIVATE_REVIEW",
                         help="freeze frontend calibration from an exact-capture local semantic review")
     parser.add_argument("--active-frame-inputs",
@@ -6262,6 +6399,9 @@ def main() -> int:
     parser.add_argument("--user-live-corroboration", action="store_true",
                         help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if (args.frontend_audio_only and (args.active_scene != "frontend" or
+            args.sound_contract is None or args.active_frontend_calibrate or args.active_frontend_freeze)):
+        parser.error("--frontend-audio-only requires frontend acceptance and its frozen sound contract")
     if ((args.active_frontend_calibrate or args.active_frontend_freeze) and args.active_scene != "frontend" or
             args.active_frontend_calibrate and args.active_frontend_freeze):
         parser.error("frontend calibration/freeze requires frontend mode and mutually exclusive flags")
@@ -6362,6 +6502,8 @@ def main() -> int:
         options = {"calibrate": True} if args.active_frontend_calibrate else {}
         if args.sound_contract is not None and not args.active_frontend_freeze:
             options["sound_contract_path"] = Path(args.sound_contract)
+        if args.frontend_audio_only:
+            options["audio_only"] = True
         if args.active_frontend_freeze:
             result = freeze_active_scene_frontend(Path(args.scene_contract), Path(args.active_frontend_freeze))
             print(json.dumps(result, sort_keys=True))
@@ -6370,7 +6512,12 @@ def main() -> int:
             Path(args.input_root), args.importer, Path(args.scene_contract), **options)
         print(json.dumps(result, sort_keys=True))
         predicates = result.get("predicate_results")
-        if args.active_frontend_calibrate:
+        if args.frontend_audio_only:
+            success = (result.get("status") == "active_scene_frontend_audio_recorded" and
+                       result.get("private_identity_recorded") is True and
+                       isinstance(result.get("audio_evidence"), dict) and
+                       result["audio_evidence"].get("status") == "pass")
+        elif args.active_frontend_calibrate:
             success = (result.get("status") == "active_scene_frontend_calibration_recorded" and
                        result.get("private_identity_recorded") is True and
                        isinstance(predicates, dict) and predicates.get("overall") == "pass")

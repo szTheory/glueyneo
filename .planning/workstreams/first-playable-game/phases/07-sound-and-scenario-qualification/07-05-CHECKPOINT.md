@@ -252,3 +252,47 @@ may provide Linux isolation/CI parity but cannot establish this macOS route.
 Document the concrete remaining value and shared-desktop availability before
 another actual foreground acquisition. This steering changes development
 routing, not the frozen behavior thresholds or the named workflow pauses.
+
+
+### Maintained headless diagnosis and targeted acquisition
+
+User-directed efficiency repair: `frontend_replay.py --evaluate-captures` now
+checks one explicit retained frontend report, its original implementation/input/
+configuration/transfer bindings and all sixty hash-checked PNGs, then evaluates
+the current pixel predicates. It never opens RetroArch or loads a native core;
+it writes a separate ignored diagnostic and labels device evidence not-refreshed.
+Live replay still requires current implementation identities. A retained report
+cannot substitute for a fresh current-core/device observation. Public controls
+reject altered receipts, schedules, source hashes, captures, input/configuration
+and missing roles; black synthetic images/incomplete criteria cannot pass.
+
+The fresh passing Task01 campaign reevaluates in4.31seconds initially and
+4.01seconds after final source changes, with all eight predicates and aggregate
+passing. This compares retained pixel analysis with the approximately24-minute
+actual campaign; it is not a speedup measurement of emulation or live acquisition.
+The earlier combined-only diagnostic was narrower and sub-second.
+
+`--frontend-audio-only` is an explicit foreground tracer option on the existing
+maintained qualification runner. It stops after one passing audio receipt,
+skips ten visual boots, emits a distinct audio-only status and unknown visual
+predicates, and cannot pass the full-scene CLI. It has synthetic dispatch/branch
+coverage; no new live run was made merely to test this routing option.
+
+Final affected CTest selection passed3/3; the replay unit suite passed13/13,
+and the focused audio-only dispatch test passed1/1. The first new synthetic
+black-image test expected fail but the incomplete scene schema correctly yielded
+unknown; the test now checks the intended no-pass condition. No production
+criteria, thresholds, or failed campaign were changed to green.
+
+The development contract records the coherent choice: local native and actual
+libretro callbacks for core work; retained captures for evaluator diagnosis;
+targeted actual foreground runs only for missing integration stages and desktop
+availability; a batched full integration campaign at the affected boundary.
+Docker remains optional Linux isolation/CI work, not a new dependency or a
+substitute for pinned macOS/CoreAudio evidence. No new driver, container, display
+server, system setting or capture dependency was installed.
+
+Plan05 remains1/2, Phase07 remains4/7. Continue Task02's headless audio replay
+and controls preparation before any requested desktop window; Plans06/07 remain
+inside the authorized execute step. No SUMMARY or named verification/ship step
+has been started.

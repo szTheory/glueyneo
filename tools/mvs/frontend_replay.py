@@ -53,7 +53,8 @@ def _implementation_identity():
         ("evaluator", ROOT / "tools/mvs/qualify_local_boot.py"))}
 
 
-def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
+def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
+              _recorded_identity=None):
     _require(_hash(core_sha256) and _hash(bundle_sha256))
     _require(isinstance(configuration_identity, str) and 0 < len(configuration_identity) <= 4096)
     _require(isinstance(invocation, dict))
@@ -97,8 +98,11 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
         _require(type(capture.get("target_frame")) is int and capture["target_frame"] >= 0)
         selected.append({key: capture[key] for key in
                          ("path", "sha256", "successful_video_interval", "target_frame")})
+    identity = _implementation_identity() if _recorded_identity is None else _recorded_identity
+    _require(isinstance(identity, dict) and set(identity) == {"helper", "collector", "evaluator"}
+             and all(_hash(value) for value in identity.values()), "invalid implementation identity")
     result = dict(policy=MANUAL_POLICY if manual else POLICY, core_sha256=core_sha256, bundle_sha256=bundle_sha256,
-                implementation_identity=_implementation_identity(),
+                implementation_identity=identity,
                 invocation_id=invocation_id, observations=records, captures=selected,
                 configuration_text=text, configuration_sha256=invocation["configuration_sha256"],
                 configuration_identity=configuration_identity)
@@ -107,20 +111,25 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity):
     return result
 
 
-def replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity):
+def replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity, *,
+                   _recorded_identity=None):
     """Bind all sampled history, captures, and configuration to immutable inputs."""
     return hashlib.sha256(_canonical(_evidence(core_sha256, bundle_sha256, invocation,
-                                               configuration_identity))).hexdigest()
+                                               configuration_identity,
+                                               _recorded_identity=_recorded_identity))).hexdigest()
 
 
-def validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configuration_identity):
+def _validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configuration_identity, *,
+                      _recorded_identity=None):
     """Validate retained evidence without executing native code or reading files."""
     try:
-        binding = replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity)
+        binding = replay_binding(core_sha256, bundle_sha256, invocation, configuration_identity,
+                                 _recorded_identity=_recorded_identity)
         if not isinstance(receipt, dict) or set(receipt) != {
                 "policy", "binding", "core_sha256", "bundle_sha256", "captures", "status"}:
             return False
-        policy = _evidence(core_sha256, bundle_sha256, invocation, configuration_identity)["policy"]
+        policy = _evidence(core_sha256, bundle_sha256, invocation, configuration_identity,
+                           _recorded_identity=_recorded_identity)["policy"]
         if any(receipt.get(k) != v for k, v in dict(policy=policy, binding=binding,
                 core_sha256=core_sha256, bundle_sha256=bundle_sha256, status="pass").items()):
             return False
@@ -142,6 +151,25 @@ def validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configurat
         return True
     except (ReplayError, OSError, TypeError, ValueError, KeyError):
         return False
+
+
+def validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configuration_identity):
+    """Validate live replay using only the current implementation identity."""
+    return _validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configuration_identity)
+
+
+def validate_retained_receipt(receipt, core_sha256, bundle_sha256, invocation,
+                              configuration_identity, recorded_identity):
+    """Verify an immutable old binding, never attest execution of current code.
+
+    Live replay always uses validate_receipt's current implementation identity.
+    This separate entry point lets offline pixel diagnosis preserve the original
+    collector/helper/evaluator provenance rather than rewrite it as a new run.
+    """
+    if recorded_identity is None:
+        return False
+    return _validate_receipt(receipt, core_sha256, bundle_sha256, invocation,
+                             configuration_identity, _recorded_identity=recorded_identity)
 
 
 def _read(path, limit):
@@ -339,7 +367,24 @@ def run_replay(core, bundle, invocation, configuration_identity):
         raise ReplayError("replay unavailable") from None
 
 
+def evaluate_captures_main(argv):
+    import argparse
+    parser = argparse.ArgumentParser(description="Evaluate retained frontend captures without a window or native execution")
+    parser.add_argument("--evaluate-captures", required=True, type=Path,
+                        help="explicit ignored frontend-report.json from one acquired campaign")
+    parser.add_argument("--scene-contract", required=True, type=Path)
+    args = parser.parse_args(argv)
+    from tools.mvs.qualify_local_boot import evaluate_retained_frontend_captures
+    result = evaluate_retained_frontend_captures(args.evaluate_captures, args.scene_contract)
+    print(json.dumps(result, sort_keys=True))
+    return 0 if (result.get("status") == "retained_frontend_evaluated" and
+                 result.get("predicate_results", {}).get("overall") == "pass") else 1
+
+
 if __name__ == "__main__":
+    if "--evaluate-captures" in sys.argv[1:]:
+        sys.path.insert(0, str(ROOT))
+        sys.exit(evaluate_captures_main(sys.argv[1:]))
     try:
         _require(sys.argv[1:] == ["--worker"])
         request = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
