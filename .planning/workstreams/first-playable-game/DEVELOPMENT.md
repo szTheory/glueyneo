@@ -44,6 +44,12 @@ Run focused checks during a fix; run broader applicable checks at the integratio
 acceptance boundary. A documentation-only change does not justify replaying game
 observations or all historical gates. Never weaken expected results to get green.
 
+A desktop-dependent plan must not serialize unrelated native/package work. Model
+actual artifact dependencies in OpenGSD; let final reconciliation join independent
+branches. A resource-waiting plan remains incomplete without stopping ready work.
+Do not add new qualification tooling while waiting unless a concrete missing check
+or reproduced fault justifies it.
+
 ## Headless development and shared desktop
 
 User direction, 2026-10-24: repeated foreground game windows disrupt ordinary
@@ -60,6 +66,19 @@ distinct; the full qualification path retains its criteria.
 | Pixel predicate or capture-binding diagnosis | Retained-capture evaluator below | Checks original capture hashes/input/configuration/transfer binding and current predicates; never refreshes acquisition or playback |
 | Recorder or active-route seam | Explicit targeted audio-only tracer during an available desktop window | One actual foreground boot; no full graphics acceptance |
 | Affected final frontend integration | Full frontend campaign at an integration boundary | Actual pinned app, captures, current core and enabled route; heard/recognizable sound stays separate |
+
+For public clean-source integration without taking the desktop:
+
+```sh
+python3 tools/verify_playable.py --clean --headless
+```
+
+This runs committed-source static/shared builds, installed C sound consumers,
+the full public CTest suite and existing chip/source checks. The receipt explicitly
+uses `qualification_scope=public-core-headless` and `retroarch_smoke.status=not-run`.
+It cannot supply or publish frontend/device evidence. Commit implementation before
+this command so it tests the intended source. Use focused CTest selections while
+editing; reserve this cold integration path for a completed change.
 
 Evaluate a specific retained campaign without opening RetroArch:
 

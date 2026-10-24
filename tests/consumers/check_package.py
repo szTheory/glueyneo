@@ -890,6 +890,8 @@ def stage_documentation_project(destination: Path) -> None:
         "tests/sdk/guest_fixture.h",
         "tests/consumers/CMakeLists.txt",
         "tests/consumers/header.cpp",
+        "tests/consumers/sound_consumer.c",
+        "tests/fixture/public_sound_guest.c",
         "examples/diagnostic.c",
     ):
         target = destination / relative

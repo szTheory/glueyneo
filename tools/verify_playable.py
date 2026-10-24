@@ -2189,6 +2189,7 @@ def _write_receipt(receipt: dict[str, Any]) -> str:
     text = json.dumps(safe_receipt, indent=2, sort_keys=True) + "\n"
     summary = json.dumps({
         "status": safe_receipt["status"], "receipt": "build/playable-qualification/receipt.json",
+        "qualification_scope": safe_receipt.get("qualification_scope", "frontend-integration"),
         "fixture_sha256": safe_receipt.get("fixture", {}).get("sha256", "unknown"),
         "retroarch_status": safe_receipt.get("retroarch_smoke", {}).get("status", "unknown"),
         "reason": safe_receipt.get("reason", ""),
@@ -2239,6 +2240,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--retroarch", type=Path)
     parser.add_argument("--clean", action="store_true", help="qualify a fresh committed-source snapshot and fresh build/install directories")
+    parser.add_argument("--headless", action="store_true",
+                        help="check public core/packages from committed source without launching RetroArch; no device evidence")
     parser.add_argument("--check-docs", action="store_true")
     parser.add_argument("--record-frontend-evidence", action="store_true",
                         help="write the public-safe summary of a passing receipt to the tracked Phase 04 evidence file")
@@ -2249,6 +2252,8 @@ def main() -> int:
                         help=f"revision or branch the allowlist excludes (default {HISTORY_DEFAULT_BASE}, which must be "
                              "fetched); only with --history-allowlist")
     args = parser.parse_args()
+    if args.headless and (not args.clean or args.retroarch is not None or args.record_frontend_evidence):
+        parser.error("--headless requires --clean and cannot acquire or publish frontend evidence")
     if args.base is not None and args.history_allowlist is None:
         parser.error("--base is only accepted with --history-allowlist")
     if args.history_allowlist is not None:
@@ -2317,7 +2322,7 @@ def main() -> int:
             print(f"unverifiable-history: {note}")
         print("Phase 04 documentation gate passed.")
         return 0
-    if args.retroarch is None:
+    if args.retroarch is None and not args.headless:
         parser.error("--retroarch is required unless --check-docs is used without --clean")
     try:
         OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -2384,7 +2389,8 @@ def main() -> int:
                                        check=False, timeout=30)
         identity["cmake"] = cmake_version.stdout.splitlines()[0] if cmake_version.returncode == 0 and cmake_version.stdout else "unknown"
         identity["ninja"] = ninja_version.stdout.strip() if ninja_version.returncode == 0 else "unknown"
-        identity["retroarch"] = frontend_identity(args.retroarch.resolve())
+        identity["retroarch"] = (frontend_identity(args.retroarch.resolve()) if not args.headless else
+                                 {"status": "not-run", "reason": "explicit public-core headless mode"})
         if sys.platform == "darwin" and shutil.which("xcrun", path=environment.get("PATH", "")):
             sdk = subprocess.run(["xcrun", "--show-sdk-version"], cwd=source_root, env=environment,
                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -2469,6 +2475,7 @@ def main() -> int:
     try:
         receipt: dict[str, object] = {
             "schema": "glueyneo.playable-qualification/v1",
+            "qualification_scope": "public-core-headless" if args.headless else "frontend-integration",
             "status": status,
             "identity": identity,
             "lanes": runner.lanes if runner is not None else {},
@@ -2492,7 +2499,9 @@ def main() -> int:
             receipt["identity"]["source_snapshot"] = {"status": "fail", "reason": reason}  # type: ignore[index]
         if runner is None:
             receipt["lanes"] = {}
-        if snapshot is not None and runner is not None and shared_core.is_file() and fixture_shared.is_file():
+        if args.headless:
+            receipt["retroarch_smoke"] = {"status": "not-run", "reason": "explicit public-core headless mode; no device evidence"}
+        elif snapshot is not None and runner is not None and shared_core.is_file() and fixture_shared.is_file():
             try:
                 smoke_record, lane_failure = run_frontend_smoke_lane(
                     runner, source_root, args.retroarch.resolve(), shared_core, fixture_shared)

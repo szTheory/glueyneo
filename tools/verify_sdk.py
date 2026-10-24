@@ -58,12 +58,14 @@ CTEST_CASES = {
     "mvs": {"mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
-            "mvs_import_fuzz_corpus", "mvs_failure_diagnostics"},
+            "mvs_import_fuzz_corpus", "mvs_failure_diagnostics", "mvs_import_max_horizon",
+            "mvs_input_observations", "public_sound_fixture", "sdk_sound_reference",
+            "libretro_audio_contract", "mvs_audio_call_corpus"},
 }
 
 PACKAGE_CASES = {
     "build": {"sdk_package_build_static", "sdk_package_build_shared"},
-    "consumers": {"sdk_package_consumers_static", "sdk_package_consumers_shared"},
+    "consumers": {"sdk_sound_reference", "sdk_package_consumers_static", "sdk_package_consumers_shared"},
     "docs": {"sdk_package_docs_static", "sdk_package_docs_shared", "sdk_package_docs_readme"},
     "capabilities": {"sdk_package_capabilities"},
 }
@@ -1125,15 +1127,40 @@ def suite_matrix() -> dict[str, Any]:
             "critical_path_seconds": round(time.monotonic() - started, 6)}
 
 
+def collect_audio_call_lane(preset: str) -> dict[str, Any]:
+    result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
+                  "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=300)
+    expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}
+    counts = re.findall(r"MVS_AUDIO_CALLS success=([0-9]+) rejected=([0-9]+) seed=51a7c0de", result.stdout)
+    if (ctest_denominator(result.stdout) != 2 or len(ctest_names(result.stdout)) != 2 or
+            set(ctest_names(result.stdout)) != expected or
+            len(counts) != 1 or any(int(n) <= 0 for n in counts[0])):
+        raise VerificationError("native call corpus omitted successful/rejected calls or exact CTest inventory")
+    return {"outcome": "pass", "ctest_cases": 2, "successful_frame_calls": int(counts[0][0]),
+            "rejected_frame_calls": int(counts[0][1]),
+            "output_sha256": preserve_output("audio-calls-"+preset, result.stdout)}
+
+
+def collect_sanitized_audio_calls(sanitizers: dict[str, Any]) -> dict[str, Any]:
+    rows = [row for row in sanitizers["lanes"] if row.get("lane") == "asan-ubsan"]
+    if len(rows) != 1:
+        raise VerificationError("native call corpus lacks a unique ASan runtime disposition")
+    if rows[0].get("status") == "passed":
+        return collect_audio_call_lane("sdk-asan-ubsan")
+    return {"outcome": "unsupported" if rows[0].get("status") == "unsupported" else "not-run",
+            "ctest_cases": 0, "reason": rows[0].get("unsupported_reason") or "ASan runtime did not pass"}
+
+
 def suite_fuzz() -> dict[str, Any]:
     cold_build_seconds = ensure_debug_build()
     identity = evidence.current_identity(ROOT)
     lane, _ = collect_ctest_lane("hostile", identity)
+    native_calls = collect_audio_call_lane("sdk-debug")
     return {"suite": "fuzz", "outcome": lane["outcome"], "identity": identity,
-            "aggregate": {"lane_execution_count": lane["ctest_cases"],
+            "aggregate": {"lane_execution_count": lane["ctest_cases"] + native_calls["ctest_cases"],
                           "case_count": lane.get("cases", 0),
                           "assertion_count": lane.get("assertions", 0)},
-            "lanes": {"fuzz": lane}, "cold_build_seconds": cold_build_seconds}
+            "lanes": {"fuzz": lane, "native_audio_calls": native_calls}, "cold_build_seconds": cold_build_seconds}
 
 
 def suite_ci_policy() -> dict[str, Any]:
@@ -1211,11 +1238,13 @@ def main() -> int:
             cold_build_seconds = ensure_debug_build()
             identity = evidence.current_identity(ROOT)
             sanitizers, _ = sanitizer_summary(identity)
+            native_calls = collect_sanitized_audio_calls(sanitizers)
             report = {"suite": "sanitizer", "outcome": sanitizers["outcome"],
                       "identity": identity, "aggregate": {
-                          "lane_execution_count": sanitizers["attempted_tests"],
+                          "lane_execution_count": sanitizers["attempted_tests"] + native_calls["ctest_cases"],
                           "assertion_count": sanitizers["assertions"]}, "lanes": sanitizers,
                       "cold_build_seconds": cold_build_seconds}
+            report["native_audio_calls"] = native_calls
         else:
             report = suite_all()
         report["duration_seconds"] = round(time.monotonic() - start, 6)

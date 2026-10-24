@@ -58,6 +58,12 @@ The maintained frontend command exposes separate tracer and audio-control-matrix
 modes, each stopping before the ten graphics boots. Diagnostic success keeps
 full-scene and visually dependent causal outcomes open.
 
+A later execution recovery removed an unnecessary desktop-plan dependency from
+public installed-consumer/fuzz work. OpenGSD now schedules those independent
+artifacts together and joins both before final claims. Keep the DAG about actual
+inputs; a resource wait should not become a whole-project wait. The clean public
+entrypoint also has explicit `--clean --headless` scope with no device evidence.
+
 **Rationale:** A sound experiment previously triggered ten foreground visual
 boots. Much of that work could not explain the first sound failure. The user
 reported that the recurring windows disrupted normal computer use.
