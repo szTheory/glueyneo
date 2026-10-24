@@ -387,6 +387,18 @@ void retro_deinit(void) { }
             result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
             self.assertEqual(result.returncode, 0, "isolated original C callback replay must pass")
+            # Decode the producer's keyed wire data independently, accounting
+            # for the pinned CLI's one neutral guest bootstrap before record1.
+            code = ("import sys,struct; sys.path.insert(0,sys.argv[1]); import frontend_replay as r; "
+                    "m=[0,1,1,0]; b=r.smoke.mvs_input_replay_bytes(m,dense_from=2,dense_until=3); "
+                    "decoded=[0]+[struct.unpack_from('<h',b,40+i*132+3+2*8+6)[0] for i in range(3)]; "
+                    "assert decoded==m; changes={i+1:v for i,v in enumerate(decoded)}; "
+                    "f=r._replay_frames(sys.argv[2],b'original',changes,{1,2,3,4}); "
+                    "assert f[1]==f[4]==bytes([4,5,6])*(320*224); "
+                    "assert f[2]==f[3]==bytes([1,2,3])*(320*224)")
+            result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+            self.assertEqual(result.returncode, 0, "input-only producer must drive multiple actual C callbacks")
 
 
 if __name__ == "__main__":

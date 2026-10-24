@@ -3352,6 +3352,7 @@ class ImporterTests(unittest.TestCase):
                 mock.patch.object(q,"write_report",return_value=True), \
                 mock.patch.object(q,"_read_frontend_audio_trace",return_value={"actual":{},"rows":[],"pcm":b"original"}) as read, \
                 mock.patch.object(q,"_frontend_sound_window_bounds",return_value={}), \
+                mock.patch.object(q,"_frontend_audio_pair_inputs_valid",return_value=True) as inputs, \
                 mock.patch.object(q,"_frontend_sound_window_recording",return_value={"windows":{}}), \
                 mock.patch.object(q,"_phase07_calibration_outcomes",return_value={"music":"pass","overall":"unknown"}) as causal:
             result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
@@ -3364,7 +3365,14 @@ class ImporterTests(unittest.TestCase):
             result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
             self.assertNotEqual(result["status"],"pass")
             acquire.assert_called_once_with("control","normal")
+            acquire.reset_mock(); acquire.return_value={"status":"pass","private_report_path":"control"}; inputs.return_value=False
+            causal.return_value={"music":"pass","overall":"unknown"}
+            unmatched=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
+            self.assertNotEqual(unmatched["status"],"pass")
+            acquire.assert_called_once_with("control","normal")
+            self.assertEqual(unmatched["input_prefix_and_branch"],"fail")
             acquire.reset_mock(); acquire.return_value={"status":"pass","private_report_path":"control"}
+            inputs.return_value=True
             causal.return_value={"music":"unknown","overall":"unknown"}
             unmatched=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
             self.assertNotEqual(unmatched["status"],"pass")
@@ -3372,6 +3380,46 @@ class ImporterTests(unittest.TestCase):
         for bad in ({},{"status":"pass","private_report_path":"outside/trace.json"}):
             with self.assertRaises(ValueError):
                 q._read_frontend_audio_trace(bad,"action","normal",{},"a"*64,"b"*64,"c"*64,mock.Mock())
+
+    def test_frontend_audio_replay_preserves_every_prefix_mask_and_only_omits_fire(self):
+        from tools.mvs import qualify_local_boot as q
+        smoke=q._load_retroarch_smoke()
+        contract,_,_=self._phase06_pair_evidence_fixture()
+        schedule=contract["schedule"]; schedule["active_frames"]=210
+        for name,pair in schedule["pairs"].items():
+            pair["capture_frames"]=[0,130,145,155,180,200]
+            for role in ("action","control"):
+                mask=int(pair[role].split(":0x")[1].split(",")[0],16)
+                pair[role]=f"138:0x{mask:x},{198 if name=='scroll' else 168}:0x0"
+        def actual(masks, origin=10):
+            identifier="original"
+            records=[dict(event_kind="B",sample_sequence=0,sampled_mask=0,
+                          successful_video_sequence=0,executed_cycles=0,invocation_id=identifier)]
+            previous=None
+            for sequence,mask in enumerate(masks,1):
+                if mask != previous:
+                    records.append(dict(event_kind="S",sample_sequence=sequence,sampled_mask=mask,
+                        successful_video_sequence=sequence-1,executed_cycles=(sequence-1)*100,invocation_id=identifier))
+                records.append(dict(event_kind="V",sample_sequence=sequence,sampled_mask=mask,
+                    successful_video_sequence=sequence,executed_cycles=sequence*100,invocation_id=identifier))
+                previous=mask
+            return dict(active_origin_video_sequence=origin,invocation_id=identifier,observations=records)
+        masks=[0]*220
+        masks[1]=1; masks[3]=2; masks[14:16]=[64]*2; masks[149:179]=[64]*30
+        action=actual(masks)
+        plan=q._frontend_audio_replay_plan(action,schedule,"control",smoke)
+        expected=masks[:]; expected[149:179]=[0]*30
+        self.assertEqual(plan,{"origin":10,"masks":expected})
+        self.assertEqual(q._frontend_audio_replay_plan(action,schedule,"action",smoke)["masks"],masks)
+        self.assertTrue(q._frontend_audio_pair_inputs_valid(action,actual(expected),schedule,smoke))
+        for index in (0,1,2,3,4,13,14,15,16,148,149,178,179,180,219):
+            changed=expected[:]; changed[index] ^= 64
+            self.assertFalse(q._frontend_audio_pair_inputs_valid(action,actual(changed),schedule,smoke),index)
+        self.assertFalse(q._frontend_audio_pair_inputs_valid(action,actual(expected,11),schedule,smoke))
+        incomplete=actual(expected[:-1])
+        self.assertFalse(q._frontend_audio_pair_inputs_valid(action,incomplete,schedule,smoke))
+        with self.assertRaises(smoke.SmokeBlocked): smoke.sampled_mvs_masks(action,0)
+        with self.assertRaises(smoke.SmokeBlocked): smoke.sampled_mvs_masks(action,8193)
 
     def test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions(self):
         from tools.mvs import qualify_local_boot as q
@@ -3486,7 +3534,7 @@ class ImporterTests(unittest.TestCase):
                     "find_pairs":[(Path("game"),Path("bios"))],"checked_importer_command":"importer",
                     "_selected_v3_bundle_has_zoom_role":True,"_frontend_configuration_identity":"config-id",
                     "_active_frontend_events_valid":True,"active_scene_frontend_capture_is_valid":True,
-                    "_frontend_audio_frame_history_valid":True,
+                    "_frontend_audio_frame_history_valid":True,"_frontend_audio_replay_plan":{"masks":[0],"origin":1},
                     "_phase07_sound_contract_scene_binding_valid":True,"_load_frontend_replay":replay,
                     "write_report":True}
             for name,value in values.items(): patches.enter_context(mock.patch.object(q,name,return_value=value))
@@ -3496,16 +3544,17 @@ class ImporterTests(unittest.TestCase):
             result=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
                 sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
                 scene_digest="f"*64,sound_digest="f"*64,expected_app_identity=app,
-                role="control",audio_control="disabled")
+                role="control",audio_control="disabled",input_reference={"original":"history"})
             self.assertEqual(result["status"],"pass")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
+            self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["input_replay"],{"masks":[0],"origin":1})
             self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
             replay.run_replay.assert_called_once()
             q.write_report.return_value=False
             missing=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
                 sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
                 scene_digest="f"*64,sound_digest="f"*64,expected_app_identity=app,
-                role="control",audio_control="disabled")
+                role="control",audio_control="disabled",input_reference={"original":"history"})
             self.assertNotEqual(missing["status"],"pass","missing durable evidence cannot qualify")
             self.assertNotIn("private_report_path",missing)
 
@@ -4016,10 +4065,10 @@ class ImporterTests(unittest.TestCase):
                 self.assertFalse(valid)
         over_bound = {
             **observation,
-            "actual_cycles": 405636,
+            "actual_cycles": 405664,
             "frame_observations": [
                 {**observation["frame_observations"][0],
-                 "elapsed_cycles": 202884},
+                 "elapsed_cycles": 202912},
                 observation["frame_observations"][1],
             ],
         }
@@ -6770,6 +6819,7 @@ def main() -> int:
             ImporterTests("test_retained_frontend_audio_evaluation_rejects_unowned_paths_without_execution"),
             ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
             ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
+            ImporterTests("test_frontend_audio_replay_preserves_every_prefix_mask_and_only_omits_fire"),
             ImporterTests("test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts"),
             ImporterTests("test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions"),
             ImporterTests("test_frontend_audio_control_matrix_reuses_tracer_and_stops_before_visual_on_missing_control"),

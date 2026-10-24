@@ -3016,6 +3016,31 @@ class LeaderSweepTest(unittest.TestCase):
         self.assertIn("WNOWAIT", source)
 
 
+class InputOnlyReplayTests(unittest.TestCase):
+    def test_bsv1_zero_state_keyed_masks_cover_all_queries_and_bounds(self):
+        masks = [0, *[1 << bit for bit in range(10)], 1023, 0]
+        encoded = smoke.mvs_input_replay_bytes(masks, dense_from=3, dense_until=8)
+        self.assertEqual(struct.unpack('<10I', encoded[:40]), (0x42535632,1,0,0,0,0,0,0,0,0))
+        self.assertEqual(len(encoded), 40 + 132 * (len(masks)-1))
+        mapping = {0:64, 1:256, 2:1, 3:2, 4:4, 5:8, 6:16, 7:32, 8:128, 9:512}
+        for frame, mask in enumerate(masks[1:], 2):
+            block = encoded[40 + (frame-2)*132:40+(frame-1)*132]
+            self.assertEqual(block[:3], b'\0\x10\0')
+            self.assertEqual(block[-1:], b'f')
+            for identifier in range(16):
+                port, device, index, padding, key, value = struct.unpack_from('<BBBBHh', block, 3+identifier*8)
+                self.assertEqual((port,device,index,padding,key), (0,1,0,0,identifier))
+                expected = int(3 <= frame <= 8) if key == 14 else int(bool(mask & mapping.get(key,0)))
+                self.assertEqual(value, expected, (frame,key))
+        for bad in ([], [0], [True], [-1], [1024], [1,0], [0]*8193):
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(bad, dense_from=1, dense_until=1)
+        for lo, hi in ((0,1),(1,0),(2,1),(1,14),(True,1)):
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(masks, dense_from=lo, dense_until=hi)
+        self.assertEqual(len(smoke.mvs_input_replay_bytes([0]*8192,dense_from=1,dense_until=8192)),40+132*8191)
+
+
 class FrontendAudioCaptureTests(unittest.TestCase):
     def make_wave(self, path: Path, samples: bytes) -> None:
         import wave

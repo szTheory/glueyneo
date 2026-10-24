@@ -2322,13 +2322,62 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
     return executable, core, content, identity
 
 
+def sampled_mvs_masks(actual: dict, frame_count: int) -> list[int]:
+    """Expand the complete observed input chain, without fitting frame offsets."""
+    records = _validated_observation_records(actual.get("observations"), actual.get("invocation_id"))
+    if (type(frame_count) is not int or not 1 <= frame_count <= 8192 or
+            max(row["successful_video_sequence"] for row in records) < frame_count):
+        raise SmokeBlocked("input-replay", "incomplete replay input history")
+    changes = {row["sample_sequence"]: row["sampled_mask"] for row in records if row["event_kind"] == "S"}
+    if 1 not in changes:
+        raise SmokeBlocked("input-replay", "missing initial replay sample")
+    mask, result = 0, []
+    for sequence in range(1, frame_count + 1):
+        mask = changes.get(sequence, mask)
+        result.append(mask)
+    return result
+
+
+def mvs_input_replay_bytes(masks: list[int], *, dense_from: int, dense_until: int) -> bytes:
+    """Independently authored input-only BSV1 producer for pinned RA1.22.2.
+
+    Format facts: upstream input/bsv/bsvmovie.h, input/input_driver.h and
+    bsv_movie_reset_playback/read_next_events, tag v1.22.2. No upstream code
+    copied. Zero state and no checkpoints: this is not snapshot compatibility.
+    The pinned zero-state reader consumes 40 header bytes even for version1.
+    Cocoa's nonthreaded task queue starts CLI playback after the first guest
+    frame; record1 therefore supplies frame2. Require the neutral bootstrap,
+    omit it from the file, and check every actual sample after acquisition.
+    This fixed source-derived launch mapping is not an offset search.
+    Explicit keyed queries cover all joypad IDs, including observation-only L3.
+    """
+    if (not isinstance(masks, list) or not 2 <= len(masks) <= 8192 or
+            any(type(mask) is not int or not 0 <= mask <= 1023 for mask in masks) or
+            masks[0] != 0 or
+            type(dense_from) is not int or type(dense_until) is not int or
+            not 1 <= dense_from <= dense_until <= len(masks)):
+        raise SmokeBlocked("input-replay", "invalid bounded replay masks")
+    # Neo Geo bits map to libretro SELECT, START, UP, DOWN, LEFT, RIGHT,
+    # B, A, Y, X. Other IDs remain explicitly neutral; L3 only enables logs.
+    bits = {2: 1, 3: 2, 4: 4, 5: 8, 6: 16, 7: 32, 0: 64, 8: 128, 1: 256, 9: 512}
+    output = bytearray(struct.pack("<10I", 0x42535632, 1, 0, 0, 0, 0, 0, 0, 0, 0))
+    for sequence, mask in enumerate(masks[1:], 2):
+        output.extend(struct.pack("<BH", 0, 16))  # no keyboard; 16 keyed joypad events
+        for identifier in range(16):
+            value = int(dense_from <= sequence <= dense_until) if identifier == 14 else int(bool(mask & bits.get(identifier, 0)))
+            output.extend(struct.pack("<BBBBHh", 0, 1, 0, 0, identifier, value))
+        output.append(ord("f"))
+    return bytes(output)
+
+
 def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
                          invocation_id: str,
-                         audio_control: str | None = None) -> dict[str, object]:
+                         audio_control: str | None = None,
+                         input_replay: dict | None = None) -> dict[str, object]:
     """Retain a private reason when active-scene preflight blocks before launch."""
     try:
         return _run_mvs_active_scene_impl(args, schedule, invocation_id=invocation_id,
-                                          audio_control=audio_control)
+                                          audio_control=audio_control, input_replay=input_replay)
     except SmokeBlocked as error:
         diagnostic=getattr(error,"diagnostic",None)
         if not isinstance(diagnostic,dict):
@@ -2461,7 +2510,8 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
 
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
                                invocation_id: str, manual_handoff=None,
-                               audio_control: str | None = None) -> dict[str, object]:
+                               audio_control: str | None = None,
+                               input_replay: dict | None = None) -> dict[str, object]:
     """Run one private owned frontend case; completion is never scene acceptance.
 
     schedule={"events": [[relative_video, complete_mask], ...],
@@ -2539,9 +2589,24 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             if audio_path.exists() or audio_path.is_symlink():
                 raise SmokeBlocked("audio-capture", "frontend audio capture destination is not fresh")
             command.extend(("--record", str(audio_path)))
+        replay_masks = None
+        if input_replay is not None:
+            if manual_handoff is not None or audio_control is None:
+                raise SmokeBlocked("input-replay", "replay requires bounded automated audio control")
+            replay_masks = input_replay["masks"]
+            replay_origin = input_replay["origin"]
+            if (type(replay_origin) is not int or not 1 <= replay_origin < 8192 or
+                    not isinstance(replay_masks, list) or len(replay_masks) != replay_origin + total):
+                raise SmokeBlocked("input-replay", "invalid replay origin or horizon")
+            replay_path = work / "input-only.bsv"
+            replay_bytes = mvs_input_replay_bytes(replay_masks + [0] * min(128, 8192-len(replay_masks)),
+                                                 dense_from=max(1, replay_origin + targets[0] - 40),
+                                                 dense_until=min(len(replay_masks), replay_origin + targets[-1] + 32))
+            replay_path.write_bytes(replay_bytes)
+            command.extend(("--play-replay", str(replay_path)))
         process = None
         collector = MVSObservationCollector(None, process_log, invocation_id)
-        if manual_handoff is None:
+        if manual_handoff is None and replay_masks is None:
             collector.expect_mask(0)
         result: dict[str, object] = dict(status="incomplete", invocation_id=invocation_id,
                                          identity=identity, captures=[], observed_events=[],
@@ -2599,18 +2664,25 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         focus_owned_frontend(process)
                         ready = wait_event("R")
                         ready_video = ready["successful_video_sequence"]
-                        transition(1)
-                        coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
-                        collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
-                        transition(0)
-                        collector.wait_for_video(ready_video + 600, 0, remaining())
-                        transition(2)
-                        start = wait_event("P")
-                        if start["sampled_mask"] != 2:
-                            raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
-                        transition(0)
-                        origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
-                                                                        0, remaining()))["successful_video_sequence"]
+                        if replay_masks is None:
+                            transition(1)
+                            coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
+                            collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
+                            transition(0)
+                            collector.wait_for_video(ready_video + 600, 0, remaining())
+                            transition(2)
+                            start = wait_event("P")
+                            if start["sampled_mask"] != 2:
+                                raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
+                            transition(0)
+                            origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
+                                                                            0, remaining()))["successful_video_sequence"]
+                        else:
+                            start = wait_event("P")
+                            origin = replay_origin
+                            if start["sampled_mask"] != 2 or start["successful_video_sequence"] >= origin:
+                                raise SmokeBlocked("input-replay", "replay start differs from reference")
+                            collector.wait_for_video(origin, 0, remaining())
                         result["active_origin_video_sequence"] = origin
                         mask = 0
                         timeline = [(frame, 0, value) for frame, value in events]
@@ -2619,13 +2691,21 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # arm the diagnostic burst before the first capture target.
                         timeline.append((max(0, targets[0] - 40), -1, None))
                         for frame, kind, value in sorted(timeline):
-                            records = collector.wait_for_video(max(1, origin + frame), mask, remaining())
+                            wait_mask = (replay_masks[min(len(replay_masks), origin + frame)-1]
+                                         if replay_masks is not None else mask)
+                            records = collector.wait_for_video(max(1, origin + frame), wait_mask, remaining())
                             if kind == -1:
-                                keys.set_observation_burst(True)
+                                if replay_masks is None:
+                                    keys.set_observation_burst(True)
                             elif kind == 0:
                                 before_video = latest_video(records)["successful_video_sequence"]
-                                transition(value)
-                                observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
+                                if replay_masks is None:
+                                    transition(value)
+                                    observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
+                                else:
+                                    # Retain a real observed video inside the same frozen
+                                    # transition allowance, including redundant neutral events.
+                                    observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
                                 result["observed_events"].append(dict(target_frame=frame, mask=value,
                                     sample_sequence=observed["sample_sequence"],
                                     successful_video_sequence=observed["successful_video_sequence"]))
@@ -2636,10 +2716,17 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                                                                 post_transition=keys.post_key)
                                 result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
                                     sha256=binding["capture_sha256"], **binding))
-                                if frame == targets[-1]:
+                                if frame == targets[-1] and replay_masks is None:
                                     keys.set_observation_burst(False)
                         collector.wait_for_video(origin + total, mask, remaining())
                     result["observations"] = collector.drain()
+                    if replay_masks is not None:
+                        if sampled_mvs_masks(result, len(replay_masks)) != replay_masks:
+                            raise SmokeBlocked("input-replay", "actual sampled input differs from replay")
+                        result["input_replay"] = dict(policy="pinned_bsv1_input_only", state_bytes=0,
+                            neutral_bootstrap_frames=1,
+                            sha256=hashlib.sha256(replay_bytes).hexdigest(), frames=len(replay_masks),
+                            sampled_masks_sha256=hashlib.sha256(struct.pack("<" + "H" * len(replay_masks), *replay_masks)).hexdigest())
                     if audio_control is not None:
                         keys.set_mask(0)
                         stop_owned_frontend_recording(process, keys, min(8.0, remaining()))

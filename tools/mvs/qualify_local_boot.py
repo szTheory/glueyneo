@@ -5517,6 +5517,33 @@ def _frontend_audio_frame_history_valid(actual, rows, receipt) -> bool:
         return False
 
 
+def _frontend_audio_replay_plan(reference, schedule, role, smoke):
+    """Reuse the whole acquired action history, with only the fire omission."""
+    if role not in ("action", "control"):
+        raise ValueError("audio-replay-role")
+    origin = reference["active_origin_video_sequence"]
+    if type(origin) is not int or not 1 <= origin < 8192:
+        raise ValueError("audio-replay-origin")
+    masks = smoke.sampled_mvs_masks(reference, origin + schedule["active_frames"])
+    bounds = _frontend_sound_window_bounds(reference, schedule)
+    first, release = origin + bounds["fire"][0], origin + bounds["release"][0]
+    if not 1 <= first < release <= len(masks) or any(mask != 0x40 for mask in masks[first-1:release-1]):
+        raise ValueError("audio-replay-fire-branch")
+    if role == "control":
+        masks[first-1:release-1] = [0] * (release-first)
+    return dict(origin=origin, masks=masks)
+
+
+def _frontend_audio_pair_inputs_valid(action, control, schedule, smoke):
+    """Reject unequal prefixes and every unintended difference before slicing PCM."""
+    try:
+        plan = _frontend_audio_replay_plan(action, schedule, "control", smoke)
+        return (control.get("active_origin_video_sequence") == plan["origin"] and
+                smoke.sampled_mvs_masks(control, len(plan["masks"])) == plan["masks"])
+    except (KeyError, TypeError, ValueError, RuntimeError):
+        return False
+
+
 def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str, object],
                                   schedule: dict[str, object], core: dict[str, object],
                                   sources: dict[str, object], smoke, *,
@@ -5524,7 +5551,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                   contract_path: Path, sound_contract_path: Path,
                                   scene_digest: str, sound_digest: str,
                                   expected_app_identity: dict[str, object],
-                                  role: str = "action", audio_control: str = "normal") -> dict[str, object]:
+                                  role: str = "action", audio_control: str = "normal",
+                                  input_reference: dict | None = None) -> dict[str, object]:
     """Capture and replay one ordinary fire role at the stated device-route control."""
     result = {"status": "unavailable", "capture_status": "unknown",
               "route_status": "unknown", "audibility": "unknown",
@@ -5587,6 +5615,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                 timeout=IMPORT_TIMEOUT_SECONDS, check=False)
             if imported.returncode != 0 or not _selected_v3_bundle_has_zoom_role(normalized, smoke):
                 raise ValueError("selected-import")
+            replay_kwargs = ({"input_replay": _frontend_audio_replay_plan(input_reference, schedule, role, smoke)}
+                             if input_reference is not None else {})
+            if (role != "action" or audio_control != "normal") and input_reference is None:
+                raise ValueError("audio-replay-reference-required")
             actual = smoke.run_mvs_active_scene(
                 argparse.Namespace(retroarch=Path("/Applications/RetroArch.app"),
                                    core=Path(core["path"]), content=normalized,
@@ -5594,7 +5626,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                    child_pid_file=None),
                 {"events": events, "capture_frames": [target],
                  "active_frames": schedule["active_frames"]},
-                invocation_id=invocation_id, audio_control=audio_control)
+                invocation_id=invocation_id, audio_control=audio_control, **replay_kwargs)
             record["actual_run"] = actual
             work = actual.get("configuration_work_directory")
             replay_configuration = _frontend_configuration_identity(
@@ -5789,6 +5821,11 @@ def _run_frontend_audio_controls(first_trace, acquire, schedule, sources,
             if control == "normal":
                 loaded[role] = evidence
             if (role, control) == ("control", "normal"):
+                if not _frontend_audio_pair_inputs_valid(loaded["action"]["actual"], loaded["control"]["actual"],
+                                                         schedule, smoke):
+                    result["input_prefix_and_branch"] = "fail"
+                    raise ValueError("audio-control-input-prefix-or-branch")
+                result["input_prefix_and_branch"] = "pass"
                 bounds = _frontend_sound_window_bounds(loaded["action"]["actual"], schedule)
                 for window_role in ("action", "control"):
                     selected = loaded[window_role]
@@ -6063,12 +6100,17 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     if not calibrate:
         expected_identity = dict(frontend["app_identity"], core_sha256=core["sha256"])
         def acquire_audio(role="action", control="normal"):
+            reference = None
+            if role != "action" or control != "normal":
+                reference = _read_frontend_audio_trace(
+                    audio_trace, "action", "normal", sources, scene_digest, sound_digest,
+                    active_scene_configuration_identity(schedule), smoke)["actual"]
             return _run_active_scene_audio_trace(
                 input_root, importer, contract, schedule, core, sources, smoke,
                 sound_contract=sound_contract, contract_path=contract_path,
                 sound_contract_path=sound_contract_path, scene_digest=scene_digest,
                 sound_digest=sound_digest, expected_app_identity=expected_identity,
-                role=role, audio_control=control)
+                role=role, audio_control=control, input_reference=reference)
         audio_trace = acquire_audio()
         if audio_trace.get("status") != "pass":
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
