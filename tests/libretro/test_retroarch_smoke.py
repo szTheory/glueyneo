@@ -3024,6 +3024,56 @@ class FrontendAudioCaptureTests(unittest.TestCase):
             output.setframerate(48000)
             output.writeframes(samples)
 
+    def test_pinned_recorder_padded_header_is_explicit_and_strict(self) -> None:
+        # RetroArch v1.22.2 record_wav.c writes sizeof(wav_hdr_t): five-byte
+        # tags plus ABI padding. It is not standard RIFF; retain that identity.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "capture.wav"
+            pcm = struct.pack("<hhhh", 1, -1, 2, -2)
+            header = bytearray(56)
+            header[:4] = b"RIFF"
+            struct.pack_into("<I", header, 8, 44 + len(pcm))
+            header[12:17] = b"WAVE\0"
+            header[17:22] = b"fmt \0"
+            struct.pack_into("<IHHIIHH", header, 24, 16, 1, 2, 48000, 192000, 4, 16)
+            header[44:49] = b"data\0"
+            struct.pack_into("<I", header, 52, len(pcm))
+            before = time.time_ns()
+            path.write_bytes(header + pcm)
+            result = smoke.parse_frontend_audio_capture(
+                path, owned_directory=root, started_ns=before,
+                finished_ns=time.time_ns() + 1_000_000)
+            self.assertEqual(result["container"], "retroarch_v1_22_2_wav_padded56")
+            self.assertEqual(result["sample_frames"], 2)
+            self.assertEqual(result["pcm_sha256"], hashlib.sha256(pcm).hexdigest())
+            for offset in (5, 8, 12, 17, 24, 28, 30, 32, 36, 40, 42, 44, 49, 52):
+                bad = bytearray(header + pcm)
+                bad[offset] ^= 1
+                path.write_bytes(bad)
+                with self.subTest(offset=offset), self.assertRaises(smoke.SmokeBlocked):
+                    smoke.parse_frontend_audio_capture(
+                        path, owned_directory=root, started_ns=before,
+                        finished_ns=time.time_ns() + 1_000_000)
+            path.write_bytes(header + pcm[:-1])
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.parse_frontend_audio_capture(
+                    path, owned_directory=root, started_ns=before,
+                    finished_ns=time.time_ns() + 1_000_000)
+
+    def test_coreaudio3_runtime_message_survives_localized_driver_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "frontend.log"
+            message = '[INFO] [CoreAudio3] Using buffer size of 24576 bytes: (latency = 64 ms).\n'
+            path.write_text(message + '[INFO] [Audio]: Started synchronous audio driver.\n')
+            route = smoke.parse_frontend_audio_route(path, control="normal")
+            self.assertEqual((route["status"], route["driver"]), ("pass", "coreaudio3"))
+            for text in (message, '[INFO] [Audio]: Started synchronous audio driver.\n',
+                         '[INFO] [CoreAudio3] Failed to initialize.\n'):
+                path.write_text(text)
+                self.assertNotEqual(smoke.parse_frontend_audio_route(
+                    path, control="normal")["status"], "pass")
+
     def test_frontend_audio_capture_requires_fresh_bounded_non_silent_callback_pcm(self) -> None:
         parse = getattr(smoke, "parse_frontend_audio_capture", None)
         self.assertTrue(callable(parse), "frontend audio needs a bounded actual callback receipt")
