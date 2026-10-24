@@ -1,4 +1,4 @@
-"""Bounded private sampled-input replay of complete frontend RGB captures.
+"""Bounded private sampled-input RGB/PCM replay and retained-evidence evaluation.
 
 This checks transport agreement with this exact core, not renderer correctness,
 hardware truth, cycle-counter equality, or a unique animation phase.
@@ -492,10 +492,24 @@ def run_replay(core, bundle, invocation, configuration_identity, *, require_audi
 def evaluate_captures_main(argv):
     import argparse
     parser = argparse.ArgumentParser(description="Evaluate retained frontend captures without a window or native execution")
-    parser.add_argument("--evaluate-captures", required=True, type=Path,
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--evaluate-captures", type=Path,
                         help="explicit ignored frontend-report.json from one acquired campaign")
+    modes.add_argument("--evaluate-audio-trace", type=Path,
+                       help="explicit retained normal/action frontend-audio-trace.json; no playback")
     parser.add_argument("--scene-contract", required=True, type=Path)
+    parser.add_argument("--sound-contract", type=Path)
     args = parser.parse_args(argv)
+    if args.evaluate_audio_trace is not None:
+        if args.sound_contract is None:
+            parser.error("--evaluate-audio-trace requires its frozen --sound-contract")
+        from tools.mvs.qualify_local_boot import evaluate_retained_frontend_audio
+        result = evaluate_retained_frontend_audio(args.evaluate_audio_trace, args.scene_contract, args.sound_contract)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if (result.get("status") == "retained_frontend_audio_evaluated" and
+                     result.get("window_alignment") == "pass") else 1
+    if args.sound_contract is not None:
+        parser.error("--sound-contract applies only to --evaluate-audio-trace")
     from tools.mvs.qualify_local_boot import evaluate_retained_frontend_captures
     result = evaluate_retained_frontend_captures(args.evaluate_captures, args.scene_contract)
     print(json.dumps(result, sort_keys=True))
@@ -504,7 +518,7 @@ def evaluate_captures_main(argv):
 
 
 if __name__ == "__main__":
-    if "--evaluate-captures" in sys.argv[1:]:
+    if sys.argv[1:] != ["--worker"]:
         sys.path.insert(0, str(ROOT))
         sys.exit(evaluate_captures_main(sys.argv[1:]))
     try:

@@ -3277,6 +3277,17 @@ class ImporterTests(unittest.TestCase):
             Path("local/qualification/phase07-sound-contract.json"),
         )
 
+    def test_retained_frontend_audio_evaluation_rejects_unowned_paths_without_execution(self):
+        from tools.mvs import qualify_local_boot as q
+        with mock.patch.object(q,"run_active_scene_frontend") as acquire, \
+                mock.patch.object(q,"_load_frontend_replay") as replay:
+            result=q.evaluate_retained_frontend_audio(Path("outside/trace.json"),q.PHASE06_CONTRACT_PATH,
+                                                       q.PHASE07_SOUND_CONTRACT_PATH)
+        self.assertEqual(result["status"],"retained_frontend_audio_rejected")
+        self.assertFalse(result["new_frontend_observation"])
+        self.assertEqual(result["native_execution"],"not-run")
+        acquire.assert_not_called(); replay.assert_not_called()
+
     def test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical(self):
         from tools.mvs import qualify_local_boot as q
         with mock.patch.object(q, "_load_retroarch_smoke") as collector, \
@@ -3317,7 +3328,7 @@ class ImporterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(q,"_create_active_scene_run_directory",return_value=Path(tmp)), \
                 mock.patch.object(q,"write_report",return_value=True), \
-                mock.patch.object(q,"_read_frontend_audio_trace",return_value={"actual":{},"rows":[],"pcm":b"original"}), \
+                mock.patch.object(q,"_read_frontend_audio_trace",return_value={"actual":{},"rows":[],"pcm":b"original"}) as read, \
                 mock.patch.object(q,"_frontend_sound_window_bounds",return_value={}), \
                 mock.patch.object(q,"_frontend_sound_window_recording",return_value={"windows":{}}), \
                 mock.patch.object(q,"_phase07_calibration_outcomes",return_value={"music":"pass","overall":"unknown"}):
@@ -3325,6 +3336,8 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result["status"],"pass")
             self.assertEqual(acquire.call_args_list,[mock.call("control","normal"),mock.call("action","muted"),mock.call("action","disabled")])
             self.assertEqual(set(result["recordings"]),{"action","control"})
+            self.assertTrue(all(not call.kwargs.get("retained",False) for call in read.call_args_list),
+                            "live controls must retain current-source validation")
             acquire.reset_mock(); acquire.return_value={"status":"unavailable"}
             result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
             self.assertNotEqual(result["status"],"pass")
@@ -3348,8 +3361,8 @@ class ImporterTests(unittest.TestCase):
         # The ordinary entry schedule can use the same A key to confirm a
         # character before the frozen fire event. That is not a second shot.
         actual["observations"][0:0]=[
-            dict(event_kind="S",sample_sequence=30,sampled_mask=64),
-            dict(event_kind="S",sample_sequence=32,sampled_mask=0)]
+            dict(event_kind="S",sample_sequence=15,sampled_mask=64),
+            dict(event_kind="S",sample_sequence=17,sampled_mask=0)]
         bounds=q._frontend_sound_window_bounds(actual,schedule)
         self.assertEqual(bounds,{"music":(20,139),"fire":(140,163),"release":(170,194)})
         recordings={}; original=Path.cwd()
@@ -3365,7 +3378,7 @@ class ImporterTests(unittest.TestCase):
                         if relative==20: chip.update(ssg_volume_writes=1,ssg_register_writes=1)
                         if firing and relative==142: chip.update(fm_key_on_writes=1,fm_register_writes=1)
                         if role=="action" and relative==170: chip.update(fm_key_off_writes=1,fm_register_writes=1)
-                        rows.append(dict(sequence=seq,sampled_mask=64 if firing else 0,
+                        rows.append(dict(sequence=seq,sampled_mask=64 if firing or 15<=seq<17 else 0,
                             elapsed_cycles=202752,audio_frames=5,chip=dict(chip_reset=False,**chip)))
                         blocks.append(struct.pack("<10h",*([300 if firing else 100]*10)))
                     directory=q._create_active_scene_run_directory(q.PHASE07_RUN_ROOT)
@@ -3386,6 +3399,9 @@ class ImporterTests(unittest.TestCase):
                         q._create_active_scene_run_directory(q.PHASE07_RUN_ROOT),210)
                 crossing=copy.deepcopy(actual); crossing["observations"][2]["sample_sequence"]=300
                 with self.assertRaises(ValueError): q._frontend_sound_window_bounds(crossing,schedule)
+                ambiguous=copy.deepcopy(actual)
+                ambiguous["observations"].append(dict(event_kind="S",sample_sequence=151,sampled_mask=64))
+                with self.assertRaises(ValueError): q._frontend_sound_window_bounds(ambiguous,schedule)
             finally: os.chdir(original)
 
     def test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts(self):
@@ -6712,6 +6728,7 @@ def main() -> int:
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
             ImporterTests("test_phase07_family_status_never_equates_register_writes_with_output"),
             ImporterTests("test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical"),
+            ImporterTests("test_retained_frontend_audio_evaluation_rejects_unowned_paths_without_execution"),
             ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
             ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
             ImporterTests("test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts"),

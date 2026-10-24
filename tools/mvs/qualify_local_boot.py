@@ -5408,16 +5408,18 @@ def _frontend_sound_window_bounds(actual, schedule) -> dict[str, tuple[int, int]
     origin, records = actual.get("active_origin_video_sequence"), actual.get("observations")
     if type(origin) is not int or origin < 1 or not isinstance(records, list):
         raise ValueError("frontend-sound-origin")
+    nominal_start, nominal_release = parsed["fire"]["action"][0][0], parsed["fire"]["action"][-1][0]
     starts = [row["sample_sequence"] for row in records if row.get("event_kind") == "S"
-              and row.get("sampled_mask") == 0x40 and row.get("sample_sequence", 0) > origin]
+              and row.get("sampled_mask") == 0x40 and
+              origin + nominal_start <= row.get("sample_sequence", 0) <= origin + nominal_start + 64]
     if len(starts) != 1:
         raise ValueError("frontend-fire-onset")
     releases = [row["sample_sequence"] for row in records if row.get("event_kind") == "S"
-                and row.get("sampled_mask") == 0 and row.get("sample_sequence", 0) > starts[0]]
+                and row.get("sampled_mask") == 0 and row.get("sample_sequence", 0) > starts[0] and
+                origin + nominal_release <= row.get("sample_sequence", 0) <= origin + nominal_release + 64]
     if len(releases) != 1:
         raise ValueError("frontend-fire-release")
     start, release = starts[0] - origin, releases[0] - origin
-    nominal_start, nominal_release = parsed["fire"]["action"][0][0], parsed["fire"]["action"][-1][0]
     if (not nominal_start <= start <= nominal_start + 64 or
             not nominal_release <= release <= nominal_release + 64 or start >= release):
         raise ValueError("frontend-sound-transition-bound")
@@ -5704,7 +5706,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
 
 
 def _read_frontend_audio_trace(trace, role, control, sources, scene_digest, sound_digest,
-                               schedule_digest, smoke):
+                               schedule_digest, smoke, *, retained=False):
     """Revalidate a producer receipt and its retained bytes before causal slicing."""
     value = trace.get("private_report_path") if isinstance(trace, dict) else None
     if (not isinstance(value, str) or re.fullmatch(
@@ -5736,8 +5738,15 @@ def _read_frontend_audio_trace(trace, role, control, sources, scene_digest, soun
                         audio_mute_enable="true" if control == "muted" else "false"):
         raise ValueError("audio-control-launch-configuration")
     replay = _load_frontend_replay()
-    if not replay.validate_receipt(actual.get("replay"), sources["core_sha256"],
-            actual["selected_bundle_sha256"], actual, record["audio_configuration_identity"]):
+    if retained:
+        original_implementation = dict(helper=sources["replay_sha256"], collector=sources["collector_sha256"],
+                                       evaluator=sources["evaluator"]["sha256"])
+        replay_valid = replay.validate_retained_receipt(actual.get("replay"), sources["core_sha256"],
+            actual["selected_bundle_sha256"], actual, record["audio_configuration_identity"], original_implementation)
+    else:
+        replay_valid = replay.validate_receipt(actual.get("replay"), sources["core_sha256"],
+            actual["selected_bundle_sha256"], actual, record["audio_configuration_identity"])
+    if not replay_valid:
         raise ValueError("audio-control-replay-binding")
     for capture in actual["captures"]:
         replay._capture_rgb(capture)
@@ -5795,6 +5804,63 @@ def _run_frontend_audio_controls(first_trace, acquire, schedule, sources,
         result.update(status="incomplete", failure_type=type(error).__name__)
     if not write_report(directory / "frontend-audio-controls.json", result):
         result["status"] = "unavailable"
+    return result
+
+
+def evaluate_retained_frontend_audio(report_path: Path, contract_path: Path,
+                                     sound_contract_path: Path) -> dict[str, object]:
+    """Evaluate one recorded normal/action stream without native/device execution."""
+    result = dict(status="retained_frontend_audio_rejected", new_frontend_observation=False,
+                  native_execution="not-run", device_evidence="not-refreshed",
+                  omission_control="pending", window_alignment="unknown")
+    if (contract_path != PHASE06_CONTRACT_PATH or sound_contract_path != PHASE07_SOUND_CONTRACT_PATH or
+            re.fullmatch(r"local/qualification/phase06/run-[0-9a-f]{32}/frontend-audio-trace\.json",
+                         report_path.as_posix()) is None or
+            not private_active_capture_directory_is_safe(report_path.parent) or report_path.is_symlink()):
+        return result
+    try:
+        with report_path.open("rb") as stream:
+            original = stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1)
+        if not 0 < len(original) <= QUALIFICATION_REPORT_MAX_BYTES:
+            return result
+        report = json.loads(original)
+        scene_digest, sound_digest = _sha256_path(contract_path), _sha256_path(sound_contract_path)
+        _, contract = validate_scene_contract(contract_path, Path("local/roms"), check_current_identity=False)
+        sound_contract = _read_phase07_sound_contract(sound_contract_path, require_frozen=True)
+        if (contract is None or sound_contract is None or
+                not _phase07_sound_contract_scene_binding_valid(
+                    sound_contract, contract, contract_path, scene_digest=scene_digest)):
+            return result
+        schedule = contract["frontend"]["schedule"]
+        sources = report["source_identity_before"]
+        loaded = _read_frontend_audio_trace(dict(private_report_path=report_path.as_posix()),
+            "action", "normal", sources, scene_digest, sound_digest,
+            active_scene_configuration_identity(schedule), _load_retroarch_smoke(), retained=True)
+        bounds = _frontend_sound_window_bounds(loaded["actual"], schedule)
+        directory = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+        recording = _frontend_sound_window_recording(loaded["actual"], loaded["rows"], loaded["pcm"],
+            "action", bounds, directory, schedule["active_frames"])
+        windows = {}
+        for name, mask in (("music", 0), ("fire", 0x40), ("release", 0)):
+            rows = _phase07_window_causal_frames(recording, name, mask)
+            if rows is None:
+                return result
+            windows[name] = dict(frame_alignment="pass", family_output_observed=any(
+                _phase07_family_output_on_frame(row) for row in rows))
+        with report_path.open("rb") as stream:
+            if stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1) != original:
+                return result
+        if not _phase07_contract_files_unchanged(contract_path, scene_digest, sound_contract_path, sound_digest):
+            return result
+        evidence = dict(result, status="retained_frontend_audio_evaluated", window_alignment="pass",
+                        windows=windows, acquisition_sources=sources,
+                        evaluation_identity=_production_evaluator_identity(), recording=recording,
+                        sound_outcomes=_phase07_calibration_outcomes({"action": recording}))
+        if write_report(directory / "retained-audio-evaluation.json", evidence):
+            return {key: value for key, value in evidence.items()
+                    if key not in {"acquisition_sources", "evaluation_identity", "recording"}}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+        return result
     return result
 
 
