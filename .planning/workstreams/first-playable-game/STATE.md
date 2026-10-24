@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: awaiting_human_action
-stopped_at: Plan07-05 Task01 awaits restored desktop; eight visual cases passed, audio-first harness repair verified
-last_updated: "2026-10-24T17:07:10.601Z"
-state_head: af819ed6
+status: executing
+stopped_at: Plan07-05 Task01 current-source verification after recorder, temporal-track and adapter-total repairs
+last_updated: "2026-10-24T18:12:27.490Z"
+state_head: e49840bc
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7. Plan07-05 remains 0/2. Eight of ten visual cases passed; ninth stopped before readiness/input with owned foreground unverified and login UI frontmost. Audio-first repair aaf43548/07bc1dee and fixture repair af819ed6 verified; desktop restoration pending. No audio receipt or Plan05 SUMMARY."
+last_activity_desc: "Phase07 incomplete 4/7. Actual recorder/route tracer passed; all ten visual acquisitions passed binding but combined behavior failed. Saved-pair and original synthetic regressions now pass after unique temporal-track repair. Adapter-total accounting added and verified. Fresh actual current-source acceptance pending; Plan05 remains 0/2."
 ---
 
 # Project State
@@ -73,20 +73,14 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Human action: return to the unlocked active macOS desktop. The actual frontend
-tracer cannot gain focus while login UI is frontmost; on-console/login booleans
-alone do not satisfy this precondition. No Accessibility toggle is requested:
-the outside-sandbox event-posting preflight already passes. No credentials or
-permissions were changed.
-
-Then continue `$gsd-execute-phase 07 --ws first-playable-game` from Plan07-05
-Task01's recorded checkpoint, verifying partial commits rather than restarting
-implementation. The current runner acquires the bounded audio tracer before
-visual expansion (07bc1dee); a failed audio tracer cannot pass the scenario. Plan05 has0/2 complete tasks despite committed code/tests.
-See [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
-Phase07 remains4/7 and incomplete. Plans06/07, named verification/UAT and shipping
-have not started. Full-step authorization persists; no repeated approval is
-needed once the actual interactive-session precondition is restored.
+Continue authorized inline execution at Plan07-05 Task01. The user restored the
+interactive desktop. Rebuild the observation core and run the maintained current
+frontend CLI after the recorded recorder, combined-pose and delivery-total repairs.
+Then complete Task02 and Plans06/07. No additional permission or readiness prompt
+is required unless desktop access is actually lost. See the current
+[checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
+Phase07 remains4/7; Plan05 remains0/2 pending fresh acceptance. No SUMMARY exists.
+Named verification/UAT and shipping have not started and retain their pauses.
 
 ## Limits and preserved history
 
@@ -130,7 +124,7 @@ workflow/model pauses and the public/private evidence split.
 ## Session
 
 Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task01 awaits restored desktop; eight visual cases passed, audio-first harness repair verified
+Stopped at: Plan07-05 Task01 current-source verification after recorder, temporal-track and adapter-total repairs
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

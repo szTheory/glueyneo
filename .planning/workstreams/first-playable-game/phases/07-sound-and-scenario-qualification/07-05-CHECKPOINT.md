@@ -148,3 +148,55 @@ acquisition, and preserve every failed report. Plan05 remains0/2 tasks complete,
 with no SUMMARY; Phase07 remains4/7. Task02 and Plans06/07 remain pending. User
 reports of hearing sound and improved smoothness remain observations from earlier
 attempts; no measured performance cause or current machine audio receipt is claimed.
+
+
+## Audio acquisition and combined-pose repair — 2026-10-24
+
+The user's new ready signal resolved the desktop checkpoint. Execution continues
+inline. At `b6cfbb9c`, an actual audio-first trace passed current source/input/video,
+non-silent recorder capture and initialized CoreAudio3 route checks. Audibility
+and recognizable music/effects remain separate unknown claims. All ten subsequent
+visual roles acquired six captures each and passed source/input/replay/interval
+binding, but aggregate behavior failed combined movement/firing; the other seven
+visual predicates passed. The failed campaign remains preserved privately.
+
+Actual recordings exposed pinned RetroArch behavior: its WAV driver writes a
+56-byte padded native header, its generic selection log is localized, and the
+first-frame AV announcement restarts recording under another filename. App-level
+quit left that restarted file unfinalized. Repairs `f54572bc`/`13483f67` recognize
+only the exact pinned padded header and CoreAudio3 startup evidence; repairs
+`4fb59851`/`b6cfbb9c` require explicit private restart destinations, one complete
+nonempty stream, bounded output and owned normal-runloop Escape shutdown.
+Two task-created external failed recordings were byte/inode/time checked,
+preserved in ignored private run directories and removed externally. They remain
+failed evidence; no header was rewritten to turn failure into success.
+
+A sub-second private replay of the combined pair reproduced the failure twice.
+Projectile tracking passed; two actor poses had tied best direct vectors, leaving
+only one qualifying movement observation. An independently unique intermediate
+pose supplied a consistent two-edge path for one tied pose. Original synthetic
+shapes reproduce this pattern at the actual combined predicate. RED `dfd91843`
+and GREEN `b84cb2f5` retain every best direct candidate, permit resolution only
+through agreeing independently unique paths, never use inferred anchors or the
+opposite role to select a vector, and preserve all thresholds and observation
+counts. Missing anchors, conflicting paths, below-threshold direct matches and
+absent projectiles remain negative controls. The saved-pair replay now passes
+combined; that is diagnosis evidence, not a new current-source acceptance receipt.
+The four affected CTest selections passed4/4 in131.48seconds.
+
+The plan also requires actual adapter totals, separately from recorder and route.
+RED `8b528087` fails the native observer's missing-final-total assertion and the
+missing parser test. GREEN `e49840bc` emits one opt-in per-load total at unload,
+validates bounded accounting, and requires recorder frames to equal the actual
+processed total with no drop or over-report. Missing/inconsistent totals cannot
+pass. Focused CTest passed5/5 in15.52seconds, ten frontend-audio tests passed,
+and fourteen Phase07 tests passed. No wall-clock or device ownership entered the
+native core. The actual frontend observer binary must be rebuilt before fresh
+acceptance. A temporary process-scoped display/system idle-sleep assertion was
+used for acquisition; no persistent settings changed.
+
+Current route: finish fresh Task01 verification with the maintained CLI, then
+Task02 playback controls/audio replay, followed by Plans06/07 inside the same
+authorized execute step. No new human readiness gate is currently known. Plan05
+remains0/2 tasks complete pending current acceptance; no SUMMARY exists. Phase07
+remains4/7 and incomplete. Named verify-work/UAT/shipping remain paused.
