@@ -72,13 +72,14 @@ accepted frontend version, executable and bundle pinned while checking the
 actual core against the current source snapshot; the actual audio invocation
 must also match the visual-run frontend identity.
 
-Verification after that repair: the RetroArch smoke suite passed 148 tests with
-1 skipped; `qualification_runner` passed 1/1 in 142.09 seconds. Three focused
+Verification after that repair: the RetroArch smoke suite ran 148 tests:
+147 passed and 1 skipped; `qualification_runner` passed 1/1 in 142.09 seconds. Three focused
 current-core, frozen-replay and stale-runtime regressions passed. No private
 capture or report was staged.
 
-The next strict-horizon retry completed 7/8 actual visual cases with six bound
-captures per completed case; source, sampled input, replay and interval checks
+The next strict-horizon retry completed seven of eight attempted actual visual
+cases out of ten required, with six bound captures per completed case;
+source, sampled input, replay and interval checks
 passed. The eighth case stopped during initial focus after the first video
 callback: input stage, owned frontend foreground was not verified, three
 observations, no ready event, no game keydown and no capture. The task-owned
