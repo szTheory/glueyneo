@@ -3,8 +3,32 @@
 This document describes the current bounded `GNMV` version-3 zoom-table
 role-bundle, with explicit version-1/version-2 compatibility, and the public
 MAME metadata used for the selected Metal Slug X
-profile. It does not claim that the private archive or BIOS has been accepted,
-that the title boots, or that MAME describes original hardware perfectly.
+profile. Metadata alone does not establish boot or original-hardware behavior;
+the actual bounded qualification scope below is separate from that source map.
+
+## Current bounded qualification scope
+
+Phase05 accepted the selected private import/boot/title path; Phase06 accepted
+first-character Mission1 opening control and composition. Phase07 machine checks
+now add native caller-owned PCM and actual pinned RetroArch1.22.2 recording,
+initialized route and causal music/fire/release evidence for that same bounded
+scene. Four audio roles pass strict current-source replay and common-input-history
+checks; ten fresh visual roles/60 bound captures pass all eight visual predicates.
+The final custom collection explicitly revalidates previously acquired actual
+audio before fresh visual acquisition, rather than claiming a single new
+fourteen-window recording. Exact private media/configuration/output identities
+remain local. Physical audibility and recognizable scene music/fire remain
+unknown; phase-wide acceptance and named sound UAT are not claimed.
+
+The public original sound guest separately exercises SSG and ADPCM-B through
+native/libretro and relocated static/shared C consumers. It does not qualify FM,
+ADPCM-A, arbitrary BIOS, later gameplay, raster/electrical accuracy or full-game
+compatibility. Source clock/cycle behavior and modeled original slowdown are
+preserved; host pacing and development latency are separate. See
+[audio-contract.md](audio-contract.md) for capacity, conversion, ownership,
+fixture/family coverage, stage-specific evidence and remaining listening judgment.
+Older implementation and failed-run accounts below remain historical provenance;
+this section owns current scope.
 
 ## Public profile map
 
@@ -14,7 +38,7 @@ The public `ROM_START(mslugx)` declaration specifies these mapped regions:
 
 | Role | MAME region | Mapped bytes | Public layout evidence |
 |---|---|---:|---|
-| BIOS | `mainbios` | `0x80000` | `NEOGEO_BIOS` region; selected local BIOS identity remains unqualified |
+| BIOS | `mainbios` | `0x80000` | `NEOGEO_BIOS` region; selected local BIOS identity stays private; broader firmware support is unqualified |
 | Program | `cslot1:maincpu` | `0x500000` | P1 and P2 use `ROM_LOAD16_WORD_SWAP` |
 | Fixed | `cslot1:fixed` | `0x20000` | `NEO_SFIX_128K` |
 | Audio program | `cslot1:audiocpu` | `0x20000` | `NEO_BIOS_AUDIO_128K` |
@@ -346,7 +370,8 @@ The logical frame cadence follows the source-qualified MVS model documented
 below; host pacing is separate, and no speed correction removes modeled guest
 slowdown. Snapshot composition does not establish arbitrary mid-scanline or
 raster-effect accuracy, analog RGB correctness, performance, or full-game
-compatibility. Audible sound qualification remains Phase07.
+compatibility. Phase07 machine sound outcomes now pass in this bounded scene;
+physical audibility/recognizability remain unknown, as scoped above.
 
 Earlier current-source campaigns passed selected causal predicates but failed
 exact composition references; their reports remain preserved. The subsequent
@@ -498,11 +523,11 @@ bank-select tests; selected-title compatibility remains unqualified.
 | I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; MAME's start/select callback distinction and physical-board behavior remain unqualified; low-byte and word reads remain unsupported |
 | Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24g, S34f) and synthetic latch regressions | System-latch outputs 0, 2, 3, 6 and 7 are retained per image for screen-shadow selection, memory-card lock1/unlock2, save-RAM write enable, and palette-bank selection; reset and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
-| Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering, source-selection and partition regressions | Repair candidate under automated review: sound catches up before latch transfers using sequential four-clock MOVE bus slots, then consumes remaining instruction clocks once. The 3:1 main/audio ratio derives from S9/S9b/S25q. This bounded model does not qualify prefetch, internal-idle placement, wait states or physical bus timing. S25n-S25t connect the fixed-window selector and qualify reset output zero (BIOS); init_audio entry 1 is slot initialization, not reset evidence. Version 2 carries the separate immutable audio BIOS explicitly. Legacy v1 has no such bytes and stops when the reset-selected source is fetched; no BIOS bytes are fabricated and no cartridge fallback is applied. Public tests use original synthetic audio BIOS programs. The retained C47 halt remains unaccepted and its exact access is unknown. The 2026-10-15 synthetic repair connects real per-instance YM2610 register/timer/IRQ state (S25x-S25z/S26); chip samples remain internal and discarded, with no selected rerun or audible-output acceptance |
+| Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering/source-selection/partition checks and subsequent current sound integration | Sound catches up before latch transfers using sequential four-clock MOVE bus slots and consumes the remaining instruction clocks once. The3:1 main/audio ratio derives from S9/S9b/S25q; prefetch, internal-idle placement, wait states and physical bus timing remain unqualified. Fixed-source selection, explicit v2 audio BIOS and original synthetic handler tests remain source-qualified; legacy missing bytes are never fabricated. The old C47 failure remains preserved history. Current native caller-owned PCM, adapter delivery and actual frontend recorder/route/control outcomes pass only within the bounded scope above; physical audibility/recognizability remain unknown |
 | Banked P2 window | Pinned MAME source (S16-S16h) plus original synthetic guest byte/word writes, bank boundaries, reset and isolation tests | Passed at the current revision as emulator-differential behavior; physical-board behavior and selected-title compatibility remain unqualified |
 | Display-position timer interrupt and `$3c0008/$3c000a` counter, power-on IRQ3, PAL timer pause | Pinned MAME source only | Not implemented; the video-control line/counter word at `$3c0006` is implemented as a separate read path; no selected-title or physical-board claim follows |
-| Guest reaches the selected title | Native guest execution plus invocation-bound actual frontend capture | Current selected import/native/frontend/title/identity acceptance predicates passed; earlier black failures and OCR unknown remain retained. Phase 05 named verification/UAT remains pending |
-| Actual pinned RetroArch selected-media route | Direct app observation plus local process/capture evidence | Current pinned RetroArch 1.22.2 run passed with 320x224 software video and orderly exit; exact capture frame remains unmeasured beyond 720 successful video callbacks. Private identities and capture are not published |
+| Guest reaches the selected title | Native guest execution plus invocation-bound actual frontend capture | Current selected import/native/frontend/title/identity acceptance predicates passed; earlier black failures and OCR unknown remain retained. Phase05 named verification/UAT accepted the bounded boot/title path on2026-10-20 |
+| Actual pinned RetroArch selected-media route | Direct app observation plus local process/capture evidence | Pinned RetroArch1.22.2 selected-scene runs pass with320x224 software video, sampled inputs, measured successful-video capture intervals, full RGB replay and orderly exit. Private identities and captures are not published |
 | Physical MVS/AES behavior | Hardware observation | Not established |
 
 The local wrapper identifies the game and BIOS archives by exact public member
@@ -1140,8 +1165,9 @@ measurement. Unsupported neighbors including `$300080`
 width; word reads of system status also remain unsupported. The
 `--board-behavior` `io-status` group asserts DIPSW and TEST defaults through
 mirrors, per-instance repeat/reset behavior and faults for unsupported
-neighbors. The sound-CPU handshake (`$320000` command and reply) remains an
-unqualified candidate; YM2610 audible output remains Phase 07.
+neighbors. At this historical pre-integration point, sound handshake and audible
+output were unqualified. Current native/actual-frontend machine outcomes and the
+remaining physical listening judgment are scoped above.
 
 ### Host input and PLAYER_START observation (plan 05-14)
 
@@ -1697,14 +1723,15 @@ The wrapper reports executable identities only to its in-process checks; it
 does not create per-run admissions, publication permissions or lifetime
 accounting. An absent local input remains an availability outcome. Synthetic
 executable identities are confined to tests and cannot produce a production
-qualification result. None of these wrapper outcomes qualify a selected title.
+qualification result. Import/freshness outcomes alone do not qualify a selected
+title; the bounded boot/scenario evidence is separate, as scoped above.
 
 Privacy rule: tracked records and public projections contain no private PCs,
 fetched instruction words, ROM bytes, private-byte hashes or local paths. Only
 the ignored local report may retain the bounded private execution fields
 described below; it never contains source media bytes or identities.
 
-Current sound candidate disposition: see `05-27-SOUND-REVIEW.md` in the Phase 05 planning directory. Its five open findings and the failing relocated package consumers prevent qualification; synthetic-handler execution does not close timing, bank-selection or selected-program support.
+Historical sound-candidate disposition: `05-27-SOUND-REVIEW.md` preserves the earlier five findings and relocated-consumer failures. It does not own current routing. Later repairs, native causal sound, current relocated C consumer checks and actual frontend recording/route evidence are recorded by Phase07 Plans04–06 and the current scope above. Synthetic-handler execution alone never closes physical timing or broader selected-program support.
 
 ## Native failure diagnosis and guest progress
 

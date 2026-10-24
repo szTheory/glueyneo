@@ -2,8 +2,10 @@
 
 The native MVS API returns caller-owned signed 16-bit interleaved stereo PCM at
 48 kHz. This contract describes the owned YM2610 emulation and converter path.
-It does not establish playback from a private game, host audio-device output,
-SNK BIOS compatibility, or equivalence to physical silicon.
+The bounded private scene now has passing native and actual frontend recorder,
+route and causal music/fire/release evidence, as scoped below. Physical
+speaker audibility and recognizable music/effects remain unknown. No broad BIOS,
+full-game or physical-silicon compatibility follows.
 
 ## Installed C sound consumer
 
@@ -192,6 +194,39 @@ buffer or timing behavior. The callback harness exercises full, short, zero,
 over-reported, per-sample, absent-callback, reset, and unload/reload paths with
 the same generated sound guest and native comparison stream.
 
+## Qualified workloads and remaining sound evidence
+
+| Workload or stage | Current bounded evidence | Limit |
+| --- | --- | --- |
+| Original GNMV sound guest | Z80-programmed SSG tone and ADPCM-B firing block; independent period/correlation, input-omission/release and source-built fixture checks | No FM or ADPCM-A coverage follows from this guest; generated BIOS-role setup is original test code, not SNK firmware |
+| Native and installed C | Caller-owned PCM, actual-boundary native/libretro equality, relocated static/shared C signal/control checks and exact fresh-reference PCM/video traces | Same-handle concurrency and a public snapshot/replay format are unsupported |
+| Selected private scene | First character on foot in the Mission1 opening, with horizontal movement, firing away from melee, release, combined direction/fire and a short scroll segment | No later level, full title, arbitrary profile or reference-emulator-as-hardware-truth claim |
+| Actual pinned RetroArch1.22.2 | Four source-bound normal/action, fire-omission, mute and disabled-route observations; complete callback PCM/RGB replay; exact shared pre-action music; ten fresh visual roles support causal music/fire/release predicates | This is an exact local configuration/workload result; other frontend/OS/architecture/driver configurations remain untested |
+| Device and listener | Enabled CoreAudio route is initialized; recorder receipt and adapter delivery are checked separately | The built-in S16LE stereo48000 recorder is upstream of device flush and mute; physical audibility and recognizable music/fire remain unknown |
+
+The final local collection revalidated four already acquired actual audio traces
+before ten fresh visual roles. A reviewed private one-time driver supplied only
+those trace objects to the unchanged full runner; every current source, contract,
+schedule, replay, PCM and chip check remained active. Its hash-bound owner-only
+manifest distinguishes previous audio acquisition from fresh visual acquisition.
+No audio window was repeated or relabeled a new observation. All eight visual
+predicates and the music/fire/release aggregate pass. Exact code/dependency,
+configuration, media, input and output identities remain bound in ignored local
+records; no private identities, PCM, captures or derived features are published.
+The execution record is [Plan07-05](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-SUMMARY.md).
+
+The listening residual is narrow: identify representative scene music and firing
+effects during brief normal-route playback. Recorder non-silence, an active route,
+and byte equality cannot supply that judgment. Muted/disabled recording can stay
+non-silent at this upstream stage; no physical silence is asserted. Phase-wide
+requirement acceptance and named UAT remain separate from these machine results.
+
+The MVS logical frame uses the source-qualified hardware-clock model; host pacing
+is frontend-owned. Modeled original guest slowdown is preserved. The original
+GNFX diagnostic fixture keeps its separate60Hz/800-frame audio behavior. Neither
+these checks nor the development-loop timings establish emulator throughput or
+portable performance.
+
 ## Filter design and independent response
 
 `tools/audio/design_mvs_pcm.py` derives the coefficients using only Python's
@@ -265,7 +300,7 @@ goldens.
 ## Evidence ancestry and limits
 
 The 500 kHz source rate and triplet ordering come from the pinned `ymfm`
-YM2610 API plus Glueyneo's `src/chips/ym2610_candidate.c` and
+YM2610 API plus Glueyneo's `src/chips/ym2610_candidate.cpp` and
 `src/mvs/mvs_bus.c` clock sequence. The SSG channel amplitude table and the
 YM2610 MAX-fidelity 2:1 SSG resampler are in `third_party/ymfm/src/ymfm_ssg.cpp`
 and `third_party/ymfm/src/ymfm_opn.cpp`; FM clamping and the left/right sample
@@ -275,9 +310,10 @@ substitute. Analytic response and arithmetic bounds come from the formulas and
 code in `tools/audio/design_mvs_pcm.py`.
 
 These references establish source lineage for this emulator path. They do not
-establish electrical YM2610 response, original BIOS behavior, full game sound,
-adapter audio submission, or whether a listener heard audio. Those claims need
-separate evidence under the Phase 07 requirements.
+establish electrical YM2610 response, original BIOS behavior, full-game sound
+or whether a listener heard audio. Adapter submission is established separately
+by callback/actual-frontend evidence above; no claim is inferred from source
+lineage alone.
 
 
 ### Internal watchdog reset during output
