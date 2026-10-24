@@ -3037,9 +3037,18 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(chip["version"], 1)
             self.assertLessEqual(len(chip["register_events"]), 32)
             self.assertEqual(len(window["board_observations"]), 3)
+            board_cycles = [entry["sound_cpu_cycles"]
+                            for entry in window["board_observations"]]
+            self.assertEqual(board_cycles, sorted(board_cycles))
+            self.assertTrue(all(0 <= entry["sound_cpu_pc"] <= 0xffff
+                                for entry in window["board_observations"]))
             for counter in (
-                    "register_writes", "ssg_register_writes", "fm_register_writes",
+                    "register_writes", "ssg_register_writes", "ssg_volume_writes",
+                    "control_register_writes", "fm_register_writes",
+                    "fm_key_on_writes", "fm_key_off_writes",
+                    "fm_frequency_writes", "fm_level_writes", "fm_pan_writes",
                     "adpcm_a_register_writes", "adpcm_b_register_writes",
+                    "adpcm_a_control_writes", "adpcm_b_control_writes",
                     "adpcm_a_reads", "adpcm_b_reads", "native_frames",
                     "native_nonzero_frames", "timer_programs", "timer_expirations",
                     "irq_assertions", "irq_deassertions"):
@@ -3225,6 +3234,11 @@ class ImporterTests(unittest.TestCase):
                 {"frame": 4, "input_mask": 0x40,
                  "elapsed_cycles": 100, "audio_frames": 2},
             ],
+            "chip_observation": {"register_events": [
+                {"register": 0x28, "value": 0xf0}],
+                "adpcm_a_reads": 1},
+            "board_observations": [{"sound_cpu_pc": 0x1234,
+                                    "sound_cpu_cycles": 100}],
         }
         self.assertEqual(
             qualification._sound_window_observation_is_valid(
@@ -3259,6 +3273,106 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(projected, {
             "status": "active_frames_completed", "guest_executed": True,
         })
+
+    def test_phase07_chip_observation_is_bounded_and_keeps_family_evidence_local(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        chip = {
+            "version": 1, "clocks": 200, "register_writes": 1,
+            "ssg_register_writes": 0, "ssg_volume_writes": 0,
+            "control_register_writes": 1, "fm_register_writes": 0,
+            "fm_key_on_writes": 1, "fm_key_off_writes": 0,
+            "fm_frequency_writes": 0, "fm_level_writes": 0,
+            "fm_pan_writes": 0, "adpcm_a_register_writes": 0,
+            "adpcm_a_control_writes": 0, "adpcm_b_register_writes": 0,
+            "adpcm_b_control_writes": 0, "adpcm_a_reads": 0,
+            "adpcm_b_reads": 0, "timer_programs": 0,
+            "timer_expirations": 0, "irq_assertions": 0,
+            "irq_deassertions": 0, "native_frames": 2,
+            "native_nonzero_frames": 0, "native_stereo_nonzero_frames": 0,
+            "native_ssg_nonzero_frames": 0, "native_peak": 0,
+            "event_dropped": 0,
+            "register_events": [{
+                "clock": 1, "port": 1, "bank": 0, "register": 0x28,
+                "value": 0xf0, "family": 5,
+            }],
+        }
+        board = [
+            {"frame": frame, "cart_selected": 1, "command": 0,
+             "reply": 0, "command_pending": 0, "nmi_enabled": 1,
+             "ym_irq": 0, "banks": [0, 0, 0, 0],
+             "sound_cpu_pc": 0x1234, "sound_cpu_cycles": cycles}
+            for frame, cycles in ((3, 500), (4, 600))
+        ]
+        observation = {
+            "name": "fire", "first_frame": 3, "last_frame": 4,
+            "completed_frames": 2, "actual_cycles": 200,
+            "audio_frames_generated": 4, "audio_frames_delivered": 4,
+            "audio_frames_discarded": 0, "pcm_bytes": 16,
+            "frame_observations": [
+                {"frame": frame, "input_mask": 0x40,
+                 "elapsed_cycles": 100, "audio_frames": 2}
+                for frame in (3, 4)
+            ],
+            "chip_observation": chip,
+            "board_observations": board,
+        }
+        pcm = struct.pack("<hhhhhhhh", 1, -1, 2, -2, 3, -3, 4, -4)
+        self.assertTrue(qualification._sound_window_observation_is_valid(
+            observation, {"name": "fire", "first_frame": 3, "last_frame": 4},
+            pcm, expected_masks=[0x40, 0x40], require_diagnostics=True)[0])
+        malformed_chip = {**chip, "event_dropped": 1}
+        malformed_family = {**chip, "register_events": [
+            {**chip["register_events"][0], "family": 2}]}
+        malformed_board = [{**board[0], "frame": 99}, board[1]]
+        decreasing_cycles = [board[0], {**board[1], "sound_cpu_cycles": 400}]
+        for malformed in (
+                {**observation, "chip_observation": malformed_chip},
+                {**observation, "chip_observation": malformed_family},
+                {**observation, "board_observations": malformed_board},
+                {**observation, "board_observations": decreasing_cycles},
+                {key: value for key, value in observation.items()
+                 if key != "chip_observation"},
+        ):
+            with self.subTest(observation=malformed):
+                self.assertFalse(qualification._sound_window_observation_is_valid(
+                    malformed,
+                    {"name": "fire", "first_frame": 3, "last_frame": 4},
+                    pcm, expected_masks=[0x40, 0x40],
+                    require_diagnostics=True)[0])
+
+    def test_phase07_family_status_never_equates_register_writes_with_output(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        def window(**overrides: int) -> dict[str, object]:
+            chip = {
+                "ssg_register_writes": 0, "native_ssg_nonzero_frames": 0,
+                "fm_register_writes": 0, "fm_key_on_writes": 0,
+                "native_stereo_nonzero_frames": 0,
+                "adpcm_a_register_writes": 0, "adpcm_a_reads": 0,
+                "adpcm_b_register_writes": 0, "adpcm_b_reads": 0,
+            }
+            chip.update(overrides)
+            return {"chip_observation": chip,
+                    "board_observations": [
+                        {"sound_cpu_cycles": 100},
+                        {"sound_cpu_cycles": 200},
+                    ]}
+
+        families = qualification._phase07_family_classification({
+            "action": {"windows": {
+                "music": window(fm_register_writes=4),
+                "fire": window(ssg_register_writes=3,
+                               native_ssg_nonzero_frames=0),
+                "control": window(adpcm_a_register_writes=2),
+                "release": window(adpcm_b_register_writes=1,
+                                  adpcm_b_reads=4),
+            }},
+        })
+        self.assertEqual(families["status"], "classified_local_diagnostics")
+        self.assertEqual(families["fm"], "register_activity_without_key_on")
+        self.assertEqual(families["ssg"], "activity_observed_without_native_output")
+        self.assertEqual(families["adpcm_a"], "register_activity_without_sample_reads")
+        self.assertEqual(families["adpcm_b"], "decoder_activity_without_native_output")
+        self.assertEqual(families["sound_cpu_execution"], "cycles_advanced")
 
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification

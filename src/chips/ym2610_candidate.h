@@ -46,6 +46,68 @@ typedef enum ym2610_candidate_access {
     YM2610_CANDIDATE_ACCESS_IO = 3
 } ym2610_candidate_access;
 
+#if defined(GLUEYNEO_YM2610_CANDIDATE_INTERNAL) || \
+    defined(GLUEYNEO_YM2610_TEST_HOOKS)
+#define YM2610_CANDIDATE_DIAGNOSTIC_EVENT_CAPACITY 32u
+
+typedef enum ym2610_candidate_family {
+    YM2610_CANDIDATE_FAMILY_SSG = 1,
+    YM2610_CANDIDATE_FAMILY_FM = 2,
+    YM2610_CANDIDATE_FAMILY_ADPCM_A = 3,
+    YM2610_CANDIDATE_FAMILY_ADPCM_B = 4,
+    YM2610_CANDIDATE_FAMILY_CONTROL = 5
+} ym2610_candidate_family;
+
+typedef struct ym2610_candidate_register_event {
+    uint64_t clock;
+    uint8_t port;
+    uint8_t bank;
+    uint8_t reg;
+    uint8_t value;
+    uint8_t family;
+} ym2610_candidate_register_event;
+
+/* Private, bounded diagnostics. Clearing this record never resets chip state. */
+typedef struct ym2610_candidate_observation {
+    uint32_t version;
+    uint32_t event_count;
+    uint32_t event_dropped;
+    uint64_t clocks;
+    uint64_t register_writes;
+    uint64_t ssg_register_writes;
+    uint64_t ssg_volume_writes;
+    uint64_t control_register_writes;
+    uint64_t fm_register_writes;
+    uint64_t fm_key_on_writes;
+    uint64_t fm_key_off_writes;
+    uint64_t fm_frequency_writes;
+    uint64_t fm_level_writes;
+    uint64_t fm_pan_writes;
+    uint64_t adpcm_a_register_writes;
+    uint64_t adpcm_a_control_writes;
+    uint64_t adpcm_b_register_writes;
+    uint64_t adpcm_b_control_writes;
+    uint64_t adpcm_a_sample_reads;
+    uint64_t adpcm_b_sample_reads;
+    uint64_t timer_programs;
+    uint64_t timer_expirations;
+    uint64_t irq_assertions;
+    uint64_t irq_deassertions;
+    uint64_t native_frames;
+    uint64_t native_nonzero_frames;
+    uint64_t native_stereo_nonzero_frames;
+    uint64_t native_ssg_nonzero_frames;
+    uint32_t native_peak;
+    ym2610_candidate_register_event events[
+        YM2610_CANDIDATE_DIAGNOSTIC_EVENT_CAPACITY];
+} ym2610_candidate_observation;
+
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_diagnostics_clear(ym2610_candidate *candidate);
+YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_observe(
+    const ym2610_candidate *candidate, ym2610_candidate_observation *out);
+#endif
+
 typedef int (*ym2610_candidate_read_fn)(void *userdata, uint32_t access,
                                         uint32_t address, uint8_t *value);
 typedef int (*ym2610_candidate_write_fn)(void *userdata, uint32_t access,

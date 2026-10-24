@@ -1910,10 +1910,106 @@ def _sound_pcm_features(pcm: bytes) -> dict[str, int] | None:
             "nonzero_samples": nonzero, "rms_milli": rms_milli}
 
 
+def _sound_chip_observation_is_valid(chip: object, frame_count: int) -> bool:
+    counters = (
+        "clocks", "register_writes", "ssg_register_writes",
+        "ssg_volume_writes", "control_register_writes", "fm_register_writes",
+        "fm_key_on_writes",
+        "fm_key_off_writes", "fm_frequency_writes", "fm_level_writes",
+        "fm_pan_writes", "adpcm_a_register_writes",
+        "adpcm_a_control_writes", "adpcm_b_register_writes",
+        "adpcm_b_control_writes", "adpcm_a_reads", "adpcm_b_reads",
+        "timer_programs", "timer_expirations", "irq_assertions",
+        "irq_deassertions", "native_frames", "native_nonzero_frames",
+        "native_stereo_nonzero_frames", "native_ssg_nonzero_frames",
+        "native_peak", "event_dropped",
+    )
+    if (not isinstance(chip, dict) or type(chip.get("version")) is not int or
+            chip.get("version") != 1 or
+            any(type(chip.get(name)) is not int or chip[name] < 0
+                for name in counters) or
+            chip["clocks"] > frame_count * 1_000_000 or
+            chip["register_writes"] > chip["clocks"] + 64 or
+            chip["timer_programs"] > chip["clocks"] + 64 or
+            chip["timer_expirations"] > chip["timer_programs"] or
+            chip["adpcm_a_reads"] > chip["clocks"] + 64 or
+            chip["adpcm_b_reads"] > chip["clocks"] + 64 or
+            chip["native_frames"] > frame_count * 100_000 or
+            chip["native_nonzero_frames"] > chip["native_frames"] or
+            chip["native_stereo_nonzero_frames"] > chip["native_nonzero_frames"] or
+            chip["native_ssg_nonzero_frames"] > chip["native_nonzero_frames"] or
+            chip["register_writes"] != sum(chip[name] for name in (
+                "ssg_register_writes", "control_register_writes",
+                "fm_register_writes",
+                "adpcm_a_register_writes", "adpcm_b_register_writes"))):
+        return False
+    events = chip.get("register_events")
+    if (not isinstance(events, list) or len(events) > 32 or
+            chip["event_dropped"] != max(0, chip["register_writes"] - len(events))):
+        return False
+    for event in events:
+        if (not isinstance(event, dict) or set(event) != {
+                "clock", "port", "bank", "register", "value", "family"} or
+                type(event.get("clock")) is not int or
+                not 0 <= event["clock"] <= chip["clocks"] or
+                type(event.get("port")) is not int or not 0 <= event["port"] <= 3 or
+                type(event.get("bank")) is not int or
+                event["bank"] != (1 if event["port"] >= 2 else 0) or
+                type(event.get("register")) is not int or
+                not 0 <= event["register"] <= 255 or
+                type(event.get("value")) is not int or
+                not 0 <= event["value"] <= 255 or
+                type(event.get("family")) is not int):
+            return False
+        bank, register = event["bank"], event["register"]
+        expected_family = (
+            1 if bank == 0 and register <= 0x0d else
+            4 if bank == 0 and 0x10 <= register <= 0x1b else
+            3 if bank == 1 and register <= 0x2f else 2)
+        if bank == 0 and (0x0e <= register <= 0x0f or
+                          0x1c <= register <= 0x1f or
+                          0x20 <= register <= 0x2f):
+            expected_family = 5
+        if event["family"] != expected_family:
+            return False
+    return True
+
+
+def _sound_board_observations_are_valid(observations: object,
+                                        first_frame: int,
+                                        frame_count: int) -> bool:
+    if not isinstance(observations, list) or len(observations) != frame_count:
+        return False
+    previous_cycles = -1
+    for offset, observation in enumerate(observations):
+        if (not isinstance(observation, dict) or set(observation) != {
+                "frame", "cart_selected", "command", "reply", "command_pending",
+                "nmi_enabled", "ym_irq", "banks", "sound_cpu_pc",
+                "sound_cpu_cycles"} or
+                observation.get("frame") != first_frame + offset or
+                type(observation.get("sound_cpu_pc")) is not int or
+                not 0 <= observation["sound_cpu_pc"] <= 0xffff or
+                type(observation.get("sound_cpu_cycles")) is not int or
+                observation["sound_cpu_cycles"] < 0 or
+                not previous_cycles <= observation["sound_cpu_cycles"] or
+                any(type(observation.get(name)) is not int or
+                    not 0 <= observation[name] <= 255
+                    for name in ("cart_selected", "command", "reply",
+                                 "command_pending", "nmi_enabled", "ym_irq")) or
+                not isinstance(observation.get("banks"), list) or
+                len(observation["banks"]) != 4 or
+                any(type(bank) is not int or not 0 <= bank <= 255
+                    for bank in observation["banks"])):
+            return False
+        previous_cycles = observation["sound_cpu_cycles"]
+    return True
+
+
 def _sound_window_observation_is_valid(
         observation: object, spec: dict[str, int | str], pcm: bytes,
         *, expected_masks: list[int] | None = None,
-        require_nonsilent: bool = True
+        require_nonsilent: bool = True,
+        require_diagnostics: bool = False,
         ) -> tuple[bool, dict[str, int] | None]:
     features = _sound_pcm_features(pcm)
     if (not isinstance(observation, dict) or features is None or
@@ -1955,6 +2051,13 @@ def _sound_window_observation_is_valid(
             features["frames"] != audio_frames or prior_input is None or
             (require_nonsilent and
              (features["peak"] == 0 or features["nonzero_samples"] == 0))):
+        return False, features
+    if (require_diagnostics and
+            (not _sound_chip_observation_is_valid(
+                observation.get("chip_observation"), frame_count) or
+             not _sound_board_observations_are_valid(
+                observation.get("board_observations"),
+                int(spec["first_frame"]), frame_count))):
         return False, features
     return True, features
 
@@ -2008,7 +2111,7 @@ def _native_sound_windows_are_valid(
                                       int(spec["last_frame"]))
         valid, features = _sound_window_observation_is_valid(
             observation, spec, pcm, expected_masks=masks,
-            require_nonsilent=False)
+            require_nonsilent=False, require_diagnostics=True)
         if not valid or features is None:
             return False, feature_reports
         feature_reports[name] = features
@@ -3889,6 +3992,71 @@ def _phase07_recordings_from_invocations(
     return recordings
 
 
+def _phase07_family_classification(
+        recordings: dict[str, dict[str, object]]) -> dict[str, str]:
+    observations: list[dict[str, object]] = []
+    sound_cpu_progress: list[bool] = []
+    for recording in recordings.values():
+        windows = recording.get("windows")
+        if not isinstance(windows, dict):
+            continue
+        for window in windows.values():
+            chip = window.get("chip_observation") if isinstance(window, dict) else None
+            if isinstance(chip, dict):
+                observations.append(chip)
+            board = window.get("board_observations") if isinstance(window, dict) else None
+            if isinstance(board, list) and len(board) >= 2:
+                first_cycles = (board[0].get("sound_cpu_cycles")
+                                if isinstance(board[0], dict) else None)
+                last_cycles = (board[-1].get("sound_cpu_cycles")
+                               if isinstance(board[-1], dict) else None)
+                if (type(first_cycles) is int and type(last_cycles) is int and
+                        first_cycles >= 0 and last_cycles >= first_cycles):
+                    sound_cpu_progress.append(last_cycles > first_cycles)
+
+    def classify(*, writes: str, output: str, key_on: str | None = None,
+                 reads: str | None = None) -> str:
+        family_observations = [item for item in observations
+                               if item.get(writes, 0) > 0]
+        if not family_observations:
+            if reads is not None and any(item.get(reads, 0) > 0
+                                         for item in observations):
+                return "decoder_activity_without_register_observation"
+            return "unknown"
+        if reads is not None:
+            sample_reads = any(item.get(reads, 0) > 0
+                               for item in family_observations)
+            if not sample_reads:
+                return "register_activity_without_sample_reads"
+            if any(item.get(output, 0) > 0 for item in family_observations):
+                return "decoder_activity_output_unattributed"
+            return "decoder_activity_without_native_output"
+        if any(item.get(output, 0) > 0 for item in family_observations):
+            return "native_output_observed"
+        if key_on is not None and not any(
+                item.get(key_on, 0) > 0 for item in family_observations):
+            return "register_activity_without_key_on"
+        return "activity_observed_without_native_output"
+
+    return {
+        "status": "classified_local_diagnostics" if observations else "unknown",
+        "ssg": classify(writes="ssg_register_writes",
+                        output="native_ssg_nonzero_frames"),
+        "fm": classify(writes="fm_register_writes",
+                       output="native_stereo_nonzero_frames",
+                       key_on="fm_key_on_writes"),
+        "adpcm_a": classify(writes="adpcm_a_register_writes",
+                             output="native_stereo_nonzero_frames",
+                             reads="adpcm_a_reads"),
+        "adpcm_b": classify(writes="adpcm_b_register_writes",
+                             output="native_stereo_nonzero_frames",
+                             reads="adpcm_b_reads"),
+        "sound_cpu_execution": (
+            "cycles_advanced" if any(sound_cpu_progress) else
+            "no_cycle_progress" if sound_cpu_progress else "unknown"),
+    }
+
+
 def _phase07_recording_pcm(recording: object, window_name: str) -> bytes | None:
     if not isinstance(recording, dict) or not isinstance(recording.get("windows"), dict):
         return None
@@ -4158,11 +4326,7 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
                 "schedule_identity": expected_schedule_identity,
                 "schedule": schedule,
                 "recordings": recordings,
-                "families": {
-                    "status": "pending_task_2",
-                    "ssg": "unknown", "fm": "unknown",
-                    "adpcm_a": "unknown", "adpcm_b": "unknown",
-                },
+                "families": _phase07_family_classification(recordings),
                 "thresholds": {},
                 "outcomes": {
                     **sound_outcomes,

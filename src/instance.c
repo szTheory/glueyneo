@@ -2,6 +2,8 @@
 #include "glueyneo/glueyneo.h"
 
 #include "cpu.h"
+#include "chips/ym2610_candidate.h"
+#include "chips/z80_candidate.h"
 #include "sdk_private.h"
 
 #include <stdlib.h>
@@ -404,6 +406,83 @@ gn_status gn_private_mvs_failure(const gn_instance *instance,
         out->guest_executed = (uint8_t)(
             image->mvs_completed_main_instructions != 0u);
     }
+    return GN_STATUS_OK;
+}
+
+gn_status gn_private_mvs_sound_diagnostics_clear(gn_instance *instance) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u ||
+        instance->image->mvs_sound.ym == NULL)
+        return GN_STATUS_INVALID_STATE;
+    return ym2610_candidate_diagnostics_clear(instance->image->mvs_sound.ym) ==
+        YM2610_CANDIDATE_OK ? GN_STATUS_OK : GN_STATUS_INVALID_STATE;
+}
+
+gn_status gn_private_mvs_sound_observe(
+    const gn_instance *instance, gn_mvs_sound_observation *out_observation) {
+    if (out_observation == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u ||
+        instance->image->mvs_sound.ym == NULL)
+        return GN_STATUS_INVALID_STATE;
+    ym2610_candidate_observation chip;
+    if (ym2610_candidate_observe(instance->image->mvs_sound.ym, &chip) !=
+        YM2610_CANDIDATE_OK)
+        return GN_STATUS_INVALID_STATE;
+    memset(out_observation, 0, sizeof(*out_observation));
+    gn_mvs_sound_chip_observation *out = &out_observation->chip;
+    out->version = chip.version;
+    out->event_count = chip.event_count;
+    out->event_dropped = chip.event_dropped;
+    out->clocks = chip.clocks;
+    out->register_writes = chip.register_writes;
+    out->ssg_register_writes = chip.ssg_register_writes;
+    out->ssg_volume_writes = chip.ssg_volume_writes;
+    out->control_register_writes = chip.control_register_writes;
+    out->fm_register_writes = chip.fm_register_writes;
+    out->fm_key_on_writes = chip.fm_key_on_writes;
+    out->fm_key_off_writes = chip.fm_key_off_writes;
+    out->fm_frequency_writes = chip.fm_frequency_writes;
+    out->fm_level_writes = chip.fm_level_writes;
+    out->fm_pan_writes = chip.fm_pan_writes;
+    out->adpcm_a_register_writes = chip.adpcm_a_register_writes;
+    out->adpcm_a_control_writes = chip.adpcm_a_control_writes;
+    out->adpcm_b_register_writes = chip.adpcm_b_register_writes;
+    out->adpcm_b_control_writes = chip.adpcm_b_control_writes;
+    out->adpcm_a_sample_reads = chip.adpcm_a_sample_reads;
+    out->adpcm_b_sample_reads = chip.adpcm_b_sample_reads;
+    out->timer_programs = chip.timer_programs;
+    out->timer_expirations = chip.timer_expirations;
+    out->irq_assertions = chip.irq_assertions;
+    out->irq_deassertions = chip.irq_deassertions;
+    out->native_frames = chip.native_frames;
+    out->native_nonzero_frames = chip.native_nonzero_frames;
+    out->native_stereo_nonzero_frames = chip.native_stereo_nonzero_frames;
+    out->native_ssg_nonzero_frames = chip.native_ssg_nonzero_frames;
+    out->native_peak = chip.native_peak;
+    for (uint32_t index = 0u; index < chip.event_count; ++index) {
+        out->events[index].clock = chip.events[index].clock;
+        out->events[index].port = chip.events[index].port;
+        out->events[index].bank = chip.events[index].bank;
+        out->events[index].reg = chip.events[index].reg;
+        out->events[index].value = chip.events[index].value;
+        out->events[index].family = chip.events[index].family;
+    }
+    const gn_mvs_sound *sound = &instance->image->mvs_sound;
+    gn_mvs_sound_board_observation *board = &out_observation->board;
+    board->cart_selected = sound->cart_selected;
+    board->command = sound->command;
+    board->reply = sound->reply;
+    board->command_pending = sound->command_pending;
+    board->nmi_enabled = sound->nmi_enabled;
+    board->ym_irq = sound->ym_irq;
+    memcpy(board->banks, sound->banks, sizeof(board->banks));
+    z80_candidate_snapshot sound_cpu;
+    if (sound->cpu == NULL ||
+        z80_candidate_capture(sound->cpu, &sound_cpu) != Z80_CANDIDATE_OK)
+        return GN_STATUS_INVALID_STATE;
+    board->sound_cpu_pc = sound_cpu.cpu.pc;
+    board->sound_cpu_cycles = sound_cpu.cycles;
     return GN_STATUS_OK;
 }
 

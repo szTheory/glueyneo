@@ -51,6 +51,8 @@ typedef struct {
     uint64_t audio_frames_delivered;
     uint64_t audio_frames_discarded;
     uint64_t pcm_bytes;
+    gn_mvs_sound_chip_observation chip_observation;
+    gn_mvs_sound_board_observation board_observations[MAX_SOUND_WINDOW_FRAMES];
     FILE *pcm_file;
 } active_sound_window;
 
@@ -642,6 +644,13 @@ static int run_active_frames(gn_instance *instance,
             }
         }
         if (selected_window != NULL) {
+            if (selected_window->completed_frames == 0u &&
+                gn_private_mvs_sound_diagnostics_clear(instance) != GN_STATUS_OK) {
+                (void)active_sound_windows_close(&runtime_schedule);
+                free(pixels);
+                puts("{\"status\":\"native_sound_observation_unavailable\",\"guest_executed\":true}");
+                return 1;
+            }
             const gn_mvs_frame_request_v1 request = {
                 GN_MVS_FRAME_REQUEST_V1_VERSION, held_mask, GN_PIXEL_XRGB8888,
                 320u, 224u, (size_t)320u * sizeof(*pixels),
@@ -696,6 +705,7 @@ static int run_active_frames(gn_instance *instance,
         ++completed;
         if (selected_window != NULL) {
             const uint32_t observation_index = selected_window->completed_frames;
+            gn_mvs_sound_observation sound_observation;
             if (observation_index >= MAX_SOUND_WINDOW_FRAMES ||
                 pcm_result.audio_frames_delivered >
                     GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
@@ -711,7 +721,12 @@ static int run_active_frames(gn_instance *instance,
                 UINT64_MAX - selected_window->audio_frames_discarded <
                     pcm_result.audio_frames_discarded ||
                 !active_sound_window_write(selected_window, audio,
-                                           pcm_result.audio_frames_delivered)) {
+                                           pcm_result.audio_frames_delivered) ||
+                gn_private_mvs_sound_observe(instance, &sound_observation) !=
+                    GN_STATUS_OK ||
+                sound_observation.chip.version != 1u ||
+                sound_observation.chip.event_count >
+                    GN_MVS_SOUND_DIAGNOSTIC_EVENT_CAPACITY) {
                 (void)active_sound_windows_close(&runtime_schedule);
                 free(pixels);
                 puts("{\"status\":\"native_audio_capture_inconsistent\",\"guest_executed\":true}");
@@ -730,6 +745,9 @@ static int run_active_frames(gn_instance *instance,
                 pcm_result.audio_frames_delivered;
             selected_window->audio_frames_discarded +=
                 pcm_result.audio_frames_discarded;
+            selected_window->chip_observation = sound_observation.chip;
+            selected_window->board_observations[observation_index] =
+                sound_observation.board;
         }
         if (next_capture < schedule->capture_count &&
             schedule->captures[next_capture] == frame) {
@@ -1796,6 +1814,78 @@ static void print_active_sound_windows(const active_schedule *schedule) {
                    window->input_masks[frame_index],
                    (unsigned long long)window->elapsed_cycles[frame_index],
                    window->audio_frames[frame_index]);
+        }
+        printf("],\"chip_observation\":{");
+        const gn_mvs_sound_chip_observation *chip = &window->chip_observation;
+        printf("\"version\":%u,\"clocks\":%llu,"
+               "\"register_writes\":%llu,\"ssg_register_writes\":%llu,"
+               "\"ssg_volume_writes\":%llu,\"control_register_writes\":%llu,"
+               "\"fm_register_writes\":%llu,"
+               "\"fm_key_on_writes\":%llu,\"fm_key_off_writes\":%llu,"
+               "\"fm_frequency_writes\":%llu,\"fm_level_writes\":%llu,"
+               "\"fm_pan_writes\":%llu,"
+               "\"adpcm_a_register_writes\":%llu,"
+               "\"adpcm_a_control_writes\":%llu,"
+               "\"adpcm_b_register_writes\":%llu,"
+               "\"adpcm_b_control_writes\":%llu,"
+               "\"adpcm_a_reads\":%llu,\"adpcm_b_reads\":%llu,"
+               "\"timer_programs\":%llu,\"timer_expirations\":%llu,"
+               "\"irq_assertions\":%llu,\"irq_deassertions\":%llu,"
+               "\"native_frames\":%llu,\"native_nonzero_frames\":%llu,"
+               "\"native_stereo_nonzero_frames\":%llu,"
+               "\"native_ssg_nonzero_frames\":%llu,\"native_peak\":%u,"
+               "\"event_dropped\":%u,\"register_events\":[",
+               chip->version, (unsigned long long)chip->clocks,
+               (unsigned long long)chip->register_writes,
+               (unsigned long long)chip->ssg_register_writes,
+               (unsigned long long)chip->ssg_volume_writes,
+               (unsigned long long)chip->control_register_writes,
+               (unsigned long long)chip->fm_register_writes,
+               (unsigned long long)chip->fm_key_on_writes,
+               (unsigned long long)chip->fm_key_off_writes,
+               (unsigned long long)chip->fm_frequency_writes,
+               (unsigned long long)chip->fm_level_writes,
+               (unsigned long long)chip->fm_pan_writes,
+               (unsigned long long)chip->adpcm_a_register_writes,
+               (unsigned long long)chip->adpcm_a_control_writes,
+               (unsigned long long)chip->adpcm_b_register_writes,
+               (unsigned long long)chip->adpcm_b_control_writes,
+               (unsigned long long)chip->adpcm_a_sample_reads,
+               (unsigned long long)chip->adpcm_b_sample_reads,
+               (unsigned long long)chip->timer_programs,
+               (unsigned long long)chip->timer_expirations,
+               (unsigned long long)chip->irq_assertions,
+               (unsigned long long)chip->irq_deassertions,
+               (unsigned long long)chip->native_frames,
+               (unsigned long long)chip->native_nonzero_frames,
+               (unsigned long long)chip->native_stereo_nonzero_frames,
+               (unsigned long long)chip->native_ssg_nonzero_frames,
+               chip->native_peak, chip->event_dropped);
+        for (uint32_t event_index = 0u;
+             event_index < chip->event_count; ++event_index) {
+            const gn_mvs_sound_register_event *event = &chip->events[event_index];
+            printf("%s{\"clock\":%llu,\"port\":%u,\"bank\":%u,"
+                   "\"register\":%u,\"value\":%u,\"family\":%u}",
+                   event_index == 0u ? "" : ",",
+                   (unsigned long long)event->clock, event->port, event->bank,
+                   event->reg, event->value, event->family);
+        }
+        printf("]},\"board_observations\":[");
+        for (uint32_t frame_index = 0u;
+             frame_index < window->completed_frames; ++frame_index) {
+            const gn_mvs_sound_board_observation *board =
+                &window->board_observations[frame_index];
+            printf("%s{\"frame\":%u,\"cart_selected\":%u,"
+                   "\"command\":%u,\"reply\":%u,\"command_pending\":%u,"
+                   "\"nmi_enabled\":%u,\"ym_irq\":%u,\"banks\":[%u,%u,%u,%u],"
+                   "\"sound_cpu_pc\":%u,\"sound_cpu_cycles\":%llu}",
+                   frame_index == 0u ? "" : ",",
+                   window->first_frame + frame_index, board->cart_selected,
+                   board->command, board->reply, board->command_pending,
+                   board->nmi_enabled, board->ym_irq, board->banks[0],
+                   board->banks[1], board->banks[2], board->banks[3],
+                   board->sound_cpu_pc,
+                   (unsigned long long)board->sound_cpu_cycles);
         }
         printf("]}");
     }

@@ -354,6 +354,74 @@ typedef struct {
 #endif
 } gn_mvs_sound;
 
+/* Bounded local qualification diagnostics. These are private observations of
+ * the existing per-instance sound and board state; they are not guest hooks
+ * and clearing chip diagnostics does not alter the emulated machine. */
+#define GN_MVS_SOUND_DIAGNOSTIC_EVENT_CAPACITY 32u
+typedef struct {
+    uint64_t clock;
+    uint8_t port;
+    uint8_t bank;
+    uint8_t reg;
+    uint8_t value;
+    uint8_t family;
+} gn_mvs_sound_register_event;
+
+typedef struct {
+    uint32_t version;
+    uint32_t event_count;
+    uint32_t event_dropped;
+    uint64_t clocks;
+    uint64_t register_writes;
+    uint64_t ssg_register_writes;
+    uint64_t ssg_volume_writes;
+    uint64_t control_register_writes;
+    uint64_t fm_register_writes;
+    uint64_t fm_key_on_writes;
+    uint64_t fm_key_off_writes;
+    uint64_t fm_frequency_writes;
+    uint64_t fm_level_writes;
+    uint64_t fm_pan_writes;
+    uint64_t adpcm_a_register_writes;
+    uint64_t adpcm_a_control_writes;
+    uint64_t adpcm_b_register_writes;
+    uint64_t adpcm_b_control_writes;
+    uint64_t adpcm_a_sample_reads;
+    uint64_t adpcm_b_sample_reads;
+    uint64_t timer_programs;
+    uint64_t timer_expirations;
+    uint64_t irq_assertions;
+    uint64_t irq_deassertions;
+    uint64_t native_frames;
+    uint64_t native_nonzero_frames;
+    uint64_t native_stereo_nonzero_frames;
+    uint64_t native_ssg_nonzero_frames;
+    uint32_t native_peak;
+    gn_mvs_sound_register_event events[
+        GN_MVS_SOUND_DIAGNOSTIC_EVENT_CAPACITY];
+} gn_mvs_sound_chip_observation;
+
+typedef struct {
+    uint8_t cart_selected;
+    uint8_t command;
+    uint8_t reply;
+    uint8_t command_pending;
+    uint8_t nmi_enabled;
+    uint8_t ym_irq;
+    uint8_t banks[4];
+    uint16_t sound_cpu_pc;
+    uint64_t sound_cpu_cycles;
+} gn_mvs_sound_board_observation;
+
+typedef struct {
+    gn_mvs_sound_chip_observation chip;
+    gn_mvs_sound_board_observation board;
+} gn_mvs_sound_observation;
+
+gn_status gn_private_mvs_sound_diagnostics_clear(gn_instance *instance);
+gn_status gn_private_mvs_sound_observe(
+    const gn_instance *instance, gn_mvs_sound_observation *out_observation);
+
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 typedef struct {
     uint64_t main_cycles_advanced;

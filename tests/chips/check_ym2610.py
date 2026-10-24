@@ -120,6 +120,9 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
         else "fail"
         for name in (
             "identical_clock_and_register_traces_match_non_silent_samples",
+            "bounded_diagnostics_are_per_instance_and_do_not_reset_chip_state",
+            "fm_key_frequency_and_stereo_registers_reach_native_output",
+            "diagnostic_event_storage_is_bounded_with_saturating_drop_count",
             "independent_interleaved_instances_match_isolated_baselines",
             "reset_and_chunked_continuation_reproduce_baseline",
             "callback_failure_latches_until_reset_and_exceptions_are_contained",
@@ -133,7 +136,7 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
     )
     if summary is None or sample is None:
         raise RuntimeError("YM2610 consumer output omitted test totals or sample evidence")
-    if tuple(map(int, summary.groups())) != (5, 0, 0):
+    if tuple(map(int, summary.groups())) != (8, 0, 0):
         raise RuntimeError(f"YM2610 tests did not pass completely: {summary.group(0)}")
     if any(status != "pass" for status in tests.values()):
         raise RuntimeError(f"YM2610 required test is missing or failed: {tests}")
@@ -142,6 +145,9 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
     gates: dict[str, dict[str, str]] = {
         "source_closure": {"status": "pass", "evidence": "pinned digests and NOTICE inventory"},
         "deterministic_clock_samples": {"status": "pass", "evidence": tests["identical_clock_and_register_traces_match_non_silent_samples"]},
+        "bounded_instance_diagnostics": {"status": "pass", "evidence": tests["bounded_diagnostics_are_per_instance_and_do_not_reset_chip_state"]},
+        "fm_voice_output": {"status": "pass", "evidence": tests["fm_key_frequency_and_stereo_registers_reach_native_output"]},
+        "bounded_register_event_storage": {"status": "pass", "evidence": tests["diagnostic_event_storage_is_bounded_with_saturating_drop_count"]},
         "distinct_instances": {"status": "pass", "evidence": tests["independent_interleaved_instances_match_isolated_baselines"]},
         "reset_continuation": {"status": "pass", "evidence": tests["reset_and_chunked_continuation_reproduce_baseline"]},
         "callback_failure": {"status": "pass", "evidence": tests["callback_failure_latches_until_reset_and_exceptions_are_contained"]},
