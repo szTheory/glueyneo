@@ -5,6 +5,47 @@ The native MVS API returns caller-owned signed 16-bit interleaved stereo PCM at
 It does not establish playback from a private game, host audio-device output,
 SNK BIOS compatibility, or equivalence to physical silicon.
 
+## Installed C sound consumer
+
+From the repository root on the selected macOS/Ninja configuration, this recipe
+uses the existing C17 consumer linked only through `Glueyneo::glueyneo` and the
+installed public header. The original generated GNMV sound fixture contains no
+commercial ROM or BIOS bytes. It exercises SSG and ADPCM-B; generated output
+stays under ignored `build/`. Keep the configured build's static/shared choice;
+relocated package checks exercise both choices separately.
+
+<!-- installed-sound:begin -->
+```sh
+cmake --preset owned-debug
+cmake --build --preset owned-debug
+cmake --install build/owned-debug --prefix build/sound-prefix
+cmake -S tests/consumers -B build/sound-consumer -G Ninja -DGlueyneo_DIR="$PWD/build/sound-prefix/lib/cmake/Glueyneo" -DGLUEYNEO_CONSUMER_C_SOURCE="$PWD/examples/diagnostic.c"
+cmake --build build/sound-consumer
+build/sound-consumer/glueyneo-installed-sound --write-fixture build/public-sound-mvs.bin
+build/sound-consumer/glueyneo-installed-sound build/public-sound-mvs.bin --trace build/installed-sound.trace
+```
+
+The compiled recipe in `tests/consumers/sound_consumer.c` calls `gn_create`,
+loads immutable normalized regions through `gn_load_mvs_v3`, and queries
+`gn_mvs_audio_capacity_v1` before allocating `capacity * 2` signed-16 samples.
+It sets `GN_MVS_FRAME_REQUEST_V1_VERSION`, supplies caller-owned XRGB8888 and
+PCM buffers, then calls `gn_mvs_advance_frame_v1` with `sizeof(request)` and
+`sizeof(result)`. It checks `GN_MVS_FRAME_RESULT_V1_VERSION`, 48000 Hz, two
+channels, generated/delivered/discarded counts and produced pixels. Four frames
+exercise tone, firing and release; `gn_reset` repeats the same frames with fire
+omitted to test cause at equal boundaries. `gn_destroy` releases the instance;
+the consumer releases its file/media/output buffers.
+<!-- installed-sound:end -->
+
+The executable emits one `SDK_SOUND` record with `outcome=pass`, `frames=4` and
+tone/fire/release pass only after its independent signal/omission checks. It
+writes a bounded canonical little-endian trace of clocks, lengths, pixels and
+PCM. `test_playable_install.py` compares real installed output with the current
+native reference. Relocated static/shared package tests execute this same C
+source with the original generated fixture, verify the documentation/API binding,
+and compare every trace byte; shared linkage uses its actual loader checks.
+This consumer has no audio-device or private-game playback claim.
+
 ## Source stream and rational conversion
 
 The pinned `ymfm` source is revision

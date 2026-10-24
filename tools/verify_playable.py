@@ -19,6 +19,7 @@ import platform
 import plistlib
 import posixpath
 import re
+import runpy
 import select
 import shutil
 import signal
@@ -2135,6 +2136,7 @@ def check_docs(source_root: Path, *, repository: Path | None = None, head: str =
         raise RuntimeError("unfinished placeholder in current frontend status")
     if not {"HOST-02", "QUAL-03"}.issubset(requirement_ids) or frontend_status != frontend_row_status(evidence):
         raise RuntimeError("HOST-02 and frontend QUAL-03 status in the validation map does not match the tracked evidence")
+    runpy.run_path(str(source_root / "tests/consumers/test_playable_install.py"))["validate_sound_recipe"](source_root)
     return notes
 
 

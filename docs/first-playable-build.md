@@ -1,6 +1,6 @@
 # First Playable public tracer build and load
 
-This procedure builds the public GNFX v1 tracer from a complete committed Git snapshot, installs the native package and Libretro core into temporary prefixes under ignored `build/`, and checks both static and shared native consumers. It uses only the original 602-byte public fixture. It does not read or package a game ROM or BIOS.
+This procedure builds the public GNFX v1 tracer from a complete committed Git snapshot, installs the native package and Libretro core into temporary prefixes under ignored `build/`, and checks both static and shared native consumers. It uses the original 602-byte diagnostic video fixture and a separate original GNMV sound fixture with generated assets. It does not read or package a game ROM or BIOS.
 
 ## Run the qualification
 
@@ -10,7 +10,7 @@ On the selected macOS host with CMake, Ninja, Python 3, and the pinned RetroArch
 python3 tools/verify_playable.py --retroarch /Applications/RetroArch.app --clean
 ```
 
-The runner configures fresh static and shared CMake builds, builds `glueyneo-original-fixture` and `glueyneo-public-fixture`, installs each prefix, and compiles/runs an out-of-tree C17 consumer against each installed native package. It compares the installed diagnostic fixture to the generated copy, checks `public-playable.bin` against its recorded identity, runs the full CTest suite, runs the pinned Z80 and YM2610 source/admission checks, then starts the actual RetroArch smoke with the installed shared Libretro core and the generated public fixture. `--check-docs` also verifies this guide and the validation map:
+The runner configures fresh static and shared CMake builds, builds `glueyneo-original-fixture` and `glueyneo-public-fixture`, installs each prefix, and compiles/runs out-of-tree diagnostic and sound C17 consumers against each installed native package. It compares the installed diagnostic fixture to the generated copy, checks `public-playable.bin` against its recorded identity, runs the full CTest suite, runs the pinned Z80 and YM2610 source/admission checks, then starts the actual RetroArch smoke with the installed shared Libretro core and the generated public fixture. `--check-docs` also verifies this guide and the validation map:
 
 ```sh
 python3 tools/verify_playable.py --retroarch /Applications/RetroArch.app --clean --check-docs
@@ -21,6 +21,25 @@ The runner resolves `HEAD` to one full commit ID, creates a complete committed G
 Therefore dirty and untracked checkout files do not enter the build; the archived commit is the sole source. If `tools/verify_playable.py` itself differs from the archived copy, the runner writes a failed receipt with `runner-source-mismatch`. Build, install, fixture, and admission outputs stay in the ignored run directory outside the archived source tree. CMake and Python injection variables are removed from subprocess environments, and CMake's user package registry is disabled.
 
 The receipt is written to ignored `build/playable-qualification/receipt.json`; per-command logs and fresh build/install prefixes are retained in that run directory. `identity.source_snapshot` records the full commit, archive SHA-256, inventory schema and algorithm, aggregate inventory SHA-256, entry counts, and every archived regular file and symlink. Each entry has a repository-relative path, type, byte length, and SHA-256; regular-file entries preserve the executable bit, while symlink entries also contain the exact relative target. `artifacts` separately records generated fixture/core hashes, installed-tree inventories, and the YM2610 report/build identities. Toolchain, OS, SDK, and pinned frontend identities remain in the receipt. A zero exit means every required lane passed. A nonzero exit preserves lane outcomes and a named failure reason; mock Libretro harnesses never count as an actual frontend pass.
+
+## Headless iteration and installed sound
+
+For public core/package development without desktop acquisition:
+
+```sh
+python3 tools/verify_playable.py --clean --headless
+```
+
+This keeps the committed snapshot, static/shared builds, real installed C sound
+consumers, full public tests and chip/linkage checks. Its receipt uses
+`qualification_scope=public-core-headless` and `retroarch_smoke.status=not-run`.
+It supplies no new frontend/device observation and does not refresh the generated
+historical frontend status block below. For the actual installed C
+create/load/capacity/frame procedure and executable commands, follow
+[audio-contract.md](audio-contract.md#installed-c-sound-consumer). That consumer
+checks generated tone, fire omission and release plus exact current-native
+PCM/video transfer using original assets. Private scene acquisition remains a
+separate local procedure; no private media enters these public commands.
 
 ## Fixture and consumer paths
 

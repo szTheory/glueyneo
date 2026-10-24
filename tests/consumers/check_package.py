@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -678,6 +679,7 @@ def verify_missing_component_control(layout: dict[str, Path], component: str) ->
 
 
 def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
+    runpy.run_path(str(ROOT / "tests/consumers/test_playable_install.py"))["validate_sound_recipe"](ROOT)
     work = new_work_dir(f"consumers-{variant}")
     package = build_package(variant, work)
     old_prefix = package["prefix"]

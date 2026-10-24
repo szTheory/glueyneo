@@ -1,7 +1,8 @@
 # Ownership, lifecycle, and errors
 
-Glueyneo's current native API accepts one bounded firmware-free diagnostic
-profile. A `gn_instance` owns its loaded image and CPU state. It does not open
+Glueyneo's native API accepts the bounded firmware-free diagnostic profile and
+the separately documented normalized MVS profiles. A `gn_instance` owns its
+loaded media, CPU, chip and converter state. It does not open
 files, read a clock, contact a device or service, or terminate the host process.
 
 ## Lifecycle
@@ -31,6 +32,28 @@ RAM bytes outside that prefix start at zero. Reset restores the copied prefix,
 zero-fills the remainder, and resets the CPU, so the same loaded diagnostic can
 be run again. Unload releases the copy; the instance itself remains valid for
 another load.
+
+## MVS frame and PCM ownership
+
+After a supported normalized MVS load, query `gn_mvs_audio_capacity_v1`, then
+use the separate `gn_mvs_frame_request_v1`/`gn_mvs_frame_result_v1` layouts with
+`gn_mvs_advance_frame_v1`. Both size arguments must equal their v1 structure
+sizes; the earlier diagnostic frame layouts remain separate. The capacity is
+812 stereo frames, with source-model/event ancestry in
+[audio-contract.md](audio-contract.md#caller-ownership-discard-and-lifecycle).
+The native library copies loaded media; request/result, pixel and aligned
+signed-16 audio buffers remain caller-owned and may not overlap. `audio=NULL`
+with capacity zero advances and discards output without queuing it.
+
+Malformed preflight leaves guest state, result and caller buffers untouched.
+An error after execution begins returns the actual elapsed clocks and valid
+written PCM prefix; it cannot promise an untouched requested frame. Reset clears
+chip/filter history while retaining loaded media, unload releases it, and failed
+replacement preserves the prior machine. Internal watchdog reset preserves a
+call's already-written prefix and active sink. Calls on one handle must not
+overlap; independent-handle sound continuation is covered separately. See the
+[installed C recipe](audio-contract.md#installed-c-sound-consumer) for the real
+create/load/query/frame/reset/destroy sequence and buffer release.
 
 ## Validated diagnostic manifest
 
