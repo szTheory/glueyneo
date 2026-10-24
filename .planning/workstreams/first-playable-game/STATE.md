@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: executing
-stopped_at: Plan07-05 Task01 tracer implementation committed; actual frontend verification pending in authorized host launch context
-last_updated: "2026-10-24T07:35:28.276880+00:00"
-state_head: 29b36debb1cdce69a01a3ed3f65b04ae3b502cf9
+status: awaiting_human_action
+stopped_at: Plan07-05 Task01 actual tracer blocked by foreground login UI; unlock or switch to interactive desktop before checkpoint continuation
+last_updated: "2026-10-24T08:44:17.841198+00:00"
+state_head: 49695d6e
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 executing4/7. Plan05 Task01 code/tests committed; sandbox-only event-posting denial reconciled by passing outside-sandbox preflight. Continue actual frontend tracer; no user permission change required."
+last_activity_desc: "Phase07 incomplete4/7. Plan05 Task01 code/tests committed through49695d6e; actual host tracer failed foreground readback while loginwindow was frontmost. Await interactive desktop; no audio/route receipt and no Plan05 SUMMARY."
 ---
 
 # Project State
@@ -73,14 +73,19 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Plan07-05 Task01 is in progress: implementation/tests are committed; actual
-frontend tracer remains pending. The input preflight fails only inside the tool
-sandbox and passes in the authorized host launch context. Continue that
-tracer with per-command escalation; no macOS permission toggle is required.
-See phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md. Phase07 remains incomplete; keep frontend/device audibility and the
-remaining scenario requirements pending. Pause before named verification or
-shipping. Do not reopen Phase06 for administrative changes or an unchanged
-playthrough.
+Human action: return to the unlocked active macOS desktop. The actual frontend
+tracer cannot gain focus while login UI is frontmost; on-console/login booleans
+alone do not satisfy this precondition. No Accessibility toggle is requested:
+the outside-sandbox event-posting preflight already passes. No credentials or
+permissions were changed.
+
+Then continue `$gsd-execute-phase 07 --ws first-playable-game` from Plan07-05
+Task01's recorded checkpoint, verifying partial commits rather than restarting
+implementation. Plan05 has0/2 complete tasks despite committed code/tests.
+See [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
+Phase07 remains4/7 and incomplete. Plans06/07, named verification/UAT and shipping
+have not started. Full-step authorization persists; no repeated approval is
+needed once the actual interactive-session precondition is restored.
 
 ## Limits and preserved history
 
