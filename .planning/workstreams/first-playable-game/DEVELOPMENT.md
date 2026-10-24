@@ -205,17 +205,17 @@ and [project discovery index](../../LEARNINGS.md).
 
 ## Next GSD step
 
-Current2026-10-24 route: Phase07 remains5/7 plans complete; Plan05 is1/2.
-Two bounded audio windows exposed a stale derived clock bound and unequal earlier
-menu inputs. Both harness repairs are implemented. The focused input debug proves
-bounded zero-state transport in the pinned app with an original query fixture,
-plus actual-core callback behavior. Every sampled mask and the entire causal
-pair must match the requested history before exact common-music PCM comparison.
-Actual selected-game Cocoa/device controls remain pending. Continue with
-`$gsd-execute-phase 07 --ws first-playable-game`; establish desktop availability
-before the repaired bounded audio controls, then affected final integration.
-STATE.md and the current Plan05 checkpoint own routing. Do not start named
-verification/UAT or shipping before the execute boundary and user continuation.
+Current2026-10-24 route: Phase07 remains6/7 plans complete; Plan05 is2/2.
+Four actual audio controls pass repaired common input history, exact common music,
+route stages and full PCM replay. An independently reviewed custom continuation
+strictly revalidates those source-current traces before ten fresh visual roles;
+all visual and music/fire/release predicates pass. Earlier audio is preserved as
+prior actual acquisition, not relabeled new. No four audio windows were repeated.
+Physical audibility/recognizable music and effects remain unknown. Continue
+Plan07-07 inside the authorized `$gsd-execute-phase 07 --ws first-playable-game`
+for installed-consumer documentation and independent review, then final execution
+gates. No GUI is queued. STATE.md and the Plan05 summary own current progress.
+Do not start named verification/UAT or shipping before the execution boundary.
 
 Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):
 close fully machine-covered UAT from evidence, without a redundant approval

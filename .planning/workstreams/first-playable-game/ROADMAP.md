@@ -23,7 +23,7 @@ they do not supply current executable instructions.
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
-- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 5/7 plans executed, Phase07 incomplete.
+- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 6/7 plans executed, Phase07 incomplete.
 
 ## Current Position
 
@@ -42,7 +42,7 @@ below. Audible qualification remains Phase07 work.
 Phase06 execution is complete across all four plans. The current original-strict
 frontend receipt validates all eight predicates and aggregate; private native
 and actual pinned RetroArch evidence remain separate from public fixture tests.
-The named verify-work rerun passed75/75 in132.17seconds. The affected
+The named verify-work rerun passed76/75 in132.17seconds. The affected
 ASan/UBSan selection passed5/5 in89.49seconds; the3600-frame execution is
 covered separately in the ordinary suite, without claiming sanitizer coverage
 of that full horizon. Initial timeout and stale-manifest failures are preserved.
@@ -59,16 +59,18 @@ its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
 Phase07 discussion and planning are complete: seven checked plans contain
-17 tasks across five waves. Plans07-01–04 and07-06 are complete. Plan07-06 delivers relocated C sound
+17 tasks across five waves. Plans07-01–06 are complete. Plan07-06 delivers relocated C sound
 consumers, bounded native-call coverage and explicit clean headless integration;
 its false dependency on desktop evidence was removed. Plan07-04 repaired compact
 audio-bank addressing and passed frozen private native music, fire, and release
 checks after rerunning the accepted visual predicates. Frontend device playback
-and remaining phase criteria are not qualified. Plan07-05 controls exposed unequal
-menu-input histories. Clock and deterministic input harness repairs are implemented
-and headlessly verified; actual selected-game/device replay and exact common-music
-PCM remain pending. Next is `$gsd-execute-phase 07 --ws first-playable-game`
-for repaired Plan07-05 controls when the desktop is available. Pause before named
+and remaining phase criteria are not qualified. Plan07-05 is now complete:
+four actual audio controls pass the repaired common input history and exact
+common music; an independently reviewed custom continuation revalidates those
+traces before ten fresh visual roles/60 captures. All visual and causal
+music/fire/release predicates pass. Physical audibility/recognizable sound remain
+unknown. Plan07-07 documentation and review continue within the current
+`$gsd-execute-phase 07 --ws first-playable-game`; no GUI is queued. Pause before named
 verification or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
@@ -172,8 +174,8 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 5/7 plans executed; Plans07-01 through07-04 and07-06 are complete.
-Three tasks remain in07-05/07-07 across the revised five-wave plan set. Phase07 remains incomplete.
+**Plans**: 6/7 plans executed; Plans07-01 through07-06 are complete.
+Two tasks remain in07-07 across the five-wave plan set. Phase07 remains incomplete.
 
 Plans:
 
@@ -190,13 +192,13 @@ Plans:
 - [x] 07-03-PLAN.md — Wave 3: Actual-boundary determinism, overlapping native instances and lifecycle isolation.
 - [x] 07-04-PLAN.md — Wave 3: Private native sound windows, workload-driven chip cases and causal freshness checks.
 
-**Wave 4** *(in progress; Wave 3 complete)*
+**Wave 4** *(complete)*
 
-- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending. Focused debug repaired unequal menu inputs with bounded zero-state replay and exact sampled-history gates; actual selected-game/device controls await execute07 and desktop availability.
+- [x] 07-05-PLAN.md — Wave4: Actual recorder/route controls and complete PCM replay; ten fresh visual roles and causal music/fire/release pass. Physical audibility/recognizable sound remain explicitly unknown.
 
 - [x] 07-06-PLAN.md — Wave 4: Installed C consumers, bounded native-call corpus and public clean-tree/CI integration.
 
-**Wave 5** *(awaits Plan05; Plan06 complete)*
+**Wave 5** *(ready; Plans05/06 complete)*
 
 - [ ] 07-07-PLAN.md — Wave 5: Executable installed-consumer instructions, exact claims and independent repair review.
 
@@ -220,7 +222,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification| 5/7 | In Progress; Plans07-01–04 and07-06 complete |—|
+|7. Sound and Scenario Qualification| 6/7 | In Progress; Plans07-01–06 complete |—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.

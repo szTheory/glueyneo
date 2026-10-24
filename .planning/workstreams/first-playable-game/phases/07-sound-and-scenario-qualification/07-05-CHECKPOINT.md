@@ -1,6 +1,40 @@
 # Plan07-05 tracer checkpoint reconciliation
 
-## Current routing — deterministic input repair,2026-10-24
+## Current routing — Plan05 complete,2026-10-24
+
+Plan07-05 is complete2/2 with committed [summary](07-05-SUMMARY.md).
+Phase07 is incomplete6/7; Plan07-07 is now ready within the current authorized
+execute step. No additional game window is queued. Physical audibility and
+recognizable music/fire remain unknown; all six requirements remain Pending.
+
+The repaired four-role actual audio matrix exited0: all traces, current-source
+recorders/routes, full PCM/RGB replay, complete required input history and exact
+common music pass. The user then made the desktop available for ten visual boots.
+An independently reviewed ignored one-time driver revalidated those exact four
+traces through existing current readers, then invoked the unchanged full runner
+for ten fresh visual roles. No audio windows were repeated. All roles completed
+with zero exit and60 bound captures; all eight visual predicates plus aggregate
+and music/fire/release plus aggregate pass. This custom composition explicitly
+retains previous actual audio and fresh visual acquisition as separate records.
+The owner-only manifest binds driver, inputs, sources/contracts and final report.
+Independent final review passes20/20; no blocker. Elapsed visual continuation is
+1312.904seconds. Post-run host inventory found no RetroArch process.
+
+Affected CTest3/3 passes in148.62s; replay units15/15 and docs gate pass. Full
+wave integration initially passes78/79 in201.25s; the one failure is a stale
+pre-clock-repair semantics-test hash in the separate state inventory. Repair
+dc8a734a changes that hash and its source-manifest record; targeted inventory,
+mutation and semantics checks pass3/3 in0.29s. Failed outcomes are retained.
+A frozen-calibration diagnostic was rejected and not used for acceptance.
+Initial private driver preflights rejected an unnecessary shutdown-tail equality;
+the corrected check uses the established scenario horizon, while every captured
+PCM/chip row still passes the unchanged reader. No criteria/runtime changed.
+
+Continue Plan07-07 documentation, executable installed-consumer recipe and
+independent review inside `$gsd-execute-phase 07 --ws first-playable-game`.
+Named verification/UAT and shipping still require the workflow boundary.
+
+## Historical routing — deterministic input repair,2026-10-24
 
 The focused debug repaired acquisition of the common sampled input history.
 Normal/action retains its recorded masks; subsequent controls use bounded BSV1

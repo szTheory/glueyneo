@@ -8,11 +8,10 @@ status: provisional
 scope: "Development efficiency through Plan07-05; Phase07 execution remains incomplete"
 counts:
   decisions: 4
-  lessons: 7
+  lessons: 8
   patterns: 3
   surprises: 3
 missing_artifacts:
-  - 07-05-SUMMARY.md
   - 07-07-SUMMARY.md
   - 07-VERIFICATION.md
   - 07-UAT.md
@@ -22,8 +21,8 @@ tags: [emulator-development, developer-efficiency, headless, shared-desktop, det
 # Phase 07 Learnings: Sound and Scenario Qualification
 
 This is an interim extraction requested during execution, focused on development
-efficiency. It is not a completed-phase assessment. Plans01–04 and06 are complete;
-Plan05 is1/2 tasks complete and07 awaits its final evidence. The source artifacts own current implementation and
+efficiency. It is not a completed-phase assessment. Plans01–06 are complete;
+Plan07 documentation/review remains in progress. The source artifacts own current implementation and
 acceptance. Stable item IDs support later cross-project search; retain IDs for
 unchanged items when this file is regenerated. No sibling emulator has been
 inspected or changed for this extraction.
@@ -252,6 +251,32 @@ testing of the ordinary core; keep its evidence separate from game/device proof.
 [Plan05 checkpoint](07-05-CHECKPOINT.md); pinned RetroArch1.22.2
 [replay task](https://github.com/libretro/RetroArch/blob/v1.22.2/tasks/task_movie.c)
 and [Cocoa loop](https://github.com/libretro/RetroArch/blob/v1.22.2/ui/drivers/cocoa/cocoa_common.m).
+
+### GN-DEV-L008 — Reuse proven acquisition only through current validators
+
+After the replay repair, four actual audio controls passed. The final visual
+integration used a reviewed ignored one-time driver that supplied those exact
+trace objects to the unchanged full runner. Every trace was re-read through
+current source/contract/schedule, PCM, chip and replay validators before ten fresh
+visual roles. All visual and music/fire/release predicates passed. The four
+audio windows were not repeated. The continuation took1312.904seconds; this
+single observation is integration latency, not emulator speed or a measured
+aggregate time-saving benchmark.
+
+**Footguns:** Historical pixels alone cannot refresh current frontend integration.
+The frozen calibration report was rejected rather than promoted. Custom reuse
+must preserve earlier acquisition identities and label its collection route;
+logically related inputs do not justify mixing arbitrary passing reports.
+Compare route inputs through the defined scenario horizon, and validate every
+captured callback separately; ordinary shutdown may append different tail frames.
+Keep private orchestration manifests owner-only and hash-bound.
+**Transfer:** Before adding a reusable resume framework, an audited bounded local
+driver can test whether acquisition reuse has concrete value. A future maintained
+resume mode should earn its complexity through recurring use, keep the same
+validators and add stale/mixed-source negative controls. Do not bypass an
+integration criterion to avoid a desktop check.
+**Source:** [Plan05 summary](07-05-SUMMARY.md); input repair50bfdc45,
+source-current actual audio controls plus reviewed custom fresh visual campaign.
 
 ## Patterns
 
