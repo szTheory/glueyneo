@@ -186,7 +186,7 @@ Plans:
 
 **Wave 4** *(next; Wave 3 complete)*
 
-- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio tracer passed; combined-pose and delivery-total repairs verified offline. Fresh current-source frontend acceptance awaits restored desktop.
+- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending.
 
 **Wave 5** *(blocked on Wave 4 completion)*
 

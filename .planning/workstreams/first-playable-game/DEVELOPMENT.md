@@ -111,6 +111,10 @@ parallelism bounded and avoid running heavy builds/tests during live pacing
 measurements. No performance improvement or original-hardware timing claim is
 made by a faster retained-capture evaluation.
 
+Queryable efficiency lessons and measured limits are in the provisional
+[Phase07 extraction](phases/07-sound-and-scenario-qualification/07-LEARNINGS.md)
+and [project discovery index](../../LEARNINGS.md).
+
 ## Current implementation facts
 
 - Phase04 is accepted for its public fixture and bounded dependency workloads.

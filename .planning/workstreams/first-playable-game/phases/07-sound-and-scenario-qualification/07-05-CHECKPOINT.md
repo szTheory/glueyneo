@@ -296,3 +296,44 @@ Plan05 remains1/2, Phase07 remains4/7. Continue Task02's headless audio replay
 and controls preparation before any requested desktop window; Plans06/07 remain
 inside the authorized execute step. No SUMMARY or named verification/ship step
 has been started.
+
+
+### Headless complete-PCM replay — 2026-10-24
+
+RED `503c1aaf` requires exact callback PCM through an actual frame endpoint.
+GREEN `f0b9a560` extends the existing disposable libretro replay worker with
+optional bounded S16LE stereo PCM matching. Every batch is checked byte-for-byte
+against the complete recorded stream; it must finish exactly at a completed
+frame boundary, with one positive bounded batch per frame and no truncated
+suffix. The receipt binds audio stage/format, recorder metadata, adapter/route
+facts, scene/sound contracts, schedule and converter identities, plus existing
+core/evaluator/collector/helper/input/video/configuration identities. Audio is
+required explicitly for this lane; missing stages cannot fall back to RGB-only.
+The actual recorder file and source inputs are rechecked after replay.
+
+Original public callback, format, identity and negative tests pass15/15; the
+compiled original C fixture exercises nonzero PCM across ctypes in a child.
+qualification_frontend_replay passed1/1 in0.51seconds. A private headless probe
+reimported the selected media and matched the complete actual Task01 recorder
+PCM and bound full RGB capture in58.005seconds, with no frontend window, device
+playback or new device observation. The receipt and per-frame sample counts
+remain ignored locally. Retained visual reevaluation still passes in4.295seconds
+after this change. These are development-loop timings, not an emulation speed
+or physical-playback claim.
+
+The first probe failed before native replay because the recorder's restarted
+filename uses the default .mkv suffix while its checked bytes are the pinned WAV
+layout. An original synthetic regression reproduces that mismatch. Filename
+suffix no longer selects format: header, declared format, bounded owned path,
+byte counts and hashes decide it. The original failed result remains local.
+A test-fixture callback assertion also incorrectly demanded successful acceptance
+on intentionally invalid PCM; the callback now permits the expected zero return
+and the worker's latched-error path supplies the required failure.
+
+Task02 still needs actual fire-omission/release and muted/disabled-route controls,
+window/chip correlation and residual classification. The headless replay helper
+is implemented; production sound-runner integration is still pending. No new
+actual frontend run has been launched after the user's disruption report.
+The user's request for reusable, queryable cross-emulator lessons is captured
+in the provisional phase LEARNINGS and root discovery index; other projects
+have not been changed or scanned.

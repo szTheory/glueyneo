@@ -75,6 +75,9 @@ The local repository began with preparation only. During Phase 03 execution on 2
 - **Cost/clarity:** Small concrete modules, readable control flow and proportionate tests. Measure CI critical path/runner-minutes and bound parallelism; preserve cold paths. Optimize demonstrated bottlenecks rather than construct speculative frameworks.
 - **Planning:** Detail the current deliverable, outline the next milestone and keep the longer horizon revisable. Pause between named GSD steps for user direction and model selection. Apply METHODOLOGY.md to discussion, dependency choices and shift-left verification. Ship a truthful small alpha without allowing automation setup to displace emulation.
 
+Development-process lessons and transfer limits are discoverable through the
+[source-linked learning index](LEARNINGS.md).
+
 ## Key Decisions
 
 | Decision | Rationale | Outcome |

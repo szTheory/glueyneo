@@ -2,9 +2,9 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: executing
-stopped_at: Plan07-05 Task01 passed; Task02 pending while tightening headless development loop
-last_updated: "2026-10-24T19:28:00Z"
-state_head: 9f965b61
+stopped_at: Plan07-05 Task02 headless PCM/RGB replay passed; actual controls and production integration pending
+last_updated: "2026-10-24T19:49:26Z"
+state_head: f0b9a560
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7. Plan05 Task01 passed actual audio/adapter/route and all visual predicates at 9f965b61; 1/2 tasks complete. User requested fewer disruptive windows; continue headless tooling and Task02 before another targeted desktop acquisition. No SUMMARY."
+last_activity_desc: "Phase07 incomplete 4/7; Plan05 1/2. Headless visual reevaluation and complete PCM/RGB replay passed without desktop use. Actual Task02 controls and production integration pending. Provisional queryable lessons and root index recorded; no new GUI launch after disruption report."
 ---
 
 # Project State
@@ -76,12 +76,18 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 Continue authorized inline execution at Plan07-05 Task02. Task01's fresh actual
 frontend run passed all visual predicates, complete non-silent recording, active
 route and adapter totals. The user requested a less disruptive development loop.
-Keep work headless while promoting saved-evidence evaluation and a targeted
-audio tracer; explain the specific integration value and establish desktop
+Keep work headless: maintained retained-image evaluation and targeted audio
+acquisition routes exist, and complete PCM/RGB replay passed. Integrate audio
+replay into production Task02 controls; explain their specific value and establish desktop
 availability before a future foreground run. Complete Task02 and Plans06/07
 within this execute step. Plan05 is1/2; Phase07 remains4/7. No SUMMARY exists.
 See the [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
 Named verification/UAT and shipping have not started and retain their pauses.
+
+Provisional cross-emulator efficiency lessons are in
+[07-LEARNINGS.md](phases/07-sound-and-scenario-qualification/07-LEARNINGS.md),
+indexed from [the project learning index](../../LEARNINGS.md). Extraction is
+interim; Phase07 verification/UAT and Plan05–07 summaries are still absent.
 
 ## Limits and preserved history
 
@@ -125,7 +131,7 @@ workflow/model pauses and the public/private evidence split.
 ## Session
 
 Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task01 passed; Task02 and headless-loop improvements pending
+Stopped at: Plan07-05 Task02 headless PCM/RGB replay passed; actual controls and production integration pending
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics
