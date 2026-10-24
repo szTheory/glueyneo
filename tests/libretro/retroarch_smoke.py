@@ -183,20 +183,43 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
         if descriptor >= 0:
             os.close(descriptor)
     encoded = b"".join(chunks)
-    if (len(encoded) < 12 or encoded[:4] != b"RIFF" or encoded[8:12] != b"WAVE" or
-            struct.unpack_from("<I", encoded, 4)[0] != len(encoded) - 8):
-        raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete RIFF/WAVE file")
-    try:
-        import wave
-        with wave.open(io.BytesIO(encoded), "rb") as capture:
-            channels = capture.getnchannels()
-            sample_width = capture.getsampwidth()
-            sample_rate = capture.getframerate()
-            frame_count = capture.getnframes()
-            compression = capture.getcomptype()
-            samples = capture.readframes(frame_count)
-    except (EOFError, OSError, wave.Error) as error:
-        raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete WAV") from error
+    container = "riff_wave"
+    if (len(encoded) >= 56 and encoded[:8] == b"RIFF\0\0\0\0" and
+            encoded[12:24] == b"WAVE\0fmt \0\0\0" and
+            encoded[44:52] == b"data\0\0\0\0"):
+        # Pinned RetroArch v1.22.2 record/drivers/record_wav.c writes its
+        # wav_hdr_t directly: char[5] tags and ABI padding make 56 bytes.
+        # Recognize only this exact layout; it is explicitly not standard WAV.
+        # https://github.com/libretro/RetroArch/blob/v1.22.2/record/drivers/record_wav.c
+        riff_size, = struct.unpack_from("<I", encoded, 8)
+        fmt_size, = struct.unpack_from("<I", encoded, 24)
+        tag, channels, sample_rate, byte_rate, block, bits = struct.unpack_from(
+            "<HHIIHH", encoded, 28)
+        data_size, = struct.unpack_from("<I", encoded, 52)
+        if (riff_size != len(encoded) - 12 or fmt_size != 16 or tag != 1 or
+                channels != 2 or sample_rate != 48000 or byte_rate != 192000 or
+                block != 4 or bits != 16 or data_size != len(encoded) - 56 or
+                data_size % 4 != 0):
+            raise SmokeBlocked("audio-capture", "pinned recorder header is incomplete or unsupported")
+        container = "retroarch_v1_22_2_wav_padded56"
+        sample_width, compression = 2, "NONE"
+        frame_count = data_size // 4
+        samples = encoded[56:]
+    else:
+        if (len(encoded) < 12 or encoded[:4] != b"RIFF" or encoded[8:12] != b"WAVE" or
+                struct.unpack_from("<I", encoded, 4)[0] != len(encoded) - 8):
+            raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete RIFF/WAVE file")
+        try:
+            import wave
+            with wave.open(io.BytesIO(encoded), "rb") as capture:
+                channels = capture.getnchannels()
+                sample_width = capture.getsampwidth()
+                sample_rate = capture.getframerate()
+                frame_count = capture.getnframes()
+                compression = capture.getcomptype()
+                samples = capture.readframes(frame_count)
+        except (EOFError, OSError, wave.Error) as error:
+            raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete WAV") from error
     expected_bytes = frame_count * 4
     if (channels != 2 or sample_width != 2 or sample_rate != 48000 or
             compression != "NONE" or frame_count <= 0 or len(samples) != expected_bytes):
@@ -212,6 +235,7 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
         raise SmokeBlocked("audio-capture", "frontend audio capture is silent")
     return {
         "status": "pass",
+        "container": container,
         "stage": "frontend_libretro_audio_callback_pre_flush",
         "format": "pcm_s16le_interleaved_stereo",
         "sample_rate_hz": sample_rate,
@@ -251,6 +275,12 @@ def parse_frontend_audio_route(log_path: Path, *, control: str) -> dict[str, obj
         text,
     )
     driver = driver_match.group(1).lower() if driver_match else "unknown"
+    # This driver-owned initialization message is not translated, unlike the
+    # generic driver-selection message. Still require the separate started log.
+    if driver == "unknown" and re.search(
+            r"\[CoreAudio3\] Using buffer size of [1-9][0-9]* bytes: "
+            r"\(latency = [0-9]+ ms\)\.", text):
+        driver = "coreaudio3"
     started = bool(re.search(r"(?i)started synchronous audio driver|audio driver initialized", text))
     enabled = control != "disabled"
     muted = control == "muted"
@@ -289,6 +319,7 @@ def frontend_audio_evidence_is_valid(capture: object, route: object, *,
         "capture_finished_ns", "capture_mtime_ns",
     )
     if (capture.get("status") != "pass" or
+            capture.get("container") not in ("riff_wave", "retroarch_v1_22_2_wav_padded56") or
             capture.get("stage") != "frontend_libretro_audio_callback_pre_flush" or
             capture.get("format") != "pcm_s16le_interleaved_stereo" or
             any(type(capture.get(field)) is not int for field in integer_fields) or

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -3166,7 +3167,8 @@ class FrontendAudioCaptureTests(unittest.TestCase):
         validate = getattr(smoke, "frontend_audio_evidence_is_valid", None)
         self.assertTrue(callable(validate), "audio evidence needs strict stage, format, age, and route binding")
         capture = {
-            "status": "pass", "stage": "frontend_libretro_audio_callback_pre_flush",
+            "status": "pass", "container": "riff_wave",
+            "stage": "frontend_libretro_audio_callback_pre_flush",
             "format": "pcm_s16le_interleaved_stereo", "sample_rate_hz": 48000,
             "channels": 2, "sample_width_bytes": 2, "sample_frames": 2,
             "pcm_bytes": 8, "pcm_sha256": "a" * 64, "recording_sha256": "b" * 64,
@@ -3179,7 +3181,7 @@ class FrontendAudioCaptureTests(unittest.TestCase):
                   "driver_initialized": True, "route_state": "active-driver-initialized",
                   "control_status": "pass"}
         self.assertTrue(validate(capture, active, expected_control="normal"))
-        for field, value in (("stage", "device-output"), ("format", "float32-stereo"),
+        for field, value in (("container", "unannounced"), ("stage", "device-output"), ("format", "float32-stereo"),
                              ("sample_rate_hz", 44100), ("capture_mtime_ns", 201),
                              ("pcm_sha256", "bad"), ("nonzero_samples", 0)):
             with self.subTest(field=field):
