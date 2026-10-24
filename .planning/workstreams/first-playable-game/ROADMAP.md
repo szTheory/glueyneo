@@ -42,7 +42,7 @@ below. Audible qualification remains Phase07 work.
 Phase06 execution is complete across all four plans. The current original-strict
 frontend receipt validates all eight predicates and aggregate; private native
 and actual pinned RetroArch evidence remain separate from public fixture tests.
-The named verify-work rerun passed76/75 in132.17seconds. The affected
+The named verify-work rerun passed75/75 in132.17seconds. The affected
 ASan/UBSan selection passed5/5 in89.49seconds; the3600-frame execution is
 covered separately in the ordinary suite, without claiming sanitizer coverage
 of that full horizon. Initial timeout and stale-manifest failures are preserved.
