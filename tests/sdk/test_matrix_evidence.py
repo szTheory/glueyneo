@@ -229,6 +229,17 @@ class MvsLaneTests(unittest.TestCase):
                     with self.assertRaises(verify_sdk.VerificationError):
                         verify_sdk.collect_audio_call_lane("sdk-debug")
 
+    def test_native_call_sanitizer_uses_actual_asan_status(self) -> None:
+        with mock.patch.object(verify_sdk, "collect_audio_call_lane", return_value={"outcome":"pass"}) as run:
+            result=verify_sdk.collect_sanitized_audio_calls({"outcome":"pass", "lanes":[
+                {"lane":"asan-ubsan", "status":"unsupported", "unsupported_reason":"runtime absent"}]})
+            self.assertEqual(result["outcome"],"unsupported")
+            run.assert_not_called()
+            result=verify_sdk.collect_sanitized_audio_calls({"outcome":"pass", "lanes":[
+                {"lane":"asan-ubsan", "status":"passed"}]})
+            self.assertEqual(result["outcome"],"pass")
+            run.assert_called_once_with("sdk-asan-ubsan")
+
     def test_mvs_lane_rejects_omitted_failure_diagnostics(self) -> None:
         names = sorted(verify_sdk.CTEST_CASES["mvs"])
         identity = {"source_revision": "a" * 40,
