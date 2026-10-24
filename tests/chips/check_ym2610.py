@@ -245,14 +245,16 @@ set_property(TARGET ym2610_installed_consumer PROPERTY C_EXTENSIONS OFF)
         if shared == "OFF" and "-lc++" not in consumer_build_result.stdout and "-lstdc++" not in consumer_build_result.stdout:
             raise RuntimeError(f"{linkage} C consumer link omitted its C++ runtime target dependency")
         summary = re.search(r"(\d+) Tests (\d+) Failures (\d+) Ignored", execution.stdout)
-        if summary is None or tuple(map(int, summary.groups())) != (5, 0, 0):
+        if (summary is None or tuple(map(int, summary.groups())) != (8, 0, 0) or
+                any(re.search(r":" + re.escape(name) + r":PASS(?:\s|$)", execution.stdout) is None
+                    for name in report["direct_consumer"]["tests"])):
             raise RuntimeError(f"{linkage} installed consumer tests did not all pass")
         results[linkage] = {
             "status": "pass", "source_revision": source_revision(),
             "configuration": "Release", "build_shared_libs": shared,
             "prefix": str(prefix.relative_to(report_path.parents[2])),
             "consumer_language": "C17", "link_driver": "C compiler with C++ runtime from imported CMake target",
-            "tests": 5, "failures": 0,
+            "tests": 8, "failures": 0,
             "configure_output_sha256": hashlib.sha256(
                 (configure.stdout + consumer_configure.stdout).encode()
             ).hexdigest(),
@@ -266,7 +268,10 @@ set_property(TARGET ym2610_installed_consumer PROPERTY C_EXTENSIONS OFF)
                               if name.startswith("_ym2610_candidate_"))
             unexpected = sorted(name for name in nm.stdout.splitlines()
                                 if name.startswith("__Z") or name.startswith("_ZN"))
-            if unexpected or len(exported) != 10:
+            expected_exports = {"_ym2610_candidate_" + name for name in (
+                "create", "destroy", "reset", "write", "read", "clock", "sample_rate",
+                "observe", "diagnostics_clear", "test_create_oom", "test_probe_read", "test_throw")}
+            if unexpected or set(exported) != expected_exports:
                 raise RuntimeError(
                     f"unexpected shared exports: ym2610={exported}, C++={unexpected}"
                 )
