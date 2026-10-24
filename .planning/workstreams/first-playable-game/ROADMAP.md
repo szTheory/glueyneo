@@ -164,7 +164,7 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 2/7 plans executed; Plans07-01 and 07-02 are complete and 11 tasks remain across the six-wave plan set. Phase07 remains incomplete.
+**Plans**: 3/7 plans executed; Plans07-01 through 07-03 are complete and 9 tasks remain across the six-wave plan set. Phase07 remains incomplete.
 
 Plans:
 
@@ -176,9 +176,9 @@ Plans:
 
 - [x] 07-02-PLAN.md — Wave 2: Source-built sound fixture, native/libretro parity and callback controls.
 
-**Wave 3** *(blocked on Wave 2 completion)*
+**Wave 3** *(Plan07-03 complete; Plan07-04 next)*
 
-- [ ] 07-03-PLAN.md — Wave 3: Actual-boundary determinism, overlapping native instances and lifecycle isolation.
+- [x] 07-03-PLAN.md — Wave 3: Actual-boundary determinism, overlapping native instances and lifecycle isolation.
 - [ ] 07-04-PLAN.md — Wave 3: Private native sound windows, workload-driven chip cases and causal freshness checks.
 
 **Wave 4** *(blocked on Wave 3 completion)*
@@ -213,7 +213,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification| 2/7 | In Progress; Plans07-01–02 complete |—|
+|7. Sound and Scenario Qualification| 3/7 | In Progress; Plans07-01–03 complete |—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.
