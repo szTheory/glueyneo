@@ -36,6 +36,7 @@ inspected or changed for this extraction.
 | Fresh actual frontend campaign: one audio tracer plus ten visual roles, six captures per visual role | Approximately24minutes | Repeated foreground windows | Actual recorder/adapter/route and complete current-source visual integration at the acquisition identity |
 | Reevaluate those sixty saved PNGs with original transfer bindings and current pixel predicates | 4.31seconds initially; 4.01seconds after final route changes; 4.295seconds after PCM replay extension | None | Retained visual diagnosis, with no native execution or refreshed device observation |
 | Reimport and replay the saved actual audio trace through the real libretro core, comparing every PCM byte and bound full RGB | 58.005seconds | None; no audio playback | Complete callback-stage transfer agreement at an actual completed frame endpoint |
+| Reevaluate saved normal/action audio windows after the entry/fire-selector repair | 0.825seconds initially; 0.923seconds after final diagnostic CLI changes | None; no native execution or playback | Recorded frame/chip/window alignment; omission-control qualification remains pending |
 
 These are different operations, not interchangeable acceptance tests or a claimed
 emulator speedup. They are single local development observations, not a repeated
@@ -122,6 +123,15 @@ promote recurring diagnostics into maintained tooling.
 **Source:** [07-05 checkpoint](07-05-CHECKPOINT.md); RED `dfd91843`, GREEN `b84cb2f5`,
 maintained offline route `61fceea0`.
 
+A later single authorized audio window passed real capture/route/replay checks,
+but retained-window analysis found that an earlier A-button menu confirmation
+was counted as another firing onset. The selector now uses the frozen firing and
+release windows with the existing64-frame allowance, retaining ambiguity as
+failure. Original synthetic menu/fire controls and the exact saved stream verify
+the repair without another foreground run. Audio analysis keeps old producer
+identity and current evaluation separate.
+**Additional source:** `128469c8`, `580ba07e`, [07-05 checkpoint](07-05-CHECKPOINT.md).
+
 ### GN-DEV-L002 — Complete PCM equality needs a demonstrated common stage and endpoint
 
 Frontend batch acceptance, recorded callback PCM, resampled output, active device
@@ -144,7 +154,10 @@ failing without ever reaching its first audio tracer. Audio-first ordering and
 an explicit audio-only option make recorder/route faults reachable independently.
 
 **Context:** Keep failed captures. Unit/synthetic controls precede real acquisition;
-passing a tracer still does not complete the larger integration matrix.
+passing a tracer still does not complete the larger integration matrix. The
+normal sound pair is checked for exact common music before muted/disabled
+windows are opened; an unknown-music control requires that early stop. Changing
+execution order does not relax the frozen acceptance thresholds.
 **Source:** [07-05 checkpoint](07-05-CHECKPOINT.md); `aaf43548`, `07bc1dee`, `61fceea0`.
 
 ### GN-DEV-L004 — Separate development latency from emulator performance

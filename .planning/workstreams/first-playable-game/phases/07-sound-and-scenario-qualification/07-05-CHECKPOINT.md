@@ -337,3 +337,67 @@ actual frontend run has been launched after the user's disruption report.
 The user's request for reusable, queryable cross-emulator lessons is captured
 in the provisional phase LEARNINGS and root discovery index; other projects
 have not been changed or scanned.
+
+## Current production preparation and one-window verification — 2026-10-24
+
+RED `b1e65b63` and GREEN `51373b0b` add private per-frame chip deltas to the opt-in
+observer only. Rows bind sequence, input mask, actual clocks, produced audio
+frames, reset evidence and family counters. Watchdog reset counts are compared
+explicitly as well as counter rollback. Normal adapter builds have no observer
+calls/logs. Original observer/parser and closure checks passed7/7 in10.99seconds.
+A rebuilt observer core matched retained complete PCM and RGB in58.036seconds
+without a window, playback or a new device observation.
+
+RED `a525e49a` and GREEN `dd61a514` bind production normal/control/muted/disabled
+trace transport to complete replay while normalized media remains alive. Chip
+rows must match every replayed callback count and collected input/clock prefix.
+A missing durable trace report cannot pass. The three affected CTest checks
+passed3/3 in146.59seconds.
+
+RED `07691a09` and GREEN `dcd2fbb8` prepare paired actual frontend controls,
+bounded window files and the frozen music/fire/release evaluator. Normalized
+windows retain their established `bytes` count; raw producer `pcm_bytes` remains
+separate. Both native and normalized reads are bounded before reading. Saved
+native music/fire/release reevaluation passes without executing the guest. The
+five-test gate passed5/5 in157.29seconds. Actual controls remain unacquired.
+
+The user made the desktop available for exactly one targeted audio check after
+tests. The maintained `--frontend-audio-only` command exited0 at `dcd2fbb8`:
+complete non-silent recording, initialized route, adapter totals, full PCM/RGB
+replay and per-frame input/clock/chip alignment passed. It launched one foreground
+boot, closed it, and returned to background replay. The owned frontend slot is
+clear. No other route control or visual campaign ran under that answer.
+
+Saved-data analysis then failed `frontend-fire-onset`: ordinary entry also uses
+A for menu/character confirmation. RED `128469c8` and GREEN `580ba07e` select
+unique transitions only in the frozen firing/release windows, preserve the
+64-frame allowance and reject ambiguity. The failed probe remains local. The
+maintained `frontend_replay.py --evaluate-audio-trace` diagnostic validates original
+source/receipt identities separately from current evaluation. Live controls
+still require current-source receipts; this is not an acceptance bypass.
+
+Audio analysis passes in0.825seconds initially and0.923seconds after final CLI
+changes, with all three action windows aligned and family output observed.
+There is no actual omission-control recording, so causal music/fire/release
+outcomes remain unknown. Retained visual analysis still passes all predicates
+in3.974seconds. This selector repair required no further native execution,
+playback, device observation or GUI acquisition. The affected three-test gate
+passed3/3 in145.98seconds; replay units passed15/15 and the focused frontend
+selection passed7/7. These timings describe distinct development operations,
+not emulation speed or measured aggregate time saved.
+
+The ordering regression and repair `28d29ac6` stop after the normal sound pair
+if exact common music is absent, before opening muted/disabled controls. This
+also precedes the ten visual boots. Criteria remain unchanged. The original
+unknown-music test requires that early stop; qualification_runner passed1/1 in
+131.53seconds after the repair.
+
+Plan05 remains1/2 tasks complete; Phase07 remains4/7 plans. Production controls
+and causal-window evaluation are prepared. Actual paired/route controls, final
+affected integration and residual classification remain. Further foreground work
+is queued for a suitable desktop window; the previous answer covered the single
+check already completed. This is a shared resource constraint, not a lifetime
+observation quota or a new execution-approval protocol. No Plan05 SUMMARY or
+named verify-work/UAT/shipping step has started. Continue with
+`$gsd-execute-phase 07 --ws first-playable-game` when the remaining foreground
+work can be scheduled; keep ordinary development headless.

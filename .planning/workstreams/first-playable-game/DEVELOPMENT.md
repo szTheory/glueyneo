@@ -79,6 +79,23 @@ result is labeled `retained_frontend_evaluated`, `new_frontend_observation=false
 behavioral aggregate exits nonzero. This is a diagnostic lane, not a replacement
 for current-core execution or a new frontend acceptance receipt.
 
+Evaluate a specific retained normal/action audio trace without playback or
+native execution:
+
+```sh
+python3 tools/mvs/frontend_replay.py \
+  --evaluate-audio-trace "local/qualification/phase06/run-<run-id>/frontend-audio-trace.json" \
+  --scene-contract local/qualification/phase06-contract.json \
+  --sound-contract local/qualification/phase07-sound-contract.json
+```
+
+This validates original receipt and PCM/chip/input/clock bindings, then applies
+the current window selector. It preserves acquisition identities, reports no new
+device observation and leaves paired causal outcomes unknown without the omission
+control. This is an analysis lane; the production control matrix still requires
+current-source receipts. Earlier menu confirmation using the same A key must not
+be mistaken for the frozen firing event.
+
 When the desktop is available and only the recorder/route needs measurement:
 
 ```sh
@@ -91,7 +108,11 @@ python3 tools/mvs/qualify_local_boot.py --active-scene frontend \
 This is explicitly foreground, retains the same per-invocation bounds, and skips
 the ten visual boots. Its result is `active_scene_frontend_audio_recorded` with
 unknown visual predicates. It cannot satisfy full-scene acceptance. The command
-without that last option remains the complete integration campaign.
+without that last option remains the complete integration campaign. Its sound
+matrix has normal action/control plus muted and disabled action runs. It tests
+exact common music immediately after the normal pair, before opening the other
+two route controls. All required sound receipts precede the ten visual boots.
+Do not use this full campaign as the default repair loop.
 
 Prefer existing local C/libretro tools over adding a container, display server or
 capture dependency to get a headless loop. Docker is a possible later Linux

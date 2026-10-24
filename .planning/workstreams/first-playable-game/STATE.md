@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: executing
-stopped_at: Plan07-05 Task02 headless PCM/RGB replay passed; actual controls and production integration pending
-last_updated: "2026-10-24T19:49:26Z"
-state_head: f0b9a560
+status: awaiting_human_action
+stopped_at: Plan07-05 Task02 prepared; one audio-only check passed, remaining foreground controls queued
+last_updated: "2026-10-24T20:46:27.511Z"
+last_activity: 2026-10-24
+state_head: 28d29ac65279f029ef3e5accbd0fbb2c098af039
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 77
   completed_plans: 74
 milestone_name: First Playable Game
-last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7; Plan05 1/2. Headless visual reevaluation and complete PCM/RGB replay passed without desktop use. Actual Task02 controls and production integration pending. Provisional queryable lessons and root index recorded; no new GUI launch after disruption report."
+last_activity_desc: Phase07 incomplete 4/7, Plan05 1/2. One selected audio-only check passed at dcd2fbb8. Menu/fire selector fixed from saved evidence; maintained audio reanalysis takes about one second. Controls prepared and tests pass; additional foreground availability not yet scheduled. Lessons/index updated.
 ---
 
 # Project State
@@ -73,15 +73,17 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Continue authorized inline execution at Plan07-05 Task02. Task01's fresh actual
-frontend run passed all visual predicates, complete non-silent recording, active
-route and adapter totals. The user requested a less disruptive development loop.
-Keep work headless: maintained retained-image evaluation and targeted audio
-acquisition routes exist, and complete PCM/RGB replay passed. Integrate audio
-replay into production Task02 controls; explain their specific value and establish desktop
-availability before a future foreground run. Complete Task02 and Plans06/07
-within this execute step. Plan05 is1/2; Phase07 remains4/7. No SUMMARY exists.
-See the [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
+Continue authorized inline execution at Plan07-05 Task02. Its production paired
+and route controls are prepared, with complete PCM/RGB/chip/input/clock binding.
+The user-selected single foreground check passed and closed. An entry/fire
+selector defect was then repaired and verified from retained data without another
+window. The additional actual controls and final integration still need a suitable
+desktop window. The prior availability answer covered the one check completed;
+do not start more foreground runs silently. Keep ordinary work headless. This is
+resource scheduling, not a new development permission or lifetime observation
+limit. Complete Task02 and then Plans06/07 inside the same execute step.
+Plan05 is1/2; Phase07 remains4/7. No SUMMARY exists. See the
+[checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
 Named verification/UAT and shipping have not started and retain their pauses.
 
 Provisional cross-emulator efficiency lessons are in
@@ -130,8 +132,10 @@ workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task02 headless PCM/RGB replay passed; actual controls and production integration pending
+Last Activity: 2026-10-24
+
+Last session: 2026-10-24T20:42:53Z
+Stopped at: Plan07-05 Task02 prepared; one audio-only check passed, remaining foreground controls queued
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

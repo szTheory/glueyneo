@@ -167,7 +167,7 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 4/7 plans executed; Plans07-01 through 07-04 are complete and 6 tasks remain across the six-wave plan set. Phase07 remains incomplete.
+**Plans**: 4/7 plans executed; Plans07-01 through 07-04 are complete and 5 tasks remain across the six-wave plan set. Phase07 remains incomplete.
 
 Plans:
 
@@ -184,7 +184,7 @@ Plans:
 - [x] 07-03-PLAN.md — Wave 3: Actual-boundary determinism, overlapping native instances and lifecycle isolation.
 - [x] 07-04-PLAN.md — Wave 3: Private native sound windows, workload-driven chip cases and causal freshness checks.
 
-**Wave 4** *(next; Wave 3 complete)*
+**Wave 4** *(in progress; Wave 3 complete)*
 
 - [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending.
 
