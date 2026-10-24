@@ -3036,11 +3036,12 @@ class ImporterTests(unittest.TestCase):
             chip = window["chip_observation"]
             self.assertEqual(chip["version"], 1)
             self.assertLessEqual(len(chip["register_events"]), 32)
+            self.assertIn("chip_frames", window)
             chip_frames = window["chip_frames"]
             self.assertEqual([frame["frame"] for frame in chip_frames], [0, 1, 2])
             for counter in (
                     "chip_clocks", "fm_key_on_writes", "fm_key_off_writes",
-                    "fm_voice_register_writes", "ssg_register_writes",
+                    "fm_register_writes", "ssg_register_writes",
                     "adpcm_a_register_writes", "adpcm_a_reads",
                     "adpcm_b_register_writes", "adpcm_b_reads",
                     "native_nonzero_frames"):
@@ -3329,6 +3330,20 @@ class ImporterTests(unittest.TestCase):
                 for frame in (3, 4)
             ],
             "chip_observation": chip,
+            "chip_frames": [
+                {"frame": 3, "chip_clocks": 100,
+                 "fm_key_on_writes": 1, "fm_key_off_writes": 0,
+                 "fm_register_writes": 0, "ssg_register_writes": 0,
+                 "adpcm_a_register_writes": 0, "adpcm_a_reads": 0,
+                 "adpcm_b_register_writes": 0, "adpcm_b_reads": 0,
+                 "native_nonzero_frames": 0},
+                {"frame": 4, "chip_clocks": 100,
+                 "fm_key_on_writes": 0, "fm_key_off_writes": 0,
+                 "fm_register_writes": 0, "ssg_register_writes": 0,
+                 "adpcm_a_register_writes": 0, "adpcm_a_reads": 0,
+                 "adpcm_b_register_writes": 0, "adpcm_b_reads": 0,
+                 "native_nonzero_frames": 0},
+            ],
             "board_observations": board,
         }
         pcm = struct.pack("<hhhhhhhh", 1, -1, 2, -2, 3, -3, 4, -4)
@@ -3345,6 +3360,13 @@ class ImporterTests(unittest.TestCase):
                 {**observation, "chip_observation": malformed_family},
                 {**observation, "board_observations": malformed_board},
                 {**observation, "board_observations": decreasing_cycles},
+                {**observation, "chip_frames": [observation["chip_frames"][0]]},
+                {**observation, "chip_frames": [
+                    observation["chip_frames"][0],
+                    {**observation["chip_frames"][1], "frame": 5}]},
+                {**observation, "chip_frames": [
+                    observation["chip_frames"][0],
+                    {**observation["chip_frames"][1], "chip_clocks": 99}]},
                 {key: value for key, value in observation.items()
                  if key != "chip_observation"},
         ):

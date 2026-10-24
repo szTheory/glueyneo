@@ -4016,6 +4016,68 @@ static void check_sound_ym_registers(void) {
     gn_mvs_sound_destroy(&sound);
 }
 
+/* The selected importer stores the compact 128 KiB audio program. MAME's
+ * pinned NEO_BIOS_AUDIO_128K loader reloads that source at 0x10000 before its
+ * bank formula is applied, so the compact consumer must translate a mapped
+ * address back by that reload base rather than treating the expanded offset
+ * as an index into the compact bytes. */
+static void check_sound_compact_audio_bank_windows(void) {
+    uint8_t cart[0x20000u];
+    for (size_t index = 0u; index < sizeof(cart); ++index) {
+        cart[index] = (uint8_t)(index ^ (index >> 12u) ^
+                                ((index >> 16u) * 0x53u));
+    }
+    static const struct {
+        uint8_t region;
+        uint8_t bank;
+        uint8_t shift;
+        uint16_t window;
+        uint16_t first;
+        uint16_t last;
+    } cases[] = {
+        {0u, 0x1eu, 11u, 0xf000u, 0xf000u, 0xffffu},
+        {1u, 0x0eu, 12u, 0xe000u, 0xe000u, 0xefffu},
+        {2u, 0x06u, 13u, 0xc000u, 0xc000u, 0xdfffu},
+        {3u, 0x02u, 14u, 0x8000u, 0x8000u, 0xbfffu},
+    };
+    for (size_t case_index = 0u;
+         case_index < sizeof(cases) / sizeof(cases[0]); ++case_index) {
+        const uint16_t addresses[] = {cases[case_index].first,
+                                      cases[case_index].last};
+        for (size_t address_index = 0u;
+             address_index < sizeof(addresses) / sizeof(addresses[0]);
+             ++address_index) {
+            const uint16_t address = addresses[address_index];
+            const size_t bank_base =
+                ((size_t)cases[case_index].bank << cases[case_index].shift) &
+                (sizeof(cart) - 1u);
+            const size_t relative = (size_t)address - cases[case_index].window;
+            const size_t compact_offset = bank_base + relative;
+            const size_t expanded_offset = 0x10000u +
+                (((size_t)cases[case_index].bank << cases[case_index].shift) &
+                 0xffffu) + relative;
+            assert(compact_offset < sizeof(cart));
+            assert(expanded_offset < sizeof(cart));
+            assert(cart[compact_offset] != cart[expanded_offset]);
+
+            const uint8_t read_program[] = {
+                0x3au, (uint8_t)address, (uint8_t)(address >> 8u),
+                0x32u, 0x00u, 0xf8u, 0x76u,
+            };
+            memcpy(cart, read_program, sizeof(read_program));
+            gn_mvs_sound sound;
+            assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
+            sound.cart_selected = 1u;
+            sound.banks[cases[case_index].region] = cases[case_index].bank;
+            assert(gn_mvs_sound_advance(&sound, 600u) == GN_STATUS_OK);
+            assert(sound.ram[0] == cart[compact_offset]);
+            assert(sound.ram[0] != cart[expanded_offset]);
+            assert(sound.failure_reason == GN_MVS_FAILURE_REASON_NONE);
+            gn_mvs_sound_destroy(&sound);
+        }
+    }
+}
+
 /* Derived oracle: the pinned audio_io_map plus MAME's default unmapped-write
  * handler (S31-S31c) discards writes outside its explicit handlers. Enumerate
  * the map complement rather than deriving any program from private media. */
@@ -4211,6 +4273,7 @@ static void check_sound_ym_timers(void) {
 
 static void check_sound_clock_and_sources(void) {
     check_sound_ym_registers();
+    check_sound_compact_audio_bank_windows();
     check_sound_ym_timers();
     check_sound_ym_sample_bounds();
     uint8_t *cart = (uint8_t *)calloc(0x20000u, 1u);
