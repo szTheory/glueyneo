@@ -3328,7 +3328,7 @@ class ImporterTests(unittest.TestCase):
                 frozen, require_frozen=True)
 
         with mock.patch.object(qualification, "validate_scene_contract",
-                               return_value=("active_scene_contract_valid", scene)), \
+                               return_value=("active_scene_contract_valid", scene)) as validate_scene, \
              mock.patch.object(qualification, "_read_phase07_sound_contract",
                                return_value=calibration), \
              mock.patch.object(qualification, "ensure_fresh_qualifier",
@@ -3353,6 +3353,7 @@ class ImporterTests(unittest.TestCase):
                 Path("local/roms"), Path("local/qualification/phase06-contract.json"),
                 Path("local/qualification/phase07-sound-contract.json"))
         self.assertEqual(result["status"], "active_scene_sound_contract_frozen")
+        self.assertFalse(validate_scene.call_args.kwargs["check_current_identity"])
         self.assertEqual(result["sound_outcomes"], {
             "music": "unknown", "fire": "unknown", "release": "unknown",
             "overall": "unknown",

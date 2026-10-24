@@ -2753,8 +2753,12 @@ def freeze_phase07_sound_contract(
         return {"status": "active_sound_contract_rejected",
                 "private_identity_recorded": False,
                 "sound_outcomes": unknown}
+    # Phase 07's calibration reruns the accepted visual predicates under the
+    # current evaluator. Keep Phase 06's immutable contract and evidence as the
+    # scenario source, without requiring its historical evaluator digest to
+    # match the Phase 07 evaluator that will be bound into this freeze.
     scene_status, scene = validate_scene_contract(
-        scene_contract_path, input_root, check_current_identity=True)
+        scene_contract_path, input_root, check_current_identity=False)
     calibration = _read_phase07_sound_contract(
         sound_contract_path, require_frozen=False)
     freshness = ensure_fresh_qualifier()
