@@ -3319,6 +3319,17 @@ class ImporterTests(unittest.TestCase):
             self.assertFalse((root / "frontend-case.json").exists(),
                              "a failed first audio trace must stop before visual expansion")
             self.assertNotEqual(result["predicate_results"]["overall"], "pass")
+            audio.return_value = {"status": "pass", "capture_status": "pass",
+                                  "route_status": "pass"}
+            result = q.run_active_scene_frontend(
+                root, None, root / "scene.json",
+                sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
+            self.assertEqual(audio.call_count, 2)
+            self.assertTrue((root / "frontend-case.json").exists(),
+                            "a passing tracer must still run the visual campaign")
+            self.assertEqual(result["audio_evidence"]["status"], "pass")
+            self.assertNotEqual(result["predicate_results"]["overall"], "pass",
+                                "audio alone cannot satisfy visual acceptance")
 
     def test_phase07_frontend_accepts_bound_sound_contract(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -6409,6 +6420,7 @@ def main() -> int:
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
             ImporterTests("test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm"),
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
+            ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
             ImporterTests("test_phase06_frontend_dispatch_requires_actual_bound_predicates"),

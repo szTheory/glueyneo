@@ -5529,6 +5529,23 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     if report_directory is None:
         return {**failure, "status": "private_capture_path_unavailable"}
     smoke = _load_retroarch_smoke()
+    # Prove the first actual audio seam before spending the bounded visual
+    # campaign. A missing recorder/route must be diagnosed at the tracer, not
+    # hidden behind ten prerequisite boots that consume the desktop window.
+    audio_trace = {"status": "not-run", "capture_status": "unknown",
+                   "route_status": "unknown", "audibility": "unknown",
+                   "recognizable_sound": "unknown"}
+    if not calibrate:
+        expected_identity = dict(frontend["app_identity"], core_sha256=core["sha256"])
+        audio_trace = _run_active_scene_audio_trace(
+            input_root, importer, contract, schedule, core, sources, smoke,
+            sound_contract=sound_contract, contract_path=contract_path,
+            sound_contract_path=sound_contract_path, scene_digest=scene_digest,
+            sound_digest=sound_digest, expected_app_identity=expected_identity)
+        if audio_trace.get("status") != "pass":
+            return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
+                    ("status", "capture_status", "route_status", "audibility",
+                     "recognizable_sound")}}
     invocations = []
     runs = {}
     identities_ok = True
@@ -5657,14 +5674,6 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             not _phase07_contract_files_unchanged(
                 contract_path, scene_digest, sound_contract_path, sound_digest)):
         identities_ok = False
-    audio_trace = (_run_active_scene_audio_trace(
-        input_root, importer, contract, schedule, core, sources, smoke,
-        sound_contract=sound_contract, contract_path=contract_path,
-        sound_contract_path=sound_contract_path, scene_digest=scene_digest,
-        sound_digest=sound_digest, expected_app_identity=app_identity)
-        if identities_ok and not calibrate else
-        {"status": "not-run", "capture_status": "unknown", "route_status": "unknown",
-         "audibility": "unknown", "recognizable_sound": "unknown"})
     if "control" in runs.get("right", {}):
         neutral = runs["right"]["control"]
         runs["scene"] = {"status": "complete", "t0": neutral[0], "endpoint": neutral[-1]}
