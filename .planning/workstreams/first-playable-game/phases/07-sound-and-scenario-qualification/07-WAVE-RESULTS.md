@@ -58,3 +58,17 @@ digest, reflecting the intentional fixture/CTest integration; owned CPU code,
 state and behavioral acceptance are unchanged. Schema/codebase drift hooks
 remain nonblocking. Plan07-03 and07-04 are ready; they serialize under the
 project's disabled-worktree configuration. Phase07 remains incomplete at2/7.
+
+
+## Wave3 integration gate
+
+After Plans07-03/04 (`1d945c73`), the configured owned-debug build passes;
+fresh full CTest passes77/77 in127.86 seconds. Plan03 includes native
+actual-boundary/overlap/lifecycle evidence (debug2/2, ASan/UBSan4/4,
+focused TSan1/1). Plan04 repaired compact sound-program bank translation,
+then fresh frozen native qualification passed the nine retained visual
+predicates and native music/fire/release. Its failed/silent/stale receipts stay
+local and remain failed/unknown history. See individual summaries for exact
+coverage and TSan broader-target build limitation. No actual frontend sound or
+heard/recognizable claim follows. Schema drift returns block=false; codebase
+drift skips without a structure map. Phase07 incomplete at4/7; Plan07-05 ready.
