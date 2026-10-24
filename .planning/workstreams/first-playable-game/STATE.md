@@ -1,9 +1,9 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: executing
-stopped_at: Plan07-05 Task01 current-source verification after recorder, temporal-track and adapter-total repairs
-last_updated: "2026-10-24T18:12:27.490Z"
+status: awaiting_human_action
+stopped_at: Plan07-05 Task01 fresh acceptance awaits restored desktop after verified recorder, tracking and adapter-total repairs
+last_updated: "2026-10-24T18:16:24.584Z"
 state_head: e49840bc
 progress:
   total_phases: 4
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7. Actual recorder/route tracer passed; all ten visual acquisitions passed binding but combined behavior failed. Saved-pair and original synthetic regressions now pass after unique temporal-track repair. Adapter-total accounting added and verified. Fresh actual current-source acceptance pending; Plan05 remains 0/2."
+last_activity_desc: "Phase07 incomplete 4/7, Plan05 remains 0/2. Actual audio recorder/route passed at b6cfbb9c; combined-pose repair passes private replay and synthetic controls; adapter totals verified by native/parser regressions. Fresh core built; login UI reappeared before fresh acceptance. Desktop question pending. No Plan05 SUMMARY."
 ---
 
 # Project State
@@ -73,11 +73,11 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Continue authorized inline execution at Plan07-05 Task01. The user restored the
-interactive desktop. Rebuild the observation core and run the maintained current
-frontend CLI after the recorded recorder, combined-pose and delivery-total repairs.
-Then complete Task02 and Plans06/07. No additional permission or readiness prompt
-is required unless desktop access is actually lost. See the current
+Continue authorized inline execution at Plan07-05 Task01. The desktop returned to login UI after offline repairs. The fresh observation
+core is built; await the pending desktop-restoration answer, then run the
+maintained frontend CLI with the recorder, combined-pose and delivery-total repairs.
+Then complete Task02 and Plans06/07. No additional execution permission is needed; desktop access is currently
+unavailable. See the current
 [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
 Phase07 remains4/7; Plan05 remains0/2 pending fresh acceptance. No SUMMARY exists.
 Named verification/UAT and shipping have not started and retain their pauses.
@@ -124,7 +124,7 @@ workflow/model pauses and the public/private evidence split.
 ## Session
 
 Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task01 current-source verification after recorder, temporal-track and adapter-total repairs
+Stopped at: Plan07-05 Task01 fresh acceptance awaits restored desktop after verified recorder, tracking and adapter-total repairs
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

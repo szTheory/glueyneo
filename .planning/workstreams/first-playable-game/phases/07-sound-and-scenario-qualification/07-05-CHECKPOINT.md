@@ -200,3 +200,26 @@ Task02 playback controls/audio replay, followed by Plans06/07 inside the same
 authorized execute step. No new human readiness gate is currently known. Plan05
 remains0/2 tasks complete pending current acceptance; no SUMMARY exists. Phase07
 remains4/7 and incomplete. Named verify-work/UAT/shipping remain paused.
+
+
+### Current desktop precondition after repairs
+
+The rebuilt observation core is fresh. Before a fresh acquisition, read-only host
+classification again reported login UI. No new GUI run was launched. The desktop
+restoration question is pending; this is a physical/session precondition, not a
+request for permission to execute the already authorized step. A bounded two-hour
+process-scoped display/system idle-sleep assertion now covers development and
+acquisition. It changes no persistent settings and does not unlock the session.
+
+After the final code changes, `qualification_runner` passed1/1 in125.95seconds;
+runtime_host_source_audit, sdk_host_closure and owned_cpu_inventory_check passed3/3
+in0.23seconds. The earlier affected five-test selection and fourteen Phase07
+synthetic checks remain recorded above. Only unrelated user edits are unstaged.
+Current acceptance remains pending; no Task01/02 or phase completion is claimed.
+
+After the user restores the desktop, continue inline with the exact maintained
+frontend command at the top of this checkpoint, using the fresh observation core.
+First verify actual recorder/route/adapter totals, then the retained visual matrix
+under the repaired evaluator. Continue Task02 and Plans06/07 within the same
+execute step. Next GSD command remains:
+`$gsd-execute-phase 07 --ws first-playable-game`.
