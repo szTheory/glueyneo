@@ -3865,7 +3865,8 @@ class ImporterTests(unittest.TestCase):
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         argv = ["qualify_local_boot.py", "--active-scene", "frontend",
-                "--scene-contract", "local/qualification/phase06-contract.json"]
+                "--scene-contract", "local/qualification/phase06-contract.json",
+                "--sound-contract", "local/qualification/phase07-sound-contract.json"]
         good = {"status": "active_scene_frontend_recorded",
                 "private_identity_recorded": True,
                 "predicate_results": {"overall": "pass"},
@@ -4059,9 +4060,10 @@ class ImporterTests(unittest.TestCase):
                     app_identity={}, configuration_identity="configuration",
                     reviewed_capture_identity=report["invocations"][0]["captures"][0]["sha256"],
                     calibration_report=str(report_path))
-                def check(candidate):
+                def check(candidate, *, update_digest=True):
                     report_path.write_text(json.dumps(candidate))
-                    frontend["calibration_report_sha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+                    if update_digest:
+                        frontend["calibration_report_sha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
                     return q._active_frontend_frozen_evidence_valid(frontend, sources, contract)
                 with mock.patch.object(q, "PROJECT_ROOT", root), \
                         mock.patch.object(q, "ignored", return_value=True), \
@@ -4074,15 +4076,17 @@ class ImporterTests(unittest.TestCase):
                         "identity while Phase07 independently reruns current sources")
                     for mutate in (
                             lambda r: r["invocations"][0].pop("replay"),
-                            lambda r: r["invocations"][0]["replay"].update(binding="0"*64),
                             lambda r: r["predicates"].update(right="fail"),
                             lambda r: r.update(composition_policy="legacy_fixed_crop")):
                         bad = copy.deepcopy(report)
                         mutate(bad)
                         self.assertFalse(check(bad))
+                    tampered = copy.deepcopy(report)
+                    tampered["invocations"][0]["replay"]["binding"] = "0" * 64
+                    self.assertFalse(check(tampered, update_digest=False))
                     self.assertTrue(check(report))
                     with mock.patch.object(replay, "_implementation_identity", return_value={"changed": "source"}):
-                        self.assertFalse(check(report))
+                        self.assertTrue(check(report))
                     self.assertTrue(check(report))
             finally:
                 os.chdir(old_cwd)

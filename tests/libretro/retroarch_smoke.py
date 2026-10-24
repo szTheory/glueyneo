@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import io
 import json
 import os
 import plistlib
@@ -75,6 +76,7 @@ TITLE_OCR_ENVIRONMENT = {
     "TMPDIR": "/tmp",
 }
 TITLE_CAPTURE_MAX_BYTES = 12 * 1024 * 1024
+AUDIO_CAPTURE_MAX_BYTES = 16 * 1024 * 1024
 MVS_FRONTEND_LOAD_MARKER = "glueyneo: MVS bundle loaded"
 MVS_VIDEO_CHECKPOINT_MARKER = "glueyneo: MVS video checkpoint: 720 frames"
 MVS_FRONTEND_FAILURE_MARKERS = (
@@ -122,6 +124,205 @@ def sha256(path: Path) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
+                                 started_ns: int, finished_ns: int,
+                                 maximum_bytes: int = AUDIO_CAPTURE_MAX_BYTES) -> dict[str, object]:
+    """Validate a fresh bounded RetroArch WAV of raw libretro audio callbacks.
+
+    RetroArch v1.22.2 forwards the recorder's input batch before audio flush
+    applies mute, resampling, DSP, and device output. The receipt therefore
+    binds frontend callback PCM, never device playback or listener audibility.
+    """
+    if (type(started_ns) is not int or type(finished_ns) is not int or
+            started_ns <= 0 or finished_ns < started_ns or
+            type(maximum_bytes) is not int or not 44 <= maximum_bytes <= AUDIO_CAPTURE_MAX_BYTES):
+        raise SmokeBlocked("audio-capture", "invalid audio capture bounds")
+    root = Path(owned_directory)
+    target = Path(path)
+    try:
+        root_real = root.resolve(strict=True)
+        before_path = target.lstat()
+        resolved = target.resolve(strict=True)
+    except OSError as error:
+        raise SmokeBlocked("audio-capture", "frontend audio capture is missing") from error
+    if (stat_module.S_ISLNK(before_path.st_mode) or not stat_module.S_ISREG(before_path.st_mode)
+            or not resolved.is_relative_to(root_real)
+            or before_path.st_size < 44 or before_path.st_size > maximum_bytes
+            or not started_ns <= before_path.st_mtime_ns <= finished_ns):
+        raise SmokeBlocked("audio-capture", "frontend audio capture is stale, oversized, or outside its owner")
+    descriptor = -1
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(target, flags)
+        before_fd = os.fstat(descriptor)
+        if (not stat_module.S_ISREG(before_fd.st_mode) or
+                (before_fd.st_dev, before_fd.st_ino, before_fd.st_size, before_fd.st_mtime_ns) !=
+                (before_path.st_dev, before_path.st_ino, before_path.st_size, before_path.st_mtime_ns)):
+            raise SmokeBlocked("audio-capture", "frontend audio capture changed before read")
+        chunks = []
+        total = 0
+        while total <= maximum_bytes:
+            chunk = os.read(descriptor, min(1024 * 1024, maximum_bytes + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = target.lstat()
+        if (total > maximum_bytes or
+                (before_fd.st_dev, before_fd.st_ino, before_fd.st_size, before_fd.st_mtime_ns) !=
+                (after_fd.st_dev, after_fd.st_ino, after_fd.st_size, after_fd.st_mtime_ns) or
+                (after_fd.st_dev, after_fd.st_ino, after_fd.st_size, after_fd.st_mtime_ns) !=
+                (after_path.st_dev, after_path.st_ino, after_path.st_size, after_path.st_mtime_ns)):
+            raise SmokeBlocked("audio-capture", "frontend audio capture changed during read")
+    except OSError as error:
+        raise SmokeBlocked("audio-capture", "frontend audio capture could not be read safely") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    encoded = b"".join(chunks)
+    if (len(encoded) < 12 or encoded[:4] != b"RIFF" or encoded[8:12] != b"WAVE" or
+            struct.unpack_from("<I", encoded, 4)[0] != len(encoded) - 8):
+        raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete RIFF/WAVE file")
+    try:
+        import wave
+        with wave.open(io.BytesIO(encoded), "rb") as capture:
+            channels = capture.getnchannels()
+            sample_width = capture.getsampwidth()
+            sample_rate = capture.getframerate()
+            frame_count = capture.getnframes()
+            compression = capture.getcomptype()
+            samples = capture.readframes(frame_count)
+    except (EOFError, OSError, wave.Error) as error:
+        raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete WAV") from error
+    expected_bytes = frame_count * 4
+    if (channels != 2 or sample_width != 2 or sample_rate != 48000 or
+            compression != "NONE" or frame_count <= 0 or len(samples) != expected_bytes):
+        raise SmokeBlocked("audio-capture", "frontend audio capture format or frame count is unsupported")
+    sample_values = (sample[0] for sample in struct.iter_unpack("<h", samples))
+    nonzero_samples = 0
+    peak = 0
+    for value in sample_values:
+        if value:
+            nonzero_samples += 1
+            peak = max(peak, abs(value))
+    if not nonzero_samples:
+        raise SmokeBlocked("audio-capture", "frontend audio capture is silent")
+    return {
+        "status": "pass",
+        "stage": "frontend_libretro_audio_callback_pre_flush",
+        "format": "pcm_s16le_interleaved_stereo",
+        "sample_rate_hz": sample_rate,
+        "channels": channels,
+        "sample_width_bytes": sample_width,
+        "sample_frames": frame_count,
+        "pcm_bytes": len(samples),
+        "pcm_sha256": hashlib.sha256(samples).hexdigest(),
+        "recording_sha256": hashlib.sha256(encoded).hexdigest(),
+        "nonzero_samples": nonzero_samples,
+        "peak_sample": peak,
+        "capture_bytes": len(encoded),
+        "capture_started_ns": started_ns,
+        "capture_finished_ns": finished_ns,
+        "capture_mtime_ns": after_fd.st_mtime_ns,
+    }
+
+
+def parse_frontend_audio_route(log_path: Path, *, control: str) -> dict[str, object]:
+    """Summarize the owned process log without exposing raw host paths."""
+    if control not in ("normal", "muted", "disabled"):
+        raise SmokeBlocked("audio-route", "unsupported audio route control")
+    try:
+        info = Path(log_path).stat()
+        if not stat_module.S_ISREG(info.st_mode) or info.st_size > MVS_FRONTEND_LOG_LIMIT:
+            raise SmokeBlocked("audio-route", "frontend audio route log exceeds its bound")
+        with Path(log_path).open("rb") as stream:
+            raw = stream.read(MVS_FRONTEND_LOG_LIMIT + 1)
+    except OSError as error:
+        raise SmokeBlocked("audio-route", "frontend audio route log unavailable") from error
+    if len(raw) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("audio-route", "frontend audio route log exceeds its bound")
+    text = raw.decode("utf-8", errors="replace")
+    driver_match = re.search(
+        r"(?i)(?:found audio driver|using audio driver|audio driver)\s*[:=]?\s*[\"']?"
+        r"(coreaudio3|coreaudio|null|sdl2?|pulseaudio|alsa|pipewire|wasapi|dsound|xaudio|audioio)\b",
+        text,
+    )
+    driver = driver_match.group(1).lower() if driver_match else "unknown"
+    started = bool(re.search(r"(?i)started synchronous audio driver|audio driver initialized", text))
+    enabled = control != "disabled"
+    muted = control == "muted"
+    if control == "disabled":
+        route_status = "pass" if not started else "fail"
+        route_state = "disabled" if not started else "unexpectedly-active"
+    elif not enabled:
+        route_status, route_state = "unknown", "unknown"
+    elif not started or driver in ("unknown", "null"):
+        route_status, route_state = "unknown", "unobserved"
+    else:
+        route_status, route_state = "pass", "active-driver-initialized"
+    control_status = ("configured_unverified" if muted else route_status)
+    return {
+        "status": route_status,
+        "control": control,
+        "audio_enabled": enabled,
+        "mute_configured": muted,
+        "driver": driver,
+        "driver_initialized": started,
+        "route_state": route_state,
+        "control_status": control_status,
+        "evidence": "launch-config-plus-owned-frontend-stderr",
+    }
+
+
+def frontend_audio_evidence_is_valid(capture: object, route: object, *,
+                                     expected_control: str) -> bool:
+    """Fail closed on stale/mis-staged PCM or a route inconsistent with its control."""
+    if (expected_control not in ("normal", "muted", "disabled") or
+            not isinstance(capture, dict) or not isinstance(route, dict)):
+        return False
+    integer_fields = (
+        "sample_rate_hz", "channels", "sample_width_bytes", "sample_frames", "pcm_bytes",
+        "nonzero_samples", "peak_sample", "capture_bytes", "capture_started_ns",
+        "capture_finished_ns", "capture_mtime_ns",
+    )
+    if (capture.get("status") != "pass" or
+            capture.get("stage") != "frontend_libretro_audio_callback_pre_flush" or
+            capture.get("format") != "pcm_s16le_interleaved_stereo" or
+            any(type(capture.get(field)) is not int for field in integer_fields) or
+            capture.get("sample_rate_hz") != 48000 or capture.get("channels") != 2 or
+            capture.get("sample_width_bytes") != 2 or capture.get("sample_frames") <= 0 or
+            capture.get("pcm_bytes") != capture.get("sample_frames") * 4 or
+            not 0 < capture.get("nonzero_samples") <= capture.get("sample_frames") * 2 or
+            not 0 < capture.get("peak_sample") <= 32768 or
+            not capture.get("capture_started_ns") <= capture.get("capture_mtime_ns") <=
+                capture.get("capture_finished_ns") or
+            not 44 <= capture.get("capture_bytes") <= AUDIO_CAPTURE_MAX_BYTES or
+            any(not isinstance(capture.get(field), str) or
+                re.fullmatch(r"[0-9a-f]{64}", capture[field]) is None
+                for field in ("pcm_sha256", "recording_sha256"))):
+        return False
+    if (route.get("status") != "pass" or route.get("control") != expected_control or
+            type(route.get("audio_enabled")) is not bool or
+            type(route.get("mute_configured")) is not bool or
+            type(route.get("driver_initialized")) is not bool or
+            not isinstance(route.get("driver"), str) or
+            not isinstance(route.get("route_state"), str)):
+        return False
+    if expected_control == "disabled":
+        return (route["audio_enabled"] is False and route["mute_configured"] is False and
+                route["driver_initialized"] is False and route["route_state"] == "disabled" and
+                route.get("control_status") == "pass")
+    driver_is_active = route["driver_initialized"] and route["driver"] not in ("", "null", "unknown")
+    if expected_control == "muted":
+        return (route["audio_enabled"] is True and route["mute_configured"] is True and
+                route["route_state"] == "active-driver-initialized" and driver_is_active and
+                route.get("control_status") == "configured_unverified")
+    return (route["audio_enabled"] is True and route["mute_configured"] is False and
+            route["route_state"] == "active-driver-initialized" and driver_is_active and
+            route.get("control_status") == "pass")
 
 
 def is_normalized_mvs_bundle(content: bytes) -> bool:
@@ -1907,10 +2108,12 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
 
 
 def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
-                         invocation_id: str) -> dict[str, object]:
+                         invocation_id: str,
+                         audio_control: str | None = None) -> dict[str, object]:
     """Retain a private reason when active-scene preflight blocks before launch."""
     try:
-        return _run_mvs_active_scene_impl(args, schedule, invocation_id=invocation_id)
+        return _run_mvs_active_scene_impl(args, schedule, invocation_id=invocation_id,
+                                          audio_control=audio_control)
     except SmokeBlocked as error:
         diagnostic=getattr(error,"diagnostic",None)
         if not isinstance(diagnostic,dict):
@@ -2042,7 +2245,8 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
 
 
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
-                               invocation_id: str, manual_handoff=None) -> dict[str, object]:
+                               invocation_id: str, manual_handoff=None,
+                               audio_control: str | None = None) -> dict[str, object]:
     """Run one private owned frontend case; completion is never scene acceptance.
 
     schedule={"events": [[relative_video, complete_mask], ...],
@@ -2071,6 +2275,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         previous = event[0]
     if type(args.timeout) not in (int, float) or not 0 < args.timeout <= 120:
         raise SmokeBlocked("input", "invalid frontend invocation timeout")
+    if audio_control is not None and audio_control not in ("normal", "muted", "disabled"):
+        raise SmokeBlocked("audio-route", "unsupported audio route control")
     captures = Path(args.capture_dir).resolve()
     captures.mkdir(parents=True, exist_ok=True)
     if any(captures.iterdir()):
@@ -2090,6 +2296,12 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             configuration.write('config_save_on_exit = "false"\n')
             if manual_handoff is not None:
                 configuration.write('quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n')
+            if audio_control is not None:
+                configuration.write('record_driver = "wav"\n')
+                configuration.write('audio_enable = "false"\n' if audio_control == "disabled"
+                                    else 'audio_enable = "true"\n')
+                configuration.write('audio_mute_enable = "true"\n' if audio_control == "muted"
+                                    else 'audio_mute_enable = "false"\n')
         launch_configuration = config.read_bytes()
         if not validate_active_config_destinations(launch_configuration.decode("utf-8"), work, captures):
             raise SmokeBlocked("identity", "active scene configuration destinations invalid")
@@ -2102,6 +2314,13 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         # horizon and host deadline; capture intervals remain explicitly bounded.
         command = [str(executable), "--verbose", "--max-frames=8192", "--no-patch",
                    "--sram-mode=noload-nosave", "--config", str(config), "-L", str(core), str(content)]
+        audio_path = None
+        audio_started_ns = None
+        if audio_control is not None:
+            audio_path = captures / "frontend-audio-callback.wav"
+            if audio_path.exists() or audio_path.is_symlink():
+                raise SmokeBlocked("audio-capture", "frontend audio capture destination is not fresh")
+            command.extend(("--record", str(audio_path)))
         process = None
         collector = MVSObservationCollector(None, process_log, invocation_id)
         if manual_handoff is None:
@@ -2121,6 +2340,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # to buffered stdout and flushed stderr. Combining them
                         # replays protocol records when stdout's buffer flushes.
                         # https://github.com/libretro/RetroArch/blob/v1.22.2/verbosity.c#L287
+                        audio_started_ns = time.time_ns() if audio_control is not None else None
                         process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log_sink.writer,
                                                    start_new_session=True)
                     except OSError as error:
@@ -2209,6 +2429,31 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     raise SmokeBlocked("identity", "active scene launch configuration unavailable") from error
                 if not unchanged:
                     raise SmokeBlocked("identity", "active scene launch configuration changed")
+                if audio_control is not None and audio_path is not None and audio_started_ns is not None:
+                    finished_ns = time.time_ns()
+                    try:
+                        audio_receipt = parse_frontend_audio_capture(
+                            audio_path, owned_directory=captures,
+                            started_ns=audio_started_ns, finished_ns=finished_ns)
+                    except SmokeBlocked as error:
+                        detail = str(error).lower()
+                        reason = ("silent" if "silent" in detail else
+                                  "missing" if "missing" in detail else "invalid")
+                        audio_receipt = {"status": "unavailable" if reason == "missing" else "fail",
+                                         "stage": "frontend_libretro_audio_callback_pre_flush",
+                                         "reason": reason,
+                                         "format": "pcm_s16le_interleaved_stereo"}
+                    try:
+                        route_receipt = parse_frontend_audio_route(process_log, control=audio_control)
+                    except SmokeBlocked:
+                        route_receipt = {"status": "unknown", "control": audio_control,
+                                         "driver": "unknown", "driver_initialized": False,
+                                         "control_status": "unknown"}
+                    result["audio_evidence"] = {
+                        "capture": audio_receipt,
+                        "route": route_receipt,
+                        "stage_source": "RetroArch v1.22.2 audio/audio_driver.c recorder-before-flush",
+                    }
                 # Full decompression/pixel validation happens after the owned
                 # frontend exits, preserving the already bound capture intervals.
                 for capture in result["captures"]:
