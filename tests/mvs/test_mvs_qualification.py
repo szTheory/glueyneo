@@ -3036,6 +3036,21 @@ class ImporterTests(unittest.TestCase):
             chip = window["chip_observation"]
             self.assertEqual(chip["version"], 1)
             self.assertLessEqual(len(chip["register_events"]), 32)
+            chip_frames = window["chip_frames"]
+            self.assertEqual([frame["frame"] for frame in chip_frames], [0, 1, 2])
+            for counter in (
+                    "chip_clocks", "fm_key_on_writes", "fm_key_off_writes",
+                    "fm_voice_register_writes", "ssg_register_writes",
+                    "adpcm_a_register_writes", "adpcm_a_reads",
+                    "adpcm_b_register_writes", "adpcm_b_reads",
+                    "native_nonzero_frames"):
+                self.assertTrue(all(type(frame[counter]) is int and
+                                    frame[counter] >= 0 for frame in chip_frames))
+            self.assertEqual(
+                sum(frame["chip_clocks"] for frame in chip_frames), chip["clocks"])
+            self.assertEqual(
+                sum(frame["fm_key_on_writes"] for frame in chip_frames),
+                chip["fm_key_on_writes"])
             self.assertEqual(len(window["board_observations"]), 3)
             board_cycles = [entry["sound_cpu_cycles"]
                             for entry in window["board_observations"]]
