@@ -813,6 +813,52 @@ class ActiveSceneObservationTests(unittest.TestCase):
             "foreground_is_owned":False,"owned_pid_present":True})
         focus.assert_not_called()
 
+    def test_active_scene_focuses_after_first_video_before_waiting_for_game_ready(self):
+        process=mock.Mock(pid=4321,returncode=None)
+        collector=mock.Mock()
+        order=[]
+        calls=[0]
+        first_video=[
+            dict(event_kind="B"),
+            dict(event_kind="S"),
+            dict(event_kind="V"),
+        ]
+        def drain():
+            order.append("drain")
+            calls[0]+=1
+            if calls[0] == 1:
+                return first_video
+            raise smoke.SmokeBlocked("observations","synthetic stop before ready event")
+        collector.drain.side_effect=drain
+        def focus(_process):
+            order.append("focus")
+        def quit_frontend(*_args):
+            process.returncode=0
+            return True
+        with tempfile.TemporaryDirectory() as temporary:
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
+                         {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"frontend_exited",return_value=False), \
+                 mock.patch.object(smoke,"_exited_unreaped",return_value=False), \
+                 mock.patch.object(smoke,"frontmost_pid",return_value=1234), \
+                 mock.patch.object(smoke,"running_retroarch_pids",return_value={1234,4321}), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"launch_window",return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke,"record_child_pid"), \
+                 mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
+                 mock.patch.object(smoke,"kill_launched_group"), \
+                 mock.patch.object(smoke,"retain_frontend_logs",return_value=("unknown",[],[])), \
+                 mock.patch.object(smoke,"focus_owned_frontend",side_effect=focus), \
+                 mock.patch.object(smoke.subprocess,"Popen",return_value=process):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic stop before ready event"):
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
+                                               invocation_id="fresh")
+        self.assertEqual(order,["drain","focus","drain"],
+                         "focus the owned frontend after its window renders, before waiting on guest readiness")
+
     def test_active_owned_focus_reads_process_identity_before_activation(self):
         process=mock.Mock(pid=4321,returncode=None)
         keys=smoke.HeldMVSKeys(process)
