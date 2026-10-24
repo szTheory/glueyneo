@@ -302,6 +302,36 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with self.assertRaisesRegex(smoke.SmokeBlocked,"did not acquire"):
                 smoke.focus_owned_frontend(mock.Mock(pid=4321))
 
+    def test_owned_focus_uses_pid_scoped_appkit_activation_after_readback_timeout(self):
+        process = mock.Mock(pid=4321)
+        now = [0.0]
+
+        def clock():
+            return now[0]
+
+        def sleep(duration):
+            now[0] += duration
+
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "frontmost_pid", return_value=999) as readback, \
+             mock.patch.object(smoke.subprocess, "run"), \
+             mock.patch.object(smoke, "_activate_owned_pid_with_appkit", create=True) as activate, \
+             mock.patch.object(smoke, "OWNED_FOCUS_READBACK_TIMEOUT_SECONDS", 0.02), \
+             mock.patch.object(smoke.time, "monotonic", side_effect=clock), \
+             mock.patch.object(smoke.time, "sleep", side_effect=sleep):
+            def activate_owned(pid):
+                readback.return_value = pid
+                return True
+
+            activate.side_effect = activate_owned
+            blocked = None
+            try:
+                smoke.focus_owned_frontend(process)
+            except smoke.SmokeBlocked as error:
+                blocked = error
+        self.assertIsNone(blocked, "owned AppKit activation should recover a missed System Events focus")
+        activate.assert_called_once_with(4321)
+
     def test_owned_focus_waits_for_delayed_foreground_readback(self):
         process = mock.Mock(pid=4321)
         now = [0.0]
