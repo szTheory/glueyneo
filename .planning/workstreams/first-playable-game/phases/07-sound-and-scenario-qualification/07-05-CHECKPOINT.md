@@ -60,3 +60,49 @@ Verification: smoke suite runs148 tests with1 skipped; qualification_runner
 passed1/1 in231.67 seconds in the executor. The actual tracer remains failed,
 not accepted. This checkpoint preserves the completed code and missing physical
 precondition; it is not phase acceptance or execution completion.
+
+
+## Latest continuation attempt — 2026-10-24
+
+Plan07-05 remains 0/2 tasks complete; Task02 has not started and no SUMMARY
+exists. Phase07 remains incomplete at 4/7 plans. The historical Phase06 scene
+contract remains unchanged. Task01's current-core identity repair is committed
+in `3c286447` (RED regression) and `e2f0faf5` (source fix). The repair keeps the
+accepted frontend version, executable and bundle pinned while checking the
+actual core against the current source snapshot; the actual audio invocation
+must also match the visual-run frontend identity.
+
+Verification after that repair: the RetroArch smoke suite passed 148 tests with
+1 skipped; `qualification_runner` passed 1/1 in 142.09 seconds. Three focused
+current-core, frozen-replay and stale-runtime regressions passed. No private
+capture or report was staged.
+
+The next strict-horizon retry completed 7/8 actual visual cases with six bound
+captures per completed case; source, sampled input, replay and interval checks
+passed. The eighth case stopped during initial focus after the first video
+callback: input stage, owned frontend foreground was not verified, three
+observations, no ready event, no game keydown and no capture. The task-owned
+process was confirmed stopped. Audio trace stayed `not-run`; callback capture,
+active route, audibility and recognizable sound remain unknown. The prior
+retry's right/control capture ended 4 emulated frames beyond the immutable
+window after a target 10 frames before its boundary; this failure is preserved.
+The later seven passing cases show that the fixed horizon is achievable, so no
+post-horizon allowance or interval clamping was introduced.
+
+Read-only host classification after the latest run reports login UI in front;
+whether that means a locked session or a user switch is unknown. No credentials,
+permissions or session settings were entered or changed. Do not begin another
+GUI acquisition while login UI remains in front. Resume after the user unlocks
+or switches to the active desktop and signals `ready`; all existing step
+authorization persists. Each input transition still requires verified
+ownership of the task-launched frontend PID.
+
+User observations during earlier live attempts: the user reported hearing
+sound during the first actual window and reported markedly smoother graphics
+and audio on a later retry. Neither was paired with a machine audio receipt or
+active-route record. The private reports contain guest video/cycle counters,
+but no host frame timestamps; performance cause and measured host pacing remain
+unknown.
+
+Next workflow command after restoring an available interactive desktop:
+`$gsd-execute-phase 07 --ws first-playable-game`

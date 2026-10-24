@@ -2,9 +2,9 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: awaiting_human_action
-stopped_at: Plan07-05 Task01 actual tracer blocked by foreground login UI; unlock or switch to interactive desktop before checkpoint continuation
-last_updated: "2026-10-24T08:44:17.841198+00:00"
-state_head: 49695d6e
+stopped_at: Plan07-05 Task01 actual tracer blocked by owned frontend not foreground; post-run desktop classified login UI after seven visual cases passed
+last_updated: "2026-10-24T16:34:46.472Z"
+state_head: e2f0faf5569c14e07a1fc5af9bfca1a1a4939d97
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete4/7. Plan05 Task01 code/tests committed through49695d6e; actual host tracer failed foreground readback while loginwindow was frontmost. Await interactive desktop; no audio/route receipt and no Plan05 SUMMARY."
+last_activity_desc: "Phase07 incomplete 4/7. Plan07-05 remains 0/2; current-core binding repair is committed in 3c286447/e2f0faf5 and tests pass. Latest actual tracer passed 7/8 visual cases; the eighth failed before readiness/input because owned foreground was not verified. Post-run desktop classified as login UI, but lock versus user switch is unknown. No audio/route receipt or Plan05 SUMMARY."
 ---
 
 # Project State
@@ -128,9 +128,9 @@ workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-24T03:47:59.015Z
-Stopped at: Completed 07-04-PLAN.md
-Resume file: None
+Last session: 2026-10-24T16:34:45.916Z
+Stopped at: Plan07-05 Task01 actual tracer blocked by owned frontend not foreground; post-run desktop classified login UI after seven visual cases passed
+Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics
 
