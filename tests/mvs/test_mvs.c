@@ -37,6 +37,8 @@ static uint8_t io_status_byte(const gn_instance *instance, uint32_t address);
 static bool log_interface_offered;
 static char log_lines[LOG_LINES_MAX][128];
 static size_t log_line_count;
+static char audio_delivery_line[128];
+static size_t audio_delivery_line_count;
 #define OBSERVATION_RECORDS_MAX 256u
 static char observation_lines[OBSERVATION_RECORDS_MAX][128];
 static size_t observation_line_count;
@@ -84,6 +86,9 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
         assert(observation_line_count < OBSERVATION_RECORDS_MAX);
         observation_callback_at_log[observation_line_count] = observation_video_callbacks;
         strcpy(observation_lines[observation_line_count++], formatted);
+    } else if (strncmp(formatted, "glueyneo: MVS audio final delivery:", 34u) == 0) {
+        strcpy(audio_delivery_line, formatted);
+        ++audio_delivery_line_count;
     } else {
         if (log_line_count < LOG_LINES_MAX)
             strcpy(log_lines[log_line_count], formatted);
@@ -2440,6 +2445,7 @@ static size_t count_observation_kind(char kind) {
 #endif
 
 static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
+    audio_delivery_line_count = 0u;
     log_interface_offered = true;
     log_line_count = 0u;
     observation_line_count = 0u;
@@ -2600,6 +2606,18 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(adapter_l3_queries == 0u);
 #endif
     retro_unload_game();
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    assert(audio_delivery_line_count == 1u);
+    unsigned long long generated, submitted, processed, discarded, overreports;
+    assert(sscanf(audio_delivery_line,
+        "glueyneo: MVS audio final delivery: generated=%llu submitted=%llu "
+        "processed=%llu discarded=%llu overreports=%llu",
+        &generated, &submitted, &processed, &discarded, &overreports) == 5);
+    /* This original observer guest has no audio callback: every generated
+     * frame is deliberately discarded, rather than submitted or queued. */
+    assert(generated > 0u && submitted == 0u && processed == 0u &&
+           discarded == generated && overreports == 0u);
+#endif
     const size_t unloaded_lines = observation_line_count;
     retro_run();
     assert(observation_line_count == unloaded_lines);

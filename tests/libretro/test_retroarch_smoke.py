@@ -3025,6 +3025,21 @@ class FrontendAudioCaptureTests(unittest.TestCase):
             output.setframerate(48000)
             output.writeframes(samples)
 
+    def test_adapter_audio_totals_require_one_bounded_complete_account(self) -> None:
+        parse = getattr(smoke, "parse_frontend_audio_delivery", None)
+        self.assertTrue(callable(parse), "frontend receipt needs actual adapter submission totals")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "frontend.log"
+            valid = ('[INFO] glueyneo: MVS audio final delivery: generated=1622 '
+                     'submitted=1622 processed=1622 discarded=0 overreports=0\n')
+            path.write_text(valid)
+            self.assertEqual(parse(path)["processed"], 1622)
+            for text in ('', valid+valid, valid.replace('processed=1622','processed=1621'),
+                         valid.replace('generated=1622','generated=99999999999999999999')):
+                path.write_text(text)
+                with self.subTest(text=text), self.assertRaises(smoke.SmokeBlocked):
+                    parse(path)
+
     def test_audio_restart_destinations_and_owned_normal_exit_are_required(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
