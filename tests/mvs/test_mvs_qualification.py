@@ -3254,6 +3254,31 @@ class ImporterTests(unittest.TestCase):
             Path("local/qualification/phase07-sound-contract.json"),
         )
 
+    def test_phase07_frontend_accepts_bound_sound_contract(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "frontend",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--sound-contract", "local/qualification/phase07-sound-contract.json",
+        ]
+        result = {
+            "status": "active_scene_frontend_recorded",
+            "private_identity_recorded": True,
+            "predicate_results": {"overall": "pass"},
+            "audio_evidence": {"status": "pass"},
+        }
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "run_active_scene_frontend",
+                               return_value=result) as run, \
+             redirect_stdout(io.StringIO()):
+            try:
+                exit_code = qualification.main()
+            except SystemExit as error:
+                self.fail(f"frontend mode must accept the frozen sound contract: {error}")
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(run.call_args.kwargs["sound_contract_path"],
+                         Path("local/qualification/phase07-sound-contract.json"))
+
     def test_phase07_native_route_rejects_unknown_sound_even_when_visuals_pass(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         argv = [
@@ -3843,10 +3868,14 @@ class ImporterTests(unittest.TestCase):
                 "--scene-contract", "local/qualification/phase06-contract.json"]
         good = {"status": "active_scene_frontend_recorded",
                 "private_identity_recorded": True,
-                "predicate_results": {"overall": "pass"}}
+                "predicate_results": {"overall": "pass"},
+                "audio_evidence": {"status": "pass"}}
         for result, expected in ((good, 0),
                                  ({**good, "private_identity_recorded": False}, 1),
-                                 ({**good, "predicate_results": {"overall": "unknown"}}, 1)):
+                                 ({**good, "predicate_results": {"overall": "unknown"}}, 1),
+                                 ({**good, "audio_evidence": {"status": "unavailable"}}, 1),
+                                 ({key: value for key, value in good.items()
+                                   if key != "audio_evidence"}, 1)):
             with self.subTest(result=result), mock.patch("sys.argv", argv), \
                  mock.patch.object(qualification, "run_active_scene_frontend",
                                    create=True, return_value=result) as run, \
@@ -4039,6 +4068,10 @@ class ImporterTests(unittest.TestCase):
                         mock.patch.object(q, "_load_frontend_replay", return_value=replay), \
                         mock.patch.object(q, "_load_retroarch_smoke", return_value=smoke):
                     self.assertTrue(check(report))
+                    self.assertTrue(q._active_frontend_frozen_evidence_valid(
+                        frontend, {"core_sha256": "e" * 64}, contract),
+                        "frozen Phase06 evidence must be checked against its persisted "
+                        "identity while Phase07 independently reruns current sources")
                     for mutate in (
                             lambda r: r["invocations"][0].pop("replay"),
                             lambda r: r["invocations"][0]["replay"].update(binding="0"*64),
@@ -6306,6 +6339,7 @@ def main() -> int:
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
             ImporterTests("test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm"),
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
+            ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
             ImporterTests("test_phase06_frontend_dispatch_requires_actual_bound_predicates"),
             ImporterTests("test_phase06_frontend_capture_rejects_missing_or_wrong_observations"),
