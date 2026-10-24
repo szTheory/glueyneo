@@ -64,8 +64,10 @@ consumers, bounded native-call coverage and explicit clean headless integration;
 its false dependency on desktop evidence was removed. Plan07-04 repaired compact
 audio-bank addressing and passed frozen private native music, fire, and release
 checks after rerunning the accepted visual predicates. Frontend device playback
-and remaining phase criteria are not qualified. Next is Plan07-05, actual
-pinned-frontend audio stages and playback controls. Pause before named
+and remaining phase criteria are not qualified. Plan07-05 controls exposed unequal
+menu-input histories; a stale clock bound is repaired, but exact common-music PCM
+remains unknown. Next is focused debug of deterministic frontend input history,
+then resume Plan07-05 controls. Pause before named
 verification or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
@@ -189,7 +191,7 @@ Plans:
 
 **Wave 4** *(in progress; Wave 3 complete)*
 
-- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending.
+- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending. Two bounded audio windows isolated unequal menu-input histories; repair that common-prefix defect before another foreground matrix.
 
 - [x] 07-06-PLAN.md — Wave 4: Installed C consumers, bounded native-call corpus and public clean-tree/CI integration.
 

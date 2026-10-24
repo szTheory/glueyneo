@@ -91,3 +91,23 @@ in the Plan06 summary and ignored raw receipts. No GUI, playback, new device
 observation, new dependency, hosted matrix result or emulator speedup is claimed.
 Schema drift block=false; codebase drift skipped because no structure map exists.
 Do not mark phase acceptance or start named verify-work/UAT/shipping here.
+
+
+## Wave4 partial — bounded sound controls and current-model bound repair
+
+The user made the desktop available for bounded audio controls. Two windows ran:
+normal/action passed recording, route and complete PCM/RGB/chip replay; normal/
+control completed recording but exposed the stale131-clock CPU excess check.
+RED2dd4208c and repair77b40d33 prove current immediate DIVS160 and correct the
+analytical excess to159 while retaining812-frame capacity. No emulated timing or
+frozen signal criterion changed. Current CPU semantics1/1, focused alignment1/1,
+smoke155 tests (one existing skip), affected CTest3/3 in142.07seconds, inventory
+and documentation gates pass. Scoped independent review has no blocker.
+
+Retained-data diagnosis exposes unequal menu input history despite matching active
+origin and music window frame/sample boundaries; complete common music differs.
+No acceptance receipt was reconstructed. Muted/disabled and graphics runs were
+skipped, all owned frontend processes stopped, and private failures remain ignored.
+Plan05 remains1/2, Phase07 incomplete5/7, Wave4 incomplete. Next named step is
+focused debug of deterministic frontend input history; no unchanged GUI retry,
+named phase verification/UAT, shipping or release was started.

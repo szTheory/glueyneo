@@ -14,7 +14,7 @@ modified. No external memory service is configured for this record.
 
 | Record | Status | Search terms |
 |--------|--------|--------------|
-| [Phase07 development efficiency](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-LEARNINGS.md) | Provisional; Phase07 execution incomplete | headless, shared-desktop, deterministic-replay, libretro, audio, frontend-integration, recording-stage, input-event-identity, developer-efficiency, evidence-provenance |
+| [Phase07 development efficiency](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-LEARNINGS.md) | Provisional; Phase07 execution incomplete | headless, shared-desktop, deterministic-replay, libretro, audio, frontend-integration, recording-stage, input-event-identity, common-input-prefix, atomic-cycle-bounds, developer-efficiency, evidence-provenance |
 
 Cross-project candidates include separating acquisition from evaluation, exercising
 real callback interfaces headlessly, delaying foreground work until its missing

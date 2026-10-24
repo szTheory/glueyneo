@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: executing
-stopped_at: Plan07-06 complete; Plan05 desktop evidence pending; Plan07 awaits05
-last_updated: "2026-10-24T21:23:26Z"
+stopped_at: Plan05 deterministic input-history blocker after bounded controls;5/7 complete
+last_updated: "2026-10-24T21:41:24Z"
 last_activity: 2026-10-24
-state_head: 8c03c09b0b3ba21014512422eb65f609f6c82e4c
+state_head: 77b40d33
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: Recovery removed a false desktop dependency. Plan06 complete2/2; Phase07 incomplete5/7. Current owned-debug79/79 and clean public61/61 pass at727c60fb; ASan2/2. No GUI opened. Plan05 remains1/2, Plan07 awaits05; no repeated green checks or tooling expansion while waiting.
+last_activity_desc: Bounded controls opened2 windows then stopped. Repaired stale atomic clock bound; affected3/3 pass. Saved common-music diagnosis reveals unequal menu input histories. No GUI retry; next targeted gsd-debug. Phase07 incomplete5/7.
 ---
 
 # Project State
@@ -27,7 +27,7 @@ complete; Phase07 remains incomplete at 5/7 plans.
 
 ## Current Position
 
-Phase 07: Sound and Scenario Qualification — Plan05 pending desktop; Plan06 complete;5/7 plans complete
+Phase07: Sound and Scenario Qualification — Plan05 input-history defect; Plan06 complete;5/7 plans complete
 
 ## Phase07 planning evidence
 
@@ -73,33 +73,34 @@ Phase 07: Sound and Scenario Qualification — Plan05 pending desktop; Plan06 co
 
 ## Next action
 
-The user-requested recovery is complete. Plan07-06 finished2/2 headlessly;
-[its summary](phases/07-sound-and-scenario-qualification/07-06-SUMMARY.md) records
-real installed C sound consumers, bounded native calls and clean public checks.
-Current source727c60fb passes owned-debug79/79, clean committed-source public
-CTest61/61 and both chip linkages; focused ASan/UBSan2/2 passes. No GUI ran.
-No dependency was added. Failed cold-build results and repairs remain preserved.
+Plan07-05 Task02 remains incomplete after two bounded foreground sound controls.
+Normal/action recorder, active route and complete PCM/RGB replay passed. The
+control hit a stale analytical clock bound; RED2dd4208c and repair77b40d33 add
+an original worst-case CPU timing test, correct159-clock excess and retain the
+812-frame capacity. Current affected integration passes3/3 in142.07seconds;
+smoke155 tests include one existing skip, CPU semantics and frame-alignment pass,
+source inventory has zero errors, and the documentation gate passes.
 
-Plan05 is1/2 and remains the next actual work: acquire the prepared bounded
-normal/action/control/muted/disabled audio evidence when the desktop is available,
-then finish affected integration and residual classification. Its earlier
-availability answer covered the single check already completed. Do not silently
-launch a foreground run. Plan07 now awaits05 (06 is complete), then performs final
-documented-consumer/claim reconciliation and independent phase review.
+Saved-data diagnosis now shows unequal earlier menu-input histories, despite
+matching active origins and music sample/frame boundaries. Exact common-music
+PCM does not match. No new acceptance receipt is created; muted/disabled and
+graphics runs did not start. Final frontend inventory is clear. Do not retry the
+unchanged matrix or add unrelated tests/tooling while this specific defect waits.
 
-Continue with `$gsd-execute-phase 07 --ws first-playable-game` when the remaining
-foreground work can be scheduled. If the desktop remains unavailable, retain the
-resource checkpoint and report that specific evidence as deferred. Do not invent
-more harness features or rerun green campaigns to fill that wait. Ordinary core
-changes use focused native/libretro CTest; public integration uses
-`python3 tools/verify_playable.py --clean --headless` from committed source.
-Desktop qualification and phase acceptance remain separate from those checks.
-All six phase requirements remain Pending. Named UAT/shipping have not started.
+Next command:
+`$gsd-debug Phase07 Plan05 deterministic frontend input history --ws first-playable-game`
 
-Provisional cross-emulator efficiency lessons are in
+Investigate the pinned frontend's already-available input replay as a small
+bounded path to a common boot/menu prefix; CLI support is observed, actual replay
+compatibility is not established. Preserve exact sound criteria and all private
+identities. The detailed [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md)
+records diagnosis, source references, failures and minimum repair evidence.
+After debug, resume execute07 to complete05, then07 documentation/review.
+Plan06 is complete and will not be rerun for this scheduling/diagnosis work.
+Phase07 remains5/7 with all six requirements Pending. Named UAT/shipping have
+not started. Provisional cross-emulator lessons are in
 [07-LEARNINGS.md](phases/07-sound-and-scenario-qualification/07-LEARNINGS.md),
-indexed from [the project learning index](../../LEARNINGS.md). Extraction is
-interim; Phase07 verification/UAT and Plan05–07 summaries are still absent.
+indexed from [the project learning index](../../LEARNINGS.md).
 
 ## Limits and preserved history
 
@@ -144,8 +145,8 @@ workflow/model pauses and the public/private evidence split.
 
 Last Activity: 2026-10-24
 
-Last session: 2026-10-24T21:23:26Z
-Stopped at: Plan07-06 complete; Plan05 desktop evidence pending; Plan07 awaits05
+Last session: 2026-10-24T21:41:24Z
+Stopped at: Plan05 deterministic input-history blocker; Phase07 incomplete5/7
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

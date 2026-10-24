@@ -170,9 +170,10 @@ and [project discovery index](../../LEARNINGS.md).
   not establish complete 68000 or Neo Geo BIOS/game coverage.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are complete after named Phase05
   verification on 2026-10-20. Phase06 accepted GAME-03/GAME-04 through 9/9
-  automated UAT checks on 2026-10-23. Phase07 is executing: Plans01–04 are
+  automated UAT checks on 2026-10-23. Phase07 is executing: Plans01–04 and06 are
   complete, and Plan05 Task01 passed its actual recorder/route and visual run.
-  Task02 controls/audio replay and Plans06/07 remain pending.
+  Task02 controls/audio replay and Plan07 remain pending; the current blocker is
+  unequal menu-input histories across the frontend causal pair.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
@@ -204,11 +205,15 @@ and [project discovery index](../../LEARNINGS.md).
 
 ## Next GSD step
 
-Current 2026-10-24 route: continue the authorized
-`$gsd-execute-phase 07 --ws first-playable-game` inline. Phase07 remains4/7 plans
-complete; Plan05 is1/2 tasks complete. STATE.md owns current routing. Do not
-start named verification/UAT or shipping before the execute boundary and user
-continuation.
+Current2026-10-24 route: Phase07 remains5/7 plans complete; Plan05 is1/2.
+Two bounded audio windows exposed a stale derived clock bound (repaired) and
+unequal earlier menu-input histories (still open). Use
+`$gsd-debug Phase07 Plan05 deterministic frontend input history --ws first-playable-game`
+for the focused common-prefix repair, then resume execute07. Do not repeat the
+unchanged GUI campaign. Existing frontend input-replay CLI support is observed;
+its integration remains unproved. STATE.md and the current Plan05 checkpoint
+own routing. Do not start named verification/UAT or shipping before the execute
+boundary and user continuation.
 
 Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):
 close fully machine-covered UAT from evidence, without a redundant approval

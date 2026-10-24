@@ -1,6 +1,69 @@
 # Plan07-05 tracer checkpoint reconciliation
 
-## Current routing — recovery on2026-10-24
+## Current routing — deterministic input-history blocker,2026-10-24
+
+This section supersedes all older routes below. Phase07 remains5/7 complete;
+Plan05 is1/2 tasks complete, Plan06 complete, Plan07 awaits05. Do not repeat the
+unchanged foreground matrix or start named verification/UAT/shipping.
+
+The user made the shared desktop available for bounded audio controls. The
+maintained `--frontend-audio-controls-only` invocation opened two owned frontend
+windows, then stopped with exit1 before muted/disabled controls and all ten
+visual roles. The normal/action acquisition passed recorder, active route,
+complete PCM/RGB replay and chip/input/clock binding. The normal/control frontend
+completed recording and initialized the route, but chip-log parsing rejected a
+valid current-model atomic clock excess. Original reports/logs/PCM remain ignored
+and unchanged. A final host inventory found zero RetroArch processes.
+
+RED `2dd4208c` and repair `77b40d33` correct the stale131-clock analytical excess
+bound to159. The current owned immediate DIVS path takes at most160 clocks;
+its new original CPU regression executes the worst case with a one-clock request
+and checks160 elapsed/159 excess. Other event maxima stay below160. Recomputed
+capacity remains812 stereo frames. No runtime timing, signal threshold, PCM
+criterion, contract schedule, buffer capacity or dependency changed. The source
+manifest updates only the two changed owned-model document/test identities.
+
+Current checks: owned CPU semantics1/1; smoke155 tests (154 passed,1 existing
+skip); affected qualification_runner/frontend_smoke/frontend_replay3/3 in142.07s;
+focused frame-alignment1/1; owned source inventory zero errors; documentation gate
+passes. Independent source audit and focused repair review found no blocker.
+The initial direct smoke test failed on the new test's repository import path;
+the regression was made standalone and its passing full run is preserved.
+The unsupported individual CPU test-selector probe is not counted as evidence;
+the full registered semantics CTest actually ran the new regression.
+
+Headless diagnosis of the same two saved recordings then isolated the next fault:
+pre-fire input histories differ at the first non-neutral menu transition. Both
+music windows have valid input/chip rows, matching frame/sample boundaries and
+non-silent output, but their complete PCM differs. Their active origins match;
+that does not establish identical earlier guest history. Diagnostic outcomes
+remain unknown; no repaired receipt or new device evidence was manufactured.
+No additional window ran after this diagnosis, and no music/effect criterion
+was relaxed. Physical audibility/recognizable sound remain unknown.
+
+Next named step:
+`$gsd-debug Phase07 Plan05 deterministic frontend input history --ws first-playable-game`
+
+Use a headless decisive repro first. The pinned executable's `--help` exits0 and
+exposes `--play-replay`, `--record-replay`, `--max-frames` and `--eof-exit`.
+Upstream1.22.2 source documents those CLI options and legacy input replay;
+this establishes a candidate, not integration compatibility. Evaluate a small
+original, bounded input-only replay against the actual pinned frontend, with
+no guest-state/serialization or new driver dependency. Reuse an exact sampled
+boot/menu prefix for action and omission; prove that only the intended fire
+input differs before comparing causal sound. Preserve explicit stage/source,
+input, boundary, byte-count, rights and desktop-availability checks. Do not
+add a general replay framework or weaken common-history equality. If existing
+frontend replay cannot work without expanding scope, surface that concrete
+limitation through OpenGSD. After the focused repair, resume execute07, then
+finish actual controls/affected integration and Plan07 documentation/review.
+
+Primary references (read2026-10-24):
+- https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c#L6262-L6288
+- https://github.com/libretro/RetroArch/blob/v1.22.2/input/bsv/bsvmovie.c#L258-L298
+- https://github.com/libretro/RetroArch/blob/v1.22.2/input/bsv/bsvmovie.c#L468-L490
+
+## Historical scheduling recovery on2026-10-24
 
 This section supersedes older routing/counts below; preserve those as history.
 Plan05 Task01 is complete, Task02 remains incomplete. Plan06 has now completed

@@ -8,7 +8,7 @@ status: provisional
 scope: "Development efficiency through Plan07-05; Phase07 execution remains incomplete"
 counts:
   decisions: 4
-  lessons: 4
+  lessons: 6
   patterns: 3
   surprises: 3
 missing_artifacts:
@@ -181,6 +181,46 @@ nor audio latency.
 **Source:** [07-05 checkpoint](07-05-CHECKPOINT.md),
 [development contract](../../DEVELOPMENT.md#headless-development-and-shared-desktop),
 [07-01 summary](07-01-SUMMARY.md).
+
+### GN-DEV-L005 — Recompute derived bounds when the supported CPU subset grows
+
+The original audio proof used RESET's132-clock maximum and131-clock excess.
+Current immediate DIVS costs160 clocks. A valid frontend control exposed the
+stale derived check; an original worst-case CPU regression and independent source
+audit establish159-clock excess. Recomputed capacity stays812 stereo frames.
+The parser's boundary tests accept159 and reject160; emulated timing and sound
+criteria are unchanged. Historical failed receipts remain failed.
+
+**Transfer:** Audit secondary assumptions in audio/video/event consumers whenever
+an emulator admits instructions or timing behavior. A green chip test alone does
+not prove that a downstream bound still covers the current ISA. Bind mathematical
+capacity proofs to exercised current-model maxima, and distinguish those bounds
+from hardware truth.
+**Source:** [current CPU subset](../../../../../experiments/owned_cpu/SUBSET.md),
+[original timing regression](../../../../../tests/owned_cpu/test_semantics.c),
+RED2dd4208c, repair77b40d33 and [Plan05 checkpoint](07-05-CHECKPOINT.md).
+
+### GN-DEV-L006 — A matching scene origin does not imply a common input prefix
+
+Two actual frontend recordings reached the same active origin, and their selected
+music windows had aligned clocks/sample boundaries and non-silent output. Earlier
+menu inputs were sampled on different guest frames, so complete music PCM differed.
+A saved-data diagnosis established this without reopening the game. No PCM-offset
+search, threshold relaxation or favorable rerun was used to manufacture equality.
+
+**Recommendation:** Establish one exact sampled boot/menu prefix before the causal
+branch. Prefer evaluating existing frontend input-replay support with a small
+original fixture before designing another subsystem. The pinned app exposes replay
+CLI options; working integration is still unproved. Headless callbacks remain the
+default development loop, while actual route/device evidence has separate value.
+**Transfer limit:** Input file formats, reset behavior, callback order and state
+requirements must be proved for each frontend/core. This is no claim of public
+snapshot or replay compatibility.
+**Source:** [Plan05 checkpoint](07-05-CHECKPOINT.md);
+[RetroArch1.22.2 CLI source](https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c#L6262-L6288),
+[legacy input handling](https://github.com/libretro/RetroArch/blob/v1.22.2/input/bsv/bsvmovie.c#L468-L490),
+read2026-10-24. Current next step is focused OpenGSD debug, not another unchanged
+foreground campaign.
 
 ## Patterns
 
