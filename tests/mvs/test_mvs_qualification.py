@@ -3345,6 +3345,11 @@ class ImporterTests(unittest.TestCase):
         actual=dict(active_origin_video_sequence=10,observations=[
             dict(event_kind="S",sample_sequence=150,sampled_mask=64),
             dict(event_kind="S",sample_sequence=180,sampled_mask=0)])
+        # The ordinary entry schedule can use the same A key to confirm a
+        # character before the frozen fire event. That is not a second shot.
+        actual["observations"][0:0]=[
+            dict(event_kind="S",sample_sequence=30,sampled_mask=64),
+            dict(event_kind="S",sample_sequence=32,sampled_mask=0)]
         bounds=q._frontend_sound_window_bounds(actual,schedule)
         self.assertEqual(bounds,{"music":(20,139),"fire":(140,163),"release":(170,194)})
         recordings={}; original=Path.cwd()
@@ -3379,7 +3384,7 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     q._frontend_sound_window_recording(actual,rows,b"truncated","control",bounds,
                         q._create_active_scene_run_directory(q.PHASE07_RUN_ROOT),210)
-                crossing=copy.deepcopy(actual); crossing["observations"][0]["sample_sequence"]=300
+                crossing=copy.deepcopy(actual); crossing["observations"][2]["sample_sequence"]=300
                 with self.assertRaises(ValueError): q._frontend_sound_window_bounds(crossing,schedule)
             finally: os.chdir(original)
 
