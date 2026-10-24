@@ -5996,14 +5996,16 @@ def evaluate_retained_frontend_captures(report_path: Path, contract_path: Path
 def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               *, calibrate: bool = False,
                               sound_contract_path: Path | None = None,
-                              audio_only: bool = False) -> dict[str, object]:
+                              audio_only: bool = False,
+                              audio_controls_only: bool = False) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
                 "combined", "scroll", "overall")}
     failure = {"status": "active_scene_frontend_incomplete",
                "private_identity_recorded": False, "predicate_results": unknown}
-    if type(audio_only) is not bool or audio_only and calibrate:
+    if (type(audio_only) is not bool or type(audio_controls_only) is not bool or
+            (audio_only or audio_controls_only) and calibrate or audio_only and audio_controls_only):
         return failure
     status, contract = validate_scene_contract(
         contract_path, input_root, check_current_identity=calibrate)
@@ -6085,6 +6087,14 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     "route_status": audio_trace.get("route_status"),
                     "controls_status": audio_controls.get("status"),
                     "audibility": "unknown", "recognizable_sound": "unknown"},
+                    "sound_outcomes": audio_controls.get("sound_outcomes", {"overall": "unknown"})}
+        if audio_controls_only:
+            return {"status": "active_scene_frontend_audio_controls_recorded",
+                    "private_identity_recorded": True, "predicate_results": unknown,
+                    "audio_evidence": {"status": "pass", "controls_status": "pass",
+                        "capture_status": audio_trace.get("capture_status"),
+                        "route_status": audio_trace.get("route_status"),
+                        "audibility": "unknown", "recognizable_sound": "unknown"},
                     "sound_outcomes": audio_controls.get("sound_outcomes", {"overall": "unknown"})}
     invocations = []
     runs = {}
@@ -6731,9 +6741,13 @@ def main() -> int:
                         help="calibrate local active-scene captures or validate a frozen contract")
     parser.add_argument("--active-frontend-calibrate", action="store_true",
                         help="record frontend-specific intervals before freezing local acceptance")
-    parser.add_argument("--frontend-audio-only", action="store_true",
+    audio_modes = parser.add_mutually_exclusive_group()
+    audio_modes.add_argument("--frontend-audio-only", action="store_true",
                         help="foreground audio tracer only; skip the ten-boot visual campaign "
                              "and do not claim full scenario acceptance")
+    audio_modes.add_argument("--frontend-audio-controls-only", action="store_true",
+                        help="foreground audio control matrix only; skip the ten-boot visual "
+                             "campaign and leave full scenario and causal visual outcomes unknown")
     parser.add_argument("--active-frontend-freeze", metavar="PRIVATE_REVIEW",
                         help="freeze frontend calibration from an exact-capture local semantic review")
     parser.add_argument("--active-frame-inputs",
@@ -6759,9 +6773,9 @@ def main() -> int:
     parser.add_argument("--user-live-corroboration", action="store_true",
                         help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if (args.frontend_audio_only and (args.active_scene != "frontend" or
+    if ((args.frontend_audio_only or args.frontend_audio_controls_only) and (args.active_scene != "frontend" or
             args.sound_contract is None or args.active_frontend_calibrate or args.active_frontend_freeze)):
-        parser.error("--frontend-audio-only requires frontend acceptance and its frozen sound contract")
+        parser.error("frontend audio modes require frontend acceptance and its frozen sound contract")
     if ((args.active_frontend_calibrate or args.active_frontend_freeze) and args.active_scene != "frontend" or
             args.active_frontend_calibrate and args.active_frontend_freeze):
         parser.error("frontend calibration/freeze requires frontend mode and mutually exclusive flags")
@@ -6864,6 +6878,8 @@ def main() -> int:
             options["sound_contract_path"] = Path(args.sound_contract)
         if args.frontend_audio_only:
             options["audio_only"] = True
+        if args.frontend_audio_controls_only:
+            options["audio_controls_only"] = True
         if args.active_frontend_freeze:
             result = freeze_active_scene_frontend(Path(args.scene_contract), Path(args.active_frontend_freeze))
             print(json.dumps(result, sort_keys=True))
@@ -6877,6 +6893,12 @@ def main() -> int:
                        result.get("private_identity_recorded") is True and
                        isinstance(result.get("audio_evidence"), dict) and
                        result["audio_evidence"].get("status") == "pass")
+        elif args.frontend_audio_controls_only:
+            success = (result.get("status") == "active_scene_frontend_audio_controls_recorded" and
+                       result.get("private_identity_recorded") is True and
+                       isinstance(result.get("audio_evidence"), dict) and
+                       result["audio_evidence"].get("status") == "pass" and
+                       result["audio_evidence"].get("controls_status") == "pass")
         elif args.active_frontend_calibrate:
             success = (result.get("status") == "active_scene_frontend_calibration_recorded" and
                        result.get("private_identity_recorded") is True and

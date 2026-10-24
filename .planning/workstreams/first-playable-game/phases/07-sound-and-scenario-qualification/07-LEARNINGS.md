@@ -54,6 +54,9 @@ saved. Exact media, build hashes, captures, PCM and derived features stay ignore
 Default to native tests and actual libretro callbacks for core behavior, retained
 capture evaluation for pixel-predicate diagnosis, targeted actual frontend runs
 for recorder/route seams, and a full affected campaign at integration boundaries.
+The maintained frontend command exposes separate tracer and audio-control-matrix
+modes, each stopping before the ten graphics boots. Diagnostic success keeps
+full-scene and visually dependent causal outcomes open.
 
 **Rationale:** A sound experiment previously triggered ten foreground visual
 boots. Much of that work could not explain the first sound failure. The user

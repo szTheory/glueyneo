@@ -108,8 +108,16 @@ python3 tools/mvs/qualify_local_boot.py --active-scene frontend \
 This is explicitly foreground, retains the same per-invocation bounds, and skips
 the ten visual boots. Its result is `active_scene_frontend_audio_recorded` with
 unknown visual predicates. It cannot satisfy full-scene acceptance. The command
-without that last option remains the complete integration campaign. Its sound
-matrix has normal action/control plus muted and disabled action runs. It tests
+can instead use `--frontend-audio-controls-only` for the bounded sound matrix:
+normal action/control plus muted and disabled action runs, at most four windows
+with the existing 120-second per-window cap and headless replay between them.
+This stops before graphics acquisition, reports
+`active_scene_frontend_audio_controls_recorded`, and leaves visual predicates
+and visually dependent causal sound outcomes unknown. A successful matrix is
+not full-scene acceptance. The two audio-only options are mutually exclusive.
+
+The command without either option remains the complete integration campaign.
+Its sound matrix tests
 exact common music immediately after the normal pair, before opening the other
 two route controls. All required sound receipts precede the ten visual boots.
 Do not use this full campaign as the default repair loop.
