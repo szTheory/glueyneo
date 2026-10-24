@@ -4999,6 +4999,39 @@ def _active_frontend_sources(core: dict[str, object]) -> dict[str, object]:
             "replay_sha256": _sha256_path(PROJECT_ROOT / "tools/mvs/frontend_replay.py")}
 
 
+def _active_frontend_identity_matches(historical_identity, current_identity,
+                                      current_sources) -> bool:
+    """Keep the accepted frontend fixed while binding Phase07 to its current core.
+
+    The Phase06 identity is historical provenance. Its app/version/bundle remain
+    pinned, while the core digest is checked against the source snapshot captured
+    for this Phase07 run and rechecked after every acquisition.
+    """
+    if (not isinstance(historical_identity, dict) or
+            not isinstance(current_identity, dict) or
+            not isinstance(current_sources, dict)):
+        return False
+    historical_core = historical_identity.get("core_sha256")
+    current_core = current_sources.get("core_sha256")
+    actual_core = current_identity.get("core_sha256")
+    if any(not isinstance(value, str) or
+           re.fullmatch(r"[0-9a-f]{64}", value) is None
+           for value in (historical_core, current_core, actual_core)):
+        return False
+    if actual_core != current_core:
+        return False
+    for key in ("retroarch_executable_sha256",):
+        historical, current = historical_identity.get(key), current_identity.get(key)
+        if (not isinstance(historical, str) or re.fullmatch(r"[0-9a-f]{64}", historical) is None or
+                current != historical):
+            return False
+    for key in ("retroarch_version", "bundle_id"):
+        historical, current = historical_identity.get(key), current_identity.get(key)
+        if not isinstance(historical, str) or not historical or current != historical:
+            return False
+    return True
+
+
 FRONTEND_COMPOSITION_POLICY = "sampled_input_rgb_replay_v1"
 
 
@@ -5307,7 +5340,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                   sources: dict[str, object], smoke, *,
                                   sound_contract: dict[str, object],
                                   contract_path: Path, sound_contract_path: Path,
-                                  scene_digest: str, sound_digest: str) -> dict[str, object]:
+                                  scene_digest: str, sound_digest: str,
+                                  expected_app_identity: dict[str, object]) -> dict[str, object]:
     """Capture one real fire-action callback stream from the current frontend."""
     result = {"status": "unavailable", "capture_status": "unknown",
               "route_status": "unknown", "audibility": "unknown",
@@ -5378,6 +5412,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         audio = actual.get("audio_evidence")
         capture = audio.get("capture") if isinstance(audio, dict) else None
         route = audio.get("route") if isinstance(audio, dict) else None
+        actual_identity = actual.get("identity")
+        stable_identity = ({key: actual_identity.get(key) for key in
+                            ("retroarch_version", "retroarch_executable_sha256", "bundle_id", "core_sha256")}
+                           if isinstance(actual_identity, dict) else None)
         capture_status = capture.get("status") if isinstance(capture, dict) else "unknown"
         route_status = route.get("status") if isinstance(route, dict) else "unknown"
         audio_evidence_valid = smoke.frontend_audio_evidence_is_valid(
@@ -5399,8 +5437,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                           expected_mask=expected_mask, origin=origin, target_frame=target))
         identity_ok = (
             actual.get("status") == "complete" and
-            isinstance(actual.get("identity"), dict) and
-            actual["identity"].get("core_sha256") == core.get("sha256") and
+            isinstance(stable_identity, dict) and
+            stable_identity == expected_app_identity and
+            _active_frontend_identity_matches(
+                (contract.get("frontend") or {}).get("app_identity"), stable_identity, sources) and
             config_identity is not None and
             _active_frontend_sources(core) == sources and
             _file_identity(Path(core["path"])).get("sha256") == core.get("sha256") and
@@ -5548,9 +5588,11 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     capture_directory=(directory / "captures").resolve())
                 if app_identity is None:
                     app_identity, configuration_identity = stable_identity, config_identity
+                frozen_identity_matches = (calibrate or _active_frontend_identity_matches(
+                    frontend.get("app_identity"), stable_identity, sources))
                 if (stable_identity != app_identity or config_identity is None or
                         config_identity != configuration_identity or
-                        (not calibrate and (frontend.get("app_identity") != stable_identity or
+                        (not calibrate and (not frozen_identity_matches or
                                             frontend.get("configuration_identity") != config_identity))):
                     raise ValueError("identity")
                 observations = actual.get("observations")
@@ -5619,7 +5661,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         input_root, importer, contract, schedule, core, sources, smoke,
         sound_contract=sound_contract, contract_path=contract_path,
         sound_contract_path=sound_contract_path, scene_digest=scene_digest,
-        sound_digest=sound_digest)
+        sound_digest=sound_digest, expected_app_identity=app_identity)
         if identities_ok and not calibrate else
         {"status": "not-run", "capture_status": "unknown", "route_status": "unknown",
          "audibility": "unknown", "recognizable_sound": "unknown"})

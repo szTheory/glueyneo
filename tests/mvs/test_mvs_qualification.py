@@ -451,15 +451,16 @@ class ImporterTests(unittest.TestCase):
             "core_sha256": "b" * 64,
         }
         current = {**historical, "core_sha256": "c" * 64}
-        self.assertTrue(matches(historical, current, current["core_sha256"]))
+        sources = {"core_sha256": current["core_sha256"]}
+        self.assertTrue(matches(historical, current, sources))
         for key, value in (("retroarch_version", "other"),
                            ("retroarch_executable_sha256", "d" * 64),
                            ("bundle_id", "org.other.frontend"),
                            ("core_sha256", "e" * 64)):
             with self.subTest(changed_field=key):
                 self.assertFalse(matches(historical, {**current, key: value},
-                                         current["core_sha256"]))
-        self.assertFalse(matches(historical, current, "not-a-core-digest"))
+                                         sources))
+        self.assertFalse(matches(historical, current, {"core_sha256": "not-a-core-digest"}))
 
     def test_frontend_identity_canonicalizes_all_owned_playlist_directories(self):
         from tools.mvs.qualify_local_boot import _frontend_configuration_identity
