@@ -3025,6 +3025,53 @@ class FrontendAudioCaptureTests(unittest.TestCase):
             output.setframerate(48000)
             output.writeframes(samples)
 
+    def test_audio_restart_destinations_and_owned_normal_exit_are_required(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            work.mkdir(); captures.mkdir()
+            path = smoke.write_frontend_config(work, captures, direct_log=True)
+            text = path.read_text() + 'config_save_on_exit = "false"\nrecord_driver = "wav"\n'
+            self.assertFalse(smoke.validate_active_config_destinations(text, work, captures),
+                             "a recorder restart must not use an ambient output directory")
+            text += (f'recording_output_directory = "{captures / "recordings"}"\n'
+                     f'recording_config_directory = "{work}"\n')
+            self.assertTrue(smoke.validate_active_config_destinations(text, work, captures))
+        stop = getattr(smoke, "stop_owned_frontend_recording", None)
+        self.assertTrue(callable(stop), "recording must finalize through the owned normal exit")
+        process, keys = mock.Mock(), mock.Mock()
+        with mock.patch.object(smoke, "reap_frontend", return_value=0), \
+                mock.patch.object(smoke.time, "sleep"):
+            stop(process, keys, 2.0)
+        self.assertEqual(keys.post_key.call_args_list,
+                         [mock.call(53, True), mock.call(53, False)])
+        with mock.patch.object(smoke, "reap_frontend", return_value=None), \
+                mock.patch.object(smoke.time, "sleep"), self.assertRaises(smoke.SmokeBlocked):
+            stop(process, keys, 2.0)
+
+    def test_restarted_recording_selects_only_one_fresh_nonempty_owned_stream(self) -> None:
+        select = getattr(smoke, "select_frontend_audio_recording", None)
+        self.assertTrue(callable(select), "AV reinit can restart recording in the explicit owned directory")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            recordings = root / "recordings"; recordings.mkdir()
+            initial = root / "frontend-audio-callback.wav"
+            started = time.time_ns()
+            self.make_wave(initial, b"")
+            path = recordings / "restart.mkv"
+            self.make_wave(path, struct.pack("<hhhh", 1, -1, 2, -2))
+            result = select(root, started_ns=started, finished_ns=time.time_ns() + 1_000_000)
+            self.assertEqual(result["recording_relative_path"], "recordings/restart.mkv")
+            self.assertEqual(result["startup_empty_recordings"], 1)
+            second = recordings / "second.mkv"
+            self.make_wave(second, struct.pack("<hhhh", 1, -1, 2, -2))
+            with self.assertRaises(smoke.SmokeBlocked):
+                select(root, started_ns=started, finished_ns=time.time_ns() + 1_000_000)
+            second.unlink()
+            path.unlink(); path.symlink_to(initial)
+            with self.assertRaises(smoke.SmokeBlocked):
+                select(root, started_ns=started, finished_ns=time.time_ns() + 1_000_000)
+
     def test_pinned_recorder_padded_header_is_explicit_and_strict(self) -> None:
         # RetroArch v1.22.2 record_wav.c writes sizeof(wav_hdr_t): five-byte
         # tags plus ABI padding. It is not standard RIFF; retain that identity.
