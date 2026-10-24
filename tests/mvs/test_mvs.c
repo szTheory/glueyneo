@@ -4064,10 +4064,12 @@ static void check_sound_compact_audio_bank_windows(void) {
                 0x3au, (uint8_t)address, (uint8_t)(address >> 8u),
                 0x32u, 0x00u, 0xf8u, 0x76u,
             };
-            memcpy(cart, read_program, sizeof(read_program));
+            uint8_t bios[0x8000u] = {0};
+            memcpy(bios, read_program, sizeof(read_program));
             gn_mvs_sound sound;
             assert(gn_mvs_sound_create(&sound, cart, sizeof(cart)) == GN_STATUS_OK);
-            sound.cart_selected = 1u;
+            sound.bios_program = bios;
+            sound.bios_program_size = sizeof(bios);
             sound.banks[cases[case_index].region] = cases[case_index].bank;
             assert(gn_mvs_sound_advance(&sound, 600u) == GN_STATUS_OK);
             assert(sound.ram[0] == cart[compact_offset]);
