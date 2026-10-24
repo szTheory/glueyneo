@@ -3277,6 +3277,49 @@ class ImporterTests(unittest.TestCase):
             Path("local/qualification/phase07-sound-contract.json"),
         )
 
+    def test_phase07_frontend_traces_audio_before_visual_campaign(self) -> None:
+        from contextlib import ExitStack
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as patches:
+            root = Path(temporary)
+            schedule = {"active_frames": 3600, "pairs": {}}
+            contract = {"contract_identity": "d" * 64, "schedule": schedule, "frontend": {
+                "schedule": schedule, "native_schedule_identity": "schedule",
+                "app_identity": {"core_sha256": "b" * 64}},
+                "code_identity": {"importer": {}}, "media_identity": []}
+            values = {
+                "validate_scene_contract": ("valid", contract),
+                "_current_frontend_core": {"path": "core", "sha256": "a" * 64},
+                "_active_frontend_sources": {"core_sha256": "a" * 64},
+                "_sha256_path": "c" * 64,
+                "_read_phase07_sound_contract": {"frozen": True},
+                "_phase07_sound_contract_scene_binding_valid": True,
+                "_active_frontend_frozen_evidence_valid": True,
+                "_active_frontend_schedule_compatible": True,
+                "active_scene_configuration_identity": "schedule",
+                "_create_active_scene_run_directory": root,
+                "_load_retroarch_smoke": mock.Mock(),
+                "_active_scene_input_events": [],
+                "find_pairs": [],
+                "checked_importer_command": None,
+                "_phase07_contract_files_unchanged": True,
+                "_evaluate_active_frontend_pairs": {"overall": "unknown"},
+            }
+            for name, value in values.items():
+                patches.enter_context(mock.patch.object(q, name, return_value=value))
+            audio = patches.enter_context(mock.patch.object(
+                q, "_run_active_scene_audio_trace", return_value={
+                    "status": "unavailable", "capture_status": "unavailable",
+                    "route_status": "unknown"}))
+            result = q.run_active_scene_frontend(
+                root, None, root / "scene.json",
+                sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
+            audio.assert_called_once()
+            self.assertEqual(result["audio_evidence"]["status"], "unavailable")
+            self.assertFalse((root / "frontend-case.json").exists(),
+                             "a failed first audio trace must stop before visual expansion")
+            self.assertNotEqual(result["predicate_results"]["overall"], "pass")
+
     def test_phase07_frontend_accepts_bound_sound_contract(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         argv = [
