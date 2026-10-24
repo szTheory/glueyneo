@@ -39,6 +39,9 @@ static char log_lines[LOG_LINES_MAX][128];
 static size_t log_line_count;
 static char audio_delivery_line[128];
 static size_t audio_delivery_line_count;
+static size_t audio_frame_line_count;
+static unsigned long long audio_frame_sample_total;
+static unsigned long long audio_frame_last_mask;
 #define OBSERVATION_RECORDS_MAX 256u
 static char observation_lines[OBSERVATION_RECORDS_MAX][128];
 static size_t observation_line_count;
@@ -2479,6 +2482,8 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     }
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
     assert(observation_line_count > 0u);
+    assert(audio_frame_line_count == 7u && audio_frame_sample_total > 0u);
+    assert(audio_frame_last_mask == 3u);
     assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
     const unsigned long long samples[] = {1u, 3u, 4u, 5u, 6u, 7u};
     const unsigned long long complete_masks[] = {35u, 3u, 19u, 99u, 67u, 3u};
@@ -2618,6 +2623,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
      * frame is deliberately discarded, rather than submitted or queued. */
     assert(generated > 0u && submitted == 0u && processed == 0u &&
            discarded == generated && overreports == 0u);
+    assert(audio_frame_line_count == 1u && audio_frame_sample_total == generated);
 #endif
     const size_t unloaded_lines = observation_line_count;
     retro_run();

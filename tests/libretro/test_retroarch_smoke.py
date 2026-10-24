@@ -3137,6 +3137,25 @@ class FrontendAudioCaptureTests(unittest.TestCase):
                 self.assertNotEqual(smoke.parse_frontend_audio_route(
                     path, control="normal")["status"], "pass")
 
+    def test_frontend_audio_chip_frames_require_complete_bounded_contiguous_records(self):
+        parse = getattr(smoke,"parse_frontend_audio_frames",None)
+        self.assertTrue(callable(parse))
+        first="glueyneo: MVS audio frame: 1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n"
+        second="glueyneo: MVS audio frame: 2 64 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"log"
+            path.write_text(first+second)
+            rows=parse(path)
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[1]["sampled_mask"],64)
+            self.assertEqual(rows[1]["chip"]["fm_key_on_writes"],1)
+            self.assertFalse(rows[1]["chip"]["chip_reset"])
+            for bad in ("",second,first+first,first+second.replace("2 64","3 64"),
+                        first.replace("202752","0"),first.replace(" 811 "," 813 "),
+                        first.replace(" 0 135168 "," 2 135168 "),first.rstrip()+" extra\n"):
+                path.write_text(bad)
+                with self.assertRaises(smoke.SmokeBlocked): parse(path)
+
     def test_frontend_audio_capture_requires_fresh_bounded_non_silent_callback_pcm(self) -> None:
         parse = getattr(smoke, "parse_frontend_audio_capture", None)
         self.assertTrue(callable(parse), "frontend audio needs a bounded actual callback receipt")
