@@ -3310,6 +3310,24 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(SystemExit): q.main()
                 run.assert_not_called()
 
+    def test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts(self):
+        from tools.mvs import qualify_local_boot as q
+        from retroarch_smoke import parse_mvs_input_observations
+        records=parse_mvs_input_observations("glueyneo: mvs B 0 0 0 0\n"
+            "glueyneo: mvs S 1 0 0 0\n"
+            "glueyneo: mvs V 1 0 1 202752\n"
+            "glueyneo: mvs S 2 64 1 202752\n"
+            "glueyneo: mvs V 2 64 2 405504\n",invocation_id="original")
+        actual=dict(invocation_id="original",observations=records)
+        rows=[dict(sequence=1,sampled_mask=0,elapsed_cycles=202752,audio_frames=811),
+              dict(sequence=2,sampled_mask=64,elapsed_cycles=202752,audio_frames=811)]
+        receipt=dict(audio=dict(completed_sequences=2,frame_sample_counts=[811,811]))
+        self.assertTrue(q._frontend_audio_frame_history_valid(actual,rows,receipt))
+        for mutate in (lambda r:r[1].update(sampled_mask=0),lambda r:r[1].update(elapsed_cycles=202753),
+                       lambda r:r[1].update(audio_frames=810),lambda r:r.pop()):
+            bad=copy.deepcopy(rows); mutate(bad)
+            self.assertFalse(q._frontend_audio_frame_history_valid(actual,bad,receipt))
+
     def test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata(self):
         from contextlib import ExitStack
         from tools.mvs import qualify_local_boot as q
@@ -3347,6 +3365,7 @@ class ImporterTests(unittest.TestCase):
                     "find_pairs":[(Path("game"),Path("bios"))],"checked_importer_command":"importer",
                     "_selected_v3_bundle_has_zoom_role":True,"_frontend_configuration_identity":"config-id",
                     "_active_frontend_events_valid":True,"active_scene_frontend_capture_is_valid":True,
+                    "_frontend_audio_frame_history_valid":True,
                     "_phase07_sound_contract_scene_binding_valid":True,"_load_frontend_replay":replay,
                     "write_report":True}
             for name,value in values.items(): patches.enter_context(mock.patch.object(q,name,return_value=value))
@@ -3361,6 +3380,13 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
             self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
             replay.run_replay.assert_called_once()
+            q.write_report.return_value=False
+            missing=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
+                sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
+                scene_digest="f"*64,sound_digest="f"*64,expected_app_identity=app,
+                role="control",audio_control="disabled")
+            self.assertNotEqual(missing["status"],"pass","missing durable evidence cannot qualify")
+            self.assertNotIn("private_report_path",missing)
 
     def test_phase07_frontend_traces_audio_before_visual_campaign(self) -> None:
         from contextlib import ExitStack
@@ -6607,6 +6633,7 @@ def main() -> int:
             ImporterTests("test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical"),
             ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
             ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
+            ImporterTests("test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),

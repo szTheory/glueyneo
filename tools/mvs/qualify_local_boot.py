@@ -5385,24 +5385,62 @@ def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict
         return rejected
 
 
+def _frontend_audio_frame_history_valid(actual, rows, receipt) -> bool:
+    """Bind chip rows to every replayed callback and the collected input/clock history."""
+    try:
+        audio = receipt["audio"]
+        if (not isinstance(rows, list) or not rows or len(rows) > 8192 or
+                audio["completed_sequences"] != len(rows) or
+                audio["frame_sample_counts"] != [row["audio_frames"] for row in rows]):
+            return False
+        records = _load_retroarch_smoke()._validated_observation_records(
+            actual["observations"], actual["invocation_id"])
+        changes = {row["sample_sequence"]: row["sampled_mask"] for row in records
+                   if row["event_kind"] == "S"}
+        if 1 not in changes or max(changes) > len(rows):
+            return False
+        mask, clocks = 0, [0]
+        for sequence, row in enumerate(rows, 1):
+            mask = changes.get(sequence, mask)
+            if (row["sequence"] != sequence or row["sampled_mask"] != mask or
+                    not _phase07_elapsed_frame_clocks_are_valid(row["elapsed_cycles"])):
+                return False
+            clocks.append(clocks[-1] + row["elapsed_cycles"])
+        return all(0 <= row["successful_video_sequence"] < len(clocks) and
+                   row["executed_cycles"] == clocks[row["successful_video_sequence"]]
+                   for row in records)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+        return False
+
+
 def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str, object],
                                   schedule: dict[str, object], core: dict[str, object],
                                   sources: dict[str, object], smoke, *,
                                   sound_contract: dict[str, object],
                                   contract_path: Path, sound_contract_path: Path,
                                   scene_digest: str, sound_digest: str,
-                                  expected_app_identity: dict[str, object]) -> dict[str, object]:
-    """Capture one real fire-action callback stream from the current frontend."""
+                                  expected_app_identity: dict[str, object],
+                                  role: str = "action", audio_control: str = "normal") -> dict[str, object]:
+    """Capture and replay one ordinary fire role at the stated device-route control."""
     result = {"status": "unavailable", "capture_status": "unknown",
               "route_status": "unknown", "audibility": "unknown",
               "recognizable_sound": "unknown"}
+    if role not in ("action", "control") or audio_control not in ("normal", "muted", "disabled"):
+        return {**result, "reason": "unsupported-audio-control"}
+    converter_identity = {
+        "board": _sha256_path(PROJECT_ROOT / "src/mvs/mvs_bus.c"),
+        "chip": _sha256_path(PROJECT_ROOT / "src/chips/ym2610_candidate.cpp")}
+    if any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+           for value in converter_identity.values()):
+        return {**result, "reason": "converter-identity-unavailable"}
     directory = _create_active_scene_run_directory()
     if directory is None:
         result["reason"] = "private-capture-directory-unavailable"
         return result
     invocation_id = directory.name.removeprefix("run-")
     record: dict[str, object] = {
-        "invocation_id": invocation_id, "scenario": "fire-action", "control": "normal",
+        "invocation_id": invocation_id, "scenario": "fire-" + role, "role": role,
+        "control": audio_control,
         "source_identity_before": sources,
         "sound_contract_identity": sound_contract.get("contract_identity"),
         "sound_contract_sha256": sound_digest,
@@ -5411,12 +5449,12 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         "scene_contract_sha256": scene_digest,
     }
     try:
-        events = _active_scene_input_events(schedule, "fire", "action")
+        events = _active_scene_input_events(schedule, "fire", role)
         pair_schedule = schedule.get("pairs", {}).get("fire", {})
         targets = pair_schedule.get("capture_frames") if isinstance(pair_schedule, dict) else None
         if not isinstance(events, list) or not events or not isinstance(targets, list) or not targets:
             raise ValueError("schedule")
-        sound_windows = _phase07_sound_windows(schedule, "action")
+        sound_windows = _phase07_sound_windows(schedule, role)
         if sound_windows is None:
             raise ValueError("sound-window-schedule")
         if (_active_frontend_sources(core) != sources or
@@ -5425,12 +5463,12 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             raise ValueError("pre-acquisition-identity")
         record.update(
             frontend_schedule_identity=active_scene_configuration_identity(schedule),
-            frontend_fire_action_events=events,
+            frontend_fire_events=events,
             frontend_sound_windows=sound_windows,
             audio_stage="frontend_libretro_audio_callback_pre_flush",
             audio_format="pcm_s16le_interleaved_stereo",
             audio_sample_rate_hz=48000,
-            audio_interval_alignment="whole-run callback bytes; no per-window sample boundary claimed")
+            audio_interval_alignment="complete callback PCM and frame sample counts checked by real libretro replay")
         target = targets[len(targets) // 2]
         with tempfile.TemporaryDirectory(prefix="glueyneo-active-audio-import-") as temporary:
             normalized = Path(temporary) / "selected.gnmv"
@@ -5452,8 +5490,34 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                    child_pid_file=None),
                 {"events": events, "capture_frames": [target],
                  "active_frames": schedule["active_frames"]},
-                invocation_id=invocation_id, audio_control="normal")
+                invocation_id=invocation_id, audio_control=audio_control)
             record["actual_run"] = actual
+            work = actual.get("configuration_work_directory")
+            replay_configuration = _frontend_configuration_identity(
+                actual.get("configuration_text"),
+                work_directory=Path(work) if isinstance(work, str) else None,
+                capture_directory=(directory / "captures").resolve())
+            if replay_configuration is None:
+                raise ValueError("audio-configuration")
+            chip_log = directory / "captures" / "frontend-process-private.log"
+            chip_log_digest = _sha256_path(chip_log)
+            chip_rows = smoke.parse_frontend_audio_frames(chip_log)
+            audio = actual.get("audio_evidence")
+            if not isinstance(audio, dict) or not chip_rows or not isinstance(chip_log_digest, str):
+                raise ValueError("audio-chip-evidence")
+            audio["chip_frames"] = dict(status="pass", row_count=len(chip_rows),
+                                         log_sha256=chip_log_digest,
+                                         sample_frames=sum(row["audio_frames"] for row in chip_rows))
+            actual["audio_replay_context"] = dict(
+                scene_contract_sha256=scene_digest, sound_contract_sha256=sound_digest,
+                schedule_identity=active_scene_configuration_identity(schedule),
+                converter_identity=converter_identity, control=audio_control)
+            replay = _load_frontend_replay()
+            actual["replay"] = replay.run_replay(core, normalized, actual, replay_configuration,
+                                                 require_audio=True)
+            if not _frontend_audio_frame_history_valid(actual, chip_rows, actual["replay"]):
+                raise ValueError("audio-chip-frame-alignment")
+            record["chip_frame_alignment_status"] = "pass"
         work = actual.get("configuration_work_directory")
         config_identity = _frontend_configuration_identity(
             actual.get("configuration_text"),
@@ -5469,8 +5533,11 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         capture_status = capture.get("status") if isinstance(capture, dict) else "unknown"
         route_status = route.get("status") if isinstance(route, dict) else "unknown"
         audio_evidence_valid = smoke.frontend_audio_evidence_is_valid(
-            capture, route, expected_control="normal",
+            capture, route, expected_control=audio_control,
             delivery=audio.get("delivery") if isinstance(audio, dict) else None)
+        replay_valid = replay.validate_receipt(
+            actual.get("replay"), core["sha256"], actual.get("selected_bundle_sha256"),
+            actual, config_identity)
         observed_events_ok = _active_frontend_events_valid(actual, events, invocation_id)
         captures = actual.get("captures")
         observations = actual.get("observations")
@@ -5497,9 +5564,14 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             _phase07_sound_contract_scene_binding_valid(
                 sound_contract, contract, contract_path, scene_digest=scene_digest) and
             _phase07_contract_files_unchanged(
-                contract_path, scene_digest, sound_contract_path, sound_digest))
+                contract_path, scene_digest, sound_contract_path, sound_digest) and
+            converter_identity == {
+                "board": _sha256_path(PROJECT_ROOT / "src/mvs/mvs_bus.c"),
+                "chip": _sha256_path(PROJECT_ROOT / "src/chips/ym2610_candidate.cpp")} and
+            chip_log_digest == _sha256_path(chip_log))
         record.update(
             audio_configuration_identity=config_identity,
+            audio_replay_status="pass" if replay_valid else "fail",
             source_identity_after=_active_frontend_sources(core),
             current_source_identity_status="pass" if identity_ok else "fail",
             sampled_input_and_video_status=("pass" if observed_events_ok and capture_ok else "fail"),
@@ -5511,7 +5583,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             physical_audibility="unknown",
             recognizable_game_sound="unknown")
         status = ("pass" if identity_ok and observed_events_ok and capture_ok and
-                  audio_evidence_valid else
+                  audio_evidence_valid and replay_valid else
                   "unavailable" if capture_status == "unavailable" else "fail")
         result.update(status=status, capture_status=capture_status,
                       route_status=route_status, audibility="unknown",
@@ -5521,8 +5593,12 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         record.update(status="incomplete", failure_type=type(error).__name__)
         result.update(status="unavailable", reason="actual-audio-trace-incomplete")
     finally:
-        record["result"] = result
+        record["result"] = dict(result)
         record["report_written"] = write_report(directory / "frontend-audio-trace.json", record)
+        if record["report_written"]:
+            result["private_report_path"] = (directory / "frontend-audio-trace.json").as_posix()
+        else:
+            result.update(status="unavailable", reason="private-audio-report-unavailable")
     return result
 
 
