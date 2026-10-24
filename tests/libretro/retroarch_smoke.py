@@ -339,7 +339,7 @@ def parse_frontend_audio_frames(log_path: Path) -> list[dict[str, object]]:
             raise SmokeBlocked("audio-frames", "malformed chip frame record")
         sequence, mask, cycles, frames, reset, *values = map(int, numbers)
         if (sequence != len(rows) + 1 or sequence > 8192 or mask > 1023 or
-                not 202752 - 131 <= cycles <= 202752 + 131 or not 0 < frames <= 812 or
+                not 202752 - 159 <= cycles <= 202752 + 159 or not 0 < frames <= 812 or
                 reset not in (0, 1) or any(value > 1_000_000 for value in values) or
                 values[-1] > 100_000):
             raise SmokeBlocked("audio-frames", "inconsistent chip frame record")

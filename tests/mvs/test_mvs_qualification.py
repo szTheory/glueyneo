@@ -3935,7 +3935,11 @@ class ImporterTests(unittest.TestCase):
     def test_phase07_alignment_uses_sample_prefixes_and_supported_clock_excess(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         frame_cycles = 202752
-        max_excess = 131
+        max_excess = 159
+        for excess in (-159, -136, 0, 136, 159):
+            self.assertTrue(qualification._phase07_elapsed_frame_clocks_are_valid(frame_cycles + excess))
+        for excess in (-160, 160):
+            self.assertFalse(qualification._phase07_elapsed_frame_clocks_are_valid(frame_cycles + excess))
 
         def frames(audio: list[int], cycles: list[int], first: int = 10
                    ) -> list[dict[str, int]]:
@@ -3956,7 +3960,7 @@ class ImporterTests(unittest.TestCase):
             left, frames([2, 3], [frame_cycles, frame_cycles], first=11)))
 
         # Per-frame actual clocks are bounded by the frame budget plus the
-        # proven 131-clock supported atomic excess, and common-history pairs
+        # proven159-clock supported atomic excess, and common-history pairs
         # may differ cumulatively by at most that excess.
         self.assertFalse(qualification._phase07_aligned_windows(
             frames([2], [frame_cycles + max_excess + 1]),

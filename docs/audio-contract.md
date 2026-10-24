@@ -25,7 +25,16 @@ frames); startup silence is part of that delay.
 ## Caller ownership, discard, and lifecycle
 
 The capacity query is side-effect-free and returns 812 frames for a loaded
-supported MVS instance. A non-null audio pointer must be aligned for `int16_t`
+supported MVS instance. The current capacity proof uses a202,752-main-clock
+logical frame and at most159 clocks of atomic event excess. Current owned
+DIVS.W immediate can take160 clocks (156 plus4 EA), exceeding the earlier
+RESET-only subset bound. Main/Z80 remainder2, YM divider remainder15 and
+converter phase124 give at most67,637 Z80 ticks,135,274 YM clocks,8,455 native
+samples and `floor((12*8455+124)/125) = 812` output frames. Frame carry repays
+excess on the next call; no timing is truncated to fit the buffer. The CPU
+subset and worst-case instruction regression provide source-model ancestry.
+
+A non-null audio pointer must be aligned for `int16_t`
 and advertise at least 812 stereo frames; larger capacities are accepted. A
 null pointer is valid only with capacity zero. The request, result, pixel, and
 audio ranges may not overlap. The caller owns all buffers for the duration of

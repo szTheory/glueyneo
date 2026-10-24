@@ -14161,6 +14161,23 @@ static void divs_word_negative_divisor_signs_and_timing_are_distinct(void) {
     }
 }
 
+/* Current maximum atomic timing, independent of the frame/parser bound. */
+static void divs_immediate_maximum_event_has_159_clock_excess(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {0x81u, 0xfcu, 0x7fu, 0xffu}; /* DIVS.W #32767,D0 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_MAX; /* -1: recurrence156 + immediate4 */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(160), result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(159), result.overshoot_cycles);
+    TEST_ASSERT_EQUAL_UINT64(UINT64_C(1), result.instructions);
+}
+
 static void divs_word_immediate_source_fetches_operand_and_sets_signed_result(void) {
     /* PRM §4 DIVS pp. 4-92–4-95 permits the immediate data EA and defines
      * signed 32/16 quotient/remainder packing and condition codes. The owned
@@ -39719,6 +39736,7 @@ int main(int argc, char **argv) {
     RUN_TEST(divu_word_register_sources_cover_all_data_register_pairs);
     RUN_TEST(divs_word_data_register_pairs_use_signed_semantics);
     RUN_TEST(divs_word_negative_divisor_signs_and_timing_are_distinct);
+    RUN_TEST(divs_immediate_maximum_event_has_159_clock_excess);
     RUN_TEST(divs_word_immediate_source_fetches_operand_and_sets_signed_result);
     RUN_TEST(divs_word_immediate_zero_vectors_after_extension);
     RUN_TEST(divs_word_immediate_extension_fault_keeps_context);

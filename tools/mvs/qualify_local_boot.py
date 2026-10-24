@@ -2491,11 +2491,12 @@ PHASE07_SOUND_CONTRACT_PATH = Path("local/qualification/phase07-sound-contract.j
 PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
 # The existing frame API repays the previous frame's instruction excess. A
-# logical frame is 202,752 clocks and the supported CPU/event atomic excess is
-# at most 131 clocks (07-01-SUMMARY); therefore actual frame elapsed time is
-# within 131 clocks of the logical frame budget.
+# logical frame is202,752 clocks. Current owned DIVS.W immediate can take160
+# clocks (156 register clocks plus4 EA), so atomic excess is at most159.
+# See experiments/owned_cpu/SUBSET.md and the worst-case DIVS regression.
+# Earlier131-clock/RESET-only derivations predate the admitted divide forms.
 PHASE07_FRAME_CYCLE_BUDGET = 202752
-PHASE07_MAX_EVENT_EXCESS_CYCLES = 131
+PHASE07_MAX_EVENT_EXCESS_CYCLES = 159
 SOUND_WINDOW_NAMES = frozenset(("music", "fire", "control", "release"))
 SOUND_WINDOW_MAX_FRAMES = 120
 SOUND_PCM_BYTES_PER_FRAME = 4

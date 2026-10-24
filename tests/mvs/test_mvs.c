@@ -5685,18 +5685,17 @@ static void check_logical_frame_budget(const uint8_t *bundle, size_t size) {
  * 79 us or 3.792 output frames; this delay is retained and never end-flushed.
  *
  * The public per-frame capacity is separately derived from B=202752 main
- * clocks and maximum single-event excess O=131. `experiments/owned_cpu/SUBSET.md`
- * bounds ordinary instructions at 132 clocks (the supported RESET opcode is
- * the maximum), while `experiments/owned_cpu/cpu.c` and the same subset record
- * address-error exception 50, IRQ exception 44, instruction exception 34,
- * external reset recovery 40, and stopped idle as exact/capped. Their largest
- * excess over a one-clock step request is O=131; therefore M=B+O=202883 even
- * when prior carry reduces the next
- * requested budget. With main/Z80 remainder r3<=2, at most
- * floor((M+r3)/3)=67628 Z80 ticks and 135256 YM clocks occur. With native YM
- * remainder r16<=15, at most floor((135256+r16)/16)=8454 chip samples occur.
+ * clocks and maximum single-event excess O=159. Current owned DIVS.W
+ * immediate costs at most160 clocks:156 signed-divide clocks plus4 EA.
+ * SUBSET.md records other current maxima: MOVEM/DIVU148, long shifts134,
+ * RESET132, address error50, IRQ44, instruction exception34 (divide-by-zero
+ * plus admitted EA at most50), reset recovery40; idle is exact/capped.
+ * The worst-case DIVS regression proves160 elapsed from a one-clock request.
+ * Thus M=B+O=202911 even when carry reduces the next request. With main/Z80
+ * remainder r3<=2, floor((M+r3)/3)=67637 Z80 ticks and135274 YM clocks occur.
+ * With native remainder r16<=15, floor((135274+r16)/16)=8455 chip samples occur.
  * With converter phase r125<=124, output is at most
- * floor((12*8454+r125)/125)=812 frames. The causal filter emits online and
+ * floor((12*8455+r125)/125)=812 frames. The causal filter emits online and
  * retains no pending output (P=0); its group delay is history, not capacity.
  * The implementation checks this maximum at runtime. The selected 80-tap
  * filter costs 160 MACs per output frame (7.68 million MAC/s); 224 taps cost

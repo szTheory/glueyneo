@@ -372,9 +372,18 @@ exception clocks also include IRQ and address-error events, so this bound may
 allow fewer historical details than the other captured fields establish. It
 rejects counter combinations that cannot describe even a minimum-cost
 completed dispatch, without using the validator as a timing oracle.
-An ordinary instruction can overshoot by at most 131 clocks; larger named
-events have their own fixed bounds. No arbitrary partition-equivalence claim
-is made.
+The current supported ordinary-instruction maximum is160 clocks: DIVS.W
+immediate adds4 EA clocks to the signed recurrence's156-clock maximum.
+DIVU.W memory and MOVEM.L loads are bounded by148, MOVEM.L stores by144,
+register-count long shifts by134, and RESET by132. With a one-clock request,
+indivisible instruction excess is therefore at most159 clocks. Reset recovery40,
+IRQ44, instruction exceptions34 (divide-by-zero plus admitted EA at most50),
+and address error50 stay below that maximum; stopped idle consumes the exact
+remaining request. This supersedes the earlier131-clock bound for the smaller
+RESET-bounded subset. The original worst-case immediate DIVS regression requests
+one clock and verifies160 elapsed,159 excess and one completed instruction.
+These are current owned-model bounds, not a hardware timing qualification.
+No arbitrary partition-equivalence claim is made.
 
 ## Evidence and exclusions
 
