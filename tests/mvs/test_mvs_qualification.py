@@ -4806,6 +4806,56 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(qualification._scene_actor_translation(
             contract, baseline, actor_image(translated, flash=True)), (8, 0))
 
+    def test_combined_animation_uses_independently_unique_intermediate_tracks(self) -> None:
+        # Original connected shapes generated with seed 705; no game-derived pixels.
+        from tools.mvs import qualify_local_boot as q
+        a = {(-3,0),(-3,1),(-2,1),(-1,-1),(-1,0),(-1,1),(-1,2),(-1,3),
+             (0,-2),(0,-1),(0,0),(0,1),(0,2),(0,3),(0,4),(1,-2),(1,-1),(1,0)}
+        b = {(-3,0),(-3,1),(-2,-1),(-1,-1),(-1,0),(-1,1),(-1,3),
+             (0,-2),(0,-1),(0,0),(0,2),(0,3),(1,-2),(1,-1),(1,0),(1,2),(2,-2)}
+        c = {(-3,0),(-2,-1),(-1,-1),(-1,0),(-1,1),(0,-3),(0,-2),(0,-1),
+             (0,0),(0,2),(0,3),(1,-2),(1,-1),(1,0),(2,-2)}
+        contract, _, frame = self._phase06_pair_evidence_fixture()
+        contract["regions"].update(actor=[0,0,64,24], projectile=[96,0,48,24])
+        def image(shape, dx, shot=None):
+            points = tuple((x+12+dx,y+8,(220,120,20)) for x,y in shape)
+            if shot is not None:
+                points += tuple((x,8,(250,120,10)) for x in range(shot,shot+3))
+            return frame(points)
+        baseline = image(a,0)
+        self.assertIsNone(q._scene_actor_translation(contract, baseline, image(c,12)))
+        self.assertEqual(q._scene_actor_translation(contract, baseline, image(b,6)), (6,0))
+        self.assertEqual(q._scene_actor_translation(contract, image(b,6), image(c,12)), (6,0))
+        action = [baseline,image(b,6,100),image(c,12,106),image(c,12,112),image(c,12),image(c,12)]
+        control = [baseline,image(a,6),image(a,12),image(a,12),image(a,12),image(a,12)]
+        def result(values):
+            return evaluate_active_scene_pairs(contract, {"combined": {
+                "action":values,"control":control}})["combined"]
+        self.assertEqual(result(action), "pass")
+        # Removing the independent anchor must leave the pose tie unresolved.
+        no_anchor = [baseline,image(c,6,100),*action[2:]]
+        self.assertNotEqual(result(no_anchor), "pass")
+        # Translation without firing still cannot satisfy combined controls.
+        self.assertNotEqual(result([baseline,image(b,6),image(c,12),image(c,12),
+                                    image(c,12),image(c,12)]), "pass")
+
+    def test_temporal_actor_tracks_reject_conflicting_unique_paths(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        track = getattr(q, "_scene_actor_track_translations", None)
+        self.assertTrue(callable(track))
+        base, one, two, target = b"base",b"one",b"two",b"target"
+        mappings = {(base,base):{(0,0)},(base,one):{(4,0)},
+                    (base,two):{(8,0)},(base,target):{(12,0),(13,0)},
+                    (one,target):{(8,0)},(two,target):{(5,0)}}
+        with mock.patch.object(q, "_scene_actor_translation_candidates",
+                               side_effect=lambda _,a,b:mappings.get((a,b),set())):
+            self.assertIsNone(track({},[base,one,two,target])[3])
+            mappings[two,target] = {(4,0)}
+            self.assertEqual(track({},[base,one,two,target])[3], (12,0))
+            mappings[base,target] = set()
+            self.assertIsNone(track({},[base,one,two,target])[3],
+                              "intermediate evidence cannot rescue a below-threshold direct match")
+
     def test_phase06_combined_requires_projectile_contrast_against_movement_control(self) -> None:
         contract, runs, frame = self._phase06_pair_evidence_fixture()
         def tracked(actor_dx: int, projectile_x: int | None) -> bytes:
@@ -6442,6 +6492,8 @@ def main() -> int:
             ImporterTests("test_phase06_native_contract_requires_frozen_complete_causal_schema"),
             ImporterTests("test_phase06_scroll_requires_coherent_horizontal_translation"),
             ImporterTests("test_phase06_actor_track_preserves_anchor_across_facing_flip"),
+            ImporterTests("test_combined_animation_uses_independently_unique_intermediate_tracks"),
+            ImporterTests("test_temporal_actor_tracks_reject_conflicting_unique_paths"),
             ImporterTests("test_phase06_combined_requires_projectile_contrast_against_movement_control"),
             ImporterTests("test_phase06_movement_requires_matched_t0_and_nontrivial_actor_track"),
             ImporterTests("test_phase06_pixel_predicates_require_complete_distinct_pair_captures"),
