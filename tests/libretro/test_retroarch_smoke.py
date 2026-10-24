@@ -3009,6 +3009,66 @@ class FrontendAudioCaptureTests(unittest.TestCase):
                 parse(outside, owned_directory=owned, started_ns=now - 1_000_000_000,
                       finished_ns=time.time_ns() + 1_000_000_000)
 
+    def test_frontend_audio_route_keeps_driver_initialization_separate_from_mute(self) -> None:
+        route = getattr(smoke, "parse_frontend_audio_route", None)
+        self.assertTrue(callable(route), "audio route requires runtime log evidence")
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "frontend.log"
+            log.write_text('[Audio]: Found audio driver: "coreaudio"\n'
+                           '[Audio]: Started synchronous audio driver\n', encoding="utf-8")
+            active = route(log, control="normal")
+            self.assertEqual((active["status"], active["driver_initialized"], active["driver"]),
+                             ("pass", True, "coreaudio"))
+            muted = route(log, control="muted")
+            self.assertEqual(muted["status"], "pass")
+            self.assertEqual(muted["control_status"], "configured_unverified")
+            self.assertTrue(muted["mute_configured"])
+
+            log.write_text("[Audio]: audio is disabled by launch config\n", encoding="utf-8")
+            disabled = route(log, control="disabled")
+            self.assertEqual((disabled["status"], disabled["route_state"]), ("pass", "disabled"))
+            log.write_text('[Audio]: Found audio driver: "coreaudio"\n'
+                           '[Audio]: Started synchronous audio driver\n', encoding="utf-8")
+            self.assertEqual(route(log, control="disabled")["status"], "fail")
+            log.write_text('[Audio]: Found audio driver: "null"\n'
+                           '[Audio]: Started synchronous audio driver\n', encoding="utf-8")
+            self.assertEqual(route(log, control="normal")["status"], "unknown")
+
+    def test_frontend_audio_evidence_rejects_stale_stage_format_and_inactive_route(self) -> None:
+        validate = getattr(smoke, "frontend_audio_evidence_is_valid", None)
+        self.assertTrue(callable(validate), "audio evidence needs strict stage, format, age, and route binding")
+        capture = {
+            "status": "pass", "stage": "frontend_libretro_audio_callback_pre_flush",
+            "format": "pcm_s16le_interleaved_stereo", "sample_rate_hz": 48000,
+            "channels": 2, "sample_width_bytes": 2, "sample_frames": 2,
+            "pcm_bytes": 8, "pcm_sha256": "a" * 64, "recording_sha256": "b" * 64,
+            "nonzero_samples": 4, "peak_sample": 2, "capture_bytes": 52,
+            "capture_started_ns": 100, "capture_finished_ns": 200,
+            "capture_mtime_ns": 150,
+        }
+        active = {"status": "pass", "control": "normal", "audio_enabled": True,
+                  "mute_configured": False, "driver": "coreaudio",
+                  "driver_initialized": True, "route_state": "active-driver-initialized",
+                  "control_status": "pass"}
+        self.assertTrue(validate(capture, active, expected_control="normal"))
+        for field, value in (("stage", "device-output"), ("format", "float32-stereo"),
+                             ("sample_rate_hz", 44100), ("capture_mtime_ns", 201),
+                             ("pcm_sha256", "bad"), ("nonzero_samples", 0)):
+            with self.subTest(field=field):
+                self.assertFalse(validate({**capture, field: value}, active,
+                                          expected_control="normal"))
+        muted = {**active, "control": "muted", "mute_configured": True,
+                 "control_status": "configured_unverified"}
+        self.assertTrue(validate(capture, muted, expected_control="muted"),
+                        "pre-flush callback PCM may remain non-silent when device mute is configured")
+        disabled = {"status": "pass", "control": "disabled", "audio_enabled": False,
+                    "mute_configured": False, "driver": "unknown",
+                    "driver_initialized": False, "route_state": "disabled",
+                    "control_status": "pass"}
+        self.assertTrue(validate(capture, disabled, expected_control="disabled"),
+                        "pre-flush callback PCM may remain non-silent when device audio is disabled")
+        self.assertFalse(validate(capture, active, expected_control="disabled"))
+
 
 if __name__ == "__main__":
     unittest.main()
