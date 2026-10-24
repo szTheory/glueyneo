@@ -107,3 +107,44 @@ unknown.
 
 Next workflow command after restoring an available interactive desktop:
 `$gsd-execute-phase 07 --ws first-playable-game`
+
+
+## Inline continuation and audio-first repair — 2026-10-24
+
+The user restored desktop availability, changed the monitor inactivity setting,
+and authorized completing Phase07 execution inline. Generic host preflight
+reported an interactive desktop and existing event access. No permissions or
+session settings were changed by the agent. The exact maintained frontend CLI
+then completed eight of ten required visual cases with six bound captures each:
+right, left, fire and combined, each action/control. Their source, input, replay
+and strict horizon checks passed. The ninth case (scroll/action) failed before
+readiness, input transitions or captures with owned foreground unverified.
+Post-run read-only classification again showed login UI; its cause remains
+unknown. The frontend process slot was confirmed clear after cleanup. The failed
+private campaign remains preserved; audio was not run and no acceptance follows.
+
+The runner's visual-first ordering unnecessarily deferred the first audio tracer
+until ten visual boots completed. Regression `aaf43548` fails because that tracer
+is never reached after a visual-prefix failure. Repair `07bc1dee` performs the
+bounded audio trace first and stops on an unavailable/failed audio trace. A
+passing trace still runs the entire existing visual campaign; audio alone cannot
+pass visual acceptance. No predicate, threshold, capture interval, schedule or
+historical contract changed. The regression is in the existing public positive
+selection. The same maintained CLI is the resume route.
+
+A broader Phase07 synthetic selection also exposed a stale test fixture that
+omitted the explicit non-reset state while expecting CPU-cycle progress. Its
+failure is retained in the execution record. Test-only repair `af819ed6` supplies
+the current schema and asserts that missing/reset states cannot qualify progress;
+no runtime/classifier behavior changed. The focused selection passes14/14 and
+`mvs_import_contract` passes1/1 in16.47seconds. The ordering repair separately
+passed the RetroArch smoke suite (148 run,147 pass,1 skip) and
+`qualification_runner` (1/1 in135.82seconds).
+
+The desktop-restoration question is pending. Do not launch GUI acquisition while
+login UI is frontmost. After restoration, resume Task01 through the exact CLI
+above; its first acquisition is now the audio trace. Keep sources frozen during
+acquisition, and preserve every failed report. Plan05 remains0/2 tasks complete,
+with no SUMMARY; Phase07 remains4/7. Task02 and Plans06/07 remain pending. User
+reports of hearing sound and improved smoothness remain observations from earlier
+attempts; no measured performance cause or current machine audio receipt is claimed.

@@ -186,7 +186,7 @@ Plans:
 
 **Wave 4** *(next; Wave 3 complete)*
 
-- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 code/tests committed; actual tracer awaits interactive desktop (login UI foreground).
+- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 audio-first repair verified; eight visual cases passed before login UI returned. Actual audio tracer awaits restored desktop.
 
 **Wave 5** *(blocked on Wave 4 completion)*
 

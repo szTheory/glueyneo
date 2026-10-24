@@ -2,9 +2,9 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: awaiting_human_action
-stopped_at: Plan07-05 Task01 actual tracer blocked by owned frontend not foreground; post-run desktop classified login UI after seven visual cases passed
-last_updated: "2026-10-24T16:34:46.472Z"
-state_head: e2f0faf5569c14e07a1fc5af9bfca1a1a4939d97
+stopped_at: Plan07-05 Task01 awaits restored desktop; eight visual cases passed, audio-first harness repair verified
+last_updated: "2026-10-24T17:07:10.601Z"
+state_head: af819ed6
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7. Plan07-05 remains 0/2; current-core binding repair is committed in 3c286447/e2f0faf5 and tests pass. Latest actual tracer passed 7/8 visual cases; the eighth failed before readiness/input because owned foreground was not verified. Post-run desktop classified as login UI, but lock versus user switch is unknown. No audio/route receipt or Plan05 SUMMARY."
+last_activity_desc: "Phase07 incomplete 4/7. Plan07-05 remains 0/2. Eight of ten visual cases passed; ninth stopped before readiness/input with owned foreground unverified and login UI frontmost. Audio-first repair aaf43548/07bc1dee and fixture repair af819ed6 verified; desktop restoration pending. No audio receipt or Plan05 SUMMARY."
 ---
 
 # Project State
@@ -81,7 +81,8 @@ permissions were changed.
 
 Then continue `$gsd-execute-phase 07 --ws first-playable-game` from Plan07-05
 Task01's recorded checkpoint, verifying partial commits rather than restarting
-implementation. Plan05 has0/2 complete tasks despite committed code/tests.
+implementation. The current runner acquires the bounded audio tracer before
+visual expansion (07bc1dee); a failed audio tracer cannot pass the scenario. Plan05 has0/2 complete tasks despite committed code/tests.
 See [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
 Phase07 remains4/7 and incomplete. Plans06/07, named verification/UAT and shipping
 have not started. Full-step authorization persists; no repeated approval is
@@ -129,7 +130,7 @@ workflow/model pauses and the public/private evidence split.
 ## Session
 
 Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task01 actual tracer blocked by owned frontend not foreground; post-run desktop classified login UI after seven visual cases passed
+Stopped at: Plan07-05 Task01 awaits restored desktop; eight visual cases passed, audio-first harness repair verified
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics
