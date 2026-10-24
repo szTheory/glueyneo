@@ -307,10 +307,14 @@ static int gn_mvs_sound_rom_offset(const gn_mvs_sound *sound, uint16_t address,
         region = 3u;
         shift = 14u;
     }
-    if (sound->program_size <= 0x10000u) return 0;
-    const size_t bank_mask = (sound->program_size - 0x10000u - 1u) & 0x3ffffu;
+    if (sound->program_size == 0u) return 0;
+    /* MAME's NEO_BIOS_AUDIO_* macros reload the compact source at 0x10000
+     * before bank selection (neogeo.cpp, pinned profile). The importer keeps
+     * only the original compact bytes, so translate the expanded bank index
+     * back by that reload base instead of indexing the duplicated layout. */
+    const size_t bank_mask = (sound->program_size - 1u) & 0x3ffffu;
     const size_t bank_base = ((size_t)sound->banks[region] << shift) & bank_mask;
-    *out_offset = 0x10000u + bank_base + ((size_t)address - window_base);
+    *out_offset = bank_base + ((size_t)address - window_base);
     return *out_offset < sound->program_size;
 }
 
