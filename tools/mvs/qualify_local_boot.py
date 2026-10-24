@@ -3482,31 +3482,41 @@ def _scene_centroid(points: set[tuple[int, int]]) -> tuple[float, float]:
             sum(point[1] for point in points) / len(points))
 
 
+def _scene_track_candidates(first: set[tuple[int, int]],
+                            second: set[tuple[int, int]],
+                            *, max_dx: int, max_dy: int,
+                            minimum_overlap: float,
+                            allow_reflection: bool = False) -> set[tuple[int, int]]:
+    if not first or not second:
+        return set()
+    orientations = [first]
+    if allow_reflection:
+        horizontal_axis = min(x for x, y in first) + max(x for x, y in first)
+        orientations.append({(horizontal_axis - x, y) for x, y in first})
+    # Retain every distinct best vector. A symmetric silhouette's identical
+    # vector is one hypothesis; a pose tie is unresolved by this pair alone.
+    best_overlap = -1
+    best: set[tuple[int, int]] = set()
+    for orientation in orientations:
+        for dy in range(-max_dy, max_dy + 1):
+            for dx in range(-max_dx, max_dx + 1):
+                overlap = sum((x + dx, y + dy) in second for x, y in orientation)
+                if overlap > best_overlap:
+                    best_overlap, best = overlap, {(dx, dy)}
+                elif overlap == best_overlap:
+                    best.add((dx, dy))
+    return best if best_overlap / max(len(first), len(second)) >= minimum_overlap else set()
+
+
 def _scene_track_translation(first: set[tuple[int, int]],
                              second: set[tuple[int, int]],
                              *, max_dx: int, max_dy: int,
                              minimum_overlap: float,
                              allow_reflection: bool = False) -> tuple[int, int] | None:
-    if not first or not second:
-        return None
-    orientations = [first]
-    if allow_reflection:
-        horizontal_axis = min(x for x, y in first) + max(x for x, y in first)
-        orientations.append({(horizontal_axis - x, y) for x, y in first})
-    # Identical vectors from a symmetric silhouette are one hypothesis. Distinct
-    # best vectors remain ambiguous; a facing flip alone preserves its anchor.
-    hypotheses: set[tuple[float, int, int]] = set()
-    for orientation in orientations:
-        for dy in range(-max_dy, max_dy + 1):
-            for dx in range(-max_dx, max_dx + 1):
-                overlap = sum((x + dx, y + dy) in second for x, y in orientation)
-                score = overlap / max(len(first), len(second))
-                hypotheses.add((score, dx, dy))
-    matches = sorted(hypotheses, reverse=True)
-    if (not matches or matches[0][0] < minimum_overlap or
-            (len(matches) > 1 and matches[0][0] == matches[1][0])):
-        return None
-    return matches[0][1], matches[0][2]
+    candidates = _scene_track_candidates(
+        first, second, max_dx=max_dx, max_dy=max_dy,
+        minimum_overlap=minimum_overlap, allow_reflection=allow_reflection)
+    return next(iter(candidates)) if len(candidates) == 1 else None
 
 
 def _scene_actor_component(contract: dict[str, object], frame: bytes,
@@ -3636,18 +3646,56 @@ def _scene_horizontal_translation(
     return best_shift, best_score
 
 
-def _scene_actor_translation(contract: dict[str, object], baseline: bytes,
-                             current: bytes) -> tuple[int, int] | None:
+def _scene_actor_translation_candidates(contract: dict[str, object], baseline: bytes,
+                                        current: bytes) -> set[tuple[int, int]]:
     minimum_pixels = contract["predicates"]["movement"]["min_actor_pixels"]
     before = _scene_actor_component(contract, baseline, minimum_pixels)
     after = _scene_actor_component(contract, current, minimum_pixels)
     if before is None or after is None:
-        return None
+        return set()
     _, _, width, height = contract["regions"]["actor"]
-    return _scene_track_translation(
+    return _scene_track_candidates(
         before, after, max_dx=min(width - 1, 48), max_dy=min(height - 1, 24),
         minimum_overlap=contract["predicates"]["movement"]["min_track_overlap"],
         allow_reflection=True)
+
+
+def _scene_actor_translation(contract: dict[str, object], baseline: bytes,
+                             current: bytes) -> tuple[int, int] | None:
+    candidates = _scene_actor_translation_candidates(contract, baseline, current)
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+def _scene_actor_track_translations(contract: dict[str, object], frames: list[bytes]
+                                    ) -> list[tuple[int, int] | None]:
+    """Resolve pose ties only with agreeing, independently unique two-edge paths.
+
+    Every accepted vector remains a highest-overlap direct candidate. Intermediate
+    anchors must already be unique against t0; inferred vectors cannot bootstrap
+    one another, and the opposite role never selects a preferred hypothesis.
+    """
+    if not frames or len(frames) > MAX_ACTIVE_CAPTURE_FRAMES:
+        return []
+    candidates = [_scene_actor_translation_candidates(contract, frames[0], frame)
+                  for frame in frames]
+    direct = [next(iter(values)) if len(values) == 1 else None for values in candidates]
+    resolved = direct.copy()
+    for index, values in enumerate(candidates):
+        if len(values) < 2:
+            continue
+        paths = set()
+        for anchor, shift in enumerate(direct):
+            if anchor in (0, index) or shift is None:
+                continue
+            edge = _scene_actor_translation_candidates(contract, frames[anchor], frames[index])
+            if len(edge) == 1:
+                dx, dy = next(iter(edge))
+                paths.add((shift[0] + dx, shift[1] + dy))
+        if len(paths) == 1:
+            vector = next(iter(paths))
+            if vector in values:
+                resolved[index] = vector
+    return resolved
 
 
 def _scene_movement_evidence(
@@ -3758,9 +3806,11 @@ def evaluate_active_scene_pairs(contract: dict[str, object],
                 thresholds = contract["predicates"]["movement"]
                 tolerance = contract["predicates"]["combined"]["max_actor_dx_error"]
                 movement_observations = 0
+                action_track = _scene_actor_track_translations(contract, action)
+                control_track = _scene_actor_track_translations(contract, control)
                 for index in held_indices:
-                    action_shift = _scene_actor_translation(contract, action[0], action[index])
-                    control_shift = _scene_actor_translation(contract, control[0], control[index])
+                    action_shift = action_track[index]
+                    control_shift = control_track[index]
                     if (action_shift is not None and control_shift is not None and
                             action_shift[0] >= thresholds["min_actor_dx"] and
                             control_shift[0] >= thresholds["min_actor_dx"] and
