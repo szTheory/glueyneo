@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import signal
 import subprocess
@@ -1223,6 +1224,54 @@ class DocumentationCopies:
             shutil.copyfile(ROOT / path, source_root / path)
         self.copy_review_provenance(source_root)
         return json.loads((source_root / playable.FRONTEND_EVIDENCE).read_text(encoding="utf-8"))
+
+
+class InstalledSoundRecipeTest(unittest.TestCase):
+    def validate(self, root: Path) -> None:
+        helper = runpy.run_path(str(ROOT / "tests/consumers/test_playable_install.py"))
+        helper["validate_sound_recipe"](root)
+
+    def copy_recipe(self, root: Path) -> None:
+        for name in ("docs/audio-contract.md", "tests/consumers/sound_consumer.c"):
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
+
+    def test_current_recipe_matches_real_consumer(self) -> None:
+        self.validate(ROOT)
+
+    def test_missing_fixture_command_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_recipe(root)
+            path = root / "docs/audio-contract.md"
+            original = path.read_text()
+            changed = original.replace("--write-fixture", "--old-fixture-option")
+            self.assertNotEqual(original, changed)
+            path.write_text(changed)
+            with self.assertRaisesRegex(RuntimeError, "sound recipe"):
+                self.validate(root)
+
+    def test_stale_documented_capacity_api_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_recipe(root)
+            path = root / "docs/audio-contract.md"
+            original = path.read_text()
+            changed = original.replace("gn_mvs_audio_capacity_v1", "gn_obsolete_capacity")
+            self.assertNotEqual(original, changed)
+            path.write_text(changed)
+            with self.assertRaisesRegex(RuntimeError, "sound recipe"):
+                self.validate(root)
+
+    def test_changed_executable_api_sequence_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_recipe(root)
+            path = root / "tests/consumers/sound_consumer.c"
+            path.write_text(path.read_text().replace("gn_mvs_advance_frame_v1", "gn_run_mvs"))
+            with self.assertRaisesRegex(RuntimeError, "sound recipe"):
+                self.validate(root)
 
 
 class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
