@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: awaiting_human_action
-stopped_at: Plan07-05 Task02 prepared; one audio-only check passed, remaining foreground controls queued
-last_updated: "2026-10-24T20:46:27.511Z"
+stopped_at: Plan07-05 Task02 audio-control-only mode verified; desktop availability pending
+last_updated: "2026-10-24T20:54:56Z"
 last_activity: 2026-10-24
-state_head: 28d29ac65279f029ef3e5accbd0fbb2c098af039
+state_head: 546d69e1
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: Phase07 incomplete 4/7, Plan05 1/2. One selected audio-only check passed at dcd2fbb8. Menu/fire selector fixed from saved evidence; maintained audio reanalysis takes about one second. Controls prepared and tests pass; additional foreground availability not yet scheduled. Lessons/index updated.
+last_activity_desc: Phase07 incomplete 4/7, Plan05 1/2. Bounded audio-control-only mode committed and verified, affected CTest 3/3 and replay units 15/15. No new foreground run. Awaiting desktop availability for the remaining actual controls; full integration remains separate.
 ---
 
 # Project State
@@ -73,7 +73,12 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Continue authorized inline execution at Plan07-05 Task02. Its production paired
+Continue authorized inline execution at Plan07-05 Task02. The explicit
+`--frontend-audio-controls-only` mode now bounds actual sound controls to at most
+four frontend windows, stopping before the ten visual boots. RED `c2446682` and
+GREEN `546d69e1` passed the affected CTest gate3/3 in137.62seconds and replay
+units15/15. No new GUI ran during this continuation; desktop availability is
+pending. Its production paired
 and route controls are prepared, with complete PCM/RGB/chip/input/clock binding.
 The user-selected single foreground check passed and closed. An entry/fire
 selector defect was then repaired and verified from retained data without another
@@ -134,8 +139,8 @@ workflow/model pauses and the public/private evidence split.
 
 Last Activity: 2026-10-24
 
-Last session: 2026-10-24T20:42:53Z
-Stopped at: Plan07-05 Task02 prepared; one audio-only check passed, remaining foreground controls queued
+Last session: 2026-10-24T20:54:56Z
+Stopped at: Plan07-05 Task02 audio-control-only mode verified; desktop availability pending
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

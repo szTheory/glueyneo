@@ -401,3 +401,34 @@ observation quota or a new execution-approval protocol. No Plan05 SUMMARY or
 named verify-work/UAT/shipping step has started. Continue with
 `$gsd-execute-phase 07 --ws first-playable-game` when the remaining foreground
 work can be scheduled; keep ordinary development headless.
+
+
+## Bounded audio-control continuation — 2026-10-24T20:54:56Z
+
+The resumed execute step adds an explicit `--frontend-audio-controls-only` mode
+(RED `c2446682`, GREEN `546d69e1`). It runs the production normal action/control
+and muted/disabled action matrix, reuses the first tracer, preserves the exact
+common-music early gate, and stops before all ten graphics boots. At most four
+foreground windows retain the120-second per-invocation cap, with headless replay
+between acquisitions. Options are mutually exclusive with the single tracer;
+calibration/freeze misuse rejects before acquisition. Its separate status is
+`active_scene_frontend_audio_controls_recorded`. Visual predicates, visually
+dependent causal outcomes, physical audibility and recognizable sound stay
+unknown. The full acceptance path retains its existing criteria.
+
+Fresh evidence after the implementation: focused regressions2/2; affected CTest
+qualification_runner/qualification_frontend_smoke/qualification_frontend_replay
+3/3 in137.62seconds; standalone replay units15/15. Scene/sound contracts, existing
+observer-core freshness and frozen frontend bindings validated headlessly. The
+provisional learning retains its14stable IDs and now records this explicit split;
+local links and public hygiene checks pass. Raw test logs remain ignored under
+build/private-plan-evidence. No new dependencies or runtime/core changes.
+
+No frontend was launched in this continuation. A desktop scheduling question is
+pending for the up-to-four-window audio-control session after tests; the previous
+one-window availability was consumed by the earlier completed check. Do not
+silently run the full graphics campaign under an audio-only availability answer.
+Plan05 remains1/2, Phase07 remains4/7, no SUMMARY or new acceptance claim. Actual
+controls and final affected integration remain required; Plans06/07 remain behind
+Plan05. Named verify-work/UAT/shipping have not started. Continue this same execute
+step once desktop availability is established; keep independent work headless.
