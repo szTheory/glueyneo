@@ -2987,6 +2987,53 @@ class ImporterTests(unittest.TestCase):
             self.assertTrue((capture_dir / "frame-0000.ppm").is_file())
             self.assertTrue((capture_dir / "frame-3599.ppm").is_file())
 
+    def test_native_sound_window_capture_is_bounded_and_input_aligned(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, active_input_guest=True,
+            bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
+        with tempfile.TemporaryDirectory(prefix="mvs-native-sound-window-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            bundle_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path),
+                 str(bundle_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            runner = str(Path(self.production_importer).resolve().parent /
+                         "mvs_qualify")
+            capture_root = root / "capture-root"
+            capture_directory = (capture_root / "local" / "qualification" /
+                                 "phase07" / ("run-" + "e" * 32))
+            capture_directory.mkdir(parents=True)
+            execution = subprocess.run(
+                [runner, str(bundle_path), "--input-script", "coin@1,start@2",
+                 "--active-frames", "8", "--capture-directory",
+                 capture_directory.relative_to(capture_root).as_posix(),
+                 "--sound-windows", "music:0-2"],
+                cwd=capture_root, capture_output=True, text=True, check=False,
+                timeout=30)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            report = json.loads(execution.stdout)
+            self.assertEqual(report["status"], "active_frames_completed")
+            window, = report["sound_windows"]
+            self.assertEqual((window["first_frame"], window["last_frame"],
+                              window["completed_frames"]), (0, 2, 3))
+            frame_observations = window["frame_observations"]
+            self.assertEqual([frame["frame"] for frame in frame_observations],
+                             [0, 1, 2])
+            self.assertEqual([frame["input_mask"] for frame in frame_observations],
+                             [0, 0, 0])
+            self.assertTrue(all(frame["elapsed_cycles"] > 0 and
+                                0 < frame["audio_frames"] <= 812
+                                for frame in frame_observations))
+            pcm_path = capture_directory / "sound-music.s16le"
+            self.assertEqual(pcm_path.stat().st_size, window["pcm_bytes"])
+            self.assertEqual(pcm_path.stat().st_size,
+                             window["audio_frames_delivered"] * 4)
+            self.assertLessEqual(pcm_path.stat().st_size, 3 * 812 * 4)
+
     def test_scripted_coin_stays_held_until_delayed_bios_poll(self) -> None:
         game, bios = make_split_archives(
             attract_guest=True, attract_loop=True, delayed_coin_guest=True,
@@ -3137,6 +3184,7 @@ class ImporterTests(unittest.TestCase):
         with mock.patch("sys.argv", argv), \
              mock.patch.object(qualification, "calibrate_active_scene", return_value={
                  "status": "active_scene_sound_calibration_recorded",
+                 "calibration_outcome": "windows_ready",
              }) as calibrate, \
              redirect_stdout(io.StringIO()):
             try:
@@ -3149,6 +3197,56 @@ class ImporterTests(unittest.TestCase):
             calibrate.call_args.kwargs["sound_contract_path"],
             Path("local/qualification/phase07-sound-contract.json"),
         )
+
+    def test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        spec = {"name": "fire", "first_frame": 3, "last_frame": 4}
+        pcm = struct.pack("<hhhhhhhh", 1, -1, 2, -2, 3, -3, 4, -4)
+        observation = {
+            "name": "fire", "first_frame": 3, "last_frame": 4,
+            "completed_frames": 2, "actual_cycles": 200,
+            "audio_frames_generated": 4, "audio_frames_delivered": 4,
+            "audio_frames_discarded": 0, "pcm_bytes": len(pcm),
+            "frame_observations": [
+                {"frame": 3, "input_mask": 0x40,
+                 "elapsed_cycles": 100, "audio_frames": 2},
+                {"frame": 4, "input_mask": 0x40,
+                 "elapsed_cycles": 100, "audio_frames": 2},
+            ],
+        }
+        self.assertEqual(
+            qualification._sound_window_observation_is_valid(
+                observation, spec, pcm, expected_masks=[0x40, 0x40])[0], True)
+        for malformed, samples, masks in (
+                (None, pcm, [0x40, 0x40]),
+                (observation, bytes(len(pcm)), [0x40, 0x40]),
+                ({**observation, "frame_observations": [
+                    observation["frame_observations"][0],
+                    {**observation["frame_observations"][1], "frame": 5}]},
+                 pcm, [0x40, 0x40]),
+                (observation, pcm[:-4], [0x40, 0x40]),
+                (observation, pcm, [0x40, 0]),
+        ):
+            with self.subTest(malformed=malformed is None, length=len(samples)):
+                valid, _features = qualification._sound_window_observation_is_valid(
+                    malformed, spec, samples, expected_masks=masks)
+                self.assertFalse(valid)
+        self.assertIsNone(qualification._parse_sound_windows(
+            "music:0-120", 3600))
+        self.assertIsNone(qualification._parse_sound_windows(
+            "music:0-1,music:3-4", 3600))
+        self.assertIsNone(qualification._parse_sound_windows(
+            "unknown:0-1", 3600))
+        projected = qualification.public_result({
+            "status": "active_frames_completed", "guest_executed": True,
+            "start_observed": True, "active_frames_requested": 2,
+            "active_frames_completed": 2, "capture_frames_requested": [],
+            "capture_frames": [], "sampled_inputs": [],
+            "sound_windows": [observation], "private_pcm": pcm.hex(),
+        })
+        self.assertEqual(projected, {
+            "status": "active_frames_completed", "guest_executed": True,
+        })
 
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -5617,6 +5715,9 @@ def main() -> int:
             ImporterTests("test_video_frame_advance_is_bounded_and_forwarded"),
             ImporterTests("test_phase06_calibration_binds_native_samples_and_configuration"),
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
+            ImporterTests("test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm"),
+            ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
+            ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
             ImporterTests("test_phase06_frontend_dispatch_requires_actual_bound_predicates"),
             ImporterTests("test_phase06_frontend_capture_rejects_missing_or_wrong_observations"),
             ImporterTests("test_phase06_frontend_freeze_requires_exact_review_evidence"),

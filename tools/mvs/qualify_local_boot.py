@@ -1495,11 +1495,12 @@ def private_frame_path_is_safe(path: Path) -> bool:
 def private_active_capture_directory_is_safe(path: Path, *,
                                              require_existing: bool = True) -> bool:
     if (re.fullmatch(
-            r"local/qualification/phase06/run-[0-9a-f]{32}",
+            r"local/qualification/phase0[67]/run-[0-9a-f]{32}",
             path.as_posix()) is None or
             any(parent.is_symlink() for parent in (
                 Path("local"), Path("local/qualification"),
-                Path("local/qualification/phase06"))) or
+                Path("local/qualification/phase06"),
+                Path("local/qualification/phase07"))) or
             path.is_symlink() or not ignored(path)):
         return False
     if require_existing:
@@ -1513,11 +1514,12 @@ def private_active_capture_frame_path(directory: Path, frame: int) -> Path:
 
 def private_active_capture_frame_is_valid(path: Path) -> bool:
     if (re.fullmatch(
-            r"local/qualification/phase06/run-[0-9a-f]{32}/frame-[0-9]{4}\.ppm",
+            r"local/qualification/phase0[67]/run-[0-9a-f]{32}/frame-[0-9]{4}\.ppm",
             path.as_posix()) is None or
             any(parent.is_symlink() for parent in (
                 Path("local"), Path("local/qualification"),
-                Path("local/qualification/phase06"), path.parent)) or
+                Path("local/qualification/phase06"),
+                Path("local/qualification/phase07"), path.parent)) or
             path.is_symlink() or not ignored(path)):
         return False
     try:
@@ -1816,9 +1818,11 @@ def ensure_fresh_qualifier(run=None) -> QualifierFreshness:
 def _active_schedule_valid(active_frames: int | None,
                            frame_inputs: str | None,
                            capture_frames: list[int] | tuple[int, ...] | None,
-                           capture_directory: Path | None) -> bool:
+                           capture_directory: Path | None,
+                           sound_windows: str | None = None) -> bool:
     fields_present = any(value is not None for value in (
-        active_frames, frame_inputs, capture_frames, capture_directory))
+        active_frames, frame_inputs, capture_frames, capture_directory,
+        sound_windows))
     if not fields_present:
         return True
     if (type(active_frames) is not int or
@@ -1844,8 +1848,14 @@ def _active_schedule_valid(active_frames: int | None,
                     mask & ~ACTIVE_INPUT_MASK):
                 return False
             previous = frame
+    if sound_windows is not None and _parse_sound_windows(
+            sound_windows, active_frames) is None:
+        return False
     if capture_frames is None:
-        return capture_directory is None
+        if sound_windows is None:
+            return capture_directory is None
+        return (capture_directory is not None and
+                private_active_capture_directory_is_safe(capture_directory))
     if (not isinstance(capture_frames, (list, tuple)) or
             not 1 <= len(capture_frames) <= MAX_ACTIVE_CAPTURE_FRAMES or
             capture_directory is None):
@@ -1857,6 +1867,152 @@ def _active_schedule_valid(active_frames: int | None,
             return False
         previous_capture = frame
     return private_active_capture_directory_is_safe(capture_directory)
+
+
+def _parse_sound_windows(text: object, active_frames: int
+                         ) -> list[dict[str, int | str]] | None:
+    if (not isinstance(text, str) or not text or
+            len(text.encode("ascii", errors="ignore")) > MAX_ACTIVE_SCHEDULE_BYTES):
+        return None
+    parsed: list[dict[str, int | str]] = []
+    names: set[str] = set()
+    for value in text.split(","):
+        match = re.fullmatch(r"(music|fire|control|release):([0-9]+)-([0-9]+)", value)
+        if match is None:
+            return None
+        name, first_text, last_text = match.groups()
+        first, last = int(first_text, 10), int(last_text, 10)
+        if (name in names or not 0 <= first <= last < active_frames or
+                last - first >= SOUND_WINDOW_MAX_FRAMES):
+            return None
+        names.add(name)
+        parsed.append({"name": name, "first_frame": first,
+                       "last_frame": last})
+    return parsed if 1 <= len(parsed) <= 4 else None
+
+
+def _sound_pcm_features(pcm: bytes) -> dict[str, int] | None:
+    if (not isinstance(pcm, bytes) or not pcm or len(pcm) % 4 != 0 or
+            len(pcm) > SOUND_PCM_MAX_WINDOW_BYTES):
+        return None
+    sample_count = len(pcm) // 2
+    peak = 0
+    nonzero = 0
+    squared = 0
+    for (sample,) in struct.iter_unpack("<h", pcm):
+        magnitude = abs(sample)
+        peak = max(peak, magnitude)
+        nonzero += sample != 0
+        squared += sample * sample
+    rms_milli = math.isqrt(squared * 1_000_000 // sample_count)
+    return {"frames": len(pcm) // SOUND_PCM_BYTES_PER_FRAME,
+            "samples": sample_count, "peak": peak,
+            "nonzero_samples": nonzero, "rms_milli": rms_milli}
+
+
+def _sound_window_observation_is_valid(
+        observation: object, spec: dict[str, int | str], pcm: bytes,
+        *, expected_masks: list[int] | None = None,
+        require_nonsilent: bool = True
+        ) -> tuple[bool, dict[str, int] | None]:
+    features = _sound_pcm_features(pcm)
+    if (not isinstance(observation, dict) or features is None or
+            observation.get("name") != spec["name"] or
+            observation.get("first_frame") != spec["first_frame"] or
+            observation.get("last_frame") != spec["last_frame"]):
+        return False, features
+    frame_count = int(spec["last_frame"]) - int(spec["first_frame"]) + 1
+    frames = observation.get("frame_observations")
+    if (not isinstance(frames, list) or len(frames) != frame_count or
+            observation.get("completed_frames") != frame_count):
+        return False, features
+    cycles = 0
+    audio_frames = 0
+    prior_input: int | None = None
+    for offset, frame in enumerate(frames):
+        if (not isinstance(frame, dict) or set(frame) != {
+                "frame", "input_mask", "elapsed_cycles", "audio_frames"} or
+                frame.get("frame") != int(spec["first_frame"]) + offset or
+                type(frame.get("input_mask")) is not int or
+                frame["input_mask"] & ~ACTIVE_INPUT_MASK or
+                type(frame.get("elapsed_cycles")) is not int or
+                frame["elapsed_cycles"] <= 0 or
+                type(frame.get("audio_frames")) is not int or
+                not 0 < frame["audio_frames"] <= 812):
+            return False, features
+        if (expected_masks is not None and
+                (len(expected_masks) != frame_count or
+                 frame["input_mask"] != expected_masks[offset])):
+            return False, features
+        prior_input = frame["input_mask"]
+        cycles += frame["elapsed_cycles"]
+        audio_frames += frame["audio_frames"]
+    if (observation.get("actual_cycles") != cycles or
+            observation.get("audio_frames_generated") != audio_frames or
+            observation.get("audio_frames_delivered") != audio_frames or
+            observation.get("audio_frames_discarded") != 0 or
+            observation.get("pcm_bytes") != len(pcm) or
+            features["frames"] != audio_frames or prior_input is None or
+            (require_nonsilent and
+             (features["peak"] == 0 or features["nonzero_samples"] == 0))):
+        return False, features
+    return True, features
+
+
+def _sound_expected_masks(frame_inputs: str | None, first: int,
+                          last: int) -> list[int] | None:
+    events: list[tuple[int, int]] = []
+    if frame_inputs is not None:
+        try:
+            events = [(int(frame_text, 10), int(mask_text, 16))
+                      for frame_text, mask_text in
+                      (event.split(":0x", 1) for event in frame_inputs.split(","))]
+        except (ValueError, TypeError):
+            return None
+    masks: list[int] = []
+    held = 0
+    next_event = 0
+    for frame in range(first, last + 1):
+        while next_event < len(events) and events[next_event][0] <= frame:
+            held = events[next_event][1]
+            next_event += 1
+        masks.append(held)
+    return masks
+
+
+def _native_sound_windows_are_valid(
+        report: object, sound_windows: str, frame_inputs: str | None,
+        capture_directory: Path, active_frames: int
+        ) -> tuple[bool, dict[str, dict[str, int]]]:
+    specs = _parse_sound_windows(sound_windows, active_frames)
+    observations = report.get("sound_windows") if isinstance(report, dict) else None
+    if (specs is None or not isinstance(observations, list) or
+            len(observations) != len(specs) or
+            not private_active_capture_directory_is_safe(capture_directory)):
+        return False, {}
+    feature_reports: dict[str, dict[str, int]] = {}
+    for spec, observation in zip(specs, observations):
+        name = str(spec["name"])
+        path = capture_directory / f"sound-{name}.s16le"
+        if not private_active_sound_path_is_valid(path):
+            return False, feature_reports
+        try:
+            size = path.stat().st_size
+            if not 0 < size <= SOUND_PCM_MAX_WINDOW_BYTES:
+                return False, feature_reports
+            pcm = path.read_bytes()
+        except OSError:
+            return False, feature_reports
+        masks = _sound_expected_masks(frame_inputs,
+                                      int(spec["first_frame"]),
+                                      int(spec["last_frame"]))
+        valid, features = _sound_window_observation_is_valid(
+            observation, spec, pcm, expected_masks=masks,
+            require_nonsilent=False)
+        if not valid or features is None:
+            return False, feature_reports
+        feature_reports[name] = features
+    return True, feature_reports
 
 
 def run_selected_qualification(input_root: Path,
@@ -1872,6 +2028,7 @@ def run_selected_qualification(input_root: Path,
                                frame_inputs: str | None = None,
                                capture_frames: list[int] | tuple[int, ...] | None = None,
                                capture_directory: Path | None = None,
+                               sound_windows: str | None = None,
                                expected_media_identity: list[dict[str, object]] | None = None,
                                preserve_native_report: bool = False,
                                import_callback=None,
@@ -1882,7 +2039,8 @@ def run_selected_qualification(input_root: Path,
             not 0 <= video_advance_frames <= MAX_VIDEO_ADVANCE_FRAMES or
             (scripted_start and video_advance_frames != 0) or
             not _active_schedule_valid(active_frames, frame_inputs,
-                                       capture_frames, capture_directory) or
+                                       capture_frames, capture_directory,
+                                       sound_windows) or
             (active_frames is not None and
              (not scripted_start or frame_output_path is not None or
               video_advance_frames != 0 or video_state_diagnostic)) or
@@ -2045,6 +2203,11 @@ def run_selected_qualification(input_root: Path,
                             "--capture-frames",
                             ",".join(str(frame) for frame in capture_frames),
                             "--capture-directory", capture_directory.as_posix()))
+                    elif sound_windows is not None and capture_directory is not None:
+                        native_command.extend(("--capture-directory",
+                                               capture_directory.as_posix()))
+                    if sound_windows is not None:
+                        native_command.extend(("--sound-windows", sound_windows))
                 if frame_output_path is not None:
                     native_command.extend(("--frame-output",
                                            frame_output_path.as_posix()))
@@ -2106,6 +2269,15 @@ def run_selected_qualification(input_root: Path,
                         failure["native_report_local"] = decoded
                         failure["native_stderr_local"] = stderr_output
                     return failure
+                private_sound_features: dict[str, dict[str, int]] | None = None
+                private_sound_valid = True
+                if sound_windows is not None:
+                    sound_valid, private_sound_features = (
+                        _native_sound_windows_are_valid(
+                            decoded, sound_windows, frame_inputs,
+                            capture_directory, active_frames))
+                    if not sound_valid:
+                        private_sound_valid = False
                 safe = safe_result(decoded)
                 if active_frames is not None:
                     if (safe.get("active_frames_requested") != active_frames or
@@ -2144,9 +2316,13 @@ def run_selected_qualification(input_root: Path,
                 elif not frame_reported or not private_frame_is_valid(frame_output_path):
                     return {**base, "status": "native_qualification_failed"}
                 result = {**safe, **base}
+                if not private_sound_valid:
+                    result["status"] = "native_sound_capture_invalid"
                 if preserve_native_report:
                     result["native_report_local"] = decoded
                     result["native_stderr_local"] = stderr_output
+                if private_sound_features is not None:
+                    result["sound_features_local"] = private_sound_features
                 if private_activity is not None:
                     result["private_video_activity"] = private_activity
                 if frontend_callback is not None:
@@ -2169,7 +2345,14 @@ def run_selected_qualification(input_root: Path,
 
 PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
 PHASE06_RUN_ROOT = Path("local/qualification/phase06")
+PHASE07_SOUND_CONTRACT_PATH = Path("local/qualification/phase07-sound-contract.json")
+PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
+SOUND_WINDOW_NAMES = frozenset(("music", "fire", "control", "release"))
+SOUND_WINDOW_MAX_FRAMES = 120
+SOUND_PCM_BYTES_PER_FRAME = 4
+SOUND_PCM_MAX_WINDOW_BYTES = (SOUND_WINDOW_MAX_FRAMES *
+                              812 * SOUND_PCM_BYTES_PER_FRAME)
 
 
 def _calibration_capture_frames_valid(frames: object) -> bool:
@@ -2191,6 +2374,139 @@ def _parse_calibration_capture_frames(text: str) -> list[int]:
     if not _calibration_capture_frames_valid(frames):
         raise argparse.ArgumentTypeError("capture window must be ordered within the active horizon")
     return frames
+
+
+def phase07_sound_contract_is_valid(contract: object, *,
+                                    require_frozen: bool | None = None) -> bool:
+    if not isinstance(contract, dict):
+        return False
+    required = {
+        "schema_version", "mode", "phase06_contract_sha256",
+        "phase06_contract_identity", "code_identity", "evaluator_identity",
+        "media_identity", "schedule_identity", "recordings", "families",
+        "thresholds", "outcomes", "frozen", "contract_identity",
+    }
+    if (not required.issubset(contract) or contract.get("schema_version") != 1 or
+            type(contract.get("frozen")) is not bool or
+            contract.get("mode") not in ("calibrate", "frozen", "native") or
+            not isinstance(contract.get("phase06_contract_sha256"), str) or
+            re.fullmatch(r"[0-9a-f]{64}",
+                         contract["phase06_contract_sha256"]) is None or
+            not isinstance(contract.get("phase06_contract_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}",
+                         contract["phase06_contract_identity"]) is None or
+            not isinstance(contract.get("schedule_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", contract["schedule_identity"]) is None or
+            not isinstance(contract.get("contract_identity"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", contract["contract_identity"]) is None or
+            not isinstance(contract.get("code_identity"), dict) or
+            set(contract["code_identity"]) != {"importer", "qualifier"} or
+            not isinstance(contract.get("evaluator_identity"), dict) or
+            not _media_identity_is_valid(contract.get("media_identity")) or
+            not isinstance(contract.get("recordings"), dict) or
+            not isinstance(contract.get("families"), dict) or
+            not isinstance(contract.get("thresholds"), dict) or
+            not isinstance(contract.get("outcomes"), dict)):
+        return False
+    if require_frozen is not None and contract["frozen"] is not require_frozen:
+        return False
+    if contract["mode"] == "frozen" and contract["frozen"] is not True:
+        return False
+    payload = {key: value for key, value in contract.items()
+               if key != "contract_identity"}
+    try:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=True).encode("utf-8")
+    except (TypeError, ValueError):
+        return False
+    return hashlib.sha256(encoded).hexdigest() == contract["contract_identity"]
+
+
+def _seal_phase07_sound_contract(contract: dict[str, object]) -> None:
+    contract.pop("contract_identity", None)
+    contract["contract_identity"] = hashlib.sha256(
+        json.dumps(contract, sort_keys=True, separators=(",", ":"),
+                   ensure_ascii=True).encode("utf-8")).hexdigest()
+
+
+def _write_phase07_sound_contract(path: Path, contract: dict[str, object],
+                                  run_directory: Path) -> bool:
+    if (path != PHASE07_SOUND_CONTRACT_PATH or path.is_symlink() or
+            not ignored(path) or
+            any(parent.is_symlink() for parent in (
+                Path("local"), Path("local/qualification"))) or
+            not private_active_capture_directory_is_safe(run_directory)):
+        return False
+    _seal_phase07_sound_contract(contract)
+    if not phase07_sound_contract_is_valid(contract):
+        return False
+    payload = (json.dumps(contract, sort_keys=True, separators=(",", ":")) +
+               "\n").encode("utf-8")
+    if len(payload) > QUALIFICATION_REPORT_MAX_BYTES:
+        return False
+    if path.exists():
+        previous = run_directory / "previous-sound-contract.json"
+        try:
+            with previous.open("xb") as handle:
+                handle.write(path.read_bytes())
+        except OSError:
+            return False
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="wb", dir=path.parent, prefix=".phase07-sound-",
+                suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        return True
+    except OSError:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+        return False
+
+
+def _read_phase07_sound_contract(path: Path, *, require_frozen: bool | None = None
+                                 ) -> dict[str, object] | None:
+    if (path != PHASE07_SOUND_CONTRACT_PATH or path.is_symlink() or
+            not path.is_file() or not ignored(path) or
+            any(parent.is_symlink() for parent in (
+                Path("local"), Path("local/qualification")) )):
+        return None
+    try:
+        contract = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    return contract if phase07_sound_contract_is_valid(
+        contract, require_frozen=require_frozen) else None
+
+
+def _phase07_sound_windows(schedule: object, role: str
+                           ) -> str | None:
+    parsed = _active_scene_schedule_masks(schedule)
+    if parsed is None or role not in ("action", "control"):
+        return None
+    fire_events = parsed["fire"][role]
+    start, release = fire_events[0][0], fire_events[-1][0]
+    active_frames = schedule["active_frames"]
+    music_first = start - SOUND_WINDOW_MAX_FRAMES
+    music_last = start - 1
+    effect_last = min(release - 1, start + 23)
+    release_first = release + 1
+    release_last = min(active_frames - 1, release + 24)
+    if (music_first < 0 or effect_last < start or
+            release_first > release_last):
+        return None
+    effect_name = "fire" if role == "action" else "control"
+    windows = (
+        ("music", music_first, music_last),
+        (effect_name, start, effect_last),
+        ("release", release_first, release_last),
+    )
+    return ",".join(f"{name}:{first}-{last}"
+                     for name, first, last in windows)
 
 
 def active_scene_contract_is_valid(contract: object) -> bool:
@@ -2627,6 +2943,15 @@ def active_scene_native_contract_is_valid(contract: object) -> bool:
             observations.get("images") != checkpoints):
         return False
     return True
+
+
+def private_active_sound_path_is_valid(path: Path) -> bool:
+    return (re.fullmatch(
+        r"local/qualification/phase07/run-[0-9a-f]{32}/sound-(music|fire|control|release)\.s16le",
+        path.as_posix()) is not None and
+        all(not parent.is_symlink() for parent in (
+            Path("local"), Path("local/qualification"), PHASE07_RUN_ROOT,
+            path.parent)) and not path.is_symlink() and ignored(path))
 
 
 def _rgb_region_pixels(frame: bytes, box: list[int]) -> list[tuple[int, int, int]] | None:
@@ -3130,8 +3455,18 @@ def calibrate_active_scene(input_root: Path,
                            importer: str | Path | list[str] | None,
                            contract_path: Path, *,
                            frame_inputs: str | None = None,
-                           capture_frames: list[int] | tuple[int, ...] | None = None
+                           capture_frames: list[int] | tuple[int, ...] | None = None,
+                           sound_contract_path: Path | None = None
                            ) -> dict[str, object]:
+    if sound_contract_path is not None:
+        if (contract_path != PHASE06_CONTRACT_PATH or
+                sound_contract_path != PHASE07_SOUND_CONTRACT_PATH or
+                frame_inputs is not None or capture_frames is not None):
+            return {"status": "active_sound_contract_path_rejected",
+                    "private_identity_recorded": False}
+        return run_active_scene(
+            input_root, importer, contract_path,
+            sound_contract_path=sound_contract_path, sound_calibrate=True)
     selected_captures = (PHASE06_CALIBRATION_FRAMES if capture_frames is None
                          else capture_frames)
     if (not _active_schedule_valid(MAX_ACTIVE_FRAMES, frame_inputs, None, None) or
@@ -3490,9 +3825,10 @@ def _load_private_capture_rgb(path: Path) -> bytes | None:
     return payload[15:]
 
 
-def _create_active_scene_run_directory() -> Path | None:
+def _create_active_scene_run_directory(
+        run_root: Path = PHASE06_RUN_ROOT) -> Path | None:
     for _ in range(3):
-        run_directory = PHASE06_RUN_ROOT / f"run-{uuid.uuid4().hex}"
+        run_directory = run_root / f"run-{uuid.uuid4().hex}"
         try:
             run_directory.mkdir(parents=True, exist_ok=False)
         except OSError:
@@ -3502,12 +3838,163 @@ def _create_active_scene_run_directory() -> Path | None:
     return None
 
 
+def _phase07_recordings_from_invocations(
+        invocations: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+    recordings: dict[str, dict[str, object]] = {}
+    for invocation in invocations:
+        role = invocation.get("role")
+        if invocation.get("pair") != "fire" or role not in ("action", "control"):
+            continue
+        relative_directory = invocation.get("run_directory")
+        native = invocation.get("native_report_local")
+        windows = native.get("sound_windows") if isinstance(native, dict) else None
+        if (not isinstance(relative_directory, str) or
+                re.fullmatch(r"phase07/run-[0-9a-f]{32}", relative_directory) is None or
+                not isinstance(windows, list)):
+            continue
+        directory = Path("local/qualification") / relative_directory
+        role_record: dict[str, object] = {"windows": {}}
+        for window in windows:
+            if not isinstance(window, dict) or window.get("name") not in SOUND_WINDOW_NAMES:
+                continue
+            name = str(window["name"])
+            pcm_path = directory / f"sound-{name}.s16le"
+            if not private_active_sound_path_is_valid(pcm_path):
+                continue
+            try:
+                pcm = pcm_path.read_bytes()
+            except OSError:
+                continue
+            valid, features = _sound_window_observation_is_valid(
+                window, {"name": name,
+                         "first_frame": window.get("first_frame"),
+                         "last_frame": window.get("last_frame")}, pcm,
+                require_nonsilent=False)
+            if not valid or features is None:
+                continue
+            role_record["windows"][name] = {
+                "first_frame": window["first_frame"],
+                "last_frame": window["last_frame"],
+                "file": (directory / pcm_path.name).relative_to(
+                    Path("local/qualification")).as_posix(),
+                "sha256": hashlib.sha256(pcm).hexdigest(),
+                "bytes": len(pcm),
+                "features": features,
+                "frame_observations": window["frame_observations"],
+                "chip_observation": window.get("chip_observation"),
+                "board_observations": window.get("board_observations"),
+            }
+        role_record["status"] = "windows_ready" if role_record["windows"] else "incomplete"
+        recordings[str(role)] = role_record
+    return recordings
+
+
+def _phase07_recording_pcm(recording: object, window_name: str) -> bytes | None:
+    if not isinstance(recording, dict) or not isinstance(recording.get("windows"), dict):
+        return None
+    window = recording["windows"].get(window_name)
+    relative_file = window.get("file") if isinstance(window, dict) else None
+    if (not isinstance(relative_file, str) or
+            re.fullmatch(r"phase07/run-[0-9a-f]{32}/sound-(music|fire|control|release)\.s16le",
+                         relative_file) is None):
+        return None
+    path = Path("local/qualification") / relative_file
+    if not private_active_sound_path_is_valid(path):
+        return None
+    try:
+        pcm = path.read_bytes()
+    except OSError:
+        return None
+    if hashlib.sha256(pcm).hexdigest() != window.get("sha256"):
+        return None
+    return pcm
+
+
+def _phase07_calibration_outcomes(
+        recordings: dict[str, dict[str, object]]) -> dict[str, str]:
+    action = recordings.get("action")
+    control = recordings.get("control")
+    action_music = _phase07_recording_pcm(action, "music")
+    control_music = _phase07_recording_pcm(control, "music")
+    action_music_features = (action.get("windows", {}).get("music", {}).get("features")
+                             if isinstance(action, dict) else None)
+    control_music_features = (control.get("windows", {}).get("music", {}).get("features")
+                              if isinstance(control, dict) else None)
+    music_ok = (action_music is not None and control_music is not None and
+                action_music == control_music and
+                isinstance(action_music_features, dict) and
+                isinstance(control_music_features, dict) and
+                action_music_features.get("peak", 0) > 0 and
+                control_music_features.get("peak", 0) > 0)
+    action_fire = _phase07_recording_pcm(action, "fire")
+    control_effect = _phase07_recording_pcm(control, "control")
+    fire_has_localized_difference = (
+        action_fire is not None and control_effect is not None and
+        len(action_fire) == len(control_effect) and
+        any(left != right for left, right in zip(action_fire, control_effect)))
+    del fire_has_localized_difference  # chip corroboration is added in Task 2.
+    outcomes = {
+        "music": "pass" if music_ok else "unknown",
+        "fire": "unknown",
+        "overall": "unknown",
+    }
+    return outcomes
+
+
 def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
-                     contract_path: Path) -> dict[str, object]:
-    status, contract = validate_scene_contract(contract_path, input_root)
+                     contract_path: Path, *,
+                     sound_contract_path: Path | None = None,
+                     sound_calibrate: bool = False) -> dict[str, object]:
+    sound_mode = sound_contract_path is not None
+    status, contract = validate_scene_contract(
+        contract_path, input_root, check_current_identity=not sound_mode)
     if status != "active_scene_contract_valid" or contract is None:
         return {"status": status, "private_identity_recorded": False,
                 "predicates": {"overall": "unknown"}}
+    code_identity = {"importer": _production_importer_identity(),
+                     "qualifier": _production_qualifier_identity()}
+    evaluator_identity = _production_evaluator_identity()
+    sound_contract: dict[str, object] | None = None
+    if sound_mode:
+        freshness = ensure_fresh_qualifier()
+        if str(freshness) != "fresh":
+            return {"status": "qualifier_stale", "private_identity_recorded": False,
+                    "predicate_results": {"overall": "unknown"},
+                    "sound_outcomes": {"overall": "unknown"}}
+        code_identity = {
+            "importer": getattr(freshness, "importer_identity", None),
+            "qualifier": getattr(freshness, "qualifier_identity", None),
+        }
+        if (not all(isinstance(value, dict) for value in code_identity.values()) or
+                code_identity["importer"] != _production_importer_identity() or
+                code_identity["qualifier"] != _production_qualifier_identity() or
+                not isinstance(evaluator_identity, dict)):
+            return {"status": "importer_identity_rejected",
+                    "private_identity_recorded": False,
+                    "predicate_results": {"overall": "unknown"},
+                    "sound_outcomes": {"overall": "unknown"}}
+        if not sound_calibrate:
+            sound_contract = _read_phase07_sound_contract(
+                sound_contract_path, require_frozen=True)
+            expected_scene_digest = _sha256_path(contract_path)
+            expected_schedule_identity = hashlib.sha256(
+                json.dumps({"phase06_contract_identity": contract["contract_identity"],
+                            "schedule": contract["schedule"]}, sort_keys=True,
+                           separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+            ).hexdigest()
+            if (sound_contract is None or
+                    sound_contract.get("phase06_contract_sha256") != expected_scene_digest or
+                    sound_contract.get("phase06_contract_identity") !=
+                    contract["contract_identity"] or
+                    sound_contract.get("schedule_identity") !=
+                    expected_schedule_identity or
+                    sound_contract.get("code_identity") != code_identity or
+                    sound_contract.get("evaluator_identity") != evaluator_identity or
+                    sound_contract.get("media_identity") != contract["media_identity"]):
+                return {"status": "active_sound_contract_stale",
+                        "private_identity_recorded": False,
+                        "predicate_results": {"overall": "unknown"},
+                        "sound_outcomes": {"overall": "unknown"}}
     schedule = contract["schedule"]
     runs: dict[str, dict[str, object]] = {}
     invocation_records: list[dict[str, object]] = []
@@ -3520,7 +4007,8 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
     for pair_name, pair in schedule["pairs"].items():
         runs[pair_name] = {}
         for role in ("action", "control"):
-            run_directory = _create_active_scene_run_directory()
+            run_root = PHASE07_RUN_ROOT if sound_mode else PHASE06_RUN_ROOT
+            run_directory = _create_active_scene_run_directory(run_root)
             if run_directory is None:
                 invocation_records.append({"pair": pair_name, "role": role,
                                            "status": "private_capture_path_unavailable"})
@@ -3536,6 +4024,13 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
                                for frame, mask in combined_inputs]
             frame_inputs = ",".join(f"{frame}:0x{mask:x}"
                                      for frame, mask in combined_inputs)
+            sound_windows = (_phase07_sound_windows(schedule, role)
+                             if sound_mode and pair_name == "fire" else None)
+            if sound_mode and pair_name == "fire" and sound_windows is None:
+                invocation_records.append({"pair": pair_name, "role": role,
+                                           "status": "active_sound_schedule_invalid"})
+                identity_ok = False
+                continue
             started = time.monotonic()
             result = run_selected_qualification(
                 input_root, importer, scripted_start=True,
@@ -3543,12 +4038,15 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
                 frame_inputs=frame_inputs,
                 capture_frames=pair["capture_frames"],
                 capture_directory=run_directory,
+                sound_windows=sound_windows,
                 expected_media_identity=contract["media_identity"],
                 preserve_native_report=True)
             native = result.get("native_report_local")
             captures = result.get("capture_frames")
             sample_ok = isinstance(native, dict) and native.get("sampled_inputs") == expected_inputs
-            capture_ok = (result.get("status") == "active_frames_completed" and
+            capture_ok = ((result.get("status") == "active_frames_completed" or
+                           (sound_windows is not None and
+                            result.get("status") == "native_sound_capture_invalid")) and
                           result.get("active_frames_completed") == schedule["active_frames"] and
                           result.get("capture_frames_requested") == pair["capture_frames"] and
                           captures == pair["capture_frames"])
@@ -3581,6 +4079,9 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
                 "capture_frames_completed": captures,
                 "capture_observations": capture_observations,
                 "host_duration_seconds": round(time.monotonic() - started, 6),
+                "run_directory": run_directory.relative_to(
+                    Path("local/qualification")).as_posix(),
+                "sound_features_local": result.get("sound_features_local"),
                 "native_report_local": native,
                 "native_stderr_local": result.get("native_stderr_local"),
             }
@@ -3596,8 +4097,10 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
                 media_after = []
             current_media = ([_file_identity(path) for path in media_after[0]]
                              if len(media_after) == 1 else None)
-            if (current_code != contract["code_identity"] or
-                    _production_evaluator_identity() != contract["evaluator_identity"] or
+            expected_code = code_identity if sound_mode else contract["code_identity"]
+            expected_evaluator = evaluator_identity if sound_mode else contract["evaluator_identity"]
+            if (current_code != expected_code or
+                    _production_evaluator_identity() != expected_evaluator or
                     current_media != contract["media_identity"]):
                 identity_ok = False
                 break
@@ -3611,14 +4114,15 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
     if not identity_ok:
         outcomes = {key: ("fail" if key == "overall" else "unknown")
                     for key in outcomes}
-    report_directory = _create_active_scene_run_directory()
+    report_directory = _create_active_scene_run_directory(
+        PHASE07_RUN_ROOT if sound_mode else PHASE06_RUN_ROOT)
     report_written = False
     if report_directory is not None:
         report_written = write_report(report_directory / "active-scene-report.json", {
             "status": "active_scene_native_recorded" if outcomes["overall"] == "pass"
                      else "active_scene_native_incomplete",
-            "code_identity": contract["code_identity"],
-            "evaluator_identity": contract["evaluator_identity"],
+            "code_identity": code_identity if sound_mode else contract["code_identity"],
+            "evaluator_identity": evaluator_identity if sound_mode else contract["evaluator_identity"],
             "media_identity": contract["media_identity"],
             "configuration_identity": contract["configuration_identity"],
             "contract_identity": contract["contract_identity"],
@@ -3627,6 +4131,70 @@ def run_active_scene(input_root: Path, importer: str | Path | list[str] | None,
         })
     status = ("active_scene_native_recorded" if outcomes["overall"] == "pass" and
               identity_ok and report_written else "active_scene_native_failed")
+    if sound_mode:
+        recordings = _phase07_recordings_from_invocations(invocation_records)
+        sound_outcomes = _phase07_calibration_outcomes(recordings)
+        sound_windows_ready = (
+            isinstance(recordings.get("action"), dict) and
+            isinstance(recordings.get("control"), dict) and
+            set(recordings["action"].get("windows", {})) >=
+                {"music", "fire", "release"} and
+            set(recordings["control"].get("windows", {})) >=
+                {"music", "control", "release"})
+        if sound_calibrate:
+            expected_schedule_identity = hashlib.sha256(
+                json.dumps({"phase06_contract_identity": contract["contract_identity"],
+                            "schedule": schedule}, sort_keys=True,
+                           separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+            ).hexdigest()
+            sound_contract = {
+                "schema_version": 1,
+                "mode": "calibrate",
+                "phase06_contract_sha256": _sha256_path(contract_path),
+                "phase06_contract_identity": contract["contract_identity"],
+                "code_identity": code_identity,
+                "evaluator_identity": evaluator_identity,
+                "media_identity": contract["media_identity"],
+                "schedule_identity": expected_schedule_identity,
+                "schedule": schedule,
+                "recordings": recordings,
+                "families": {
+                    "status": "pending_task_2",
+                    "ssg": "unknown", "fm": "unknown",
+                    "adpcm_a": "unknown", "adpcm_b": "unknown",
+                },
+                "thresholds": {},
+                "outcomes": {
+                    **sound_outcomes,
+                    "calibration": "windows_ready" if sound_windows_ready else "incomplete",
+                    "visual_predicates": outcomes,
+                },
+                "frozen": False,
+                "run_report": (report_directory / "active-scene-report.json").relative_to(
+                    Path("local/qualification")).as_posix(),
+            }
+            contract_written = (
+                report_written and identity_ok and
+                _write_phase07_sound_contract(
+                    sound_contract_path, sound_contract, report_directory))
+            return {
+                "status": ("active_scene_sound_calibration_recorded"
+                           if contract_written else "active_scene_sound_calibration_failed"),
+                "private_identity_recorded": contract_written,
+                "calibration_outcome": ("windows_ready" if sound_windows_ready and
+                                         outcomes["overall"] == "pass" else "incomplete"),
+                "predicate_results": outcomes,
+                "sound_outcomes": sound_outcomes,
+            }
+        sound_outcomes = {"music": "unknown", "fire": "unknown",
+                          "overall": "unknown"}
+        return {
+            "status": ("active_scene_native_recorded" if outcomes["overall"] == "pass" and
+                       identity_ok and report_written else "active_scene_native_failed"),
+            "private_identity_recorded": report_written and identity_ok,
+            "predicate_results": outcomes,
+            "sound_outcomes": sound_outcomes,
+        }
     return {"status": status,
             "private_identity_recorded": report_written and identity_ok,
             "predicate_results": outcomes}
@@ -4663,6 +5231,8 @@ def main() -> int:
                         help="six ascending comma-separated calibration checkpoint indices")
     parser.add_argument("--scene-contract",
                         help="canonical ignored local Phase 06 contract path")
+    parser.add_argument("--sound-contract",
+                        help="canonical ignored local Phase 07 sound contract path")
     parser.add_argument("--acceptance", action="store_true",
                         help="require independent selected import, guest, frontend and title outcomes")
     parser.add_argument("--frontend", action="store_true",
@@ -4680,6 +5250,11 @@ def main() -> int:
         parser.error("frontend calibration/freeze requires frontend mode and mutually exclusive flags")
     if (args.active_scene is None) != (args.scene_contract is None):
         parser.error("--active-scene and --scene-contract must be used together")
+    if (args.sound_contract is not None and
+            (args.active_scene not in ("calibrate", "native") or
+             args.sound_contract != PHASE07_SOUND_CONTRACT_PATH.as_posix())):
+        parser.error("--sound-contract requires active-scene calibrate/native and the "
+                     "canonical Phase 07 path")
     if args.active_scene is None and args.active_frame_inputs is not None:
         parser.error("--active-frame-inputs requires --active-scene calibrate")
     if args.active_capture_frames is not None and args.active_scene != "calibrate":
@@ -4721,16 +5296,25 @@ def main() -> int:
         if args.active_scene == "calibrate":
             capture_options = ({} if args.active_capture_frames is None else
                                {"capture_frames": args.active_capture_frames})
+            sound_options = ({} if args.sound_contract is None else
+                             {"sound_contract_path": Path(args.sound_contract)})
             result = calibrate_active_scene(
                 Path(args.input_root), args.importer,
                 Path(args.scene_contract), frame_inputs=args.active_frame_inputs,
-                **capture_options)
+                **capture_options, **sound_options)
             print(json.dumps(result, sort_keys=True))
+            if args.sound_contract is not None:
+                return (0 if result.get("status") ==
+                        "active_scene_sound_calibration_recorded" and
+                        result.get("calibration_outcome") == "windows_ready" else 1)
             return (0 if result.get("status") == "active_scene_calibration_recorded" and
                     result.get("calibration_outcome") == "captures_ready" else 1)
         if args.active_scene == "native":
+            sound_options = ({} if args.sound_contract is None else
+                             {"sound_contract_path": Path(args.sound_contract)})
             result = run_active_scene(
-                Path(args.input_root), args.importer, Path(args.scene_contract))
+                Path(args.input_root), args.importer, Path(args.scene_contract),
+                **sound_options)
             print(json.dumps(result, sort_keys=True))
             predicates = result.get("predicate_results")
             return (0 if result.get("status") == "active_scene_native_recorded" and

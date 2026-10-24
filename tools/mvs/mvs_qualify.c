@@ -23,6 +23,9 @@
 #define MAX_ACTIVE_FRAMES 3600u
 #define MAX_CAPTURE_FRAMES 6u
 #define MAX_ACTIVE_SCHEDULE_BYTES 4096u
+#define MAX_SOUND_WINDOWS 4u
+#define MAX_SOUND_WINDOW_FRAMES 120u
+#define MAX_SOUND_WINDOW_NAME_BYTES 16u
 #define MAX_VIDEO_ADVANCE_FRAMES UINT32_C(600)
 
 typedef struct {
@@ -36,15 +39,41 @@ typedef struct {
 } active_input_event;
 
 typedef struct {
+    char name[MAX_SOUND_WINDOW_NAME_BYTES];
+    uint32_t first_frame;
+    uint32_t last_frame;
+    uint32_t completed_frames;
+    uint32_t input_masks[MAX_SOUND_WINDOW_FRAMES];
+    uint64_t elapsed_cycles[MAX_SOUND_WINDOW_FRAMES];
+    uint32_t audio_frames[MAX_SOUND_WINDOW_FRAMES];
+    uint64_t actual_cycles;
+    uint64_t audio_frames_generated;
+    uint64_t audio_frames_delivered;
+    uint64_t audio_frames_discarded;
+    uint64_t pcm_bytes;
+    FILE *pcm_file;
+} active_sound_window;
+
+typedef struct {
     uint32_t active_frames;
     size_t input_count;
     active_input_event inputs[MAX_ACTIVE_INPUT_EVENTS];
     size_t capture_count;
     uint32_t captures[MAX_CAPTURE_FRAMES];
     const char *capture_directory;
+    size_t sound_window_count;
+    active_sound_window sound_windows[MAX_SOUND_WINDOWS];
 } active_schedule;
 
 static void print_diagnosis(const gn_instance *instance);
+static int active_sound_window_open(const active_schedule *schedule,
+                                    active_sound_window *window);
+static int active_sound_window_write(active_sound_window *window,
+                                     const int16_t *samples, size_t frames);
+static int active_sound_windows_close(active_schedule *schedule);
+static int active_sound_window_contains(const active_sound_window *window,
+                                        uint32_t frame);
+static void print_active_sound_windows(const active_schedule *schedule);
 
 typedef struct {
     uint32_t chunks;
@@ -188,10 +217,27 @@ static int valid_frame_output_path(const char *path) {
 }
 
 static int valid_active_capture_directory(const char *path) {
-    static const char prefix[] = "local/qualification/phase06/run-";
-    const size_t prefix_size = sizeof(prefix) - 1u;
-    if (path == NULL || strlen(path) != prefix_size + 32u ||
-        memcmp(path, prefix, prefix_size) != 0) return 0;
+    static const char prefix06[] = "local/qualification/phase06/run-";
+    static const char prefix07[] = "local/qualification/phase07/run-";
+    const char *prefix = NULL;
+    size_t prefix_size = 0u;
+    const size_t length = path == NULL ? 0u : strlen(path);
+    if (path != NULL && length == sizeof(prefix06) - 1u + 32u &&
+        memcmp(path, prefix06, sizeof(prefix06) - 1u) == 0) {
+        prefix = prefix06;
+        prefix_size = sizeof(prefix06) - 1u;
+    } else if (path != NULL && length == sizeof(prefix07) - 1u + 32u &&
+               memcmp(path, prefix07, sizeof(prefix07) - 1u) == 0) {
+        prefix = prefix07;
+        prefix_size = sizeof(prefix07) - 1u;
+    }
+    if (prefix == NULL) return 0;
+    const char *phase_directory = prefix == prefix06
+        ? "local\\qualification\\phase06" : "local\\qualification\\phase07";
+#if !defined(_WIN32)
+    phase_directory = prefix == prefix06
+        ? "local/qualification/phase06" : "local/qualification/phase07";
+#endif
     for (size_t index = prefix_size; index < prefix_size + 32u; ++index) {
         const char value = path[index];
         if (!((value >= '0' && value <= '9') ||
@@ -199,7 +245,7 @@ static int valid_active_capture_directory(const char *path) {
     }
 #if defined(_WIN32)
     const char *components[] = {
-        "local", "local\\qualification", "local\\qualification\\phase06",
+        "local", "local\\qualification", phase_directory,
         path
     };
     for (size_t index = 0u; index < sizeof(components) / sizeof(components[0]);
@@ -212,7 +258,7 @@ static int valid_active_capture_directory(const char *path) {
 #else
     struct stat status;
     const char *components[] = {
-        "local", "local/qualification", "local/qualification/phase06", path
+        "local", "local/qualification", phase_directory, path
     };
     for (size_t index = 0u; index < sizeof(components) / sizeof(components[0]);
          ++index) {
@@ -224,30 +270,25 @@ static int valid_active_capture_directory(const char *path) {
 }
 
 static int valid_active_capture_path(const char *path) {
-    static const char prefix[] = "local/qualification/phase06/run-";
-    static const char frame_marker[] = "/frame-";
+    static const char marker[] = "/frame-";
     static const char suffix[] = ".ppm";
-    const size_t prefix_size = sizeof(prefix) - 1u;
-    const size_t marker_size = sizeof(frame_marker) - 1u;
-    const size_t suffix_size = sizeof(suffix) - 1u;
-    if (path == NULL || strlen(path) != prefix_size + 32u + marker_size +
-                                      4u + suffix_size ||
-        memcmp(path, prefix, prefix_size) != 0 ||
-        memcmp(path + prefix_size + 32u, frame_marker, marker_size) != 0 ||
-        memcmp(path + prefix_size + 32u + marker_size + 4u,
-               suffix, suffix_size) != 0) return 0;
-    for (size_t index = prefix_size; index < prefix_size + 32u; ++index) {
-        const char value = path[index];
-        if (!((value >= '0' && value <= '9') ||
-              (value >= 'a' && value <= 'f'))) return 0;
+    if (path == NULL) return 0;
+    const size_t length = strlen(path);
+    const char *frame_marker = strstr(path, marker);
+    if (frame_marker == NULL || length != (size_t)(frame_marker - path) +
+                                          sizeof(marker) - 1u + 4u +
+                                          sizeof(suffix) - 1u ||
+        memcmp(path + length - (sizeof(suffix) - 1u), suffix,
+               sizeof(suffix) - 1u) != 0) return 0;
+    for (size_t index = 1u; index <= 4u; ++index) {
+        if (frame_marker[sizeof(marker) - 2u + index] < '0' ||
+            frame_marker[sizeof(marker) - 2u + index] > '9') return 0;
     }
-    for (size_t index = prefix_size + 32u + marker_size;
-         index < prefix_size + 32u + marker_size + 4u; ++index) {
-        if (path[index] < '0' || path[index] > '9') return 0;
-    }
-    char directory[sizeof(prefix) + 32u];
-    memcpy(directory, path, prefix_size + 32u);
-    directory[prefix_size + 32u] = '\0';
+    char directory[sizeof("local/qualification/phase07/run-") + 32u];
+    const size_t directory_length = (size_t)(frame_marker - path);
+    if (directory_length >= sizeof(directory)) return 0;
+    memcpy(directory, path, directory_length);
+    directory[directory_length] = '\0';
     return valid_active_capture_directory(directory);
 }
 
@@ -544,38 +585,95 @@ static int run_active_frames(gn_instance *instance,
                              const active_schedule *schedule,
                              int start_observed) {
     if (instance == NULL || schedule == NULL) return 1;
+    active_schedule runtime_schedule = *schedule;
+    schedule = &runtime_schedule;
     uint32_t held_mask = 0u;
     size_t next_input = 0u;
     size_t next_capture = 0u;
     uint32_t completed_captures[MAX_CAPTURE_FRAMES] = {0u};
     uint32_t completed = 0u;
-    if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
+    const size_t pixel_count = (size_t)320u * (size_t)224u;
+    uint32_t *pixels = schedule->sound_window_count != 0u
+        ? (uint32_t *)malloc(pixel_count * sizeof(*pixels)) : NULL;
+    int16_t audio[GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u];
+    if (schedule->sound_window_count != 0u && pixels == NULL) {
+        puts("{\"status\":\"native_audio_capture_unavailable\",\"guest_executed\":false}");
+        return 1;
+    }
+    for (size_t index = 0u; index < schedule->sound_window_count; ++index) {
+        active_sound_window *window = &runtime_schedule.sound_windows[index];
+        if (!active_sound_window_open(schedule, window)) {
+            (void)active_sound_windows_close(&runtime_schedule);
+            free(pixels);
+            puts("{\"status\":\"native_audio_capture_unavailable\",\"guest_executed\":false}");
+            return 1;
+        }
+    }
+    if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK) {
+        (void)active_sound_windows_close(&runtime_schedule);
+        free(pixels);
         return print_active_execution_error(instance, schedule, start_observed,
                                              completed, completed_captures,
                                              next_capture);
+    }
     for (uint32_t frame = 0u; frame < schedule->active_frames; ++frame) {
         if (next_input < schedule->input_count &&
             schedule->inputs[next_input].frame == frame) {
             held_mask = schedule->inputs[next_input].mask;
             ++next_input;
         }
-        if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK)
+        if (gn_set_mvs_inputs(instance, held_mask) != GN_STATUS_OK) {
+            (void)active_sound_windows_close(&runtime_schedule);
+            free(pixels);
             return print_active_execution_error(instance, schedule, start_observed,
                                                  completed, completed_captures,
                                                  next_capture);
+        }
         gn_run_result result;
-        const gn_status status =
-            gn_mvs_run_frame_budget(instance, &result);
-        if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR)
+        gn_status status = GN_STATUS_OK;
+        gn_mvs_frame_result_v1 pcm_result;
+        memset(&pcm_result, 0, sizeof(pcm_result));
+        active_sound_window *selected_window = NULL;
+        for (size_t index = 0u; index < schedule->sound_window_count; ++index) {
+            if (active_sound_window_contains(&runtime_schedule.sound_windows[index],
+                                             frame)) {
+                selected_window = &runtime_schedule.sound_windows[index];
+                break;
+            }
+        }
+        if (selected_window != NULL) {
+            const gn_mvs_frame_request_v1 request = {
+                GN_MVS_FRAME_REQUEST_V1_VERSION, held_mask, GN_PIXEL_XRGB8888,
+                320u, 224u, (size_t)320u * sizeof(*pixels),
+                (uint8_t *)pixels, pixel_count * sizeof(*pixels),
+                audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+            };
+            status = gn_mvs_advance_frame_v1(instance, &request, sizeof(request),
+                                             &pcm_result, sizeof(pcm_result));
+            result.reason = pcm_result.reason;
+            result.requested_cycles = pcm_result.requested_cycles;
+            result.elapsed_cycles = pcm_result.elapsed_cycles;
+            result.instructions = pcm_result.instructions;
+            result.fault_pc = 0u;
+            result.instruction_register = 0u;
+        } else {
+            status = gn_mvs_run_frame_budget(instance, &result);
+        }
+        if (status != GN_STATUS_OK || result.reason == GN_RUN_ERROR) {
+            (void)active_sound_windows_close(&runtime_schedule);
+            free(pixels);
             return print_active_execution_error(instance, schedule, start_observed,
                                                  completed, completed_captures,
                                                  next_capture);
+        }
         if (result.reason == GN_RUN_FAULT) {
             print_active_guest_fault(instance, &result, start_observed,
                                      schedule->active_frames,
                                      completed, schedule->captures,
                                      schedule->capture_count,
                                      completed_captures, next_capture);
+            (void)active_sound_windows_close(&runtime_schedule);
+            free(pixels);
             return 0;
         }
         if (result.reason == GN_RUN_STOPPED) {
@@ -589,15 +687,58 @@ static int run_active_frames(gn_instance *instance,
                                         schedule->capture_count);
             printf(",\"capture_frames\":");
             print_active_capture_frames(completed_captures, next_capture);
+            (void)active_sound_windows_close(&runtime_schedule);
+            print_active_sound_windows(schedule);
+            free(pixels);
             puts("}");
             return 0;
         }
         ++completed;
+        if (selected_window != NULL) {
+            const uint32_t observation_index = selected_window->completed_frames;
+            if (observation_index >= MAX_SOUND_WINDOW_FRAMES ||
+                pcm_result.audio_frames_delivered >
+                    GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
+                pcm_result.audio_frames_generated !=
+                    pcm_result.audio_frames_delivered ||
+                pcm_result.video_pixels_produced != pixel_count ||
+                UINT64_MAX - selected_window->actual_cycles <
+                    pcm_result.elapsed_cycles ||
+                UINT64_MAX - selected_window->audio_frames_generated <
+                    pcm_result.audio_frames_generated ||
+                UINT64_MAX - selected_window->audio_frames_delivered <
+                    pcm_result.audio_frames_delivered ||
+                UINT64_MAX - selected_window->audio_frames_discarded <
+                    pcm_result.audio_frames_discarded ||
+                !active_sound_window_write(selected_window, audio,
+                                           pcm_result.audio_frames_delivered)) {
+                (void)active_sound_windows_close(&runtime_schedule);
+                free(pixels);
+                puts("{\"status\":\"native_audio_capture_inconsistent\",\"guest_executed\":true}");
+                return 1;
+            }
+            selected_window->input_masks[observation_index] = held_mask;
+            selected_window->elapsed_cycles[observation_index] =
+                pcm_result.elapsed_cycles;
+            selected_window->audio_frames[observation_index] =
+                (uint32_t)pcm_result.audio_frames_delivered;
+            ++selected_window->completed_frames;
+            selected_window->actual_cycles += pcm_result.elapsed_cycles;
+            selected_window->audio_frames_generated +=
+                pcm_result.audio_frames_generated;
+            selected_window->audio_frames_delivered +=
+                pcm_result.audio_frames_delivered;
+            selected_window->audio_frames_discarded +=
+                pcm_result.audio_frames_discarded;
+        }
         if (next_capture < schedule->capture_count &&
             schedule->captures[next_capture] == frame) {
             char path[160];
-            if (!active_capture_path(schedule, frame, path, sizeof(path)) ||
-                !render_local_frame(instance, path)) {
+            const int capture_ok = active_capture_path(schedule, frame, path,
+                                                       sizeof(path)) &&
+                (pixels != NULL ? write_private_ppm(path, pixels, pixel_count)
+                                : render_local_frame(instance, path));
+            if (!capture_ok) {
                 printf("{\"status\":\"native_video_unavailable\","
                        "\"guest_executed\":true,\"start_observed\":%s,"
                        "\"active_frames_requested\":%u,"
@@ -609,6 +750,8 @@ static int run_active_frames(gn_instance *instance,
                                             schedule->capture_count);
                 printf(",\"capture_frames\":");
                 print_active_capture_frames(completed_captures, next_capture);
+                (void)active_sound_windows_close(&runtime_schedule);
+                free(pixels);
                 puts("}");
                 return 1;
             }
@@ -627,6 +770,13 @@ static int run_active_frames(gn_instance *instance,
     print_active_capture_frames(completed_captures, next_capture);
     printf(",\"sampled_inputs\":");
     print_active_input_events(schedule);
+    if (!active_sound_windows_close(&runtime_schedule)) {
+        free(pixels);
+        puts("{\"status\":\"native_audio_capture_inconsistent\",\"guest_executed\":true}");
+        return 1;
+    }
+    print_active_sound_windows(schedule);
+    free(pixels);
     puts("}");
     return 0;
 }
@@ -1406,7 +1556,7 @@ int gn_mvs_qualify_test_active(gn_instance *instance, int phase,
     const input_script script = {1u, 2u};
     const active_schedule active = {
         3u, 2u, {{0u, 0u}, {1u, GN_MVS_INPUT_P1_RIGHT}},
-        2u, {0u, 1u}, capture_directory};
+        2u, {0u, 1u}, capture_directory, 0u, {{0}}};
     if (phase == 0)
         return gn_mvs_qualify_execute_with_script(instance, &script, &active,
                                                  NULL, 0u);
@@ -1501,6 +1651,158 @@ static int parse_capture_frames(const char *text, active_schedule *schedule) {
     return schedule->capture_count != 0u;
 }
 
+static int sound_window_name_valid(const char *name, size_t size) {
+    static const char *const allowed[] = {
+        "music", "fire", "control", "release"
+    };
+    for (size_t index = 0u; index < sizeof(allowed) / sizeof(allowed[0]); ++index) {
+        if (strlen(allowed[index]) == size &&
+            memcmp(name, allowed[index], size) == 0) return 1;
+    }
+    return 0;
+}
+
+static int parse_sound_windows(const char *text, active_schedule *schedule) {
+    if (text == NULL || schedule == NULL || *text == '\0' ||
+        strlen(text) > MAX_ACTIVE_SCHEDULE_BYTES) return 0;
+    const char *cursor = text;
+    while (*cursor != '\0') {
+        if (schedule->sound_window_count == MAX_SOUND_WINDOWS) return 0;
+        const char *name_start = cursor;
+        while ((*cursor >= 'a' && *cursor <= 'z') || *cursor == '_') ++cursor;
+        const size_t name_size = (size_t)(cursor - name_start);
+        if (name_size == 0u || name_size >= MAX_SOUND_WINDOW_NAME_BYTES ||
+            *cursor != ':' || !sound_window_name_valid(name_start, name_size))
+            return 0;
+        for (size_t index = 0u; index < schedule->sound_window_count; ++index) {
+            if (strlen(schedule->sound_windows[index].name) == name_size &&
+                memcmp(schedule->sound_windows[index].name,
+                       name_start, name_size) == 0) return 0;
+        }
+        ++cursor;
+        uint32_t first = 0u, last = 0u;
+        if (!parse_decimal_u32(&cursor, &first) || *cursor != '-') return 0;
+        ++cursor;
+        if (!parse_decimal_u32(&cursor, &last) || last < first ||
+            last - first >= MAX_SOUND_WINDOW_FRAMES ||
+            last >= schedule->active_frames ||
+            (*cursor != '\0' && *cursor != ',')) return 0;
+        active_sound_window *window =
+            &schedule->sound_windows[schedule->sound_window_count++];
+        memcpy(window->name, name_start, name_size);
+        window->name[name_size] = '\0';
+        window->first_frame = first;
+        window->last_frame = last;
+        if (*cursor == ',') {
+            ++cursor;
+            if (*cursor == '\0') return 0;
+        }
+    }
+    return schedule->sound_window_count != 0u;
+}
+
+#endif
+
+static int active_sound_window_path(const active_schedule *schedule,
+                                    const active_sound_window *window,
+                                    char *out_path, size_t capacity) {
+    if (schedule == NULL || window == NULL || schedule->capture_directory == NULL ||
+        out_path == NULL || capacity == 0u) return 0;
+    const int length = snprintf(out_path, capacity, "%s/sound-%s.s16le",
+                                schedule->capture_directory, window->name);
+    return length > 0 && (size_t)length < capacity;
+}
+
+static int active_sound_window_open(const active_schedule *schedule,
+                                    active_sound_window *window) {
+    char path[192];
+    if (!active_sound_window_path(schedule, window, path, sizeof(path))) return 0;
+    window->pcm_file = fopen(path, "wbx");
+    return window->pcm_file != NULL;
+}
+
+static int active_sound_window_write(active_sound_window *window,
+                                     const int16_t *samples,
+                                     size_t frames) {
+    if (window == NULL || window->pcm_file == NULL ||
+        (frames != 0u && samples == NULL) ||
+        frames > GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
+        window->pcm_bytes > UINT64_MAX - (uint64_t)frames * UINT64_C(4))
+        return 0;
+    uint8_t bytes[GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u * sizeof(int16_t)];
+    const size_t values = frames * (size_t)2u;
+    for (size_t index = 0u; index < values; ++index) {
+        const uint16_t sample = (uint16_t)samples[index];
+        bytes[index * 2u] = (uint8_t)sample;
+        bytes[index * 2u + 1u] = (uint8_t)(sample >> 8);
+    }
+    const size_t byte_count = values * sizeof(int16_t);
+    if (byte_count != 0u && fwrite(bytes, 1u, byte_count, window->pcm_file) != byte_count)
+        return 0;
+    window->pcm_bytes += byte_count;
+    return 1;
+}
+
+static int active_sound_windows_close(active_schedule *schedule) {
+    if (schedule == NULL) return 0;
+    int ok = 1;
+    for (size_t index = 0u; index < schedule->sound_window_count; ++index) {
+        active_sound_window *window = &schedule->sound_windows[index];
+        if (window->pcm_file != NULL) {
+            if (fclose(window->pcm_file) != 0) ok = 0;
+            window->pcm_file = NULL;
+        }
+    }
+    return ok;
+}
+
+static int active_sound_window_contains(const active_sound_window *window,
+                                        uint32_t frame) {
+    return window != NULL && window->first_frame <= frame &&
+           frame <= window->last_frame;
+}
+
+static void print_active_sound_windows(const active_schedule *schedule) {
+    printf(",\"sound_windows\":[");
+    if (schedule == NULL) {
+        puts("]");
+        return;
+    }
+    for (size_t index = 0u; index < schedule->sound_window_count; ++index) {
+        const active_sound_window *window = &schedule->sound_windows[index];
+        char path[192];
+        const int path_valid = active_sound_window_path(
+            schedule, window, path, sizeof(path));
+        printf("%s{\"name\":\"%s\",\"first_frame\":%u,"
+               "\"last_frame\":%u,\"completed_frames\":%u,"
+               "\"actual_cycles\":%llu,\"audio_frames_generated\":%llu,"
+               "\"audio_frames_delivered\":%llu,\"audio_frames_discarded\":%llu,"
+               "\"pcm_bytes\":%llu,\"pcm_file\":\"sound-%s.s16le\","
+               "\"frame_observations\":[",
+               index == 0u ? "" : ",", window->name, window->first_frame,
+               window->last_frame, window->completed_frames,
+               (unsigned long long)window->actual_cycles,
+               (unsigned long long)window->audio_frames_generated,
+               (unsigned long long)window->audio_frames_delivered,
+               (unsigned long long)window->audio_frames_discarded,
+               (unsigned long long)window->pcm_bytes, window->name);
+        (void)path_valid;
+        for (uint32_t frame_index = 0u;
+             frame_index < window->completed_frames; ++frame_index) {
+            printf("%s{\"frame\":%u,\"input_mask\":%u,"
+                   "\"elapsed_cycles\":%llu,\"audio_frames\":%u}",
+                   frame_index == 0u ? "" : ",",
+                   window->first_frame + frame_index,
+                   window->input_masks[frame_index],
+                   (unsigned long long)window->elapsed_cycles[frame_index],
+                   window->audio_frames[frame_index]);
+        }
+        printf("]}");
+    }
+    printf("]");
+}
+
+#ifndef GN_MVS_QUALIFY_NO_MAIN
 static int parse_video_advance_frames(const char *text, uint32_t *out_frames) {
     if (text == NULL || out_frames == NULL || *text == '\0') return 0;
     uint32_t value = 0u;
@@ -1525,6 +1827,7 @@ int main(int argc, char **argv) {
     const active_schedule *active_pointer = NULL;
     const char *frame_inputs_text = NULL;
     const char *capture_frames_text = NULL;
+    const char *sound_windows_text = NULL;
     const char *frame_output_path = NULL;
     uint32_t video_advance_frames = 0u;
     int video_advance_frames_set = 0;
@@ -1559,6 +1862,9 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[index], "--capture-directory") == 0 &&
                    index + 1 < argc && active.capture_directory == NULL) {
             active.capture_directory = argv[++index];
+        } else if (strcmp(argv[index], "--sound-windows") == 0 &&
+                   index + 1 < argc && sound_windows_text == NULL) {
+            sound_windows_text = argv[++index];
         } else if (strcmp(argv[index], "--video-state-diagnostic") == 0 &&
                    video_state_diagnostic == 0) {
             video_state_diagnostic = 1;
@@ -1567,15 +1873,20 @@ int main(int argc, char **argv) {
         }
     }
     if ((frame_inputs_text != NULL || capture_frames_text != NULL ||
-         active.capture_directory != NULL) && active_pointer == NULL) return 2;
+         sound_windows_text != NULL || active.capture_directory != NULL) &&
+        active_pointer == NULL) return 2;
     if (active_pointer != NULL) {
         if (frame_inputs_text != NULL &&
             !parse_active_inputs(frame_inputs_text, &active)) return 2;
-        if ((capture_frames_text == NULL) !=
-            (active.capture_directory == NULL)) return 2;
+        if (capture_frames_text != NULL && active.capture_directory == NULL)
+            return 2;
+        if (active.capture_directory != NULL &&
+            !valid_active_capture_directory(active.capture_directory)) return 2;
         if (capture_frames_text != NULL &&
-            (!parse_capture_frames(capture_frames_text, &active) ||
-             !valid_active_capture_directory(active.capture_directory))) return 2;
+            !parse_capture_frames(capture_frames_text, &active)) return 2;
+        if (sound_windows_text != NULL &&
+            (active.capture_directory == NULL ||
+             !parse_sound_windows(sound_windows_text, &active))) return 2;
     }
     if ((script_pointer != NULL && video_advance_frames_set != 0) ||
         (active_pointer != NULL &&
