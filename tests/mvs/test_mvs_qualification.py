@@ -3321,6 +3321,27 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(SystemExit): q.main()
                 run.assert_not_called()
 
+        controls = dict(tracer, status="active_scene_frontend_audio_controls_recorded",
+                        audio_evidence={"status": "pass", "controls_status": "pass"},
+                        sound_outcomes={"music": "pass", "overall": "unknown"})
+        with mock.patch.object(q, "run_active_scene_frontend", return_value=controls) as run, \
+                mock.patch("sys.argv", argv + ["--frontend-audio-controls-only"]), redirect_stdout(io.StringIO()):
+            self.assertEqual(q.main(), 0)
+            self.assertTrue(run.call_args.kwargs["audio_controls_only"])
+        for bad in (argv, argv + ["--frontend-audio-only", "--frontend-audio-controls-only"],
+                    argv + ["--frontend-audio-controls-only", "--active-frontend-calibrate"]):
+            with mock.patch.object(q, "run_active_scene_frontend", return_value=controls), \
+                    mock.patch("sys.argv", bad), redirect_stdout(io.StringIO()), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO):
+                if bad == argv:
+                    self.assertEqual(q.main(), 1, "controls alone cannot pass the full scene")
+                else:
+                    with self.assertRaises(SystemExit): q.main()
+        controls["audio_evidence"]["controls_status"] = "incomplete"
+        with mock.patch.object(q, "run_active_scene_frontend", return_value=controls), \
+                mock.patch("sys.argv", argv + ["--frontend-audio-controls-only"]), redirect_stdout(io.StringIO()):
+            self.assertEqual(q.main(), 1)
+
     def test_frontend_audio_control_matrix_reuses_tracer_and_stops_before_visual_on_missing_control(self):
         from tools.mvs import qualify_local_boot as q
         first={"status":"pass","private_report_path":"original"}
@@ -3538,10 +3559,17 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(tracer["status"], "active_scene_frontend_audio_recorded")
             self.assertEqual(tracer["predicate_results"]["overall"], "unknown")
             self.assertFalse((root / "frontend-case.json").exists())
+            controls = q.run_active_scene_frontend(
+                root, None, root / "scene.json", audio_controls_only=True,
+                sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
+            self.assertEqual(controls["status"], "active_scene_frontend_audio_controls_recorded")
+            self.assertEqual(controls["audio_evidence"]["controls_status"], "pass")
+            self.assertEqual(controls["predicate_results"]["overall"], "unknown")
+            self.assertFalse((root / "frontend-case.json").exists(), "audio controls must not open visual boots")
             result = q.run_active_scene_frontend(
                 root, None, root / "scene.json",
                 sound_contract_path=q.PHASE07_SOUND_CONTRACT_PATH)
-            self.assertEqual(audio.call_count, 3)
+            self.assertEqual(audio.call_count, 4)
             self.assertTrue((root / "frontend-case.json").exists(),
                             "a passing tracer must still run the visual campaign")
             self.assertEqual(result["audio_evidence"]["status"], "pass")
