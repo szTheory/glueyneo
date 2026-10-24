@@ -39,6 +39,24 @@ typedef struct {
 } active_input_event;
 
 typedef struct {
+    uint32_t frame;
+    uint8_t chip_reset;
+    uint64_t chip_clocks;
+    uint64_t fm_key_on_writes;
+    uint64_t fm_key_off_writes;
+    uint64_t fm_register_writes;
+    uint64_t ssg_register_writes;
+    uint64_t ssg_volume_writes;
+    uint64_t adpcm_a_register_writes;
+    uint64_t adpcm_a_control_writes;
+    uint64_t adpcm_a_reads;
+    uint64_t adpcm_b_register_writes;
+    uint64_t adpcm_b_control_writes;
+    uint64_t adpcm_b_reads;
+    uint64_t native_nonzero_frames;
+} active_sound_chip_frame;
+
+typedef struct {
     char name[MAX_SOUND_WINDOW_NAME_BYTES];
     uint32_t first_frame;
     uint32_t last_frame;
@@ -46,6 +64,8 @@ typedef struct {
     uint32_t input_masks[MAX_SOUND_WINDOW_FRAMES];
     uint64_t elapsed_cycles[MAX_SOUND_WINDOW_FRAMES];
     uint32_t audio_frames[MAX_SOUND_WINDOW_FRAMES];
+    active_sound_chip_frame chip_frames[MAX_SOUND_WINDOW_FRAMES];
+    gn_mvs_sound_chip_observation previous_chip_observation;
     uint64_t actual_cycles;
     uint64_t audio_frames_generated;
     uint64_t audio_frames_delivered;
@@ -75,6 +95,9 @@ static int active_sound_window_write(active_sound_window *window,
 static int active_sound_windows_close(active_schedule *schedule);
 static int active_sound_window_contains(const active_sound_window *window,
                                         uint32_t frame);
+static int active_sound_chip_frame_capture(
+    active_sound_window *window, uint32_t frame,
+    const gn_mvs_sound_chip_observation *chip);
 static void print_active_sound_windows(const active_schedule *schedule);
 
 typedef struct {
@@ -726,7 +749,9 @@ static int run_active_frames(gn_instance *instance,
                     GN_STATUS_OK ||
                 sound_observation.chip.version != 1u ||
                 sound_observation.chip.event_count >
-                    GN_MVS_SOUND_DIAGNOSTIC_EVENT_CAPACITY) {
+                    GN_MVS_SOUND_DIAGNOSTIC_EVENT_CAPACITY ||
+                !active_sound_chip_frame_capture(
+                    selected_window, frame, &sound_observation.chip)) {
                 (void)active_sound_windows_close(&runtime_schedule);
                 free(pixels);
                 puts("{\"status\":\"native_audio_capture_inconsistent\",\"guest_executed\":true}");
@@ -1780,6 +1805,56 @@ static int active_sound_window_contains(const active_sound_window *window,
            frame <= window->last_frame;
 }
 
+static int active_sound_chip_frame_capture(
+        active_sound_window *window, uint32_t frame,
+        const gn_mvs_sound_chip_observation *chip) {
+    if (window == NULL || chip == NULL ||
+        window->completed_frames >= MAX_SOUND_WINDOW_FRAMES) return 0;
+    const gn_mvs_sound_chip_observation *previous =
+        &window->previous_chip_observation;
+    const int chip_reset =
+        chip->clocks < previous->clocks ||
+        chip->fm_key_on_writes < previous->fm_key_on_writes ||
+        chip->fm_key_off_writes < previous->fm_key_off_writes ||
+        chip->fm_register_writes < previous->fm_register_writes ||
+        chip->ssg_register_writes < previous->ssg_register_writes ||
+        chip->ssg_volume_writes < previous->ssg_volume_writes ||
+        chip->adpcm_a_register_writes < previous->adpcm_a_register_writes ||
+        chip->adpcm_a_control_writes < previous->adpcm_a_control_writes ||
+        chip->adpcm_a_sample_reads < previous->adpcm_a_sample_reads ||
+        chip->adpcm_b_register_writes < previous->adpcm_b_register_writes ||
+        chip->adpcm_b_control_writes < previous->adpcm_b_control_writes ||
+        chip->adpcm_b_sample_reads < previous->adpcm_b_sample_reads ||
+        chip->native_nonzero_frames < previous->native_nonzero_frames;
+    active_sound_chip_frame *entry =
+        &window->chip_frames[window->completed_frames];
+    entry->frame = frame;
+    entry->chip_reset = (uint8_t)(chip_reset != 0);
+#define ACTIVE_SOUND_COUNTER_DELTA(field) \
+    (chip_reset != 0 ? chip->field : chip->field - previous->field)
+    entry->chip_clocks = ACTIVE_SOUND_COUNTER_DELTA(clocks);
+    entry->fm_key_on_writes = ACTIVE_SOUND_COUNTER_DELTA(fm_key_on_writes);
+    entry->fm_key_off_writes = ACTIVE_SOUND_COUNTER_DELTA(fm_key_off_writes);
+    entry->fm_register_writes = ACTIVE_SOUND_COUNTER_DELTA(fm_register_writes);
+    entry->ssg_register_writes = ACTIVE_SOUND_COUNTER_DELTA(ssg_register_writes);
+    entry->ssg_volume_writes = ACTIVE_SOUND_COUNTER_DELTA(ssg_volume_writes);
+    entry->adpcm_a_register_writes =
+        ACTIVE_SOUND_COUNTER_DELTA(adpcm_a_register_writes);
+    entry->adpcm_a_control_writes =
+        ACTIVE_SOUND_COUNTER_DELTA(adpcm_a_control_writes);
+    entry->adpcm_a_reads = ACTIVE_SOUND_COUNTER_DELTA(adpcm_a_sample_reads);
+    entry->adpcm_b_register_writes =
+        ACTIVE_SOUND_COUNTER_DELTA(adpcm_b_register_writes);
+    entry->adpcm_b_control_writes =
+        ACTIVE_SOUND_COUNTER_DELTA(adpcm_b_control_writes);
+    entry->adpcm_b_reads = ACTIVE_SOUND_COUNTER_DELTA(adpcm_b_sample_reads);
+    entry->native_nonzero_frames =
+        ACTIVE_SOUND_COUNTER_DELTA(native_nonzero_frames);
+#undef ACTIVE_SOUND_COUNTER_DELTA
+    window->previous_chip_observation = *chip;
+    return 1;
+}
+
 static void print_active_sound_windows(const active_schedule *schedule) {
     printf(",\"sound_windows\":[");
     if (schedule == NULL) {
@@ -1814,6 +1889,37 @@ static void print_active_sound_windows(const active_schedule *schedule) {
                    window->input_masks[frame_index],
                    (unsigned long long)window->elapsed_cycles[frame_index],
                    window->audio_frames[frame_index]);
+        }
+        printf("],\"chip_frames\":[");
+        for (uint32_t frame_index = 0u;
+             frame_index < window->completed_frames; ++frame_index) {
+            const active_sound_chip_frame *entry =
+                &window->chip_frames[frame_index];
+            printf("%s{\"frame\":%u,\"chip_reset\":%s,"
+                   "\"chip_clocks\":%llu,"
+                   "\"fm_key_on_writes\":%llu,\"fm_key_off_writes\":%llu,"
+                   "\"fm_register_writes\":%llu,"
+                   "\"ssg_register_writes\":%llu,\"ssg_volume_writes\":%llu,"
+                   "\"adpcm_a_register_writes\":%llu,"
+                   "\"adpcm_a_control_writes\":%llu,\"adpcm_a_reads\":%llu,"
+                   "\"adpcm_b_register_writes\":%llu,"
+                   "\"adpcm_b_control_writes\":%llu,\"adpcm_b_reads\":%llu,"
+                   "\"native_nonzero_frames\":%llu}",
+                   frame_index == 0u ? "" : ",", entry->frame,
+                   entry->chip_reset != 0u ? "true" : "false",
+                   (unsigned long long)entry->chip_clocks,
+                   (unsigned long long)entry->fm_key_on_writes,
+                   (unsigned long long)entry->fm_key_off_writes,
+                   (unsigned long long)entry->fm_register_writes,
+                   (unsigned long long)entry->ssg_register_writes,
+                   (unsigned long long)entry->ssg_volume_writes,
+                   (unsigned long long)entry->adpcm_a_register_writes,
+                   (unsigned long long)entry->adpcm_a_control_writes,
+                   (unsigned long long)entry->adpcm_a_reads,
+                   (unsigned long long)entry->adpcm_b_register_writes,
+                   (unsigned long long)entry->adpcm_b_control_writes,
+                   (unsigned long long)entry->adpcm_b_reads,
+                   (unsigned long long)entry->native_nonzero_frames);
         }
         printf("],\"chip_observation\":{");
         const gn_mvs_sound_chip_observation *chip = &window->chip_observation;
@@ -1875,12 +1981,17 @@ static void print_active_sound_windows(const active_schedule *schedule) {
              frame_index < window->completed_frames; ++frame_index) {
             const gn_mvs_sound_board_observation *board =
                 &window->board_observations[frame_index];
-            printf("%s{\"frame\":%u,\"cart_selected\":%u,"
+            const int sound_cpu_reset = frame_index != 0u &&
+                board->sound_cpu_cycles <
+                    window->board_observations[frame_index - 1u].sound_cpu_cycles;
+            printf("%s{\"frame\":%u,\"sound_cpu_reset\":%s,"
+                   "\"cart_selected\":%u,"
                    "\"command\":%u,\"reply\":%u,\"command_pending\":%u,"
                    "\"nmi_enabled\":%u,\"ym_irq\":%u,\"banks\":[%u,%u,%u,%u],"
                    "\"sound_cpu_pc\":%u,\"sound_cpu_cycles\":%llu}",
                    frame_index == 0u ? "" : ",",
-                   window->first_frame + frame_index, board->cart_selected,
+                   window->first_frame + frame_index,
+                   sound_cpu_reset ? "true" : "false", board->cart_selected,
                    board->command, board->reply, board->command_pending,
                    board->nmi_enabled, board->ym_irq, board->banks[0],
                    board->banks[1], board->banks[2], board->banks[3],

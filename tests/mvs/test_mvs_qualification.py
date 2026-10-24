@@ -2988,6 +2988,7 @@ class ImporterTests(unittest.TestCase):
             self.assertTrue((capture_dir / "frame-3599.ppm").is_file())
 
     def test_native_sound_window_capture_is_bounded_and_input_aligned(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
         game, bios = make_split_archives(
             attract_guest=True, attract_loop=True, active_input_guest=True,
             bios_extras=(("sm1.sm1", bytes(AUDIO_BIOS_SIZE)),))
@@ -3039,23 +3040,41 @@ class ImporterTests(unittest.TestCase):
             self.assertIn("chip_frames", window)
             chip_frames = window["chip_frames"]
             self.assertEqual([frame["frame"] for frame in chip_frames], [0, 1, 2])
+            self.assertTrue(all(type(frame["chip_reset"]) is bool
+                                for frame in chip_frames))
             for counter in (
                     "chip_clocks", "fm_key_on_writes", "fm_key_off_writes",
                     "fm_register_writes", "ssg_register_writes",
-                    "adpcm_a_register_writes", "adpcm_a_reads",
-                    "adpcm_b_register_writes", "adpcm_b_reads",
+                    "ssg_volume_writes", "adpcm_a_register_writes",
+                    "adpcm_a_control_writes", "adpcm_a_reads",
+                    "adpcm_b_register_writes", "adpcm_b_control_writes",
+                    "adpcm_b_reads",
                     "native_nonzero_frames"):
                 self.assertTrue(all(type(frame[counter]) is int and
                                     frame[counter] >= 0 for frame in chip_frames))
+            last_chip_reset = max(
+                (index for index, frame in enumerate(chip_frames)
+                 if frame["chip_reset"]), default=0)
+            current_chip_epoch = chip_frames[last_chip_reset:]
             self.assertEqual(
-                sum(frame["chip_clocks"] for frame in chip_frames), chip["clocks"])
+                sum(frame["chip_clocks"] for frame in current_chip_epoch),
+                chip["clocks"])
             self.assertEqual(
-                sum(frame["fm_key_on_writes"] for frame in chip_frames),
+                sum(frame["fm_key_on_writes"] for frame in current_chip_epoch),
                 chip["fm_key_on_writes"])
+            for frame_counter, aggregate_counter in \
+                    qualification.SOUND_CHIP_FRAME_COUNTERS.items():
+                self.assertEqual(
+                    sum(frame[frame_counter] for frame in current_chip_epoch),
+                    chip[aggregate_counter])
             self.assertEqual(len(window["board_observations"]), 3)
             board_cycles = [entry["sound_cpu_cycles"]
                             for entry in window["board_observations"]]
-            self.assertEqual(board_cycles, sorted(board_cycles))
+            for previous, current in zip(window["board_observations"],
+                                         window["board_observations"][1:]):
+                self.assertEqual(current["sound_cpu_reset"],
+                                 current["sound_cpu_cycles"] <
+                                 previous["sound_cpu_cycles"])
             self.assertTrue(all(0 <= entry["sound_cpu_pc"] <= 0xffff
                                 for entry in window["board_observations"]))
             for counter in (
@@ -3235,6 +3254,318 @@ class ImporterTests(unittest.TestCase):
             Path("local/qualification/phase07-sound-contract.json"),
         )
 
+    def test_phase07_native_route_rejects_unknown_sound_even_when_visuals_pass(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "native",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--sound-contract", "local/qualification/phase07-sound-contract.json",
+        ]
+        result = {
+            "status": "active_scene_native_recorded",
+            "private_identity_recorded": True,
+            "predicate_results": {"overall": "pass"},
+            "sound_outcomes": {"music": "unknown", "fire": "unknown",
+                               "release": "unknown", "overall": "unknown"},
+        }
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "run_active_scene",
+                               return_value=result), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(qualification.main(), 1)
+
+    def test_phase07_freeze_binds_fixed_rules_without_promoting_unknown_outcomes(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        schedule = {"active_frames": 10, "pairs": {}}
+        scene_identity = "a" * 64
+        scene_digest = "b" * 64
+        media = [
+            {"path": "/private/game.zip", "size": 1, "sha256": "1" * 64},
+            {"path": "/private/bios.zip", "size": 1, "sha256": "2" * 64},
+        ]
+        importer = {"scope": "production", "path": "/build/importer",
+                    "sha256": "3" * 64}
+        qualifier = {"scope": "production", "path": "/build/qualifier",
+                     "sha256": "4" * 64}
+        evaluator = {"scope": "production", "path": "/source/evaluator.py",
+                     "sha256": "5" * 64}
+        schedule_identity = hashlib.sha256(json.dumps(
+            {"phase06_contract_identity": scene_identity, "schedule": schedule},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")).hexdigest()
+        calibration = {
+            "schema_version": 1, "mode": "calibrate",
+            "phase06_contract_sha256": scene_digest,
+            "phase06_contract_identity": scene_identity,
+            "code_identity": {"importer": importer, "qualifier": qualifier},
+            "evaluator_identity": evaluator, "media_identity": media,
+            "schedule_identity": schedule_identity, "schedule": schedule,
+            "recordings": {
+                "action": {"windows": {"music": {}, "fire": {}, "release": {}}},
+                "control": {"windows": {"music": {}, "control": {}, "release": {}}},
+            },
+            "families": {"fm": "unknown"}, "thresholds": {},
+            "criteria_identity": None, "calibration_identity": None,
+            "outcomes": {"music": "unknown", "fire": "unknown",
+                         "release": "unknown", "overall": "unknown",
+                         "calibration": "windows_ready",
+                         "visual_predicates": {"overall": "pass"}},
+            "frozen": False, "contract_identity": "c" * 64,
+        }
+        scene = {"contract_identity": scene_identity, "schedule": schedule,
+                 "media_identity": media}
+        pair = (Path("game.zip"), Path("bios.zip"))
+        run_directory = Path("local/qualification/phase07/run-" + "e" * 32)
+        captured: dict[str, object] = {}
+
+        class Freshness(qualification.QualifierFreshness):
+            pass
+
+        def write_contract(_path, frozen, _run_directory):
+            qualification._seal_phase07_sound_contract(frozen)
+            captured.update(frozen)
+            return qualification.phase07_sound_contract_is_valid(
+                frozen, require_frozen=True)
+
+        with mock.patch.object(qualification, "validate_scene_contract",
+                               return_value=("active_scene_contract_valid", scene)), \
+             mock.patch.object(qualification, "_read_phase07_sound_contract",
+                               return_value=calibration), \
+             mock.patch.object(qualification, "ensure_fresh_qualifier",
+                               return_value=Freshness("fresh", importer, qualifier)), \
+             mock.patch.object(qualification, "_production_importer_identity",
+                               return_value=importer), \
+             mock.patch.object(qualification, "_production_qualifier_identity",
+                               return_value=qualifier), \
+             mock.patch.object(qualification, "_production_evaluator_identity",
+                               return_value=evaluator), \
+             mock.patch.object(qualification, "find_pairs", return_value=[pair]), \
+             mock.patch.object(qualification, "_file_identity",
+                               side_effect=media), \
+             mock.patch.object(qualification, "_sha256_path",
+                               return_value=scene_digest), \
+             mock.patch.object(qualification, "_create_active_scene_run_directory",
+                               return_value=run_directory), \
+             mock.patch.object(qualification, "_write_phase07_sound_contract",
+                               side_effect=write_contract), \
+             mock.patch.object(qualification, "write_report", return_value=True):
+            result = qualification.freeze_phase07_sound_contract(
+                Path("local/roms"), Path("local/qualification/phase06-contract.json"),
+                Path("local/qualification/phase07-sound-contract.json"))
+        self.assertEqual(result["status"], "active_scene_sound_contract_frozen")
+        self.assertEqual(result["sound_outcomes"], {
+            "music": "unknown", "fire": "unknown", "release": "unknown",
+            "overall": "unknown",
+        })
+        self.assertEqual(captured["calibration_identity"], "c" * 64)
+        self.assertEqual(captured["thresholds"], qualification.PHASE07_SOUND_THRESHOLDS)
+        self.assertEqual(captured["criteria_identity"], qualification._phase07_criteria_identity(
+            qualification.PHASE07_SOUND_THRESHOLDS))
+        current = {
+            "phase06_identity": scene_identity, "phase06_digest": scene_digest,
+            "schedule": schedule, "code_identity": {
+                "importer": importer, "qualifier": qualifier},
+            "evaluator_identity": evaluator, "media_identity": media,
+        }
+        self.assertTrue(qualification._phase07_sound_contract_matches_current(
+            captured, **current))
+        for field, replacement in (
+                ("code_identity", {"importer": importer,
+                                   "qualifier": {**qualifier, "sha256": "f" * 64}}),
+                ("evaluator_identity", {**evaluator, "sha256": "e" * 64}),
+                ("media_identity", [*media[:1], {**media[1], "sha256": "d" * 64}]),
+                ("schedule", {**schedule, "active_frames": 11})):
+            stale = dict(current)
+            stale[field] = replacement
+            self.assertFalse(qualification._phase07_sound_contract_matches_current(
+                captured, **stale))
+        with tempfile.TemporaryDirectory(prefix="phase07-contract-identity-") as directory:
+            scene_file = Path(directory) / "scene.json"
+            sound_file = Path(directory) / "sound.json"
+            scene_file.write_bytes(b"scene criteria")
+            sound_file.write_bytes(b"sound criteria")
+            scene_file_hash = hashlib.sha256(scene_file.read_bytes()).hexdigest()
+            sound_file_hash = hashlib.sha256(sound_file.read_bytes()).hexdigest()
+            self.assertTrue(qualification._phase07_contract_files_unchanged(
+                scene_file, scene_file_hash, sound_file, sound_file_hash))
+            sound_file.write_bytes(b"mutated contract")
+            self.assertFalse(qualification._phase07_contract_files_unchanged(
+                scene_file, scene_file_hash, sound_file, sound_file_hash))
+        changed = copy.deepcopy(captured)
+        changed["thresholds"]["fire"]["minimum_changed_int16_samples_in_one_frame"] = 1
+        qualification._seal_phase07_sound_contract(changed)
+        self.assertFalse(qualification.phase07_sound_contract_is_valid(
+            changed, require_frozen=True))
+
+    def test_phase07_freeze_cli_uses_existing_calibrate_route(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "calibrate",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--sound-contract", "local/qualification/phase07-sound-contract.json",
+            "--freeze-sound-contract",
+        ]
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "freeze_phase07_sound_contract", return_value={
+                 "status": "active_scene_sound_contract_frozen",
+                 "sound_outcomes": {"overall": "unknown"},
+             }) as freeze, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(qualification.main(), 0)
+        self.assertEqual(freeze.call_args.args[0], Path("local/roms"))
+
+    def test_phase07_causal_outcomes_need_local_chip_correlated_fire(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        def frame(frame_id: int, mask: int, *, key_on: int = 0,
+                  key_off: int = 0, ssg_volume: int = 0,
+                  adpcm_a_control: int = 0, adpcm_b_control: int = 0,
+                  adpcm_a_reads: int = 0, adpcm_b_reads: int = 0,
+                  native: int = 0, reset: bool = False) -> dict[str, object]:
+            return {
+                "frame": frame_id, "input_mask": mask,
+                "elapsed_cycles": 100, "audio_frames": 5,
+                "chip": {
+                    "chip_reset": reset, "chip_clocks": 100,
+                    "fm_key_on_writes": key_on,
+                    "fm_key_off_writes": key_off,
+                    "fm_register_writes": key_on + key_off,
+                    "ssg_register_writes": ssg_volume,
+                    "ssg_volume_writes": ssg_volume,
+                    "adpcm_a_register_writes": adpcm_a_control,
+                    "adpcm_a_control_writes": adpcm_a_control,
+                    "adpcm_b_register_writes": adpcm_b_control,
+                    "adpcm_b_control_writes": adpcm_b_control,
+                    "adpcm_a_reads": adpcm_a_reads,
+                    "adpcm_b_reads": adpcm_b_reads,
+                    "native_nonzero_frames": native,
+                },
+            }
+
+        def window(first: int, masks: list[int], *, event_at: int | None = None,
+                   reset_at: int | None = None, release: bool = False
+                   ) -> dict[str, object]:
+            rows = [frame(first + offset, mask,
+                          key_on=1 if event_at == offset and not release else 0,
+                          key_off=1 if release and event_at == offset else 0,
+                          native=1 if event_at == offset else 0,
+                          reset=reset_at == offset)
+                    for offset, mask in enumerate(masks)]
+            return {"first_frame": first, "last_frame": first + len(masks) - 1,
+                    "frame_observations": [
+                        {key: value for key, value in row.items()
+                         if key in ("frame", "input_mask", "elapsed_cycles",
+                                    "audio_frames")}
+                        for row in rows],
+                    "chip_frames": [
+                        {"frame": row["frame"], **row["chip"]} for row in rows]}
+
+        common_block = struct.pack("<10h", *([100] * 10))
+        fire_block = struct.pack("<10h", *([300] * 10))
+        pcm = {
+            ("action", "music"): common_block * 2,
+            ("control", "music"): common_block * 2,
+            ("action", "fire"): common_block + fire_block,
+            ("control", "control"): common_block * 2,
+            ("action", "release"): common_block * 3,
+            ("control", "release"): common_block * 3,
+        }
+        recordings = {
+            "action": {"role": "action", "windows": {
+                "music": window(10, [0, 0], event_at=0),
+                "fire": window(20, [0x40, 0x40], event_at=1),
+                "release": window(30, [0, 0, 0], event_at=0, release=True),
+            }},
+            "control": {"role": "control", "windows": {
+                "music": window(10, [0, 0], event_at=0),
+                "control": window(20, [0, 0]),
+                "release": window(30, [0, 0, 0]),
+            }},
+        }
+        with mock.patch.object(qualification, "_phase07_recording_pcm",
+                               side_effect=lambda recording, name:
+                               pcm.get((recording["role"], name))):
+            outcomes = qualification._phase07_calibration_outcomes(
+                recordings, {"overall": "pass"})
+        self.assertEqual(outcomes, {
+            "music": "pass", "fire": "pass", "release": "pass",
+            "overall": "pass",
+        })
+
+        action_fire = recordings["action"]["windows"]["fire"]
+        action_fire["chip_frames"][1]["fm_key_on_writes"] = 0
+        action_fire["chip_frames"][1]["native_nonzero_frames"] = 0
+        with mock.patch.object(qualification, "_phase07_recording_pcm",
+                               side_effect=lambda recording, name:
+                               pcm.get((recording["role"], name))):
+            unsupported = qualification._phase07_calibration_outcomes(
+                recordings, {"overall": "pass"})
+        self.assertEqual(unsupported["fire"], "unknown")
+        self.assertEqual(unsupported["overall"], "unknown")
+
+    def test_phase07_causal_outcomes_reject_misaligned_and_reset_windows(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+
+        pcm = struct.pack("<10h", *([100] * 10))
+        effect_pcm = struct.pack("<10h", *([200] * 10))
+        def make_window(first: int, mask: int, *, reset: bool = False,
+                        event: bool = False) -> dict[str, object]:
+            chip = {
+                "chip_reset": reset, "chip_clocks": 100,
+                "fm_key_on_writes": int(event),
+                "fm_key_off_writes": 0, "ssg_volume_writes": 0,
+                "fm_register_writes": int(event), "ssg_register_writes": 0,
+                "adpcm_a_register_writes": 0,
+                "adpcm_a_control_writes": 0, "adpcm_b_control_writes": 0,
+                "adpcm_b_register_writes": 0,
+                "adpcm_a_reads": 0, "adpcm_b_reads": 0,
+                "native_nonzero_frames": int(event),
+            }
+            return {"first_frame": first, "last_frame": first,
+                    "frame_observations": [{
+                        "frame": first, "input_mask": mask,
+                        "elapsed_cycles": 100, "audio_frames": 5}],
+                    "chip_frames": [{"frame": first, **chip}]}
+
+        action = {"role": "action", "windows": {
+            "music": make_window(1, 0, event=True),
+            "fire": make_window(2, 0x40, event=True),
+            "release": make_window(3, 0),
+        }}
+        control = {"role": "control", "windows": {
+            "music": make_window(1, 0, event=True),
+            "control": make_window(2, 0),
+            "release": make_window(3, 0),
+        }}
+        recordings = {"action": action, "control": control}
+        pcm_map = {(role, name): pcm for role, recording in recordings.items()
+                   for name in recording["windows"]}
+        pcm_map[("action", "fire")] = effect_pcm
+        control_window = control["windows"]["control"]
+        control_window["first_frame"] = 4
+        control_window["last_frame"] = 4
+        control_window["frame_observations"][0]["frame"] = 4
+        control_window["chip_frames"][0]["frame"] = 4
+        with mock.patch.object(qualification, "_phase07_recording_pcm",
+                               side_effect=lambda recording, name:
+                               pcm_map.get((recording["role"], name))):
+            misaligned = qualification._phase07_calibration_outcomes(
+                recordings, {"overall": "pass"})
+        self.assertEqual(misaligned["fire"], "unknown")
+
+        control_window["first_frame"] = 2
+        control_window["last_frame"] = 2
+        control_window["frame_observations"][0]["frame"] = 2
+        control_window["chip_frames"][0]["frame"] = 2
+
+        action["windows"]["fire"]["chip_frames"][0]["chip_reset"] = True
+        with mock.patch.object(qualification, "_phase07_recording_pcm",
+                               side_effect=lambda recording, name:
+                               pcm_map.get((recording["role"], name))):
+            reset = qualification._phase07_calibration_outcomes(
+                recordings, {"overall": "pass"})
+        self.assertEqual(reset["fire"], "unknown")
+
     def test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         spec = {"name": "fire", "first_frame": 3, "last_frame": 4}
@@ -3290,6 +3621,18 @@ class ImporterTests(unittest.TestCase):
             "status": "active_frames_completed", "guest_executed": True,
         })
 
+    def test_phase07_release_window_begins_at_localized_release_input(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        schedule = {"active_frames": 300}
+        parsed = {"fire": {
+            "action": [(130, 0x40), (133, 0)],
+            "control": [(130, 0x00)],
+        }}
+        with mock.patch.object(qualification, "_active_scene_schedule_masks",
+                               return_value=parsed):
+            windows = qualification._phase07_sound_windows(schedule, "action")
+        self.assertEqual(windows, "music:10-129,fire:130-132,release:133-157")
+
     def test_phase07_chip_observation_is_bounded_and_keeps_family_evidence_local(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         chip = {
@@ -3313,7 +3656,8 @@ class ImporterTests(unittest.TestCase):
             }],
         }
         board = [
-            {"frame": frame, "cart_selected": 1, "command": 0,
+            {"frame": frame, "sound_cpu_reset": False,
+             "cart_selected": 1, "command": 0,
              "reply": 0, "command_pending": 0, "nmi_enabled": 1,
              "ym_irq": 0, "banks": [0, 0, 0, 0],
              "sound_cpu_pc": 0x1234, "sound_cpu_cycles": cycles}
@@ -3331,17 +3675,23 @@ class ImporterTests(unittest.TestCase):
             ],
             "chip_observation": chip,
             "chip_frames": [
-                {"frame": 3, "chip_clocks": 100,
+                {"frame": 3, "chip_reset": False, "chip_clocks": 100,
                  "fm_key_on_writes": 1, "fm_key_off_writes": 0,
                  "fm_register_writes": 0, "ssg_register_writes": 0,
+                 "ssg_volume_writes": 0,
                  "adpcm_a_register_writes": 0, "adpcm_a_reads": 0,
+                 "adpcm_a_control_writes": 0,
                  "adpcm_b_register_writes": 0, "adpcm_b_reads": 0,
+                 "adpcm_b_control_writes": 0,
                  "native_nonzero_frames": 0},
-                {"frame": 4, "chip_clocks": 100,
+                {"frame": 4, "chip_reset": False, "chip_clocks": 100,
                  "fm_key_on_writes": 0, "fm_key_off_writes": 0,
                  "fm_register_writes": 0, "ssg_register_writes": 0,
+                 "ssg_volume_writes": 0,
                  "adpcm_a_register_writes": 0, "adpcm_a_reads": 0,
+                 "adpcm_a_control_writes": 0,
                  "adpcm_b_register_writes": 0, "adpcm_b_reads": 0,
+                 "adpcm_b_control_writes": 0,
                  "native_nonzero_frames": 0},
             ],
             "board_observations": board,
@@ -3349,6 +3699,12 @@ class ImporterTests(unittest.TestCase):
         pcm = struct.pack("<hhhhhhhh", 1, -1, 2, -2, 3, -3, 4, -4)
         self.assertTrue(qualification._sound_window_observation_is_valid(
             observation, {"name": "fire", "first_frame": 3, "last_frame": 4},
+            pcm, expected_masks=[0x40, 0x40], require_diagnostics=True)[0])
+        reset_board = [board[0], {**board[1], "sound_cpu_cycles": 50,
+                                  "sound_cpu_reset": True}]
+        self.assertTrue(qualification._sound_window_observation_is_valid(
+            {**observation, "board_observations": reset_board},
+            {"name": "fire", "first_frame": 3, "last_frame": 4},
             pcm, expected_masks=[0x40, 0x40], require_diagnostics=True)[0])
         malformed_chip = {**chip, "event_dropped": 1}
         malformed_family = {**chip, "register_events": [
