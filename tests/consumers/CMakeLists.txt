@@ -21,3 +21,15 @@ set_target_properties(glueyneo-installed-cxx PROPERTIES
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
 )
+
+if(NOT DEFINED GLUEYNEO_SOUND_FIXTURE_SOURCE)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/public_sound_guest.c")
+    set(GLUEYNEO_SOUND_FIXTURE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/public_sound_guest.c")
+  else()
+    set(GLUEYNEO_SOUND_FIXTURE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../fixture/public_sound_guest.c")
+  endif()
+endif()
+add_executable(glueyneo-installed-sound sound_consumer.c "${GLUEYNEO_SOUND_FIXTURE_SOURCE}")
+target_link_libraries(glueyneo-installed-sound PRIVATE Glueyneo::glueyneo)
+set_target_properties(glueyneo-installed-sound PROPERTIES
+  C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
