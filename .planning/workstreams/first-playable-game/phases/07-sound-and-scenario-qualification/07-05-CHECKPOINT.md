@@ -223,3 +223,32 @@ First verify actual recorder/route/adapter totals, then the retained visual matr
 under the repaired evaluator. Continue Task02 and Plans06/07 within the same
 execute step. Next GSD command remains:
 `$gsd-execute-phase 07 --ws first-playable-game`.
+
+
+## Fresh Task01 acceptance and desktop-efficiency correction — 2026-10-24
+
+At source head `9f965b61`, the maintained frontend CLI exited0. The actual
+callback recorder, initialized CoreAudio3 route and final adapter delivery totals
+passed; the recorded sample-frame count equals processed frames without discard
+or over-report. All ten visual roles acquired six captures, passed full-RGB
+replay and identity/interval binding, and all eight visual predicates plus
+aggregate passed, including combined movement/firing. The run started19:01UTC
+and ended about19:25UTC. The owned frontend slot is clear. Physical audibility
+and recognizable music/effects remain unknown machine claims.
+
+Task01 verification also passed the smoke suite (153 run,152 pass,1 skip in
+9.36seconds) and qualification_runner (1/1 in140.56seconds). Task01 is complete
+for this bounded recorder/route tracer; Plan05 is1/2 tasks complete, without a
+SUMMARY. Phase07 remains4/7. Task02 controls and audio replay are still pending.
+
+The user reported that repeated foreground windows disrupt ordinary computer
+use and asked for a faster, background/headless loop. No new foreground runs
+will launch during this investigation. Continue headless development: promote
+saved-capture diagnosis into a maintained explicitly offline path, expose a
+targeted audio tracer independently of the ten-boot visual campaign, and keep
+new device observations distinct from retained-evidence evaluation. Prefer the
+existing native and real-libretro harnesses without a new dependency. Docker
+may provide Linux isolation/CI parity but cannot establish this macOS route.
+Document the concrete remaining value and shared-desktop availability before
+another actual foreground acquisition. This steering changes development
+routing, not the frozen behavior thresholds or the named workflow pauses.

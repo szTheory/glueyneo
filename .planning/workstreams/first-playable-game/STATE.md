@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: awaiting_human_action
-stopped_at: Plan07-05 Task01 fresh acceptance awaits restored desktop after verified recorder, tracking and adapter-total repairs
-last_updated: "2026-10-24T18:16:24.584Z"
-state_head: e49840bc
+status: executing
+stopped_at: Plan07-05 Task01 passed; Task02 pending while tightening headless development loop
+last_updated: "2026-10-24T19:28:00Z"
+state_head: 9f965b61
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ last_activity: 2026-10-24
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: "Phase07 incomplete 4/7, Plan05 remains 0/2. Actual audio recorder/route passed at b6cfbb9c; combined-pose repair passes private replay and synthetic controls; adapter totals verified by native/parser regressions. Fresh core built; login UI reappeared before fresh acceptance. Desktop question pending. No Plan05 SUMMARY."
+last_activity_desc: "Phase07 incomplete 4/7. Plan05 Task01 passed actual audio/adapter/route and all visual predicates at 9f965b61; 1/2 tasks complete. User requested fewer disruptive windows; continue headless tooling and Task02 before another targeted desktop acquisition. No SUMMARY."
 ---
 
 # Project State
@@ -73,13 +73,14 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Continue authorized inline execution at Plan07-05 Task01. The desktop returned to login UI after offline repairs. The fresh observation
-core is built; await the pending desktop-restoration answer, then run the
-maintained frontend CLI with the recorder, combined-pose and delivery-total repairs.
-Then complete Task02 and Plans06/07. No additional execution permission is needed; desktop access is currently
-unavailable. See the current
-[checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
-Phase07 remains4/7; Plan05 remains0/2 pending fresh acceptance. No SUMMARY exists.
+Continue authorized inline execution at Plan07-05 Task02. Task01's fresh actual
+frontend run passed all visual predicates, complete non-silent recording, active
+route and adapter totals. The user requested a less disruptive development loop.
+Keep work headless while promoting saved-evidence evaluation and a targeted
+audio tracer; explain the specific integration value and establish desktop
+availability before a future foreground run. Complete Task02 and Plans06/07
+within this execute step. Plan05 is1/2; Phase07 remains4/7. No SUMMARY exists.
+See the [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
 Named verification/UAT and shipping have not started and retain their pauses.
 
 ## Limits and preserved history
@@ -124,7 +125,7 @@ workflow/model pauses and the public/private evidence split.
 ## Session
 
 Last session: 2026-10-24T16:34:45.916Z
-Stopped at: Plan07-05 Task01 fresh acceptance awaits restored desktop after verified recorder, tracking and adapter-total repairs
+Stopped at: Plan07-05 Task01 passed; Task02 and headless-loop improvements pending
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics
