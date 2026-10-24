@@ -1987,6 +1987,77 @@ gn_status gn_test_mvs_set_failure(gn_instance *instance,
     return GN_STATUS_OK;
 }
 
+gn_status gn_test_mvs_run_with_pcm_capture(
+    gn_instance *instance, uint64_t cycle_budget, int16_t *audio,
+    size_t audio_capacity_frames, gn_run_result *out_result,
+    size_t *out_delivered_frames) {
+    if (out_result == NULL || out_delivered_frames == NULL ||
+        (audio == NULL && audio_capacity_frames != 0u) ||
+        audio_capacity_frames > GN_MVS_PCM_MAX_OUTPUT_FRAMES)
+        return GN_STATUS_INVALID_ARGUMENT;
+    *out_delivered_frames = 0u;
+    memset(out_result, 0, sizeof(*out_result));
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    gn_mvs_sound *sound = &instance->image->mvs_sound;
+    if (sound->pcm_capture_active != 0u) return GN_STATUS_INVALID_STATE;
+    sound->pcm_active_sink = audio;
+    sound->pcm_active_capacity_frames = audio_capacity_frames;
+    sound->pcm_call_generated_frames = 0u;
+    sound->pcm_call_delivered_frames = 0u;
+    sound->pcm_capture_active = 1u;
+    const gn_status status = gn_run_mvs(instance, cycle_budget, out_result);
+    *out_delivered_frames = sound->pcm_call_delivered_frames;
+    sound->pcm_active_sink = NULL;
+    sound->pcm_active_capacity_frames = 0u;
+    sound->pcm_call_generated_frames = 0u;
+    sound->pcm_call_delivered_frames = 0u;
+    sound->pcm_capture_active = 0u;
+    return status;
+}
+
+static uint64_t gn_test_mvs_history_digest(uint64_t digest, uint32_t sample) {
+    digest = (digest ^ (uint8_t)(sample >> 24)) * UINT64_C(1099511628211);
+    digest = (digest ^ (uint8_t)(sample >> 16)) * UINT64_C(1099511628211);
+    digest = (digest ^ (uint8_t)(sample >> 8)) * UINT64_C(1099511628211);
+    return (digest ^ (uint8_t)sample) * UINT64_C(1099511628211);
+}
+
+gn_status gn_test_mvs_sound_state_read(
+    const gn_instance *instance, gn_test_mvs_sound_state *out_state) {
+    if (instance == NULL || out_state == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_state, 0, sizeof(*out_state));
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    const gn_mvs_sound *sound = &instance->image->mvs_sound;
+    out_state->main_cycles_advanced = sound->test_main_cycles_advanced;
+    out_state->ym_input_clocks = sound->test_ym_input_clocks;
+    out_state->native_samples = sound->test_native_samples;
+    out_state->irq_assertions = sound->test_irq_assertions;
+    out_state->irq_deassertions = sound->test_irq_deassertions;
+    out_state->bank_changes = sound->test_bank_changes;
+    memcpy(out_state->timer_register_writes, sound->test_timer_register_writes,
+           sizeof(out_state->timer_register_writes));
+    out_state->pcm_output_phase = sound->pcm_output_phase;
+    out_state->filter_history_next = (uint16_t)sound->pcm_history_next;
+    out_state->main_clock_remainder = sound->main_clock_remainder;
+    out_state->ym_clock_remainder =
+        (uint8_t)(sound->test_ym_input_clocks % UINT64_C(16));
+    out_state->ym_irq = sound->ym_irq;
+    memcpy(out_state->banks, sound->banks, sizeof(out_state->banks));
+    out_state->failed = sound->failed;
+    uint64_t digest = UINT64_C(14695981039346656037);
+    for (size_t index = 0u; index < GN_MVS_PCM_FILTER_TAPS; ++index) {
+        digest = gn_test_mvs_history_digest(
+            digest, (uint32_t)sound->pcm_history[index]);
+        digest = gn_test_mvs_history_digest(
+            digest, (uint32_t)sound->pcm_right_history[index]);
+    }
+    out_state->filter_history_digest = digest;
+    return GN_STATUS_OK;
+}
+
 gn_status gn_test_trace_clear(gn_instance *instance) {
     if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;

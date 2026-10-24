@@ -343,8 +343,43 @@ typedef struct {
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     uint8_t test_fail_bus;
     uint8_t test_fail_tick_limit;
+    uint64_t test_main_cycles_advanced;
+    uint64_t test_ym_input_clocks;
+    uint64_t test_native_samples;
+    uint64_t test_irq_assertions;
+    uint64_t test_irq_deassertions;
+    uint64_t test_bank_changes;
+    uint64_t test_timer_register_writes[3];
+    uint8_t test_ym_selected_register;
 #endif
 } gn_mvs_sound;
+
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+typedef struct {
+    uint64_t main_cycles_advanced;
+    uint64_t ym_input_clocks;
+    uint64_t native_samples;
+    uint64_t irq_assertions;
+    uint64_t irq_deassertions;
+    uint64_t bank_changes;
+    uint64_t timer_register_writes[3];
+    uint64_t filter_history_digest;
+    uint16_t pcm_output_phase;
+    uint16_t filter_history_next;
+    uint8_t main_clock_remainder;
+    uint8_t ym_clock_remainder;
+    uint8_t ym_irq;
+    uint8_t banks[4];
+    uint8_t failed;
+} gn_test_mvs_sound_state;
+
+gn_status gn_test_mvs_run_with_pcm_capture(
+    gn_instance *instance, uint64_t cycle_budget, int16_t *audio,
+    size_t audio_capacity_frames, gn_run_result *out_result,
+    size_t *out_delivered_frames);
+gn_status gn_test_mvs_sound_state_read(
+    const gn_instance *instance, gn_test_mvs_sound_state *out_state);
+#endif
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
                               size_t program_size);

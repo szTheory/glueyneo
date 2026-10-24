@@ -8,6 +8,7 @@
 #include <stdatomic.h>
 #endif
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 #ifndef GLUEYNEO_SOURCE_REVISION
@@ -28,6 +29,173 @@ static const char *selected_suite;
 static uint64_t sdk_failpoint_positions;
 static uint64_t sdk_failpoint_failures;
 static uint64_t sdk_failpoint_success_boundaries;
+static char sdk_sound_fixture_path[4096];
+
+enum {
+    SDK_SOUND_HEADER_BYTES = 16u,
+    SDK_SOUND_REGION_COUNT = 8u,
+    SDK_SOUND_DESCRIPTOR_BYTES = 12u,
+    SDK_SOUND_WIDTH = 320u,
+    SDK_SOUND_HEIGHT = 224u,
+    SDK_SOUND_FRAMES = 6u
+};
+
+typedef struct {
+    uint8_t *bytes;
+    size_t size;
+    size_t offsets[SDK_SOUND_REGION_COUNT];
+    size_t lengths[SDK_SOUND_REGION_COUNT];
+} sdk_sound_bundle;
+
+static uint32_t sdk_sound_read_u32_be(const uint8_t *bytes) {
+    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
+}
+
+static void sdk_sound_set_fixture_path(const char *executable) {
+    const char *slash = strrchr(executable, '/');
+    size_t directory_bytes = slash == NULL ? 0u : (size_t)(slash - executable);
+    const char *suffix = "public-sound-mvs.bin";
+    if (directory_bytes + (directory_bytes != 0u ? 1u : 0u) +
+            strlen(suffix) + 1u > sizeof(sdk_sound_fixture_path)) return;
+    if (directory_bytes != 0u) {
+        memcpy(sdk_sound_fixture_path, executable, directory_bytes);
+        sdk_sound_fixture_path[directory_bytes++] = '/';
+    }
+    memcpy(sdk_sound_fixture_path + directory_bytes, suffix, strlen(suffix) + 1u);
+}
+
+static int sdk_sound_bundle_read(sdk_sound_bundle *bundle) {
+    memset(bundle, 0, sizeof(*bundle));
+    if (sdk_sound_fixture_path[0] == '\0') return 0;
+    FILE *file = fopen(sdk_sound_fixture_path, "rb");
+    if (file == NULL) return 0;
+    if (fseek(file, 0L, SEEK_END) != 0) {
+        (void)fclose(file);
+        return 0;
+    }
+    const long measured = ftell(file);
+    if (measured < (long)(SDK_SOUND_HEADER_BYTES +
+                          SDK_SOUND_REGION_COUNT * SDK_SOUND_DESCRIPTOR_BYTES) ||
+        (uint64_t)measured > GN_MVS_MAX_MEDIA_BYTES +
+            SDK_SOUND_HEADER_BYTES +
+            SDK_SOUND_REGION_COUNT * SDK_SOUND_DESCRIPTOR_BYTES ||
+        fseek(file, 0L, SEEK_SET) != 0) {
+        (void)fclose(file);
+        return 0;
+    }
+    bundle->size = (size_t)measured;
+    bundle->bytes = (uint8_t *)malloc(bundle->size);
+    if (bundle->bytes == NULL) {
+        (void)fclose(file);
+        return 0;
+    }
+    const size_t count = fread(bundle->bytes, 1u, bundle->size, file);
+    const int extra = fgetc(file);
+    const int close_status = fclose(file);
+    if (count != bundle->size || extra != EOF || close_status != 0 ||
+        memcmp(bundle->bytes, "GNMV", 4u) != 0 ||
+        sdk_sound_read_u32_be(bundle->bytes + 4u) !=
+            GN_MVS_MANIFEST_VERSION_ZOOM ||
+        sdk_sound_read_u32_be(bundle->bytes + 8u) != GN_MVS_PROFILE_MSX ||
+        sdk_sound_read_u32_be(bundle->bytes + 12u) != SDK_SOUND_REGION_COUNT) {
+        free(bundle->bytes);
+        memset(bundle, 0, sizeof(*bundle));
+        return 0;
+    }
+    size_t cursor = SDK_SOUND_HEADER_BYTES;
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index) {
+        if (cursor > bundle->size ||
+            bundle->size - cursor < SDK_SOUND_DESCRIPTOR_BYTES) goto invalid;
+        const uint32_t role = sdk_sound_read_u32_be(bundle->bytes + cursor);
+        const uint32_t high = sdk_sound_read_u32_be(bundle->bytes + cursor + 4u);
+        const uint32_t low = sdk_sound_read_u32_be(bundle->bytes + cursor + 8u);
+        cursor += SDK_SOUND_DESCRIPTOR_BYTES;
+        if (role != index + 1u || high != 0u || low == 0u ||
+            (size_t)low > bundle->size - cursor) goto invalid;
+        bundle->offsets[index] = cursor;
+        bundle->lengths[index] = (size_t)low;
+        cursor += (size_t)low;
+    }
+    if (cursor != bundle->size) goto invalid;
+    return 1;
+invalid:
+    free(bundle->bytes);
+    memset(bundle, 0, sizeof(*bundle));
+    return 0;
+}
+
+static int sdk_sound_patch_sequence(uint8_t *region, size_t size,
+                                    const uint8_t *from, size_t from_size,
+                                    const uint8_t *to, size_t to_size,
+                                    size_t *out_changes) {
+    if (from_size != to_size || from_size == 0u) return 0;
+    size_t changes = 0u;
+    for (size_t index = 0u; index + from_size <= size; ++index) {
+        if (memcmp(region + index, from, from_size) == 0) {
+            memcpy(region + index, to, to_size);
+            ++changes;
+            index += from_size - 1u;
+        }
+    }
+    if (out_changes != NULL) *out_changes = changes;
+    return 1;
+}
+
+static int sdk_sound_make_variant(sdk_sound_bundle *bundle) {
+    uint8_t *const bios = bundle->bytes + bundle->offsets[0];
+    uint8_t *const audio_bios = bundle->bytes + bundle->offsets[6];
+    uint8_t *const samples = bundle->bytes + bundle->offsets[4];
+    static const uint8_t music_set[] = {
+        0x13u, 0xfcu, 0x00u, 0x3cu, 0x00u, 0x32u, 0x00u, 0x00u
+    };
+    static const uint8_t music_set_variant[] = {
+        0x13u, 0xfcu, 0x00u, 0x3du, 0x00u, 0x32u, 0x00u, 0x00u
+    };
+    static const uint8_t music_compare[] = {0x0cu, 0x00u, 0x00u, 0x3cu};
+    static const uint8_t music_compare_variant[] = {0x0cu, 0x00u, 0x00u, 0x3du};
+    static const uint8_t audio_compare[] = {0xfeu, 0x3cu};
+    static const uint8_t audio_compare_variant[] = {0xfeu, 0x3du};
+    static const uint8_t ssg_pitch[] = {
+        0x3eu, 0x00u, 0xd3u, 0x04u, 0x3eu, 0x7du, 0xd3u, 0x05u
+    };
+    static const uint8_t ssg_pitch_variant[] = {
+        0x3eu, 0x00u, 0xd3u, 0x04u, 0x3eu, 0x61u, 0xd3u, 0x05u
+    };
+    static const uint8_t adpcm_pan[] = {
+        0x3eu, 0x11u, 0xd3u, 0x04u, 0x3eu, 0xc0u, 0xd3u, 0x05u
+    };
+    static const uint8_t adpcm_pan_variant[] = {
+        0x3eu, 0x11u, 0xd3u, 0x04u, 0x3eu, 0x80u, 0xd3u, 0x05u
+    };
+    size_t set_changes = 0u, compare_changes = 0u, audio_changes = 0u;
+    size_t pitch_changes = 0u, pan_changes = 0u;
+    if (!sdk_sound_patch_sequence(bios, bundle->lengths[0], music_set,
+            sizeof(music_set), music_set_variant, sizeof(music_set_variant),
+            &set_changes) ||
+        !sdk_sound_patch_sequence(bios, bundle->lengths[0], music_compare,
+            sizeof(music_compare), music_compare_variant,
+            sizeof(music_compare_variant), &compare_changes) ||
+        !sdk_sound_patch_sequence(audio_bios, bundle->lengths[6], audio_compare,
+            sizeof(audio_compare), audio_compare_variant,
+            sizeof(audio_compare_variant), &audio_changes) ||
+        !sdk_sound_patch_sequence(audio_bios, bundle->lengths[6], ssg_pitch,
+            sizeof(ssg_pitch), ssg_pitch_variant, sizeof(ssg_pitch_variant),
+            &pitch_changes) ||
+        !sdk_sound_patch_sequence(audio_bios, bundle->lengths[6], adpcm_pan,
+            sizeof(adpcm_pan), adpcm_pan_variant, sizeof(adpcm_pan_variant),
+            &pan_changes)) return 0;
+    if (set_changes != 2u || compare_changes != 2u || audio_changes != 1u ||
+        pitch_changes != 2u || pan_changes != 1u || bundle->lengths[4] < 256u) {
+        (void)fprintf(stderr, "SDK_MVS_ISOLATION variant matches %zu/%zu/%zu/%zu/%zu\n",
+                      set_changes, compare_changes, audio_changes, pitch_changes,
+                      pan_changes);
+        return 0;
+    }
+    for (size_t index = 0u; index < 256u; ++index)
+        samples[index] = (uint8_t)((samples[index] << 4) | (samples[index] >> 4));
+    return 1;
+}
 
 static void make_manifest(gn_manifest *manifest, guest_fixture_image *fixture,
                           unsigned scenario) {
@@ -1033,6 +1201,536 @@ static int sdk_concurrent_pairs_match(
     return 1;
 }
 
+typedef struct {
+    gn_mvs_frame_result_v1 result;
+    gn_mvs_private_video_activity video;
+    gn_mvs_bus_fault_observation bus;
+    gn_test_mvs_sound_state sound;
+    uint8_t guest_reply;
+    uint64_t elapsed_total;
+    uint64_t pixel_digest;
+    size_t audio_frames;
+    int16_t audio[GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u];
+} sdk_mvs_snapshot;
+
+typedef struct {
+    sdk_sound_bundle owners[2];
+    sdk_mvs_snapshot baselines[2][SDK_SOUND_FRAMES];
+    uint64_t elapsed[2][SDK_SOUND_FRAMES];
+} sdk_mvs_isolation_fixture;
+
+static const uint32_t sdk_mvs_inputs[2][SDK_SOUND_FRAMES] = {
+    {0u, GN_MVS_INPUT_P1_A, 0u, 0u, GN_MVS_INPUT_P1_A, 0u},
+    {0u, 0u, GN_MVS_INPUT_P1_A, 0u, 0u, GN_MVS_INPUT_P1_A}
+};
+
+static uint64_t sdk_mvs_pixel_digest(const uint8_t *pixels, size_t bytes) {
+    uint64_t digest = UINT64_C(14695981039346656037);
+    for (size_t index = 0u; index < bytes; ++index)
+        digest = (digest ^ pixels[index]) * UINT64_C(1099511628211);
+    return digest;
+}
+
+static void sdk_mvs_fixture_destroy(sdk_mvs_isolation_fixture *fixture) {
+    for (unsigned owner = 0u; owner < 2u; ++owner) {
+        free(fixture->owners[owner].bytes);
+        memset(&fixture->owners[owner], 0, sizeof(fixture->owners[owner]));
+    }
+}
+
+static int sdk_mvs_fixture_prepare(sdk_mvs_isolation_fixture *fixture) {
+    memset(fixture, 0, sizeof(*fixture));
+    if (!sdk_sound_bundle_read(&fixture->owners[0])) {
+        (void)fprintf(stderr, "SDK_MVS_ISOLATION source fixture read failed\n");
+        return 0;
+    }
+    uint8_t *audio_bios = fixture->owners[0].bytes +
+        fixture->owners[0].offsets[6];
+    static const uint8_t startup[] = {
+        0x31u, 0xffu, 0xffu, /* LD SP,$ffff */
+        0x01u, 0x08u, 0x0au, /* LD BC,$0a08: select sound ROM bank 0. */
+        0xedu, 0x78u         /* IN A,(C): bank transition on the sound bus. */
+    };
+    size_t cursor = sizeof(startup);
+    memcpy(audio_bios, startup, sizeof(startup));
+    static const uint8_t timer_setup[][8] = {
+        {0x3eu, 0x24u, 0xd3u, 0x04u, 0x3eu, 0xffu, 0xd3u, 0x05u},
+        {0x3eu, 0x25u, 0xd3u, 0x04u, 0x3eu, 0x03u, 0xd3u, 0x05u},
+        {0x3eu, 0x27u, 0xd3u, 0x04u, 0x3eu, 0x05u, 0xd3u, 0x05u}
+    };
+    for (size_t index = 0u; index < sizeof(timer_setup) / sizeof(timer_setup[0]);
+         ++index) {
+        memcpy(audio_bios + cursor, timer_setup[index], sizeof(timer_setup[index]));
+        cursor += sizeof(timer_setup[index]);
+    }
+    static const uint8_t finish[] = {
+        0x3eu, 0x00u, 0xd3u, 0x08u, /* Enable command NMI. */
+        0xedu, 0x56u,               /* IM 1 for YM timer IRQ. */
+        0xfbu, 0x76u, 0x18u, 0xfdu /* EI; HALT; JR HALT. */
+    };
+    memcpy(audio_bios + cursor, finish, sizeof(finish));
+    cursor += sizeof(finish);
+    if (cursor >= 0x38u) goto fail;
+    audio_bios[0x38u] = 0xc3u; audio_bios[0x39u] = 0x00u;
+    audio_bios[0x3au] = 0x01u; /* Timer interrupt vector -> $0100. */
+    static const uint8_t timer_isr[] = {
+        0xf5u,                         /* PUSH AF */
+        0x3eu, 0x27u, 0xd3u, 0x04u,   /* Select YM timer control. */
+        0x3eu, 0x10u, 0xd3u, 0x05u,   /* Clear timer A's IRQ latch. */
+        0xf1u, 0xfbu, 0xedu, 0x4du    /* POP AF; EI; RETI. */
+    };
+    memcpy(audio_bios + 0x100u, timer_isr, sizeof(timer_isr));
+    fixture->owners[1].size = fixture->owners[0].size;
+    fixture->owners[1].bytes = (uint8_t *)malloc(fixture->owners[1].size);
+    if (fixture->owners[1].bytes == NULL) goto fail;
+    memcpy(fixture->owners[1].bytes, fixture->owners[0].bytes,
+           fixture->owners[1].size);
+    memcpy(fixture->owners[1].offsets, fixture->owners[0].offsets,
+           sizeof(fixture->owners[1].offsets));
+    memcpy(fixture->owners[1].lengths, fixture->owners[0].lengths,
+           sizeof(fixture->owners[1].lengths));
+    if (!sdk_sound_make_variant(&fixture->owners[1])) {
+        (void)fprintf(stderr, "SDK_MVS_ISOLATION fixture variant rejected\n");
+        goto fail;
+    }
+    return 1;
+fail:
+    sdk_mvs_fixture_destroy(fixture);
+    return 0;
+}
+
+static int sdk_mvs_instance_load(const sdk_sound_bundle *bundle,
+                                 gn_instance **out_instance) {
+    *out_instance = NULL;
+    if (bundle == NULL || bundle->bytes == NULL ||
+        gn_create(out_instance) != GN_STATUS_OK || *out_instance == NULL) {
+        gn_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    manifest.region_count = SDK_SOUND_REGION_COUNT;
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index) {
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)(index + 1u),
+            bundle->bytes + bundle->offsets[index], bundle->lengths[index],
+            bundle->lengths[index], GN_MVS_LAYOUT_LINEAR};
+    }
+    if (gn_load_mvs_v3(*out_instance, &manifest) != GN_STATUS_OK) {
+        gn_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int sdk_mvs_capture_frame(gn_instance *instance, unsigned owner,
+                                 size_t boundary, uint64_t prior_elapsed,
+                                 sdk_mvs_snapshot *snapshot) {
+    const size_t pixel_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                               sizeof(uint32_t);
+    const size_t audio_storage_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 + 1u;
+    uint8_t *pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *audio = (int16_t *)malloc(audio_storage_frames * 2u * sizeof(int16_t));
+    if (pixels == NULL || audio == NULL) {
+        free(audio);
+        free(pixels);
+        return 0;
+    }
+    memset(audio, 0x5a, audio_storage_frames * 2u * sizeof(int16_t));
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, sdk_mvs_inputs[owner][boundary],
+        GN_PIXEL_XRGB8888, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+        (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), pixels, pixel_bytes,
+        audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+    };
+    memset(snapshot, 0, sizeof(*snapshot));
+    const gn_status status = gn_mvs_advance_frame_v1(
+        instance, &request, sizeof(request), &snapshot->result,
+        sizeof(snapshot->result));
+    int passed = status == GN_STATUS_OK &&
+        snapshot->result.audio_frames_generated ==
+            snapshot->result.audio_frames_delivered &&
+        snapshot->result.audio_frames_delivered <=
+            GN_MVS_AUDIO_CAPACITY_FRAMES_V1 &&
+        snapshot->result.audio_frames_discarded == 0u &&
+        snapshot->result.video_pixels_produced ==
+            (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT;
+    for (size_t index = snapshot->result.audio_frames_delivered * 2u;
+         passed != 0 && index < audio_storage_frames * 2u; ++index) {
+        const uint8_t byte = ((const uint8_t *)audio)[index * sizeof(int16_t)];
+        const uint8_t byte2 = ((const uint8_t *)audio)[index * sizeof(int16_t) + 1u];
+        if (byte != 0x5au || byte2 != 0x5au) passed = 0;
+    }
+    if (passed != 0 &&
+        (gn_private_mvs_video_activity(instance, &snapshot->video) !=
+             GN_STATUS_OK ||
+         gn_observe_mvs_bus_fault(instance, &snapshot->bus,
+                                   sizeof(snapshot->bus)) != GN_STATUS_OK ||
+         gn_test_mvs_sound_state_read(instance, &snapshot->sound) !=
+             GN_STATUS_OK ||
+         gn_test_mvs_read_bus8(instance, UINT32_C(0x320000),
+                               &snapshot->guest_reply) != GN_STATUS_OK))
+        passed = 0;
+    if (passed != 0) {
+        snapshot->audio_frames = snapshot->result.audio_frames_delivered;
+        memcpy(snapshot->audio, audio,
+               snapshot->audio_frames * 2u * sizeof(int16_t));
+        snapshot->elapsed_total = prior_elapsed + snapshot->result.elapsed_cycles;
+        snapshot->pixel_digest = sdk_mvs_pixel_digest(pixels, pixel_bytes);
+    }
+    free(audio);
+    free(pixels);
+    return passed;
+}
+
+static int sdk_mvs_snapshot_equal(const sdk_mvs_snapshot *expected,
+                                 const sdk_mvs_snapshot *actual) {
+    return memcmp(&expected->result, &actual->result,
+                  sizeof(expected->result)) == 0 &&
+        memcmp(&expected->video, &actual->video, sizeof(expected->video)) == 0 &&
+        memcmp(&expected->bus, &actual->bus, sizeof(expected->bus)) == 0 &&
+        memcmp(&expected->sound, &actual->sound, sizeof(expected->sound)) == 0 &&
+        expected->guest_reply == actual->guest_reply &&
+        expected->elapsed_total == actual->elapsed_total &&
+        expected->pixel_digest == actual->pixel_digest &&
+        expected->audio_frames == actual->audio_frames &&
+        memcmp(expected->audio, actual->audio,
+               expected->audio_frames * 2u * sizeof(int16_t)) == 0;
+}
+
+static int sdk_mvs_run_sequence(const sdk_sound_bundle *bundle, unsigned owner,
+                                sdk_mvs_snapshot *snapshots,
+                                uint64_t *elapsed_out) {
+    gn_instance *target = NULL;
+    if (!sdk_mvs_instance_load(bundle, &target)) return 0;
+    uint64_t elapsed = 0u;
+    int passed = 1;
+    for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+        if (!sdk_mvs_capture_frame(target, owner, boundary, elapsed,
+                                   &snapshots[boundary])) {
+            passed = 0;
+            break;
+        }
+        elapsed = snapshots[boundary].elapsed_total;
+    }
+    gn_destroy(target);
+    if (passed != 0) *elapsed_out = elapsed;
+    return passed;
+}
+
+static int sdk_mvs_repeated_and_interleaved(sdk_mvs_isolation_fixture *fixture) {
+    for (unsigned owner = 0u; owner < 2u; ++owner) {
+        sdk_mvs_snapshot repeated[SDK_SOUND_FRAMES];
+        uint64_t elapsed = 0u;
+        if (!sdk_mvs_run_sequence(&fixture->owners[owner], owner,
+                                  repeated, &elapsed)) return 0;
+        for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+            if (!sdk_mvs_snapshot_equal(&fixture->baselines[owner][boundary],
+                                        &repeated[boundary])) return 0;
+        }
+    }
+    gn_instance *instances[2] = {NULL, NULL};
+    for (unsigned owner = 0u; owner < 2u; ++owner) {
+        if (!sdk_mvs_instance_load(&fixture->owners[owner], &instances[owner])) {
+            gn_destroy(instances[0]);
+            gn_destroy(instances[1]);
+            return 0;
+        }
+    }
+    uint64_t elapsed[2] = {0u, 0u};
+    int passed = 1;
+    for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES && passed != 0;
+         ++boundary) {
+        for (unsigned turn = 0u; turn < 2u; ++turn) {
+            const unsigned owner = (unsigned)((boundary + turn) & 1u);
+            sdk_mvs_snapshot actual;
+            if (!sdk_mvs_capture_frame(instances[owner], owner, boundary,
+                                       elapsed[owner], &actual) ||
+                !sdk_mvs_snapshot_equal(&fixture->baselines[owner][boundary],
+                                        &actual)) {
+                passed = 0;
+                break;
+            }
+            elapsed[owner] = actual.elapsed_total;
+        }
+    }
+    gn_destroy(instances[1]);
+    gn_destroy(instances[0]);
+    return passed;
+}
+
+#if defined(_WIN32)
+typedef struct { volatile LONG active, overlap, progress; } sdk_mvs_markers;
+static LONG sdk_mvs_marker_read(volatile LONG *value) {
+    return InterlockedCompareExchange(value, 0, 0);
+}
+static void sdk_mvs_marker_or(volatile LONG *value, LONG bits) {
+    (void)InterlockedOr(value, bits);
+}
+static void sdk_mvs_marker_and(volatile LONG *value, LONG bits) {
+    (void)InterlockedAnd(value, bits);
+}
+#else
+typedef struct { atomic_uint active, overlap, progress; } sdk_mvs_markers;
+static unsigned sdk_mvs_marker_read(atomic_uint *value) {
+    return atomic_load_explicit(value, memory_order_acquire);
+}
+static void sdk_mvs_marker_or(atomic_uint *value, unsigned bits) {
+    atomic_fetch_or_explicit(value, bits, memory_order_acq_rel);
+}
+static void sdk_mvs_marker_and(atomic_uint *value, unsigned bits) {
+    atomic_fetch_and_explicit(value, bits, memory_order_acq_rel);
+}
+#endif
+
+typedef struct {
+    sdk_start_gate *gate;
+    sdk_mvs_markers *markers;
+    sdk_mvs_isolation_fixture *fixture;
+    unsigned owner;
+    int sequence_ok;
+    sdk_mvs_snapshot snapshots[SDK_SOUND_FRAMES];
+} sdk_mvs_thread_argument;
+
+static SDK_TEST_THREAD_RESULT SDK_TEST_THREAD_CALL
+sdk_mvs_owner_thread(void *userdata) {
+    sdk_mvs_thread_argument *argument = (sdk_mvs_thread_argument *)userdata;
+    const unsigned owner = argument->owner;
+    gn_instance *target = NULL;
+    const size_t pixel_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                               sizeof(uint32_t);
+    const size_t audio_storage_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 + 1u;
+    uint8_t *pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *audio = (int16_t *)malloc(audio_storage_frames * 2u * sizeof(int16_t));
+    if (pixels == NULL || audio == NULL ||
+        !sdk_mvs_instance_load(&argument->fixture->owners[owner], &target)) {
+        free(audio);
+        free(pixels);
+        gn_destroy(target);
+        argument->sequence_ok = 0;
+        return SDK_TEST_THREAD_DONE;
+    }
+    sdk_start_gate_arrive(argument->gate);
+    while (!sdk_start_gate_released(argument->gate)) sdk_test_thread_yield();
+
+    uint64_t elapsed = 0u;
+    argument->sequence_ok = 1;
+    for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+        memset(audio, 0x5a, audio_storage_frames * 2u * sizeof(int16_t));
+        const gn_mvs_frame_request_v1 request = {
+            GN_MVS_FRAME_REQUEST_V1_VERSION, sdk_mvs_inputs[owner][boundary],
+            GN_PIXEL_XRGB8888, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+            (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), pixels, pixel_bytes,
+            audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+        };
+        const unsigned bit = 1u << owner;
+        const unsigned other = 1u << (owner ^ 1u);
+        sdk_mvs_marker_or(&argument->markers->active, bit);
+        if ((sdk_mvs_marker_read(&argument->markers->active) & other) != 0u)
+            sdk_mvs_marker_or(&argument->markers->overlap, bit);
+        sdk_mvs_snapshot *snapshot = &argument->snapshots[boundary];
+        memset(snapshot, 0, sizeof(*snapshot));
+        const gn_status status = gn_mvs_advance_frame_v1(
+            target, &request, sizeof(request), &snapshot->result,
+            sizeof(snapshot->result));
+        if (status != GN_STATUS_OK ||
+            snapshot->result.audio_frames_delivered !=
+                snapshot->result.audio_frames_generated ||
+            snapshot->result.audio_frames_delivered >
+                GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
+            snapshot->result.video_pixels_produced !=
+                (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT ||
+            gn_private_mvs_video_activity(target, &snapshot->video) !=
+                GN_STATUS_OK ||
+            gn_observe_mvs_bus_fault(target, &snapshot->bus,
+                                      sizeof(snapshot->bus)) != GN_STATUS_OK ||
+            gn_test_mvs_sound_state_read(target, &snapshot->sound) !=
+                GN_STATUS_OK ||
+            gn_test_mvs_read_bus8(target, UINT32_C(0x320000),
+                                  &snapshot->guest_reply) != GN_STATUS_OK) {
+            argument->sequence_ok = 0;
+#if defined(_WIN32)
+            sdk_mvs_marker_and(&argument->markers->active, ~(LONG)bit);
+#else
+            sdk_mvs_marker_and(&argument->markers->active, ~bit);
+#endif
+            break;
+        }
+        snapshot->audio_frames = snapshot->result.audio_frames_delivered;
+        memcpy(snapshot->audio, audio,
+               snapshot->audio_frames * 2u * sizeof(int16_t));
+        snapshot->elapsed_total = elapsed + snapshot->result.elapsed_cycles;
+        snapshot->pixel_digest = sdk_mvs_pixel_digest(pixels, pixel_bytes);
+        elapsed = snapshot->elapsed_total;
+        if ((sdk_mvs_marker_read(&argument->markers->active) & other) != 0u) {
+            sdk_mvs_marker_or(&argument->markers->overlap, bit);
+            sdk_mvs_marker_or(&argument->markers->progress, bit);
+        }
+#if defined(_WIN32)
+        sdk_mvs_marker_and(&argument->markers->active, ~(LONG)bit);
+#else
+        sdk_mvs_marker_and(&argument->markers->active, ~bit);
+#endif
+        sdk_test_thread_yield();
+    }
+    gn_destroy(target);
+    free(audio);
+    free(pixels);
+    return SDK_TEST_THREAD_DONE;
+}
+
+static int sdk_mvs_concurrent(sdk_mvs_isolation_fixture *fixture,
+                              unsigned *out_overlap, unsigned *out_progress) {
+    sdk_start_gate gate;
+    sdk_start_gate_init(&gate);
+    sdk_mvs_markers markers;
+#if defined(_WIN32)
+    markers.active = 0; markers.overlap = 0; markers.progress = 0;
+#else
+    atomic_init(&markers.active, 0u);
+    atomic_init(&markers.overlap, 0u);
+    atomic_init(&markers.progress, 0u);
+#endif
+    sdk_mvs_thread_argument arguments[2];
+    sdk_test_thread threads[2];
+    unsigned started = 0u;
+    memset(arguments, 0, sizeof(arguments));
+    for (unsigned owner = 0u; owner < 2u; ++owner) {
+        arguments[owner].gate = &gate;
+        arguments[owner].markers = &markers;
+        arguments[owner].fixture = fixture;
+        arguments[owner].owner = owner;
+        if (!sdk_test_thread_start(&threads[owner], sdk_mvs_owner_thread,
+                                   &arguments[owner])) {
+            sdk_start_gate_release(&gate);
+            for (unsigned index = 0u; index < started; ++index)
+                (void)sdk_test_thread_join(threads[index]);
+            return 0;
+        }
+        ++started;
+    }
+    while (!sdk_start_gate_ready(&gate)) sdk_test_thread_yield();
+    sdk_start_gate_release(&gate);
+    int joined = 1;
+    for (unsigned owner = 0u; owner < 2u; ++owner)
+        if (!sdk_test_thread_join(threads[owner])) joined = 0;
+    *out_overlap = (unsigned)sdk_mvs_marker_read(&markers.overlap);
+    *out_progress = (unsigned)sdk_mvs_marker_read(&markers.progress);
+    if (joined == 0 || *out_overlap != 3u || *out_progress != 3u) return 0;
+    for (unsigned owner = 0u; owner < 2u; ++owner) {
+        if (arguments[owner].sequence_ok == 0) return 0;
+        for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+            if (!sdk_mvs_snapshot_equal(
+                    &fixture->baselines[owner][boundary],
+                    &arguments[owner].snapshots[boundary])) return 0;
+        }
+    }
+    return 1;
+}
+
+static int sdk_mvs_full_machine_isolation(void) {
+    sdk_mvs_isolation_fixture fixture;
+    if (!sdk_mvs_fixture_prepare(&fixture)) {
+        (void)fprintf(stderr, "SDK_MVS_ISOLATION fixture preparation failed\n");
+        return 0;
+    }
+    int passed = 1;
+    unsigned main_remainder_mask = 0u;
+    unsigned ym_remainder_mask = 0u;
+    unsigned pcm_phase_mask = 0u;
+    for (unsigned owner = 0u; owner < 2u && passed != 0; ++owner) {
+        uint64_t elapsed = 0u;
+        passed = sdk_mvs_run_sequence(&fixture.owners[owner], owner,
+            fixture.baselines[owner], &elapsed);
+        fixture.elapsed[owner][SDK_SOUND_FRAMES - 1u] = elapsed;
+        if (passed != 0) {
+            for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+                const gn_test_mvs_sound_state *state =
+                    &fixture.baselines[owner][boundary].sound;
+                main_remainder_mask |= 1u << state->main_clock_remainder;
+                ym_remainder_mask |= 1u << state->ym_clock_remainder;
+                pcm_phase_mask |= 1u << (state->pcm_output_phase != 0u);
+            }
+            const gn_test_mvs_sound_state *final =
+                &fixture.baselines[owner][SDK_SOUND_FRAMES - 1u].sound;
+            if (final->main_cycles_advanced == 0u || final->native_samples == 0u ||
+                final->bank_changes == 0u ||
+                final->timer_register_writes[0] == 0u ||
+                final->timer_register_writes[1] == 0u ||
+                final->timer_register_writes[2] == 0u ||
+                final->irq_assertions == 0u || final->irq_deassertions == 0u ||
+                final->failed != 0u) {
+                (void)fprintf(stderr,
+                    "SDK_MVS_ISOLATION sound events owner=%u bank=%llu timer=%llu/%llu/%llu irq=%llu/%llu samples=%llu failed=%u\n",
+                    owner, (unsigned long long)final->bank_changes,
+                    (unsigned long long)final->timer_register_writes[0],
+                    (unsigned long long)final->timer_register_writes[1],
+                    (unsigned long long)final->timer_register_writes[2],
+                    (unsigned long long)final->irq_assertions,
+                    (unsigned long long)final->irq_deassertions,
+                    (unsigned long long)final->native_samples, final->failed);
+                passed = 0;
+            }
+        }
+        if (passed != 0) {
+            (void)printf("SDK_MVS_COMMAND owner=%u replies=%02x,%02x,%02x,%02x,%02x,%02x\n",
+                owner,
+                fixture.baselines[owner][0].guest_reply,
+                fixture.baselines[owner][1].guest_reply,
+                fixture.baselines[owner][2].guest_reply,
+                fixture.baselines[owner][3].guest_reply,
+                fixture.baselines[owner][4].guest_reply,
+                fixture.baselines[owner][5].guest_reply);
+        }
+    }
+    if (passed != 0 && ((main_remainder_mask & ~1u) == 0u ||
+                        (ym_remainder_mask & ~1u) == 0u ||
+                        (pcm_phase_mask & 2u) == 0u)) {
+        (void)fprintf(stderr,
+            "SDK_MVS_ISOLATION remainder coverage main=%x ym=%x pcm=%x\n",
+            main_remainder_mask, ym_remainder_mask, pcm_phase_mask);
+        passed = 0;
+    }
+    if (passed != 0) {
+        int distinct = 0;
+        int swapped_sequence_equal = 1;
+        for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES; ++boundary) {
+            if (!sdk_mvs_snapshot_equal(&fixture.baselines[0][boundary],
+                                        &fixture.baselines[1][boundary]))
+                distinct = 1;
+            if (!sdk_mvs_snapshot_equal(&fixture.baselines[0][boundary],
+                                        &fixture.baselines[1][boundary]))
+                swapped_sequence_equal = 0;
+        }
+        const int guest_input_landmarks =
+            fixture.baselines[0][0].guest_reply == 0x3cu &&
+            fixture.baselines[0][1].guest_reply == 0xa5u &&
+            fixture.baselines[1][0].guest_reply == 0x3du &&
+            fixture.baselines[1][1].guest_reply == 0x3du &&
+            fixture.baselines[1][2].guest_reply == 0xa5u;
+        const int swapped_control_rejected = swapped_sequence_equal == 0;
+        passed = distinct && swapped_control_rejected && guest_input_landmarks &&
+                 sdk_mvs_repeated_and_interleaved(&fixture);
+        if (!distinct)
+            (void)fprintf(stderr, "SDK_MVS_ISOLATION owner streams were identical\n");
+        if (!swapped_control_rejected)
+            (void)fprintf(stderr, "SDK_MVS_ISOLATION swapped baseline control matched\n");
+        if (!guest_input_landmarks)
+            (void)fprintf(stderr, "SDK_MVS_ISOLATION guest input landmarks mismatched\n");
+    }
+    unsigned overlap = 0u, progress = 0u;
+    if (passed != 0) passed = sdk_mvs_concurrent(&fixture, &overlap, &progress);
+    (void)printf("SDK_MVS_ISOLATION frames=%u owners=2 overlap_mask=%u "
+                 "progress_mask=%u status=%s\n", SDK_SOUND_FRAMES, overlap,
+                 progress, passed != 0 ? "pass" : "fail");
+    sdk_mvs_fixture_destroy(&fixture);
+    return passed;
+}
+
 static void repeat_split_and_interleaved_instances_match_isolated_boundaries(void) {
     SDK_CASE("sdk.isolation.equal-boundary-determinism");
     sdk_isolation_baselines baselines;
@@ -1059,7 +1757,8 @@ static void repeat_split_and_interleaved_instances_match_isolated_boundaries(voi
     SDK_CHECK_TRUE("sdk.isolation.interleaved-16-pairs",
                    sdk_interleaved_pairs_match(&baselines));
     SDK_CHECK_TRUE("sdk.isolation.barrier-concurrent-16-pairs",
-                   sdk_concurrent_pairs_match(&baselines));
+                   sdk_concurrent_pairs_match(&baselines) &&
+                       sdk_mvs_full_machine_isolation());
     (void)printf("SDK_ISOLATION boundaries=%u interleaved_pairs=%u "
                  "barrier_concurrent_pairs=%u "
                  "concurrent_candidate_failure_paths=%u\n",
@@ -1864,6 +2563,7 @@ int main(int argc, char **argv) {
                       argv[0]);
         return 2;
     }
+    sdk_sound_set_fixture_path(argv[0]);
     selected_suite = argv[1];
     UNITY_BEGIN();
     if (strcmp(selected_suite, "diagnostic") == 0) {

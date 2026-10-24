@@ -463,7 +463,12 @@ static int gn_mvs_sound_sample_read(void *userdata, uint32_t access,
 
 static void gn_mvs_sound_ym_irq(void *userdata, int asserted) {
     gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
-    sound->ym_irq = (uint8_t)(asserted != 0);
+    const uint8_t next = (uint8_t)(asserted != 0);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (sound->ym_irq == 0u && next != 0u) ++sound->test_irq_assertions;
+    if (sound->ym_irq != 0u && next == 0u) ++sound->test_irq_deassertions;
+#endif
+    sound->ym_irq = next;
 }
 
 static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
@@ -521,7 +526,11 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
         const uint8_t port_low = (uint8_t)(port & 0x0fu);
         if (port_low >= 8u && port_low <= 11u) {
             const unsigned region = (unsigned)(port_low - 8u);
-            sound->banks[region] = (uint8_t)(address >> 8);
+            const uint8_t selected = (uint8_t)(address >> 8);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+            if (sound->banks[region] != selected) ++sound->test_bank_changes;
+#endif
+            sound->banks[region] = selected;
             *data = 0u;
             return 1;
         }
@@ -542,6 +551,18 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
             return 1;
         }
         if (port >= 4u && port <= 7u) {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+            if (port == 4u || port == 6u)
+                sound->test_ym_selected_register = *data;
+            else if (port == 5u) {
+                if (sound->test_ym_selected_register == 0x24u)
+                    ++sound->test_timer_register_writes[0];
+                else if (sound->test_ym_selected_register == 0x25u)
+                    ++sound->test_timer_register_writes[1];
+                else if (sound->test_ym_selected_register == 0x27u)
+                    ++sound->test_timer_register_writes[2];
+            }
+#endif
             const ym2610_candidate_status status =
                 ym2610_candidate_write(sound->ym, port - 4u, *data);
             if (status != YM2610_CANDIDATE_OK)
@@ -638,6 +659,17 @@ gn_status gn_mvs_sound_reset(gn_mvs_sound *sound) {
     sound->pcm_call_generated_frames = call_generated;
     sound->pcm_call_delivered_frames = call_delivered;
     sound->pcm_capture_active = capture_active;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    sound->test_main_cycles_advanced = 0u;
+    sound->test_ym_input_clocks = 0u;
+    sound->test_native_samples = 0u;
+    sound->test_irq_assertions = 0u;
+    sound->test_irq_deassertions = 0u;
+    sound->test_bank_changes = 0u;
+    memset(sound->test_timer_register_writes, 0,
+           sizeof(sound->test_timer_register_writes));
+    sound->test_ym_selected_register = 0u;
+#endif
     sound->failed = 0u;
     sound->failure_stage = 0u;
     sound->failure_reason = 0u;
@@ -821,6 +853,9 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
                                     GN_MVS_FAILURE_CAUSE_Z80_TICK);
         return GN_STATUS_CPU_FAILURE;
     }
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    sound->test_main_cycles_advanced += main_cycles;
+#endif
     /* S25q with S9/S9b: master/2 main, master/6 audio. Emulator
      * differential clock contract; not a physical timing qualification. */
     const uint64_t scaled = main_cycles + sound->main_clock_remainder;
@@ -846,6 +881,10 @@ gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles) {
         size_t produced = 0u;
         const ym2610_candidate_status ym_status =
             ym2610_candidate_clock(sound->ym, 2u, samples, 1u, &produced);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+        sound->test_ym_input_clocks += 2u;
+        sound->test_native_samples += produced;
+#endif
         if (ym_status != YM2610_CANDIDATE_OK) {
             sound->failed = 1u;
             gn_mvs_sound_record_failure(sound, GN_MVS_FAILURE_STAGE_SOUND_CATCHUP,

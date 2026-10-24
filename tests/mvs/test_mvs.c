@@ -5839,6 +5839,126 @@ static void pcm_test_prepare_guest(const uint8_t *bundle, size_t bundle_size,
     emit16(code, 0x60fcu);        /* BRA.S back to NOP */
 }
 
+/* A reference trace of actual execution chooses the single-call target. This
+ * rejects equal requested budgets as a clock oracle and compares only exact
+ * reachable instruction/event boundaries. */
+static void check_mvs_pcm_actual_boundary_partition(const uint8_t *bundle,
+                                                     size_t bundle_size) {
+    guest_media media;
+    open_guest_media(bundle, bundle_size, &media);
+    pcm_test_build_audio_bios(media.audio_bios);
+    uint8_t *main_code = emit_move_b_imm(media.bios + 0x100u,
+                                        0x3cu, UINT32_C(0x320000));
+    emit_stop(main_code);
+    gn_instance *partitioned = bb_start(&media);
+    gn_instance *single = bb_start(&media);
+    static const uint64_t requests[] = {10001u, 10003u, 10007u};
+    const size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    int16_t *piece = (int16_t *)malloc((capacity + 1u) * 2u * sizeof(int16_t));
+    int16_t *joined = (int16_t *)malloc(capacity * 2u * sizeof(int16_t));
+    int16_t *whole = (int16_t *)malloc(capacity * 2u * sizeof(int16_t));
+    const size_t pixel_bytes = (size_t)320u * 224u * sizeof(uint32_t);
+    uint32_t *pixels_partitioned = (uint32_t *)malloc(pixel_bytes);
+    uint32_t *pixels_single = (uint32_t *)malloc(pixel_bytes);
+    assert(piece != NULL && joined != NULL && whole != NULL &&
+           pixels_partitioned != NULL && pixels_single != NULL);
+    size_t joined_frames = 0u;
+    uint64_t actual_total = 0u;
+    int phase125_nonzero = 0;
+    int phase3_nonzero = 0;
+    int phase16_nonzero = 0;
+    for (size_t index = 0u; index < sizeof(requests) / sizeof(requests[0]);
+         ++index) {
+        memset(piece, 0x5a, (capacity + 1u) * 2u * sizeof(int16_t));
+        gn_run_result run;
+        size_t frames = 0u;
+        assert(gn_test_mvs_run_with_pcm_capture(
+                   partitioned, requests[index], piece, capacity, &run,
+                   &frames) == GN_STATUS_OK);
+        assert(run.elapsed_cycles >= requests[index] &&
+               run.elapsed_cycles - requests[index] <= UINT64_C(131));
+        assert(frames <= capacity && frames <= capacity - joined_frames);
+        const uint8_t *piece_bytes = (const uint8_t *)piece;
+        for (size_t sample = frames * 2u; sample < (capacity + 1u) * 2u;
+             ++sample) {
+            assert(piece_bytes[sample * sizeof(int16_t)] == 0x5au &&
+                   piece_bytes[sample * sizeof(int16_t) + 1u] == 0x5au);
+        }
+        memcpy(joined + joined_frames * 2u, piece,
+               frames * 2u * sizeof(int16_t));
+        joined_frames += frames;
+        actual_total += run.elapsed_cycles;
+        gn_test_mvs_sound_state checkpoint;
+        assert(gn_test_mvs_sound_state_read(partitioned, &checkpoint) ==
+               GN_STATUS_OK);
+        if (checkpoint.pcm_output_phase != 0u) phase125_nonzero = 1;
+        if (checkpoint.main_clock_remainder != 0u) phase3_nonzero = 1;
+        if (checkpoint.ym_clock_remainder != 0u) phase16_nonzero = 1;
+    }
+    memset(whole, 0x5a, capacity * 2u * sizeof(int16_t));
+    gn_run_result whole_run;
+    size_t whole_frames = 0u;
+    assert(gn_test_mvs_run_with_pcm_capture(
+               single, actual_total, whole, capacity, &whole_run,
+               &whole_frames) == GN_STATUS_OK);
+    if (whole_run.elapsed_cycles != actual_total) {
+        (void)printf("MVS_PCM_PARTITION unsupported requested=%llu actual=%llu; "
+                     "reference boundary was not reached exactly\n",
+                     (unsigned long long)actual_total,
+                     (unsigned long long)whole_run.elapsed_cycles);
+        goto cleanup;
+    }
+    assert(whole_frames == joined_frames);
+    assert(memcmp(whole, joined, joined_frames * 2u * sizeof(int16_t)) == 0);
+    gn_mvs_private_video_activity video_partitioned, video_single;
+    assert(gn_private_mvs_video_activity(partitioned, &video_partitioned) ==
+           GN_STATUS_OK);
+    assert(gn_private_mvs_video_activity(single, &video_single) == GN_STATUS_OK);
+    assert(memcmp(&video_partitioned, &video_single,
+                  sizeof(video_partitioned)) == 0);
+    size_t produced_partitioned = 0u, produced_single = 0u;
+    assert(gn_private_mvs_render_frame(partitioned, 320u, 224u,
+               (size_t)320u * sizeof(uint32_t), (uint8_t *)pixels_partitioned,
+               pixel_bytes, &produced_partitioned) == GN_STATUS_OK);
+    assert(gn_private_mvs_render_frame(single, 320u, 224u,
+               (size_t)320u * sizeof(uint32_t), (uint8_t *)pixels_single,
+               pixel_bytes, &produced_single) == GN_STATUS_OK);
+    assert(produced_partitioned == (size_t)320u * 224u &&
+           produced_single == produced_partitioned);
+    assert(memcmp(pixels_partitioned, pixels_single, pixel_bytes) == 0);
+    gn_mvs_bus_fault_observation bus_partitioned, bus_single;
+    memset(&bus_partitioned, 0, sizeof(bus_partitioned));
+    memset(&bus_single, 0, sizeof(bus_single));
+    assert(gn_observe_mvs_bus_fault(partitioned, &bus_partitioned,
+               sizeof(bus_partitioned)) == GN_STATUS_OK);
+    assert(gn_observe_mvs_bus_fault(single, &bus_single,
+               sizeof(bus_single)) == GN_STATUS_OK);
+    assert(memcmp(&bus_partitioned, &bus_single, sizeof(bus_partitioned)) == 0);
+    gn_test_mvs_sound_state sound_partitioned, sound_single;
+    assert(gn_test_mvs_sound_state_read(partitioned, &sound_partitioned) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_sound_state_read(single, &sound_single) == GN_STATUS_OK);
+    assert(memcmp(&sound_partitioned, &sound_single,
+                  sizeof(sound_partitioned)) == 0);
+    assert(sound_partitioned.main_cycles_advanced == actual_total &&
+           sound_partitioned.native_samples != 0u &&
+           phase125_nonzero != 0 && phase3_nonzero != 0 &&
+           phase16_nonzero != 0);
+    (void)printf("MVS_PCM_PARTITION supported requests=3 actual_clocks=%llu "
+                 "pcm_frames=%zu native_samples=%llu\n",
+                 (unsigned long long)actual_total, joined_frames,
+                 (unsigned long long)sound_partitioned.native_samples);
+cleanup:
+    gn_destroy(single);
+    gn_destroy(partitioned);
+    free(pixels_single);
+    free(pixels_partitioned);
+    free(whole);
+    free(joined);
+    free(piece);
+    free(media.copy);
+}
+
 static void pcm_test_expect_preflight_rejection(
     gn_instance *instance, const gn_mvs_frame_request_v1 *request,
     size_t request_size, size_t result_size, uint32_t *pixels,
@@ -6266,6 +6386,7 @@ static void check_mvs_pcm_watchdog_delivery(const uint8_t *bundle, size_t size) 
 }
 
 static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
+    check_mvs_pcm_actual_boundary_partition(bundle, size);
     check_mvs_pcm_watchdog_delivery(bundle, size);
     check_mvs_pcm_rejects_misaligned_audio(bundle, size);
     check_mvs_pcm_preflight_and_discard(bundle, size);
