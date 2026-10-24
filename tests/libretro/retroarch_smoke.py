@@ -128,7 +128,8 @@ def sha256(path: Path) -> str:
 
 def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
                                  started_ns: int, finished_ns: int,
-                                 maximum_bytes: int = AUDIO_CAPTURE_MAX_BYTES) -> dict[str, object]:
+                                 maximum_bytes: int = AUDIO_CAPTURE_MAX_BYTES,
+                                 _allow_empty: bool = False) -> dict[str, object]:
     """Validate a fresh bounded RetroArch WAV of raw libretro audio callbacks.
 
     RetroArch v1.22.2 forwards the recorder's input batch before audio flush
@@ -137,7 +138,8 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
     """
     if (type(started_ns) is not int or type(finished_ns) is not int or
             started_ns <= 0 or finished_ns < started_ns or
-            type(maximum_bytes) is not int or not 44 <= maximum_bytes <= AUDIO_CAPTURE_MAX_BYTES):
+            type(maximum_bytes) is not int or not 44 <= maximum_bytes <= AUDIO_CAPTURE_MAX_BYTES or
+            type(_allow_empty) is not bool):
         raise SmokeBlocked("audio-capture", "invalid audio capture bounds")
     root = Path(owned_directory)
     target = Path(path)
@@ -222,7 +224,8 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
             raise SmokeBlocked("audio-capture", "frontend audio capture is not a complete WAV") from error
     expected_bytes = frame_count * 4
     if (channels != 2 or sample_width != 2 or sample_rate != 48000 or
-            compression != "NONE" or frame_count <= 0 or len(samples) != expected_bytes):
+            compression != "NONE" or frame_count < 0 or
+            (frame_count == 0 and not _allow_empty) or len(samples) != expected_bytes):
         raise SmokeBlocked("audio-capture", "frontend audio capture format or frame count is unsupported")
     sample_values = (sample[0] for sample in struct.iter_unpack("<h", samples))
     nonzero_samples = 0
@@ -231,10 +234,11 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
         if value:
             nonzero_samples += 1
             peak = max(peak, abs(value))
-    if not nonzero_samples:
+    if not nonzero_samples and not (_allow_empty and frame_count == 0):
         raise SmokeBlocked("audio-capture", "frontend audio capture is silent")
     return {
-        "status": "pass",
+        # Empty startup segments are diagnostic candidates, never qualification.
+        "status": "empty" if frame_count == 0 else "pass",
         "container": container,
         "stage": "frontend_libretro_audio_callback_pre_flush",
         "format": "pcm_s16le_interleaved_stereo",
@@ -252,6 +256,58 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
         "capture_finished_ns": finished_ns,
         "capture_mtime_ns": after_fd.st_mtime_ns,
     }
+
+
+def select_frontend_audio_recording(captures: Path, *, started_ns: int,
+                                    finished_ns: int) -> dict[str, object]:
+    """Require one complete stream; AV reinit may leave an empty startup file."""
+    root = Path(captures)
+    directory = root / "recordings"
+    if directory.is_symlink() or not directory.is_dir():
+        raise SmokeBlocked("audio-capture", "owned recorder restart directory is missing")
+    entries = []
+    for entry in directory.iterdir():
+        entries.append(entry)
+        if len(entries) > 2:
+            raise SmokeBlocked("audio-capture", "recorder restart count exceeds its bound")
+    initial = root / "frontend-audio-callback.wav"
+    candidates = [initial, *entries]
+    total, empty, nonempty = 0, 0, []
+    for path in candidates:
+        try:
+            info = path.lstat()
+        except OSError as error:
+            raise SmokeBlocked("audio-capture", "owned recording candidate is missing") from error
+        if not stat_module.S_ISREG(info.st_mode):
+            raise SmokeBlocked("audio-capture", "owned recording candidate is not a regular file")
+        total += info.st_size
+        if total > AUDIO_CAPTURE_MAX_BYTES:
+            raise SmokeBlocked("audio-capture", "combined recordings exceed their output bound")
+        result = parse_frontend_audio_capture(
+            path, owned_directory=root, started_ns=started_ns,
+            finished_ns=finished_ns, _allow_empty=True)
+        if result["status"] == "empty":
+            if path != initial:
+                raise SmokeBlocked("audio-capture", "restarted recording contains no PCM")
+            empty += 1
+        else:
+            nonempty.append({**result, "recording_relative_path": path.relative_to(root).as_posix()})
+    if len(nonempty) != 1:
+        raise SmokeBlocked("audio-capture", "one complete nonempty recording is required")
+    return {**nonempty[0], "startup_empty_recordings": empty}
+
+
+def stop_owned_frontend_recording(process, keys, timeout: float) -> None:
+    """Use the owned frontend's ordinary exit so the recorder finalizes."""
+    if type(timeout) not in (int, float) or not 0 < timeout <= 8:
+        raise SmokeBlocked("unload", "invalid recording shutdown timeout")
+    keys.post_key(53, True)  # Configured Escape: normal runloop shutdown.
+    try:
+        time.sleep(0.05)
+    finally:
+        keys.post_key(53, False)
+    if reap_frontend(process, timeout) != 0:
+        raise SmokeBlocked("unload", "frontend did not finalize recording through normal exit")
 
 
 def parse_frontend_audio_route(log_path: Path, *, control: str) -> dict[str, object]:
@@ -1745,6 +1801,9 @@ def validate_active_config_destinations(text: str, work: Path, captures: Path) -
         "content_image_history_directory", "content_music_history_directory", "content_video_directory",
         "savefile_directory", "savestate_directory", "system_directory", "cache_directory", "log_dir")}
     expected.update(content_history_path=work / "content_history.lpl", screenshot_directory=captures)
+    if settings.get("record_driver") == "wav":
+        expected.update(recording_output_directory=captures / "recordings",
+                        recording_config_directory=work)
     for key, path in expected.items():
         value = settings.get(key)
         if not value or not Path(value).is_absolute() or Path(value).resolve() != path.resolve():
@@ -2371,10 +2430,13 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         # explicit contract with a serialized defaults/runtime configuration.
         with config.open("a", encoding="utf-8") as configuration:
             configuration.write('config_save_on_exit = "false"\n')
-            if manual_handoff is not None:
+            if manual_handoff is not None or audio_control is not None:
                 configuration.write('quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n')
             if audio_control is not None:
                 configuration.write('record_driver = "wav"\n')
+                configuration.write(f'recording_output_directory = "{captures / "recordings"}"\n')
+                configuration.write(f'recording_config_directory = "{work}"\n')
+                (captures / "recordings").mkdir()
                 configuration.write('audio_enable = "false"\n' if audio_control == "disabled"
                                     else 'audio_enable = "true"\n')
                 configuration.write('audio_mute_enable = "true"\n' if audio_control == "muted"
@@ -2499,6 +2561,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                     keys.set_observation_burst(False)
                         collector.wait_for_video(origin + total, mask, remaining())
                     result["observations"] = collector.drain()
+                    if audio_control is not None:
+                        keys.set_mask(0)
+                        stop_owned_frontend_recording(process, keys, min(8.0, remaining()))
                 quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
                 code = frontend_returncode(process)
                 result["frontend_exit_code"] = code
@@ -2514,9 +2579,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 if audio_control is not None and audio_path is not None and audio_started_ns is not None:
                     finished_ns = time.time_ns()
                     try:
-                        audio_receipt = parse_frontend_audio_capture(
-                            audio_path, owned_directory=captures,
-                            started_ns=audio_started_ns, finished_ns=finished_ns)
+                        audio_receipt = select_frontend_audio_recording(
+                            captures, started_ns=audio_started_ns, finished_ns=finished_ns)
                     except SmokeBlocked as error:
                         detail = str(error).lower()
                         reason = ("silent" if "silent" in detail else
