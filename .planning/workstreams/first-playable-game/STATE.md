@@ -1,37 +1,33 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-current_plan: 4
 status: executing
-stopped_at: Completed 07-03-PLAN.md
-last_updated: "2026-10-24T00:14:10.149Z"
-state_head: 9a5c09823b3d8da3270d85d9b5fb201e5e32342d
+stopped_at: Completed 07-04-PLAN.md
+last_updated: "2026-10-24T03:47:59.405Z"
+state_head: 29b36debb1cdce69a01a3ed3f65b04ae3b502cf9
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 77
-  completed_plans: 73
+  completed_plans: 74
 milestone_name: First Playable Game
 last_activity: 2026-10-23
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
-last_activity_desc: "Plan07-03 complete: distinct native sound streams match actual-boundary, concurrent, and lifecycle baselines; focused ASan/UBSan and TSan checks pass. Phase07 remains incomplete at 3/7 plans; Plan07-04 is next."
+current_plan: 5
+last_activity_desc: "Plan07-04 complete: private native music, fire, and release outcomes pass after compact audio-bank mapping repair; Phase07 remains incomplete at 4/7 plans, with frontend audio playback next."
 ---
 
 # Project State
 
-Phase06 is complete and accepted on 2026-10-23: Plans06-01–04 are complete,
-the phase-goal assessment passes18/18, and named automated UAT passes9/9 with
-zero issues or residual human-only criteria. GAME-03/GAME-04 are Complete.
-Phase07 planning is complete: Plans07-01–07 cover 17 tasks in six waves.
-The independent plan checker passed after two revisions. Plans07-01 through
-07-03 are complete; Phase07 itself remains incomplete with 3/7 plans executed.
+Phase06 accepted on 2026-10-23: four plans, 18/18 goal truths, and 9/9
+automated UAT checks; GAME-03/GAME-04 are Complete. Phase07 planning passed
+after two revisions and covers 17 tasks in six waves. Plans07-01–04 are
+complete; Phase07 remains incomplete at 4/7 plans.
 
 ## Current Position
 
-Phase 07: Sound and Scenario Qualification
-Current Plan: 4
-Total Plans in Phase: 7
+Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Phase07 planning evidence
 
@@ -70,17 +66,18 @@ Total Plans in Phase: 7
   exact 30,011-clock endpoint. Lifecycle peer checks and focused ASan/UBSan
   (4/4) and TSan (1/1) runs pass. API-06 and QUAL-01 remain phase-wide pending
   requirements; SND-04, QUAL-01, and QUAL-02 are not complete from this plan.
+- Plan07-04 repaired compact audio-bank addressing and qualified private native
+  music, fire, and release windows after rerunning the accepted visual predicates.
+  Calibration and fresh frozen-criteria acceptance pass; frontend device playback
+  remains unqualified, so SND-04 and phase-wide QUAL-02 stay pending.
 
 ## Next action
 
-`$gsd-execute-phase 07 --ws first-playable-game`
-
-The user authorized full Phase07 execution on 2026-10-23; continue the remaining
-plans inside this step. Pause before the next named workflow step. PROJECT-D-45
-closes fully machine-covered UAT without a redundant confirmation; it preserves
-this workflow/model pause. Do not reopen Phase06 for administrative changes or
-an unchanged playthrough. Optional brief normal play remains feedback when it
-answers a specific residual question; it is not an acceptance prerequisite.
+Plan07-05 is next: qualify actual pinned-frontend audio stages and playback
+controls. Phase07 remains incomplete; keep frontend/device audibility and the
+remaining scenario requirements pending. Pause before named verification or
+shipping. Do not reopen Phase06 for administrative changes or an unchanged
+playthrough.
 
 ## Limits and preserved history
 
@@ -115,16 +112,16 @@ configuration/preparation edits remain untouched and unstaged.
 Current focus: Plans07-01 and 07-02 qualified the bounded native PCM path and
 public-fixture native/libretro transfer. Plan07-03 qualified distinct native
 sound instance behavior at actual boundaries and through lifecycle changes.
-Plan07-04 is next; private-scene sound and frontend device playback remain
-unqualified.
+Plan07-04 qualified private-scene native sound outcomes; Plan07-05 covers
+frontend device playback, which remains unqualified.
 Core value: Trustworthy Neo Geo emulation that other software can embed easily.
 Owned runtime remains C17 with the approved private ymfm exception. Keep
 workflow/model pauses and the public/private evidence split.
 
 ## Session
 
-Last session: 2026-10-24T00:14:09.777Z
-Stopped at: Completed 07-03-PLAN.md
+Last session: 2026-10-24T03:47:59.015Z
+Stopped at: Completed 07-04-PLAN.md
 Resume file: None
 
 ## Performance Metrics
@@ -134,6 +131,7 @@ Resume file: None
 | Phase 07 P01 | 42m46s | 3 tasks | 17 files |
 | Phase 07 P02 | 19m | 3 tasks | 9 files |
 | Phase 07 P03 | 8m | 2 tasks | 6 files |
+| Phase 07 P04 | 3h 30m | 3 tasks | 11 files |
 
 ## Decisions
 
@@ -145,3 +143,7 @@ Resume file: None
 - [Phase 07]: Use private per-instance audit hooks for mutable sound state; do not expose a public snapshot or shared-instance concurrency claim.
 - [Phase 07]: Compare partitioned and single-call machines only when actual consumed clock totals match exactly.
 - [Phase 07]: No emulation behavior fix was justified because lifecycle and isolation assertions passed on the existing runtime.
+- [Phase 07]: Align private sound windows by cumulative audio-sample positions at guest-frame boundaries and retain the proven 131-clock common-history timing bound.
+- [Phase 07]: Require exact common pre-action music evidence and same-frame native chip correlation before supporting fire outcomes.
+- [Phase 07]: Rerun accepted Phase06 visual predicates under the current evaluator identity before freezing sound results; leave the Phase06 contract unchanged.
+- [Phase 07]: Convert the expanded audio bank address back to the importer-owned compact program offset.

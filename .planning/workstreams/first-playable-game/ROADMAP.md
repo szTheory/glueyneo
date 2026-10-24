@@ -23,7 +23,7 @@ they do not supply current executable instructions.
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
-- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 2/7 plans executed, Phase07 incomplete.
+- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 4/7 plans executed, Phase07 incomplete.
 
 ## Current Position
 
@@ -59,9 +59,12 @@ its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
 Phase07 discussion and planning are complete: seven checked plans contain
-17 tasks across six waves. No Phase07 runtime qualification has run.
-Next: `$gsd-execute-phase 07 --ws first-playable-game`.
-Pause here before execution or shipping. Older failed campaigns and
+17 tasks across six waves. Plans07-01–04 are complete. Plan07-04 repaired compact
+audio-bank addressing and passed frozen private native music, fire, and release
+checks after rerunning the accepted visual predicates. Frontend device playback
+and remaining phase criteria are not qualified. Next is Plan07-05, actual
+pinned-frontend audio stages and playback controls. Pause before named
+verification or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
 
@@ -164,7 +167,7 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 3/7 plans executed; Plans07-01 through 07-03 are complete and 9 tasks remain across the six-wave plan set. Phase07 remains incomplete.
+**Plans**: 4/7 plans executed; Plans07-01 through 07-04 are complete and 6 tasks remain across the six-wave plan set. Phase07 remains incomplete.
 
 Plans:
 
@@ -172,16 +175,16 @@ Plans:
 
 - [x] 07-01-PLAN.md — Wave 1: Original guest-to-native PCM, additive bounded API and independent conversion contract.
 
-**Wave 2** *(next; Wave 1 complete)*
+**Wave 2**
 
 - [x] 07-02-PLAN.md — Wave 2: Source-built sound fixture, native/libretro parity and callback controls.
 
-**Wave 3** *(Plan07-03 complete; Plan07-04 next)*
+**Wave 3** *(complete)*
 
 - [x] 07-03-PLAN.md — Wave 3: Actual-boundary determinism, overlapping native instances and lifecycle isolation.
-- [ ] 07-04-PLAN.md — Wave 3: Private native sound windows, workload-driven chip cases and causal freshness checks.
+- [x] 07-04-PLAN.md — Wave 3: Private native sound windows, workload-driven chip cases and causal freshness checks.
 
-**Wave 4** *(blocked on Wave 3 completion)*
+**Wave 4** *(next; Wave 3 complete)*
 
 - [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification.
 
@@ -213,7 +216,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification| 3/7 | In Progress; Plans07-01–03 complete |—|
+|7. Sound and Scenario Qualification| 4/7 | In Progress; Plans07-01–04 complete |—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.
