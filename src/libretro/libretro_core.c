@@ -195,6 +195,51 @@ static void log_mvs_audio_delivery(enum retro_log_level level, const char *messa
            mvs_audio_overreported_callbacks);
 }
 
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+/* Private local evidence: one row per completed frame, no guest/sample bytes.
+ * The normal adapter build has no observer calls or per-frame log cost. */
+static void log_mvs_audio_frame(const gn_mvs_frame_result_v1 *result,
+                                const gn_mvs_sound_observation *before,
+                                uint32_t watchdog_before, bool before_valid) {
+    if (log_cb == NULL || mvs_observations.sample_sequence > 8192u) return;
+    gn_mvs_sound_observation after;
+    gn_mvs_bus_fault_observation bus_after;
+    if (!before_valid || gn_private_mvs_sound_observe(instance, &after) != GN_STATUS_OK ||
+            gn_observe_mvs_bus_fault(instance, &bus_after, sizeof(bus_after)) != GN_STATUS_OK) {
+        log_mvs_outcome(RETRO_LOG_WARN, "glueyneo: MVS audio frame unavailable");
+        return;
+    }
+#define AUDIO_CHIP_VALUES(chip) \
+    (chip).clocks, (chip).fm_key_on_writes, (chip).fm_key_off_writes, \
+    (chip).fm_register_writes, (chip).ssg_register_writes, (chip).ssg_volume_writes, \
+    (chip).adpcm_a_register_writes, (chip).adpcm_a_control_writes, \
+    (chip).adpcm_a_sample_reads, (chip).adpcm_b_register_writes, \
+    (chip).adpcm_b_control_writes, (chip).adpcm_b_sample_reads, (chip).native_nonzero_frames
+    const uint64_t earlier[] = {AUDIO_CHIP_VALUES(before->chip)};
+    const uint64_t later[] = {AUDIO_CHIP_VALUES(after.chip)};
+#undef AUDIO_CHIP_VALUES
+    uint64_t delta[13];
+    uint64_t reset = bus_after.mame_watchdog_reset_count != watchdog_before ? 1u : 0u;
+    for (size_t index = 0u; index < 13u; ++index) {
+        if (later[index] < earlier[index]) {
+            reset = 1u;
+            delta[index] = 0u;
+        } else {
+            delta[index] = later[index] - earlier[index];
+        }
+    }
+    log_cb(RETRO_LOG_INFO,
+        "glueyneo: MVS audio frame: %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
+        " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
+        " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
+        " %" PRIu64 " %" PRIu64 "\n",
+        mvs_observations.sample_sequence, (uint64_t)mvs_observations.sampled_mask,
+        result->elapsed_cycles, (uint64_t)result->audio_frames_generated, reset,
+        delta[0], delta[1], delta[2], delta[3], delta[4], delta[5], delta[6],
+        delta[7], delta[8], delta[9], delta[10], delta[11], delta[12]);
+}
+#endif
+
 static void account_mvs_audio_batch(size_t submitted, size_t reported) {
     mvs_audio_frames_submitted = add_bounded_audio_count(
         mvs_audio_frames_submitted, submitted);
@@ -549,6 +594,13 @@ void retro_run(void) {
         };
         gn_mvs_frame_result_v1 result;
         memset(&result, 0, sizeof(result));
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        gn_mvs_sound_observation audio_chip_before;
+        gn_mvs_bus_fault_observation audio_bus_before = {0};
+        const bool audio_chip_before_valid =
+            gn_private_mvs_sound_observe(instance, &audio_chip_before) == GN_STATUS_OK &&
+            gn_observe_mvs_bus_fault(instance, &audio_bus_before, sizeof(audio_bus_before)) == GN_STATUS_OK;
+#endif
         const gn_status frame_status = gn_mvs_advance_frame_v1(
             instance, &request, sizeof(request), &result, sizeof(result));
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
@@ -607,6 +659,8 @@ void retro_run(void) {
             }
         }
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        log_mvs_audio_frame(&result, &audio_chip_before,
+                            audio_bus_before.mame_watchdog_reset_count, audio_chip_before_valid);
         note_mvs_successful_video(observation_burst_requested);
 #endif
         /* A bounded diagnostic checkpoint, not a title/compatibility claim.

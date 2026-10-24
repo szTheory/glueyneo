@@ -310,6 +310,46 @@ def stop_owned_frontend_recording(process, keys, timeout: float) -> None:
         raise SmokeBlocked("unload", "frontend did not finalize recording through normal exit")
 
 
+def parse_frontend_audio_frames(log_path: Path) -> list[dict[str, object]]:
+    """Read opt-in per-frame chip deltas; no sample bytes or hardware-truth claim."""
+    try:
+        if Path(log_path).is_symlink():
+            raise SmokeBlocked("audio-frames", "audio frame log must be owned")
+        with Path(log_path).open("rb") as stream:
+            encoded = stream.read(MVS_FRONTEND_LOG_LIMIT + 1)
+    except OSError as error:
+        raise SmokeBlocked("audio-frames", "audio frame log unavailable") from error
+    if len(encoded) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("audio-frames", "audio frame log exceeds its bound")
+    marker = "glueyneo: MVS audio frame:"
+    counters = ("chip_clocks", "fm_key_on_writes", "fm_key_off_writes", "fm_register_writes",
+                "ssg_register_writes", "ssg_volume_writes", "adpcm_a_register_writes",
+                "adpcm_a_control_writes", "adpcm_a_reads", "adpcm_b_register_writes",
+                "adpcm_b_control_writes", "adpcm_b_reads", "native_nonzero_frames")
+    rows = []
+    text = encoded.decode("utf-8", errors="replace")
+    if "glueyneo: MVS audio frame unavailable" in text:
+        raise SmokeBlocked("audio-frames", "chip observation unavailable")
+    for line in text.splitlines():
+        if marker not in line:
+            continue
+        numbers = line.split(marker, 1)[1].strip().split()
+        if (line.count(marker) != 1 or len(numbers) != 18 or
+                any(re.fullmatch(r"0|[1-9][0-9]{0,6}", value) is None for value in numbers)):
+            raise SmokeBlocked("audio-frames", "malformed chip frame record")
+        sequence, mask, cycles, frames, reset, *values = map(int, numbers)
+        if (sequence != len(rows) + 1 or sequence > 8192 or mask > 1023 or
+                not 202752 - 131 <= cycles <= 202752 + 131 or not 0 < frames <= 812 or
+                reset not in (0, 1) or any(value > 1_000_000 for value in values) or
+                values[-1] > 100_000):
+            raise SmokeBlocked("audio-frames", "inconsistent chip frame record")
+        rows.append(dict(sequence=sequence, sampled_mask=mask, elapsed_cycles=cycles,
+                         audio_frames=frames, chip=dict(chip_reset=bool(reset), **dict(zip(counters, values)))))
+    if not rows:
+        raise SmokeBlocked("audio-frames", "audio frame records are missing")
+    return rows
+
+
 def parse_frontend_audio_delivery(log_path: Path) -> dict[str, object]:
     """Read one opt-in adapter total, separately from recorder and device stages."""
     try:

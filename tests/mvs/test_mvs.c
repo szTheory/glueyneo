@@ -35,9 +35,9 @@ static uint8_t io_status_byte(const gn_instance *instance, uint32_t address);
 /* Fake frontend log interface: captures every formatted line. */
 #define LOG_LINES_MAX 8u
 static bool log_interface_offered;
-static char log_lines[LOG_LINES_MAX][128];
+static char log_lines[LOG_LINES_MAX][512];
 static size_t log_line_count;
-static char audio_delivery_line[128];
+static char audio_delivery_line[512];
 static size_t audio_delivery_line_count;
 static size_t audio_frame_line_count;
 static unsigned long long audio_frame_sample_total;
@@ -80,7 +80,7 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     (void)level;
     va_list arguments;
     va_start(arguments, fmt);
-    char formatted[128];
+    char formatted[512];
     const int written = vsnprintf(formatted, sizeof(formatted), fmt, arguments);
     assert(written >= 0 && (size_t)written < sizeof(formatted));
     const size_t length = strlen(formatted);
@@ -89,6 +89,26 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
         assert(observation_line_count < OBSERVATION_RECORDS_MAX);
         observation_callback_at_log[observation_line_count] = observation_video_callbacks;
         strcpy(observation_lines[observation_line_count++], formatted);
+    } else if (strncmp(formatted, "glueyneo: MVS audio frame:",
+                       sizeof("glueyneo: MVS audio frame:") - 1u) == 0) {
+        const char *cursor = formatted + sizeof("glueyneo: MVS audio frame:") - 1u;
+        unsigned long long values[18];
+        for (size_t index = 0u; index < 18u; ++index) {
+            int used = 0;
+            assert(sscanf(cursor, " %llu%n", &values[index], &used) == 1 && used > 0);
+            cursor += used;
+        }
+        assert(*cursor == '\0');
+        if (values[0] == 1u) {
+            audio_frame_line_count = 0u;
+            audio_frame_sample_total = 0u;
+        }
+        assert(values[0] == audio_frame_line_count + 1u);
+        assert(values[1] <= 0x3ffu && values[2] > 0u &&
+               values[3] > 0u && values[3] <= GN_MVS_AUDIO_CAPACITY_FRAMES_V1 && values[4] <= 1u);
+        ++audio_frame_line_count;
+        audio_frame_sample_total += values[3];
+        audio_frame_last_mask = values[1];
     } else if (strncmp(formatted, "glueyneo: MVS audio final delivery:",
                        sizeof("glueyneo: MVS audio final delivery:") - 1u) == 0) {
         strcpy(audio_delivery_line, formatted);
