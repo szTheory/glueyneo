@@ -1,8 +1,48 @@
 # Plan07-05 tracer checkpoint reconciliation
 
-## Current routing — deterministic input-history blocker,2026-10-24
+## Current routing — deterministic input repair,2026-10-24
 
-This section supersedes all older routes below. Phase07 remains5/7 complete;
+The focused debug repaired acquisition of the common sampled input history.
+Normal/action retains its recorded masks; subsequent controls use bounded BSV1
+zero-state replay, with only the intended firing interval omitted for the causal
+control. Every actual sampled frame must match its requested mask. The paired
+gate checks the complete shared history and fire-only difference before exact
+common-music PCM; it rejects the preserved failed pair. Frozen sound/visual
+criteria and runtime timing remain unchanged.
+
+Pinned RetroArch headless null-driver input transport passed32 all-query frames
+and4500 frames per retained-history branch using an original query fixture.
+All16 queried IDs matched, with only the intended60 firing frames different.
+The source-qualified startup contract requires a neutral first guest frame,
+then starts replay; no alignment search is used. A separate12-frame actual
+Glueyneo public-adapter callback check passed. Early format rejection and bounded
+null-loop stalls remain preserved. Query-fixture transport is distinct from
+selected-game execution, renderer correctness, CoreAudio or heard sound.
+
+Actual selected-game replay, common-music equality, muted/disabled controls and
+affected frontend integration still require execution evidence. No foreground
+window ran in this debug. Desktop availability must be established before a
+bounded acquisition; do not infer it from earlier availability. Phase07 stays5/7,
+Plan05 stays1/2 and all six Phase07 requirements remain Pending.
+
+Next named step: `$gsd-execute-phase 07 --ws first-playable-game`.
+Resume the repaired bounded audio-controls path first when the desktop is
+available; stop immediately on sampled-history or common-music failure, preserving
+its evidence. Do not start named UAT/verification/shipping at this debug boundary.
+See [debug resolution](../../../../debug/resolved/phase07-frontend-input-prefix.md)
+for exact verification and source identities.
+
+Repair commit `50bfdc45` passed smoke156 tests (one existing skip), focused
+producer/prefix/bootstrap regressions and independent review. Final affected
+CTest checks passed: qualification_runner158.42s, frontend_smoke10.93s,
+frontend_replay0.52s and mvs_import_contract16.98s. The first integration failure
+preserves an old132-excess negative fixture from the prior159-bound repair;
+the negative now uses160, the first rejected excess. Documentation gate passes.
+No prior clean/public campaign was repeated.
+
+## Historical routing — deterministic input-history blocker,2026-10-24
+
+Superseded by the repaired-input route above. Phase07 remains5/7 complete;
 Plan05 is1/2 tasks complete, Plan06 complete, Plan07 awaits05. Do not repeat the
 unchanged foreground matrix or start named verification/UAT/shipping.
 

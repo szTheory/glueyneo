@@ -173,7 +173,7 @@ and [project discovery index](../../LEARNINGS.md).
   automated UAT checks on 2026-10-23. Phase07 is executing: Plans01–04 and06 are
   complete, and Plan05 Task01 passed its actual recorder/route and visual run.
   Task02 controls/audio replay and Plan07 remain pending; the current blocker is
-  unequal menu-input histories across the frontend causal pair.
+  actual selected-game/device controls after the deterministic input-history repair.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
@@ -206,14 +206,16 @@ and [project discovery index](../../LEARNINGS.md).
 ## Next GSD step
 
 Current2026-10-24 route: Phase07 remains5/7 plans complete; Plan05 is1/2.
-Two bounded audio windows exposed a stale derived clock bound (repaired) and
-unequal earlier menu-input histories (still open). Use
-`$gsd-debug Phase07 Plan05 deterministic frontend input history --ws first-playable-game`
-for the focused common-prefix repair, then resume execute07. Do not repeat the
-unchanged GUI campaign. Existing frontend input-replay CLI support is observed;
-its integration remains unproved. STATE.md and the current Plan05 checkpoint
-own routing. Do not start named verification/UAT or shipping before the execute
-boundary and user continuation.
+Two bounded audio windows exposed a stale derived clock bound and unequal earlier
+menu inputs. Both harness repairs are implemented. The focused input debug proves
+bounded zero-state transport in the pinned app with an original query fixture,
+plus actual-core callback behavior. Every sampled mask and the entire causal
+pair must match the requested history before exact common-music PCM comparison.
+Actual selected-game Cocoa/device controls remain pending. Continue with
+`$gsd-execute-phase 07 --ws first-playable-game`; establish desktop availability
+before the repaired bounded audio controls, then affected final integration.
+STATE.md and the current Plan05 checkpoint own routing. Do not start named
+verification/UAT or shipping before the execute boundary and user continuation.
 
 Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):
 close fully machine-covered UAT from evidence, without a redundant approval

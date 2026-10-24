@@ -8,7 +8,7 @@ status: provisional
 scope: "Development efficiency through Plan07-05; Phase07 execution remains incomplete"
 counts:
   decisions: 4
-  lessons: 6
+  lessons: 7
   patterns: 3
   surprises: 3
 missing_artifacts:
@@ -211,7 +211,13 @@ search, threshold relaxation or favorable rerun was used to manufacture equality
 **Recommendation:** Establish one exact sampled boot/menu prefix before the causal
 branch. Prefer evaluating existing frontend input-replay support with a small
 original fixture before designing another subsystem. The pinned app exposes replay
-CLI options; working integration is still unproved. Headless callbacks remain the
+CLI options. The focused debug subsequently proved bounded BSV1 zero-state input
+transport in the actual pinned app using an original query fixture: both4500-frame
+branches matched all16 requested joypad IDs, shared the complete boot/menu prefix
+and differed only on the intended60 firing frames. A separate12-frame real
+Glueyneo adapter callback check passed. These establish input transport and core
+callback behavior; actual selected-game Cocoa/device control acquisition remains
+pending. Headless callbacks remain the
 default development loop, while actual route/device evidence has separate value.
 **Transfer limit:** Input file formats, reset behavior, callback order and state
 requirements must be proved for each frontend/core. This is no claim of public
@@ -219,8 +225,33 @@ snapshot or replay compatibility.
 **Source:** [Plan05 checkpoint](07-05-CHECKPOINT.md);
 [RetroArch1.22.2 CLI source](https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c#L6262-L6288),
 [legacy input handling](https://github.com/libretro/RetroArch/blob/v1.22.2/input/bsv/bsvmovie.c#L468-L490),
-read2026-10-24. Current next step is focused OpenGSD debug, not another unchanged
-foreground campaign.
+read2026-10-24; [debug record](../../../../debug/resolved/phase07-frontend-input-prefix.md).
+
+### GN-DEV-L007 — Prove frontend replay startup and every sampled query
+
+The pinned frontend queues CLI replay startup after its first guest frame. The
+bounded producer therefore requires a neutral first acquisition frame and emits
+replay records for the remaining frames. A32-frame actual-app query-fixture probe
+confirmed this source-qualified mapping across all16 joypad IDs, including the
+diagnostic L3 input. Acquisition checks every actual sampled mask against the
+requested history and rejects a mismatch before comparing common music. No
+offset search or inferred equality from matching scene origins is allowed.
+
+The Cocoa null-video loop stalled without display callbacks. An original test-only
+query core requested the existing fast-forward override to make that loop wake;
+this did not change the production core or qualify device playback. Raw-version0
+rejection and bounded stalled probes remain preserved. The accepted BSV1 producer
+contains zero initial state, no keyboard events and no checkpoints; it does not
+establish a public snapshot/replay compatibility contract.
+
+**Transfer:** Test replay start/reset semantics and all queried controls in the
+actual frontend. A format producer passing its own decoder is insufficient.
+Use a narrow original query fixture when host-loop behavior prevents headless
+testing of the ordinary core; keep its evidence separate from game/device proof.
+**Source:** [debug record](../../../../debug/resolved/phase07-frontend-input-prefix.md),
+[Plan05 checkpoint](07-05-CHECKPOINT.md); pinned RetroArch1.22.2
+[replay task](https://github.com/libretro/RetroArch/blob/v1.22.2/tasks/task_movie.c)
+and [Cocoa loop](https://github.com/libretro/RetroArch/blob/v1.22.2/ui/drivers/cocoa/cocoa_common.m).
 
 ## Patterns
 

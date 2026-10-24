@@ -65,9 +65,10 @@ its false dependency on desktop evidence was removed. Plan07-04 repaired compact
 audio-bank addressing and passed frozen private native music, fire, and release
 checks after rerunning the accepted visual predicates. Frontend device playback
 and remaining phase criteria are not qualified. Plan07-05 controls exposed unequal
-menu-input histories; a stale clock bound is repaired, but exact common-music PCM
-remains unknown. Next is focused debug of deterministic frontend input history,
-then resume Plan07-05 controls. Pause before named
+menu-input histories. Clock and deterministic input harness repairs are implemented
+and headlessly verified; actual selected-game/device replay and exact common-music
+PCM remain pending. Next is `$gsd-execute-phase 07 --ws first-playable-game`
+for repaired Plan07-05 controls when the desktop is available. Pause before named
 verification or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
@@ -191,7 +192,7 @@ Plans:
 
 **Wave 4** *(in progress; Wave 3 complete)*
 
-- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending. Two bounded audio windows isolated unequal menu-input histories; repair that common-prefix defect before another foreground matrix.
+- [ ] 07-05-PLAN.md — Wave 4: Actual pinned frontend audio stages, playback controls and honest residual classification. Task01 actual audio/adapter/route and all visual predicates passed. Headless retained-image and complete-PCM replay loops are available; Task02 controls/residuals remain pending. Focused debug repaired unequal menu inputs with bounded zero-state replay and exact sampled-history gates; actual selected-game/device controls await execute07 and desktop availability.
 
 - [x] 07-06-PLAN.md — Wave 4: Installed C consumers, bounded native-call corpus and public clean-tree/CI integration.
 

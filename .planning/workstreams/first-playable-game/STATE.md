@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: executing
-stopped_at: Plan05 deterministic input-history blocker after bounded controls;5/7 complete
-last_updated: "2026-10-24T21:41:24Z"
+stopped_at: Input-history debug repaired; resume Plan05 actual controls;5/7 complete
+last_updated: "2026-10-24T22:00:38Z"
 last_activity: 2026-10-24
-state_head: 77b40d33
+state_head: 50bfdc45
 progress:
   total_phases: 4
   completed_phases: 3
@@ -15,7 +15,7 @@ milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 5
-last_activity_desc: Bounded controls opened2 windows then stopped. Repaired stale atomic clock bound; affected3/3 pass. Saved common-music diagnosis reveals unequal menu input histories. No GUI retry; next targeted gsd-debug. Phase07 incomplete5/7.
+last_activity_desc: Deterministic input-history debug repaired with bounded zero-state replay and exact sampled-mask gates. Headless pinned-app transport and callback proofs pass; actual selected-game/device controls pending. Next execute07; Phase07 incomplete5/7.
 ---
 
 # Project State
@@ -27,7 +27,7 @@ complete; Phase07 remains incomplete at 5/7 plans.
 
 ## Current Position
 
-Phase07: Sound and Scenario Qualification — Plan05 input-history defect; Plan06 complete;5/7 plans complete
+Phase07: Sound and Scenario Qualification — Plan05 actual controls pending after input repair; Plan06 complete;5/7 plans complete
 
 ## Phase07 planning evidence
 
@@ -81,21 +81,25 @@ an original worst-case CPU timing test, correct159-clock excess and retain the
 smoke155 tests include one existing skip, CPU semantics and frame-alignment pass,
 source inventory has zero errors, and the documentation gate passes.
 
-Saved-data diagnosis now shows unequal earlier menu-input histories, despite
-matching active origins and music sample/frame boundaries. Exact common-music
-PCM does not match. No new acceptance receipt is created; muted/disabled and
-graphics runs did not start. Final frontend inventory is clear. Do not retry the
-unchanged matrix or add unrelated tests/tooling while this specific defect waits.
+Saved-data diagnosis preserved unequal earlier menu-input histories despite
+matching active origins; exact common-music PCM did not match. Focused debug
+repaired subsequent controls using the normal/action sampled history through
+bounded zero-state replay. Every actual sampled mask and the complete causal
+pair are checked before PCM. The original failed pair is rejected. Headless
+pinned-app query-fixture transport passed32 all-query frames and4500 frames per
+branch; a separate12-frame actual-core callback proof passed. Actual selected-game
+Cocoa/device replay and exact common music remain pending. No foreground window
+ran in this debug and no new acceptance receipt was created.
 
 Next command:
-`$gsd-debug Phase07 Plan05 deterministic frontend input history --ws first-playable-game`
+`$gsd-execute-phase 07 --ws first-playable-game`
 
-Investigate the pinned frontend's already-available input replay as a small
-bounded path to a common boot/menu prefix; CLI support is observed, actual replay
-compatibility is not established. Preserve exact sound criteria and all private
-identities. The detailed [checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md)
-records diagnosis, source references, failures and minimum repair evidence.
-After debug, resume execute07 to complete05, then07 documentation/review.
+Resume repaired bounded audio controls when current desktop availability is
+established, then affected integration and Plan07 documentation/review. Preserve
+exact sound criteria and private identities. The detailed
+[checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md)
+and [debug resolution](../../debug/resolved/phase07-frontend-input-prefix.md)
+record source-qualified startup semantics, verification and preserved failures.
 Plan06 is complete and will not be rerun for this scheduling/diagnosis work.
 Phase07 remains5/7 with all six requirements Pending. Named UAT/shipping have
 not started. Provisional cross-emulator lessons are in
@@ -145,8 +149,8 @@ workflow/model pauses and the public/private evidence split.
 
 Last Activity: 2026-10-24
 
-Last session: 2026-10-24T21:41:24Z
-Stopped at: Plan05 deterministic input-history blocker; Phase07 incomplete5/7
+Last session: 2026-10-24T22:00:38Z
+Stopped at: Input-history debug repaired; Plan05 actual controls pending; Phase07 incomplete5/7
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics
