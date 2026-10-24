@@ -2364,6 +2364,22 @@ class AtomicRecordTest(DocumentationCopies, unittest.TestCase):
 
 
 class MainErrorPathTest(unittest.TestCase):
+    def test_explicit_headless_clean_reaches_snapshot_without_frontend_acquisition(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(playable, "OUTPUT", Path(temporary)/"out"), \
+                mock.patch.object(playable, "create_snapshot", side_effect=playable.SnapshotError(
+                    "synthetic-source-failure", "synthetic failure")) as snapshot, \
+                mock.patch.object(playable, "run_frontend_smoke_lane") as frontend, \
+                mock.patch.object(sys, "argv", ["verify_playable.py", "--clean", "--headless"]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(playable.main(), 1)
+            snapshot.assert_called_once()
+            frontend.assert_not_called()
+            receipt=json.loads((Path(temporary)/"out/receipt.json").read_text())
+            self.assertEqual(receipt["qualification_scope"], "public-core-headless")
+            self.assertEqual(receipt["retroarch_smoke"]["status"], "not-run")
+            self.assertEqual(receipt["status"], "fail", "headless must preserve public build failures")
+
     """Early failures still write a named fail receipt, and printed errors are redacted (CR-08, CR-09, IN-04)."""
 
     def run_main(self, *arguments: str) -> tuple[int, str, str]:
