@@ -1402,6 +1402,261 @@ static int sdk_mvs_snapshot_equal(const sdk_mvs_snapshot *expected,
                expected->audio_frames * 2u * sizeof(int16_t)) == 0;
 }
 
+static int sdk_mvs_capture_discard_matches(
+    gn_instance *instance, unsigned owner, size_t boundary,
+    uint64_t prior_elapsed, const sdk_mvs_snapshot *expected) {
+    const size_t pixel_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                               sizeof(uint32_t);
+    uint8_t *pixels = (uint8_t *)malloc(pixel_bytes);
+    if (pixels == NULL) return 0;
+    memset(pixels, 0xa5, pixel_bytes);
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, sdk_mvs_inputs[owner][boundary],
+        GN_PIXEL_XRGB8888, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+        (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), pixels, pixel_bytes,
+        NULL, 0u
+    };
+    sdk_mvs_snapshot actual;
+    memset(&actual, 0, sizeof(actual));
+    const gn_status status = gn_mvs_advance_frame_v1(
+        instance, &request, sizeof(request), &actual.result,
+        sizeof(actual.result));
+    int passed = status == GN_STATUS_OK &&
+        actual.result.audio_frames_generated != 0u &&
+        actual.result.audio_frames_delivered == 0u &&
+        actual.result.audio_frames_discarded ==
+            actual.result.audio_frames_generated &&
+        actual.result.video_pixels_produced ==
+            (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT &&
+        gn_private_mvs_video_activity(instance, &actual.video) == GN_STATUS_OK &&
+        gn_observe_mvs_bus_fault(instance, &actual.bus, sizeof(actual.bus)) ==
+            GN_STATUS_OK &&
+        gn_test_mvs_sound_state_read(instance, &actual.sound) == GN_STATUS_OK &&
+        gn_test_mvs_read_bus8(instance, UINT32_C(0x320000),
+                              &actual.guest_reply) == GN_STATUS_OK;
+    if (passed != 0) {
+        actual.elapsed_total = prior_elapsed + actual.result.elapsed_cycles;
+        actual.pixel_digest = sdk_mvs_pixel_digest(pixels, pixel_bytes);
+        gn_mvs_frame_result_v1 normalized = actual.result;
+        normalized.audio_frames_delivered =
+            expected->result.audio_frames_delivered;
+        normalized.audio_frames_discarded =
+            expected->result.audio_frames_discarded;
+        passed = memcmp(&normalized, &expected->result,
+                        sizeof(normalized)) == 0 &&
+            memcmp(&actual.video, &expected->video, sizeof(actual.video)) == 0 &&
+            memcmp(&actual.bus, &expected->bus, sizeof(actual.bus)) == 0 &&
+            memcmp(&actual.sound, &expected->sound, sizeof(actual.sound)) == 0 &&
+            actual.guest_reply == expected->guest_reply &&
+            actual.elapsed_total == expected->elapsed_total &&
+            actual.pixel_digest == expected->pixel_digest;
+    }
+    free(pixels);
+    return passed;
+}
+
+static int sdk_mvs_injected_sound_failure_is_bounded(gn_instance *instance,
+                                                     unsigned owner,
+                                                     size_t boundary) {
+    const size_t pixel_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                               sizeof(uint32_t);
+    const size_t storage_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 + 1u;
+    uint8_t *pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *audio = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    if (pixels == NULL || audio == NULL) {
+        free(audio);
+        free(pixels);
+        return 0;
+    }
+    memset(pixels, 0xa5, pixel_bytes);
+    memset(audio, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    int passed = gn_test_mvs_set_failure(
+        instance, GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT) == GN_STATUS_OK;
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, sdk_mvs_inputs[owner][boundary],
+        GN_PIXEL_XRGB8888, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+        (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), pixels, pixel_bytes,
+        audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+    };
+    if (passed != 0) {
+        const gn_status status = gn_mvs_advance_frame_v1(
+            instance, &request, sizeof(request), &result, sizeof(result));
+        passed = status == GN_STATUS_CPU_FAILURE &&
+            result.reason == GN_RUN_ERROR && result.elapsed_cycles != 0u &&
+            result.elapsed_cycles < result.requested_cycles &&
+            result.audio_frames_generated == result.audio_frames_delivered +
+                result.audio_frames_discarded &&
+            result.audio_frames_delivered <= GN_MVS_AUDIO_CAPACITY_FRAMES_V1 &&
+            result.video_pixels_produced == 0u;
+    }
+    for (size_t index = 0u; passed != 0 && index < pixel_bytes; ++index)
+        if (pixels[index] != 0xa5u) passed = 0;
+    for (size_t index = result.audio_frames_delivered * 2u * sizeof(int16_t);
+         passed != 0 && index < storage_frames * 2u * sizeof(int16_t); ++index)
+        if (((const uint8_t *)audio)[index] != 0x5au) passed = 0;
+    gn_test_mvs_sound_state failed_state;
+    if (passed != 0 &&
+        (gn_test_mvs_sound_state_read(instance, &failed_state) != GN_STATUS_OK ||
+         failed_state.failed == 0u)) passed = 0;
+    free(audio);
+    free(pixels);
+    return passed;
+}
+
+static int sdk_mvs_short_preflight_preserves_boundary(
+    gn_instance *instance, unsigned owner, size_t boundary,
+    const sdk_mvs_snapshot *expected) {
+    const size_t pixel_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                               sizeof(uint32_t);
+    const size_t storage_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 + 1u;
+    uint8_t *pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *audio = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    if (pixels == NULL || audio == NULL) {
+        free(audio);
+        free(pixels);
+        return 0;
+    }
+    memset(pixels, 0xa5, pixel_bytes);
+    memset(audio, 0x5a, storage_frames * 2u * sizeof(int16_t));
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0xc3, sizeof(result));
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, sdk_mvs_inputs[owner][boundary],
+        GN_PIXEL_XRGB8888, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+        (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), pixels, pixel_bytes,
+        audio, GN_MVS_AUDIO_CAPACITY_FRAMES_V1 - 1u
+    };
+    int passed = gn_mvs_advance_frame_v1(
+        instance, &request, sizeof(request), &result, sizeof(result)) ==
+            GN_STATUS_INVALID_ARGUMENT;
+    const uint8_t *result_bytes = (const uint8_t *)&result;
+    for (size_t index = 0u; passed != 0 && index < sizeof(result); ++index)
+        if (result_bytes[index] != 0xc3u) passed = 0;
+    for (size_t index = 0u; passed != 0 && index < pixel_bytes; ++index)
+        if (pixels[index] != 0xa5u) passed = 0;
+    for (size_t index = 0u; passed != 0 &&
+         index < storage_frames * 2u * sizeof(int16_t); ++index)
+        if (((const uint8_t *)audio)[index] != 0x5au) passed = 0;
+    gn_test_mvs_sound_state state;
+    if (passed != 0 &&
+        (gn_test_mvs_sound_state_read(instance, &state) != GN_STATUS_OK ||
+         memcmp(&state, &expected->sound, sizeof(state)) != 0)) passed = 0;
+    free(audio);
+    free(pixels);
+    return passed;
+}
+
+static int sdk_mvs_manifest_make(const sdk_sound_bundle *bundle,
+                                 gn_mvs_manifest_v3 *manifest) {
+    if (bundle == NULL || bundle->bytes == NULL || manifest == NULL) return 0;
+    memset(manifest, 0, sizeof(*manifest));
+    manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest->profile = GN_MVS_PROFILE_MSX;
+    manifest->region_count = SDK_SOUND_REGION_COUNT;
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index) {
+        manifest->regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)(index + 1u),
+            bundle->bytes + bundle->offsets[index], bundle->lengths[index],
+            bundle->lengths[index], GN_MVS_LAYOUT_LINEAR};
+    }
+    return 1;
+}
+
+static int sdk_mvs_lifecycle_peer_isolation(
+    sdk_mvs_isolation_fixture *fixture) {
+    gn_instance *subject = NULL;
+    gn_instance *peer = NULL;
+    if (!sdk_mvs_instance_load(&fixture->owners[0], &subject) ||
+        !sdk_mvs_instance_load(&fixture->owners[1], &peer)) {
+        gn_destroy(peer);
+        gn_destroy(subject);
+        return 0;
+    }
+    int passed = 1;
+    sdk_mvs_snapshot actual;
+    uint64_t subject_elapsed = 0u;
+    if (!sdk_mvs_capture_frame(subject, 0u, 0u, subject_elapsed, &actual) ||
+        !sdk_mvs_snapshot_equal(&fixture->baselines[0][0], &actual))
+        passed = 0;
+    else subject_elapsed = actual.elapsed_total;
+
+    for (size_t boundary = 0u; boundary < SDK_SOUND_FRAMES && passed != 0;
+         ++boundary) {
+        if (boundary == 1u) {
+            if (!sdk_mvs_short_preflight_preserves_boundary(subject, 0u, 1u,
+                    &fixture->baselines[0][0]) ||
+                !sdk_mvs_capture_frame(subject, 0u, 1u, subject_elapsed,
+                                       &actual) ||
+                !sdk_mvs_snapshot_equal(&fixture->baselines[0][1], &actual) ||
+                !sdk_mvs_injected_sound_failure_is_bounded(subject, 0u, 2u) ||
+                gn_reset(subject) != GN_STATUS_OK ||
+                !sdk_mvs_capture_frame(subject, 0u, 0u, 0u, &actual) ||
+                !sdk_mvs_snapshot_equal(&fixture->baselines[0][0], &actual)) {
+                passed = 0;
+            } else {
+                subject_elapsed = actual.elapsed_total;
+            }
+        } else if (boundary == 2u) {
+            if (!sdk_mvs_capture_discard_matches(subject, 0u, 1u,
+                    subject_elapsed, &fixture->baselines[0][1])) {
+                passed = 0;
+            } else {
+                subject_elapsed = fixture->baselines[0][1].elapsed_total;
+            }
+        } else if (boundary == 3u) {
+            gn_mvs_manifest_v3 rejected;
+            if (!sdk_mvs_manifest_make(&fixture->owners[0], &rejected)) {
+                passed = 0;
+            } else {
+                rejected.region_count--;
+                if (gn_load_mvs_v3(subject, &rejected) != GN_STATUS_INVALID_MEDIA ||
+                    !sdk_mvs_capture_frame(subject, 0u, 2u, subject_elapsed,
+                                           &actual) ||
+                    !sdk_mvs_snapshot_equal(&fixture->baselines[0][2], &actual)) {
+                    passed = 0;
+                } else {
+                    subject_elapsed = actual.elapsed_total;
+                }
+            }
+        } else if (boundary == 4u) {
+            gn_mvs_manifest_v3 reload;
+            if (gn_unload(subject) != GN_STATUS_OK ||
+                !sdk_mvs_manifest_make(&fixture->owners[0], &reload) ||
+                gn_load_mvs_v3(subject, &reload) != GN_STATUS_OK ||
+                !sdk_mvs_capture_frame(subject, 0u, 0u, 0u, &actual) ||
+                !sdk_mvs_snapshot_equal(&fixture->baselines[0][0], &actual)) {
+                passed = 0;
+            } else {
+                subject_elapsed = actual.elapsed_total;
+            }
+        } else if (boundary == 5u) {
+            gn_destroy(subject);
+            subject = NULL;
+        }
+        sdk_mvs_snapshot peer_actual;
+        uint64_t peer_elapsed = boundary == 0u ? 0u :
+            fixture->baselines[1][boundary - 1u].elapsed_total;
+        if (passed != 0 &&
+            (!sdk_mvs_capture_frame(peer, 1u, boundary, peer_elapsed,
+                                    &peer_actual) ||
+             !sdk_mvs_snapshot_equal(&fixture->baselines[1][boundary],
+                                     &peer_actual)))
+            passed = 0;
+    }
+    gn_destroy(peer);
+    gn_destroy(subject);
+    if (passed == 0)
+        (void)fprintf(stderr,
+            "SDK_MVS_LIFECYCLE peer continuation or owner recovery mismatch\n");
+    else
+        (void)printf("SDK_MVS_LIFECYCLE peer_frames=%u reset=1 discard=1 "
+                     "failure=1 rejected_load=1 reload=1 destroy=1 status=pass\n",
+                     SDK_SOUND_FRAMES);
+    return passed;
+}
+
 static int sdk_mvs_run_sequence(const sdk_sound_bundle *bundle, unsigned owner,
                                 sdk_mvs_snapshot *snapshots,
                                 uint64_t *elapsed_out) {
@@ -1724,6 +1979,7 @@ static int sdk_mvs_full_machine_isolation(void) {
     }
     unsigned overlap = 0u, progress = 0u;
     if (passed != 0) passed = sdk_mvs_concurrent(&fixture, &overlap, &progress);
+    if (passed != 0) passed = sdk_mvs_lifecycle_peer_isolation(&fixture);
     (void)printf("SDK_MVS_ISOLATION frames=%u owners=2 overlap_mask=%u "
                  "progress_mask=%u status=%s\n", SDK_SOUND_FRAMES, overlap,
                  progress, passed != 0 ? "pass" : "fail");

@@ -54,6 +54,64 @@ image intact. MVS input lines remain held until changed and clear on successful
 load or reset. These rules apply per instance, so resetting or reloading one
 instance does not alter another instance's ongoing history.
 
+## Mutable sound state and qualified boundaries
+
+Each loaded image owns its `gn_mvs_sound`, Z80 candidate, YM2610 candidate,
+callback context, command/reply/NMI state, sound RAM, bank selectors, timer and
+IRQ state, failure latch, and audio conversion state. The sound program and
+sample pointers refer to immutable bytes owned by that same image; teardown
+destroys the chip objects before releasing the media. The YM2610 callback
+userdata points back to the owning sound object. The static FIR coefficient
+bank is read-only. Source review of the pinned Z80 and YMFM implementations
+found no mutable global or lazy singleton state; this review and the tests do
+not establish safety for concurrent calls on one instance.
+
+Clock carry is owned at its respective boundary: the board retains main-clock
+remainder modulo 3, the YM2610 candidate retains input-clock remainder modulo
+16, and the converter retains output phase modulo 125 plus its left/right
+80-sample histories and history index. The active PCM sink, its capacity, and
+per-call generated/delivered counters are borrowed only for one synchronous
+call. The core keeps no sample queue or caller pointer after return. An
+emulated watchdog reset inside a call clears chip/filter history while keeping
+that call's active sink and already-delivered prefix; external reset, unload,
+and destruction happen outside capture and retain no sink.
+
+The private native audit hook hashes both FIR histories and reads those phases,
+chip IRQ, bank selectors, clock/sample counts, timer writes, and failure state.
+The full-machine test uses a source-generated public fixture and two
+distinguishable streams. It compares six complete frame boundaries per owner,
+including guest reply, video activity and pixels, bus observations, frame
+counts, every delivered PCM sample, and the sound audit. Repeated isolated
+runs, interleaved runs, and native worker calls all match the corresponding
+owner baseline. The concurrent case requires both calls to make frame progress
+while both active intervals overlap. The fixture also records sound-bank
+changes, YM timer writes, and IRQ assertion/deassertion transitions. A swapped
+owner baseline is rejected. These results qualify independent handles only;
+they do not claim same-handle concurrency, shared-instance safety, libretro
+reentrancy, or a public snapshot format.
+
+The exact-boundary partition check requests raw budgets of 10,001, 10,003, and
+10,007 clocks, then sums the actual consumed clocks. For this generated guest,
+the reference reaches the same 30,011-clock endpoint exactly in one call; the
+comparison covers 1,250 native samples, 120 PCM frames, PCM bytes, rendered
+pixels, video activity, bus observations, and the sound audit. Its intermediate
+checkpoints visit nonzero modulo-3, modulo-16, and modulo-125 phases. This is a
+supported point for this fixture and trace, not a promise that arbitrary
+requested budgets or instruction splits are equivalent. If a future reference
+endpoint cannot be reached exactly, the test reports that partition as
+unsupported and does not compare unequal execution histories.
+
+Lifecycle qualification advances the distinct peer through its isolated six
+frame baseline while the other owner is rejected by a short-capacity
+preflight, receives an injected sound tick failure and reset/replay, alternates
+captured output with discard, survives a rejected replacement load, unloads
+and reloads, and is then destroyed. Each peer boundary compares guest, video,
+bus, sound state, PCM bytes, and actual cumulative clocks. The failure path
+checks the valid PCM prefix, untouched pixel buffer, and audio canary; the
+preflight path verifies caller buffers and the previous sound checkpoint are
+unchanged. These are deterministic native test results, not claims about
+physical YM2610 behavior or audible game output.
+
 ## Frontend submission and consumption
 
 The Libretro MVS adapter queries `gn_mvs_audio_capacity_v1` for each loaded
