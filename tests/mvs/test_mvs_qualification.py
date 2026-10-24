@@ -3033,6 +3033,18 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(pcm_path.stat().st_size,
                              window["audio_frames_delivered"] * 4)
             self.assertLessEqual(pcm_path.stat().st_size, 3 * 812 * 4)
+            chip = window["chip_observation"]
+            self.assertEqual(chip["version"], 1)
+            self.assertLessEqual(len(chip["register_events"]), 32)
+            self.assertEqual(len(window["board_observations"]), 3)
+            for counter in (
+                    "register_writes", "ssg_register_writes", "fm_register_writes",
+                    "adpcm_a_register_writes", "adpcm_b_register_writes",
+                    "adpcm_a_reads", "adpcm_b_reads", "native_frames",
+                    "native_nonzero_frames", "timer_programs", "timer_expirations",
+                    "irq_assertions", "irq_deassertions"):
+                self.assertIsInstance(chip[counter], int)
+                self.assertGreaterEqual(chip[counter], 0)
 
     def test_scripted_coin_stays_held_until_delayed_bios_poll(self) -> None:
         game, bios = make_split_archives(
