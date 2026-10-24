@@ -1410,26 +1410,72 @@ def frontmost_pid() -> int:
         raise SmokeBlocked("input", "macOS foreground ownership readback unavailable") from error
 
 
+def _activate_owned_pid_with_appkit(pid: int) -> bool:
+    """Ask AppKit to activate only the already-owned frontend PID."""
+    if type(pid) is not int or pid <= 0:
+        return False
+    source = (
+        "import AppKit\n"
+        "import Foundation\n"
+        'guard let pid = Int32(ProcessInfo.processInfo.environment["GLUEYNEO_TARGET_PID"] ?? "") else { exit(2) }\n'
+        "guard let app = NSRunningApplication(processIdentifier: pid) else { exit(3) }\n"
+        "exit(app.activate(options: [.activateIgnoringOtherApps]) ? 0 : 4)\n"
+    )
+    environment = os.environ.copy()
+    environment["GLUEYNEO_TARGET_PID"] = str(pid)
+    try:
+        result = subprocess.run(
+            ["/usr/bin/swift", "-e", source], check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=8, env=environment,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 def focus_owned_frontend(process) -> None:
     """Focus only the freshly launched PID, never another RetroArch instance."""
     if type(process.pid) is not int or process.pid <= 0 or frontend_exited(process):
         raise SmokeBlocked("input", "frontend exited before owned focus")
     script = ('tell application "System Events" to set frontmost of '
               f'(first process whose unix id is {process.pid}) to true')
+    system_events_failed = False
     try:
         subprocess.run(["/usr/bin/osascript", "-e", script], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
     except (OSError, subprocess.SubprocessError) as error:
-        raise SmokeBlocked("input", "macOS could not inject frontend focus input") from error
+        system_events_failed = True
+        system_events_error = error
     deadline = time.monotonic() + OWNED_FOCUS_READBACK_TIMEOUT_SECONDS
     readback_error = None
+    if not system_events_failed:
+        while True:
+            if frontend_exited(process):
+                raise SmokeBlocked("input", "frontend exited before owned focus")
+            try:
+                if frontmost_pid() == process.pid:
+                    return
+                readback_error = None
+            except SmokeBlocked as error:
+                readback_error = error
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(OWNED_FOCUS_READBACK_POLL_SECONDS, remaining))
+    if readback_error is not None:
+        raise readback_error
+    if not _activate_owned_pid_with_appkit(process.pid):
+        if system_events_failed:
+            raise SmokeBlocked("input", "macOS could not activate owned frontend") from system_events_error
+        raise SmokeBlocked("input", "owned frontend did not acquire foreground input")
+    deadline = time.monotonic() + OWNED_FOCUS_READBACK_TIMEOUT_SECONDS
     while True:
         if frontend_exited(process):
             raise SmokeBlocked("input", "frontend exited before owned focus")
         try:
             if frontmost_pid() == process.pid:
                 return
-            readback_error = None
         except SmokeBlocked as error:
             readback_error = error
         remaining = deadline - time.monotonic()
