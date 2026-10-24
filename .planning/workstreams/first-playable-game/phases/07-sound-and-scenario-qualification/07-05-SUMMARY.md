@@ -106,7 +106,7 @@ This is a custom composition of previously acquired actual audio and fresh actua
 - `ctest --preset owned-debug -R '^(qualification_runner|qualification_frontend_smoke|qualification_frontend_replay)$' --output-on-failure --no-tests=error`:3/3 pass in148.62seconds.
 - `python3 tests/libretro/test_frontend_replay.py`:15/15 pass in0.731seconds.
 - `python3 tools/verify_playable.py --check-docs`: passes at this close-out source; it retains its historical diagnostic gate name.
-- Schema drift: no drift. Codebase drift: explicitly skipped, no STRUCTURE.md. Wave-wide integration is recorded separately before Wave5 starts.
+- Schema drift: no drift. Codebase drift: explicitly skipped, no STRUCTURE.md. Wave-wide integration initially passed78/79 in201.25s; the sole failed provenance gate and its repair are recorded below.
 
 ## Repairs and preserved failures
 
@@ -116,7 +116,9 @@ The current CPU event proof required159 rather than131 excess clocks; capacity r
 
 The frozen calibration-report retained-capture probe was rejected; it was not used as current visual acceptance. Two initial private-driver preflights rejected an over-strict comparison extending to unequal optional shutdown tails. The driver was corrected to compare the existing required scenario horizon, while the maintained reader still validates every captured callback, PCM byte and chip row. Current preflight passes. These were private orchestration changes, not evaluator or threshold changes.
 
-Independent review found no criteria/freshness blocker. Its manifest-permission warning was resolved by running under umask077; the produced directory/file permissions were verified. Final outcome review remains distinct from the later phase-wide implementation/security review.
+Independent review found no criteria/freshness blocker. Its manifest-permission warning was resolved by running under umask077; the produced directory/file permissions were verified. Independent final outcome review passed20/20 manifest, permission, trace, source/contract and final-result checks. It remains distinct from the later phase-wide implementation/security review.
+
+The full wave gate exposed a stale semantics-test source hash in the separate CPU state inventory. That entry still matched the pre-clock-repair test at `727c60fb`; exactly one inventory source hash differed, while runtime/core identity matched. Repair `dc8a734a` changes only that test hash and the source-manifest hash for the changed state-inventory file. The initial78/79 gate and the intermediate state-only repair failure remain preserved. The final inventory/mutation/semantics selection passed3/3 in0.29s. No oracle, test behavior, runtime or frontend source changed.
 
 ## Remaining physical/subjective evidence
 
