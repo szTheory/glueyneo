@@ -3310,6 +3310,58 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(SystemExit): q.main()
                 run.assert_not_called()
 
+    def test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata(self):
+        from contextlib import ExitStack
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as patches:
+            directory=Path(tmp); core={"path":"core","sha256":"a"*64}
+            app=dict(core_sha256="a"*64,retroarch_version="1.22.2",
+                     retroarch_executable_sha256="b"*64,bundle_id="org.example.original")
+            source={"core_sha256":"a"*64}
+            schedule={"active_frames":48,"pairs":{"fire":{"capture_frames":[0,8,16,24,32,40]}}}
+            contract=dict(code_identity={"importer":{}},media_identity=[{"sha256":"c"*64}]*2,
+                          frontend={"app_identity":app},contract_identity="d"*64)
+            actual=dict(status="complete",identity=app,configuration_text="original config",
+                        captures=[{"path":str(directory/"captures"/"sample.png")}],observations=[],
+                        active_origin_video_sequence=1,selected_bundle_sha256="e"*64,
+                        audio_evidence=dict(capture={"status":"pass","sample_frames":2},
+                                            route={"status":"pass"},delivery={"status":"pass"}))
+            smoke=mock.Mock(); smoke.run_mvs_active_scene.return_value=actual
+            smoke.frontend_audio_evidence_is_valid.return_value=True
+            smoke.parse_frontend_audio_frames.return_value=[dict(sequence=1,audio_frames=2)]
+            receipt=dict(status="pass",audio=dict(frame_sample_counts=[2],completed_sequences=1))
+            replay=mock.Mock(); replay.validate_receipt.return_value=True
+            def replay_now(core_,bundle,inv,identity,*,require_audio=False):
+                self.assertTrue(Path(bundle).exists(),"normalized media must live through child replay")
+                self.assertTrue(require_audio)
+                self.assertEqual(inv["audio_replay_context"]["control"],"disabled")
+                return receipt
+            replay.run_replay.side_effect=replay_now
+            def imported(command,**kwargs):
+                Path(command[-1]).write_bytes(b"original fixture")
+                return subprocess.CompletedProcess(command,0)
+            values={"_create_active_scene_run_directory":directory,
+                    "_active_scene_input_events":[(10,0),(30,0)],"_phase07_sound_windows":"control:10-29",
+                    "_active_frontend_sources":source,"_phase07_contract_files_unchanged":True,
+                    "_sha256_path":"f"*64,"active_scene_configuration_identity":"f"*64,
+                    "find_pairs":[(Path("game"),Path("bios"))],"checked_importer_command":"importer",
+                    "_selected_v3_bundle_has_zoom_role":True,"_frontend_configuration_identity":"config-id",
+                    "_active_frontend_events_valid":True,"active_scene_frontend_capture_is_valid":True,
+                    "_phase07_sound_contract_scene_binding_valid":True,"_load_frontend_replay":replay,
+                    "write_report":True}
+            for name,value in values.items(): patches.enter_context(mock.patch.object(q,name,return_value=value))
+            patches.enter_context(mock.patch.object(q,"_file_identity",side_effect=lambda p:
+                {"sha256":"a"*64} if str(p)=="core" else {"sha256":"c"*64}))
+            patches.enter_context(mock.patch.object(q.subprocess,"run",side_effect=imported))
+            result=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
+                sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
+                scene_digest="f"*64,sound_digest="f"*64,expected_app_identity=app,
+                role="control",audio_control="disabled")
+            self.assertEqual(result["status"],"pass")
+            self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
+            self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
+            replay.run_replay.assert_called_once()
+
     def test_phase07_frontend_traces_audio_before_visual_campaign(self) -> None:
         from contextlib import ExitStack
         from tools.mvs import qualify_local_boot as q
@@ -6554,6 +6606,7 @@ def main() -> int:
             ImporterTests("test_phase07_family_status_never_equates_register_writes_with_output"),
             ImporterTests("test_retained_frontend_evaluation_never_launches_and_keeps_device_evidence_historical"),
             ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
+            ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
