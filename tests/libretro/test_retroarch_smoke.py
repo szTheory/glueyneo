@@ -3156,6 +3156,30 @@ class FrontendAudioCaptureTests(unittest.TestCase):
                 path.write_text(bad)
                 with self.assertRaises(smoke.SmokeBlocked): parse(path)
 
+    def test_audio_chip_frames_allow_current_cpu_atomic_excess_and_reject_overbound(self):
+        # Current owned DIVS.W #1,D0 with D0=-1 costs160 clocks, not132.
+        # Frame carry can therefore leave159 clocks of indivisible excess.
+        from tools.mvs import qualify_local_boot as qualification
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "log"
+            for excess in (-159, -136, 0, 136, 159):
+                path.write_text("glueyneo: MVS audio frame: 1 0 " + str(202752 + excess) +
+                                " 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+                with self.subTest(excess=excess):
+                    self.assertEqual(len(smoke.parse_frontend_audio_frames(path)), 1)
+                    self.assertTrue(qualification._phase07_elapsed_frame_clocks_are_valid(202752 + excess))
+            for excess in (-160, 160):
+                path.write_text("glueyneo: MVS audio frame: 1 0 " + str(202752 + excess) +
+                                " 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+                with self.subTest(excess=excess):
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke.parse_frontend_audio_frames(path)
+                    self.assertFalse(qualification._phase07_elapsed_frame_clocks_are_valid(202752 + excess))
+        maximum_main = 202752 + 159
+        ticks = (maximum_main + 2) // 3
+        samples = (2 * ticks + 15) // 16
+        self.assertEqual((12 * samples + 124) // 125, 812)
+
     def test_frontend_audio_capture_requires_fresh_bounded_non_silent_callback_pcm(self) -> None:
         parse = getattr(smoke, "parse_frontend_audio_capture", None)
         self.assertTrue(callable(parse), "frontend audio needs a bounded actual callback receipt")
