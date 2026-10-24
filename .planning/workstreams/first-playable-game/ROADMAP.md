@@ -23,7 +23,7 @@ they do not supply current executable instructions.
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
-- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 4/7 plans executed, Phase07 incomplete.
+- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 5/7 plans executed, Phase07 incomplete.
 
 ## Current Position
 
@@ -59,7 +59,9 @@ its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
 Phase07 discussion and planning are complete: seven checked plans contain
-17 tasks across five waves. Plans07-01–04 are complete. Plan07-04 repaired compact
+17 tasks across five waves. Plans07-01–04 and07-06 are complete. Plan07-06 delivers relocated C sound
+consumers, bounded native-call coverage and explicit clean headless integration;
+its false dependency on desktop evidence was removed. Plan07-04 repaired compact
 audio-bank addressing and passed frozen private native music, fire, and release
 checks after rerunning the accepted visual predicates. Frontend device playback
 and remaining phase criteria are not qualified. Next is Plan07-05, actual

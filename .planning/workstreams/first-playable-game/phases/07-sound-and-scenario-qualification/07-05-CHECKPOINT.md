@@ -1,5 +1,18 @@
 # Plan07-05 tracer checkpoint reconciliation
 
+## Current routing — recovery on2026-10-24
+
+This section supersedes older routing/counts below; preserve those as history.
+Plan05 Task01 is complete, Task02 remains incomplete. Plan06 has now completed
+both headless tasks with current full79/79 and clean public61/61 checks. Phase07
+is5/7, not complete. Plan07 awaits05 after06. No new frontend window ran during
+the recovery. Existing audio controls are ready; shared-desktop availability is
+still pending. Do not add more diagnostic modes or repeat green campaigns while
+waiting. Continue actual bounded audio controls and affected final integration
+when the desktop can be used, then reconcile final claims in07. See
+[Plan06 summary](07-06-SUMMARY.md) and the workstream STATE/DEVELOPMENT documents.
+
+
 Task07-05-01 implementation is committed at `2cf07c26`, with RED controls
 in `406b2853`, `3db2da3d`, and `8e31f261`. The executor reports146 smoke
 tests and `qualification_runner` passing. No task is complete: actual frontend

@@ -13,7 +13,6 @@ counts:
   surprises: 3
 missing_artifacts:
   - 07-05-SUMMARY.md
-  - 07-06-SUMMARY.md
   - 07-07-SUMMARY.md
   - 07-VERIFICATION.md
   - 07-UAT.md
@@ -23,8 +22,8 @@ tags: [emulator-development, developer-efficiency, headless, shared-desktop, det
 # Phase 07 Learnings: Sound and Scenario Qualification
 
 This is an interim extraction requested during execution, focused on development
-efficiency. It is not a completed-phase assessment. Plans01–04 are complete;
-Plan05 is1/2 tasks complete. The source artifacts own current implementation and
+efficiency. It is not a completed-phase assessment. Plans01–04 and06 are complete;
+Plan05 is1/2 tasks complete and07 awaits its final evidence. The source artifacts own current implementation and
 acceptance. Stable item IDs support later cross-project search; retain IDs for
 unchanged items when this file is regenerated. No sibling emulator has been
 inspected or changed for this extraction.
@@ -255,3 +254,13 @@ initialization message was not. An English-only generic regex missed the route.
 for this pinned build require the driver-owned startup message together with a
 separate started-driver observation. Configuration alone remains insufficient.
 **Source:** [07-05 checkpoint](07-05-CHECKPOINT.md); `f54572bc`, `13483f67`.
+
+
+The recovery completed Plan06 using the existing native API: relocated C sound
+consumers,32 successful/14 rejected native calls, ordinary full CTest79/79,
+clean committed-source public CTest61/61 and ASan/UBSan corpora2/2. Cold builds
+exposed existing scratch-directory and chip-linkage inventory assumptions; all
+failed receipts were retained before repair. No new dependency or GUI ran.
+See [07-06-SUMMARY.md](07-06-SUMMARY.md) for identities, exact scopes, review and
+limitations. This is evidence for separating resource scheduling from the true
+artifact DAG, not a reason to skip final frontend qualification.

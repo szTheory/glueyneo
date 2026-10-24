@@ -72,3 +72,22 @@ local and remain failed/unknown history. See individual summaries for exact
 coverage and TSan broader-target build limitation. No actual frontend sound or
 heard/recognizable claim follows. Schema drift returns block=false; codebase
 drift skips without a structure map. Phase07 incomplete at4/7; Plan07-05 ready.
+
+
+## Wave4 partial — public Plan06 complete after scheduling recovery
+
+The user requested an efficient recovery. Plan06's false dependency on a desktop
+observation was replaced by its actual completed02/03 API/instance prerequisites.
+It shares Wave4 with05;07 joins both in Wave5. Installed plan structures and DAG
+readiness checks pass. Plan06 is2/2 and summarized;05 remains1/2 resource-waiting.
+Wave4 and Phase07 are not complete. Total plans complete5/7.
+
+Final code727c60fb: owned-debug79/79 in151.54seconds; committed-source headless
+public CTest61/61 in127.753seconds; sequential clean lane timings148.35seconds.
+Fresh static/shared C sound consumers and both installed chip-linkage gates pass.
+Final ASan/UBSan corpora2/2 in10.46seconds. Earlier77/79 documentation staging,
+clean scratch-directory and stale chip-gate failures are retained with repairs
+in the Plan06 summary and ignored raw receipts. No GUI, playback, new device
+observation, new dependency, hosted matrix result or emulator speedup is claimed.
+Schema drift block=false; codebase drift skipped because no structure map exists.
+Do not mark phase acceptance or start named verify-work/UAT/shipping here.
