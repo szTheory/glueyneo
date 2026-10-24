@@ -3331,7 +3331,7 @@ class ImporterTests(unittest.TestCase):
                 mock.patch.object(q,"_read_frontend_audio_trace",return_value={"actual":{},"rows":[],"pcm":b"original"}) as read, \
                 mock.patch.object(q,"_frontend_sound_window_bounds",return_value={}), \
                 mock.patch.object(q,"_frontend_sound_window_recording",return_value={"windows":{}}), \
-                mock.patch.object(q,"_phase07_calibration_outcomes",return_value={"music":"pass","overall":"unknown"}):
+                mock.patch.object(q,"_phase07_calibration_outcomes",return_value={"music":"pass","overall":"unknown"}) as causal:
             result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
             self.assertEqual(result["status"],"pass")
             self.assertEqual(acquire.call_args_list,[mock.call("control","normal"),mock.call("action","muted"),mock.call("action","disabled")])
@@ -3341,6 +3341,11 @@ class ImporterTests(unittest.TestCase):
             acquire.reset_mock(); acquire.return_value={"status":"unavailable"}
             result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
             self.assertNotEqual(result["status"],"pass")
+            acquire.assert_called_once_with("control","normal")
+            acquire.reset_mock(); acquire.return_value={"status":"pass","private_report_path":"control"}
+            causal.return_value={"music":"unknown","overall":"unknown"}
+            unmatched=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
+            self.assertNotEqual(unmatched["status"],"pass")
             acquire.assert_called_once_with("control","normal")
         for bad in ({},{"status":"pass","private_report_path":"outside/trace.json"}):
             with self.assertRaises(ValueError):

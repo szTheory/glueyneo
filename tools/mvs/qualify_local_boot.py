@@ -5787,14 +5787,17 @@ def _run_frontend_audio_controls(first_trace, acquire, schedule, sources,
                                                    scene_digest, sound_digest, digest, smoke)
             if control == "normal":
                 loaded[role] = evidence
-        bounds = _frontend_sound_window_bounds(loaded["action"]["actual"], schedule)
-        for role in ("action", "control"):
-            evidence = loaded[role]
-            target = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
-            result["recordings"][role] = _frontend_sound_window_recording(
-                evidence["actual"], evidence["rows"], evidence["pcm"], role,
-                bounds, target, schedule["active_frames"])
-        result["sound_outcomes"] = _phase07_calibration_outcomes(result["recordings"], thresholds=thresholds)
+            if (role, control) == ("control", "normal"):
+                bounds = _frontend_sound_window_bounds(loaded["action"]["actual"], schedule)
+                for window_role in ("action", "control"):
+                    selected = loaded[window_role]
+                    target = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+                    result["recordings"][window_role] = _frontend_sound_window_recording(
+                        selected["actual"], selected["rows"], selected["pcm"], window_role,
+                        bounds, target, schedule["active_frames"])
+                result["sound_outcomes"] = _phase07_calibration_outcomes(result["recordings"], thresholds=thresholds)
+                if result["sound_outcomes"].get("music") != "pass":
+                    raise ValueError("audio-common-music-unmatched")
         # Fire/release still require the actual visual campaign. Missing exact
         # common music can already decide failure and must not trigger ten boots.
         result["status"] = "pass" if result["sound_outcomes"].get("music") == "pass" else "incomplete"
