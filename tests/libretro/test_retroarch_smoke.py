@@ -3242,24 +3242,30 @@ class FrontendAudioCaptureTests(unittest.TestCase):
                   "mute_configured": False, "driver": "coreaudio",
                   "driver_initialized": True, "route_state": "active-driver-initialized",
                   "control_status": "pass"}
-        self.assertTrue(validate(capture, active, expected_control="normal"))
+        delivery = dict(status="pass", stage="adapter_callback_return_totals",
+                        generated=2, submitted=2, processed=2, discarded=0, overreports=0)
+        self.assertFalse(validate(capture, active, expected_control="normal"))
+        self.assertTrue(validate(capture, active, expected_control="normal", delivery=delivery))
+        for key, value in (("generated", 3), ("processed", 1), ("discarded", 1), ("overreports", 1)):
+            self.assertFalse(validate(capture, active, expected_control="normal",
+                                      delivery={**delivery, key:value}))
         for field, value in (("container", "unannounced"), ("stage", "device-output"), ("format", "float32-stereo"),
                              ("sample_rate_hz", 44100), ("capture_mtime_ns", 201),
                              ("pcm_sha256", "bad"), ("nonzero_samples", 0)):
             with self.subTest(field=field):
                 self.assertFalse(validate({**capture, field: value}, active,
-                                          expected_control="normal"))
+                                          expected_control="normal", delivery=delivery))
         muted = {**active, "control": "muted", "mute_configured": True,
                  "control_status": "configured_unverified"}
-        self.assertTrue(validate(capture, muted, expected_control="muted"),
+        self.assertTrue(validate(capture, muted, expected_control="muted", delivery=delivery),
                         "pre-flush callback PCM may remain non-silent when device mute is configured")
         disabled = {"status": "pass", "control": "disabled", "audio_enabled": False,
                     "mute_configured": False, "driver": "unknown",
                     "driver_initialized": False, "route_state": "disabled",
                     "control_status": "pass"}
-        self.assertTrue(validate(capture, disabled, expected_control="disabled"),
+        self.assertTrue(validate(capture, disabled, expected_control="disabled", delivery=delivery),
                         "pre-flush callback PCM may remain non-silent when device audio is disabled")
-        self.assertFalse(validate(capture, active, expected_control="disabled"))
+        self.assertFalse(validate(capture, active, expected_control="disabled", delivery=delivery))
 
 
 if __name__ == "__main__":

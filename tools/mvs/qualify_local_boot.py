@@ -5469,9 +5469,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         capture_status = capture.get("status") if isinstance(capture, dict) else "unknown"
         route_status = route.get("status") if isinstance(route, dict) else "unknown"
         audio_evidence_valid = smoke.frontend_audio_evidence_is_valid(
-            capture, route, expected_control="normal")
-        if capture_status == "pass" and not audio_evidence_valid:
-            capture_status = "fail"
+            capture, route, expected_control="normal",
+            delivery=audio.get("delivery") if isinstance(audio, dict) else None)
         observed_events_ok = _active_frontend_events_valid(actual, events, invocation_id)
         captures = actual.get("captures")
         observations = actual.get("observations")
@@ -5505,6 +5504,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             current_source_identity_status="pass" if identity_ok else "fail",
             sampled_input_and_video_status=("pass" if observed_events_ok and capture_ok else "fail"),
             callback_capture_status=capture_status,
+            adapter_delivery_status=(audio.get("delivery", {}).get("status", "unknown")
+                                     if isinstance(audio, dict) else "unknown"),
             complete_audio_receipt_status="pass" if audio_evidence_valid else "fail",
             active_route_status=route_status,
             physical_audibility="unknown",

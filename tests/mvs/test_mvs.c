@@ -86,7 +86,8 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
         assert(observation_line_count < OBSERVATION_RECORDS_MAX);
         observation_callback_at_log[observation_line_count] = observation_video_callbacks;
         strcpy(observation_lines[observation_line_count++], formatted);
-    } else if (strncmp(formatted, "glueyneo: MVS audio final delivery:", 34u) == 0) {
+    } else if (strncmp(formatted, "glueyneo: MVS audio final delivery:",
+                       sizeof("glueyneo: MVS audio final delivery:") - 1u) == 0) {
         strcpy(audio_delivery_line, formatted);
         ++audio_delivery_line_count;
     } else {

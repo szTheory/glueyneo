@@ -310,6 +310,34 @@ def stop_owned_frontend_recording(process, keys, timeout: float) -> None:
         raise SmokeBlocked("unload", "frontend did not finalize recording through normal exit")
 
 
+def parse_frontend_audio_delivery(log_path: Path) -> dict[str, object]:
+    """Read one opt-in adapter total, separately from recorder and device stages."""
+    try:
+        with Path(log_path).open("rb") as stream:
+            encoded = stream.read(MVS_FRONTEND_LOG_LIMIT + 1)
+    except OSError as error:
+        raise SmokeBlocked("audio-delivery", "adapter audio totals unavailable") from error
+    if len(encoded) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("audio-delivery", "adapter audio log exceeds its bound")
+    marker = "glueyneo: MVS audio final delivery:"
+    lines = [line for line in encoded.decode("utf-8", errors="replace").splitlines() if marker in line]
+    if len(lines) != 1 or lines[0].count(marker) != 1:
+        raise SmokeBlocked("audio-delivery", "one final adapter audio total is required")
+    number = r"(0|[1-9][0-9]{0,6})"
+    match = re.search(re.escape(marker) + " generated=" + number +
+        " submitted=" + number + " processed=" + number + " discarded=" + number +
+        " overreports=" + number + r"$", lines[0])
+    if match is None:
+        raise SmokeBlocked("audio-delivery", "malformed adapter audio totals")
+    generated, submitted, processed, discarded, overreports = map(int, match.groups())
+    if (generated > 8192 * 812 or not processed <= submitted <= generated or
+            generated != processed + discarded or overreports > 8192):
+        raise SmokeBlocked("audio-delivery", "inconsistent adapter audio totals")
+    return dict(status="pass", stage="adapter_callback_return_totals",
+                generated=generated, submitted=submitted, processed=processed,
+                discarded=discarded, overreports=overreports)
+
+
 def parse_frontend_audio_route(log_path: Path, *, control: str) -> dict[str, object]:
     """Summarize the owned process log without exposing raw host paths."""
     if control not in ("normal", "muted", "disabled"):
@@ -364,7 +392,8 @@ def parse_frontend_audio_route(log_path: Path, *, control: str) -> dict[str, obj
 
 
 def frontend_audio_evidence_is_valid(capture: object, route: object, *,
-                                     expected_control: str) -> bool:
+                                     expected_control: str,
+                                     delivery: object = None) -> bool:
     """Fail closed on stale/mis-staged PCM or a route inconsistent with its control."""
     if (expected_control not in ("normal", "muted", "disabled") or
             not isinstance(capture, dict) or not isinstance(route, dict)):
@@ -390,6 +419,16 @@ def frontend_audio_evidence_is_valid(capture: object, route: object, *,
             any(not isinstance(capture.get(field), str) or
                 re.fullmatch(r"[0-9a-f]{64}", capture[field]) is None
                 for field in ("pcm_sha256", "recording_sha256"))):
+        return False
+    if (not isinstance(delivery, dict) or delivery.get("status") != "pass" or
+            delivery.get("stage") != "adapter_callback_return_totals" or
+            any(type(delivery.get(key)) is not int for key in
+                ("generated", "submitted", "processed", "discarded", "overreports")) or
+            not 0 < delivery["generated"] <= 8192 * 812 or
+            delivery["generated"] != delivery["submitted"] or
+            delivery["submitted"] != delivery["processed"] or
+            capture["sample_frames"] != delivery["processed"] or
+            delivery["discarded"] != 0 or delivery["overreports"] != 0):
         return False
     if (route.get("status") != "pass" or route.get("control") != expected_control or
             type(route.get("audio_enabled")) is not bool or
@@ -2595,9 +2634,14 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         route_receipt = {"status": "unknown", "control": audio_control,
                                          "driver": "unknown", "driver_initialized": False,
                                          "control_status": "unknown"}
+                    try:
+                        delivery_receipt = parse_frontend_audio_delivery(process_log)
+                    except SmokeBlocked:
+                        delivery_receipt = {"status": "unknown", "stage": "adapter_callback_return_totals"}
                     result["audio_evidence"] = {
                         "capture": audio_receipt,
                         "route": route_receipt,
+                        "delivery": delivery_receipt,
                         "stage_source": "RetroArch v1.22.2 audio/audio_driver.c recorder-before-flush",
                     }
                 # Full decompression/pixel validation happens after the owned

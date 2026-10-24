@@ -184,9 +184,9 @@ static void reset_mvs_audio_delivery_state(void) {
     mvs_audio_overreport_warning_logged = false;
 }
 
-static void log_mvs_audio_delivery(const char *message) {
+static void log_mvs_audio_delivery(enum retro_log_level level, const char *message) {
     if (log_cb == NULL) return;
-    log_cb(RETRO_LOG_WARN,
+    log_cb(level,
            "glueyneo: %s: generated=%" PRIu64 " submitted=%" PRIu64
            " processed=%" PRIu64 " discarded=%" PRIu64
            " overreports=%" PRIu64 "\n",
@@ -210,12 +210,12 @@ static void account_mvs_audio_batch(size_t submitted, size_t reported) {
     mvs_audio_frames_discarded = add_bounded_audio_count(
         mvs_audio_frames_discarded, discarded);
     if (overreported && !mvs_audio_overreport_warning_logged) {
-        log_mvs_audio_delivery(
+        log_mvs_audio_delivery(RETRO_LOG_WARN,
             "MVS audio callback count exceeded submitted frames");
         mvs_audio_overreport_warning_logged = true;
     }
     if (discarded > 0u && !mvs_audio_drop_warning_logged) {
-        log_mvs_audio_delivery("MVS audio callback left PCM unprocessed");
+        log_mvs_audio_delivery(RETRO_LOG_WARN, "MVS audio callback left PCM unprocessed");
         mvs_audio_drop_warning_logged = true;
     }
 }
@@ -233,6 +233,10 @@ static bool reject_mvs(const char *message) {
 
 static void unload_instance(void) {
     if (instance != NULL) {
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+        if (instance_is_mvs)
+            log_mvs_audio_delivery(RETRO_LOG_INFO, "MVS audio final delivery");
+#endif
         (void)gn_unload(instance);
         gn_destroy(instance);
         instance = NULL;
