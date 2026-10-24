@@ -3127,6 +3127,29 @@ class ImporterTests(unittest.TestCase):
                     qualification.main()
                 run.assert_not_called()
 
+    def test_phase07_sound_contract_option_is_bound_to_active_scene(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        argv = [
+            "qualify_local_boot.py", "--active-scene", "calibrate",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--sound-contract", "local/qualification/phase07-sound-contract.json",
+        ]
+        with mock.patch("sys.argv", argv), \
+             mock.patch.object(qualification, "calibrate_active_scene", return_value={
+                 "status": "active_scene_sound_calibration_recorded",
+             }) as calibrate, \
+             redirect_stdout(io.StringIO()):
+            try:
+                result = qualification.main()
+            except SystemExit as error:
+                self.fail(f"the sound contract option should be accepted on the existing "
+                          f"active-scene route: {error}")
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            calibrate.call_args.kwargs["sound_contract_path"],
+            Path("local/qualification/phase07-sound-contract.json"),
+        )
+
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         argv = ["qualify_local_boot.py", "--active-scene", "frontend",
