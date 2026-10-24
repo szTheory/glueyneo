@@ -687,6 +687,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
                  mock.patch.object(smoke,"HeldMVSKeys"), \
                  mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"focus_owned_frontend"), \
                  mock.patch.object(smoke,"refuse_stacked_launch"), \
                  mock.patch.object(smoke,"record_child_pid"), \
                  mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \
@@ -767,6 +768,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
                  mock.patch.object(smoke,"HeldMVSKeys"), \
                  mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"focus_owned_frontend"), \
                  mock.patch.object(smoke,"refuse_stacked_launch"), \
                  mock.patch.object(smoke,"record_child_pid"), \
                  mock.patch.object(smoke,"request_frontend_quit",side_effect=quit_frontend), \

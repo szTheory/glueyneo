@@ -2374,6 +2374,11 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             collector.drain()
                             collector.expect_mask(mask)
                             keys.set_mask(mask)
+                        # A background RetroArch process can emit one video callback,
+                        # then stop advancing before the game reaches readiness. Activate
+                        # only this owned process as soon as its window has rendered.
+                        wait_event("V")
+                        focus_owned_frontend(process)
                         ready = wait_event("R")
                         ready_video = ready["successful_video_sequence"]
                         transition(1)
