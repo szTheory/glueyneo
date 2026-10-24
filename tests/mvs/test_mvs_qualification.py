@@ -3660,6 +3660,18 @@ class ImporterTests(unittest.TestCase):
                 valid, _features = qualification._sound_window_observation_is_valid(
                     malformed, spec, samples, expected_masks=masks)
                 self.assertFalse(valid)
+        over_bound = {
+            **observation,
+            "actual_cycles": 405636,
+            "frame_observations": [
+                {**observation["frame_observations"][0],
+                 "elapsed_cycles": 202884},
+                observation["frame_observations"][1],
+            ],
+        }
+        valid, _features = qualification._sound_window_observation_is_valid(
+            over_bound, spec, pcm, expected_masks=[0x40, 0x40])
+        self.assertFalse(valid)
         self.assertIsNone(qualification._parse_sound_windows(
             "music:0-120", 3600))
         self.assertIsNone(qualification._parse_sound_windows(
