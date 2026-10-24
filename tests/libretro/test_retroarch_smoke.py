@@ -2937,5 +2937,78 @@ class LeaderSweepTest(unittest.TestCase):
         self.assertIn("WNOWAIT", source)
 
 
+class FrontendAudioCaptureTests(unittest.TestCase):
+    def make_wave(self, path: Path, samples: bytes) -> None:
+        import wave
+        with wave.open(str(path), "wb") as output:
+            output.setnchannels(2)
+            output.setsampwidth(2)
+            output.setframerate(48000)
+            output.writeframes(samples)
+
+    def test_frontend_audio_capture_requires_fresh_bounded_non_silent_callback_pcm(self) -> None:
+        parse = getattr(smoke, "parse_frontend_audio_capture", None)
+        self.assertTrue(callable(parse), "frontend audio needs a bounded actual callback receipt")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "capture.wav"
+            before = time.time_ns()
+            self.make_wave(path, struct.pack("<hhhh", 1, -1, 2, -2))
+            after = time.time_ns() + 1_000_000
+            receipt = parse(path, owned_directory=root, started_ns=before, finished_ns=after)
+            self.assertEqual(receipt["stage"], "frontend_libretro_audio_callback_pre_flush")
+            self.assertEqual(receipt["format"], "pcm_s16le_interleaved_stereo")
+            self.assertEqual(receipt["sample_rate_hz"], 48000)
+            self.assertEqual(receipt["channels"], 2)
+            self.assertEqual(receipt["sample_frames"], 2)
+            self.assertEqual(receipt["nonzero_samples"], 4)
+            self.assertEqual(len(receipt["pcm_sha256"]), 64)
+
+            self.make_wave(path, bytes(8))
+            with self.assertRaises(smoke.SmokeBlocked):
+                parse(path, owned_directory=root, started_ns=before, finished_ns=time.time_ns() + 1_000_000)
+
+    def test_frontend_audio_capture_rejects_malformed_stale_and_wrong_format_files(self) -> None:
+        parse = getattr(smoke, "parse_frontend_audio_capture", None)
+        self.assertTrue(callable(parse), "frontend audio needs freshness and format rejection")
+        import wave
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "capture.wav"
+            path.write_bytes(b"not a RIFF capture")
+            now = time.time_ns()
+            for start, finish in ((now + 1_000_000_000, now + 2_000_000_000),
+                                  (now - 2_000_000_000, now - 1_000_000_000)):
+                with self.subTest(start=start), self.assertRaises(smoke.SmokeBlocked):
+                    parse(path, owned_directory=root, started_ns=start, finished_ns=finish)
+            with wave.open(str(path), "wb") as output:
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(44100)
+                output.writeframes(struct.pack("<hh", 1, -1))
+            with self.assertRaises(smoke.SmokeBlocked):
+                parse(path, owned_directory=root, started_ns=now - 1_000_000_000,
+                      finished_ns=time.time_ns() + 1_000_000_000)
+
+    def test_frontend_audio_capture_rejects_symlinks_and_outside_owned_directory(self) -> None:
+        parse = getattr(smoke, "parse_frontend_audio_capture", None)
+        self.assertTrue(callable(parse), "frontend audio must stay inside the owned capture directory")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside = root / "outside.wav"
+            self.make_wave(outside, struct.pack("<hh", 1, -1))
+            owned = root / "owned"
+            owned.mkdir()
+            link = owned / "capture.wav"
+            link.symlink_to(outside)
+            now = time.time_ns()
+            with self.assertRaises(smoke.SmokeBlocked):
+                parse(link, owned_directory=owned, started_ns=now - 1_000_000_000,
+                      finished_ns=time.time_ns() + 1_000_000_000)
+            with self.assertRaises(smoke.SmokeBlocked):
+                parse(outside, owned_directory=owned, started_ns=now - 1_000_000_000,
+                      finished_ns=time.time_ns() + 1_000_000_000)
+
+
 if __name__ == "__main__":
     unittest.main()
