@@ -3310,6 +3310,52 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(SystemExit): q.main()
                 run.assert_not_called()
 
+    def test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions(self):
+        from tools.mvs import qualify_local_boot as q
+        contract,_,_=self._phase06_pair_evidence_fixture()
+        schedule=contract["schedule"]; schedule["active_frames"]=210
+        for name,pair in schedule["pairs"].items():
+            pair["capture_frames"]=[0,130,145,155,180,200]
+            for role in ("action","control"):
+                mask=int(pair[role].split(":0x")[1].split(",")[0],16)
+                pair[role]=f"138:0x{mask:x},{198 if name=='scroll' else 168}:0x0"
+        actual=dict(active_origin_video_sequence=10,observations=[
+            dict(event_kind="S",sample_sequence=150,sampled_mask=64),
+            dict(event_kind="S",sample_sequence=180,sampled_mask=0)])
+        bounds=q._frontend_sound_window_bounds(actual,schedule)
+        self.assertEqual(bounds,{"music":(20,139),"fire":(140,163),"release":(170,194)})
+        recordings={}; original=Path.cwd()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(q,"ignored",return_value=True):
+            try:
+                os.chdir(tmp)
+                for role in ("action","control"):
+                    rows=[]; blocks=[]
+                    for seq in range(1,220):
+                        relative=seq-10; firing=role=="action" and 140<=relative<170
+                        chip={key:0 for key in q.SOUND_CHIP_FRAME_COUNTERS}
+                        chip.update(chip_clocks=135168,native_nonzero_frames=5)
+                        if relative==20: chip.update(ssg_volume_writes=1,ssg_register_writes=1)
+                        if firing and relative==142: chip.update(fm_key_on_writes=1,fm_register_writes=1)
+                        if role=="action" and relative==170: chip.update(fm_key_off_writes=1,fm_register_writes=1)
+                        rows.append(dict(sequence=seq,sampled_mask=64 if firing else 0,
+                            elapsed_cycles=202752,audio_frames=5,chip=dict(chip_reset=False,**chip)))
+                        blocks.append(struct.pack("<10h",*([300 if firing else 100]*10)))
+                    directory=q._create_active_scene_run_directory(q.PHASE07_RUN_ROOT)
+                    recordings[role]=q._frontend_sound_window_recording(
+                        actual,rows,b"".join(blocks),role,bounds,directory,210)
+                self.assertEqual(q._phase07_calibration_outcomes(recordings,{"overall":"pass"}),
+                                 {"music":"pass","fire":"pass","release":"pass","overall":"pass"})
+                bad=copy.deepcopy(recordings)
+                for row in bad["action"]["windows"]["fire"]["chip_frames"]:
+                    row["native_nonzero_frames"]=0
+                self.assertNotEqual(q._phase07_calibration_outcomes(bad,{"overall":"pass"})["fire"],"pass")
+                with self.assertRaises(ValueError):
+                    q._frontend_sound_window_recording(actual,rows,b"truncated","control",bounds,
+                        q._create_active_scene_run_directory(q.PHASE07_RUN_ROOT),210)
+                crossing=copy.deepcopy(actual); crossing["observations"][0]["sample_sequence"]=300
+                with self.assertRaises(ValueError): q._frontend_sound_window_bounds(crossing,schedule)
+            finally: os.chdir(original)
+
     def test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts(self):
         from tools.mvs import qualify_local_boot as q
         from retroarch_smoke import parse_mvs_input_observations
@@ -6634,6 +6680,7 @@ def main() -> int:
             ImporterTests("test_frontend_audio_only_dispatch_cannot_claim_full_scene_acceptance"),
             ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
             ImporterTests("test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts"),
+            ImporterTests("test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
