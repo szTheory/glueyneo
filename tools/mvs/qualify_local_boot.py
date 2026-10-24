@@ -4341,8 +4341,17 @@ def _phase07_recordings_from_invocations(
             pcm_path = directory / f"sound-{name}.s16le"
             if not private_active_sound_path_is_valid(pcm_path):
                 continue
+            expected_bytes = window.get("pcm_bytes")
+            if (type(expected_bytes) is not int or not 0 < expected_bytes <= SOUND_PCM_MAX_WINDOW_BYTES or
+                    expected_bytes % SOUND_PCM_BYTES_PER_FRAME):
+                continue
             try:
-                pcm = pcm_path.read_bytes()
+                if pcm_path.stat().st_size != expected_bytes:
+                    continue
+                with pcm_path.open("rb") as stream:
+                    pcm = stream.read(expected_bytes + 1)
+                if len(pcm) != expected_bytes:
+                    continue
             except OSError:
                 continue
             valid, features = _sound_window_observation_is_valid(
@@ -4448,11 +4457,17 @@ def _phase07_recording_pcm(recording: object, window_name: str) -> bytes | None:
     path = Path("local/qualification") / relative_file
     if not private_active_sound_path_is_valid(path):
         return None
+    expected = window.get("bytes")
+    if type(expected) is not int or not 0 < expected <= SOUND_PCM_MAX_WINDOW_BYTES or expected % 4:
+        return None
     try:
-        pcm = path.read_bytes()
+        if path.stat().st_size != expected:
+            return None
+        with path.open("rb") as stream:
+            pcm = stream.read(expected + 1)
     except OSError:
         return None
-    if hashlib.sha256(pcm).hexdigest() != window.get("sha256"):
+    if len(pcm) != expected or hashlib.sha256(pcm).hexdigest() != window.get("sha256"):
         return None
     return pcm
 
@@ -5385,6 +5400,92 @@ def freeze_active_scene_frontend(contract_path: Path, review_path: Path) -> dict
         return rejected
 
 
+def _frontend_sound_window_bounds(actual, schedule) -> dict[str, tuple[int, int]]:
+    """Use observed key samples inside the frozen frontend retiming allowance."""
+    parsed = _active_scene_schedule_masks(schedule)
+    if parsed is None or not isinstance(actual, dict):
+        raise ValueError("frontend-sound-schedule")
+    origin, records = actual.get("active_origin_video_sequence"), actual.get("observations")
+    if type(origin) is not int or origin < 1 or not isinstance(records, list):
+        raise ValueError("frontend-sound-origin")
+    starts = [row["sample_sequence"] for row in records if row.get("event_kind") == "S"
+              and row.get("sampled_mask") == 0x40 and row.get("sample_sequence", 0) > origin]
+    if len(starts) != 1:
+        raise ValueError("frontend-fire-onset")
+    releases = [row["sample_sequence"] for row in records if row.get("event_kind") == "S"
+                and row.get("sampled_mask") == 0 and row.get("sample_sequence", 0) > starts[0]]
+    if len(releases) != 1:
+        raise ValueError("frontend-fire-release")
+    start, release = starts[0] - origin, releases[0] - origin
+    nominal_start, nominal_release = parsed["fire"]["action"][0][0], parsed["fire"]["action"][-1][0]
+    if (not nominal_start <= start <= nominal_start + 64 or
+            not nominal_release <= release <= nominal_release + 64 or start >= release):
+        raise ValueError("frontend-sound-transition-bound")
+    bounds = dict(music=(start - SOUND_WINDOW_MAX_FRAMES, start - 1),
+                  fire=(start, min(release - 1, start + 23)),
+                  release=(release, min(schedule["active_frames"] - 1, release + 24)))
+    encoded = ",".join(f"{name}:{first}-{last}" for name, (first, last) in bounds.items())
+    if _parse_sound_windows(encoded, schedule["active_frames"]) is None:
+        raise ValueError("frontend-sound-window-bound")
+    return bounds
+
+
+def _frontend_sound_window_recording(actual, rows, pcm, role, bounds, directory, active_frames):
+    """Slice verified callback bytes at replayed frame boundaries for existing rules."""
+    if (role not in ("action", "control") or directory is None or
+            not private_active_capture_directory_is_safe(directory) or
+            not isinstance(pcm, bytes) or not pcm or len(pcm) % 4 or
+            not isinstance(rows, list) or not 1 <= len(rows) <= 8192 or
+            not isinstance(bounds, dict) or set(bounds) != {"music", "fire", "release"} or
+            type(actual.get("active_origin_video_sequence")) is not int):
+        raise ValueError("frontend-window-evidence")
+    origin = actual["active_origin_video_sequence"]
+    prefix = [0]
+    for sequence, row in enumerate(rows, 1):
+        if (row.get("sequence") != sequence or type(row.get("audio_frames")) is not int or
+                not 0 < row["audio_frames"] <= 812 or
+                not _phase07_elapsed_frame_clocks_are_valid(row.get("elapsed_cycles")) or
+                not isinstance(row.get("chip"), dict) or set(row["chip"]) != {
+                    "chip_reset", *SOUND_CHIP_FRAME_COUNTERS}):
+            raise ValueError("frontend-window-frame")
+        prefix.append(prefix[-1] + row["audio_frames"])
+    if prefix[-1] * 4 != len(pcm):
+        raise ValueError("frontend-window-PCM-boundary")
+    recording = dict(role=role, windows={})
+    for label, (first, last) in bounds.items():
+        if (type(first) is not int or type(last) is not int or
+                not 0 <= first <= last < active_frames or last - first >= SOUND_WINDOW_MAX_FRAMES or
+                not 1 <= origin + first <= origin + last <= len(rows)):
+            raise ValueError("frontend-window-range")
+        name = "control" if label == "fire" and role == "control" else label
+        wanted_mask = 0x40 if label == "fire" and role == "action" else 0
+        selected = rows[origin + first - 1:origin + last]
+        if any(row.get("sampled_mask") != wanted_mask for row in selected):
+            raise ValueError("frontend-window-input")
+        block = pcm[prefix[origin + first - 1] * 4:prefix[origin + last] * 4]
+        if not 0 < len(block) <= SOUND_PCM_MAX_WINDOW_BYTES:
+            raise ValueError("frontend-window-size")
+        path = directory / f"sound-{name}.s16le"
+        if not private_active_sound_path_is_valid(path):
+            raise ValueError("frontend-window-private-path")
+        with path.open("xb") as stream:
+            stream.write(block)
+        frame_rows = [dict(frame=first + offset, input_mask=row["sampled_mask"],
+                           elapsed_cycles=row["elapsed_cycles"], audio_frames=row["audio_frames"])
+                      for offset, row in enumerate(selected)]
+        count = sum(row["audio_frames"] for row in selected)
+        recording["windows"][name] = dict(
+            name=name, first_frame=first, last_frame=last, completed_frames=last - first + 1,
+            file=path.relative_to(Path("local/qualification")).as_posix(),
+            sha256=hashlib.sha256(block).hexdigest(), bytes=len(block),
+            actual_cycles=sum(row["elapsed_cycles"] for row in selected),
+            audio_frames_generated=count, audio_frames_delivered=count, audio_frames_discarded=0,
+            frame_observations=frame_rows,
+            chip_frames=[dict(frame=first + offset, **row["chip"])
+                         for offset, row in enumerate(selected)])
+    return recording
+
+
 def _frontend_audio_frame_history_valid(actual, rows, receipt) -> bool:
     """Bind chip rows to every replayed callback and the collected input/clock history."""
     try:
@@ -5602,6 +5703,101 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
     return result
 
 
+def _read_frontend_audio_trace(trace, role, control, sources, scene_digest, sound_digest,
+                               schedule_digest, smoke):
+    """Revalidate a producer receipt and its retained bytes before causal slicing."""
+    value = trace.get("private_report_path") if isinstance(trace, dict) else None
+    if (not isinstance(value, str) or re.fullmatch(
+            r"local/qualification/phase06/run-[0-9a-f]{32}/frontend-audio-trace\.json", value) is None):
+        raise ValueError("audio-control-report-path")
+    path = Path(value)
+    if (not private_active_capture_directory_is_safe(path.parent) or path.is_symlink() or
+            not path.is_file() or path.stat().st_size > QUALIFICATION_REPORT_MAX_BYTES):
+        raise ValueError("audio-control-report-owner")
+    with path.open("rb") as stream:
+        original = stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1)
+    if len(original) > QUALIFICATION_REPORT_MAX_BYTES:
+        raise ValueError("audio-control-report-limit")
+    record = json.loads(original)
+    if (record.get("result", {}).get("status") != "pass" or record.get("role") != role or
+            record.get("control") != control or
+            record.get("source_identity_before") != sources or record.get("source_identity_after") != sources or
+            record.get("scene_contract_sha256") != scene_digest or
+            record.get("sound_contract_sha256") != sound_digest or
+            record.get("frontend_schedule_identity") != schedule_digest):
+        raise ValueError("audio-control-source-binding")
+    actual = record["actual_run"]
+    if (actual["identity"]["core_sha256"] != sources["core_sha256"] or
+            actual["audio_replay_context"]["control"] != control):
+        raise ValueError("audio-control-stage-binding")
+    settings = dict(re.findall(r'^\s*(audio_enable|audio_mute_enable)\s*=\s*"(true|false)"\s*$',
+                               actual["configuration_text"], re.MULTILINE))
+    if settings != dict(audio_enable="false" if control == "disabled" else "true",
+                        audio_mute_enable="true" if control == "muted" else "false"):
+        raise ValueError("audio-control-launch-configuration")
+    replay = _load_frontend_replay()
+    if not replay.validate_receipt(actual.get("replay"), sources["core_sha256"],
+            actual["selected_bundle_sha256"], actual, record["audio_configuration_identity"]):
+        raise ValueError("audio-control-replay-binding")
+    for capture in actual["captures"]:
+        replay._capture_rgb(capture)
+    pcm = replay._capture_pcm(actual)
+    log = path.parent / "captures" / "frontend-process-private.log"
+    summary = actual["audio_evidence"]["chip_frames"]
+    if summary.get("status") != "pass" or _sha256_path(log) != summary.get("log_sha256"):
+        raise ValueError("audio-control-chip-identity")
+    rows = smoke.parse_frontend_audio_frames(log)
+    if (len(rows) != summary.get("row_count") or
+            sum(row["audio_frames"] for row in rows) != summary.get("sample_frames") or
+            not _frontend_audio_frame_history_valid(actual, rows, actual["replay"])):
+        raise ValueError("audio-control-frame-history")
+    with path.open("rb") as stream:
+        if stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1) != original:
+            raise ValueError("audio-control-report-changed")
+    return dict(actual=actual, rows=rows, pcm=pcm)
+
+
+def _run_frontend_audio_controls(first_trace, acquire, schedule, sources,
+                                 scene_digest, sound_digest, thresholds, smoke):
+    """Prove all route receipts and common music before spending visual boots."""
+    result = dict(status="unavailable", traces={}, recordings={},
+                  audibility="unknown", recognizable_sound="unknown")
+    directory = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+    if directory is None:
+        return result
+    loaded = {}
+    try:
+        digest = active_scene_configuration_identity(schedule)
+        for role, control in (("action", "normal"), ("control", "normal"),
+                              ("action", "muted"), ("action", "disabled")):
+            trace = first_trace if (role, control) == ("action", "normal") else acquire(role, control)
+            result["traces"][control + "-" + role] = trace
+            if not isinstance(trace, dict) or trace.get("status") != "pass":
+                raise ValueError("audio-control-incomplete")
+            evidence = _read_frontend_audio_trace(trace, role, control, sources,
+                                                   scene_digest, sound_digest, digest, smoke)
+            if control == "normal":
+                loaded[role] = evidence
+        bounds = _frontend_sound_window_bounds(loaded["action"]["actual"], schedule)
+        for role in ("action", "control"):
+            evidence = loaded[role]
+            target = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+            result["recordings"][role] = _frontend_sound_window_recording(
+                evidence["actual"], evidence["rows"], evidence["pcm"], role,
+                bounds, target, schedule["active_frames"])
+        result["sound_outcomes"] = _phase07_calibration_outcomes(result["recordings"], thresholds=thresholds)
+        # Fire/release still require the actual visual campaign. Missing exact
+        # common music can already decide failure and must not trigger ten boots.
+        result["status"] = "pass" if result["sound_outcomes"].get("music") == "pass" else "incomplete"
+        result["window_alignment"] = "observed action/release samples; equal relative guest frames"
+        result["route_control_limits"] = "mute configured only; no physical audibility or recognizability proof"
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+        result.update(status="incomplete", failure_type=type(error).__name__)
+    if not write_report(directory / "frontend-audio-controls.json", result):
+        result["status"] = "unavailable"
+    return result
+
+
 def evaluate_retained_frontend_captures(report_path: Path, contract_path: Path
                                        ) -> dict[str, object]:
     """Fast pixel diagnosis of one immutable campaign; no frontend/core execution.
@@ -5791,13 +5987,17 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     audio_trace = {"status": "not-run", "capture_status": "unknown",
                    "route_status": "unknown", "audibility": "unknown",
                    "recognizable_sound": "unknown"}
+    audio_controls = {"status": "not-run", "recordings": {}, "traces": {}}
     if not calibrate:
         expected_identity = dict(frontend["app_identity"], core_sha256=core["sha256"])
-        audio_trace = _run_active_scene_audio_trace(
-            input_root, importer, contract, schedule, core, sources, smoke,
-            sound_contract=sound_contract, contract_path=contract_path,
-            sound_contract_path=sound_contract_path, scene_digest=scene_digest,
-            sound_digest=sound_digest, expected_app_identity=expected_identity)
+        def acquire_audio(role="action", control="normal"):
+            return _run_active_scene_audio_trace(
+                input_root, importer, contract, schedule, core, sources, smoke,
+                sound_contract=sound_contract, contract_path=contract_path,
+                sound_contract_path=sound_contract_path, scene_digest=scene_digest,
+                sound_digest=sound_digest, expected_app_identity=expected_identity,
+                role=role, audio_control=control)
+        audio_trace = acquire_audio()
         if audio_trace.get("status") != "pass":
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
                     ("status", "capture_status", "route_status", "audibility",
@@ -5807,6 +6007,16 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     "private_identity_recorded": True, "predicate_results": unknown,
                     "audio_evidence": {key: audio_trace.get(key) for key in
                         ("status", "capture_status", "route_status", "audibility", "recognizable_sound")}}
+        audio_controls = _run_frontend_audio_controls(
+            audio_trace, acquire_audio, schedule, sources, scene_digest, sound_digest,
+            sound_contract.get("thresholds", PHASE07_SOUND_THRESHOLDS), smoke)
+        if audio_controls.get("status") != "pass":
+            return {**failure, "audio_evidence": {"status": "incomplete",
+                    "capture_status": audio_trace.get("capture_status"),
+                    "route_status": audio_trace.get("route_status"),
+                    "controls_status": audio_controls.get("status"),
+                    "audibility": "unknown", "recognizable_sound": "unknown"},
+                    "sound_outcomes": audio_controls.get("sound_outcomes", {"overall": "unknown"})}
     invocations = []
     runs = {}
     identities_ok = True
@@ -5943,6 +6153,10 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         evaluation_contract, runs, invocations, sources, configuration_identity)
     if not identities_ok or not temporal_ok:
         outcomes = unknown
+    sound_outcomes = _phase07_calibration_outcomes(
+        audio_controls.get("recordings", {}), outcomes,
+        sound_contract.get("thresholds", PHASE07_SOUND_THRESHOLDS) if isinstance(sound_contract, dict)
+        else PHASE07_SOUND_THRESHOLDS)
     report = {"status": "complete" if identities_ok else "incomplete", "sources": sources,
               "composition_policy": FRONTEND_COMPOSITION_POLICY,
               "native_contract_identity": _active_frontend_native_identity(contract),
@@ -5954,7 +6168,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                                            if isinstance(sound_contract, dict) else None),
               "sound_contract_sha256": sound_digest,
               "predicates": outcomes, "invocations": invocations,
-              "audio_trace": audio_trace}
+              "audio_trace": audio_trace, "audio_controls": audio_controls,
+              "sound_outcomes": sound_outcomes}
     written = write_report(report_directory / "frontend-report.json", report)
     if calibrate and written:
         contract["frontend"] = {"frozen": False, "sources": sources,
@@ -5973,7 +6188,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                        "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
                       "active_scene_frontend_incomplete",
             "private_identity_recorded": written and identities_ok,
-            "predicate_results": outcomes,
+            "predicate_results": outcomes, "sound_outcomes": sound_outcomes,
             "audio_evidence": {key: audio_trace.get(key) for key in
                                ("status", "capture_status", "route_status", "audibility",
                                 "recognizable_sound")}}
@@ -6602,7 +6817,9 @@ def main() -> int:
                        result.get("private_identity_recorded") is True and
                        isinstance(predicates, dict) and predicates.get("overall") == "pass" and
                        isinstance(result.get("audio_evidence"), dict) and
-                       result["audio_evidence"].get("status") == "pass")
+                       result["audio_evidence"].get("status") == "pass" and
+                       isinstance(result.get("sound_outcomes"), dict) and
+                       result["sound_outcomes"].get("overall") == "pass")
         return 0 if success else 1
 
     if args.check_fresh:

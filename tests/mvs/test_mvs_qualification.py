@@ -3310,6 +3310,29 @@ class ImporterTests(unittest.TestCase):
                 with self.assertRaises(SystemExit): q.main()
                 run.assert_not_called()
 
+    def test_frontend_audio_control_matrix_reuses_tracer_and_stops_before_visual_on_missing_control(self):
+        from tools.mvs import qualify_local_boot as q
+        first={"status":"pass","private_report_path":"original"}
+        acquire=mock.Mock(return_value={"status":"pass","private_report_path":"control"})
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(q,"_create_active_scene_run_directory",return_value=Path(tmp)), \
+                mock.patch.object(q,"write_report",return_value=True), \
+                mock.patch.object(q,"_read_frontend_audio_trace",return_value={"actual":{},"rows":[],"pcm":b"original"}), \
+                mock.patch.object(q,"_frontend_sound_window_bounds",return_value={}), \
+                mock.patch.object(q,"_frontend_sound_window_recording",return_value={"windows":{}}), \
+                mock.patch.object(q,"_phase07_calibration_outcomes",return_value={"music":"pass","overall":"unknown"}):
+            result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
+            self.assertEqual(result["status"],"pass")
+            self.assertEqual(acquire.call_args_list,[mock.call("control","normal"),mock.call("action","muted"),mock.call("action","disabled")])
+            self.assertEqual(set(result["recordings"]),{"action","control"})
+            acquire.reset_mock(); acquire.return_value={"status":"unavailable"}
+            result=q._run_frontend_audio_controls(first,acquire,{"active_frames":210}, {},"a"*64,"b"*64,{},mock.Mock())
+            self.assertNotEqual(result["status"],"pass")
+            acquire.assert_called_once_with("control","normal")
+        for bad in ({},{"status":"pass","private_report_path":"outside/trace.json"}):
+            with self.assertRaises(ValueError):
+                q._read_frontend_audio_trace(bad,"action","normal",{},"a"*64,"b"*64,"c"*64,mock.Mock())
+
     def test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions(self):
         from tools.mvs import qualify_local_boot as q
         contract,_,_=self._phase06_pair_evidence_fixture()
@@ -3345,6 +3368,10 @@ class ImporterTests(unittest.TestCase):
                         actual,rows,b"".join(blocks),role,bounds,directory,210)
                 self.assertEqual(q._phase07_calibration_outcomes(recordings,{"overall":"pass"}),
                                  {"music":"pass","fire":"pass","release":"pass","overall":"pass"})
+                bounded=copy.deepcopy(recordings["control"])
+                bounded["windows"]["music"]["bytes"]=q.SOUND_PCM_MAX_WINDOW_BYTES+4
+                self.assertIsNone(q._phase07_recording_pcm(bounded,"music"),
+                                  "window metadata must bound a later private file read")
                 bad=copy.deepcopy(recordings)
                 for row in bad["action"]["windows"]["fire"]["chip_frames"]:
                     row["native_nonzero_frames"]=0
@@ -3456,6 +3483,7 @@ class ImporterTests(unittest.TestCase):
                 "active_scene_configuration_identity": "schedule",
                 "_create_active_scene_run_directory": root,
                 "_load_retroarch_smoke": mock.Mock(),
+                "_run_frontend_audio_controls": {"status":"pass","recordings":{},"traces":{}},
                 "_active_scene_input_events": [],
                 "find_pairs": [],
                 "checked_importer_command": None,
@@ -3505,7 +3533,7 @@ class ImporterTests(unittest.TestCase):
             "status": "active_scene_frontend_recorded",
             "private_identity_recorded": True,
             "predicate_results": {"overall": "pass"},
-            "audio_evidence": {"status": "pass"},
+            "audio_evidence": {"status": "pass"}, "sound_outcomes": {"overall":"pass"},
         }
         with mock.patch("sys.argv", argv), \
              mock.patch.object(qualification, "run_active_scene_frontend",
@@ -4119,11 +4147,13 @@ class ImporterTests(unittest.TestCase):
         good = {"status": "active_scene_frontend_recorded",
                 "private_identity_recorded": True,
                 "predicate_results": {"overall": "pass"},
-                "audio_evidence": {"status": "pass"}}
+                "audio_evidence": {"status": "pass"}, "sound_outcomes": {"overall":"pass"}}
         for result, expected in ((good, 0),
                                  ({**good, "private_identity_recorded": False}, 1),
                                  ({**good, "predicate_results": {"overall": "unknown"}}, 1),
                                  ({**good, "audio_evidence": {"status": "unavailable"}}, 1),
+                                 ({**good, "sound_outcomes": {"overall":"unknown"}}, 1),
+                                 ({key:value for key,value in good.items() if key != "sound_outcomes"},1),
                                  ({key: value for key, value in good.items()
                                    if key != "audio_evidence"}, 1)):
             with self.subTest(result=result), mock.patch("sys.argv", argv), \
@@ -6681,6 +6711,7 @@ def main() -> int:
             ImporterTests("test_frontend_audio_trace_replays_control_and_route_with_complete_frame_metadata"),
             ImporterTests("test_frontend_audio_frame_history_binds_inputs_clocks_and_replayed_counts"),
             ImporterTests("test_frontend_sound_windows_preserve_frozen_causal_rules_at_observed_transitions"),
+            ImporterTests("test_frontend_audio_control_matrix_reuses_tracer_and_stops_before_visual_on_missing_control"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
