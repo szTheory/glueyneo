@@ -439,6 +439,28 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
 
 
 class ImporterTests(unittest.TestCase):
+    def test_phase07_frontend_current_core_rebind_keeps_frontend_identity_pinned(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        matches = getattr(qualification, "_active_frontend_identity_matches", None)
+        self.assertTrue(callable(matches),
+                        "Phase07 frontend runs must bind current core separately from historical scene identity")
+        historical = {
+            "retroarch_version": "1.22.2",
+            "retroarch_executable_sha256": "a" * 64,
+            "bundle_id": "org.libretro.RetroArch",
+            "core_sha256": "b" * 64,
+        }
+        current = {**historical, "core_sha256": "c" * 64}
+        self.assertTrue(matches(historical, current, current["core_sha256"]))
+        for key, value in (("retroarch_version", "other"),
+                           ("retroarch_executable_sha256", "d" * 64),
+                           ("bundle_id", "org.other.frontend"),
+                           ("core_sha256", "e" * 64)):
+            with self.subTest(changed_field=key):
+                self.assertFalse(matches(historical, {**current, key: value},
+                                         current["core_sha256"]))
+        self.assertFalse(matches(historical, current, "not-a-core-digest"))
+
     def test_frontend_identity_canonicalizes_all_owned_playlist_directories(self):
         from tools.mvs.qualify_local_boot import _frontend_configuration_identity
         from retroarch_smoke import write_frontend_config
