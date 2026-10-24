@@ -211,8 +211,23 @@ class MvsLaneTests(unittest.TestCase):
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
             "mvs_import_fuzz_corpus", "mvs_failure_diagnostics",
+            "mvs_import_max_horizon", "mvs_input_observations", "public_sound_fixture",
+            "sdk_sound_reference", "libretro_audio_contract", "mvs_audio_call_corpus",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
+
+    def test_native_call_lane_requires_success_and_rejection_counts(self) -> None:
+        text = "Start 1: mvs_audio_call_corpus\nStart 2: mvs_import_fuzz_corpus\n100% tests passed out of 2\n"
+        for success, rejected in ((0, 14), (30, 0), (30, 14)):
+            with self.subTest(success=success, rejected=rejected), \
+                    mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
+                        [], 0, text+f"MVS_AUDIO_CALLS success={success} rejected={rejected} seed=51a7c0de\n", "")), \
+                    mock.patch.object(verify_sdk, "preserve_output", return_value="a"*64):
+                if success and rejected:
+                    self.assertEqual(verify_sdk.collect_audio_call_lane("sdk-debug")["ctest_cases"], 2)
+                else:
+                    with self.assertRaises(verify_sdk.VerificationError):
+                        verify_sdk.collect_audio_call_lane("sdk-debug")
 
     def test_mvs_lane_rejects_omitted_failure_diagnostics(self) -> None:
         names = sorted(verify_sdk.CTEST_CASES["mvs"])
