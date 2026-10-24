@@ -3417,6 +3417,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_phase07_causal_outcomes_need_local_chip_correlated_fire(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
+        frame_cycles = 202752
 
         def frame(frame_id: int, mask: int, *, key_on: int = 0,
                   key_off: int = 0, ssg_volume: int = 0,
@@ -3425,7 +3426,7 @@ class ImporterTests(unittest.TestCase):
                   native: int = 0, reset: bool = False) -> dict[str, object]:
             return {
                 "frame": frame_id, "input_mask": mask,
-                "elapsed_cycles": 100, "audio_frames": 5,
+                "elapsed_cycles": frame_cycles, "audio_frames": 5,
                 "chip": {
                     "chip_reset": reset, "chip_clocks": 100,
                     "fm_key_on_writes": key_on,
@@ -3483,6 +3484,10 @@ class ImporterTests(unittest.TestCase):
                 "release": window(30, [0, 0, 0]),
             }},
         }
+        for window_name, excess in (("fire", 1), ("release", 3)):
+            for row in recordings["action"]["windows"][window_name][
+                    "frame_observations"]:
+                row["elapsed_cycles"] = frame_cycles + excess
         with mock.patch.object(qualification, "_phase07_recording_pcm",
                                side_effect=lambda recording, name:
                                pcm.get((recording["role"], name))):
@@ -3492,6 +3497,17 @@ class ImporterTests(unittest.TestCase):
             "music": "pass", "fire": "pass", "release": "pass",
             "overall": "pass",
         })
+
+        pcm[("control", "music")] = fire_block * 2
+        with mock.patch.object(qualification, "_phase07_recording_pcm",
+                               side_effect=lambda recording, name:
+                               pcm.get((recording["role"], name))):
+            divergent_history = qualification._phase07_calibration_outcomes(
+                recordings, {"overall": "pass"})
+        self.assertEqual(divergent_history["music"], "unknown")
+        self.assertEqual(divergent_history["fire"], "unknown")
+        self.assertEqual(divergent_history["overall"], "unknown")
+        pcm[("control", "music")] = common_block * 2
 
         action_fire = recordings["action"]["windows"]["fire"]
         action_fire["chip_frames"][1]["fm_key_on_writes"] = 0
@@ -3506,6 +3522,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_phase07_causal_outcomes_reject_misaligned_and_reset_windows(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
+        frame_cycles = 202752
 
         pcm = struct.pack("<10h", *([100] * 10))
         effect_pcm = struct.pack("<10h", *([200] * 10))
@@ -3525,7 +3542,7 @@ class ImporterTests(unittest.TestCase):
             return {"first_frame": first, "last_frame": first,
                     "frame_observations": [{
                         "frame": first, "input_mask": mask,
-                        "elapsed_cycles": 100, "audio_frames": 5}],
+                        "elapsed_cycles": frame_cycles, "audio_frames": 5}],
                     "chip_frames": [{"frame": first, **chip}]}
 
         action = {"role": "action", "windows": {
@@ -3567,20 +3584,58 @@ class ImporterTests(unittest.TestCase):
                 recordings, {"overall": "pass"})
         self.assertEqual(reset["fire"], "unknown")
 
+    def test_phase07_alignment_uses_sample_prefixes_and_supported_clock_excess(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        frame_cycles = 202752
+        max_excess = 131
+
+        def frames(audio: list[int], cycles: list[int], first: int = 10
+                   ) -> list[dict[str, int]]:
+            return [{"frame": first + offset,
+                     "audio_frames": audio[offset],
+                     "elapsed_cycles": cycles[offset]}
+                    for offset in range(len(audio))]
+
+        left = frames([2, 3], [frame_cycles + 25, frame_cycles - 25])
+        right = frames([2, 3], [frame_cycles - 25, frame_cycles + 25])
+        self.assertTrue(qualification._phase07_aligned_windows(left, right))
+
+        # Equal per-window totals do not excuse a different sample position at
+        # the first guest-frame boundary.
+        self.assertFalse(qualification._phase07_aligned_windows(
+            frames([3, 2], [frame_cycles, frame_cycles]), right))
+        self.assertFalse(qualification._phase07_aligned_windows(
+            left, frames([2, 3], [frame_cycles, frame_cycles], first=11)))
+
+        # Per-frame actual clocks are bounded by the frame budget plus the
+        # proven 131-clock supported atomic excess, and common-history pairs
+        # may differ cumulatively by at most that excess.
+        self.assertFalse(qualification._phase07_aligned_windows(
+            frames([2], [frame_cycles + max_excess + 1]),
+            frames([2], [frame_cycles])))
+        self.assertFalse(qualification._phase07_aligned_windows(
+            frames([2, 3], [frame_cycles + 100, frame_cycles - 100]),
+            frames([2, 3], [frame_cycles - 100, frame_cycles + 100])))
+        self.assertFalse(qualification._phase07_aligned_windows(
+            [{"frame": 10, "audio_frames": 2}],
+            frames([2], [frame_cycles])))
+        self.assertFalse(qualification._phase07_aligned_windows(
+            frames([0], [frame_cycles]), frames([0], [frame_cycles])))
+
     def test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         spec = {"name": "fire", "first_frame": 3, "last_frame": 4}
         pcm = struct.pack("<hhhhhhhh", 1, -1, 2, -2, 3, -3, 4, -4)
         observation = {
             "name": "fire", "first_frame": 3, "last_frame": 4,
-            "completed_frames": 2, "actual_cycles": 200,
+            "completed_frames": 2, "actual_cycles": 405504,
             "audio_frames_generated": 4, "audio_frames_delivered": 4,
             "audio_frames_discarded": 0, "pcm_bytes": len(pcm),
             "frame_observations": [
                 {"frame": 3, "input_mask": 0x40,
-                 "elapsed_cycles": 100, "audio_frames": 2},
+                 "elapsed_cycles": 202752, "audio_frames": 2},
                 {"frame": 4, "input_mask": 0x40,
-                 "elapsed_cycles": 100, "audio_frames": 2},
+                 "elapsed_cycles": 202752, "audio_frames": 2},
             ],
             "chip_observation": {"register_events": [
                 {"register": 0x28, "value": 0xf0}],
@@ -3666,12 +3721,12 @@ class ImporterTests(unittest.TestCase):
         ]
         observation = {
             "name": "fire", "first_frame": 3, "last_frame": 4,
-            "completed_frames": 2, "actual_cycles": 200,
+            "completed_frames": 2, "actual_cycles": 405504,
             "audio_frames_generated": 4, "audio_frames_delivered": 4,
             "audio_frames_discarded": 0, "pcm_bytes": 16,
             "frame_observations": [
                 {"frame": frame, "input_mask": 0x40,
-                 "elapsed_cycles": 100, "audio_frames": 2}
+                 "elapsed_cycles": 202752, "audio_frames": 2}
                 for frame in (3, 4)
             ],
             "chip_observation": chip,
