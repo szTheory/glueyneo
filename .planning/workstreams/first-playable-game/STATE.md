@@ -1,8 +1,8 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: awaiting_human_action
-stopped_at: Plan07-05 Task02 audio-control-only mode verified; desktop availability pending
+status: executing
+stopped_at: Recovery unblocks Plan07-06 headless execution; Plan05 awaits desktop
 last_updated: "2026-10-24T20:54:56Z"
 last_activity: 2026-10-24
 state_head: 546d69e1
@@ -14,7 +14,7 @@ progress:
 milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
-current_plan: 5
+current_plan: 6
 last_activity_desc: Phase07 incomplete 4/7, Plan05 1/2. Bounded audio-control-only mode committed and verified, affected CTest 3/3 and replay units 15/15. No new foreground run. Awaiting desktop availability for the remaining actual controls; full integration remains separate.
 ---
 
@@ -22,12 +22,12 @@ last_activity_desc: Phase07 incomplete 4/7, Plan05 1/2. Bounded audio-control-on
 
 Phase06 accepted on 2026-10-23: four plans, 18/18 goal truths, and 9/9
 automated UAT checks; GAME-03/GAME-04 are Complete. Phase07 planning passed
-after two revisions and covers 17 tasks in six waves. Plans07-01–04 are
+after two revisions and covers 17 tasks in five waves. Plans07-01–04 are
 complete; Phase07 remains incomplete at 4/7 plans.
 
 ## Current Position
 
-Phase 07: Sound and Scenario Qualification — current plan 5 of 7
+Phase 07: Sound and Scenario Qualification — current plan 6 of 7; Plan05 remains pending desktop
 
 ## Phase07 planning evidence
 
@@ -73,23 +73,21 @@ Phase 07: Sound and Scenario Qualification — current plan 5 of 7
 
 ## Next action
 
-Continue authorized inline execution at Plan07-05 Task02. The explicit
-`--frontend-audio-controls-only` mode now bounds actual sound controls to at most
-four frontend windows, stopping before the ten visual boots. RED `c2446682` and
-GREEN `546d69e1` passed the affected CTest gate3/3 in137.62seconds and replay
-units15/15. No new GUI ran during this continuation; desktop availability is
-pending. Its production paired
-and route controls are prepared, with complete PCM/RGB/chip/input/clock binding.
-The user-selected single foreground check passed and closed. An entry/fire
-selector defect was then repaired and verified from retained data without another
-window. The additional actual controls and final integration still need a suitable
-desktop window. The prior availability answer covered the one check completed;
-do not start more foreground runs silently. Keep ordinary work headless. This is
-resource scheduling, not a new development permission or lifetime observation
-limit. Complete Task02 and then Plans06/07 inside the same execute step.
-Plan05 is1/2; Phase07 remains4/7. No SUMMARY exists. See the
-[checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md).
-Named verification/UAT and shipping have not started and retain their pauses.
+User-directed execution recovery on2026-10-24: continue Plan07-06 headlessly.
+The previous Plan05→06 dependency was administrative: installed C sound and
+public fuzz/CI consume the native API and isolation evidence already delivered
+by Plans02–03. Corrected Plan06 depends on02/03 in Wave4 alongside05. Plan07
+now joins05 and06 in Wave5, retaining every final evidence/review requirement.
+Installed OpenGSD plan structure checks pass and its DAG marks06 ready.
+
+Plan05 remains1/2 with actual audio controls and affected final frontend
+integration pending desktop availability. This is a local resource constraint,
+not a whole-project blocker. Do not relaunch foreground checks or add harness
+features while waiting without a concrete failing requirement. Preserve the
+existing receipts, unknown physical claims and all acceptance criteria.
+Finish06's installed consumer tracer, then bounded public corpus/CI integration.
+Only after both05 and06 complete may07 reconcile final claims/review.
+No named verification/UAT or shipping step has started.
 
 Provisional cross-emulator efficiency lessons are in
 [07-LEARNINGS.md](phases/07-sound-and-scenario-qualification/07-LEARNINGS.md),
@@ -140,7 +138,7 @@ workflow/model pauses and the public/private evidence split.
 Last Activity: 2026-10-24
 
 Last session: 2026-10-24T20:54:56Z
-Stopped at: Plan07-05 Task02 audio-control-only mode verified; desktop availability pending
+Stopped at: Recovery unblocks Plan07-06 headless execution; Plan05 awaits desktop
 Resume file: .planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md
 
 ## Performance Metrics

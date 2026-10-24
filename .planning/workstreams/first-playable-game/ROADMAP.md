@@ -59,7 +59,7 @@ its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
 Phase07 discussion and planning are complete: seven checked plans contain
-17 tasks across six waves. Plans07-01–04 are complete. Plan07-04 repaired compact
+17 tasks across five waves. Plans07-01–04 are complete. Plan07-04 repaired compact
 audio-bank addressing and passed frozen private native music, fire, and release
 checks after rerunning the accepted visual predicates. Frontend device playback
 and remaining phase criteria are not qualified. Next is Plan07-05, actual

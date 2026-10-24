@@ -432,3 +432,14 @@ Plan05 remains1/2, Phase07 remains4/7, no SUMMARY or new acceptance claim. Actua
 controls and final affected integration remain required; Plans06/07 remain behind
 Plan05. Named verify-work/UAT/shipping have not started. Continue this same execute
 step once desktop availability is established; keep independent work headless.
+
+
+## Scheduling recovery — 2026-10-24
+
+The user requested an efficient unblocking path. Plan05 remains incomplete and
+resource-waiting; it no longer prevents independent Plan06 public consumer/fuzz/CI
+execution. Plan06 now depends on completed02/03 in Wave4; final Plan07 depends on
+both05 and06. Installed plan structure and DAG readiness checks pass. No runtime
+acceptance threshold, evidence requirement or physical claim changed. Continue
+real headless deliverables rather than adding more qualification plumbing while
+the shared desktop is unavailable. Full-phase acceptance still needs05.
