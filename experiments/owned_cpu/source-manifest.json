@@ -152,7 +152,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/state-inventory.json",
-      "sha256": "08776b1fb1b37b23fa8d8d696f1d189117b250afe2cfc9eaef8502f531303f8c",
+      "sha256": "2db1c750243af1509ab9d5e98327966b631fc69fef5a55649d67b3c7681a5bb3",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
