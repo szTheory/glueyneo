@@ -4035,7 +4035,7 @@ static void check_sound_compact_audio_bank_windows(void) {
         uint16_t first;
         uint16_t last;
     } cases[] = {
-        {0u, 0x1eu, 11u, 0xf000u, 0xf000u, 0xffffu},
+        {0u, 0x1eu, 11u, 0xf000u, 0xf000u, 0xf7ffu},
         {1u, 0x0eu, 12u, 0xe000u, 0xe000u, 0xefffu},
         {2u, 0x06u, 13u, 0xc000u, 0xc000u, 0xdfffu},
         {3u, 0x02u, 14u, 0x8000u, 0x8000u, 0xbfffu},
