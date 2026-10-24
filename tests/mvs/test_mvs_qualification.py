@@ -2581,6 +2581,7 @@ class ImporterTests(unittest.TestCase):
         self.assertTrue(callable(resolve_review),
                         "maintained visual-review validator is required")
 
+        Path("local/qualification").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir="local/qualification") as temporary:
             capture = Path(temporary) / "frame.png"
             capture.write_bytes(b"synthetic capture identity")
@@ -5416,6 +5417,7 @@ class ImporterTests(unittest.TestCase):
         import shutil
         from tools.mvs import qualify_local_boot as qualification
 
+        Path("local/qualification").mkdir(parents=True, exist_ok=True)
         temporary_root = Path(tempfile.mkdtemp(
             prefix="phase06-calibration-contract-",
             dir="local/qualification")).relative_to(Path.cwd())
