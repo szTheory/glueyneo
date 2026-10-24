@@ -950,6 +950,9 @@ def run_consumer(runner: Runner, source_root: Path, prefix: Path, fixture: Path,
         sys.executable, str(source_root / "tests/consumers/test_playable_install.py"),
         "--prefix", str(prefix), "--consumer", str(consumer), "--fixture", str(diagnostic_fixture),
         "--core", str(core),
+        "--sound-consumer", str(consumer_build / "glueyneo-installed-sound"),
+        "--sound-reference-consumer", str(fixture.parent / "sound_consumer_reference"),
+        "--sound-fixture", str(fixture.parent / "public-sound-mvs.bin"),
     ])
 
 

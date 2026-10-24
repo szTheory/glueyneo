@@ -565,6 +565,24 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(public_sound_fixture PROPERTIES
     LABELS "public-fixture;mvs-audio-contract" TIMEOUT 180)
 
+  add_executable(sound_consumer_reference tests/consumers/sound_consumer.c
+    tests/fixture/public_sound_guest.c)
+  target_link_libraries(sound_consumer_reference PRIVATE Glueyneo::glueyneo)
+  set_target_properties(sound_consumer_reference PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(MSVC)
+    target_compile_options(sound_consumer_reference PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sound_consumer_reference PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sound_consumer_reference)
+  add_dependencies(sound_consumer_reference glueyneo-public-sound-fixture)
+  set(GLUEYNEO_SOUND_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/public-sound-reference.trace")
+  add_test(NAME sdk_sound_reference COMMAND sound_consumer_reference
+    "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}" --trace "${GLUEYNEO_SOUND_REFERENCE}")
+  set_tests_properties(sdk_sound_reference PROPERTIES
+    FIXTURES_SETUP sdk_sound_reference LABELS "public-fixture;mvs-audio-contract" TIMEOUT 30)
+
   add_executable(libretro_callback_test tests/libretro/callback_harness.c)
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
@@ -1005,10 +1023,12 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
             --case build-shared)
   add_test(NAME sdk_package_consumers_static
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
-            --case consumers-static)
+            --case consumers-static --sound-reference "${GLUEYNEO_SOUND_REFERENCE}")
   add_test(NAME sdk_package_consumers_shared
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
-            --case consumers-shared)
+            --case consumers-shared --sound-reference "${GLUEYNEO_SOUND_REFERENCE}")
+  set_tests_properties(sdk_package_consumers_static sdk_package_consumers_shared
+    PROPERTIES FIXTURES_REQUIRED sdk_sound_reference)
   add_test(NAME sdk_package_docs_static
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
             --case docs-static)

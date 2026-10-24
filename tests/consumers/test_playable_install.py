@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 
 def sha256(path: Path) -> str:
@@ -25,6 +26,9 @@ def main() -> int:
     parser.add_argument("--consumer", type=Path, required=True)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--core", type=Path)
+    parser.add_argument("--sound-consumer", type=Path, required=True)
+    parser.add_argument("--sound-reference-consumer", type=Path, required=True)
+    parser.add_argument("--sound-fixture", type=Path, required=True)
     args = parser.parse_args()
     prefix = args.prefix.resolve()
     consumer = args.consumer.resolve()
@@ -48,11 +52,29 @@ def main() -> int:
                          check=False, timeout=30)
     if run.returncode or '"outcome":"pass"' not in run.stdout:
         raise SystemExit("out-of-tree installed C consumer failed its diagnostic")
+    with tempfile.TemporaryDirectory(prefix="glueyneo-installed-sound-") as temporary:
+        traces = []
+        for index, executable in enumerate((args.sound_reference_consumer, args.sound_consumer)):
+            trace = Path(temporary) / f"{index}.trace"
+            sound = subprocess.run([str(executable), str(args.sound_fixture), "--trace", str(trace)],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=30)
+            if sound.returncode or not sound.stdout.startswith("SDK_SOUND "):
+                raise SystemExit("installed or reference sound consumer failed")
+            record = json.loads(sound.stdout.removeprefix("SDK_SOUND "))
+            if (record.get("outcome") != "pass" or record.get("frames") != 4 or
+                    any(record.get(key) != "pass" for key in ("tone", "fire", "release")) or
+                    not 0 < trace.stat().st_size <= 2 * 1024 * 1024):
+                raise SystemExit("sound consumer lacks bounded signal/controls evidence")
+            traces.append(trace.read_bytes())
+        if traces[0] != traces[1]:
+            raise SystemExit("installed sound PCM/video differs from in-tree reference")
     result = {
         "schema": "glueyneo.playable-install-consumer/v1",
         "status": "pass",
         "fixture_sha256": sha256(fixture),
         "installed_native_consumer": "pass",
+        "installed_sound_consumer": "pass",
+        "sound_native_transfer": "exact",
         "installed_libretro_core": "pass" if core and core.is_file() else "unknown",
     }
     if core and core.is_file():

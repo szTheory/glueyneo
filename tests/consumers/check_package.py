@@ -505,6 +505,8 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "tests" / "consumers" / "CMakeLists.txt", destination / "CMakeLists.txt")
     shutil.copy2(ROOT / "tests" / "consumers" / "header.cpp", destination / "header.cpp")
     shutil.copy2(ROOT / "examples" / "diagnostic.c", destination / "diagnostic.c")
+    shutil.copy2(ROOT / "tests/consumers/sound_consumer.c", destination / "sound_consumer.c")
+    shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
 
 
 def parse_consumer_record(output: str, marker: str) -> dict[str, object]:
@@ -675,7 +677,7 @@ def verify_missing_component_control(layout: dict[str, Path], component: str) ->
         backup.rename(path)
 
 
-def case_consumers(variant: str) -> None:
+def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
     work = new_work_dir(f"consumers-{variant}")
     package = build_package(variant, work)
     old_prefix = package["prefix"]
@@ -761,6 +763,26 @@ def case_consumers(variant: str) -> None:
         cxx_output = run([str(cxx_executable)]).stdout
     c_record = parse_consumer_record(c_output, "SDK_CONSUMER ")
     cxx_record = parse_consumer_record(cxx_output, "SDK_CONSUMER_CPP ")
+    sound_executable = consumer_build / ("glueyneo-installed-sound.exe" if sys.platform == "win32"
+                                       else "glueyneo-installed-sound")
+    sound_fixture, sound_trace = work / "public-sound-mvs.bin", work / "installed-sound.trace"
+    def run_sound(arguments):
+        if variant == "shared":
+            return run_with_loader_trace(sound_executable, arguments, layout)
+        return run([str(sound_executable), *arguments]).stdout
+    run_sound(["--write-fixture", str(sound_fixture)])
+    sound_output = run_sound([str(sound_fixture), "--trace", str(sound_trace)])
+    sound_record = parse_consumer_record(sound_output, "SDK_SOUND ")
+    # Loader tracing intentionally contains paths; only the program's public
+    # record is product output. Keep loader diagnostics in the existing lane.
+    require_public_cli_output(json.dumps(sound_record), (ROOT, work, relocated_prefix, Path.home()))
+    if sound_reference is None:
+        raise CheckError("Current in-tree sound reference is required for exact installed transfer parity")
+    if (not 0 < sound_reference.stat().st_size <= 2 * 1024 * 1024 or
+            sound_reference.stat().st_size != sound_trace.stat().st_size or
+            sound_reference.read_bytes() != sound_trace.read_bytes()):
+        raise CheckError("Installed PCM/video trace differs from current in-tree reference")
+    sound_record["native_transfer"] = "exact"
 
     wrong_expected_output = [str(c_executable), str(fixture), "--expect-arithmetic", "11"]
     if variant == "shared" and sys.platform == "win32":
@@ -813,7 +835,7 @@ def case_consumers(variant: str) -> None:
         "fixture_sha256": sha256(fixture),
         "relocation": "pass; installed runner and C/C++ consumers used moved prefix; no producer include/build paths",
         "loader_resolution": "moved prefix" if variant == "shared" else "static archive",
-        "lanes": {"C": c_record, "C++": cxx_record},
+        "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record},
         "runner_diagnostic": runner_record,
         "negative_controls": {"outcome": "pass", "checks": control_results},
         "assertions": (
@@ -1125,6 +1147,8 @@ def main() -> int:
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--suite", help="Configure/build and run one named CTest suite")
     choice.add_argument("--case", help="Run one CTest child case without suite dispatch")
+    parser.add_argument("--sound-reference", type=Path,
+                        help="current CTest fixture's in-tree public sound trace")
     args = parser.parse_args()
     try:
         if args.suite:
@@ -1132,7 +1156,7 @@ def main() -> int:
         elif args.case in {"build-static", "build-shared"}:
             case_build(args.case.removeprefix("build-"))
         elif args.case in {"consumers-static", "consumers-shared"}:
-            case_consumers(args.case.removeprefix("consumers-"))
+            case_consumers(args.case.removeprefix("consumers-"), args.sound_reference)
         elif args.case in {"docs-static", "docs-shared"}:
             case_docs_variant(args.case.removeprefix("docs-"))
         elif args.case == "docs-readme":
