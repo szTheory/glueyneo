@@ -3918,8 +3918,8 @@ class ImporterTests(unittest.TestCase):
             chip.update(overrides)
             return {"chip_observation": chip,
                     "board_observations": [
-                        {"sound_cpu_cycles": 100},
-                        {"sound_cpu_cycles": 200},
+                        {"sound_cpu_cycles": 100, "sound_cpu_reset": False},
+                        {"sound_cpu_cycles": 200, "sound_cpu_reset": False},
                     ]}
 
         families = qualification._phase07_family_classification({
@@ -3938,6 +3938,15 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(families["adpcm_a"], "register_activity_without_sample_reads")
         self.assertEqual(families["adpcm_b"], "decoder_activity_without_native_output")
         self.assertEqual(families["sound_cpu_execution"], "cycles_advanced")
+        for reset in (True, None):
+            row = window()
+            if reset is None:
+                row["board_observations"][-1].pop("sound_cpu_reset")
+            else:
+                row["board_observations"][-1]["sound_cpu_reset"] = reset
+            rejected = qualification._phase07_family_classification({
+                "action": {"windows": {"music": row}}})
+            self.assertEqual(rejected["sound_cpu_execution"], "no_cycle_progress")
 
     def test_phase06_frontend_dispatch_requires_actual_bound_predicates(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -6420,6 +6429,7 @@ def main() -> int:
             ImporterTests("test_phase06_calibration_forwards_bounded_capture_window"),
             ImporterTests("test_phase07_sound_windows_require_bounded_aligned_non_silent_pcm"),
             ImporterTests("test_phase07_sound_contract_option_is_bound_to_active_scene"),
+            ImporterTests("test_phase07_family_status_never_equates_register_writes_with_output"),
             ImporterTests("test_phase07_frontend_traces_audio_before_visual_campaign"),
             ImporterTests("test_phase07_frontend_accepts_bound_sound_contract"),
             ImporterTests("test_native_sound_window_capture_is_bounded_and_input_aligned"),
