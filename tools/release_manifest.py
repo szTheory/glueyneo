@@ -34,6 +34,10 @@ SOURCE_PATHS = (
     "src",
     "tests",
     "third_party/unity",
+    "third_party/libretro",
+    "third_party/zlib",
+    "third_party/chips",
+    "third_party/ymfm",
     "tools/diagnostic",
     "tools/release_manifest.py",
     "tools/release_state.py",
@@ -295,8 +299,11 @@ def build_archives(repo: Path, commit: str, output_dir: Path) -> dict[str, objec
         example = sdk_root / "consumer-example"
         (example / "source").mkdir(parents=True)
         shutil.copy2(source_root / "tests/consumers/CMakeLists.txt", example / "source/CMakeLists.txt")
+        shutil.copy2(source_root / ".release-please-manifest.json", example / "source/.release-please-manifest.json")
         shutil.copy2(source_root / "tests/consumers/header.cpp", example / "source/header.cpp")
         shutil.copy2(source_root / "examples/diagnostic.c", example / "source/diagnostic.c")
+        shutil.copy2(source_root / "tests/consumers/sound_consumer.c", example / "source/sound_consumer.c")
+        shutil.copy2(source_root / "tests/fixture/public_sound_guest.c", example / "source/public_sound_guest.c")
         installed_files = [p for p in sorted(sdk_root.rglob("*")) if p.is_file()]
         assets = [{"path": p.relative_to(sdk_root).as_posix(), "size": p.stat().st_size,
                    "sha256": sha256_file(p)} for p in installed_files]

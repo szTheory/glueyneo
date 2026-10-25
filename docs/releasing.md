@@ -39,6 +39,15 @@ output does not authorize publication; the API tag target, draft state, exact
 asset inventory, downloaded bytes, rebuild, consumers, and content gate are
 independent required checks.
 
+Before release staging, the existing Linux Clang CI job builds an extracted
+source archive and relocates the static/shared SDK consumers at a synthetic
+`9.8.7` release version. The consumer uses the copied root manifest and keeps
+`find_package` exact-version matching; a mismatched installed version fails.
+The source archive includes the pinned runtime dependencies and their notices,
+and the SDK example includes its manifest and public sound fixture sources.
+This checks version bumps and archive completeness without another CI job or
+commercial media. Hosted incremental cost is not yet measured.
+
 For a failed staging or verification run, rerun that workflow run or dispatch
 the workflow with the existing tag. Recovery still reads the root manifest and
 requires its tag and version to match. The workflow does not depend on an event
@@ -61,10 +70,10 @@ local release logic only. The public
 [szTheory/glueyneo repository](https://github.com/szTheory/glueyneo) now has
 hosted CI and strict main protection. Exact observations and failed attempts
 are recorded in the
-[hosted qualification receipt](../.planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md).
+[historical hosted qualification receipt](https://github.com/szTheory/glueyneo/blob/6141928562903c1e3cdd8055fc42b8b16e1ad267/.planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md).
 The owner reports a release App installed for this repository and the
 `RELEASE_APP_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret configured; the
-[setup checkpoint](../.planning/phases/03-distributable-release-qualification/03-RELEASE-APP-SETUP.md)
+[historical setup checkpoint](https://github.com/szTheory/glueyneo/blob/6141928562903c1e3cdd8055fc42b8b16e1ad267/.planning/phases/03-distributable-release-qualification/03-RELEASE-APP-SETUP.md)
 records that report without inspecting the live permission grant or secret
 value. App token/event behavior, first-time fork approval/execution, an
 independently approved protected merge and actual release publication remain

@@ -57,7 +57,9 @@ cmake --build build/consumer-shared --parallel 2
 ```
 <!-- docs:installed-commands:end -->
 
-The consumer project calls `find_package(Glueyneo 0.1.0 EXACT CONFIG REQUIRED)`.
+The consumer reads the release manifest and calls
+`find_package(Glueyneo "${GLUEYNEO_CONSUMER_VERSION}" EXACT CONFIG REQUIRED)`.
+It requires that exact release version, including after a version bump.
 For lifecycle, ownership, status strings, and allocation-failure recovery, see
 [Ownership, lifecycle, and errors](docs/ownership-and-errors.md). The malformed
 manifest recovery is the final `--recovery` command above: it expects
