@@ -28,38 +28,52 @@ coverage:
     description: Current-head checks and independent review precede protected expected-head merges.
     human_judgment: false
     verification:
-      - {kind: integration, ref: '03-DELIVERY-RECEIPT.json protected repairs and final PR9', status: pass}
-      - {kind: unit, ref: 'tests/workflow/test_ci_policy.py', status: pass}
+      - kind: integration
+        ref: 03-DELIVERY-RECEIPT.json protected repairs and final PR9
+        status: pass
+      - kind: unit
+        ref: tests/workflow/test_ci_policy.py
+        status: pass
   - id: D2
     requirement: BUILD-04
     description: Exercised compiler/SDK/OS identities are recorded at the released source.
     human_judgment: false
     verification:
-      - {kind: integration, ref: '03-PUBLISHED-CI-AGGREGATE.json at fdc241e0f554d61c7a270cad141fd51c2aa2b334', status: pass}
+      - kind: integration
+        ref: 03-PUBLISHED-CI-AGGREGATE.json at fdc241e0f554d61c7a270cad141fd51c2aa2b334
+        status: pass
   - id: D3
     requirement: DEL-01
     description: Always-started required CI aggregate has positive denominators and measured matrix cost.
     human_judgment: false
     verification:
-      - {kind: integration, ref: 'https://github.com/szTheory/glueyneo/actions/runs/40222108429', status: pass}
+      - kind: integration
+        ref: https://github.com/szTheory/glueyneo/actions/runs/40222108429
+        status: pass
   - id: D4
     requirement: DEL-03
     description: App draft/recovery/retry and final publication are observed with scoped authority and revocation.
     human_judgment: false
     verification:
-      - {kind: integration, ref: '03-DELIVERY-RECEIPT.json held_retry_qualification and publication', status: pass}
+      - kind: integration
+        ref: 03-DELIVERY-RECEIPT.json held_retry_qualification and publication
+        status: pass
   - id: D5
     requirement: DEL-04
     description: All five anonymous public downloads match the trusted workflow manifest; real consumers pass.
     human_judgment: false
     verification:
-      - {kind: integration, ref: '03-PUBLISHED-DOWNLOADS.json and 03-PUBLISHED-LOCAL-CONSUMER.json', status: pass}
+      - kind: integration
+        ref: 03-PUBLISHED-DOWNLOADS.json and 03-PUBLISHED-LOCAL-CONSUMER.json
+        status: pass
   - id: D6
     requirement: DEL-05
     description: Released tree/history/archives and retained notices pass bounded content/rights checks.
     human_judgment: false
     verification:
-      - {kind: integration, ref: '03-PUBLISHED-CONTENT.json', status: pass}
+      - kind: integration
+        ref: 03-PUBLISHED-CONTENT.json
+        status: pass
 ---
 
 # Phase 03 Plan 05: Qualified diagnostic SDK delivery

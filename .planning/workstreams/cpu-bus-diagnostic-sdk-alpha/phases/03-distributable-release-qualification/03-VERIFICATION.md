@@ -1,6 +1,6 @@
 ---
 phase: 03-distributable-release-qualification
-verified: 2026-10-25T19:17:58Z
+verified: 2026-10-25T19:47:33Z
 status: passed
 score: 20/20 must-haves verified
 covered_files:
@@ -30,8 +30,15 @@ covered_files:
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-REVIEW-DISPOSITION.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-REVIEW.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UAT-AUTOMATION.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UAT.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-VALIDATION.md"
-covered_digest: "v3:sha256:c3a952fa117cbd22005a48f4e6cbf36769e23a76bea8656e370e105d62cc6090"
+  - "docs/testing.md"
+  - "tests/consumers/test_release_consumer.py"
+  - "tests/workflow/test_ci_policy.py"
+  - "tests/workflow/test_public_content.py"
+  - "tools/verify_sdk.py"
+covered_digest: "v3:sha256:d270c991900ee8eba83d647dfda0c3e0e81aa24f433c7aa398631e71887430f7"
 behavior_unverified: 0
 overrides_applied: 1
 overrides:
@@ -40,12 +47,9 @@ overrides:
     accepted_by: "project owner"
     accepted_at: "2026-10-25"
 re_verification:
-  previous_status: gaps_found
-  previous_score: "13/20"
-  gaps_closed:
-    - "A complete unsigned SDK is now published and directly downloadable for tested source fdc241e0f554d61c7a270cad141fd51c2aa2b334; every current public asset matches the trusted manifest."
-    - "Protected exact-head review/checks, merge and trusted App release behavior are observed; the first live first-time fork trial is accepted as deferred by PROJECT-D-50."
-    - "The released source, selected history, bounded CI logs and all four published archives have a passing content/rights receipt."
+  previous_status: passed
+  previous_score: "20/20"
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
 decision_coverage:
@@ -58,15 +62,9 @@ advisory: []
 # Phase 03: Distributable Release Qualification Verification Report
 
 **Phase Goal:** As a release consumer, I want to download a complete unsigned SDK bound to a tested commit and rebuild or relocate it, so that I can reproduce its diagnostic under truthful support claims.
-**Verified:** 2026-10-25T19:17:58Z
+**Verified:** 2026-10-25T19:47:33Z
 **Status:** passed
-**Re-verification:** Yes — current evidence recheck after the 2026-10-07 gaps_found report.
-
-## Release Identity and Scope
-
-The public v0.2.1 release is bound to source commit fdc241e0f554d61c7a270cad141fd51c2aa2b334; its source archive SHA-256 is f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607. The exact-source checkout was clean at that commit. A fresh check of the public release API showed tag v0.2.1 published against that commit with all five assets uploaded.
-
-The release qualifies the bounded diagnostic SDK represented by that source commit. The later local gameplay/audio tree is outside this release's source identity and support claims. The later docs-only PR14 was reviewed at be9ceb1e869798c42f7219864a9e8f7db0814000 and is recorded as merged at b6319a251c535e24d214745396ca7e8e1fb92177; it does not change the published SDK source revision. CMake 3.20 remains unqualified, and no broad game, BIOS, video, audio, persistence or hardware compatibility claim follows from this release.
+**Re-verification:** Yes — owner refresh after the completed 2026-10-25 automated UAT; the prior goal verdict was 20/20.
 
 ## User Flow Coverage
 
@@ -74,10 +72,18 @@ User story: “As a release consumer, I want to download a complete unsigned SDK
 
 | Step | Expected | Evidence | Status |
 |------|----------|----------|--------|
-| Obtain the SDK | A complete unsigned release is public and tied to the tested commit. | GitHub release API returned HTTP 200 for v0.2.1, draft=false, target fdc241e; all five assets were uploaded. The four archives plus release manifest were streamed from the public download URLs and each size and SHA-256 matched 03-PUBLISHED-EXPECTED-MANIFEST.json. | ✓ VERIFIED |
-| Rebuild and relocate | The downloaded source rebuilds offline; installed static/shared SDK consumers run after relocation. | Release run 40222108594 passed downloaded-byte verification, offline source rebuild and relocated C consumers for Linux x86_64, macOS arm64 and Windows x86_64. 03-PUBLISHED-LOCAL-CONSUMER.json independently records a fresh local macOS rebuild and relocated static/shared diagnostic consumers from public bytes. | ✓ VERIFIED |
+| Obtain the SDK | A complete unsigned release is public and tied to the tested commit. | Dated download receipt records all five anonymous assets returned HTTP 200 and matched the trusted manifest by size and SHA-256; release and tag receipts bind them to fdc241e. This refresh did not fetch the assets again. | ✓ VERIFIED |
+| Rebuild and relocate | The downloaded source rebuilds offline; installed static/shared SDK consumers run after relocation. | Release run 40222108594 recorded downloaded-byte verification, offline source rebuild and relocated consumers for Linux x86_64, macOS arm64 and Windows x86_64. 03-PUBLISHED-LOCAL-CONSUMER.json records the separate macOS static/shared consumer. These exact-source receipts remain unchanged. | ✓ VERIFIED |
 | Identify support | Consumers can see exact exercised compilers, SDKs, OS images, architectures, build variants and outcomes, with unknowns explicit. | The published CI aggregate binds passing lanes to source fdc241e and records compiler/SDK/OS-image/configuration identities, positive assertion counts and measured durations. Release archive manifests identify GNU 13.3.0, AppleClang 17.0.0.17000013 and MSVC 19.51.36260.0. Public documentation keeps unsupported and untested combinations explicit. | ✓ VERIFIED |
-| Reproduce the diagnostic under those claims | The released diagnostic produces its expected result through real installed consumers. | The published release run's three downloaded-archive consumer jobs passed before publication. The exact-source local SDK matrix also passed 43 cases and 1,440 assertions; its local macOS identity is reported only as a local spot-check. | ✓ VERIFIED |
+| Reproduce the diagnostic under those claims | The released diagnostic produces its expected result through real installed consumers. | The dated release run records three downloaded-archive consumer jobs passing before publication. The separately recorded exact-source local SDK matrix passed 43 cases and 1,440 assertions; it is identified only as a local spot-check. | ✓ VERIFIED |
+
+## Release Identity and Scope
+
+The public v0.2.1 release is bound to source commit fdc241e0f554d61c7a270cad141fd51c2aa2b334; its source archive SHA-256 is f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607. The retained 2026-10-25 release receipts record the clean exact-source checkout, published tag and all five uploaded assets. This refresh did not repeat the network lookup, download, release build or consumer campaign.
+
+The release qualifies the bounded diagnostic SDK represented by that source commit. The later local gameplay/audio tree is outside this release's source identity and support claims. The later docs-only PR14 was reviewed at be9ceb1e869798c42f7219864a9e8f7db0814000 and is recorded as merged at b6319a251c535e24d214745396ca7e8e1fb92177; it does not change the published SDK source revision. CMake 3.20 remains unqualified, and no broad game, BIOS, video, audio, persistence or hardware compatibility claim follows from this release.
+
+The completed automated UAT contains 18/18 passing checks with no issues, pending, skipped or blocked items. The installed coverage classifier accepted all 17 plan deliverables across the five summaries, and the MVP user-story validator returned true. Repair source 70820d656b1b052ad8b4175449cd0de7e3c42575 changed only local verification harness/tests and documentation; all five current file digests match 03-UAT-AUTOMATION.json. It did not change the released source, archive or hosted run. The record preserves earlier failures and cancellations. Its broader all-tracked local source/history smoke correctly rejects two unchanged private findings (private-url and machine-identifier); that result is outside the published v0.2.1 scan and is not reported as a release pass or a new release failure.
 
 ## Goal Achievement
 
@@ -136,7 +142,7 @@ The installed verify.artifacts and verify.key-links queries returned total: 0 fo
 
 | Artifact | Data variable | Source | Produces real data | Status |
 |----------|---------------|--------|--------------------|--------|
-| Release identity | source_commit, asset names/sizes/digests | Exact versioned source and trusted release manifest | Yes; streamed current public bytes match all five expected records | ✓ FLOWING |
+| Release identity | source_commit, asset names/sizes/digests | Exact versioned source and trusted release manifest | Yes; the dated anonymous-download receipt records all five public assets matching the trusted manifest | ✓ FLOWING |
 | SDK consumer | Installed runner, fixture and C/C++ static/shared package outputs | Downloaded SDK archives | Yes; hosted platform consumers and fresh downloaded macOS consumer pass with diagnostic values | ✓ FLOWING |
 | Public-content gate | Source/history/log/archive inputs and rights rows | Exact release tree, selected commit history, bounded logs and published archives | Yes; actual four archives and 77 rights rows are represented | ✓ FLOWING |
 
@@ -144,11 +150,12 @@ The installed verify.artifacts and verify.key-links queries returned total: 0 fo
 
 | Behavior | Command/check | Result | Status |
 |----------|---------------|--------|--------|
-| Released source diagnostic and installed consumers | python3 tools/verify_sdk.py --suite matrix on the clean fdc241e checkout | Exit 0; 43 cases, 1,440 assertions, 10 lane executions, 6.73 s. This invocation ran on the local macOS host and is not counted as hosted-platform evidence. | ✓ PASS |
-| Publication is gated behind three downloaded consumers | python3 tests/workflow/test_release_recovery.py ReleaseRecoveryTests.test_release_workflow_keeps_publish_behind_three_downloaded_consumers | One named test passed; actual release run 40222108594 also passed all three consumer jobs before publication. | ✓ PASS |
-| No-new-release retry queries the existing tag without mutation | python3 tests/workflow/test_release_recovery.py ReleaseRecoveryTests.test_retry_queries_existing_draft_even_without_new_release_output | One named test passed; published no-op run 40222563029 succeeded without release mutation. | ✓ PASS |
-| Downloaded-byte set rejects mismatch/incompleteness | python3 tests/consumers/test_release_consumer.py ReleaseConsumerTests.test_downloaded_release_requires_exact_bytes_and_complete_archive_set | One named test passed; current public release downloads also match expected sizes and digests. | ✓ PASS |
-| Current public release exists and bytes are unchanged | GitHub release API lookup plus anonymous streaming downloads of all five v0.2.1 assets against 03-PUBLISHED-EXPECTED-MANIFEST.json | Release API 200, published, source fdc241e. All five downloads returned 200 and matched expected byte sizes and SHA-256 values. | ✓ PASS |
+| Released source diagnostic and installed consumers | Recorded command: python3 tools/verify_sdk.py --suite matrix on the clean fdc241e checkout | The prior goal verification recorded exit 0; 43 cases, 1,440 assertions, 10 lane executions, 6.73 s on local macOS. Not a hosted-platform result and not rerun in this refresh. | ✓ PASS (dated exact-source evidence) |
+| Publication is gated behind three downloaded consumers | Named workflow-order test and release run 40222108594 | The prior goal verification recorded the named test passing; the retained release receipt records all three consumer jobs passing before publication. | ✓ PASS (dated exact-source evidence) |
+| No-new-release retry queries the existing tag without mutation | Named retry test and published no-op run 40222563029 | The prior goal verification recorded the named test passing; the no-op receipt records build/stage/consumer/publish skipped with no release mutation. | ✓ PASS (dated exact-source evidence) |
+| Downloaded-byte set rejects mismatch/incompleteness | Named downloaded-byte test and 03-PUBLISHED-DOWNLOADS.json | The prior goal verification recorded the named test passing; the retained download receipt binds five public assets to the expected size/SHA-256 manifest. | ✓ PASS (dated exact-source evidence) |
+| Current repair-source release consumer | python3 tools/verify_sdk.py --suite release-consumer, as recorded in 03-UAT-AUTOMATION.json | Repair revision 70820d656b1b052ad8b4175449cd0de7e3c42575 passed 14/14 cases; recorded output SHA and current five path digests match the receipt. This is harness/source-tree evidence, not a new published release consumer. | ✓ PASS (recorded UAT evidence) |
+| Current repair-source recovery, scanner and wrapper controls | release-recovery49/49; content controls21/21; ci-policy2 groups; exports12/12; App scope6/6; native SDK8/8; real and fallback symlinks3/3 each; actionlint exit0 | All are recorded as passing in 03-UAT-AUTOMATION.json with zero symlink skips. The public-content selector runs controls before the actual local scan; the separate broad private-source/history smoke intentionally rejected the two unchanged private findings. | ✓ PASS (recorded UAT evidence; local/private scan rejection preserved) |
 
 ### Probe Execution
 
@@ -163,7 +170,7 @@ No phase-declared or conventional probe-*.sh files were found, and none are refe
 | DEL-01 | 03-03, 03-05 | Always-started conservative CI aggregate with counts and measured cost | ✓ SATISFIED | CI run 40222108429, seven evidence lanes, 1,159,842 checks and measured timing/cost fields. |
 | DEL-02 | 03-03, 03-05 | Protected current-check merges, independent review, issue/PR triage and observed bot/App operation | ✓ SATISFIED (PROJECT-D-50 override) | Exact-head review/checks, protected merges and trusted App release behavior observed. First live first-time fork is explicitly deferred and unverified. |
 | DEL-03 | 03-01, 03-04, 03-05 | Pinned release-please, single C version source, exact-commit draft staging and retry recovery | ✓ SATISFIED | v0.2.1 release run; held partial recovery and no-op retry receipts. |
-| DEL-04 | 03-01, 03-04, 03-05 | Refuse incomplete/wrong-commit publication and verify public download digests/consumer | ✓ SATISFIED | Named rejection/byte tests, gated release, live API and all five current asset hashes. |
+| DEL-04 | 03-01, 03-04, 03-05 | Refuse incomplete/wrong-commit publication and verify public download digests/consumer | ✓ SATISFIED | Named rejection/byte tests, gated release, and dated anonymous-download receipt with all five asset hashes. |
 | DEL-05 | 03-02, 03-04, 03-05 | Bounded source/docs/identity/log/archive scan and affirmative rights evidence | ✓ SATISFIED | Published-content receipt: zero findings, 77 rights rows, all four actual archives; limitations are disclosed. |
 
 ### Test Quality Audit
@@ -175,7 +182,7 @@ No phase-declared or conventional probe-*.sh files were found, and none are refe
 | tests/workflow/test_ci_policy.py, tests/sdk/test_matrix_evidence.py | BUILD-04, DEL-01, DEL-02 | Yes | 0 | 0 identified | Value and policy behavior | PASS |
 | tests/workflow/test_release_recovery.py, tests/workflow/test_release_identity.py, tests/workflow/test_release_build_reuse.py, tests/workflow/test_app_scope.py | DEL-02, DEL-03, DEL-04 | Yes | 0 | 0 identified; temporary files model inputs/fixtures | Value and state-transition behavior | PASS |
 
-The disabled-test scan found no skipped linked tests. Fixture writes are independent inputs; no test was found generating its expected value by invoking the system under test. The exact source's byte-mismatch, retry and workflow-order checks were individually run above.
+The disabled-test scan found no skipped linked tests. Fixture writes are independent inputs; no test was found generating its expected value by invoking the system under test. The exact source's byte-mismatch, retry and workflow-order checks were individually run in the dated verification. The repair UAT receipt adds 14 consumer cases and reports no skipped cases; its real and forced-fallback symlink cases pass3/3 each.
 
 ### Anti-Patterns Found
 
@@ -183,7 +190,7 @@ The disabled-test scan found no skipped linked tests. Fixture writes are indepen
 |------|------|---------|----------|--------|
 | 03-PUBLISHED-CI-AGGREGATE.json | — | Lane runner_id fields use local-* fallback labels alongside dated hosted image identities. | ⚠️ Warning | Do not treat this field as a physical runner identity. Live workflow job/run metadata and image labels establish hosted provenance; no physical-machine identity or performance claim is inferred. This does not weaken compiler/SDK/OS/configuration support evidence. |
 
-The 28-file review scan found no unreferenced TBD, FIXME or XXX markers. Its sole “placeholder” match is scanner-rule documentation describing synthetic canaries, not a stub or user-visible output. The disabled-test scan found no skips.
+The 28-file review scan found no unreferenced TBD, FIXME or XXX markers. The targeted refresh scan of the five repair files found no debt markers, empty user-visible implementation or TODO/HACK stub; “placeholder” matches are synthetic scanner canaries. The two empty-list returns in tools/verify_sdk.py are fail-safe empty-history cases, not output stubs. The broader private-source/history rejection is preserved and is not substituted for the published-content receipt.
 
 ### Advisory (New Scope, Unevidenced)
 
@@ -206,9 +213,9 @@ None. This user flow is exercised by the published downloads and actual compiled
 
 ### Gaps Summary
 
-None. The three previous gaps are closed by actual publication, current public-byte verification and protected hosted delivery evidence. The first-time fork observation is handled by the documented PROJECT-D-50 override, not reported as exercised.
+None. The earlier gaps report remains preserved byte-for-byte under history and is superseded by the dated publication, download and protected-delivery receipts. The current accepted score remains 20/20; completed UAT is 18/18 with no required human checks. The first-time fork observation is handled by the documented PROJECT-D-50 override, not reported as exercised. This refresh did not rerun the unchanged release/network campaign or expand hardware, hosted-platform or gameplay claims.
 
 ---
 
-_Verified: 2026-10-25T19:17:58Z_
+_Verified: 2026-10-25T19:47:33Z_
 _Verifier: the agent (gsd-verifier)_

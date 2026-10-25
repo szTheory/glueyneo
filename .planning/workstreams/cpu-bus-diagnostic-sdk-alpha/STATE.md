@@ -4,10 +4,10 @@ milestone: v0.1
 milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 status: completed
-stopped_at: Phase 03 complete — all phases complete
-last_updated: "2026-10-25T19:19:03.522Z"
+stopped_at: Phase 03 automated UAT complete — milestone audit next
+last_updated: "2026-10-25T19:49:06.205869Z"
 last_activity: 2026-10-25
-last_activity_desc: Phase 03 complete
+last_activity_desc: Phase 03 automated UAT 18/18; canonical verification 20/20
 state_head: ff53baacf5e10dac72dff7c7ecaf6eee54648c49
 progress:
   total_phases: 3
@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase03 complete; named verification/lifecycle checkpoint
+**Current focus:** Phase03 verified; milestone audit next
 **Current milestone:** v0.1 — CPU/bus diagnostic SDK alpha
 
 ## Current Position
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 Phase: 03
 Plan: 5 of5 complete (03-05 complete)
 Status: Phase03 COMPLETE; fresh goal verdict20/20,0 behavior-unverified, no required human UAT. All3 phases complete; workstream/milestone closeout is separate.
-Last activity: 2026-10-25 — Phase 03 complete
+Last activity: 2026-10-25 — Phase03 automated UAT18/18; canonical verdict20/20; no required human verification
 
 Progress: [██████████] 100% (three of three phases complete;39 execution-complete plans plus the answered historical01-17 checkpoint)
 
@@ -170,11 +170,15 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 ## Session Continuity
 
 Last session: 2026-10-25
-Stopped at: Phase03 andPlan03-05 complete; fresh goal verification20/20 passed; named workflow boundary.
+Stopped at: Phase03 and all5 plans complete; automated UAT18/18 and canonical goal verification20/20 pass. Named verify-work boundary.
 Resume file: None
 
-Next command: `$gsd-verify-work 03 --ws cpu-bus-diagnostic-sdk-alpha`. All active claims have machine evidence; close covered acceptance without new manual UAT. This next named workflow was not started. Workstream/milestone closeout remains separate.
+Next command: `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`. Milestone audit/archival was not started. No human UAT, summary approval, staffing approval or live-fork trial is required for this bounded release.
 
-The published [v0.2.1SDK](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1) is fixed at public source`fdc241e0f554d61c7a270cad141fd51c2aa2b334`. Later local gameplay/audio and private refs were not published. Public docsPR14 merged after exact-head review/CI; its mainCI40224207478 and release no-op40224207167 pass. Originalv0.2.0 and all failures remain unchanged.
+[Automated UAT](phases/03-distributable-release-qualification/03-UAT.md) and its [machine receipt](phases/03-distributable-release-qualification/03-UAT-AUTOMATION.json) record exact release/repair identities, test results, preserved failures and reopening conditions. PROJECT-D-45 was reaffirmed2026-10-25: use machine evidence by default, place valuable recurring coverage in existing local/CI entrypoints, and reopen only affected implementation/artifacts, inputs, environment, criteria or actual regressions. Administrative edits alone do not reopen accepted release evidence.
 
-Current closure: [03-VERIFICATION.md](phases/03-distributable-release-qualification/03-VERIFICATION.md) passes20/20 with0 behavior-unverified and approvedPROJECT-D-50 recorded. All27 workstream requirements are Complete. [Execution closeout](phases/03-distributable-release-qualification/03-EXECUTION-CLOSEOUT.md) records tool notices and residual limitations. Earlier pending/halted artifacts are dated provenance; do not reopen unchanged acceptance or staffing questions. Rawaggregate`local-*` labels remain a disclosed metadata warning; actual hostedrun/job/image evidence supports provenance. UNC/custom network packaging remains unsupported. The frozen Phase01 source-manifest mismatch is historical, not the current SDK acceptance oracle.
+The published [v0.2.1 SDK](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1) remains fixed at `fdc241e0f554d61c7a270cad141fd51c2aa2b334`. The local repair commit `70820d656b1b052ad8b4175449cd0de7e3c42575` improves verification fixtures; no new hosted run or public release is claimed. Consumer14/14, content controls21/21, recovery49/49, CI-policy2 groups, exports12/12, App-scope6/6, native SDK8/8, real/fallback symlinks3/3 each and actionlint pass. Independent review is clean. The existing public-content selector now runs its bounded regression controls; no new CI lane.
+
+[Canonical verification](phases/03-distributable-release-qualification/03-VERIFICATION.md) passes20/20 with0 behavior-unverified and approvedPROJECT-D-50. All27 workstream requirements remain Complete. Superseded failed verification is preserved byte-identical under the phase `history/` directory; all17 plan deliverables classify as automated with0 schema errors. Do not reopen old negative verdicts or re-prompt unchanged acceptance. The broader private local-source/history smoke correctly rejects private material; it is neither published nor a passing release qualification. Exact published receipts remain separate.
+
+Residual scope remains unchanged: live first-time fork execution deferred/unverified; installation-wide App grants and measured expiry unknown; UNC/custom network packaging unsupported; broad hardware/game/platform/performance and persistence claims unqualified. Raw aggregate local-* runner labels remain a disclosed metadata caveat. The frozen Phase01 source-manifest mismatch is historical, not the current SDK acceptance oracle.

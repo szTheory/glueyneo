@@ -125,3 +125,15 @@ The earlier manual-only hosted row is resolved by these live automated receipts.
 ## Current regression disposition
 
 `03-REGRESSION-RECEIPT.json` records a fresh released-source diagnostic matrix pass (43cases/1,440assertions/10lanes). The configured root CTest also ran:75/79 initially passed in209.14s; the README phrase regression and stale archived-workstream/security-row bookkeeping were repaired and all3 focused checks pass. The sole remaining frozen Phase01 source-manifest mismatch is the already-disclosed pre-admission historical baseline, not a runtime regression or current SDK oracle; it remains preserved and is not claimed green. No accepted hardware/FPG UAT or frozen source qualification is reopened. Exact released-source CI and real downloaded consumers are the current delivery acceptance evidence.
+
+## Validation Audit 2026-10-25
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+
+## Automated UAT repair evidence (2026-10-25)
+
+The existing requirement-to-task map remains covered. Repair source `70820d656b1b052ad8b4175449cd0de7e3c42575` passes release-consumer14/14, bounded content controls21/21, both CI-policy groups, recovery49/49, exports12/12, App-scope6/6, focused native SDK8/8 and actionlint. Real and modeled no-privilege symlink checks each pass3/3 without skips. See `03-UAT-AUTOMATION.json` for exact bytes, measured durations and preserved failures. The existing public-content local/CI selector now runs its controlled scanner regressions before the actual bounded scan; no new CI lane. The broader private local-source/history smoke is an expected rejection, not a release qualification. The published SDK identity and three-platform evidence remain unchanged.

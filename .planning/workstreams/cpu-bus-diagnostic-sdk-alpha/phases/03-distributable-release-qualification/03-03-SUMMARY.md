@@ -42,7 +42,7 @@ coverage:
       - kind: integration
         ref: python3 tools/verify_sdk.py --suite matrix at source revision 2054c3d
         status: pass
-      - kind: hosted
+      - kind: integration
         ref: Linux Clang/GCC, hosted macOS AppleClang, Windows MSVC, sanitizer/fuzz matrix receipts
         status: pass
     human_judgment: false
@@ -54,10 +54,10 @@ coverage:
       - kind: unit
         ref: python3 tests/workflow/test_ci_policy.py (classifier, workflow contract, and aggregate adversarial cases)
         status: pass
-      - kind: static
+      - kind: other
         ref: actionlint .github/workflows/ci.yml
         status: pass
-      - kind: hosted
+      - kind: integration
         ref: configured repository workflow run and measured hosted runner minutes
         status: pass
     human_judgment: false
@@ -69,7 +69,7 @@ coverage:
       - kind: unit
         ref: python3 tests/workflow/test_ci_policy.py (workflow authority and artifact contract checks)
         status: pass
-      - kind: hosted
+      - kind: integration
         ref: repository protection, fork approval, and required-check settings
         status: pass
     human_judgment: false

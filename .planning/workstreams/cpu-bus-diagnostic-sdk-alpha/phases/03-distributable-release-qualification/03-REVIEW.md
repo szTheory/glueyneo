@@ -1,42 +1,10 @@
 ---
 phase: 03-distributable-release-qualification
-reviewed: 2026-10-25T19:02:07Z
+reviewed: 2026-10-25T19:40:19Z
 depth: standard
-files_reviewed: 28
+files_reviewed: 1
 files_reviewed_list:
-  - .github/workflows/ci.yml
-  - .github/workflows/release.yml
-  - README.md
-  - CMakeLists.txt
-  - .release-please-manifest.json
-  - release-please-config.json
-  - docs/releasing.md
-  - docs/testing.md
-  - docs/rights-inventory.md
-  - tools/release_manifest.py
-  - tools/release_state.py
-  - tools/public_content.py
-  - tools/sdk_evidence.py
-  - tools/verify_sdk.py
-  - tools/workflow/ci_policy.py
-  - tools/workflow/app_scope.py
-  - tools/workflow/release_identity.py
-  - tools/workflow/release_build_reuse.py
-  - tests/workflow/test_release_recovery.py
-  - tests/workflow/test_release_identity.py
-  - tests/workflow/test_release_build_reuse.py
-  - tests/workflow/test_app_scope.py
-  - tests/workflow/test_ci_policy.py
-  - tests/workflow/test_public_content.py
   - tests/consumers/test_release_consumer.py
-  - tests/consumers/test_exports.py
-  - tests/consumers/check_package.py
-  - tests/sdk/test_matrix_evidence.py
-reviewed_source_revision: fdc241e0f554d61c7a270cad141fd51c2aa2b334
-reviewed_docs_revision: be9ceb1e869798c42f7219864a9e8f7db0814000
-reviewed_docs_parent_revision: d4450a8a65bfe46ec57e017d198ba0c0f71a5c17
-docs_chain_source_revision: fdc241e0f554d61c7a270cad141fd51c2aa2b334
-dispositioned_findings: 1
 findings:
   critical: 0
   warning: 0
@@ -47,36 +15,31 @@ status: clean
 
 # Phase 03: Code Review Report
 
-**Reviewed:** 2026-10-25T19:02:07Z
+**Reviewed:** 2026-10-25T19:40:19Z
 **Depth:** standard
-**Files Reviewed:** 28
-**Status:** clean; one prior blocker is dispositioned for the current qualified release scope
+**Files Reviewed:** 1
+**Status:** clean
 
 ## Summary
 
-The public SDK source was reviewed at fdc241e0f554d61c7a270cad141fd51c2aa2b334. The documentation chain is d4450a8a65bfe46ec57e017d198ba0c0f71a5c17 (parent fdc241e) followed by docs-only PR14 head be9ceb1e869798c42f7219864a9e8f7db0814000. PR14 changes only docs/releasing.md relative to d4450a8; the earlier docs commit adds README.md, docs/releasing.md, and docs/testing.md. No runtime, workflow, or SDK artifact source changed.
+Re-reviewed only the focused follow-up diff in `tests/consumers/test_release_consumer.py`. The prior WR-01 is fixed: fixture copying now canonicalizes the source root, rejects absolute/traversing paths, requires each resolved file to remain inside the checkout, and rejects symlinks in the leaf and ancestor components before copying. The added external-escape and in-checkout-alias regressions verify rejection happens before `copy2`; the regular tracked-file fixture remains covered. No new actionable issue found in this follow-up.
 
-The original CR-01 privacy-scope blocker is closed for this bounded release by narrowing the documented support claim. The published v0.2.1 build used hosted runners with a neutral local-drive RUNNER_TEMP. The current release guide explicitly says UNC and custom/network-profile workspaces are unsupported and unqualified, and that neither the workspace guard nor scanner covers every such layout. The supplementary receipt 03-PUBLISHED-UNC-CHECK.json records 284 files across four published archives, checks Latin-1 and both UTF-16LE byte offsets for a finite set of known UNC-profile patterns, and reports zero matches. This is narrow evidence for the published artifacts, not universal proof of privacy or UNC support.
+The original five-file review, including WR-01, is preserved at [the warning review](history/03-REVIEW-2026-10-25-uat-warning.md). The earlier whole-release review and its accepted CR-01 disposition remain at [the prior release review](history/03-REVIEW-2026-10-25-before-uat.md); neither is reopened by this focused review.
 
-The supplied release evidence remains consistent on its stated scope: main CI run 40222108429 and release run 40222108594 bind to source fdc241e. Published archive compiler profiles are GNU 13.3.0, AppleClang 17.0.0.17000013, and MSVC 19.51.36260.0; CI separately exercises Linux Clang and GCC. Matrix-command measurements exclude workflow overhead. Recovery run 40220803583 records three passing attempts without claiming a network interruption, and no-op run 40222563029 passed. The regression receipt records 43 cases, 1,440 assertions, and 10 lane executions at the released source; a local macOS lane attempt that could not identify a GitHub hosted image remains unknown, while hosted CI evidence is retained. All nine failed/preflight outcomes remain in the delivery receipt.
+## Scope, Evidence, and Limits
 
-PROJECT-D-50 authorizes exact-SHA independent review without second-account approval. The first live fork approval/execution remains deferred and unverified. Token scope and post-job revocation were observed; installation-wide grant and actual one-hour expiry were not measured. The security register lists 15 planned threats as closed at its configured ASVS L1 review depth and disclaims ASVS compliance. Phase 03 remains in execution pending its final hooks and whole-phase goal verifier. This review did not run tests or the phase verifier.
+**Scope:** Follow-up changes to the fixture copier and its two new regression cases only. This review did not expand into release acceptance or historical phase changes.
+
+**Evidence supplied with the follow-up:** release-consumer 14/14 in 38.930179 s (`8012bfeac3e68b741fd5b0a1478e9da4b9186b03eff8524c0c02edf7e0ebcd43`); real-symlink fixtures 3/3; forced `Path.symlink_to` OSError fallback 3/3 with no skips; CI-policy groups passed; public-content controls 21/21; and `actionlint` exited 0. These results were supplied by the parent workflow and were not rerun here.
+
+**Limit:** No release acceptance or full phase review was performed.
 
 ## Narrative Findings (AI reviewer)
 
-### Dispositioned finding CR-01: UNC profile path gap is outside the current release qualification
-
-**Original severity:** BLOCKER
-**Disposition:** Closed for the current bounded release scope by narrowing the published documentation claim; no code change was made.
-**Source:** tools/public_content.py:68-70; tools/release_manifest.py:293-297; tests/workflow/test_public_content.py:168-173.
-**Documentation:** docs/releasing.md:100-122 at be9ceb1.
-
-The Windows workspace guard recognizes known drive-letter profile roots, and the scanner's Windows rule recognizes drive-letter paths. A UNC path such as //fileserver/Users/account/Temp remains outside those checks, and no UNC support is qualified. PR14 now explicitly marks UNC and custom/network-profile workspaces unsupported and unqualified, and says that a clean scan does not qualify an unrecognized workspace. The hosted release used a neutral local-drive workspace; the supplementary scan found none of its finite known UNC patterns in the four published archives. No leak in the published v0.2.1 artifacts was established. Future support for UNC or other custom/network layouts requires path-guard and archive-scanner coverage plus targeted regression evidence.
-
-No open Critical, Warning, or Info findings remain for the reviewed release scope. The initial finding and its original wording are preserved in 03-REVIEW-2026-10-25-initial.md. The prior 2026-10-07 review remains preserved separately.
+No open Critical, Warning, or Info findings for this focused follow-up. The previous WR-01 is fixed by the reviewed change; see the preserved warning review above for its original report.
 
 ---
 
-_Reviewed: 2026-10-25T19:02:07Z_
-_Reviewer: gsd-code-reviewer with independent disposition verification_
+_Reviewed: 2026-10-25T19:40:19Z_
+_Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

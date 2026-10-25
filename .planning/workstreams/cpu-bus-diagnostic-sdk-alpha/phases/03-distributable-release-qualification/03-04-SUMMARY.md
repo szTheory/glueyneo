@@ -55,7 +55,7 @@ coverage:
 duration: 22min
 completed: 2026-10-06
 status: complete
-plan_head_before: bc799f42e50cdf30795d01d050504ea637467ed0
+plan_head_before: bc799f42423115ee73db012cbce080febe5ecddc
 plan_head_after: 5f106d89d56e987d3aa2232a3060c8f1bfc62e47
 ---
 
@@ -86,7 +86,7 @@ Each task was committed atomically:
 1. **Task 1: Validate and recover an exact draft release** - `db24fc8` (feat)
 2. **Task 2: Verify downloaded bytes before trusted publication** - `5f106d8` (feat)
 
-**Plan metadata:** pending final metadata commit.
+**Commit-window correction (2026-10-25):** the original full `plan_head_before` was a transcription error. The corrected value is Task 1's actual parent, `bc799f42423115ee73db012cbce080febe5ecddc`; its window through Task 2 contains exactly two commits. The dated history copy preserves the original value. These historical task commits belong to the pre-scrub history and are not claimed as current-head ancestors.
 
 ## Files Created/Modified
 
