@@ -278,3 +278,12 @@ will come from the trusted workflow revision in a sparse checkout, while its
 full `--commit`/`--repo` still archive and build the original tagged source.
 Add the actual Windows archive/offline/relocation test to its existing CI job
 to catch this seam before the next release event.
+
+PR10 first head `d10590c07091906cfc44aaa01f268031d8a55ff0` introduced the
+compiler parser repair, trusted sparse packager checkout and Windows CI seam
+check. Run40210182544 retained a Windows failure: the archive build exited0,
+but the test merged warning stderr with JSONstdout and raised JSONDecodeError.
+The two-line harness repair separates stdout/stderr and includes both on a
+failed child process. Full release-consumer suite passes7/7 locally. Final
+head `6f16b48fb2bca9a2528c19fcac94c4b7a9527010` received clean independent
+rereview; exact-head CI40210653677 is running. No failed run is discarded.
