@@ -252,3 +252,29 @@ or changing existing assets. A fresh patch version was considered, but would
 leave recovery across workflow repairs unqualified. Exact asset inventory,
 digests, scope checks and downloaded-consumer publication gates remain required.
 The release and Phase03 remain incomplete until those observations pass.
+
+### 2026-10-25 — recovery works; Windows packaging failure retained
+
+Repair PR8 head `96af7607b3862de5585fc4c088660a0f4e40d2d8` passed independent
+review and CI `40209011638`, then protected merge produced workflow commit
+`5c92964deb3c013908c583193dc175388df69fbf`. The native auto-merge request returned
+GitHub's clean-status response; immediate protected expected-head squash merge
+succeeded. No protection was bypassed. Release workflow was restored active.
+
+Staging-only retry `40209299835` found existing draft423492876 and selected its
+original source `be43c51350ba40a91d65c577c6c12bf477f340c1`. Release Please found
+v0.2.0 without creating a new release (and opened follow-on release PR9, left
+unmerged). Same-workflow downstream Linux/macOS builds passed. Windows matrix
+passed43cases/1440assertions under MSVC/Ninja, but subsequent default Visual
+Studio archive packaging failed with `generated build does not provide compiler
+identity` in job121217002687. No assets were uploaded; downstream staging,
+downloaded checks and publication skipped. The failure remains evidence.
+
+The defect is a FILEPATH-only compiler-cache parser; generated CMake compiler
+metadata is the intended source for a generator-independent repair. Selecting
+Ninja through an environment variable was considered and rejected because the
+packager deliberately removes CMAKE_GENERATOR. The reviewed packaging helper
+will come from the trusted workflow revision in a sparse checkout, while its
+full `--commit`/`--repo` still archive and build the original tagged source.
+Add the actual Windows archive/offline/relocation test to its existing CI job
+to catch this seam before the next release event.
