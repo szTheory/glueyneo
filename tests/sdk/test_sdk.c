@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/glueyneo.h"
+#include "chips/ym2610_candidate.h"
 #include "guest_fixture.h"
 #include "sdk_private.h"
 #include "test_support.h"
@@ -886,6 +887,373 @@ static void diagnostic_identity_exposes_ids_and_rejects_mismatch(void) {
     free(mutated);
     free(state);
     gn_destroy(role_order_peer);
+}
+
+enum { SDK_YM_SAMPLE_BYTES = 4096u, SDK_YM_FUTURE_CLOCKS = 512u };
+
+typedef struct sdk_ym_owner {
+    uint8_t *samples;
+    size_t sample_bytes;
+    uint64_t clock_position;
+    uint64_t irq_clocks[16];
+    int irq_levels[16];
+    size_t irq_count;
+    size_t sample_reads;
+} sdk_ym_owner;
+
+static int sdk_ym_owner_init(sdk_ym_owner *owner) {
+    memset(owner, 0, sizeof(*owner));
+    owner->samples = (uint8_t *)malloc(SDK_YM_SAMPLE_BYTES);
+    if (owner->samples == NULL) return 0;
+    owner->sample_bytes = SDK_YM_SAMPLE_BYTES;
+    for (size_t index = 0u; index < owner->sample_bytes; ++index)
+        owner->samples[index] = (uint8_t)((index * 37u + 0x6du) & 0xffu);
+    return 1;
+}
+
+static void sdk_ym_owner_destroy(sdk_ym_owner *owner) {
+    free(owner->samples);
+    memset(owner, 0, sizeof(*owner));
+}
+
+static int sdk_ym_read(void *userdata, uint32_t access, uint32_t address,
+                       uint8_t *value) {
+    sdk_ym_owner *owner = (sdk_ym_owner *)userdata;
+    if (owner == NULL || value == NULL || owner->samples == NULL ||
+        (access != YM2610_CANDIDATE_ACCESS_ADPCM_A &&
+         access != YM2610_CANDIDATE_ACCESS_ADPCM_B) ||
+        address >= owner->sample_bytes) return -1;
+    *value = owner->samples[address];
+    ++owner->sample_reads;
+    return 0;
+}
+
+static int sdk_ym_write(void *userdata, uint32_t access, uint32_t address,
+                        uint8_t value) {
+    (void)userdata;
+    (void)access;
+    (void)address;
+    (void)value;
+    return 0;
+}
+
+static void sdk_ym_irq(void *userdata, int asserted) {
+    sdk_ym_owner *owner = (sdk_ym_owner *)userdata;
+    if (owner == NULL || owner->irq_count >= 16u) return;
+    owner->irq_clocks[owner->irq_count] = owner->clock_position;
+    owner->irq_levels[owner->irq_count] = asserted;
+    ++owner->irq_count;
+}
+
+static const ym2610_candidate_callbacks SDK_YM_CALLBACKS = {
+    sdk_ym_read, sdk_ym_write, sdk_ym_irq,
+    SDK_YM_SAMPLE_BYTES, SDK_YM_SAMPLE_BYTES, 2u
+};
+
+static ym2610_candidate_status sdk_ym_write_register(
+    ym2610_candidate *candidate, uint8_t reg, uint8_t value) {
+    ym2610_candidate_status status = ym2610_candidate_write(candidate, 0u, reg);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    return ym2610_candidate_write(candidate, 1u, value);
+}
+
+static ym2610_candidate_status sdk_ym_program_tone(
+    ym2610_candidate *candidate) {
+    ym2610_candidate_status status;
+    for (uint8_t offset = 0u; offset < 16u; offset += 4u) {
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x30u + offset + 1u), 1u);
+        if (status != YM2610_CANDIDATE_OK) return status;
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x40u + offset + 1u), 0u);
+        if (status != YM2610_CANDIDATE_OK) return status;
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x50u + offset + 1u), 0x1fu);
+        if (status != YM2610_CANDIDATE_OK) return status;
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x60u + offset + 1u), 0u);
+        if (status != YM2610_CANDIDATE_OK) return status;
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x70u + offset + 1u), 0u);
+        if (status != YM2610_CANDIDATE_OK) return status;
+        status = sdk_ym_write_register(candidate, (uint8_t)(0x80u + offset + 1u), 0x0fu);
+        if (status != YM2610_CANDIDATE_OK) return status;
+    }
+    status = sdk_ym_write_register(candidate, 0xa1u, 0x80u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0xa5u, 0x22u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0xb1u, 0x07u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0xb5u, 0xc0u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0x28u, 0xf1u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0u, 1u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 1u, 0u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 7u, 0x3eu);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    return sdk_ym_write_register(candidate, 8u, 0x0fu);
+}
+
+static ym2610_candidate_status sdk_ym_program_timer_a(
+    ym2610_candidate *candidate) {
+    ym2610_candidate_status status = sdk_ym_write_register(candidate, 0x24u, 0xffu);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    status = sdk_ym_write_register(candidate, 0x25u, 0x03u);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    return sdk_ym_write_register(candidate, 0x27u, 0x05u);
+}
+
+static int sdk_ym_clock(ym2610_candidate *candidate, sdk_ym_owner *owner,
+                        uint32_t clocks, int32_t *samples,
+                        size_t sample_capacity, size_t *frames) {
+    *frames = 0u;
+    for (uint32_t clock = 0u; clock < clocks; ++clock) {
+        int32_t frame[3] = {0, 0, 0};
+        size_t produced = 0u;
+        ++owner->clock_position;
+        if (ym2610_candidate_clock(candidate, 1u, frame, 1u, &produced) !=
+            YM2610_CANDIDATE_OK) return 0;
+        if (produced != 0u) {
+            if (samples == NULL || *frames >= sample_capacity) return 0;
+            memcpy(samples + (*frames * 3u), frame, sizeof(frame));
+            ++*frames;
+        }
+    }
+    return 1;
+}
+
+static size_t sdk_ym_nonzero_values(const int32_t *samples, size_t count) {
+    size_t nonzero = 0u;
+    for (size_t index = 0u; index < count; ++index)
+        if (samples[index] != 0) ++nonzero;
+    return nonzero;
+}
+
+static void ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruction(void) {
+    SDK_CASE("sdk.state-ym.nonzero-continuation-and-owner-rebind");
+    sdk_ym_owner source_owner, reference_owner, destination_owner;
+    memset(&source_owner, 0, sizeof(source_owner));
+    memset(&reference_owner, 0, sizeof(reference_owner));
+    memset(&destination_owner, 0, sizeof(destination_owner));
+    ym2610_candidate *source = NULL, *reference = NULL, *staged = NULL;
+    uint8_t *bytes = NULL;
+    int32_t source_warm[256u * 3u] = {0};
+    int32_t reference_warm[256u * 3u] = {0};
+    int32_t source_future[64u * 3u] = {0};
+    int32_t reference_future[64u * 3u] = {0};
+    size_t source_warm_frames = 0u, reference_warm_frames = 0u;
+    size_t source_pre_frames = 0u, reference_pre_frames = 0u;
+    size_t source_future_frames = 0u, reference_future_frames = 0u;
+    size_t written = 0u, state_bytes = 0u;
+    ym2610_candidate_state_detail detail = {0};
+    ym2610_candidate_observation reference_before = {0}, reference_after = {0};
+    ym2610_candidate_observation staged_before = {0}, staged_after = {0};
+    int setup_ok = sdk_ym_owner_init(&source_owner) &&
+                   sdk_ym_owner_init(&reference_owner) &&
+                   sdk_ym_owner_init(&destination_owner);
+    int continued = 0, owners_rebound = 0, timer_observed = 0;
+
+    if (setup_ok &&
+        ym2610_candidate_create(&SDK_YM_CALLBACKS, &source_owner, &source) == YM2610_CANDIDATE_OK &&
+        ym2610_candidate_create(&SDK_YM_CALLBACKS, &reference_owner, &reference) == YM2610_CANDIDATE_OK &&
+        sdk_ym_program_tone(source) == YM2610_CANDIDATE_OK &&
+        sdk_ym_program_tone(reference) == YM2610_CANDIDATE_OK &&
+        sdk_ym_clock(source, &source_owner, 4096u, source_warm, 256u,
+                     &source_warm_frames) &&
+        sdk_ym_clock(reference, &reference_owner, 4096u, reference_warm, 256u,
+                     &reference_warm_frames) &&
+        sdk_ym_program_timer_a(source) == YM2610_CANDIDATE_OK &&
+        sdk_ym_program_timer_a(reference) == YM2610_CANDIDATE_OK &&
+        sdk_ym_clock(source, &source_owner, 48u, source_future, 64u,
+                     &source_pre_frames) &&
+        sdk_ym_clock(reference, &reference_owner, 48u, reference_future, 64u,
+                     &reference_pre_frames) &&
+        ym2610_candidate_state_size(source, &state_bytes) == YM2610_CANDIDATE_OK &&
+        state_bytes != 0u) {
+        bytes = (uint8_t *)malloc(state_bytes);
+        if (bytes != NULL &&
+            ym2610_candidate_state_capture(source, bytes, state_bytes,
+                                           &written) == YM2610_CANDIDATE_OK &&
+            written == state_bytes) {
+            ym2610_candidate_destroy(source);
+            source = NULL;
+            sdk_ym_owner_destroy(&source_owner);
+            if (ym2610_candidate_state_stage(bytes, written, &staged, &detail) ==
+                    YM2610_CANDIDATE_OK &&
+                ym2610_candidate_state_rebind(staged, &SDK_YM_CALLBACKS,
+                                              &destination_owner) ==
+                    YM2610_CANDIDATE_OK &&
+                ym2610_candidate_observe(reference, &reference_before) ==
+                    YM2610_CANDIDATE_OK &&
+                ym2610_candidate_observe(staged, &staged_before) ==
+                    YM2610_CANDIDATE_OK) {
+                owners_rebound = destination_owner.irq_count == 0u &&
+                    destination_owner.sample_reads == 0u;
+                destination_owner.clock_position =
+                    reference_owner.clock_position;
+                reference_owner.irq_count = 0u;
+                destination_owner.irq_count = 0u;
+                if (sdk_ym_clock(reference, &reference_owner,
+                                 SDK_YM_FUTURE_CLOCKS, reference_future,
+                                 64u, &reference_future_frames) &&
+                    sdk_ym_clock(staged, &destination_owner,
+                                 SDK_YM_FUTURE_CLOCKS, source_future,
+                                 64u, &source_future_frames) &&
+                    ym2610_candidate_observe(reference, &reference_after) ==
+                        YM2610_CANDIDATE_OK &&
+                    ym2610_candidate_observe(staged, &staged_after) ==
+                        YM2610_CANDIDATE_OK) {
+                    continued = reference_future_frames == source_future_frames &&
+                        memcmp(reference_future, source_future,
+                               reference_future_frames * 3u * sizeof(int32_t)) == 0;
+                    timer_observed = reference_owner.irq_count != 0u &&
+                        reference_owner.irq_count == destination_owner.irq_count &&
+                        memcmp(reference_owner.irq_clocks,
+                               destination_owner.irq_clocks,
+                               reference_owner.irq_count * sizeof(uint64_t)) == 0 &&
+                        memcmp(reference_owner.irq_levels,
+                               destination_owner.irq_levels,
+                               reference_owner.irq_count * sizeof(int)) == 0 &&
+                        reference_after.timer_expirations >
+                            reference_before.timer_expirations &&
+                        staged_after.timer_expirations >
+                            staged_before.timer_expirations;
+                }
+            }
+        }
+    }
+
+    ym2610_candidate_destroy(source);
+    ym2610_candidate_destroy(reference);
+    ym2610_candidate_destroy(staged);
+    free(bytes);
+    sdk_ym_owner_destroy(&source_owner);
+    sdk_ym_owner_destroy(&reference_owner);
+    sdk_ym_owner_destroy(&destination_owner);
+
+    SDK_CHECK_TRUE("sdk.state-ym.valid-independent-setup", setup_ok);
+    SDK_CHECK_U64("sdk.state-ym.warm-nonzero-fm", 1u,
+                  sdk_ym_nonzero_values(reference_warm,
+                                        reference_warm_frames * 3u) != 0u);
+    SDK_CHECK_U64("sdk.state-ym.warm-frame-count", 256u, reference_warm_frames);
+    SDK_CHECK_TRUE("sdk.state-ym.stage-rebound-without-callbacks", owners_rebound);
+    SDK_CHECK_TRUE("sdk.state-ym.future-pcm-equal", continued);
+    SDK_CHECK_TRUE("sdk.state-ym.future-timer-and-irq-equal", timer_observed);
+    SDK_CHECK_TRUE("sdk.state-ym.future-nonzero-waveform",
+                   sdk_ym_nonzero_values(reference_future,
+                                         reference_future_frames * 3u) != 0u);
+}
+
+static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input(void) {
+    SDK_CASE("sdk.state-ym.canonical-scalar-and-hostile-input");
+    sdk_ym_owner owner;
+    memset(&owner, 0, sizeof(owner));
+    ym2610_candidate *candidate = NULL, *staged = NULL;
+    uint8_t *valid = NULL, *mutated = NULL;
+    size_t state_bytes = 0u, written = 0u, second_written = 0u;
+    ym2610_candidate_state_detail detail = {0};
+    int boolean_found = 0, enum_found = 0, nested_range_found = 0;
+    int32_t scalar_samples[18u * 3u] = {0};
+    int setup_ok = sdk_ym_owner_init(&owner) &&
+        ym2610_candidate_create(&SDK_YM_CALLBACKS, &owner, &candidate) ==
+            YM2610_CANDIDATE_OK;
+    int deterministic = 0, scalar_vector = 0, boundary_rejection = 0;
+    int invalid_eos_status_rejected = 0;
+    if (setup_ok && ym2610_candidate_reset(candidate) == YM2610_CANDIDATE_OK &&
+        ym2610_candidate_state_size(candidate, &state_bytes) == YM2610_CANDIDATE_OK) {
+        valid = (uint8_t *)malloc(state_bytes + 1u);
+        mutated = (uint8_t *)malloc(state_bytes);
+        if (valid != NULL && mutated != NULL &&
+            ym2610_candidate_state_capture(candidate, valid, state_bytes,
+                                           &written) == YM2610_CANDIDATE_OK &&
+            written == state_bytes) {
+            uint8_t *second = (uint8_t *)malloc(state_bytes);
+            if (second != NULL &&
+                ym2610_candidate_state_capture(candidate, second, state_bytes,
+                                               &second_written) ==
+                    YM2610_CANDIDATE_OK) {
+                deterministic = second_written == written &&
+                    memcmp(valid, second, written) == 0;
+            }
+            free(second);
+
+            if (sdk_ym_clock(candidate, &owner, 0x123u, scalar_samples, 18u,
+                             &second_written) &&
+                ym2610_candidate_state_capture(candidate, valid, state_bytes,
+                                               &written) == YM2610_CANDIDATE_OK) {
+                scalar_vector = written == state_bytes &&
+                    valid[0] == 'G' && valid[1] == 'Y' &&
+                    valid[2] == 'M' && valid[3] == '1' &&
+                    valid[4] == 0u && valid[5] == 0u &&
+                    valid[6] == 0u && valid[7] == 1u &&
+                    valid[8] == 0u && valid[9] == 0u &&
+                    valid[10] == 0u && valid[11] == 0u &&
+                    valid[12] == 0u && valid[13] == 0u &&
+                    valid[14] == 1u && valid[15] == 0x23u &&
+                    valid[42] == 3u && valid[43] == 0u &&
+                    valid[49] == 1u && valid[50] == 0x23u;
+            }
+
+            const ym2610_candidate_status truncated_status =
+                ym2610_candidate_state_validate(valid, written - 1u, &detail);
+            const ym2610_candidate_state_reason truncated_reason = detail.reason;
+            valid[written] = 0u;
+            const ym2610_candidate_status extended_status =
+                ym2610_candidate_state_validate(valid, written + 1u, &detail);
+            boundary_rejection = truncated_status != YM2610_CANDIDATE_OK &&
+                truncated_reason == YM2610_CANDIDATE_STATE_REASON_TRUNCATED &&
+                extended_status != YM2610_CANDIDATE_OK &&
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_TRAILING;
+
+            memcpy(mutated, valid, written);
+            mutated[53u] = 0xffu;
+            const ym2610_candidate_status address_status =
+                ym2610_candidate_state_stage(mutated, written, &staged, &detail);
+            boundary_rejection = boundary_rejection &&
+                address_status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                staged == NULL &&
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_RANGE;
+
+            memcpy(mutated, valid, written);
+            mutated[55u] = 0xffu;
+            invalid_eos_status_rejected =
+                ym2610_candidate_state_validate(mutated, written, &detail) ==
+                    YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_RANGE;
+
+            for (size_t offset = 57u; offset < written; ++offset) {
+                memcpy(mutated, valid, written);
+                mutated[offset] = 0xffu;
+                const ym2610_candidate_status status =
+                    ym2610_candidate_state_validate(mutated, written, &detail);
+                if (status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                    detail.reason == YM2610_CANDIDATE_STATE_REASON_BOOLEAN)
+                    boolean_found = 1;
+                if (status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                    detail.reason == YM2610_CANDIDATE_STATE_REASON_ENUM)
+                    enum_found = 1;
+                if (status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                    detail.reason == YM2610_CANDIDATE_STATE_REASON_RANGE &&
+                    detail.offset > 1000u)
+                    nested_range_found = 1;
+                if (boolean_found && enum_found && nested_range_found) break;
+            }
+        }
+    }
+    ym2610_candidate_destroy(staged);
+    ym2610_candidate_destroy(candidate);
+    free(valid);
+    free(mutated);
+    sdk_ym_owner_destroy(&owner);
+
+    SDK_CHECK_TRUE("sdk.state-ym.setup", setup_ok);
+    SDK_CHECK_TRUE("sdk.state-ym.canonical-bytes-repeat", deterministic);
+    SDK_CHECK_TRUE("sdk.state-ym.big-endian-scalar-vector", scalar_vector);
+    SDK_CHECK_TRUE("sdk.state-ym.exact-nested-boundaries", boundary_rejection);
+    SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-eos-status",
+                   invalid_eos_status_rejected);
+    SDK_CHECK_TRUE("sdk.state-ym.rejects-raw-boolean", boolean_found);
+    SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-enum", enum_found);
+    SDK_CHECK_TRUE("sdk.state-ym.rejects-nested-index-range", nested_range_found);
 }
 
 static void assert_run_result(const char *label, uint64_t request,
@@ -3289,6 +3657,11 @@ static void sdk_state_identity_suite(void) {
     RUN_TEST(diagnostic_identity_exposes_ids_and_rejects_mismatch);
 }
 
+static void sdk_state_ym_suite(void) {
+    RUN_TEST(ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruction);
+    RUN_TEST(ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input);
+}
+
 static void sdk_run_suite(void) {
     RUN_TEST(bounded_run_reports_actual_progress_and_preserves_invalid_requests);
     RUN_TEST(stopped_guest_consumes_idle_budget_without_dispatches);
@@ -3324,7 +3697,8 @@ int main(int argc, char **argv) {
     if (argc != 2) {
         (void)fprintf(stderr,
                       "usage: %s <diagnostic|lifecycle|media|faults|run|controls|"
-                      "isolation|cold|control-...>\n",
+                      "isolation|cold|state-tracer|state-identity|state-ym|"
+                      "control-...>\n",
                       argv[0]);
         return 2;
     }
@@ -3351,6 +3725,8 @@ int main(int argc, char **argv) {
         sdk_state_tracer_suite();
     } else if (strcmp(selected_suite, "state-identity") == 0) {
         sdk_state_identity_suite();
+    } else if (strcmp(selected_suite, "state-ym") == 0) {
+        sdk_state_ym_suite();
     } else if (suite_is_control()) {
         sdk_control_suite();
     } else {
