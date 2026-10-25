@@ -1,6 +1,6 @@
 # First Playable public tracer build and load
 
-This procedure builds the public GNFX v1 tracer from a complete committed Git snapshot, installs the native package and Libretro core into temporary prefixes under ignored `build/`, and checks both static and shared native consumers. It uses the original 602-byte diagnostic video fixture and a separate original GNMV sound fixture with generated assets. It does not read or package a game ROM or BIOS.
+This procedure builds the public GNFX v1 tracer from a complete committed Git snapshot, installs the native package and Libretro core into temporary prefixes under ignored `build/`, and checks both static and shared native consumers. It uses the original 602-byte diagnostic video fixture and a separate original GNMV sound fixture with generated assets. Both fixtures come from original source. The GNMV BIOS-role bytes are an original launch substitute; no commercial game ROM or production/SNK BIOS is used or packaged.
 
 ## Run the qualification
 
