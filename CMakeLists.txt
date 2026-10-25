@@ -883,6 +883,17 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
   )
   add_test(NAME sdk_state_identity COMMAND sdk_diagnostic state-identity)
+  set_tests_properties(sdk_state_identity PROPERTIES
+    LABELS "sdk-state"
+    TIMEOUT 60
+  )
+  add_test(NAME sdk_state_registration
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_state_test_metadata.py)
+  set_tests_properties(sdk_state_registration PROPERTIES
+    LABELS "sdk-state-metadata"
+    TIMEOUT 15
+  )
   add_test(NAME sdk_lifecycle COMMAND sdk_diagnostic lifecycle)
   set_tests_properties(sdk_lifecycle PROPERTIES LABELS "sdk-contract;sdk-lifecycle")
   add_test(NAME sdk_media COMMAND sdk_diagnostic media)

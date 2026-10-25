@@ -221,6 +221,11 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_load_mvs_v3",
     "gn_mvs_audio_capacity_v1",
     "gn_mvs_advance_frame_v1",
+    "gn_state_capacity_v1",
+    "gn_state_capture_v1",
+    "gn_state_restore_v1",
+    "gn_state_compatibility_v1",
+    "gn_state_reason_string",
 }
 
 

@@ -42,6 +42,11 @@ File Type: DLL
          15   14 000010e0 gn_load_mvs_v3
          16   15 000010f0 gn_mvs_audio_capacity_v1
          17   16 00001100 gn_mvs_advance_frame_v1
+         18   17 00001110 gn_state_capacity_v1
+         19   18 00001120 gn_state_capture_v1
+         20   19 00001130 gn_state_restore_v1
+         21   20 00001140 gn_state_compatibility_v1
+         22   21 00001150 gn_state_reason_string
 """
 
 WINDOWS_SYMBOLS = """

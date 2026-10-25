@@ -173,4 +173,6 @@ mismatch are rejected before live mutation.
 
 The current codec is deliberately limited to this diagnostic profile. Plans
 04-02 through 04-04 must supply canonical and validated device-state codecs
-before any broader MVS machine snapshot can be claimed.
+before any broader MVS machine snapshot can be claimed. See
+[state-inventory.md](state-inventory.md) for the field-by-field ownership,
+validation, observer-reset, and downstream-chip obligations.

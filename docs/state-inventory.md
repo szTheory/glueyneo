@@ -1,0 +1,191 @@
+# Native state field inventory
+
+This inventory maps the live fields in the native diagnostic/MVS implementation
+to the current diagnostic envelope or to a required future MVS codec. It is an
+implementation guide, not a claim that every listed MVS device can currently be
+captured. The only implemented public codec is `GN_PROFILE_DIAGNOSTIC`: its
+canonical big-endian header, CPU section, and 4 KiB RAM section are specified in
+[native-state.md](native-state.md). MVS device work remains assigned to plans
+04-02 through 04-04.
+
+## Classification key
+
+| Class | Meaning in this inventory |
+| --- | --- |
+| Guest | Future-affecting emulated state. A completed codec must encode and validate it. |
+| Immutable | Loaded media or configuration identity; retain/verify from a separately loaded owner rather than copying host pointers. |
+| Rebuild | Derived mapping/cache that can be reconstructed from immutable media/configuration and guest controls. |
+| Host | Allocation, callback, sink, or ownership binding. Preserve the destination binding; never serialize the pointer. |
+| Observation | Diagnostic history/output that does not change guest execution. Reset it on restore only where the observer contract permits; document that reset. |
+| Lifecycle | In-call or terminal host-failure state that controls API eligibility. It is not a resumable guest field. |
+
+For the diagnostic envelope, “CPU section” means the named 152-byte CPU payload,
+and “RAM section” means the 4,096-byte mapped RAM payload. All MVS mappings
+below name intended future schema ownership only. The current parser rejects
+MVS profiles before staging.
+
+## Image and instance ownership (`src/instance.c`)
+
+| Structure and fields | Class | Current encoding, validation, or reconstruction |
+| --- | --- | --- |
+| `gn_allocator.userdata`, `.allocate`, `.release` | Host | Instance/image allocation binding; destination-owned and never serialized. |
+| `gn_memory_region.bytes`, `.base`, `.size` (`rom`, `ram`) | Host + immutable | `bytes` is an owned allocation pointer. ROM bytes/base/extent and effective initial RAM bytes/base/extent feed normalized diagnostic media identity. The diagnostic RAM's live contents are the RAM section; its allocation is retained by the owner. |
+| `gn_mvs_owned_region.bytes`, `.size`, `.role` | Host + immutable/rebuild | Region pointers are owned allocations; role/size and loaded bytes define media identity and role lookup. Rebuild role-indexed lookup from the independently loaded manifest; never store addresses. |
+| `gn_image.allocator` | Host | Preserved allocation binding. |
+| `gn_image.rom`, `.ram`, `.ram_seed`, `.ram_seed_size` | Host + immutable | ROM/seed storage pointers are host-owned. Diagnostic normalized identity hashes ROM and all effective zero-filled initial RAM, plus source-prefix presence/length and guest extents. Current live mapped RAM bytes use the RAM section. |
+| `gn_image.profile` | Immutable | Diagnostic profile ID is in the envelope and compatibility gate; unsupported profile is rejected. |
+| `gn_image.diagnostic_media_identity[32]`, `.diagnostic_media_identity_valid` | Immutable/cache + lifecycle | Cached SHA-256 identity is recomputed only at successful load and checked during restore; validity gates API use. Identity digest bytes are in header offset 32. |
+| `gn_image.diagnostic_guest_faulted` | Lifecycle | Raw status-OK guest fault blocks capture until reset or successful restore. It is eligibility state, not a restorable continuation field. |
+| `gn_image.frame_input`, `.mvs_inputs` | Guest | Future MVS input-latch schema. Restore must validate supported input bits and preserve the exact latch; absent from diagnostic profile. |
+| `gn_image.marker_tile[64]` | Rebuild/immutable | Diagnostic rendering marker comes from the diagnostic fixture/media. Reconstruct from loaded immutable image; it is not current guest-writable RAM. |
+| `gn_image.mvs_regions[GN_MVS_V3_MAX_REGIONS]`, `.mvs_region_count` | Host + immutable/rebuild | Borrowed/owned region descriptors, roles, extents and content belong to media identity; reconstruct descriptor table from the independently loaded manifest and validate count/role completeness. |
+| `gn_image.mvs_work_ram`, `.mvs_work_ram_size`; `.mvs_save_ram`, `.mvs_save_ram_size`; `.mvs_palette_ram`, `.mvs_palette_ram_size`; `.mvs_video_ram`, `.mvs_video_ram_words` | Host + Guest | Pointers and extents are destination-owned allocation metadata. Future board memory sections must encode the live work/save/palette/video bytes with exact extent/schema checks; no such MVS section exists in 04-01. |
+| `mvs_mslugx_command`, `.mvs_mslugx_counter` | Guest | Protection/device command and counter; encode as named board state and validate documented command/counter domains in a future board codec. |
+| `mvs_bus_fault_address`, `.mvs_bus_fault_access`, `.mvs_bus_fault_width`, `.mvs_bus_fault_valid` | Observation | Last bus-fault evidence exposed through failure diagnostics. Not guest controls; clear/replace according to the public diagnostic reset semantics, not by copying raw pointers. |
+| `mvs_program_bank` | Guest | Current bank selection changes guest fetch/read mapping; include in board control section and validate against loaded bank count. |
+| `mvs_mame_unmapped_write_count` | Observation | Diagnostic accounting of writes ignored under the modeled MAME behavior; not used to resolve bus mapping. Saturation/overflow behavior and observation reset are part of its diagnostic API. |
+| `mvs_watchdog_pet_count`, `.mvs_watchdog_reset_count` | Observation | Board qualification counters, not watchdog deadlines. Do not serialize as controls. |
+| `mvs_video_ram_offset`, `.mvs_video_ram_modulo`, `.mvs_video_ram_read_buffer` | Guest | Video address/control pipeline state affects subsequent reads/writes; include and validate in a video control section. |
+| `mvs_video_auto_animation_speed`, `.mvs_video_auto_animation_disabled`, `.mvs_video_auto_animation_counter`, `.mvs_video_auto_animation_frame_counter` | Guest | Sprite auto-animation configuration and phase affect future frames; retain even though exposed by diagnostics. |
+| `mvs_display_position_interrupt_control`, `.mvs_irq_pending_mask` | Guest | Interrupt scheduling/acknowledge state; encode and validate legal masks and relation to the raster control. |
+| `mvs_frame_cycle`, `.mvs_frame_cycle_carry`, `.mvs_frame_count` | Guest | Executed-cycle position, carried instruction overshoot and frame count affect future raster/VBlank behavior. Retain exact integer values; validate frame position/carry relation and overflow. |
+| `mvs_output_data`, `.mvs_output_latch` | Guest | Board output register/latch state; future board section. |
+| `mvs_use_cart_vectors`, `.mvs_cart_audio_selected` | Guest | Vector/audio routing controls affect future execution/device routing; encode and validate supported boolean domains. |
+| `mvs_memcard_lock1`, `.mvs_memcard_unlock2`, `.mvs_coin_lockout_mask`, `.mvs_save_ram_unlocked`, `.mvs_palette_bank_selected`, `.mvs_screen_shadow` | Guest | Protection, input/output, save-RAM write permission, palette bank and video shadow controls; future board section, with per-field domain checks. |
+| `mvs_watchdog_pet_generation`, `.mvs_watchdog_remaining_cycles` | Guest | Reset generation/deadline drive future watchdog behavior. Keep exact remaining emulated cycles; validate relation to the configured watchdog period and checked arithmetic. |
+| `mvs_calendar` | Guest | See the complete calendar field table below; future calendar section. |
+| `mvs_sound` | Guest + Host + Observation | See complete sound, CPU, converter and YM tables below. Device state is currently unsupported by the public codec. |
+| `mvs_sound_step_cycles` | Guest | Sound scheduler phase/cycle progress affects when the next sound tick occurs; preserve exact remainder/carry relation in future sound schema. |
+| `mvs_failure` | Observation | Sticky first-failure site, reason, status and bounded PC/opcode/address/cycle evidence for diagnostics. It does not resume a failed host callback; a failed device remains rejected/needs reset according to the runtime contract. |
+| `mvs_completed_main_instructions` | Observation | Qualification/provenance count used to describe failure boundaries. Preserve/saturate according to its observer semantics; it does not select guest behavior. |
+| `mvs_protocol` | Observation | BIOS/cart protocol and stall observation only. Its event/counter reset and overflow semantics are specified under `gn_mvs_protocol` below. |
+| `cpu` | Host + Guest + Observation | Pointer is destination-owned; CPU continuation is the named CPU section. CPU fetch trace is observation-only and is reset on apply. |
+| Test-only `test_fail_bus_callbacks`, `test_trace_count`, `test_trace_dropped`, `test_mutation`, `test_mvs_failure`, `test_trace[]` | Observation/test-only | Compiled only with `GLUEYNEO_SDK_TEST_HOOKS`; absent from consumer runtime and every production codec. |
+| `gn_instance.allocator` | Host | Retained instance allocation binding; not serialized. |
+| `gn_instance.image` | Host/ownership | Image pointer is the owning graph edge; keep the destination image and its allocation graph, never copy an address from a state buffer. |
+
+## Owned 68000 (`experiments/owned_cpu/cpu.h`, `cpu.c`)
+
+The production private `owned_cpu_state` is encoded by named CPU fields in the
+diagnostic CPU section, never by C object representation. Private host bindings
+and transient execution state stay on the destination CPU.
+
+| Fields | Class | Mapping / validation |
+| --- | --- | --- |
+| `bus`, `allocator` (`userdata`, callbacks, allocation functions) | Host | Keep destination bindings. Apply invokes no callbacks and allocates nothing. |
+| `data_registers[8]`, `address_registers[8]`, `pc`, `previous_pc`, `usp`, `ssp`, `fault_pc`, `sr`, `instruction_register`, `stopped`, `irq_level`, `irq7_pending`, `reset_pending`, `last_exception_vector`, `instructions`, `instruction_cycles`, `reset_cycles`, `exception_cycles`, `idle_cycles`, `total_cycles`, `reset_signal_events` | Guest | Named CPU section, fixed-width big-endian values. Validate domains, stack relation, reset debt and counter arithmetic before apply. `fault_pc`/instruction register and all counters are retained continuation fields, not omitted because they are also useful for diagnosis. |
+| `ready` | Lifecycle | Reset/load readiness precondition; cannot make an uninitialized CPU restorable. |
+| `faulted` | Lifecycle | Terminal host callback fault gate; capture fails and state cannot clear it except reset. Diagnostic raw guest fault has a separate image latch. |
+| `active`, `bus_cycles` | Lifecycle/transient | Active execution is not a completed-call boundary. Capture is rejected while active; in-flight bus slots are not a legal snapshot boundary. |
+| `fetch_trace_run_sequence`, `fetch_trace_count`, `fetch_trace_next`, `fetch_trace[]` (`prefetch_pc`, `resulting_cursor`, `fetched_word`, `run_sequence`, `total_cycles`) | Observation | Bounded instruction-fetch observer. Apply resets it; no guest behavior depends on its contents. Its public/private observer contract is a trace of post-restore execution, not historical replay. |
+| Test seeds and faulted-state inspection | Test-only | `OWNED_CPU_TEST_HOOKS`; absent from production consumer builds and codec. |
+
+## Z80 candidate (`src/chips/z80_candidate.c`, `third_party/chips/z80.h`)
+
+No Z80 codec is implemented in 04-01. The candidate snapshot currently holds a
+private core record and requires the checked, named canonical schema planned in
+04-02; raw structure copying is not a public or cross-build contract.
+
+| Fields | Class | Mapping / validation |
+| --- | --- | --- |
+| `z80_candidate.bus`, `.userdata` | Host | Borrowed bus callback and owner context; rebind/preserve destination. |
+| `z80_candidate.cpu` / `z80_t.step`, `addr`, `dlatch`, `opcode`, `hlx_idx`, `prefix_active`, `pins`, `int_bits`, `pc`, `af`, `bc`, `de`, `hl`, `ix`, `iy`, `wz`, `sp`, `ir`, `af2`, `bc2`, `de2`, `hl2`, `im`, `iff1`, `iff2` | Guest | Full decoder, temporary, pin/interrupt, primary/shadow register and interrupt-mode continuation. Future Z80 schema must encode canonical named scalars, validate domains/pin mask/relations, and preserve exactly between ticks. Unions are alternative views of the same bytes and must be encoded once. |
+| `z80_candidate.pins`, `.cycles`, `.bus_failed` | Guest + lifecycle | Current pin bus phase and cycle count affect next tick; retain exact cycles. A latched callback failure is terminal and not resumable; restore must reject it or require reset according to the candidate contract. The separate `z80_t.pins` is the library's saved pin state and must agree with wrapper pins. |
+| `z80_candidate_snapshot.version`, `.cpu`, `.pins`, `.cycles` | Guest/schema | Versioned internal continuation shape. 04-02 must turn it into checked canonical bytes and establish wrapper/core pin and cycle relations. |
+| Candidate test-only counters/hooks | Observation/test-only | No production snapshot fields are declared by 04-01; do not infer a codec from tests. |
+
+## YM2610 wrapper and pinned ymfm core
+
+No YM2610 codec is implemented in 04-01. The pinned `ym2610::save_restore`
+field traversal is useful ancestry, but the current `ymfm_saved_state` reader
+zero-fills exhausted input and is not a checked canonical importer. Plan 04-03
+must add checked staging/validation and a versioned field mapping before these
+values can enter a state envelope.
+
+| Owner and fields | Class | Mapping / validation |
+| --- | --- | --- |
+| `ym2610_candidate_callbacks.read/write/irq`, `.adpcm_a_size`, `.adpcm_b_size`, `.io_size`; candidate userdata | Host + immutable extents | Callback pointers and userdata remain bound to destination; sizes must agree with loaded sample/I/O regions. Never serialize pointers. |
+| `candidate_interface.now_`, `busy_end_`, `timer_due_[2]`, `timer_active_[2]` | Guest | Emulated chip clock, busy endpoint, and timer deadlines; serialize as chip continuation and validate deadlines against `now_`, active flags, and checked arithmetic. |
+| `candidate_interface.failure_`, `callback_active_` | Lifecycle | A failed callback is not a live resumable chip; callback-active is an in-call reentrancy guard, so snapshots only occur at inactive call boundaries. |
+| `candidate_interface.timer_programs_`, `timer_expirations_`, `adpcm_a_sample_reads_`, `adpcm_b_sample_reads_`, `irq_assertions_`, `irq_deassertions_` | Observation | Qualification counters copied to observation; do not drive chip behavior. Saturating increment semantics; diagnostics clear independently from guest reset. |
+| `ym2610_candidate.clock_remainder`, `.total_clocks` | Guest | Wrapper-to-chip divider remainder and cumulative emulated input clock; retain exact values and validate remainder domain/total relation. |
+| `ym2610_candidate.chip` (`m_address`, `m_eos_status`, `m_flag_mask`; FM engine; SSG engine; SSG resampler; ADPCM-A and ADPCM-B engines) | Guest | The pinned `ym2610::save_restore` traverses the address/EOS/flag values and nested engines. Schema must identify nested decoder/register/timer/channel/phase state, never serialize the C++ object. Fidelity, channel mask and sample-rate setup are immutable configuration validated from the destination. |
+| YM FM engine/registers/channels/operators | Guest | Preserve `m_env_counter`, `m_status`, `m_clock_prescale`, `m_irq_mask`, `m_irq_state`, `m_timer_running[2]`, `m_total_clocks`; OPN `m_lfo_counter`, `m_lfo_am`, `m_regdata`; every channel's `m_feedback[2]` and `m_feedback_in`; every operator's `m_phase`, `m_env_attenuation`, `m_env_state`, `m_ssg_inverted`, `m_key_state`, `m_keyon_live`. Rebuild operator caches after apply. |
+| YM SSG registers/engine/resampler | Guest | Preserve SSG `m_regdata`, `m_tone_count[3]`, `m_tone_state[3]`, `m_envelope_count`, `m_envelope_state`, `m_noise_count`, `m_noise_state`; resampler `m_sampindex` and `m_last.data`. The SSG resampler's configured ratio/function pointer is reconstructed from immutable fidelity/clock configuration. |
+| YM ADPCM-A/B registers and channels | Guest | Preserve both register arrays `m_regdata`; ADPCM-A channel `m_playing`, `m_curnibble`, `m_curbyte`, `m_curaddress`, `m_accumulator`, `m_step_index`; ADPCM-B channel `m_status`, `m_curnibble`, `m_curbyte`, `m_dummy_read`, `m_position`, `m_curaddress`, `m_accumulator`, `m_prev_accum`, `m_adpcm_step`. Validate addresses against immutable loaded sample regions and chip register bounds. |
+| YMFM interface `m_engine`; engine references, register/channel/operator references | Host/rebuild | The callback-owner pointer and the C++ reference/`unique_ptr` graph are rebound/reconstructed within a destination chip; never encoded. |
+| YM chip `m_fidelity`, `m_fm_mask`, `m_fm_samples_per_output`, `m_last_fm` | Immutable/rebuild + Guest | `m_fidelity` and `m_fm_mask` are constructor configuration; `m_fm_samples_per_output` is rebuilt by `update_prescale`. `m_last_fm.data` is held output consumed by later `generate` calls and is future-affecting guest state. The pinned `ym2610::save_restore` does not traverse `m_last_fm` (unlike sibling OPN implementations); 04-03 must audit/fix this omission in its canonical codec and add a continuation regression rather than treating upstream traversal as complete. |
+| `selected_register[2]` | Guest | Address latches select future data writes; encode and validate as two bytes. |
+| YM wrapper `diagnostic_clocks`, `event_count`, `event_dropped`, register-family/write/sample/timer/IRQ/native-frame counters, `native_peak`, `events[]` | Observation | Bounded write/output diagnostics only. Clear on observer clear; must not reset chip registers, timers, phases, or sample state. |
+| Test-only YM fault injection and probe hooks | Test-only | Compiled only for tests; not part of production schema. |
+
+## Calendar, sound scheduler, PCM converter, and MVS protocol
+
+| Owner and fields | Class | Mapping / validation |
+| --- | --- | --- |
+| `gn_mvs_calendar.time_counter[6]`, `shift_reg[7]`, `data_in`, `clk`, `stb`, `command`, `data_out`, `tp`, `clock_running`, `data_out_running`, `tp_running`, `tick_remainder`, `clock_remaining`, `data_out_remaining`, `data_out_period`, `tp_remaining`, `tp_period` | Guest | All listed calendar fields are future-affecting pin, serial-command, BCD-counter, and timer phase. A future calendar section must validate BCD/calendar command and line domains and timer/clock remainder relations. Fixed epoch/configuration is deterministic emulator state, not host clock. |
+| `gn_mvs_sound.program`, `.program_size`, `.bios_program`, `.bios_program_size`, `.samples`, `.samples_size` | Host + immutable | Retained media pointers/extents. Verify immutable program/BIOS/sample identity against independently loaded media; no pointer bytes in a section. |
+| `gn_mvs_sound.cart_selected`, `.ym_irq`, `.ram[0x800]`, `.banks[4]`, `.command`, `.reply`, `.command_pending`, `.nmi_enabled`, `.main_clock_remainder`, `.failed`, `.failure_stage`, `.failure_reason`, `.failure_status`, `.failure_site`, `.failure_cause`, `.failure_bus_valid`, `.failure_operation`, `.failure_width`, `.failure_address` | Guest/lifecycle | Board-side Z80 handshake/RAM/bank/control/divider state affects sound execution and belongs in future board/sound sections. Failure fields are terminal error/lifecycle evidence, not a way to resume a callback-failed machine. Validate bank and boolean domains. |
+| `gn_mvs_sound.cpu`, `.ym` | Host pointer + Guest | Preserve destination chip owners and restore their named guest continuation via their independently validated schema. |
+| `pcm_history[80]`, `pcm_right_history[80]`, `pcm_history_next`, `pcm_output_phase` | Guest | Converter history and phase affect future samples and therefore belong in future audio continuation state, even though they are not chip registers. Validate history index and phase bounds. |
+| `pcm_active_sink`, `.pcm_active_capacity_frames` | Host + lifecycle | Caller-owned per-call output buffer and capacity; valid only during synchronous rendering call. Do not persist or restore. |
+| `pcm_call_generated_frames`, `.pcm_call_delivered_frames`, `.pcm_capture_active` | Lifecycle/observation | Per-call accounting and active guard; snapshots only at a completed boundary. No later output can depend on past reported counts. |
+| Test-only sound counters/failure injections | Observation/test-only | `test_fail_bus`, `test_fail_tick_limit`, `test_main_cycles_advanced`, `test_ym_input_clocks`, `test_native_samples`, `test_irq_assertions`, `test_irq_deassertions`, `test_bank_changes`, `test_timer_register_writes[3]`, `test_ym_selected_register`; absent from consumer schema. |
+| `gn_mvs_protocol.events[64]`, `.count`, `.dropped`, `.sequence`, `.cycle_base`, `.input_sequence`, attract/coin/start/player-start/BIOS-P1 input sequence fields | Observation | BIOS protocol history and input-correlation metadata. They describe guest actions but do not control machine execution. Reset clears bounded trace and verdict history. Preserve saturation/drop accounting only for the observer contract; do not treat as guest continuation. |
+| `gn_mvs_protocol.guest_active`, `.decided`, `.corroborated`, `.attract_start_reached`, `.user_request`, `.player_start_entered`, `.player_start_with_p1_indication` | Observation | Protocol state machine's derived verdict evidence, recomputed from trace/input events; not board control state. |
+| `gn_mvs_protocol.polled[32]`, `.polled_count`, `.polled_untracked_reads`, `.interrupts_taken`, `.irq_ack_writes`, `.sr_mask_histogram[8]`, `.pc_region_histogram[5]`, `.low_program_window_reads`, `.unmapped_read_count` | Observation | Stall diagnosis counts/histograms. Public/private output is bounded and contains public register addresses/counters only; zero on observer reset. Saturating count overflow must not wrap. |
+| `gn_mvs_failure` fields: `component`, `stage`, `reason`, `site`, `device_cause`, `underlying_status`, `operation`, `valid`, `guest_executed`, `site_valid`, `device_cause_valid`, `underlying_status_valid`, `emulated_cycle_valid`, `instruction_boundary_valid`, `pc_valid`, `opcode_valid`, `bus_access_valid`, `capture_pending`, `bus_width`, `opcode`, `bus_address`, `pc`, `emulated_cycle`, `completed_main_instructions` | Observation/lifecycle | Bounded failure report; flags qualify fields. It never claims complete guest state. Captures and codecs must reject unresolved failed device state rather than invent a resume point. |
+
+## Observation consumers, overflow, and reset semantics
+
+`gn_observe_mvs_progress` exposes the MAME unmapped-write, watchdog-pet, and
+watchdog-reset counts. They saturate at `UINT32_MAX` and MVS reset clears them.
+The completed-main-instruction count is exposed inside failure evidence and
+saturates at `UINT64_MAX`. `gn_observe_mvs_bus_fault` exposes only the bounded
+last-fault fields, guarded by validity bits. These counters and reports are
+observer outputs, not board state to restore.
+
+The private protocol trace and stall diagnosis use bounded event/polled arrays;
+64 trace entries and 32 polled-register entries cannot grow. Full trace capacity
+sets the dropped/overflow signal, and numeric read/interrupt histograms use
+saturating increments. The protocol observer resets with MVS reset. The public
+API does not currently promise to restore or replay its observation history.
+YM2610 register/audio counters and its bounded 32-event history clear through
+the diagnostics-clear observer call without resetting the chip. Owned CPU fetch
+trace history clears on successful diagnostic state apply; subsequent entries
+describe fetches after that API boundary. PCM per-call sink/capture guards are
+lifecycle fields and are not valid snapshot-boundary state.
+
+## Source ancestry
+
+The owned CPU classification follows the private `struct owned_cpu` and named
+`owned_cpu_state` in `experiments/owned_cpu/cpu.c` and `cpu.h`. The Z80 field map
+follows the vendored `third_party/chips/z80.h` `z80_t` declaration and its
+Glueyneo wrapper. YM2610 field names follow the selected vendored ymfm source
+closure at upstream revision
+`81aec25ccbb98f4873a255f7551ac4dadac59b4a`, reviewed 2026-10-07; see
+[`third_party/ymfm/NOTICE.md`](../third_party/ymfm/NOTICE.md) for local patch,
+license, and per-file byte identities. In particular, the selected upstream
+`ym2610::save_restore` traversal is not a completeness guarantee: its omission
+of held `m_last_fm` state is called out above for 04-03 to test and repair.
+
+## Current schema boundary and downstream obligations
+
+The diagnostic header stores the independent format/replay/profile/configuration
+IDs and normalized media digest; CPU and RAM are the only current required
+sections. CPU named scalars have the v1 field order in `native-state.md`, and the
+RAM section represents the effective 4 KiB diagnostic mapped region. Apply
+preserves destination ownership and clears only the private CPU fetch trace.
+
+MVS work is still required before whole-machine capture is valid:
+
+| Plan | Required continuation work |
+| --- | --- |
+| 04-02 | Checked canonical Z80 decoder/pin/cycle schema; validate before rebinding destination bus ownership. |
+| 04-03 | Checked canonical YM2610/ymfm nested state schema, timers, and derived-cache rebuild. |
+| 04-04 | Board, calendar, raster/video, protection/input, sound scheduler, RAM regions, and PCM converter sections; atomic whole-image staging/apply and real MVS continuation witnesses. |
+
+These are implementation obligations, not implied codec support. Until the
+required MVS codecs and integrated witness exist, the public state APIs reject
+MVS profiles as unsupported. State bytes are not a durable save, replay file,
+proof of media authenticity, or claim about unknown hardware behavior.
