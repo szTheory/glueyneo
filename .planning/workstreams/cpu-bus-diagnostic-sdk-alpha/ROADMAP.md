@@ -25,6 +25,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
 ## Phase Details
 
 ### Phase 04: Native playable continuation
+
 **Goal**: Native integrators can safely resume the existing bounded playable machine with complete deterministic continuation in independently loaded instances and fresh processes.
 **Depends on**: Recorded diagnostic and bounded playable source baselines; no earlier v0.2 phase. Archived receipts do not qualify new state behavior.
 **Requirements**: STATE-01, STATE-02, STATE-03, STATE-04, EVID-05
@@ -34,9 +35,34 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   3. An integrator receives bounded actionable rejection for malformed, truncated, oversized, semantically invalid, incompatible or foreign-media snapshots, including nested chip payloads and allocation failures; rejected imports leave subsequent live output, guest state, persistence ownership and retained memory addresses unchanged.
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
-**Plans**: TBD
+
+**Plans**: 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Production diagnostic native continuation tracer, identity and inventory
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — Safe canonical Z80 decoder continuation
+- [ ] 04-03-PLAN.md — Exact YM2610 traversal and wrapper staging
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-04-PLAN.md — Complete atomic native playable restoration
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-05-PLAN.md — Observable continuation, omission controls and isolation
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-06-PLAN.md — Nested hostile import, OOM and bounded minimization
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-07-PLAN.md — Fresh processes and bidirectional full-SDK Debug/Release exchange
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-08-PLAN.md — Public CI/sanitizers and separate selected private-scene evidence
 
 ### Phase 05: Durable MVS backup RAM
+
 **Goal**: Native hosts retain the modeled MVS backup RAM across fresh processes while preserving explicit save ownership and one ordered authoritative disk history.
 **Depends on**: Phase 04
 **Requirements**: SAVE-01, SAVE-02, SAVE-03, SAVE-04
@@ -45,9 +71,11 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   2. A native host keeps newer pending data dirty after stale, duplicate, reordered or foreign-instance/load/restore-branch acknowledgments, including write-after-export, old-state-after-new-save and ACK-after-restore/reload cases. Full guest rollback never restores historical host ACK ownership or treats loading state as a disk commit.
   3. A native host can retain backup RAM on reset, recover the prior usable machine and pending ownership after failed import/replacement, and finish saving or explicitly discard pending work before successful replacement, unload or destruction. No lifecycle call silently claims durable completion or performs hidden core filesystem I/O.
   4. A user of the reference host has one ordered writer per authoritative save slot, with pending writes resolved before branch/slot changes. Controlled write, flush, replacement and process-interruption failures preserve the prior committed save or report a detectable incomplete commit, never acknowledge uncommitted bytes, and prevent obsolete allowed writes from landing last. Evidence names exercised stages, OS/filesystem assumptions, recovery and remaining loss windows without a universal power-loss claim.
+
 **Plans**: TBD
 
 ### Phase 06: RetroArch continuation and save policies
+
 **Goal**: Users of the pinned actual RetroArch configuration can resume the bounded playable machine and retain backup RAM with explicit, independently tested frontend SRAM policies.
 **Depends on**: Phase 04, Phase 05
 **Requirements**: FRONT-01, FRONT-02, FRONT-03
@@ -56,9 +84,11 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   2. The frontend retains supported backup RAM across content restart through its conventional loading/autosave/writeback path, including external raw-memory writes. Its retained SAVE_RAM pointer stays valid for the full retention period across successful and rejected state loads; rejection preserves a usable live machine.
   3. A user can exercise full historical-SRAM restoration and the named current-SRAM-preservation setting separately, including relevant load/undo behavior. Evidence identifies which policy permits exact historical continuation, how later frontend disk writes behave, and why the conventional SAVE_RAM interface supplies neither native ACK safety nor strict malformed-save-file/crash-atomic guarantees.
   4. A consumer can distinguish native state payloads from frontend file containers and exact emitted native output from already displayed frames or queued device audio. Actual frontend evidence names its tested configuration; public fixture tests and the existing private MVS scenario remain separate and establish no broader frontend/platform claim.
+
 **Plans**: TBD
 
 ### Phase 07: Usable source-bound SDK delivery
+
 **Goal**: Integrators can obtain and run a source-bound continuation/persistence SDK through the existing protected delivery workflow, with usable examples and the two selected audit defects repaired.
 **Depends on**: Phase 04, Phase 05, Phase 06
 **Requirements**: EVID-06, BUILD-05, DOC-03, DEL-06
@@ -67,6 +97,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   2. An integrator installs and links an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually supplying missing sanitizer-runtime link requirements. Focused AUD-03 package regressions cover final consumer linkage; ordinary packages remain uninstrumented.
   3. An integrator builds and runs native continuation and persistence examples and can inspect supported boundaries, separate compatibility identities/matrix, lifecycle/full-rollback policy, one-writer save-slot ownership and tested host durability/loss-window limits. Examples exercise prior phase capabilities instead of merely compiling unused API calls.
   4. An integrator obtains and consumes the actual intended public-source distributable with current-source static/shared consumer evidence, explicit platform/frontend limits and retained dependency notices, including the approved private-interface ymfm C++ exception. Existing protected release/package gates bind tested source and artifacts; published diagnostic SDK v0.2.1 does not qualify the later local playable tree, and private gameplay history/media/states/captures are not published.
+
 **Plans**: TBD
 
 ## Evidence and scope boundaries
@@ -83,12 +114,12 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 0/TBD | Not started | - |
+| 04. Native playable continuation | v0.2 | 0/8 | Planned; ready to execute | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** Initialization is complete; pause for user direction/model selection before `$gsd-discuss-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+**Next step:** Phase 04 planning is complete for plans 04-01 through 04-08; independent plan verification passed. Phase 04 itself is incomplete (0/8 executed). Pause for user direction/model selection before `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
 
 ## Next milestone outline
 

@@ -1,7 +1,7 @@
 # Phase 04: Native playable continuation - Context
 
 **Gathered:** 2026-10-25
-**Status:** Ready for planning; no implementation plan or runtime qualification completed
+**Status:** Discussion decisions locked; planning completed for 04-01 through 04-08; no implementation or runtime qualification completed
 
 <domain>
 ## Phase Boundary
@@ -22,6 +22,13 @@ their acceptance here. No new game, BIOS, board, memory-card or hardware-fidelit
 scope is added.
 </domain>
 
+
+**Planning parser compatibility (2026-10-25):** OpenGSD 1.18.0 rejected the
+original `P04-C-*` decision grammar in its blocking coverage gate. Each `D4-NN`
+is a parser-compatible alias of the same-numbered `P04-C-NN`; original IDs,
+wording, authority and scope are preserved. This changes identifiers only,
+not the approved decisions.
+
 <decisions>
 ## Implementation Decisions
 
@@ -34,26 +41,26 @@ security reviewer also challenged the combined policy.
 
 ### Capture boundaries and complete machine state
 
-- **P04-C-01:** Support capture between non-overlapping calls on a healthy loaded
+- **D4-01:** (**P04-C-01**) Support capture between non-overlapping calls on a healthy loaded
   instance after successful load/reset and ordinary raw-budget or frame
   execution returns. Include normal main-CPU STOP. Preserve main-instruction
   overshoot, frame carry, secondary-chip microstate and pending events exactly;
   do not require every chip to be idle or advance anything to find a convenient
   boundary. Read-only queries and rejected calls that leave the machine
   unchanged do not invalidate an otherwise eligible boundary.
-- **P04-C-02:** Reject capture from guest-faulted or runtime/device-fault-latched
+- **D4-02:** (**P04-C-02**) Reject capture from guest-faulted or runtime/device-fault-latched
   machines, unloaded instances, active execution and callbacks. Do not infer
   eligibility solely from `gn_status`: the raw path can report `GN_RUN_FAULT`
   with `GN_STATUS_OK`. Never reset, tick chips, poll host input or emit output
   to make capture succeed. Keep the existing one-caller-per-instance contract;
   this adds no lock-based reentrancy or mid-call capture feature.
-- **P04-C-03:** Restore a validated known-good snapshot into a matching loaded
+- **D4-03:** (**P04-C-03**) Restore a validated known-good snapshot into a matching loaded
   instance, including a fresh instance and, where the full commit safely
   replaces faulted guest state, the same faulted instance. Clear superseded
   guest fault latches only during successful commit. If recovery cannot safely
   replace all affected state, reject explicitly without executing or repairing
   the target as a side effect; retain its prior fault state on rejection.
-- **P04-C-04:** Inventory every owned and imported field by its effect on future
+- **D4-04:** (**P04-C-04**) Inventory every owned and imported field by its effect on future
   behavior: canonical guest state, immutable media/configuration, safely
   reconstructible data, host binding/ownership, or observation-only diagnostics.
   Include CPU STOP/IRQ state, mutable memory, input latches, protection/banks,
@@ -67,12 +74,12 @@ security reviewer also challenged the combined policy.
 
 ### Native integrator workflow and buffer ownership
 
-- **P04-C-05:** Use caller-owned contiguous byte buffers for capture and restore.
+- **D4-05:** (**P04-C-05**) Use caller-owned contiguous byte buffers for capture and restore.
   The core retains no transfer-buffer pointer after return and performs no file,
   stream, device or network I/O. Keep size query, capture and restore a compact
   additive C interface. No library-owned blob/release pair, stream callback API,
   public allocator callback or generic serialization framework is justified.
-- **P04-C-06:** Expose a side-effect-free content-bound maximum available after
+- **D4-06:** (**P04-C-06**) Expose a side-effect-free content-bound maximum available after
   successful load, stable through reset/restore until content replacement or
   unload, and report the exact payload length on successful capture. Prefer
   fixed component sizes and deterministic offsets where practical. A host can
@@ -82,14 +89,14 @@ security reviewer also challenged the combined policy.
   snapshot. Initialize every emitted byte, including reserved/padding bytes;
   never disclose host structure padding. Larger caller capacity does not add
   bytes to the logical native payload.
-- **P04-C-07:** Native restore takes the exact logical payload length and rejects
+- **D4-07:** (**P04-C-07**) Native restore takes the exact logical payload length and rejects
   truncation, unexpected trailing data and oversized input. Read input only
   during the call; callers must keep it readable and unchanged and must provide
   valid, appropriately non-overlapping buffers. Define null/zero/alias cases
   explicitly. The C API does not promise to validate arbitrary invalid host
   pointers. Frontend fixed-size containers and padding are Phase 06 concerns,
   not permission for the native parser to ignore arbitrary trailing bytes.
-- **P04-C-08:** Expose supported compatibility metadata and actionable mismatch
+- **D4-08:** (**P04-C-08**) Expose supported compatibility metadata and actionable mismatch
   information through the small native interface and restore diagnostics. Do
   not add a separate public preflight/validated-state object or inspection API
   in this phase without a concrete consumer need. Restore remains the single
@@ -99,7 +106,7 @@ security reviewer also challenged the combined policy.
 
 ### Compatibility, encoding and initial exchange evidence
 
-- **P04-C-09:** Use a small owned canonical binary encoding of fixed-width fields
+- **D4-09:** (**P04-C-09**) Use a small owned canonical binary encoding of fixed-width fields
   with explicit byte order, bounded component lengths and deterministic reserved
   bytes. No C/C++ struct dumps, pointers, host `size_t` layout or native-endian
   dependency records become the public format. Keep chip codecs private and
@@ -107,7 +114,7 @@ security reviewer also challenged the combined policy.
   schema registry or automatic migration layer is needed. Researchers/planners
   choose exact field layouts and byte order, documenting why they fit the
   current pinned chip traversal.
-- **P04-C-10:** Keep snapshot-format, replay-behavior, durable-save and public-ABI
+- **D4-10:** (**P04-C-10**) Keep snapshot-format, replay-behavior, durable-save and public-ABI
   identities independent of package versions and one another. Snapshot import
   gates on supported format/chip-state ancestry, replay behavior, effective
   profile/configuration and media identity. Document/expose the other contracts
@@ -115,7 +122,7 @@ security reviewer also challenged the combined policy.
   or require all four IDs in every payload. Changed guest semantics require
   replay-identity review even when the byte schema is unchanged; schema changes
   require format review even when guest behavior is unchanged.
-- **P04-C-11:** Bind media identity to canonical role-labelled, length-delimited
+- **D4-11:** (**P04-C-11**) Bind media identity to canonical role-labelled, length-delimited
   effective immutable media, in a stable role order after loader transforms,
   together with effective profile/configuration. Include optional-region
   presence, mapped extent and other interpretation-relevant properties. Do not
@@ -126,13 +133,13 @@ security reviewer also challenged the combined policy.
   framework is warranted. Existing test-only FNV digests are not the public
   foreign-media identity. A digest establishes neither authenticity nor rights,
   and does not replace parser or semantic validation.
-- **P04-C-12:** Record exact source/dependency/toolchain/build identities as
+- **D4-12:** (**P04-C-12**) Record exact source/dependency/toolchain/build identities as
   provenance, not an automatic source-SHA import gate when semantic identities
   remain compatible. Unknown/incompatible required schema or behavior fails
   closed; do not silently skip an unknown required component or promise older
   format migration. Compatibility metadata is an explicit maintained contract,
   not a claim that matching IDs prove correctness.
-- **P04-C-13:** Prove same-build fresh-process continuation first, then one
+- **D4-13:** (**P04-C-13**) Prove same-build fresh-process continuation first, then one
   bidirectional named Debug/Release build-configuration pair on the available
   development host, reusing existing `owned-debug`/`owned-release` infrastructure
   where suitable. Compare real continuation on both ends, not only decoding.
@@ -145,7 +152,7 @@ security reviewer also challenged the combined policy.
 
 ### Rejection diagnostics, nested safety and atomic commit
 
-- **P04-C-14:** Return stable machine-readable reason categories, with a bounded
+- **D4-14:** (**P04-C-14**) Return stable machine-readable reason categories, with a bounded
   optional caller-owned detail record identifying section/field and byte offset
   when meaningful. Distinguish invalid calls/unloaded or uncapturable state,
   insufficient output capacity, malformed/truncated/oversized data, unsupported
@@ -156,7 +163,7 @@ security reviewer also challenged the combined policy.
   buffer. Never echo guest bytes, host pointers, paths or attacker strings.
   Define deterministic validation precedence without promising every possible
   error in one call.
-- **P04-C-15:** Validate the outer structure with overflow-safe remaining-length
+- **D4-15:** (**P04-C-15**) Validate the outer structure with overflow-safe remaining-length
   checks and fixed profile/schema limits before allocating or entering nested
   codecs. Then validate exact nested lengths/consumption, enums, booleans,
   selectors, decoder states, ranges and cross-field relations before commit.
@@ -164,7 +171,7 @@ security reviewer also challenged the combined policy.
   values. Allocate from trusted bounded requirements, not arbitrary imported
   counts. Bound input size, staging memory and work per import; choose measured
   limits during research rather than arbitrary lifetime run counts.
-- **P04-C-16:** The private Z80 struct restore and ymfm traversal are reusable
+- **D4-16:** (**P04-C-16**) The private Z80 struct restore and ymfm traversal are reusable
   seams, not qualified hostile-input parsers. Validate Z80 control state against
   the pinned decoder's admissible states and relations, not merely a maximum
   integer. Reject invalid YM enums/ranges and truncated/extended nested payloads;
@@ -172,7 +179,7 @@ security reviewer also challenged the combined policy.
   relying on ymfm's zero-on-exhaustion behavior. Include wrapper timer/busy/
   clock state as well as chip state. Keep any dependency changes narrow, pinned,
   licensed and documented; a C rewrite is not a milestone prerequisite.
-- **P04-C-17:** Stage all decoded guest state, reconstruction and fallible
+- **D4-17:** (**P04-C-17**) Stage all decoded guest state, reconstruction and fallible
   allocations privately; only commit after complete validation. Staging may use
   private callbacks bound solely to staging state, never live bindings or host
   output callbacks. Design commit to have no fallible work or guest execution.
@@ -182,7 +189,7 @@ security reviewer also challenged the combined policy.
   subsequent guest output/time/state, host ownership and all retained addresses
   remain unchanged. Phase 05 supplies actual ACK semantics and tests; this
   separation does not qualify them early.
-- **P04-C-18:** Cover staging allocation failures including nested chip C
+- **D4-18:** (**P04-C-18**) Cover staging allocation failures including nested chip C
   allocation and C++ `new`/vector paths, not only the current outer test
   allocator. Exercise partial construction/cleanup and faulted-target recovery.
   Keep the public allocation surface unchanged unless a real integrator need
@@ -191,7 +198,7 @@ security reviewer also challenged the combined policy.
 
 ### Evidence and limits carried into planning
 
-- **P04-C-19:** Plan the earliest useful automated checks for all five owned
+- **D4-19:** (**P04-C-19**) Plan the earliest useful automated checks for all five owned
   requirements: unchanged-machine capture, exact uninterrupted-versus-restored
   guest/video/PCM/time comparisons, distinguishable interleaved/concurrent
   instances, actual new processes, repeated restore and negative controls that
@@ -200,7 +207,7 @@ security reviewer also challenged the combined policy.
   filter phases. A control passes only when the intended observation assertion
   detects its fault; round-trip bytes, silence, crashes or timeouts are not
   sufficient continuation evidence.
-- **P04-C-20:** Reuse existing bounded mutation/minimization and CTest/local-CI
+- **D4-20:** (**P04-C-20**) Reuse existing bounded mutation/minimization and CTest/local-CI
   patterns for nested hostile inputs, lengths, semantic relations, mismatches
   and OOM. After rejection compare continuation against an independent witness
   and check retained addresses/ownership, not just a return code or state hash.

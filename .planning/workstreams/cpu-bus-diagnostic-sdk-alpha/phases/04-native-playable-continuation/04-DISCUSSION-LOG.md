@@ -215,3 +215,12 @@ hardware/game scope. No new phase requirement or matched pending todo was added.
 The first canonical-reference check caught an incorrect doubled directory in
 the vendored Z80 path. It was corrected to `third_party/chips/z80.h` before
 rerunning the checks. This was a documentation finding, not a runtime result.
+
+## Planning parser normalization — 2026-10-25
+
+The installed OpenGSD 1.18.0 decision coverage gate returned `could-not-parse`
+for the original P04-C identifiers. Planning added D4-NN aliases to the same
+context decisions and their existing plan citations. Original P04-C-NN IDs
+and approved wording remain intact; no scope or acceptance decision changed.
+The failure is retained in the planning check record. This is a current-runtime
+format repair, not a disabled gate or coverage override.
