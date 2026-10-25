@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 5
 waived_count: 2
-fixed_count: 8
-total_count: 15
-last_updated: 2026-10-25T23:09:35.626Z
+fixed_count: 9
+total_count: 16
+last_updated: 2026-10-25T23:36:49.734Z
 ---
 
 # Broken Windows Ledger
@@ -30,6 +30,7 @@ last_updated: 2026-10-25T23:09:35.626Z
 | 13 | 05 | unrun-verify | tests/owned_cpu/test_semantics.c | 2446 | Plan 05-02 task 2 full verification remains open; the synthetic MOVEA address-error control targets the wrong vector-table offset. | open |  | 2026-10-19T00:46:38.933Z |  |
 | 14 | 07 | lint-warning | third_party/ymfm/src/ymfm.h | 527 | 16 pre-existing unused-parameter warnings in vendored ymfm during sdk-debug rights-check build; build and checker passed. | open |  | 2026-10-23T23:28:12.884Z |  |
 | 15 | 04 | unrun-verify | CMakeLists.txt |  | planning_security_register_consistency was not registered because .planning/workstreams/first-playable-game is absent. | open |  | 2026-10-25T23:09:35.626Z |  |
+| 16 | 04 | deviation | docs/state-z80-inventory.md | 23 | Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist. | fixed |  | 2026-10-25T23:36:46.988Z | 2026-10-25T23:36:49.734Z |
 
 ````json
 [
@@ -226,6 +227,19 @@ last_updated: 2026-10-25T23:09:35.626Z
     "reason": "",
     "recorded_at": "2026-10-25T23:09:35.626Z",
     "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 16,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "docs/state-z80-inventory.md",
+    "line": 23,
+    "description": "Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-25T23:36:46.988Z",
+    "resolved_at": "2026-10-25T23:36:49.734Z",
     "milestone": null
   }
 ]

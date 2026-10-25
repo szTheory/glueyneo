@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-10-25T23:11:07.588Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-10-25T23:37:14.857Z"
 last_activity: 2026-10-25
 last_activity_desc: Phase 04 execution started
-state_head: 6e1476120a8178c863b5e7b0736f8cd058c3bdd2
+state_head: 4319f727fbd0284b0004957b19d0c2cbc5dc073a
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-10-25 — Phase 04 execution started
 
@@ -48,6 +48,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 04 P01 | 32min | 3 tasks | 14 files |
+| Phase 04 P02 | 18m03s | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -64,6 +65,10 @@ Machine-observable acceptance targets zero required human UAT in all phases; no 
 - [Phase 04]: Diagnostic v1 supports only the diagnostic CPU and mapped RAM; broader MVS state remains rejected until plans 04-02 through 04-04 implement and test device codecs.
 - [Phase 04]: Media, format, replay, ABI, profile, and configuration identities have independent meanings; durable-save identity remains unsupported.
 - [Phase 04]: State application preserves destination host bindings and clears only observation history whose observer contract permits it.
+- [Phase 04]: The pinned Z80 step labels are contiguous 0..1708; reject out-of-domain steps and source-derived cross-field violations.
+- [Phase 04]: Keep callbacks and userdata out of canonical bytes; rebind only a healthy destination before allocation-free apply.
+- [Phase 04]: Compile allocation failpoint hooks only into z80_admission_test with caller-owned per-invocation counters.
+- [Phase 04]: Keep floooh/chips z80.h unchanged at its pinned revision and verify the digest with generated-step inventory.
 
 ### Pending Todos
 
@@ -91,12 +96,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-25T23:11:07.574Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-10-25T23:37:14.841Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
 `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 planning is complete: 04-01 diagnostic tracer, 04-02 Z80 and 04-03 YM (parallel wave), 04-04 complete native transaction, 04-05 continuation/isolation, 04-06 hostile/OOM, 04-07 process/build exchange, and 04-08 CI/private evidence. Plan verification passed with 25/25 requirement/decision items covered. The five research concerns have explicit planning dispositions and execution gates; measured sizes, safe commit feasibility and runtime compatibility remain unproven. See phases/04-native-playable-continuation/04-PLAN-CHECK.md for preserved findings and repair evidence. No implementation plan was executed; Phase 04 itself remains incomplete (0/4 milestone phases). Pause here for user direction/model selection before execution. Do not rerun initialization or reopen the v0.1 archive.
+Phase 04 Plan 04-02 is complete; Phase 04 remains in progress with 2/8 plans executed. The private Z80 v1 codec, decoder checks and allocation witness pass the full 63-test sdk-debug suite. Whole-MVS state remains unsupported until YM and board-state plans complete. The authorized full-phase execution continues with sequential plan 04-03. Pause at the next named GSD workflow boundary after execution, or at an actual blocking checkpoint; plan/wave boundaries do not require renewed authorization. Resume an interrupted run with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
