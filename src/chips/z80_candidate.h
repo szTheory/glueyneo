@@ -5,9 +5,11 @@
 #include "z80.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct z80_candidate z80_candidate;
+typedef struct z80_candidate_state z80_candidate_state;
 
 typedef enum {
     Z80_CANDIDATE_BUS_MEMORY_READ = 0,
@@ -44,6 +46,21 @@ typedef struct {
     uint64_t pins;
     uint64_t cycles;
 } z80_candidate_snapshot;
+
+/* Private, pointer-free canonical continuation format. */
+size_t z80_candidate_state_size(void);
+z80_candidate_status z80_candidate_state_capture(const z80_candidate *candidate,
+                                                 void *bytes, size_t capacity,
+                                                 size_t *written);
+z80_candidate_status z80_candidate_state_stage(const void *bytes, size_t length,
+                                               z80_candidate_state **out_state);
+void z80_candidate_state_discard(z80_candidate_state *state);
+/* Bind a validated state to a healthy destination before its no-fail apply. */
+z80_candidate_status z80_candidate_state_rebind(z80_candidate_state *state,
+                                                const z80_candidate *destination);
+/* Applies only after rebind succeeded for this exact destination. */
+void z80_candidate_state_apply(z80_candidate *destination,
+                               const z80_candidate_state *state);
 
 z80_candidate_status z80_candidate_create(z80_candidate_bus_fn bus, void *userdata,
                                           z80_candidate **out_candidate);

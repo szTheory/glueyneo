@@ -14,6 +14,9 @@
 #include <stdlib.h>
 
 enum { Z80_CANDIDATE_SNAPSHOT_VERSION = 1 };
+enum { Z80_CANDIDATE_STATE_VERSION = 1, Z80_CANDIDATE_STATE_BYTES = 76 };
+
+static const uint8_t z80_state_magic[4] = {'G', 'Z', '8', '0'};
 
 struct z80_candidate {
     z80_t cpu;
@@ -23,6 +26,182 @@ struct z80_candidate {
     uint64_t cycles;
     bool bus_failed;
 };
+
+struct z80_candidate_state {
+    z80_t cpu;
+    z80_candidate_bus_fn bus;
+    void *userdata;
+    z80_candidate *rebind_target;
+    uint64_t pins;
+    uint64_t cycles;
+};
+
+static uint16_t read_u16_be(const uint8_t *bytes) {
+    return (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
+}
+
+static uint64_t read_u64_be(const uint8_t *bytes) {
+    uint64_t value = 0u;
+    for (size_t index = 0u; index < 8u; ++index) {
+        value = (value << 8) | bytes[index];
+    }
+    return value;
+}
+
+static void write_u16_be(uint8_t *bytes, uint16_t value) {
+    bytes[0] = (uint8_t)(value >> 8);
+    bytes[1] = (uint8_t)value;
+}
+
+static void write_u64_be(uint8_t *bytes, uint64_t value) {
+    for (size_t index = 0u; index < 8u; ++index) {
+        bytes[7u - index] = (uint8_t)value;
+        value >>= 8;
+    }
+}
+
+static bool valid_decoder_state(const z80_t *cpu, uint64_t pins) {
+    const uint64_t data_mask = UINT64_C(0xFF) << 16;
+    const uint64_t control_mask = ~data_mask;
+    const uint64_t interrupt_mask = Z80_INT | Z80_NMI;
+
+    if (cpu->step > Z80_M1_T4 || cpu->hlx_idx > 2u || cpu->im > 2u ||
+        (pins & ~Z80_PIN_MASK) != 0u || (cpu->pins & ~Z80_PIN_MASK) != 0u ||
+        (cpu->int_bits & ~interrupt_mask) != 0u ||
+        ((cpu->pins ^ pins) & control_mask) != 0u ||
+        ((cpu->int_bits ^ pins) & Z80_INT) != 0u ||
+        (cpu->hlx_idx != 0u && !cpu->prefix_active)) {
+        return false;
+    }
+
+    /* _z80_fetch_dd/fd, _z80_fetch_cb/ed and _z80_fetch in z80.h:993-1030. */
+    if (cpu->step >= Z80_DDFD_M1_T2 && cpu->step <= Z80_DDFD_LDHLN_OVERLAPPED) {
+        return cpu->prefix_active && cpu->hlx_idx != 0u;
+    }
+    if ((cpu->step >= Z80_CB_M1_T2 && cpu->step <= Z80_CB_M1_T4) ||
+        (cpu->step >= Z80_ED_M1_T2 && cpu->step <= Z80_ED_M1_T4)) {
+        return cpu->prefix_active && cpu->hlx_idx == 0u;
+    }
+    if (cpu->step >= Z80_M1_T2) {
+        return !cpu->prefix_active && cpu->hlx_idx == 0u;
+    }
+    if (cpu->step >= Z80_INT_IM0_STEP && cpu->step <= 1673u) {
+        if (cpu->prefix_active || cpu->hlx_idx != 0u) return false;
+        if (cpu->step <= 1641u) return cpu->im == 0u;
+        if (cpu->step <= 1654u) return cpu->im == 1u;
+        return cpu->im == 2u;
+    }
+    if (cpu->step >= Z80_NMI_STEP && cpu->step <= 1684u) {
+        return !cpu->prefix_active && cpu->hlx_idx == 0u;
+    }
+    if (cpu->step >= 1612u && cpu->step <= 1620u) {
+        return cpu->prefix_active && cpu->hlx_idx == 0u;
+    }
+    if (cpu->step >= 1621u && cpu->step <= 1635u) {
+        return cpu->prefix_active && cpu->hlx_idx != 0u;
+    }
+    if (cpu->step >= 256u && cpu->step <= 511u) {
+        return cpu->prefix_active && cpu->hlx_idx == 0u &&
+               cpu->step == (uint16_t)(256u + cpu->opcode);
+    }
+    if (cpu->step <= 255u) {
+        return cpu->step == cpu->opcode &&
+               cpu->prefix_active == (cpu->hlx_idx != 0u);
+    }
+    return cpu->hlx_idx == 0u || cpu->prefix_active;
+}
+
+static size_t encode_cpu(uint8_t *bytes, const z80_t *cpu, uint64_t pins,
+                         uint64_t cycles) {
+    size_t offset = 0u;
+    for (size_t index = 0u; index < sizeof(z80_state_magic); ++index) {
+        bytes[offset++] = z80_state_magic[index];
+    }
+    bytes[offset++] = Z80_CANDIDATE_STATE_VERSION;
+#define PUT_U16(field) do { write_u16_be(&bytes[offset], cpu->field); offset += 2u; } while (0)
+#define PUT_U8(field) do { bytes[offset++] = cpu->field; } while (0)
+    PUT_U16(step);
+    PUT_U16(addr);
+    PUT_U8(dlatch);
+    PUT_U8(opcode);
+    PUT_U8(hlx_idx);
+    bytes[offset++] = cpu->prefix_active ? 1u : 0u;
+    write_u64_be(&bytes[offset], cpu->pins); offset += 8u;
+    write_u64_be(&bytes[offset], cpu->int_bits); offset += 8u;
+    PUT_U16(pc);
+    PUT_U16(af);
+    PUT_U16(bc);
+    PUT_U16(de);
+    PUT_U16(hl);
+    PUT_U16(ix);
+    PUT_U16(iy);
+    PUT_U16(wz);
+    PUT_U16(sp);
+    PUT_U16(ir);
+    PUT_U16(af2);
+    PUT_U16(bc2);
+    PUT_U16(de2);
+    PUT_U16(hl2);
+    PUT_U8(im);
+    bytes[offset++] = cpu->iff1 ? 1u : 0u;
+    bytes[offset++] = cpu->iff2 ? 1u : 0u;
+    write_u64_be(&bytes[offset], pins); offset += 8u;
+    write_u64_be(&bytes[offset], cycles); offset += 8u;
+#undef PUT_U16
+#undef PUT_U8
+    return offset;
+}
+
+static bool decode_cpu(const uint8_t *bytes, z80_t *cpu, uint64_t *pins,
+                       uint64_t *cycles) {
+    size_t offset = 5u;
+    uint8_t prefix_active;
+    uint8_t iff1;
+    uint8_t iff2;
+    for (size_t index = 0u; index < sizeof(z80_state_magic); ++index) {
+        if (bytes[index] != z80_state_magic[index]) return false;
+    }
+    if (bytes[4] != Z80_CANDIDATE_STATE_VERSION) return false;
+#define GET_U16(field) do { cpu->field = read_u16_be(&bytes[offset]); offset += 2u; } while (0)
+#define GET_U8(field) do { cpu->field = bytes[offset++]; } while (0)
+    GET_U16(step);
+    GET_U16(addr);
+    GET_U8(dlatch);
+    GET_U8(opcode);
+    GET_U8(hlx_idx);
+    prefix_active = bytes[offset++];
+    cpu->pins = read_u64_be(&bytes[offset]); offset += 8u;
+    cpu->int_bits = read_u64_be(&bytes[offset]); offset += 8u;
+    GET_U16(pc);
+    GET_U16(af);
+    GET_U16(bc);
+    GET_U16(de);
+    GET_U16(hl);
+    GET_U16(ix);
+    GET_U16(iy);
+    GET_U16(wz);
+    GET_U16(sp);
+    GET_U16(ir);
+    GET_U16(af2);
+    GET_U16(bc2);
+    GET_U16(de2);
+    GET_U16(hl2);
+    GET_U8(im);
+    iff1 = bytes[offset++];
+    iff2 = bytes[offset++];
+    *pins = read_u64_be(&bytes[offset]); offset += 8u;
+    *cycles = read_u64_be(&bytes[offset]); offset += 8u;
+#undef GET_U16
+#undef GET_U8
+    if (offset != Z80_CANDIDATE_STATE_BYTES || prefix_active > 1u ||
+        iff1 > 1u || iff2 > 1u) {
+        return false;
+    }
+    cpu->prefix_active = prefix_active != 0u;
+    cpu->iff1 = iff1 != 0u;
+    cpu->iff2 = iff2 != 0u;
+    return valid_decoder_state(cpu, *pins);
+}
 
 static z80_candidate_status service_bus(z80_candidate *candidate) {
     uint64_t pins = candidate->pins;
@@ -124,6 +303,9 @@ z80_candidate_status z80_candidate_capture(const z80_candidate *candidate,
     if (candidate == NULL || snapshot == NULL || candidate->bus_failed) {
         return Z80_CANDIDATE_INVALID_ARGUMENT;
     }
+    if (!valid_decoder_state(&candidate->cpu, candidate->pins)) {
+        return Z80_CANDIDATE_INVALID_SNAPSHOT;
+    }
     snapshot->version = Z80_CANDIDATE_SNAPSHOT_VERSION;
     snapshot->cpu = candidate->cpu;
     snapshot->pins = candidate->pins;
@@ -137,7 +319,7 @@ z80_candidate_status z80_candidate_restore(z80_candidate *candidate,
     if (candidate->bus_failed) return Z80_CANDIDATE_BUS_FAILURE;
     if (snapshot == NULL ||
         snapshot->version != Z80_CANDIDATE_SNAPSHOT_VERSION ||
-        (snapshot->pins & ~Z80_PIN_MASK) != 0u) {
+        !valid_decoder_state(&snapshot->cpu, snapshot->pins)) {
         return Z80_CANDIDATE_INVALID_SNAPSHOT;
     }
     candidate->cpu = snapshot->cpu;
@@ -145,4 +327,81 @@ z80_candidate_status z80_candidate_restore(z80_candidate *candidate,
     candidate->cycles = snapshot->cycles;
     candidate->bus_failed = false;
     return Z80_CANDIDATE_OK;
+}
+
+size_t z80_candidate_state_size(void) {
+    return Z80_CANDIDATE_STATE_BYTES;
+}
+
+z80_candidate_status z80_candidate_state_capture(const z80_candidate *candidate,
+                                                 void *bytes, size_t capacity,
+                                                 size_t *written) {
+    if (written != NULL) *written = 0u;
+    if (candidate == NULL || bytes == NULL || written == NULL) {
+        return Z80_CANDIDATE_INVALID_ARGUMENT;
+    }
+    if (candidate->bus_failed) return Z80_CANDIDATE_BUS_FAILURE;
+    if (capacity < Z80_CANDIDATE_STATE_BYTES ||
+        !valid_decoder_state(&candidate->cpu, candidate->pins)) {
+        return capacity < Z80_CANDIDATE_STATE_BYTES
+                   ? Z80_CANDIDATE_INVALID_ARGUMENT
+                   : Z80_CANDIDATE_INVALID_SNAPSHOT;
+    }
+    *written = encode_cpu((uint8_t *)bytes, &candidate->cpu, candidate->pins,
+                          candidate->cycles);
+    return *written == Z80_CANDIDATE_STATE_BYTES
+               ? Z80_CANDIDATE_OK
+               : Z80_CANDIDATE_INVALID_SNAPSHOT;
+}
+
+z80_candidate_status z80_candidate_state_stage(const void *bytes, size_t length,
+                                               z80_candidate_state **out_state) {
+    z80_t cpu = {0};
+    uint64_t pins = 0u;
+    uint64_t cycles = 0u;
+    if (out_state == NULL) return Z80_CANDIDATE_INVALID_ARGUMENT;
+    *out_state = NULL;
+    if (bytes == NULL || length != Z80_CANDIDATE_STATE_BYTES ||
+        !decode_cpu((const uint8_t *)bytes, &cpu, &pins, &cycles)) {
+        return Z80_CANDIDATE_INVALID_SNAPSHOT;
+    }
+    z80_candidate_state *state = calloc(1u, sizeof(*state));
+    if (state == NULL) return Z80_CANDIDATE_OUT_OF_MEMORY;
+    state->cpu = cpu;
+    state->pins = pins;
+    state->cycles = cycles;
+    *out_state = state;
+    return Z80_CANDIDATE_OK;
+}
+
+void z80_candidate_state_discard(z80_candidate_state *state) {
+    free(state);
+}
+
+z80_candidate_status z80_candidate_state_rebind(z80_candidate_state *state,
+                                                const z80_candidate *destination) {
+    if (state == NULL || destination == NULL) {
+        return Z80_CANDIDATE_INVALID_ARGUMENT;
+    }
+    if (destination->bus_failed) return Z80_CANDIDATE_BUS_FAILURE;
+    if (destination->bus == NULL) return Z80_CANDIDATE_INVALID_ARGUMENT;
+    state->bus = destination->bus;
+    state->userdata = destination->userdata;
+    state->rebind_target = (z80_candidate *)destination;
+    return Z80_CANDIDATE_OK;
+}
+
+void z80_candidate_state_apply(z80_candidate *destination,
+                               const z80_candidate_state *state) {
+    if (destination == NULL || state == NULL ||
+        state->rebind_target != destination || destination->bus_failed ||
+        state->bus == NULL) {
+        return;
+    }
+    destination->cpu = state->cpu;
+    destination->bus = state->bus;
+    destination->userdata = state->userdata;
+    destination->pins = state->pins;
+    destination->cycles = state->cycles;
+    destination->bus_failed = false;
 }
