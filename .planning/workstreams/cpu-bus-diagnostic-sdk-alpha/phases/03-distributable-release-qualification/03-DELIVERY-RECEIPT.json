@@ -1,1 +1,560 @@
-{"failed_attempts":[{"command":"python3 tools/verify_sdk.py --suite matrix --lane linux-x86_64","exit_code":2,"hosted_builds_started":false,"reason":"platform label is not a supported compiler lane","source_revision":"7ae2acd02ad07ac0b9a971aca0173923bfa17159","stage":"release verifier preflight"},{"api_snapshot_artifact":12605051033,"artifact_zip_sha256":"b8a46a212cdab6969172e68e258663c18c8ee333690f5acafbf4d5f29dd51b63","assets_uploaded":0,"draft_id":423492876,"job_id":121212905108,"published":false,"reason":"release-please created draft but by-tag API returned404; list and by-ID find it","run_id":40207970322,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"release-control draft lookup","token_revocation":"observed"},{"assets_uploaded":0,"job_id":121217002687,"linux_macos_builds":"pass","published":false,"reason":"default Visual Studio generator did not provide compiler cache identity in the packager expected format","run_id":40209299835,"sdk_matrix":"pass;43cases1440assertions;Ninja/MSVC","source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"Windows archive packaging","workflow_revision":"5c92964deb3c013908c583193dc175388df69fbf"},{"assets_uploaded":0,"job_id":121219580884,"published":false,"reason":"archive build exit0; test merged warning stderr into strict JSONstdout; JSONDecodeError","run_id":40210182544,"runtime_matrix":"pass","source_revision":"d10590c07091906cfc44aaa01f268031d8a55ff0","stage":"Windows new CI archive regression"},{"assets_uploaded":0,"disposition":"select explicitNinja (alreadyusedMSVCSDKmatrix); keep fullscanner/consumer checks; Windowsoutput pending","job_id":121220986828,"published":false,"reason":"archivebuildsuccess but static/lib/glueyneo.lib contains personal-path under VisualStudio packaging configuration","run_id":40210653677,"runtime_matrix":"pass","source_revision":"6f16b48fb2bca9a2528c19fcac94c4b7a9527010","stage":"Windows archive public-content gate in CI"},{"assets_uploaded":0,"disposition":"GSDdebug resolved with neutralworkspace selection/profileguard; strictscanner unchanged","job_id":121223350337,"published":false,"reason":"Ninja alone still leaked profile-based temporary workspace into static library metadata","run_id":40211405017,"source_revision":"083f332d4632daf65042c604d67e651df4fc3219","stage":"Windows Ninja archive privacy check in CI"},{"artifact_zip_sha256":"d0c9b3de65c4e75b0546f5685b5a3c749a0ecfe530246fca492b3e955ce40404","assets_uploaded":0,"expected_manifest_artifact":12606601231,"job_id":121229027364,"platform_builds":"all3passed","published":false,"reason":"CLI passed canonical snapshotwrapper toinner-release-objectvalidator; validationrejectbeforeupload","run_id":40213095675,"scope_guard":"pass","source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"draft query snapshot to validator CLI integration","token_revocation":"observed","workflow_revision":"4caa4b55067c8cd9d90061dd61951c8983078643"},{"asset_mutation_after_stage":false,"linux_job_id":121235486412,"macos_job_id":121235486475,"published":false,"reason":"gh release download withread-onlyGITHUB_TOKEN returnsrelease notfound; sourcebuilds+completepartialdraftresume pass","run_id":40215191635,"sdk_consumer_execution":"notreached","stage":"private draft download visibility"},{"disposition":"explicitcancellation-awarestatusfunctionsandrelease-policy rejectfalsegreen","published":false,"reason":"skipped build ancestor propagated implicit status condition to consumer/publisher;stagepassedbutconsumersskipped","run_id":40218908625,"sdk_consumer_execution":"notexecuted","stage":"consumerverificationnotexecuted","workflow_outcome":"success"}],"observed_app_authority":{"artifact_id":12603516878,"artifact_zip_sha256":"6cbcefa02673c1131a37ea6fb3cb8be487bc583108c42b422b9380538af5edd5","expiry":"one-hour API contract; not measured","installation_wide_grant":"not inspected","job_id":121204394959,"post_job_token_revocation":"observed Token revoked","run_id":40205154762,"scope":"pass; exactly szTheory/glueyneo","source_revision":"d1faa99827f4b707fc31358a7f3a4e3c57989dd2"},"partial_draft_seed":{"actor":"authorizedmaintainerCLI;notanAppuploadclaim","asset_id":675620178,"expected_manifest_artifact_id":12606601231,"name":"glueyneo-source-0.2.0.tar.gz","origin_artifact_id":12606486211,"origin_artifact_zip_sha256":"cca1c3e871dfd7e963ba6620eaf800ad60f59c856b580d3befca5a7a29dea571","origin_run":40213095675,"public_content":"pass;0findings;77rightsrows","publication":false,"purpose":"seed1of5expectedassetsforlivepartialdraftrecovery;unpublished","release_id":423492876,"sha256":"7877791d15a8124df2a7ec90aed5c1408040ec73be7ec19b97fd3fd3e3d39079","size":1044999,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","tag":"v0.2.0","zip_and_source_digests":"verified"},"partial_recovery":{"assets":5,"downloads":"all3read-onlyjobsblockedatprivate-draftvisibility;SDKconsumerexecutionnotreached","origin_manifest_artifact_id":12607780046,"origin_manifest_zip_sha256":"c4af8794e2f00650534f05d7bc713ba9be619388b049938c15a6bb7f109bc6fc","publish_input":false,"run_id":40215191635,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"pass;retainedsourceasset675620178anduploaded4missingassets","stage_job_id":121235399735,"workflow_revision":"858b82f6f0966d1ded0da05f806806320e5d2416"},"policy":{"decision":"PROJECT-D-50","first_live_fork_trial":"deferred; unverified; not a release prerequisite","protection_bypass":false,"review":"independent exact-SHA GSD review","user_approval":"2026-10-25; yes i approve that"},"public_repository":"szTheory/glueyneo","published_downloads":null,"qualification_candidate":{"base":"6eb6252e85b520bc38494a0a90c5b09e43e407bf","ci_run":40207499748,"head":"2c7df6b20ea678526c6513c214a6b3b9ff9fd54e","main_ci_run":40207933389,"merge_commit":"be43c51350ba40a91d65c577c6c12bf477f340c1","pr":4,"review":"pass; generated initial comparison corrected to real public baseline; final exact SHA reviewed independently","tag":"v0.2.0","version":"0.2.0"},"recovery":{"control_job_id":121216908931,"publish_input":false,"release_control":"pass; original draft found; source preserved; buildtrue","run_id":40209299835,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"failed; Windows packaging after passing source matrix; no upload/publication","token_revocation":"observed","workflow_revision":"5c92964deb3c013908c583193dc175388df69fbf"},"recovery_with_reuse":{"consumer_execution":"skippedbyGHAimplicitdependencycondition;notqualified","control_job_id":121245992665,"matrix":"intentionallyskipped;noSDKrebuild","origin_build_run":40215191635,"origin_metadata":"pass withscopedGITHUB_TOKENActionsread","published":false,"run_id":40218908625,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","stage":"pass;originalmanifestbytecompare;0assetuploads;AppdraftdownloadandSHAverify;rawbytesartifactrelay","stage_job_id":121246077364,"workflow_revision":"0a2630b8e103790575b19ffd8158712e3b4b4949"},"release_candidate":{"base":"858b82f6f0966d1ded0da05f806806320e5d2416","ci_runs":[40215217247],"head":"9205159d0d7a2715ff5b3f282e283ccdfa8d7248","merge_commit":null,"pr":9,"review":"pass;onlymanifest/changelog;v0.2tagexistsancestor;no.githubworkflowdelta","status":"awaitnextbotrefreshafterPR12;do notmergeuntilheldqualificationpasses","tag":"v0.2.1","version":"0.2.1"},"repairs":[{"ci_runs":[40202956057,40204880137],"merge_commit":"d1faa99827f4b707fc31358a7f3a4e3c57989dd2","pr":5,"review":"pass; no remaining Critical/Warning findings","reviewed_head":"7746619fa4b794e84414b6bbf5474a438f934d0b"},{"ci_runs":[40205774044],"merge_commit":"7ae2acd02ad07ac0b9a971aca0173923bfa17159","pr":6,"review":"pass; no Critical/Warning findings","reviewed_head":"11f7f29bc4017f8324b008990db8015646712273"},{"ci_runs":[40206929362],"merge_commit":"6eb6252e85b520bc38494a0a90c5b09e43e407bf","pr":7,"regression":"unsupported platform --lane exits2; new workflow/CLI contract test red on old workflow, 11/11 controls green after mapping fix","review":"pass; no Critical/Warning findings","reviewed_head":"a55eede514c2844b9d7118071f879507e9dc89b5"},{"auto_merge":"requested; clean-status response requires immediate protected CAS squash merge","ci_runs":[40209011638],"merge_commit":"5c92964deb3c013908c583193dc175388df69fbf","pr":8,"regression":"23 recovery controls pass; live adapter finds original draft; source ancestor/version/newrelease and malformed/ambiguous/boundedlist failures tested","review":"pass; no remaining Critical/Warning findings; symbolic target_commitish finding repaired before final review","reviewed_head":"96af7607b3862de5585fc4c088660a0f4e40d2d8"},{"ci_runs":[40210182544,40210653677,40211405017,40212662345],"ci_status":"final exactheadpass","merge_commit":"4caa4b55067c8cd9d90061dd61951c8983078643","pr":10,"regression":"Windows actualrelease-consumer11/11 includingstrictarchive scan andrelocation;neutralworkspace precedence/profileguard4/4; aggregate7evidencelanes1159839checks zeroissues","review":"independent review and rereview pass; extendedWindowsprofilepath guard finding fixed","reviewed_head":"cf45f6306800e561739122d21c903f16892a7b38"},{"ci_runs":[40213915004,40214837045],"ci_status":"pass","merge_commit":"858b82f6f0966d1ded0da05f806806320e5d2416","pr":11,"regression":"29controls;actualCLIsnapshot/actualBashloopcompletepartial/mutantrejected;nativeattempt-specificmanifestflow","review":"pass; no Critical/Warning findings at exact final candidate","reviewed_head":"3bf54467ccf5924ebd1a2ac0df11a43095981876"},{"ci_runs":[40217996692],"ci_status":"pass","merge_commit":"0a2630b8e103790575b19ffd8158712e3b4b4949","pr":12,"regression":"48controls;18metadata;actualassemblywrong-source rejection;realGitHubmetadataAPIclient smoke exits0;consumerjobsreadonly/noAppsecrets","review":"pass;exactdiffnoCritical/Warning","reviewed_head":"4083ec7b3ca058b68f634ef8aec456ba60aee6ef","trust_boundary":"existingtrustedstageAppdownloads+hashesrawfiles; readonlyconsumerjobsreceiveverifiedartifact; qualifiedpriorbuilds+byte-identicaloriginalmanifestretainpayload"},{"ci_status":"running","merge_commit":null,"pr":13,"regression":"49controls inclactualpolicy12outcomecases;active skippedconsumersfail;legitNoOpnosourceclaim;cancelrespected","review":"pass;cancel-warning/blockerfixedforstage/consumer/publisher;noCritical/Warningremaining","reviewed_head":"0ed601dec14f60534b96dc2df74ab32db4168869","scope":"jobconditions+readonlyrelease-policy;noSDKbyteschanges"}],"schema_version":1,"selected_scope":"public-main diagnostic SDK; later local gameplay/audio source excluded","staging":{"publish_input":false,"release_control":"pass; existingdraft found originalsource preserved","run_id":40213095675,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","status":"failed beforeupload atCLI snapshot seam; all3SDKbuilds passed","workflow_revision":"4caa4b55067c8cd9d90061dd61951c8983078643"},"status":"in_progress","versioned_ci":{"aggregate_artifact_id":12604577347,"artifact_zip_sha256":"b9415ee8f955dd7a4411e5fd117400e133948640b3ec297a9e45bad6ec6c73ac","canonical_receipt_digest":"validated","evidence_lanes":7,"matrix_assertions":1159040,"matrix_lanes":6,"outcome":"pass","public_content_input_checks":796,"run_id":40207933389,"source_revision":"be43c51350ba40a91d65c577c6c12bf477f340c1","total_checks":1159836}}
+{
+  "failed_attempts": [
+    {
+      "command": "python3 tools/verify_sdk.py --suite matrix --lane linux-x86_64",
+      "exit_code": 2,
+      "hosted_builds_started": false,
+      "reason": "platform label is not a supported compiler lane",
+      "source_revision": "7ae2acd02ad07ac0b9a971aca0173923bfa17159",
+      "stage": "release verifier preflight"
+    },
+    {
+      "api_snapshot_artifact": 12605051033,
+      "artifact_zip_sha256": "b8a46a212cdab6969172e68e258663c18c8ee333690f5acafbf4d5f29dd51b63",
+      "assets_uploaded": 0,
+      "draft_id": 423492876,
+      "job_id": 121212905108,
+      "published": false,
+      "reason": "release-please created draft but by-tag API returned404; list and by-ID find it",
+      "run_id": 40207970322,
+      "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+      "stage": "release-control draft lookup",
+      "token_revocation": "observed"
+    },
+    {
+      "assets_uploaded": 0,
+      "job_id": 121217002687,
+      "linux_macos_builds": "pass",
+      "published": false,
+      "reason": "default Visual Studio generator did not provide compiler cache identity in the packager expected format",
+      "run_id": 40209299835,
+      "sdk_matrix": "pass;43cases1440assertions;Ninja/MSVC",
+      "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+      "stage": "Windows archive packaging",
+      "workflow_revision": "5c92964deb3c013908c583193dc175388df69fbf"
+    },
+    {
+      "assets_uploaded": 0,
+      "job_id": 121219580884,
+      "published": false,
+      "reason": "archive build exit0; test merged warning stderr into strict JSONstdout; JSONDecodeError",
+      "run_id": 40210182544,
+      "runtime_matrix": "pass",
+      "source_revision": "d10590c07091906cfc44aaa01f268031d8a55ff0",
+      "stage": "Windows new CI archive regression"
+    },
+    {
+      "assets_uploaded": 0,
+      "disposition": "select explicitNinja (alreadyusedMSVCSDKmatrix); keep fullscanner/consumer checks; Windowsoutput pending",
+      "job_id": 121220986828,
+      "published": false,
+      "reason": "archivebuildsuccess but static/lib/glueyneo.lib contains personal-path under VisualStudio packaging configuration",
+      "run_id": 40210653677,
+      "runtime_matrix": "pass",
+      "source_revision": "6f16b48fb2bca9a2528c19fcac94c4b7a9527010",
+      "stage": "Windows archive public-content gate in CI"
+    },
+    {
+      "assets_uploaded": 0,
+      "disposition": "GSDdebug resolved with neutralworkspace selection/profileguard; strictscanner unchanged",
+      "job_id": 121223350337,
+      "published": false,
+      "reason": "Ninja alone still leaked profile-based temporary workspace into static library metadata",
+      "run_id": 40211405017,
+      "source_revision": "083f332d4632daf65042c604d67e651df4fc3219",
+      "stage": "Windows Ninja archive privacy check in CI"
+    },
+    {
+      "artifact_zip_sha256": "d0c9b3de65c4e75b0546f5685b5a3c749a0ecfe530246fca492b3e955ce40404",
+      "assets_uploaded": 0,
+      "expected_manifest_artifact": 12606601231,
+      "job_id": 121229027364,
+      "platform_builds": "all3passed",
+      "published": false,
+      "reason": "CLI passed canonical snapshotwrapper toinner-release-objectvalidator; validationrejectbeforeupload",
+      "run_id": 40213095675,
+      "scope_guard": "pass",
+      "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+      "stage": "draft query snapshot to validator CLI integration",
+      "token_revocation": "observed",
+      "workflow_revision": "4caa4b55067c8cd9d90061dd61951c8983078643"
+    },
+    {
+      "asset_mutation_after_stage": false,
+      "linux_job_id": 121235486412,
+      "macos_job_id": 121235486475,
+      "published": false,
+      "reason": "gh release download withread-onlyGITHUB_TOKEN returnsrelease notfound; sourcebuilds+completepartialdraftresume pass",
+      "run_id": 40215191635,
+      "sdk_consumer_execution": "notreached",
+      "stage": "private draft download visibility"
+    },
+    {
+      "disposition": "explicitcancellation-awarestatusfunctionsandrelease-policy rejectfalsegreen",
+      "published": false,
+      "reason": "skipped build ancestor propagated implicit status condition to consumer/publisher;stagepassedbutconsumersskipped",
+      "run_id": 40218908625,
+      "sdk_consumer_execution": "notexecuted",
+      "stage": "consumerverificationnotexecuted",
+      "workflow_outcome": "success"
+    }
+  ],
+  "held_retry_qualification": {
+    "assets_changed": false,
+    "attempts": [
+      {
+        "attempt": 1,
+        "consumer_jobs": {
+          "linux": 121251931031,
+          "macos": 121251931087,
+          "windows": 121251931039
+        },
+        "outcome": "success",
+        "policy_job": 121252222926,
+        "publication": "held/skipped",
+        "stage_job": 121251862077
+      },
+      {
+        "attempt": 2,
+        "consumer_jobs": {
+          "linux": 121252634901,
+          "macos": 121252634841,
+          "windows": 121252634886
+        },
+        "outcome": "success",
+        "policy_job": 121253453493,
+        "publication": "held/skipped",
+        "stage_job": 121252559927,
+        "trigger": "native completed-stage job rerun"
+      },
+      {
+        "artifact_outputs": "cached successful attempt-2 stage outputs reused; no new stage/manifest artifacts needed",
+        "attempt": 3,
+        "linux_job": 121254565352,
+        "outcome": "success",
+        "policy_job": 121254725482,
+        "publication": "held/skipped",
+        "trigger": "native Linux-consumer-only rerun"
+      }
+    ],
+    "expected_manifest_artifacts": [
+      {
+        "id": 12609298683,
+        "sha256": "51903475bd1b54f4eb35166ac4c7bbce42bddc82131b6eb4f0f2490364b2b462"
+      },
+      {
+        "id": 12609655044,
+        "sha256": "4c035cde7cae23a57223aafdae7a93042862d30d64d5f6e99b3d7ac5f00b3a28"
+      }
+    ],
+    "network_interruption": "not exercised; deliberately seeded 1/5 asset partial state and real native job reruns instead",
+    "origin_build_run": 40215191635,
+    "publish_input": false,
+    "retained_draft": {
+      "assets": 5,
+      "draft": true,
+      "id": 423492876,
+      "tag": "v0.2.0"
+    },
+    "run_id": 40220803583,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "workflow_revision": "efb0c6e83f19bf694bec5e3e18cd39cfc1180a32"
+  },
+  "observed_app_authority": {
+    "artifact_id": 12603516878,
+    "artifact_zip_sha256": "6cbcefa02673c1131a37ea6fb3cb8be487bc583108c42b422b9380538af5edd5",
+    "expiry": "one-hour API contract; not measured",
+    "installation_wide_grant": "not inspected",
+    "job_id": 121204394959,
+    "post_job_token_revocation": "observed Token revoked",
+    "run_id": 40205154762,
+    "scope": "pass; exactly szTheory/glueyneo",
+    "source_revision": "d1faa99827f4b707fc31358a7f3a4e3c57989dd2"
+  },
+  "partial_draft_seed": {
+    "actor": "authorizedmaintainerCLI;notanAppuploadclaim",
+    "asset_id": 675620178,
+    "expected_manifest_artifact_id": 12606601231,
+    "name": "glueyneo-source-0.2.0.tar.gz",
+    "origin_artifact_id": 12606486211,
+    "origin_artifact_zip_sha256": "cca1c3e871dfd7e963ba6620eaf800ad60f59c856b580d3befca5a7a29dea571",
+    "origin_run": 40213095675,
+    "public_content": "pass;0findings;77rightsrows",
+    "publication": false,
+    "purpose": "seed1of5expectedassetsforlivepartialdraftrecovery;unpublished",
+    "release_id": 423492876,
+    "sha256": "7877791d15a8124df2a7ec90aed5c1408040ec73be7ec19b97fd3fd3e3d39079",
+    "size": 1044999,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "tag": "v0.2.0",
+    "zip_and_source_digests": "verified"
+  },
+  "partial_recovery": {
+    "assets": 5,
+    "downloads": "all3read-onlyjobsblockedatprivate-draftvisibility;SDKconsumerexecutionnotreached",
+    "origin_manifest_artifact_id": 12607780046,
+    "origin_manifest_zip_sha256": "c4af8794e2f00650534f05d7bc713ba9be619388b049938c15a6bb7f109bc6fc",
+    "publish_input": false,
+    "run_id": 40215191635,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "stage": "pass;retainedsourceasset675620178anduploaded4missingassets",
+    "stage_job_id": 121235399735,
+    "workflow_revision": "858b82f6f0966d1ded0da05f806806320e5d2416"
+  },
+  "policy": {
+    "current_protection": {
+      "allow_deletions": false,
+      "allow_force_pushes": false,
+      "dismiss_stale_reviews": true,
+      "enforce_admins": true,
+      "fork_approval_policy": "first_time_contributors",
+      "linear_history": true,
+      "require_last_push_approval": false,
+      "required_approving_review_count": 0,
+      "required_check": "ci-policy",
+      "strict": true
+    },
+    "decision": "PROJECT-D-50",
+    "first_live_fork_trial": "deferred; unverified; not a release prerequisite",
+    "protection_bypass": false,
+    "review": "independent exact-SHA GSD review",
+    "user_approval": "2026-10-25; yes i approve that"
+  },
+  "public_repository": "szTheory/glueyneo",
+  "publication": {
+    "app_scope": "pass; exactly szTheory/glueyneo; token revoked after publish job",
+    "assets": [
+      {
+        "id": 675814799,
+        "name": "glueyneo-sdk-0.2.1-linux-x86_64.tar.gz",
+        "sha256": "c596341c0d83829e1112b35fc92fb255590a0df87258da22717c9476d25b3c7e",
+        "size": 300186
+      },
+      {
+        "id": 675814832,
+        "name": "glueyneo-sdk-0.2.1-macos-arm64.tar.gz",
+        "sha256": "4ed8cfcb60e51f6046a23e4340478107aa5dd64c112b22854b63b3fe81cd11c6",
+        "size": 274315
+      },
+      {
+        "id": 675814888,
+        "name": "glueyneo-sdk-0.2.1-windows-x86_64.tar.gz",
+        "sha256": "6aefffd47053667262da7a610a1813041010fc7a04022b950dd46664e1e70dd0",
+        "size": 305639
+      },
+      {
+        "id": 675814945,
+        "name": "glueyneo-source-0.2.1.tar.gz",
+        "sha256": "f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607",
+        "size": 1058173
+      },
+      {
+        "id": 675814969,
+        "name": "release-manifest.json",
+        "sha256": "59c1adbd1a3184c36f56179163f420c29f98fd4f2b6e60737f735ea49b307ba6",
+        "size": 676
+      }
+    ],
+    "build_jobs": {
+      "linux": 121255791102,
+      "macos": 121255791121,
+      "windows": 121255791092
+    },
+    "consumer_jobs": {
+      "linux": 121256406639,
+      "macos": 121256406715,
+      "windows": 121256406716
+    },
+    "control_job": 121255718023,
+    "draft": false,
+    "event": "main push",
+    "expected_manifest_artifact": {
+      "file": "03-PUBLISHED-EXPECTED-MANIFEST.json",
+      "id": 12609946485,
+      "zip_sha256": "601d79ad2115d3a9b1bead0ebac19ba54db886fff6d7f6f23dc386c76902465a"
+    },
+    "installation_wide_grant": "not inspected",
+    "outcome": "success",
+    "policy_job": 121256761918,
+    "publish_job": 121256720013,
+    "published_at": "2026-10-25T18:41:35Z",
+    "release_id": 423587019,
+    "run_id": 40222108594,
+    "source_revision": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+    "stage_job": 121256328462,
+    "tag": "v0.2.1",
+    "token_expiry": "one-hour API contract, not measured",
+    "url": "https://github.com/szTheory/glueyneo/releases/tag/v0.2.1",
+    "version": "0.2.1",
+    "workflow_permission": "no Workflows:write requested; new patch target has current workflow tree; older held target publication not attempted"
+  },
+  "published_ci": {
+    "aggregate_artifact_id": 12608719854,
+    "artifact_jobs": [
+      {
+        "conclusion": "success",
+        "id": 121255717505,
+        "name": "classify"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739743,
+        "name": "matrix (linux-gcc, ubuntu-24.04, matrix, gcc, g++)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739748,
+        "name": "matrix (macos-appleclang, macos-15, matrix)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739777,
+        "name": "matrix (linux-clang-sanitizer, ubuntu-24.04, sanitizer, clang, clang++)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739779,
+        "name": "public-content"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739782,
+        "name": "matrix (windows-msvc, windows-2025, matrix)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739801,
+        "name": "matrix (linux-clang, ubuntu-24.04, matrix, clang, clang++)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121255739824,
+        "name": "matrix (linux-clang-fuzz, ubuntu-24.04, fuzz, clang, clang++)"
+      },
+      {
+        "conclusion": "success",
+        "id": 121256459322,
+        "name": "ci-policy"
+      }
+    ],
+    "artifact_zip_sha256": "ea84221fa19e450d3ccd4e7fe1ed858b155d27f4f2afeb2dd0f37a097bbfb09e",
+    "canonical_receipt_sha256": "2cc5a7a2fc31904446302da1fee9f95eeae38739a422dd517b4996a65b82a06e",
+    "content_input_checks": 802,
+    "evidence_lanes": 7,
+    "matrix_assertions": 1159040,
+    "matrix_cost": {
+      "cold_build_seconds": 42.427865,
+      "critical_path_seconds": 72.156,
+      "job_durations_seconds": [
+        28.993447,
+        47.080376,
+        18.087819,
+        15.068767,
+        31.14903,
+        72.156
+      ],
+      "runner_id": "per-lane runner identities in lane rows",
+      "runner_minutes": 3.5422573166666664
+    },
+    "outcome": "pass",
+    "receipt": "03-PUBLISHED-CI-AGGREGATE.json",
+    "run_id": 40222108429,
+    "source_revision": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+    "total_checks": 1159842
+  },
+  "published_downloads": {
+    "all_five_http_status": 200,
+    "authentication": "none",
+    "local_consumer": "03-PUBLISHED-LOCAL-CONSUMER.json",
+    "platform_consumers": "all three hosted OS lanes pass static/shared diagnostic, offline source rebuild and relocated installed C consumers before publication",
+    "public_content": "03-PUBLISHED-CONTENT.json",
+    "receipt": "03-PUBLISHED-DOWNLOADS.json",
+    "trusted_manifest_comparison": "pass; includes exact manifest byte equality"
+  },
+  "published_noop_retry": {
+    "build_stage_consumers_publish": "all skipped as intended; source_commit null; no release mutation",
+    "control_job": 121257092975,
+    "event": "workflow_dispatch",
+    "outcome": "success",
+    "policy_job": 121257151287,
+    "publish_input": false,
+    "run_id": 40222563029,
+    "source_revision": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+    "tag": "v0.2.1"
+  },
+  "qualification_candidate": {
+    "base": "6eb6252e85b520bc38494a0a90c5b09e43e407bf",
+    "ci_run": 40207499748,
+    "head": "2c7df6b20ea678526c6513c214a6b3b9ff9fd54e",
+    "main_ci_run": 40207933389,
+    "merge_commit": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "pr": 4,
+    "review": "pass; generated initial comparison corrected to real public baseline; final exact SHA reviewed independently",
+    "tag": "v0.2.0",
+    "version": "0.2.0"
+  },
+  "recovery": {
+    "control_job_id": 121216908931,
+    "publish_input": false,
+    "release_control": "pass; original draft found; source preserved; buildtrue",
+    "run_id": 40209299835,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "stage": "failed; Windows packaging after passing source matrix; no upload/publication",
+    "token_revocation": "observed",
+    "workflow_revision": "5c92964deb3c013908c583193dc175388df69fbf"
+  },
+  "recovery_with_reuse": {
+    "consumer_execution": "skippedbyGHAimplicitdependencycondition;notqualified",
+    "control_job_id": 121245992665,
+    "matrix": "intentionallyskipped;noSDKrebuild",
+    "origin_build_run": 40215191635,
+    "origin_metadata": "pass withscopedGITHUB_TOKENActionsread",
+    "published": false,
+    "run_id": 40218908625,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "stage": "pass;originalmanifestbytecompare;0assetuploads;AppdraftdownloadandSHAverify;rawbytesartifactrelay",
+    "stage_job_id": 121246077364,
+    "workflow_revision": "0a2630b8e103790575b19ffd8158712e3b4b4949"
+  },
+  "release_candidate": {
+    "base": "efb0c6e83f19bf694bec5e3e18cd39cfc1180a32",
+    "ci_runs": [
+      40220831567
+    ],
+    "head": "fbce9f172d4ec8bd836086e427c22e376ed54857",
+    "merge_commit": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+    "pr": 9,
+    "review": "pass; final exact SHA independently reviewed; manifest/changelog only; workflow tree unchanged",
+    "status": "protected squash merged; published",
+    "tag": "v0.2.1",
+    "version": "0.2.1"
+  },
+  "repairs": [
+    {
+      "ci_runs": [
+        40202956057,
+        40204880137
+      ],
+      "merge_commit": "d1faa99827f4b707fc31358a7f3a4e3c57989dd2",
+      "pr": 5,
+      "review": "pass; no remaining Critical/Warning findings",
+      "reviewed_head": "7746619fa4b794e84414b6bbf5474a438f934d0b"
+    },
+    {
+      "ci_runs": [
+        40205774044
+      ],
+      "merge_commit": "7ae2acd02ad07ac0b9a971aca0173923bfa17159",
+      "pr": 6,
+      "review": "pass; no Critical/Warning findings",
+      "reviewed_head": "11f7f29bc4017f8324b008990db8015646712273"
+    },
+    {
+      "ci_runs": [
+        40206929362
+      ],
+      "merge_commit": "6eb6252e85b520bc38494a0a90c5b09e43e407bf",
+      "pr": 7,
+      "regression": "unsupported platform --lane exits2; new workflow/CLI contract test red on old workflow, 11/11 controls green after mapping fix",
+      "review": "pass; no Critical/Warning findings",
+      "reviewed_head": "a55eede514c2844b9d7118071f879507e9dc89b5"
+    },
+    {
+      "auto_merge": "requested; clean-status response requires immediate protected CAS squash merge",
+      "ci_runs": [
+        40209011638
+      ],
+      "merge_commit": "5c92964deb3c013908c583193dc175388df69fbf",
+      "pr": 8,
+      "regression": "23 recovery controls pass; live adapter finds original draft; source ancestor/version/newrelease and malformed/ambiguous/boundedlist failures tested",
+      "review": "pass; no remaining Critical/Warning findings; symbolic target_commitish finding repaired before final review",
+      "reviewed_head": "96af7607b3862de5585fc4c088660a0f4e40d2d8"
+    },
+    {
+      "ci_runs": [
+        40210182544,
+        40210653677,
+        40211405017,
+        40212662345
+      ],
+      "ci_status": "final exactheadpass",
+      "merge_commit": "4caa4b55067c8cd9d90061dd61951c8983078643",
+      "pr": 10,
+      "regression": "Windows actualrelease-consumer11/11 includingstrictarchive scan andrelocation;neutralworkspace precedence/profileguard4/4; aggregate7evidencelanes1159839checks zeroissues",
+      "review": "independent review and rereview pass; extendedWindowsprofilepath guard finding fixed",
+      "reviewed_head": "cf45f6306800e561739122d21c903f16892a7b38"
+    },
+    {
+      "ci_runs": [
+        40213915004,
+        40214837045
+      ],
+      "ci_status": "pass",
+      "merge_commit": "858b82f6f0966d1ded0da05f806806320e5d2416",
+      "pr": 11,
+      "regression": "29controls;actualCLIsnapshot/actualBashloopcompletepartial/mutantrejected;nativeattempt-specificmanifestflow",
+      "review": "pass; no Critical/Warning findings at exact final candidate",
+      "reviewed_head": "3bf54467ccf5924ebd1a2ac0df11a43095981876"
+    },
+    {
+      "ci_runs": [
+        40217996692
+      ],
+      "ci_status": "pass",
+      "merge_commit": "0a2630b8e103790575b19ffd8158712e3b4b4949",
+      "pr": 12,
+      "regression": "48controls;18metadata;actualassemblywrong-source rejection;realGitHubmetadataAPIclient smoke exits0;consumerjobsreadonly/noAppsecrets",
+      "review": "pass;exactdiffnoCritical/Warning",
+      "reviewed_head": "4083ec7b3ca058b68f634ef8aec456ba60aee6ef",
+      "trust_boundary": "existingtrustedstageAppdownloads+hashesrawfiles; readonlyconsumerjobsreceiveverifiedartifact; qualifiedpriorbuilds+byte-identicaloriginalmanifestretainpayload"
+    },
+    {
+      "ci_runs": [
+        40220406280
+      ],
+      "ci_status": "pass",
+      "merge_commit": "efb0c6e83f19bf694bec5e3e18cd39cfc1180a32",
+      "pr": 13,
+      "regression": "49controls inclactualpolicy12outcomecases;active skippedconsumersfail;legitNoOpnosourceclaim;cancelrespected",
+      "review": "pass;cancel-warning/blockerfixedforstage/consumer/publisher;noCritical/Warningremaining",
+      "reviewed_head": "0ed601dec14f60534b96dc2df74ab32db4168869",
+      "scope": "jobconditions+readonlyrelease-policy;noSDKbyteschanges"
+    }
+  ],
+  "schema_version": 1,
+  "selected_scope": "public-main diagnostic SDK; later local gameplay/audio source excluded",
+  "shipping_triage": {
+    "date": "2026-10-25",
+    "new_docs_reconciliation": "in progress",
+    "open_issues": 0,
+    "open_prs": [
+      {
+        "disposition": "separate historical first-playable MVS qualification candidate; unrelated to diagnostic SDK release; left unchanged",
+        "head": "e80672845fc60d94d8a44eab416377534c9a99f1",
+        "number": 2
+      }
+    ]
+  },
+  "staging": {
+    "publish_input": false,
+    "release_control": "pass; existingdraft found originalsource preserved",
+    "run_id": 40213095675,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "status": "failed beforeupload atCLI snapshot seam; all3SDKbuilds passed",
+    "workflow_revision": "4caa4b55067c8cd9d90061dd61951c8983078643"
+  },
+  "status": "delivery_passed; final phase hooks and goal verification pending",
+  "versioned_ci": {
+    "aggregate_artifact_id": 12604577347,
+    "artifact_zip_sha256": "b9415ee8f955dd7a4411e5fd117400e133948640b3ec297a9e45bad6ec6c73ac",
+    "canonical_receipt_digest": "validated",
+    "evidence_lanes": 7,
+    "matrix_assertions": 1159040,
+    "matrix_lanes": 6,
+    "outcome": "pass",
+    "public_content_input_checks": 796,
+    "run_id": 40207933389,
+    "source_revision": "be43c51350ba40a91d65c577c6c12bf477f340c1",
+    "total_checks": 1159836
+  }
+}

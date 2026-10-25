@@ -43,10 +43,10 @@ coverage:
         ref: python3 tools/public_content.py with generated source and Darwin arm64 SDK archives at 9ad0f0d
         status: pass
       - kind: integration
-        ref: local CTest log scan (21 logs; findings limited to personal-path)
-        status: unknown
-    human_judgment: true
-    rationale: No captured hosted CI logs or hosted secret-scanning configuration are available; the scanned local CTest logs are private build outputs and trigger the path detector.
+        ref: current public source/history/archive scan03-PUBLISHED-CONTENT.json; historical private logs remain excluded
+        status: pass
+    human_judgment: false
+    rationale: Current hosted CI, publication and anonymous downloaded-byte evidence are recorded in 03-05-SUMMARY.md; prior pending claims are preserved in the dated history copy.
   - id: D2
     description: Bind every included fixture and Unity dependency path to affirmative rights, immutable provenance, digest, and notice evidence.
     requirement: DEL-05
@@ -64,6 +64,8 @@ status: complete
 ---
 
 # Phase 03 Plan 02: Public Content and Rights Gate Summary
+
+**Coverage updated2026-10-25:** subsequent Plan03-05 real hosted CI/release and public download evidence resolve this plan's former hosted/manual gaps. Current disposition is in [03-05-SUMMARY.md](03-05-SUMMARY.md). The original coverage and dated execution narrative are preserved in the matching `HISTORY-2026-10-25.md`; historical local failures below remain evidence and do not describe the current release.
 
 **A standard-library scanner checks release source, history and archives with redacted findings, while a 13-item digest inventory keeps unknown or changed fixtures and dependencies out.**
 

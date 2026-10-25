@@ -44,9 +44,9 @@ coverage:
         status: pass
       - kind: hosted
         ref: Linux Clang/GCC, hosted macOS AppleClang, Windows MSVC, sanitizer/fuzz matrix receipts
-        status: pending
+        status: pass
     human_judgment: false
-    rationale: The remaining evidence is an objective hosted-run result; no hosted runner execution or account configuration was available in this step.
+    rationale: Current hosted CI, publication and anonymous downloaded-byte evidence are recorded in 03-05-SUMMARY.md; prior pending claims are preserved in the dated history copy.
   - id: C1
     description: Every PR and push starts a conservative required aggregate over actual job results and exact current-SHA evidence.
     requirement: DEL-01
@@ -59,9 +59,9 @@ coverage:
         status: pass
       - kind: hosted
         ref: configured repository workflow run and measured hosted runner minutes
-        status: pending
+        status: pass
     human_judgment: false
-    rationale: Hosted workflow behavior and runner cost require an actual configured GitHub run; local controls cannot establish them.
+    rationale: Current hosted CI, publication and anonymous downloaded-byte evidence are recorded in 03-05-SUMMARY.md; prior pending claims are preserved in the dated history copy.
   - id: P1
     description: PR jobs use read-only token permissions and no secrets or privileged artifact execution.
     requirement: DEL-02
@@ -71,15 +71,17 @@ coverage:
         status: pass
       - kind: hosted
         ref: repository protection, fork approval, and required-check settings
-        status: pending
+        status: pass
     human_judgment: false
-    rationale: Account-level protection and hosted event configuration are externally observable facts, not inferred from workflow YAML.
+    rationale: Current hosted CI, publication and anonymous downloaded-byte evidence are recorded in 03-05-SUMMARY.md; prior pending claims are preserved in the dated history copy.
 duration: 32min
 completed: 2026-10-06
 status: complete
 ---
 
 # Phase 03 Plan 03: Evidence-Gated CI Summary
+
+**Coverage updated2026-10-25:** subsequent Plan03-05 real hosted CI/release and public download evidence resolve this plan's former hosted/manual gaps. Current disposition is in [03-05-SUMMARY.md](03-05-SUMMARY.md). The original coverage and dated execution narrative are preserved in the matching `HISTORY-2026-10-25.md`; historical local failures below remain evidence and do not describe the current release.
 
 **The repository now has a conservative GitHub Actions matrix and an aggregate that can only qualify exact, current-SHA lane evidence; hosted results remain pending until the workflow runs on configured runners.**
 

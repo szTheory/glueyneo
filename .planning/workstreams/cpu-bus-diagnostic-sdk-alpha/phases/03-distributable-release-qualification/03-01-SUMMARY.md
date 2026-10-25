@@ -54,8 +54,8 @@ coverage:
         ref: python3 tests/consumers/test_exports.py (4 fixtures)
         status: pass
       - kind: integration
-        ref: python3 tests/consumers/check_package.py --suite consumers on Windows/MSVC (pending runner evidence)
-        status: unknown
+        ref: python3 tests/consumers/check_package.py --suite consumers on Windows/MSVC; current release40222108594
+        status: pass
     human_judgment: false
 duration: 12min
 completed: 2026-10-06
@@ -63,6 +63,8 @@ status: complete
 ---
 
 # Phase 03 Plan 01: Reproducible Archives and Export Contract Summary
+
+**Coverage updated2026-10-25:** subsequent Plan03-05 real hosted CI/release and public download evidence resolve this plan's former hosted/manual gaps. Current disposition is in [03-05-SUMMARY.md](03-05-SUMMARY.md). The original coverage and dated execution narrative are preserved in the matching `HISTORY-2026-10-25.md`; historical local failures below remain evidence and do not describe the current release.
 
 **Committed-version source and SDK archives rebuild offline and relocate successfully on Darwin arm64, with exact export checks and Windows parser fixtures.**
 

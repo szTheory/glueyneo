@@ -5,10 +5,10 @@ milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 current_phase_name: Distributable release qualification
 status: executing
-stopped_at: "Plan03-05 Task2: PR11 CLI/native-retry repair CI; partial draft seeded"
+stopped_at: "Plan03-05 delivery passed; final execute hooks and goal verification"
 last_updated: "2026-10-25T17:09:37Z"
 last_activity: 2026-10-25
-last_activity_desc: "AllplatformSDKbuildspass;PR11 fixesCLI seam/native retries;29controls pass;heldpartialdraftready"
+last_activity_desc: "Published v0.2.1; all three hosted consumers, anonymous digests and local consumer passed"
 state_head: c4b291ce6d5476e10e1a244971f611ebd5b6d470
 progress:
   total_phases: 3
@@ -32,8 +32,8 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 
 Phase: 03 (Distributable release qualification) — EXECUTING
 Plan: 5 of 5
-Status: Plan 03-05 Task 2 is actively resumed under approved PROJECT-D-50. PR #5 merged through native auto-merge at d1faa998 after exact-head required checks; actual effective App-token scope and post-job revocation were observed. Actual release qualification remains in progress. Phase 03 is incomplete; its last whole-phase verdict is historical gaps_found (13/20), not a current release verdict.
-Last activity: 2026-10-25 — Protected PRs #5–#8/#10 and version PR #4 merged with exact-head review/CI. Windows packaging workspace privacy is resolved by cf45f630 (CI40212662345, 11/11 Windows archive tests). Run40213095675 built all3 SDKs but failed the snapshot-wrapper/validator CLI seam before upload. PR11 final head3bf54467ccf5924ebd1a2ac0df11a43095981876 fixes that seam and native-retry artifact naming/empty upload behavior; 29 controls and exact review pass, CI40214837045 pending. The unpublished v0.2.0 draft now has one source archive seeded from verified/scanned CI bytes (asset675620178). Next: protected merge PR11, held partial-draft recovery, native staging rerun, downloaded checks; then first publication from a fixed patch source with matching workflow tree. Nothing is published and Phase03 remains incomplete.
+Status: Plan03-05 Tasks1 and2 are complete. v0.2.1 is published at exact public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; final execute hooks and a fresh whole-phase goal verifier remain before Phase03 completion.
+Last activity: 2026-10-25 — Release40222108594 passed fresh SDK builds, all3 platform downloaded/offline/relocated consumers, content gate and publication; main CI40222108429 passed7 evidence lanes and1,159,842 checks. Anonymous public downloads match the trusted manifest and a fresh local macOS consumer passed. Held partial recovery and native stage/consumer-only retries40220803583 attempts1–3 passed without asset changes; published no-op40222563029 passed. The old v0.2.0 draft remains unpublished. Exact evidence and all preserved failures: [03-DELIVERY-RECEIPT.json](phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json).
 
 Progress: [███████░░░] 67% (two of three phases complete)
 
@@ -157,7 +157,7 @@ None yet.
 - Preserve the historical odd-IRQ, fixture-UBSan, reset-accounting/NMI, BSD address-error and malformed-state/zero-request counterexamples.
 - Both original Musashi adaptation attempts are consumed. Do not repeat them automatically.
 - Original-silicon saved PC, unsupported platforms, public persistence formats, board/BIOS compatibility, and gameplay performance remain unknown or outside scope. WR-01 is a documentation warning carried into the Phase 02 plan; it does not block bounded CPU acceptance.
-- The public SDK repairs and version PR are merged with exact-head CI/review receipts; the actual staged release remains in progress. The user explicitly approved PROJECT-D-50: independent exact-SHA GSD review replaces a second GitHub approver; the first live fork trial is deferred/unverified. Strict checks, secret isolation, first-time approval settings and all release artifact gates remain required. Continue this Task 2 through protected merge and actual staged/retry/downloaded release qualification; do not repeat the policy question, repair or accepted UAT. Effective App-token scope and post-job revocation were observed on trusted runs; installation-wide grant and actual expiry are not claimed. Private local refs must never be pushed. See [unblock evidence](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md).
+- No owner/account wait remains. PROJECT-D-50 is approved: exact-SHA GSD review and protected current-head checks satisfy the review prerequisite; live first-time fork execution remains deferred/unverified. Effective token scope and revocation are observed; installation-wide grant and actual expiry are not claimed. Newer private gameplay refs remain unpublished. Complete final execute hooks and fresh goal verification before the next named workflow.
 
 ## Deferred Items
 
@@ -170,19 +170,9 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 ## Session Continuity
 
 Last session: 2026-10-25T17:09:37Z
-Stopped at: Plan03-05Task2; PR11CI40214837045 pending; partial v0.2draft holds verified source asset; no owner/account wait.
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md
+Stopped at: Plan03-05 delivery passed; final execute hooks and goal verification pending.
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json
 
-Next action: continue approved Plan 03-05 Task 2 through protected merge and actual release qualification. Equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. PROJECT-D-50 was explicitly approved; do not ask for that approval again or wait for a second GitHub account. Live first-time fork execution stays deferred/unverified. Preserve exact-head review/check identity and capture the staged draft, no-new-release retry, downloads and publication before completion.
+Next action: finish the current `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha` final hooks and goal verification. Do not ask for D50 approval again, wait for a second account, repeat accepted UAT or republish artifacts. Pause at the execute boundary before the next named workflow.
 
-Publication scope: only isolated clean-public-main branches were pushed for PRs #5–#8 and release PR #4. Root branch `fix/sdk-release-version-and-archives` still contains later local gameplay and private historical refs and was not pushed. The public candidate's full bounded history scan passes; the unrelated local all-history 512 MiB failure remains preserved. No scan limit/history was changed and no release was published. The optional GitHub installation-settings tab remains open at passkey authentication after automatic approval review rejected closing the marked handoff; it is not a prerequisite to the automated job-token scope check.
-
-### Current delivery observation (2026-10-25)
-
-PRs #5–#7 and final release PR #4 merged through protection with exact reviewed
-heads and green checks. Versioned source `be43c51350ba40a91d65c577c6c12bf477f340c1`
-has green main CI. Staging-only run `40207970322` created the exact v0.2.0 draft
-but failed at draft lookup (by-tag404; list/by-ID found it). No assets or
-publication. Lookup recovery and Windows packaging repairs are merged. The CLI/native-rerun seam repair is in progress within Plan03-05 Task2. No new owner approval is needed; PROJECT-D-50 is approved. Preserve the
-failed result and original tag. Continue this execute step through actual
-downloaded staging/retry/publication evidence before the fresh phase verifier.
+Publication scope: only isolated clean-public-main branches were pushed. v0.2.1 publishes the bounded diagnostic SDK; newer local gameplay/audio source and private historical refs were not pushed. The original v0.2.0 tag/draft and failed runs remain unchanged. Public source/history/archives scans pass; the unrelated root all-history512MiB failure remains preserved. No scan limits were relaxed.

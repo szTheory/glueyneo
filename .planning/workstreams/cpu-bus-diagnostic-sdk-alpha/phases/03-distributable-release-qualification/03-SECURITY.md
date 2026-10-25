@@ -38,8 +38,8 @@ created: "2026-10-07"
 | T-03-09 | Tampering | draft recovery | high | mitigate | Each retry checks tag SHA, version, exact asset set, sizes, and hashes; incomplete or mismatched drafts cannot publish; tested by `tests/workflow/test_release_recovery.py`. | closed |
 | T-03-10 | Elevation of privilege | App token | high | mitigate | Release API tokens are minted only in trusted jobs with requested repository/content write scope after untrusted-code checks; token values are not written to receipts. | closed |
 | T-03-11 | Information disclosure | release contents | high | mitigate | Staged publishable bytes pass the bounded content/rights gate before publication; downloaded release content is checked by the release workflow. | closed |
-| T-03-12 | Spoofing | review receipt | high | mitigate | Merge readiness binds required checks, independent review, and findings dispositions to the exact PR head and rejects stale evidence. Hosted review and protected-merge receipts remain transferred to the manual qualification gate. | closed |
-| T-03-13 | Elevation of privilege | hosted App | high | transfer | Trusted-job isolation and least-permission token requests are implemented. Effective installation grant, token lifecycle, first-time fork behavior, and App event receipts remain unverified and are explicit preconditions in `03-HOSTED-QUALIFICATION.md`; no release is qualified until observed. | closed |
+| T-03-12 | Spoofing | review receipt | high | mitigate | Merge readiness binds required checks, independent review, and findings dispositions to the exact PR head and rejects stale evidence. Protected repair/version PRs have exact-head independent GSD review and current required checks; PROJECT-D-50 removes the second-account approval prerequisite. See `03-DELIVERY-RECEIPT.json`. | closed |
+| T-03-13 | Elevation of privilege | hosted App | high | mitigate | Trusted control/stage/publisher jobs request repository-scoped tokens with explicit minimum permissions; effective exactly-one-repository scope and post-job revocation are observed, including publication job121256720013. Read-only consumers receive hash-verified raw artifacts without App secrets; provenance-checked reuse requires byte-identical trusted manifest. Actual expiry remains an unmeasured one-hour API contract; installation-wide grant not inspected. Fork guards are retained; first live event deferred under approvedD50. | closed |
 | T-03-14 | Repudiation | support claims | medium | mitigate | Exact run IDs, source identities, measurements, failures, and unknown outcomes are recorded in the hosted qualification evidence; unobserved release claims remain pending. | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -63,4 +63,18 @@ No accepted risks.
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-10-07 for implemented L1 controls; hosted qualification remains pending.
+**Approval:** verified2026-10-25 at configured L1 depth;15 planned threats closed,0 open. This is control evidence, not ASVS compliance.
+
+## Current release control evidence (2026-10-25)
+
+All5 PLAN files retain authored threat-model registers; configured ASVS depth is1 with blocking threshold high. Rechecked the planned mitigations against the public release workflow, `release_state.py`, archive/scanner boundaries, scoped App guard, source identity/reuse helpers and tests. Current49/49 recovery controls execute actual CLI/Bash/status-policy seams, including cancelled/skipped consumer rejection. Same-workflow read-only consumers executed on3 platforms before App publication; publisher re-queries complete identity after those successes. Release40222108594 and published/anonymous-content receipts establish actual event/byte evidence. Strict scanning, bounded API adapters and exact artifact origin checks remain; no grants or scanner thresholds were relaxed.
+
+The authored-register/zero-open/L1 short-circuit applies: no deeper auditor is required. Installation-wide grant and measured token expiry remain explicitly unknown; only effective job token scope/revocation are claimed. Historical manual-transfer language is superseded by actual receipts and PROJECT-D-50.
+
+## Security Audit 2026-10-25
+
+| Metric | Count |
+|---|---|
+| Threats found | 15 |
+| Closed | 15 |
+| Open | 0 |

@@ -203,7 +203,7 @@ Planning guidance: Slice from opaque lifecycle and bounded media through the rea
   4. Pinned release-please automation uses one C version source to stage a complete unsigned SDK draft bound to the tested commit, recovers interrupted staging and no-new-release retries, refuses incomplete/wrong-commit publication, and yields a published download whose expected digests and real diagnostic consumer pass. (DEL-03, DEL-04)
   5. A maintainer can inspect public-content evidence covering source, documentation, commit identity, logs and archives for notices and exclusion of personal paths/private identity, secrets, commercial media and private corpus material before publication. (DEL-05)
 
-**Plans**: 4/5 execution-complete; Plan03-05 Task2 is actively qualifying hosted delivery under approved PROJECT-D-50.
+**Plans**: 5/5 execution-complete; final execute hooks and whole-phase verification pending.
 
 Plans:
 **Wave 1**
@@ -217,21 +217,21 @@ Plans:
 - [x] 03-04-PLAN.md — Serialized draft recovery and downloaded-byte release gates
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-05-PLAN.md — Local current-SHA review policy is complete; hosted task resumed under approved PROJECT-D-50; actual release-event evidence in progress
+- [x] 03-05-PLAN.md — Protected exact-SHA merges, scoped App events, recovery/retry, published v0.2.1 and public downloaded consumers qualified
 
 Planning guidance: Qualify relocated/offline consumers and the exact support matrix; then required checks/protected PRs and the actual release event/recovery graph; then stage, inspect, publish and verify the downloaded artifacts. Do not wait for a tag event that the configured draft flow cannot emit. Treat action/service behavior as requiring current qualification. Unsigned SDK delivery does not require application notarization.
 
-**Delivery status:** User-approved PROJECT-D-50 remains in force; no second GitHub approver or live fork actor is required. Protected repairs/version PRs merged with exact-head review and CI; effective App scope/revocation are observed. Actual sourcebe43 (v0.2.0) built all3 SDKs; Windows privacy repair passed hosted archive/consumer checks. PR11 fixes the serialized query/CLI and native-rerun seams, with 29 controls and clean exact-head review; CI40214837045 is pending. The held v0.2.0 draft has one verified/scanned source asset for partial-recovery qualification. Continue Plan03-05Task2 through partial resume, native retry, downloaded consumers and first publication from the fixed patch target. Do not replay accepted UAT, prior source repairs or the policy question. Exact receipts and failures are in [delivery evidence](phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json).
+**Delivery status:** v0.2.1 is published at `fdc241e0f554d61c7a270cad141fd51c2aa2b334`. Main CI40222108429 and Release40222108594 passed, including all3 actual platform downloaded/offline/relocated consumers. All5 anonymous public downloads match the trusted manifest; fresh local macOS consumption and selected history/all4 archive content scans pass. Partial-draft recovery and native stage/consumer-only reruns40220803583 attempts1–3 and published no-op40222563029 pass. PROJECT-D-50 remains approved; live first-fork execution is deferred/unverified. The original v0.2.0 draft and all failures are retained. Final execute hooks and a fresh phase-goal verdict remain. See [delivery evidence](phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json).
 
 ## Progress
 
-Execution order: 1 → 2 → 3. Phase 01's bounded backend admission gate is satisfied. Phase 02 is complete, including whole-phase verification and automated UAT. Phase 03 is executing; Plans 03-01–04 and Plan 03-05 Task 1 are complete. Plan 03-05 Task 2 resumed on 2026-10-25 with local release repairs and fresh read-only hosted evidence, and is now resumed under user-approved PROJECT-D-50 with actual delivery evidence still required. The last whole-phase verdict is the 2026-10-07 gaps_found (13/20). The user explicitly approved the policy change; continue with `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`; do not repeat accepted UAT or unchanged gap planning.
+Execution order:1 →2 →3. Phase01 bounded admission and Phase02 automated acceptance are complete. All5 Phase03 plans are execution-complete, including real public SDK delivery. The current execute step is finishing validation/security/review/regression gates and fresh goal verification. The historical2026-10-07 gaps report is preserved; it is not a current delivery verdict. Do not repeat staffing approval, accepted UAT, prior repairs or historical hardware qualification.
 
 | Phase | Milestone | Execution-complete plans | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. CPU acceptance experiment | v0.1 | 28/29 (01-17 remains a checkpoint) | Complete | 2026-10-05 |
 | 2. Executable diagnostic SDK | v0.1 | 6/6 | Complete    | 2026-10-06 |
-| 3. Distributable release qualification | v0.1 | 4/5 | In Progress | - |
+| 3. Distributable release qualification | v0.1 | 5/5 | Verification pending | - |
 
 Coverage: 27/27 current requirements are assigned exactly once; 5 in Phase 1, 15 in Phase 2, and 7 in Phase 3. The 5 bounded Phase 01 requirements and all 15 Phase 02 SDK requirements are complete; the 7 Phase 03 delivery requirements remain pending in [traceability](REQUIREMENTS.md#traceability). Deferred v2 requirements are not allocated to these phases.
 

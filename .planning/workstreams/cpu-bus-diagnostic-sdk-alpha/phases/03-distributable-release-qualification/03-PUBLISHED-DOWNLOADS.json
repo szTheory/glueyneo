@@ -1,0 +1,48 @@
+{
+  "assets": [
+    {
+      "authentication": "none",
+      "http_status": 200,
+      "id": 675814799,
+      "name": "glueyneo-sdk-0.2.1-linux-x86_64.tar.gz",
+      "sha256": "c596341c0d83829e1112b35fc92fb255590a0df87258da22717c9476d25b3c7e",
+      "size": 300186
+    },
+    {
+      "authentication": "none",
+      "http_status": 200,
+      "id": 675814832,
+      "name": "glueyneo-sdk-0.2.1-macos-arm64.tar.gz",
+      "sha256": "4ed8cfcb60e51f6046a23e4340478107aa5dd64c112b22854b63b3fe81cd11c6",
+      "size": 274315
+    },
+    {
+      "authentication": "none",
+      "http_status": 200,
+      "id": 675814888,
+      "name": "glueyneo-sdk-0.2.1-windows-x86_64.tar.gz",
+      "sha256": "6aefffd47053667262da7a610a1813041010fc7a04022b950dd46664e1e70dd0",
+      "size": 305639
+    },
+    {
+      "authentication": "none",
+      "http_status": 200,
+      "id": 675814945,
+      "name": "glueyneo-source-0.2.1.tar.gz",
+      "sha256": "f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607",
+      "size": 1058173
+    },
+    {
+      "authentication": "none",
+      "http_status": 200,
+      "id": 675814969,
+      "name": "release-manifest.json",
+      "sha256": "59c1adbd1a3184c36f56179163f420c29f98fd4f2b6e60737f735ea49b307ba6",
+      "size": 676
+    }
+  ],
+  "authentication": "none",
+  "release_id": 423587019,
+  "source_revision": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+  "version": "0.2.1"
+}

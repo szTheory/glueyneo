@@ -50,8 +50,8 @@ coverage:
       - kind: other
         ref: actionlint .github/workflows/release.yml
         status: pass
-    human_judgment: true
-    rationale: The repository remote and release App authority are not configured, so actual hosted token, event, runner, and publication behavior has not been observed.
+    human_judgment: false
+    rationale: Current hosted CI, publication and anonymous downloaded-byte evidence are recorded in 03-05-SUMMARY.md; prior pending claims are preserved in the dated history copy.
 duration: 22min
 completed: 2026-10-06
 status: complete
@@ -60,6 +60,8 @@ plan_head_after: 5f106d89d56e987d3aa2232a3060c8f1bfc62e47
 ---
 
 # Phase 03 Plan 04: Serialized release recovery and byte verification Summary
+
+**Coverage updated2026-10-25:** subsequent Plan03-05 real hosted CI/release and public download evidence resolve this plan's former hosted/manual gaps. Current disposition is in [03-05-SUMMARY.md](03-05-SUMMARY.md). The original coverage and dated execution narrative are preserved in the matching `HISTORY-2026-10-25.md`; historical local failures below remain evidence and do not describe the current release.
 
 **Serialized draft recovery now validates exact release identity and assets, with publication blocked until downloaded bytes pass cross-platform consumer and content gates.**
 

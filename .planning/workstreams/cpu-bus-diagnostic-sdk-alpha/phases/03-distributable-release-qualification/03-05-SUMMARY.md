@@ -3,175 +3,92 @@ phase: 03-distributable-release-qualification
 plan: 05
 subsystem: release-qualification
 tags: [github-actions, branch-protection, release-app, sdk-delivery]
+status: complete
+completed: 2026-10-25
 requires:
   - phase: 03-distributable-release-qualification
-    provides: Exact hosted CI evidence, SDK artifact recovery, and downloaded-consumer gates
+    provides: Complete source/SDK archive, content scanner, matrix, draft and consumer gates
 provides:
-  - Local exact-SHA merge-readiness policy and adversarial regression coverage
-  - Updated release and project documentation with owner-reported App setup clearly distinguished from verified authority
-  - Narrow hosted qualification checkpoint with remaining external evidence preserved
-affects: [release, delivery, hosted-qualification]
-actuals:
-  tokens: 5107
-  tasks: 1
-  commits: 3
-tech-stack:
-  added: []
-  patterns: [exact-SHA merge readiness, report hosted authority only from live evidence]
+  - Protected exact-SHA reviewed merges and observed repository-scoped App event authority
+  - Live partial-draft recovery, stage and consumer-only native reruns without rebuilding
+  - Published unsigned v0.2.1 SDK and anonymous hash-verified public downloads
+  - Offline rebuild and relocated static/shared consumers on Linux, macOS and Windows
+requirements-completed: [BUILD-04, DEL-01, DEL-02, DEL-03, DEL-04, DEL-05]
 key-files:
-  created: [.planning/phases/03-distributable-release-qualification/03-05-SUMMARY.md]
-  modified: [tools/workflow/ci_policy.py, tests/workflow/test_ci_policy.py, docs/releasing.md, docs/testing.md, .planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md]
+  created: [tools/workflow/release_identity.py, tools/workflow/release_build_reuse.py, tools/workflow/app_scope.py, tests/workflow/test_release_identity.py, tests/workflow/test_release_build_reuse.py, tests/workflow/test_app_scope.py]
+  modified: [.github/workflows/ci.yml, .github/workflows/release.yml, tools/release_manifest.py, tools/release_state.py, tools/workflow/ci_policy.py, tests/workflow/test_release_recovery.py, tests/workflow/test_ci_policy.py, tests/consumers/test_release_consumer.py, docs/releasing.md, docs/testing.md]
 key-decisions:
-  - "A local passing merge-readiness policy test does not establish GitHub protection, an independent reviewer, or hosted merge authority."
-  - "Record the owner's App setup report without treating it as direct evidence of permissions, secret values, token scope, or event behavior."
-  - "Stop Plan 03-05 at its designed hosted-evidence gate until the first-time fork and independent reviewer are available."
-patterns-established:
-  - "Bind required aggregate and independent GSD review evidence to the exact proposed head SHA; refresh both after a head change."
-  - "Keep owner-reported credential setup distinct from observed hosted authority, and never retain credential values."
-requirements-completed: []
+  - PROJECT-D-50 permits independent exact-SHA GSD review with protected current-head checks; live fork execution remains deferred/unverified.
+  - Trusted stage jobs download/hash draft bytes; read-only consumers receive verified artifacts and execute without App secrets.
+  - Recovery reuses verified original build artifacts only after origin checks and byte-identical trusted manifest comparison.
+  - Publish the repaired patch source with current workflow tree; retain the original v0.2.0 draft unchanged and unpublished.
 coverage:
   - id: D1
-    description: Local merge-readiness policy rejects stale SHA evidence and requires exact-head checks plus independent review; actual protected-merge qualification remains pending.
     requirement: DEL-02
+    description: Current-head checks and independent review precede protected expected-head merges.
+    human_judgment: false
     verification:
-      - kind: unit
-        ref: python3 tests/workflow/test_ci_policy.py
-        status: pass
-      - kind: manual_procedural
-        ref: First-time fork approval, current-head independent GitHub review, and observed protected merge
-        status: unknown
-    human_judgment: true
-    rationale: The hosted repository must exercise external fork and reviewer actors; local policy tests cannot prove GitHub enforcement or authority.
+      - {kind: integration, ref: '03-DELIVERY-RECEIPT.json protected repairs and final PR9', status: pass}
+      - {kind: unit, ref: 'tests/workflow/test_ci_policy.py', status: pass}
   - id: D2
-    description: Exact hosted SDK lane identities, assertion counts, aggregate outcome, and measured CI timing are recorded for the qualified source revision.
     requirement: BUILD-04
-    verification:
-      - kind: integration
-        ref: https://github.com/szTheory/glueyneo/actions/runs/37525280735 at source 2c7926383222cee174ede5ddde06374b43002191; six lanes and ci-policy passed
-        status: pass
+    description: Exercised compiler/SDK/OS identities are recorded at the released source.
     human_judgment: false
+    verification:
+      - {kind: integration, ref: '03-PUBLISHED-CI-AGGREGATE.json at fdc241e0f554d61c7a270cad141fd51c2aa2b334', status: pass}
   - id: D3
-    description: The hosted always-started CI aggregate passed with a positive denominator, and its measured run timing is recorded for the qualified source revision.
     requirement: DEL-01
-    verification:
-      - kind: integration
-        ref: https://github.com/szTheory/glueyneo/actions/runs/37525280735 at source 2c7926383222cee174ede5ddde06374b43002191; ci-policy passed with recorded lane, assertion, and timing evidence
-        status: pass
+    description: Always-started required CI aggregate has positive denominators and measured matrix cost.
     human_judgment: false
+    verification:
+      - {kind: integration, ref: 'https://github.com/szTheory/glueyneo/actions/runs/40222108429', status: pass}
   - id: D4
-    description: Release App authority and Release Please event behavior are not yet directly observed; owner-reported setup is recorded without credential values.
     requirement: DEL-03
+    description: App draft/recovery/retry and final publication are observed with scoped authority and revocation.
+    human_judgment: false
     verification:
-      - kind: manual_procedural
-        ref: Scoped installation permission, token lifetime/revocation, and trusted draft/retry workflow evidence
-        status: unknown
-    human_judgment: true
-    rationale: These claims require live repository authority and workflow events; the owner report alone does not verify them.
+      - {kind: integration, ref: '03-DELIVERY-RECEIPT.json held_retry_qualification and publication', status: pass}
   - id: D5
-    description: Published archive digests, downloaded consumers, and final public-content checks remain unqualified because no release has been staged or published.
     requirement: DEL-04
+    description: All five anonymous public downloads match the trusted workflow manifest; real consumers pass.
+    human_judgment: false
     verification:
-      - kind: manual_procedural
-        ref: Exact tested release, downloaded archive hashes, platform consumers, and publication record
-        status: unknown
-    human_judgment: true
-    rationale: Only actual release artifacts and their hosted verification can establish these delivery outcomes.
+      - {kind: integration, ref: '03-PUBLISHED-DOWNLOADS.json and 03-PUBLISHED-LOCAL-CONSUMER.json', status: pass}
   - id: D6
-    description: Public-content evidence for the staged and published release remains pending with the release artifact.
     requirement: DEL-05
+    description: Released tree/history/archives and retained notices pass bounded content/rights checks.
+    human_judgment: false
     verification:
-      - kind: manual_procedural
-        ref: Release content scan and rights evidence bound to the staged archive and published bytes
-        status: unknown
-    human_judgment: true
-    rationale: Local scanner behavior does not establish the contents or rights status of an artifact that has not yet been produced and published.
-duration: not measured
-completed: 2026-10-07
-status: executing
-last_resumed: 2026-10-25
-plan_head_before: 5978661188aeb98b5774fcca3d4f2421d90cf5f8
-plan_head_after: 00f7516ac4455a4eb3cd731ffbd5e676127d5911
+      - {kind: integration, ref: '03-PUBLISHED-CONTENT.json', status: pass}
 ---
 
-# Phase 03 Plan 05: Exact-SHA merge policy and hosted authority checkpoint
+# Phase 03 Plan 05: Qualified diagnostic SDK delivery
 
-**The local exact-SHA merge-readiness policy is covered by a passing regression, while hosted release qualification is intentionally halted with account and actor evidence still pending.**
+**Plan03-05 Tasks1 and2 are complete. The unsigned [v0.2.1 SDK](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1) is published at exact source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`. Phase completion awaits the execute workflow's final hooks and goal verifier.**
 
-## Accomplishments
+## Delivery evidence
 
-- Completed Task 1's merge-readiness policy and adversarial controls. The command python3 tests/workflow/test_ci_policy.py passed after the documentation updates; the check retains its explicit current-head SHA, aggregate, independent-review, findings-disposition, and nonzero-count conditions.
-- Preserved the exact hosted CI receipt at source `2c7926383222cee174ede5ddde06374b43002191`: six matrix lanes and the `ci-policy` aggregate passed, with measured identities, counts, and timing recorded in the hosted qualification file. This does not qualify a later SHA or a release.
-- Re-ran python3 tools/public_content.py --root . --history-revision HEAD against the current working tree and selected history: pass, 99 source files, 1,161 history objects, 21 rights-inventory items, and no findings. The receipt remains detector-negative-only and does not cover release archives or logs that do not yet exist.
-- Recorded the owner's 2026-10-07 report that App ID `5217741` is installed for `szTheory/glueyneo` and that the Actions secret and App ID variable are configured. This is reported setup only; the live permission grant, secret or variable values, effective token scope, expiry/revocation, and workflow events were not inspected.
-- Corrected current project and release guidance that still described the App as nonexistent, while preserving historical dated review evidence and the distinction between setup and qualification.
+- Final version PR9 head `fbce9f172d4ec8bd836086e427c22e376ed54857` passed independent review and CI40220831567, then merged through protection to `fdc241e0`. Release40222108594 built fresh SDKs, staged all5 assets, re-downloaded and checked their hashes, executed offline source rebuild plus relocated static/shared consumers on Linux x86_64, macOS arm64 and Windows x86_64, scanned public contents, revalidated the complete draft and published it. All required jobs and final release-policy passed.
+- Main CI40222108429 at that same source passed7 evidence lanes:1,159,040 matrix assertions plus802 content-input checks =1,159,842 total checks; no issues. The downloaded aggregate ZIP and internal canonical digest were independently verified. Matrix cold-build maximum42.427865s, critical path72.156s, sum3.5422573 runner-minutes; these exclude other workflow job overhead and are not billing or gameplay performance claims.
+- All5 public assets returned HTTP200 without authentication. The published manifest matches the separately retained trusted workflow manifest byte for byte; all4 archive sizes/digests match. Fresh local macOS offline rebuild and static/shared relocated diagnostic consumers passed from those public bytes.
+- The exact public release tree, available selected history and all4 downloaded archives passed the bounded scanner:0 findings and77 rights-inventory rows. Detector-negative results do not prove absence of all secrets or establish rights beyond the explicit inventory. Immutable upstream copyright-contact dispositions remain narrow and unchanged.
 
-## Task Commits
+## Recovery and repaired seams
 
-1. **Task 1: Enforce current-SHA review and truthful qualification reports** — `c43e402d444b8b25b2eef3fed515145c3f0ae545` (`feat(03-05)`).
-2. **Task 2 hosted checkpoint** — `f5e04d90ef1542921233fce9c1a5589df21854bb` (`docs(03-05)`); records the planned stop for unavailable hosted evidence.
-3. **Checkpoint formatting cleanup** — `e86110a5754f4dbdd66b400a7bf03b2d755029f3` (`style(03-05)`).
+The original `v0.2.0` source `be43c513...` remains a held, unpublished qualification fixture. An authorized maintainer seeded1/5 expected assets from scanned, digest-verified CI bytes; the App resumed only the4 missing uploads. This is real partial-state recovery, not a claimed mid-upload network failure. Run40220803583 then passed a full held qualification, a native completed-stage rerun, and a native consumer-only rerun using prior successful stage artifact outputs. All5 asset identities stayed unchanged; no SDK rebuild or publication occurred.
 
-## Hosted Task Status
+Hosted execution found and fixed draft-list visibility, compiler-identity parsing, Windows profile-based temporary paths, CLI snapshot wrapper handling, retry artifact naming, complete-draft empty upload loops, read-only draft visibility and implicit skipped-dependency conditions. Actual CLI/Bash/API and job-policy regressions were added. Strict privacy scanning and acceptance criteria were preserved. All9 failed/preflight outcomes remain in [the delivery receipt](03-DELIVERY-RECEIPT.json); the resolved Windows debug journal retains both failed generator-only attempts and the neutral-workspace repair.
 
-Task 2 reached its explicit precondition branch: a first-time fork contributor and an independent GitHub reviewer with approval authority are not available in this execution. The App setup report does not establish permission scope or release-event behavior. Therefore this plan is **halted**, not complete. No first-time fork workflow approval/run, independent approval, protected merge, Release Please draft/retry, downloaded platform consumer, or published release was exercised. Phase 03 is not complete, and the phase requirements remain pending.
+## Governance, unknowns and scope
 
-The prior exact-hosted CI run and GSD review remain bound to their recorded source SHA. They do not authorize merging a changed head. The owner must arrange a first-time fork contributor and a reviewer who is not the PR author or latest pusher; after those actors are available, resume the hosted portion with `$gsd-execute-phase 03` and qualify every result at the then-current SHA.
+PROJECT-D-50 was explicitly approved on2026-10-25. Exact-head independent GSD review plus protected current-head checks satisfy this solo-maintainer release policy. No protection bypass or second-account approval was used. Native auto-merge was observed on PR5; subsequent clean PRs used protected expected-head squash merges after native auto-merge reported a clean-status response.
 
-## Issues Encountered
+The first live fork event is deferred/unverified, with configured first-time approval and read-only/no-secret boundaries retained. Effective App tokens were observed scoped exactly to this repository and revoked after trusted jobs. One-hour lifetime is the API contract, not a measured expiry; the installation-wide grant was not inspected. These are narrow disclosed limitations, not new human UAT tasks. No Workflows:write grant was added; the repaired patch target carries the current workflow tree.
 
-The safe-resume checkpoint found the three existing Plan 03-05 commits but no summary. The user selected manual closeout. This summary records the existing work and the plan's designed hosted-evidence stop without replaying committed implementation tasks.
+Only the isolated public diagnostic source and reviewed public branches were released. The newer local gameplay/audio implementation and private refs were not published or qualified by this SDK. Broad hardware/game/BIOS/platform/performance and persistence claims remain outside this release.
 
-## User Setup
+## Task commits and historical evidence
 
-The owner reports that the release App is installed and its repository Actions secret and App ID variable are configured. No credential material is stored in this summary. The remaining setup and qualification details are in [03-RELEASE-APP-SETUP.md](03-RELEASE-APP-SETUP.md).
+Original Task1 policy commit `c43e402d444b8b25b2eef3fed515145c3f0ae545` remains valid. Task2's protected public PRs5–13, exact reviewed heads, merges, CI and release runs are enumerated in [03-DELIVERY-RECEIPT.json](03-DELIVERY-RECEIPT.json); the final version merge is `fdc241e0`. Root backports end at `8d702c2c` before evidence closeout. Prior halted summaries and pending staffing statements are retained in [dated history](03-05-HISTORY-2026-10-25.md), superseded by PROJECT-D-50 and these observed results.
 
-## Next Phase Readiness
-
-Phase 03 remains incomplete. The hosted work resumes only after a first-time fork contributor and an independent GitHub reviewer with approval authority are available; then the exact-head checks, protected merge, App event chain, release recovery, downloaded consumers, and publication still require actual receipts. Do not start phase verification or shipping from this halted plan.
-
----
-*Phase: 03-distributable-release-qualification*
-*Recorded: 2026-10-07*
-
-## Resumed execution — 2026-10-25
-
-Task 2 remains halted after fresh hosted checks and in-scope release repairs at
-`0187b869c7a6299f2f7877fb36bbc37552aacfc3`. See the
-[execution receipt](03-EXECUTION-2026-10-25.md) for observed main/PR/App/protection
-state, failed attempts, exact changes, tests, independent review and the narrow
-resume condition. This supersedes the older instruction to approve PR #1,
-which is now closed; it does not pass the missing fork/approval/release criteria.
-The independent repair re-review found no remaining Critical or Warning findings.
-The last phase verdict remains historical gaps_found (13/20). No phase verifier,
-shipping, public push or publication was performed.
-
-Next, after a first-time fork contributor and independent GitHub approver are
-available (or the user explicitly changes that acceptance contract), run
-`$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha` to continue the same
-hosted task. Do not repeat implementation, accepted UAT or unchanged gap planning.
-
-## Concrete hosted unblock — 2026-10-25
-
-The user requested unblocking after the halted execution. A clean public-main
-backport is now [draft PR #5](https://github.com/szTheory/glueyneo/pull/5), with
-all six matrix lanes, public-content and required aggregate passing at exact
-head `7746619fa4b794e84414b6bbf5474a438f934d0b`. Independent core and scope-guard
-review has no remaining Critical/Warning findings. Downloaded CI and technical
-merge-readiness receipts are saved; the current public history scan passes.
-See [unblock evidence](03-UNBLOCK-2026-10-25.md).
-
-Task 2 remains halted solely at the pending policy decision for its staffing
-prerequisites before proceeding to merge/release qualification. The user was
-asked to accept independent exact-SHA GSD review instead of a second GitHub
-account and defer the live first-time fork trial until a contributor exists,
-while retaining strict green protection and all trust/artifact safeguards.
-That policy change is not yet approved. No merge, release, whole-phase verifier
-or next named workflow was started; do not replay the completed repair/CI work.
-
-## Approved continuation — 2026-10-25
-
-The user explicitly approved PROJECT-D-50. Task 2 is resumed; independent
-exact-SHA GSD review satisfies the review prerequisite, and the first live fork
-trial is deferred/unverified without blocking release. PR #5 native auto-merge
-is queued behind strict required checks. Continue real draft/retry/downloaded
-release qualification; do not replay the retired staffing checkpoint.
+No required human verification remains for this plan. Continue only the final hooks and goal verification within the authorized execute step; pause before the next named workflow.
