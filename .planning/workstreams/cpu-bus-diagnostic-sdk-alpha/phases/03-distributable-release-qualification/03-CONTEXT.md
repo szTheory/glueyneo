@@ -22,7 +22,7 @@ This phase does not qualify game/BIOS compatibility, hardware behavior beyond th
 
 ### Trusted PR checks and merge authority
 - **D-05:** Validate `pull_request` code with a read-only `GITHUB_TOKEN`, no secrets, and no write authority. Keep fork execution separated from trusted write/release jobs; retain GitHub's first-time contributor workflow-approval safeguard, then run read-only checks.
-- **D-06:** Use protected main, strict current-revision required checks, independent review, and native auto-merge first. Add a merge queue only if merge contention demonstrates a need. Do not accept stale green checks or bypass protection.
+- **D-06:** Use protected main, strict current-revision required checks, independent exact-SHA GSD review, and native auto-merge first. Under user-approved PROJECT-D-50 (2026-10-25), a second GitHub account/human approving review is not required; the first live fork trial remains deferred/unverified until a contributor exists. Add a merge queue only if merge contention demonstrates a need. Do not accept stale green checks or bypass protection.
 - **D-07:** Run a separate GSD code review for every exact PR SHA. Keep merge blocked until each review finding is fixed or receives an evidence-backed disposition and the current SHA has a passing review.
 - **D-08:** Use a narrowly permissioned GitHub App installation token for trusted write jobs. Qualify actual App/token event behavior, rules, and repository authority before claiming unattended operation; local workflow validation is not proof of hosted authority.
 

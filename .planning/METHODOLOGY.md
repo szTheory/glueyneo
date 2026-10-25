@@ -257,6 +257,19 @@ support against the installed GSD runtime when workflow prose and the CLI
 disagree; record the supported validation path instead of repeating a rejected
 flag.
 
+## Solo-maintainer hosted approval policy
+
+PROJECT-D-50, explicitly approved by the user on 2026-10-25: independent GSD
+review of the exact commit satisfies the review prerequisite; do not require
+a second GitHub account or human approval as staffing ceremony. Keep strict
+current-head required checks, protected green main, evidence-backed review
+findings, untrusted read-only/no-secret execution, scoped trusted release jobs
+and every artifact/download/rights gate. Retain GitHub's first-time-contributor
+approval setting. The first live fork approval/run remains a deferred,
+unverified observation until a contributor exists; it is not a release blocker
+and must never be reported as exercised from a trusted owner PR. This policy
+removes no actual code/security finding and grants no protection bypass.
+
 ## Phase verification and gap closure
 
 Dependency waves are scheduling details inside an approved execute step.
