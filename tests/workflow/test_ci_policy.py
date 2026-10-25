@@ -204,9 +204,16 @@ def main() -> int:
     for required in (
         "Darwin-26", "Apple SDK 26.5", "1,440 assertions", "9.374 seconds",
         "runner-minutes", "A new SHA requires new evidence", "rights status unknown",
-        "release App", "archive/download evidence remain pending",
+        "release App", "passed the archive checks and all three downloaded consumers before publishing",
+        "PROJECT-D-50", "First-time fork approval and execution remain deferred and unverified",
     ):
         expect(required in testing, f"qualification documentation omitted: {required}")
+    # Immutable Phase03 publication baseline; source archives need not ship the
+    # later local download receipts to retain this documentation regression.
+    published_source = "fdc241e0f554d61c7a270cad141fd51c2aa2b334"
+    published_tag = "v0.2.1"
+    expect(published_source in testing and published_tag in testing,
+           "published support docs must identify the exact released source and tag")
     # Hosted observations supersede the former unknown rows only for the exact
     # recorded source and identities. Keep the release/authority boundary above.
     hosted = evidence.load_canonical_json(

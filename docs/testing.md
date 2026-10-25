@@ -687,6 +687,11 @@ publication and downloaded-archive checks were pending. Failed, skipped,
 unsupported, and unknown outcomes remain distinct and cannot contribute passing
 assertions.
 
+A new SHA requires new evidence for claims about that SHA; documentation-only
+planning edits do not invalidate the retained exact-source release qualification.
+The release App's scoped authority, recovery and publication observations are
+recorded separately from compiler and diagnostic correctness.
+
 The later PR head `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1` also passed all six
 matrix lanes, `public-content`, and `ci-policy` in [CI run
 37618668537](https://github.com/szTheory/glueyneo/actions/runs/37618668537).
@@ -708,7 +713,13 @@ rights status unknown; a clean content scan cannot resolve that question.
 The focused selectors are `matrix` (SDK diagnostic CTest groups and installed
 static/shared consumers), `release-consumer`, `ci-policy`, `public-content`,
 `sanitizer`, and `fuzz`; `all` retains the full local verification path. The
-matrix command is `python3 tools/verify_sdk.py --suite matrix`. It records
+`public-content` selector first runs bounded scanner regression fixtures, then
+scans the actual selected source/history and rights inventory. Disposition
+fixtures retain exact available audited blobs without scanning unrelated local
+refs; the actual scan keeps its existing limits and fails closed. Release
+consumer setup copies only tracked distributable source paths, so ignored local
+qualification data cannot inflate fixture setup or enter its source tree.
+The matrix command is `python3 tools/verify_sdk.py --suite matrix`. It records
 compiler, SDK, runner image, architecture, build and fixture identities from
 the active runner. Sanitizer and seeded mutation controls run as separate Linux
 Clang lanes in `.github/workflows/ci.yml`.
@@ -741,11 +752,15 @@ behavior; it does not establish a hosted result. GitHub Actions run
 `37618668537` passed the six named matrix lanes and `ci-policy` at exact PR head
 `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1`; the detailed toolchain and
 assertion receipt above belongs to the earlier exact source revision. A
-read-only API check observed that `main` requires the strict `CI / ci-policy`
-check and one approval, with stale reviews dismissed and approval required
-after the last push. Those settings do not establish a protected merge: no
-independent approval, merge, or first-time fork approval event has been
-exercised. The current documentation-only correction has no new hosted run.
+read-only API check at that earlier qualification observed the strict
+`CI / ci-policy` check and one approval, with stale reviews dismissed and
+approval required after the last push. That dated configuration observation
+did not itself establish a protected merge. PROJECT-D-50, approved on
+2026-10-25, now accepts independent exact-SHA GSD review with strict protected
+current-head checks and zero GitHub-account approvals. The v0.2.1 delivery
+receipt records actual protected expected-head merges, required checks and
+release App publication. First-time fork approval and execution remain deferred
+and unverified; an owner PR does not establish a live fork event.
 These receipts establish only the named outcomes at their recorded revisions,
 not a broader platform range. Runner execution minutes and matrix critical path
 are computed from measured verification command durations after checkout; they

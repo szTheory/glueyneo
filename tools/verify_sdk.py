@@ -1175,6 +1175,10 @@ def suite_ci_policy() -> dict[str, Any]:
 
 
 def suite_public_content() -> dict[str, Any]:
+    output = run([sys.executable, "tests/workflow/test_public_content.py"], timeout=60).stdout
+    match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
+    if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
+        raise VerificationError("public-content controls omitted a positive unittest denominator")
     report_path = ROOT / "build/verify-sdk/public-content.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     result = run([sys.executable, "tools/public_content.py", "--root", str(ROOT),
@@ -1185,6 +1189,7 @@ def suite_public_content() -> dict[str, Any]:
     counts = report.get("counts", {})
     return {"suite": "public-content", "outcome": "pass", "lane_execution_count": 1,
             "assertion_count": sum(value for value in counts.values() if isinstance(value, int)),
+            "control_cases": int(match.group(1)),
             "report_sha256": evidence.sha256_file(report_path), "coverage": report.get("coverage")}
 
 

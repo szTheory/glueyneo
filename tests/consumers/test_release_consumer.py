@@ -26,6 +26,119 @@ import public_content
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def copy_release_fixture(source: Path, destination: Path) -> None:
+    """Copy working bytes of tracked distributable paths, excluding local data."""
+    source = source.resolve(strict=True)
+    paths = subprocess.run(
+        ["git", "ls-files", "-z", "--", *release_manifest.SOURCE_PATHS],
+        cwd=source, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=30,
+    ).stdout.split(b"\0")
+    destination.mkdir(parents=True)
+    for encoded in paths:
+        if not encoded:
+            continue
+        relative = Path(os.fsdecode(encoded))
+        original = source / relative
+        if (relative.is_absolute() or ".." in relative.parts
+                or not original.resolve(strict=True).is_relative_to(source)
+                or any(path.is_symlink() for path in (original, *original.parents)
+                       if path != source and source in path.parents)
+                or not original.is_file()):
+            raise release_manifest.ReleaseError("release fixture requires contained regular source files")
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(original, target)
+
+
+class ReleaseFixtureTests(unittest.TestCase):
+    def assert_source_directory_alias_rejected(self, *, external: bool) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-fixture-alias-") as temp:
+            root = Path(temp).resolve()
+            source = root / "repo"
+            original = source / "src"
+            original.mkdir(parents=True)
+            (original / "owned.c").write_text("int owned;\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(source)], check=True)
+            subprocess.run(["git", "add", "src/owned.c"], cwd=source, check=True)
+            target = root / "outside" if external else source / "actual-src"
+            original.rename(target)
+            copied = root / "copied"
+
+            def rejected() -> None:
+                with mock.patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                    with self.assertRaisesRegex(release_manifest.ReleaseError, "contained regular"):
+                        copy_release_fixture(source, copied)
+                    copy.assert_not_called()
+                self.assertFalse((copied / "src/owned.c").exists())
+
+            try:
+                original.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                # Windows runners may lack symlink privilege. Model the same
+                # resolved escape/ancestor link while retaining ordinary bytes
+                # at the source path, so the old leaf-only check still fails.
+                original.mkdir()
+                (original / "owned.c").write_text("int owned;\n", encoding="utf-8")
+                real_resolve = Path.resolve
+                real_is_symlink = Path.is_symlink
+
+                def resolve(path: Path, *args, **kwargs):
+                    if path == original / "owned.c":
+                        return target / "owned.c"
+                    return real_resolve(path, *args, **kwargs)
+
+                def is_symlink(path: Path):
+                    return path == original or real_is_symlink(path)
+
+                with mock.patch.object(Path, "resolve", resolve), \
+                        mock.patch.object(Path, "is_symlink", is_symlink):
+                    rejected()
+            else:
+                rejected()
+
+    def test_source_directory_symlink_cannot_escape_checkout(self) -> None:
+        self.assert_source_directory_alias_rejected(external=True)
+
+    def test_source_directory_symlink_cannot_alias_tracked_paths(self) -> None:
+        self.assert_source_directory_alias_rejected(external=False)
+
+    def test_only_tracked_distributable_files_are_copied(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-fixture-copy-") as temp:
+            root = Path(temp)
+            source = root / "repo"
+            source.mkdir()
+            subprocess.run(["git", "init", "-q", str(source)], check=True)
+            files = {
+                "CMakeLists.txt": "project(synthetic C)\n",
+                ".release-please-manifest.json": '{".":"1.2.3"}\n',
+                "src/owned.c": "int original;\n",
+                "local/private.bin": "private local input\n",
+                ".env.local": "private configuration\n",
+                "src/untracked-private.bin": "private untracked input\n",
+                ".gitignore": "src/untracked-private.bin\n",
+                ".planning/private.md": "private planning\n",
+            }
+            for relative, data in files.items():
+                target = source / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(data, encoding="utf-8")
+            subprocess.run(
+                ["git", "add", "CMakeLists.txt", ".release-please-manifest.json",
+                 "src/owned.c", "local/private.bin", ".env.local", ".planning/private.md"],
+                cwd=source, check=True,
+            )
+            # Exercise working-tree edits, not just the bytes stored in Git.
+            (source / "src/owned.c").write_text("int current;\n", encoding="utf-8")
+            copied = root / "source"
+            copy_release_fixture(source, copied)
+            self.assertEqual(
+                {path.relative_to(copied).as_posix() for path in copied.rglob("*") if path.is_file()},
+                {"CMakeLists.txt", ".release-please-manifest.json", "src/owned.c"},
+            )
+            self.assertEqual((copied / "src/owned.c").read_text(), "int current;\n")
+
+
 class ReleaseWorkspaceTests(unittest.TestCase):
     def test_explicit_parent_precedes_runner_temp_and_runner_precedes_default(self):
         with tempfile.TemporaryDirectory(prefix="glueyneo-workspace-test-") as temp:
@@ -128,11 +241,7 @@ class ReleaseConsumerTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="glueyneo-release-red-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "source"
-        shutil.copytree(
-            ROOT,
-            self.root,
-            ignore=shutil.ignore_patterns(".git", "build", "__pycache__", ".planning"),
-        )
+        copy_release_fixture(ROOT, self.root)
 
     def configure(self) -> subprocess.CompletedProcess[str]:
         build = Path(self.temp.name) / "build"

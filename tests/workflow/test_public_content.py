@@ -99,15 +99,51 @@ class PublicContentTests(unittest.TestCase):
         self.assertNotIn(marker, json.dumps(result))
 
     def test_exact_history_dispositions_remain_visible_and_provenance_bound(self) -> None:
-        _, dispositions, _, _ = content._git_history(ROOT)
-        expected = set(content.HISTORY_FINDING_DISPOSITIONS)
-        reachable = subprocess.run(
-            ["git", "rev-list", "--objects", "--all"], cwd=ROOT, check=True,
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        ).stdout
-        reachable_objects = {row.split(" ", 1)[0] for row in reachable.splitlines()}
+        # Exercise the exact available audited blobs, rather than scan unrelated
+        # private refs or let repository growth consume the scanner's byte limit.
+        # Public clones need not retain every historical object in this register.
+        expected = set()
+        stream = bytearray()
+
+        def add_blob(path: str, data: bytes) -> None:
+            stream.extend(
+                b"commit refs/heads/fixture\n"
+                b"committer Public User <public@example.invalid> 1 +0000\n"
+                b"data 7\nfixture\n"
+            )
+            stream.extend(f"M 100644 inline {json.dumps(path)}\ndata {len(data)}\n".encode())
+            stream.extend(data + b"\n\n")
+
+        add_blob("README.md", b"synthetic bounded history\n")
+        inspected = subprocess.run(
+            ["git", "cat-file", "--batch-check"], cwd=ROOT, check=True,
+            input="\n".join(content.HISTORY_FINDING_DISPOSITIONS) + "\n",
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ).stdout.splitlines()
+        self.assertEqual(len(inspected), len(content.HISTORY_FINDING_DISPOSITIONS))
+        for (object_id, disposition), row in zip(
+                content.HISTORY_FINDING_DISPOSITIONS.items(), inspected):
+            fields = row.split()
+            self.assertEqual(fields[0], object_id)
+            if fields[1:] == ["missing"]:
+                continue  # an absent old blob is expected in fresh public clones
+            self.assertEqual(fields[1], "blob")
+            result = subprocess.run(
+                ["git", "cat-file", "blob", object_id], cwd=ROOT,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+            )
+            expected.add(object_id)
+            add_blob(disposition["path"], result.stdout)
+
+        with tempfile.TemporaryDirectory(prefix="public-content-dispositions-") as temp:
+            root = Path(temp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "fast-import", "--quiet"], cwd=root,
+                           input=bytes(stream), check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            _, dispositions, _, _ = content._git_history(root, "refs/heads/fixture")
         observed = {row["object"] for row in dispositions if "reason" in row}
-        self.assertEqual(observed, expected & reachable_objects)
+        self.assertEqual(observed, expected)
         for row in dispositions:
             if "reason" in row:
                 self.assertTrue(row["location"].startswith("history/"))
@@ -136,6 +172,9 @@ class PublicContentTests(unittest.TestCase):
             with mock.patch.object(content, "HISTORY_FINDING_DISPOSITIONS", entry):
                 _, rows, _, _ = content._git_history(root)
                 self.assertTrue(any(row["object"] == oid and "reason" in row for row in rows))
+                with mock.patch.dict(entry[oid], {"rules": {"private-identity"}}):
+                    with self.assertRaisesRegex(content.ContentError, "no longer matches"):
+                        content._git_history(root)
                 # A changed blob remains a finding even at the admitted archive path.
                 with (root / archived).open("a", encoding="utf-8") as stream:
                     stream.write(" changed")
