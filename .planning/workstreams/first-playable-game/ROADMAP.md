@@ -70,8 +70,9 @@ common music; an independently reviewed custom continuation revalidates those
 traces before ten fresh visual roles/60 captures. All visual and causal
 music/fire/release predicates pass. Physical audibility/recognizable sound remain
 unknown. Plan07-07 documentation and review are complete. All17 tasks are executed;
-configured final gates continue within `$gsd-execute-phase 07 --ws first-playable-game`.
-No GUI is queued. Pause before named
+final execution gates are complete. Goal verification is human_needed8/9,
+with one physical/recognizable music/fire judgment pending. Next is
+`$gsd-verify-work 07 --ws first-playable-game`; no GUI is queued. Pause before named
 verification or shipping. Older failed campaigns and
 superseded routes remain in the committed checkpoints, debug records and
 [validation history](phases/06-active-title-control/06-VALIDATION.md).
@@ -176,8 +177,8 @@ active control. Sound/full scenario qualification remains Phase7.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
 **Plans**: 7/7 plans executed; Plans07-01 through07-07 are complete.
-All17 execution tasks are complete across five waves; final goal assessment and
-physical listening evidence remain pending. Phase07 acceptance is incomplete.
+All17 execution tasks are complete across five waves. Goal verification is
+human_needed8/9; one physical listening judgment remains pending. Phase07 acceptance is incomplete.
 
 Plans:
 
@@ -200,7 +201,7 @@ Plans:
 
 - [x] 07-06-PLAN.md — Wave 4: Installed C consumers, bounded native-call corpus and public clean-tree/CI integration.
 
-**Wave 5** *(complete; final phase gates pending)*
+**Wave 5** *(complete; phase awaits one listening judgment)*
 
 - [x] 07-07-PLAN.md — Wave 5: Executable installed-consumer instructions, exact claims and independent repair review.
 
@@ -224,7 +225,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification|7/7|Execution tasks complete; goal/listening assessment pending|—|
+|7. Sound and Scenario Qualification|7/7|Execution complete; goalhuman_needed8/9, one listening item pending|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.

@@ -213,10 +213,11 @@ inventory and independent46-file review pass after two focused repairs. Current
 owned79/79 and immutable public61/61 checks pass; the public receipt explicitly
 marks frontend not-run. Historical failures remain retained.
 
-Final configured execution gates are being assessed. Physical audibility and
+Final configured execution gates are complete; goal verification is
+`human_needed`,8/9 with no implementation blocker and one listening item. Physical audibility and
 recognizable scene music/fire remain unknown; no current summary closes that
 judgment or any requirement/UAT/phase acceptance. STATE.md and the final goal
-assessment own the next named command. No GUI is queued. Pause before named
+assessment route to `$gsd-verify-work 07 --ws first-playable-game`. No GUI is queued. Pause before named
 verify-work/UAT, shipping or another phase after this execute-step boundary.
 
 Apply PROJECT-D-45 and [METHODOLOGY.md](../../METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff):

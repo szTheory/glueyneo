@@ -1,9 +1,9 @@
 ---
 gsd_state_version: "1.0"
 milestone: first-playable-game
-status: executing
-stopped_at: All7 plans executed; final coverage/security/goal gates in progress
-last_updated: "2026-10-25T00:16:20Z"
+status: verifying
+stopped_at: Phase07 execution complete7/7; one listening check pending verify-work
+last_updated: "2026-10-25T00:28:25Z"
 last_activity: 2026-10-24
 state_head: 06a69855
 progress:
@@ -15,22 +15,23 @@ milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 7
-last_activity_desc: All7 plans/17 tasks executed; native/frontend/public checks pass. Independent review clean46files; current full79/79 and clean public61/61. Physical listening unknown; final execution goal assessment pending.
+last_activity_desc: All7 plans/17 tasks executed; final goalhuman_needed8/9, no implementation blocker. Current79/79 and clean public61/61 pass; one physical music/fire judgment pending. Next verify-work07 --ws first-playable-game.
 ---
 
 # Project State
 
 Phase06 was accepted on2026-10-23:4/4 plans,18/18 goal truths and9/9 UAT checks.
 GAME-03/GAME-04 are Complete. Phase07 acceptance remains incomplete: Plans01–07 are
-complete; all17 execution tasks are done. Goal assessment and
-physical listening evidence remain pending.
+complete; all17 execution tasks are done. The final assessment leaves
+physical listening evidence pending.
 
 ## Current Position
 
-Phase07: Sound and Scenario Qualification —7/7 execution plans complete.
-Final configured coverage/security/review/regression/goal gates are in progress
-inside the authorized execute step. No more game window is queued. Named UAT,
-shipping and next-phase work remain separate user-directed boundaries.
+Phase07 execution complete:7/7 plans and17/17 tasks. The final goal assessment
+is `human_needed`,8/9 must-haves verified, with no implementation blocker.
+One normal-route listening judgment remains; Phase07 acceptance is incomplete.
+Next: `$gsd-verify-work 07 --ws first-playable-game` after user continuation.
+No GUI, named UAT, shipping or next-phase work starts automatically.
 
 ## Current evidence
 
@@ -68,13 +69,16 @@ repairs. Current full owned79/79 passes in178.10s; committed-source headless
 public61/61 passes at e6c9fa66 (156.147s CTest lane), frontend not-run. The exact
 61-item source-rights inventory passes. Validation records17 automated task
 checks and one planned human-only criterion; security has19/19 mitigated threats.
-Finish the goal assessment and route from its actual verdict before ending execution.
+The final goal assessment verifies8/9 must-haves; its sole pending human item
+is persisted in07-UAT.md. No implementation, artifact, wiring or public-check
+blocker was found. All16 tracked discussion decisions are honored.
 
 Physical audibility and recognizable music/firing remain unknown. The built-in
 recorder is upstream of device output/mute; byte-perfect transfer and an active
 route do not close that judgment. Plan05 coverage retains a narrowly scoped
 human-needed residual for later assessment. All six Phase07 requirements stay
-Pending; no named UAT, shipping, release or broader compatibility is accepted.
+Pending until acceptance; SND-04 and the complete QUAL-02 scenario share this
+one listening item; no named UAT, shipping, release or broader compatibility is accepted.
 
 No further GUI campaign is queued. Routine development defaults to public/native
 and callback tests or retained diagnosis. Any new desktop work needs a concrete
@@ -90,9 +94,12 @@ preparation edits and old Phase06 handoffs remain untouched and unstaged.
 ## Routing and provenance
 
 Current authorized command: `$gsd-execute-phase 07 --ws first-playable-game`.
-Continue final execution gates now; the next named command is determined by
-the phase-goal verdict. Do not auto-start named verify-work, shipping or another phase.
+Final configured execution gates are complete. The owner routes the current
+`human_needed` report to `$gsd-verify-work 07 --ws first-playable-game`.
+Pause here; do not auto-start that named step, shipping or another phase.
 
+[goal assessment](phases/07-sound-and-scenario-qualification/07-VERIFICATION.md),
+[one pending UAT item](phases/07-sound-and-scenario-qualification/07-UAT.md),
 [Plan05 summary](phases/07-sound-and-scenario-qualification/07-05-SUMMARY.md),
 [current checkpoint](phases/07-sound-and-scenario-qualification/07-05-CHECKPOINT.md),
 [Plan06 summary](phases/07-sound-and-scenario-qualification/07-06-SUMMARY.md),
@@ -107,8 +114,8 @@ REQUIREMENTS.md, ROADMAP.md and METHODOLOGY.md own scope and workflow boundaries
 
 Last Activity:2026-10-24
 Last session:2026-10-24T23:46:00Z
-Stopped at: All7 plans executed; final goal assessment pending; physical listening unknown
-Resume file: phases/07-sound-and-scenario-qualification/07-07-SUMMARY.md
+Stopped at: Execute07 complete; one physical listening judgment pending namedverify-work
+Resume file: phases/07-sound-and-scenario-qualification/07-UAT.md
 
 ## Performance Metrics
 
@@ -120,3 +127,7 @@ Resume file: phases/07-sound-and-scenario-qualification/07-07-SUMMARY.md
 | Phase07 P04 |3h30m|3|11|
 | Phase07 P05 |multiple resumptions; final visuals21m52.904s|2|see summary|
 | Phase07 P06 |24m|2|17|
+
+Plan07 installed/documented sound work:2/2 tasks; independent46-file review has
+zero open findings after WR-01/WR-02 fixes. Source/runtime/validator files are
+committed; only unrelated user configuration/preparation/handoff changes remain.

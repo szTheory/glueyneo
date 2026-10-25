@@ -5,7 +5,7 @@
 Plan07-05 is complete2/2 with committed [summary](07-05-SUMMARY.md).
 All7 Phase07 plans/17 tasks are now executed, including Plan07 documentation
 and reviewed source-identity repairs. Phase acceptance remains incomplete while
-the configured goal assessment and physical listening judgment are pending. No additional game window is queued. Physical audibility and
+one physical listening judgment remains after goal verificationhuman_needed8/9. No additional game window is queued. Physical audibility and
 recognizable music/fire remain unknown; all six requirements remain Pending.
 
 The repaired four-role actual audio matrix exited0: all traces, current-source
@@ -33,9 +33,9 @@ PCM/chip row still passes the unchanged reader. No criteria/runtime changed.
 
 Plan07-07 is complete. Current owned79/79 and clean public61/61 pass; review
 is clean46files, rights inventory covers61items, and the19-threat security
-register has zero open threats. Finish only the configured execution goal
-assessment now. Named verify-work/UAT and shipping still require continuation
-after the execute boundary. No foreground work is queued.
+register has zero open threats. Execution gates are complete; the owner routes to
+`$gsd-verify-work 07 --ws first-playable-game` for that one judgment. Named
+verify-work/UAT and shipping still require continuation after this boundary. No foreground work is queued.
 
 ## Historical routing — deterministic input repair,2026-10-24
 

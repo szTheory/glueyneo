@@ -135,7 +135,7 @@ refer to one listening claim; do not ask twice or require replaying machine test
 - [x] Current relevant source identities and denominators recorded.
 - [x] Retain `nyquist_compliant: false` while the physical SND-04 criterion is unobserved.
 
-**Audit:**17/17 tasks have automated machine coverage;5 requirements machine-covered, SND-04 partial with one planned human-only judgment. No uncovered automated task or unexplained failure remains. Phase/UAT acceptance stays pending.
+**Audit:**17/17 tasks have automated machine coverage;4 requirements machine-covered; SND-04 and complete QUAL-02 share one planned human-only judgment. No uncovered automated task or unexplained failure remains. Phase/UAT acceptance stays pending.
 
 ## Validation Audit
 
