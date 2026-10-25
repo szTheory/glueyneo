@@ -261,7 +261,7 @@ flag.
 
 PROJECT-D-50, explicitly approved by the user on 2026-10-25: independent GSD
 review of the exact commit satisfies the review prerequisite; do not require
-a second GitHub account or human approval as staffing ceremony. Keep strict
+a second GitHub account or human approval as a staffing prerequisite. Keep strict
 current-head required checks, protected green main, evidence-backed review
 findings, untrusted read-only/no-secret execution, scoped trusted release jobs
 and every artifact/download/rights gate. Retain GitHub's first-time-contributor

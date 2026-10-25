@@ -5,7 +5,7 @@ milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 current_phase_name: Distributable release qualification
 status: executing
-stopped_at: "Public PR #5 and exact-SHA review/CI are green; awaiting actor-policy decision before protected merge/release qualification"
+stopped_at: "PROJECT-D-50 approved; PR #5 native auto-merge queued; release qualification active"
 last_updated: "2026-10-25T14:44:48Z"
 last_activity: 2026-10-25
 last_activity_desc: "Prepared clean public SDK repair PR #5, captured green exact-SHA aggregate and independent review, added automated App-token scope guard"
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 
 Phase: 03 (Distributable release qualification) — EXECUTING
 Plan: 5 of 5
-Status: Plan 03-05 Task 2 has a concrete green public repair and remains halted at the pending actor-policy decision before merge/release. Phase 03 is incomplete; its last whole-phase verdict is historical gaps_found (13/20), not a current release verdict.
+Status: Plan 03-05 Task 2 is actively resumed under approved PROJECT-D-50. PR #5 merged through native auto-merge at d1faa998 after exact-head required checks; actual effective App-token scope and post-job revocation were observed. Actual release qualification remains in progress. Phase 03 is incomplete; its last whole-phase verdict is historical gaps_found (13/20), not a current release verdict.
 Last activity: 2026-10-25 — Clean public-main draft PR #5 at 7746619fa4b794e84414b6bbf5474a438f934d0b passes all six matrix lanes, public-content and required ci-policy. Exact-head independent review has no remaining Critical/Warning findings; downloaded aggregate artifact/digest and technical merge-readiness policy pass. New App scope guard is fixture-tested/reviewed; actual trusted-token execution awaits merge. See [unblock receipt](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md). No merge, protection change, release or named workflow transition occurred.
 
 Progress: [███████░░░] 67% (two of three phases complete)
@@ -157,7 +157,7 @@ None yet.
 - Preserve the historical odd-IRQ, fixture-UBSan, reset-accounting/NMI, BSD address-error and malformed-state/zero-request counterexamples.
 - Both original Musashi adaptation attempts are consumed. Do not repeat them automatically.
 - Original-silicon saved PC, unsupported platforms, public persistence formats, board/BIOS compatibility, and gameplay performance remain unknown or outside scope. WR-01 is a documentation warning carried into the Phase 02 plan; it does not block bounded CPU acceptance.
-- The public SDK repair is ready as draft PR #5 with exact-head CI/review/technical readiness passing. The remaining immediate checkpoint is the user's pending decision: use independent exact-SHA GSD review instead of a second GitHub approver and defer the live first-time fork trial, retaining strict green main, read-only/no-secret PRs, first-time approval settings and all release artifact gates. Silence is not approval. If approved, amend affected acceptance wording and continue this existing Task 2 through protected merge and actual staged/retry/downloaded release qualification. If retained, wait for actors using this already-tested candidate; do not repeat its implementation/CI/gap planning. Effective App-token scope will be checked automatically on trusted runs; installation-wide grant and actual expiry are not claimed. Private local refs must never be pushed. See [unblock evidence](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md).
+- The public SDK repair is ready as draft PR #5 with exact-head CI/review/technical readiness passing. The user explicitly approved PROJECT-D-50: independent exact-SHA GSD review replaces a second GitHub approver; the first live fork trial is deferred/unverified. Strict checks, secret isolation, first-time approval settings and all release artifact gates remain required. Continue this Task 2 through protected merge and actual staged/retry/downloaded release qualification; do not repeat the policy question, repair or accepted UAT. Effective App-token scope will be checked automatically on trusted runs; installation-wide grant and actual expiry are not claimed. Private local refs must never be pushed. See [unblock evidence](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md).
 
 ## Deferred Items
 
@@ -170,9 +170,9 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 ## Session Continuity
 
 Last session: 2026-10-25T14:44:48Z
-Stopped at: User requested unblocking. Prepared draft PR #5 from clean public main; all exact-head required CI and independent reviews pass. Awaiting the pending acceptance-policy answer before merge/release. Phase 03 and Plan 03-05 Task 2 remain incomplete.
+Stopped at: User requested unblocking. Prepared draft PR #5 from clean public main; all exact-head required CI and independent reviews pass. Approval received; native auto-merge and release qualification are proceeding. Phase 03 and Plan 03-05 Task 2 remain incomplete.
 Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md
 
-Next action: answer the existing policy question (automated exact-SHA independent GSD review and deferred live fork trial, or retain separate actors). The answer continues the same Task 2; equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. Do not repeat the backport, review, known green CI, accepted UAT or unchanged gap planning. Public candidate head is 7746619fa4b794e84414b6bbf5474a438f934d0b; CI run 40202956057; aggregate artifact 12602537905; exact technical readiness receipts are preserved beside the unblock report. Source or head changes invalidate the corresponding review/check receipt.
+Next action: continue approved Plan 03-05 Task 2 through protected merge and actual release qualification. Equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. PROJECT-D-50 was explicitly approved; do not ask for that approval again or wait for a second GitHub account. Live first-time fork execution stays deferred/unverified. Preserve exact-head review/check identity and capture the staged draft, no-new-release retry, downloads and publication before completion.
 
 Publication scope: only the isolated public-main backport was pushed to draft PR #5. Root branch `fix/sdk-release-version-and-archives` still contains later local gameplay and private historical refs and was not pushed. The public candidate's full bounded history scan passes; the unrelated local all-history 512 MiB failure remains preserved. No scan limit/history was changed and no release was published. The optional GitHub installation-settings tab remains open at passkey authentication after automatic approval review rejected closing the marked handoff; it is not a prerequisite to the automated job-token scope check.

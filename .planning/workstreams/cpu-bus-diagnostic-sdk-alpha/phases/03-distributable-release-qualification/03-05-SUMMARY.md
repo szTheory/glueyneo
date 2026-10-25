@@ -87,7 +87,7 @@ coverage:
     rationale: Local scanner behavior does not establish the contents or rights status of an artifact that has not yet been produced and published.
 duration: not measured
 completed: 2026-10-07
-status: halted
+status: executing
 last_resumed: 2026-10-25
 plan_head_before: 5978661188aeb98b5774fcca3d4f2421d90cf5f8
 plan_head_after: 00f7516ac4455a4eb3cd731ffbd5e676127d5911
@@ -167,3 +167,11 @@ account and defer the live first-time fork trial until a contributor exists,
 while retaining strict green protection and all trust/artifact safeguards.
 That policy change is not yet approved. No merge, release, whole-phase verifier
 or next named workflow was started; do not replay the completed repair/CI work.
+
+## Approved continuation — 2026-10-25
+
+The user explicitly approved PROJECT-D-50. Task 2 is resumed; independent
+exact-SHA GSD review satisfies the review prerequisite, and the first live fork
+trial is deferred/unverified without blocking release. PR #5 native auto-merge
+is queued behind strict required checks. Continue real draft/retry/downloaded
+release qualification; do not replay the retired staffing checkpoint.

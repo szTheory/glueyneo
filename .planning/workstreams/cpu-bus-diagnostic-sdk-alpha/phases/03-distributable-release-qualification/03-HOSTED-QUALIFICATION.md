@@ -192,3 +192,32 @@ remaining evidence explicit. The phase verification gate is now being resumed
 with the later read-only repository observations and validation audit above;
 Phase 03 remains incomplete until the required external evidence is addressed
 and the verifier passes.
+
+## Approved policy and protected merge — 2026-10-25
+
+The user explicitly approved PROJECT-D-50. Independent exact-SHA GSD review
+satisfies the review prerequisite; the live first-time fork trial remains
+deferred/unverified. No protection or fork-approval setting was changed.
+
+PR #5 merged through native auto-merge after the ready-for-review CI run
+`40204880137` passed at exact reviewed head
+`7746619fa4b794e84414b6bbf5474a438f934d0b`. The protected main merge is
+`d1faa99827f4b707fc31358a7f3a4e3c57989dd2`. This establishes a protected merge
+with independent GSD review under the approved policy, not a live fork event.
+
+[Release run 40205154762](https://github.com/szTheory/glueyneo/actions/runs/40205154762)
+passed release-control job `121204394959` at that main SHA. Its actual effective
+App-token scope check passed with exactly this repository. Downloaded authority
+artifact `12603516878` has ZIP SHA-256
+`6cbcefa02673c1131a37ea6fb3cb8be487bc583108c42b422b9380538af5edd5`; its
+checked canonical observation is [03-APP-SCOPE-MAIN-2026-10-25.json](03-APP-SCOPE-MAIN-2026-10-25.json).
+The completed job log contains `Token revoked`. The one-hour maximum remains a
+documented API contract, not a measured expiry; installation-wide grant was
+not inspected. No credential value was captured. The App updated PR #4 to
+`1e2c6695981093597be9f8efc0d663b974a444fe`.
+
+At version 0.1.0 this ordinary main push found no draft and correctly skipped
+build/stage/download/publication. No release is qualified yet. A small trusted
+manual staging-only dispatch control is being prepared so the actual draft
+can be verified once without publication and then recovered/published by a
+no-new-release retry at the same versioned commit.
