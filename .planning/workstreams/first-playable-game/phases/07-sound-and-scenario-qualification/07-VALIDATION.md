@@ -142,3 +142,23 @@ refer to one listening claim; do not ask twice or require replaying machine test
 - Automated implementation gaps found:0.
 - Planned physical/semantic residuals:1, pending; no generated test can supply the missing judgment.
 - Installed workflow audit:status validated; complete task map and source-bound evidence retained; Nyquist/requirement completion not overstated.
+
+## Final execution gate reuse
+
+The final configured owned configure/build/full CTest invocation passed79/79
+in178.10s after the last runtime/validator/test repair. This same invocation
+serves the Wave5 integration and prior-phase regression gates: it includes
+retained diagnostic/CPU/MVS/import/lifecycle/callback/package suites. The SDK
+matrix's separate11-test identity/standalone-control script also passes. No
+runtime/validator/test source changed afterward; the narrow BIOS wording fix
+passed the current docs gate. Repeating the identical green suite for each
+administrative record would add no evidence.
+
+The current review and both repaired findings are committed in f640fb4c.
+Installed incremental review scope since that commit contains no source files
+(`no-task-commits-since`, fallback phase-range also empty); only planning records
+changed. The execute:post review hook therefore reuses the clean46-file review
+and fixed disposition ledger instead of dispatching an identical review again.
+No TDD gate hook is active. Schema drift is clear; codebase drift explicitly
+skips because no STRUCTURE.md exists. Security register consistency passes19/19
+closed at the configured high threshold.
