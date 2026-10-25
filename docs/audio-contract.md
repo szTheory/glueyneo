@@ -3,8 +3,9 @@
 The native MVS API returns caller-owned signed 16-bit interleaved stereo PCM at
 48 kHz. This contract describes the owned YM2610 emulation and converter path.
 The bounded private scene now has passing native and actual frontend recorder,
-route and causal music/fire/release evidence, as scoped below. Physical
-speaker audibility and recognizable music/effects remain unknown. No broad BIOS,
+route and causal music/fire/release evidence, as scoped below. During a separate
+bound normal-route session, the user confirmed recognizable music and firing
+effects; see the Phase07 UAT. No broad BIOS,
 full-game or physical-silicon compatibility follows.
 
 ## Installed C sound consumer
@@ -202,7 +203,7 @@ the same generated sound guest and native comparison stream.
 | Native and installed C | Caller-owned PCM, actual-boundary native/libretro equality, relocated static/shared C signal/control checks and exact fresh-reference PCM/video traces | Same-handle concurrency and a public snapshot/replay format are unsupported |
 | Selected private scene | First character on foot in the Mission1 opening, with horizontal movement, firing away from melee, release, combined direction/fire and a short scroll segment | No later level, full title, arbitrary profile or reference-emulator-as-hardware-truth claim |
 | Actual pinned RetroArch1.22.2 | Four source-bound normal/action, fire-omission, mute and disabled-route observations; complete callback PCM/RGB replay; exact shared pre-action music; ten fresh visual roles support causal music/fire/release predicates | This is an exact local configuration/workload result; other frontend/OS/architecture/driver configurations remain untested |
-| Device and listener | Enabled CoreAudio route is initialized; recorder receipt and adapter delivery are checked separately | The built-in S16LE stereo48000 recorder is upstream of device flush and mute; physical audibility and recognizable music/fire remain unknown |
+| Device and listener | Enabled CoreAudio route is initialized; recorder receipt and adapter delivery are checked separately; a bound normal-route user listening observation confirms recognizable music and firing | The built-in S16LE stereo48000 recorder is upstream of device flush and mute and cannot itself establish physical audibility; the listening result is specific to the observed setup |
 
 The final local collection revalidated four already acquired actual audio traces
 before ten fresh visual roles. A reviewed private one-time driver supplied only
@@ -215,11 +216,13 @@ configuration, media, input and output identities remain bound in ignored local
 records; no private identities, PCM, captures or derived features are published.
 The execution record is [Plan07-05](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-SUMMARY.md).
 
-The listening residual is narrow: identify representative scene music and firing
-effects during brief normal-route playback. Recorder non-silence, an active route,
-and byte equality cannot supply that judgment. Muted/disabled recording can stay
-non-silent at this upstream stage; no physical silence is asserted. Phase-wide
-requirement acceptance and named UAT remain separate from these machine results.
+The separate listening observation confirms representative scene music and
+firing effects during brief normal-route playback. Recorder non-silence, an
+active route and byte equality alone cannot supply that judgment. Muted/disabled
+recording can stay non-silent at this upstream stage; no physical silence is
+asserted. [Phase07 UAT](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md)
+records the observation and acceptance. Intermittent slowdown under reported
+heavy host load was not diagnosed or qualified as performance.
 
 The MVS logical frame uses the source-qualified hardware-clock model; host pacing
 is frontend-owned. Modeled original guest slowdown is preserved. The original

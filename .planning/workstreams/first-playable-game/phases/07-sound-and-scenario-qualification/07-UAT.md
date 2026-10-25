@@ -256,8 +256,6 @@ calls and stage/freshness controls already feed existing local/CI entrypoints
 is added. Commercial inputs and derived evidence remain local. A future missing
 machine assertion belongs in the smallest useful existing seam before handoff.
 
-## Routing
-
 ## Bound listening observation
 
 On2026-10-24(local date), the user authorized foreground playback and confirmed

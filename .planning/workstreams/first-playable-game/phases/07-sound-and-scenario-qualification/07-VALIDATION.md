@@ -2,7 +2,7 @@
 phase: "07"
 slug: "sound-and-scenario-qualification"
 status: validated
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-23"
 ---
@@ -10,10 +10,10 @@ created: "2026-10-23"
 # Phase 07 — Validation Strategy
 
 Execution audit: seven plans/seventeen tasks across five waves are complete.
-Every development task has passing automated machine evidence. SND-04's physical
-audibility/recognition criterion remains one explicit human-only residual, so
-`nyquist_compliant` stays false; automated scope is not presented as full
-requirement acceptance. No missing automated implementation test was waived.
+Every development task has passing automated machine evidence. The separate
+SND-04 physical audibility/recognition residual is now closed by the user's
+bound normal-route listening observation in07-UAT.md. All24 UAT rows pass
+(23 automated and one listening observation); no automated test was waived.
 Original planning versions and unsuccessful execution results remain in history.
 
 ## Test Infrastructure
@@ -114,7 +114,7 @@ Schema drift found none; codebase drift explicitly skips with no STRUCTURE.md.
 
 | Requirement | Pending observation | Why machine evidence is insufficient | Minimum useful check |
 |---|---|---|---|
-| SND-04 | Physical audibility and recognizable scene music/firing | Actual recorder is upstream of device flush/mute; byte equality and initialized CoreAudio route cannot establish a listener's semantic judgment | Brief normal-route playback identifying both representative music and firing effects in the already qualified scene |
+| SND-04 | Complete: bound normal-route user confirmation of recognizable music and firing | The recorder remains upstream of device flush/mute; the user's separate observation supplies this evidence | Recorded in07-UAT.md; no repeat listening session required for unchanged scope |
 
 Available built-in recorder/driver/control evidence was attempted and passed.
 No virtual driver, broad system recording or new capture subsystem is selected.

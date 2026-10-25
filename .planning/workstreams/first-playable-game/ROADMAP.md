@@ -14,7 +14,7 @@ they do not supply current executable instructions.
 
 ## Milestones
 
-- In progress: First Playable Game, approved2026-10-07; release version unassigned.
+- All phases accepted: First Playable Game,2026-10-24; milestone audit/archive pending, release version unassigned.
 - Next outline: snapshots and durable saves, after gameplay evidence and user priorities.
 - Longer horizon: additional profiles, measured optimization, platform qualification and shared-host integration.
 
@@ -23,7 +23,7 @@ they do not supply current executable instructions.
 - [x] **Phase 4: Public Playable Tracer** — accepted2026-10-12 for its bounded fixture and dependency workloads.
 - [x] **Phase 5: Selected MVS Boot** — accepted 2026-10-20; 4/4 plans and 3/3 UAT checks passed.
 - [x] **Phase 6: Active Title Control** — accepted 2026-10-23; 4/4 plans, 18/18 goal truths and 9/9 automated UAT checks passed.
-- [ ] **Phase 7: Sound and Scenario Qualification** — in progress; 7/7 plans executed, Phase07 incomplete.
+- [x] **Phase 7: Sound and Scenario Qualification** — accepted2026-10-24;7/7 plans,9/9 goal truths and24/24 UAT checks.
 
 ## Current Position
 
@@ -58,24 +58,20 @@ The optional manual-play input-count guard remains an open usability issue;
 its retired wrapper is not the accepted evidence path. No savestate support,
 audible sound, universal stability or hardware-truth claim follows.
 
-Phase07 discussion and planning are complete: seven checked plans contain
-17 tasks across five waves. Plans07-01–07 are complete. Plan07-06 delivers relocated C sound
-consumers, bounded native-call coverage and explicit clean headless integration;
-its false dependency on desktop evidence was removed. Plan07-04 repaired compact
-audio-bank addressing and passed frozen private native music, fire, and release
-checks after rerunning the accepted visual predicates. Frontend device playback
-and remaining phase criteria are not qualified. Plan07-05 is now complete:
-four actual audio controls pass the repaired common input history and exact
-common music; an independently reviewed custom continuation revalidates those
-traces before ten fresh visual roles/60 captures. All visual and causal
-music/fire/release predicates pass. Physical audibility/recognizable sound remain
-unknown. Plan07-07 documentation and review are complete. All17 tasks are executed;
-final execution gates are complete. Goal verification is human_needed8/9,
-with one physical/recognizable music/fire judgment pending. Next is
-`$gsd-verify-work 07 --ws first-playable-game`; no GUI is queued. Pause before named
-verification or shipping. Older failed campaigns and
-superseded routes remain in the committed checkpoints, debug records and
-[validation history](phases/06-active-title-control/06-VALIDATION.md).
+Phase07 is accepted2026-10-24:7/7 plans,17 tasks,9/9 goal truths and24/24 UAT
+checks (23 automated and one bound listening observation). The user heard
+recognizable music and firing during one normal/action audio-only session.
+Fresh owned79/79, documentation183/183 and the docs gate pass. Existing public
+clean-source61/61, sanitizer and private integration receipts retain their
+exact scopes. Four prior actual audio traces were revalidated before ten fresh
+visual roles/60 captures; this was not one simultaneous14-window campaign.
+All20 workstream requirements are Complete. No further gameplay confirmation
+is queued. Host-load slowdown remains unmeasured; the QoS/contention seed is
+future work, not a performance claim or new Phase07 gap.
+
+Next: `$gsd-workstreams complete first-playable-game --ws first-playable-game`. Pause before this named
+step, shipping or archive; the sibling SDK lifecycle remains independently open.
+Older failures and superseded routes remain in their original history.
 
 Phase05 delivered reliable first-main-or-sound diagnosis, evidence-led coherent CPU/board
 behavior, native attract/title video and actual frontend integration checks.
@@ -176,12 +172,11 @@ active control. Sound/full scenario qualification remains Phase7.
   4. A maintainer can run clean-tree, proportionate local and public-CI checks on the public fixture through native and real libretro consumers, comparing frame, input, and audio observations at matching emulated boundaries with documented conversion, and covering lifecycle, malformed inputs, relevant fuzz/sanitizer, and retained diagnostic SDK regressions.
   5. A consumer can identify the exact qualified private scenario, public fixture coverage, oracle ancestry, and unknown or unsupported behavior in current documentation; private media identities and derived evidence stay local, and fixture success, emulator agreement, or BIOS/archive integrity is not presented as broader hardware or game compatibility.
 
-**Plans**: 7/7 plans executed; Plans07-01 through07-07 are complete.
-All17 execution tasks are complete across five waves. Goal verification is
-human_needed8/9. Named verify-work closes23 automated coverage rows and retains
-one physical listening blocker, deduplicated across SND-04/QUAL-02. Phase07
-acceptance is incomplete; do not repeat closed campaigns without relevant new
-evidence. See07-UAT.md for the durable disposition.
+**Plans**: 7/7 plans complete; Plans07-01 through07-07 are complete.
+All17 execution tasks are complete across five waves. Goal verification passes
+9/9. Named verify-work passes24/24 rows:23 automated plus one bound listening
+observation, shared by SND-04/QUAL-02. Phase07 is accepted. Do not repeat closed
+checks without relevant new evidence or an actual regression. See07-UAT.md.
 
 Plans:
 
@@ -200,11 +195,11 @@ Plans:
 
 **Wave 4** *(complete)*
 
-- [x] 07-05-PLAN.md — Wave4: Actual recorder/route controls and complete PCM replay; ten fresh visual roles and causal music/fire/release pass. Physical audibility/recognizable sound remain explicitly unknown.
+- [x] 07-05-PLAN.md — Wave4: Actual recorder/route controls and complete PCM replay; ten fresh visual roles and causal music/fire/release pass. A later bound user observation confirms recognizable music and firing.
 
 - [x] 07-06-PLAN.md — Wave 4: Installed C consumers, bounded native-call corpus and public clean-tree/CI integration.
 
-**Wave 5** *(complete; phase awaits one listening judgment)*
+**Wave 5** *(complete; phase accepted)*
 
 - [x] 07-07-PLAN.md — Wave 5: Executable installed-consumer instructions, exact claims and independent repair review.
 
@@ -228,7 +223,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification|7/7|Execution complete; goalhuman_needed8/9; UAT23 automated passes, one physical blocker|—|
+|7. Sound and Scenario Qualification| 7/7 | Complete    | 2026-10-24 |
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.

@@ -20,6 +20,8 @@ Trustworthy Neo Geo emulation that other software can embed easily.
 
 - First Playable Game Phase06 (accepted 2026-10-23) establishes guest-driven movement, firing, release, combined controls, required composition and scrolling for the first-character Mission1 opening segment in pinned RetroArch. All four plans, 18/18 phase-goal truths and 9/9 automated UAT checks pass; no manual confirmation is required under PROJECT-D-45. Exact media/captures remain local; sound and broader compatibility remain unqualified. See [06-UAT.md](workstreams/first-playable-game/phases/06-active-title-control/06-UAT.md).
 
+- First Playable Game Phase07 (accepted2026-10-24) establishes representative native and actual frontend sound for the same bounded scene. Goal verification passes9/9 and UAT24/24 (23 automated plus a bound user confirmation of recognizable music/firing). Fresh owned79/79 and documentation183/183 checks pass; public fixture and private scenario evidence remain separate. All20 workstream requirements are Complete; milestone audit/archive and the sibling SDK release lifecycle remain separate. Host-load slowdown was reported but performance remains unqualified. See [07-UAT.md](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md).
+
 ### Active
 
 Current milestone: **v0.1 — CPU/bus diagnostic SDK alpha**. Its first delivery target is an offline installable C library that executes an original deterministic diagnostic through its ordinary native API. A stub API or green automation without meaningful execution does not satisfy it.
@@ -117,4 +119,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-23 after First Playable Game Phase06 automated acceptance; milestone lifecycle remains workstream-scoped.*
+*Last updated:2026-10-24 after First Playable Game Phase07 acceptance; milestone audit/archive and SDK release lifecycle remain separate.*

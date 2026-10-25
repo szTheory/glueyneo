@@ -170,10 +170,11 @@ and [project discovery index](../../LEARNINGS.md).
   not establish complete 68000 or Neo Geo BIOS/game coverage.
 - MEDIA-02, MEDIA-03, MEDIA-04 and GAME-02 are complete after named Phase05
   verification on 2026-10-20. Phase06 accepted GAME-03/GAME-04 through 9/9
-  automated UAT checks on 2026-10-23. Phase07 is executing: Plans01–04 and06 are
-  complete, and Plan05 Task01 passed its actual recorder/route and visual run.
-  Task02 controls/audio replay and Plan07 remain pending; the current blocker is
-  actual selected-game/device controls after the deterministic input-history repair.
+  automated UAT checks on 2026-10-23. Phase07 was accepted2026-10-24:
+  7/7 plans,9/9 goal truths and24/24 UAT rows (23 automated plus one bound user
+  listening observation). All20 workstream requirements are Complete. Host-load
+  slowdown remains unmeasured; milestone audit/archive and the sibling SDK
+  lifecycle remain separate. Use STATE.md for the current next command.
 - The source-qualified unmapped sound-write discard fix is committed at
   `00eeed49f5c5e67c3aef744a37024d8873fc75c0`. Its original synthetic evidence
   is retained. It does not establish a successful game boot.
