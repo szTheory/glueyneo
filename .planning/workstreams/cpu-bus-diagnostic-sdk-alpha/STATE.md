@@ -5,10 +5,10 @@ milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 current_phase_name: Distributable release qualification
 status: executing
-stopped_at: "Plan03-05 Task2: protected repair merged; staging-only retry active"
-last_updated: "2026-10-25T15:57:32Z"
+stopped_at: "Plan03-05 Task2: PR11 CLI/native-retry repair CI; partial draft seeded"
+last_updated: "2026-10-25T17:09:37Z"
 last_activity: 2026-10-25
-last_activity_desc: "PR8 exact-SHA review/CI passed and protected merge completed; v0.2.0 recovery running"
+last_activity_desc: "AllplatformSDKbuildspass;PR11 fixesCLI seam/native retries;29controls pass;heldpartialdraftready"
 state_head: c4b291ce6d5476e10e1a244971f611ebd5b6d470
 progress:
   total_phases: 3
@@ -33,7 +33,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 Phase: 03 (Distributable release qualification) — EXECUTING
 Plan: 5 of 5
 Status: Plan 03-05 Task 2 is actively resumed under approved PROJECT-D-50. PR #5 merged through native auto-merge at d1faa998 after exact-head required checks; actual effective App-token scope and post-job revocation were observed. Actual release qualification remains in progress. Phase 03 is incomplete; its last whole-phase verdict is historical gaps_found (13/20), not a current release verdict.
-Last activity: 2026-10-25 — PRs #5–#8 and version PR #4 merged through protection. Release source is `be43c51350ba40a91d65c577c6c12bf477f340c1` (v0.2.0); workflow repair is `5c92964deb3c013908c583193dc175388df69fbf`. First staging run `40207970322` failed at draft lookup with zero assets. Repair PR8 head `96af7607b3862de5585fc4c088660a0f4e40d2d8` passed independent review, six CI lanes and aggregate `40209011638`. Staging-only retry `40209299835` now resolves the original draft/source and has started platform builds. Effective App-token scope and post-job revocation passed. Nothing is published.
+Last activity: 2026-10-25 — Protected PRs #5–#8/#10 and version PR #4 merged with exact-head review/CI. Windows packaging workspace privacy is resolved by cf45f630 (CI40212662345, 11/11 Windows archive tests). Run40213095675 built all3 SDKs but failed the snapshot-wrapper/validator CLI seam before upload. PR11 final head3bf54467ccf5924ebd1a2ac0df11a43095981876 fixes that seam and native-retry artifact naming/empty upload behavior; 29 controls and exact review pass, CI40214837045 pending. The unpublished v0.2.0 draft now has one source archive seeded from verified/scanned CI bytes (asset675620178). Next: protected merge PR11, held partial-draft recovery, native staging rerun, downloaded checks; then first publication from a fixed patch source with matching workflow tree. Nothing is published and Phase03 remains incomplete.
 
 Progress: [███████░░░] 67% (two of three phases complete)
 
@@ -169,8 +169,8 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 
 ## Session Continuity
 
-Last session: 2026-10-25T15:57:32Z
-Stopped at: Plan03-05 Task2 release qualification; staging-only run40209299835 active after protected PR8 repair.
+Last session: 2026-10-25T17:09:37Z
+Stopped at: Plan03-05Task2; PR11CI40214837045 pending; partial v0.2draft holds verified source asset; no owner/account wait.
 Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md
 
 Next action: continue approved Plan 03-05 Task 2 through protected merge and actual release qualification. Equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. PROJECT-D-50 was explicitly approved; do not ask for that approval again or wait for a second GitHub account. Live first-time fork execution stays deferred/unverified. Preserve exact-head review/check identity and capture the staged draft, no-new-release retry, downloads and publication before completion.
@@ -183,7 +183,6 @@ PRs #5–#7 and final release PR #4 merged through protection with exact reviewe
 heads and green checks. Versioned source `be43c51350ba40a91d65c577c6c12bf477f340c1`
 has green main CI. Staging-only run `40207970322` created the exact v0.2.0 draft
 but failed at draft lookup (by-tag404; list/by-ID found it). No assets or
-publication. A bounded lookup/recovery repair is in progress within Plan03-05
-Task2. No new owner approval is needed; PROJECT-D-50 is approved. Preserve the
+publication. Lookup recovery and Windows packaging repairs are merged. The CLI/native-rerun seam repair is in progress within Plan03-05 Task2. No new owner approval is needed; PROJECT-D-50 is approved. Preserve the
 failed result and original tag. Continue this execute step through actual
 downloaded staging/retry/publication evidence before the fresh phase verifier.

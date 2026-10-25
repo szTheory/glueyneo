@@ -203,7 +203,7 @@ Planning guidance: Slice from opaque lifecycle and bounded media through the rea
   4. Pinned release-please automation uses one C version source to stage a complete unsigned SDK draft bound to the tested commit, recovers interrupted staging and no-new-release retries, refuses incomplete/wrong-commit publication, and yields a published download whose expected digests and real diagnostic consumer pass. (DEL-03, DEL-04)
   5. A maintainer can inspect public-content evidence covering source, documentation, commit identity, logs and archives for notices and exclusion of personal paths/private identity, secrets, commercial media and private corpus material before publication. (DEL-05)
 
-**Plans**: 4/5 execution-complete; Plan 03-05 has a halted summary after Task 2 recorded its remaining hosted evidence requirements.
+**Plans**: 4/5 execution-complete; Plan03-05 Task2 is actively qualifying hosted delivery under approved PROJECT-D-50.
 
 Plans:
 **Wave 1**
@@ -221,7 +221,7 @@ Plans:
 
 Planning guidance: Qualify relocated/offline consumers and the exact support matrix; then required checks/protected PRs and the actual release event/recovery graph; then stage, inspect, publish and verify the downloaded artifacts. Do not wait for a tag event that the configured draft flow cannot emit. Treat action/service behavior as requiring current qualification. Unsigned SDK delivery does not require application notarization.
 
-**Delivery dependency:** Clean public-main draft PR #5 at `7746619fa4b794e84414b6bbf5474a438f934d0b` now has passing exact-SHA review, six matrix lanes, public-content, required aggregate and full public-history scan. No merge/release occurred. The user approved PROJECT-D-50: independent exact-SHA GSD review replaces the second-account approval prerequisite; the live first-time fork remains deferred/unverified. Preserve every trust/artifact safeguard and continue actual release qualification. Scope checks are automated in trusted App jobs but have not yet run with a live App token; actual draft/retry/downloaded/publication evidence remains pending. See [unblock receipt](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md). Do not replay the tested repair or turn local green evidence into a release claim.
+**Delivery status:** User-approved PROJECT-D-50 remains in force; no second GitHub approver or live fork actor is required. Protected repairs/version PRs merged with exact-head review and CI; effective App scope/revocation are observed. Actual sourcebe43 (v0.2.0) built all3 SDKs; Windows privacy repair passed hosted archive/consumer checks. PR11 fixes the serialized query/CLI and native-rerun seams, with 29 controls and clean exact-head review; CI40214837045 is pending. The held v0.2.0 draft has one verified/scanned source asset for partial-recovery qualification. Continue Plan03-05Task2 through partial resume, native retry, downloaded consumers and first publication from the fixed patch target. Do not replay accepted UAT, prior source repairs or the policy question. Exact receipts and failures are in [delivery evidence](phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json).
 
 ## Progress
 
