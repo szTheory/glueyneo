@@ -1260,6 +1260,129 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
     SDK_CHECK_TRUE("sdk.state-ym.rejects-nested-index-range", nested_range_found);
 }
 
+static void ym2610_state_allocation_failures_are_swept_and_atomic(void) {
+    SDK_CASE("sdk.state-ym.allocation-failure-sweeps");
+    enum { SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS = 1 + 6 + 24 + 6 + 1 };
+    sdk_ym_owner owner;
+    memset(&owner, 0, sizeof(owner));
+    ym2610_candidate *candidate = NULL;
+    uint8_t *bytes = NULL, *destination = NULL, *after = NULL;
+    size_t state_bytes = 0u, written = 0u, attempts = 0u;
+    int64_t lifetime_balance = -1;
+    ym2610_candidate_observation observation_before = {0}, observation_after = {0};
+    int setup_ok = sdk_ym_owner_init(&owner) &&
+        ym2610_candidate_create(&SDK_YM_CALLBACKS, &owner, &candidate) ==
+            YM2610_CANDIDATE_OK &&
+        ym2610_candidate_reset(candidate) == YM2610_CANDIDATE_OK &&
+        ym2610_candidate_state_size(candidate, &state_bytes) == YM2610_CANDIDATE_OK;
+    int create_sweep_ok = 1, stage_sweep_ok = 1, capture_sweep_ok = 1;
+    int construction_balanced = 1, target_untouched = 1;
+    size_t create_failures = 0u, stage_failures = 0u, capture_failures = 0u;
+    size_t capture_success_points = 0u;
+
+    if (setup_ok) {
+        bytes = (uint8_t *)malloc(state_bytes);
+        destination = (uint8_t *)malloc(state_bytes);
+        after = (uint8_t *)malloc(state_bytes);
+        setup_ok = bytes != NULL && destination != NULL && after != NULL &&
+            ym2610_candidate_state_capture(candidate, bytes, state_bytes,
+                                           &written) == YM2610_CANDIDATE_OK &&
+            written == state_bytes &&
+            ym2610_candidate_observe(candidate, &observation_before) ==
+                YM2610_CANDIDATE_OK;
+    }
+
+    for (size_t fail_at = 0u;
+         setup_ok && fail_at <= SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS;
+         ++fail_at) {
+        const ym2610_candidate_status status =
+            ym2610_candidate_test_state_create_failpoint(
+                fail_at, &attempts, &lifetime_balance);
+        construction_balanced &= lifetime_balance == 0;
+        if (fail_at < SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS) {
+            create_failures += status == YM2610_CANDIDATE_NO_MEMORY;
+            create_sweep_ok &= status == YM2610_CANDIDATE_NO_MEMORY &&
+                attempts == fail_at + 1u;
+        } else {
+            create_sweep_ok &= status == YM2610_CANDIDATE_OK &&
+                attempts == SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS;
+        }
+
+        const ym2610_candidate_status stage_status =
+            ym2610_candidate_test_state_stage_failpoint(
+                bytes, state_bytes, fail_at, &attempts, &lifetime_balance);
+        construction_balanced &= lifetime_balance == 0;
+        if (fail_at < SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS) {
+            stage_failures += stage_status == YM2610_CANDIDATE_NO_MEMORY;
+            stage_sweep_ok &= stage_status == YM2610_CANDIDATE_NO_MEMORY &&
+                attempts == fail_at + 1u;
+        } else {
+            stage_sweep_ok &= stage_status == YM2610_CANDIDATE_OK &&
+                attempts == SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS;
+        }
+    }
+
+    for (size_t fail_at = 0u; setup_ok && fail_at < 64u; ++fail_at) {
+        memset(destination, 0xa5, state_bytes);
+        written = SIZE_MAX;
+        const ym2610_candidate_status status =
+            ym2610_candidate_test_state_capture_failpoint(
+                candidate, destination, state_bytes, &written, fail_at,
+                &attempts, &lifetime_balance);
+        construction_balanced &= lifetime_balance == 0;
+        if (status == YM2610_CANDIDATE_NO_MEMORY) {
+            ++capture_failures;
+            capture_sweep_ok &= attempts == fail_at + 1u && written == 0u;
+            for (size_t index = 0u; index < state_bytes; ++index)
+                target_untouched &= destination[index] == 0xa5u;
+            continue;
+        }
+        capture_success_points = attempts;
+        capture_sweep_ok &= status == YM2610_CANDIDATE_OK &&
+            written == state_bytes && capture_failures != 0u;
+        if (status == YM2610_CANDIDATE_OK)
+            target_untouched &= memcmp(destination, bytes, state_bytes) == 0;
+        break;
+    }
+
+    if (setup_ok) {
+        target_untouched &= ym2610_candidate_observe(candidate, &observation_after) ==
+                YM2610_CANDIDATE_OK &&
+            observation_before.clocks == observation_after.clocks &&
+            observation_before.register_writes == observation_after.register_writes &&
+            observation_before.timer_expirations == observation_after.timer_expirations &&
+            observation_before.irq_assertions == observation_after.irq_assertions &&
+            observation_before.irq_deassertions == observation_after.irq_deassertions &&
+            owner.irq_count == 0u && owner.sample_reads == 0u;
+        written = 0u;
+        target_untouched &= ym2610_candidate_state_capture(
+                candidate, after, state_bytes, &written) == YM2610_CANDIDATE_OK &&
+            written == state_bytes && memcmp(bytes, after, state_bytes) == 0;
+    }
+
+    ym2610_candidate_destroy(candidate);
+    free(bytes);
+    free(destination);
+    free(after);
+    sdk_ym_owner_destroy(&owner);
+
+    SDK_CHECK_TRUE("sdk.state-ym.allocation-fixture-ready", setup_ok);
+    SDK_CHECK_U64("sdk.state-ym.candidate-construction-failpoint-sweep",
+                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS - 1u, create_failures);
+    SDK_CHECK_TRUE("sdk.state-ym.candidate-construction-failpoints-cover-all-sites",
+                   create_sweep_ok);
+    SDK_CHECK_U64("sdk.state-ym.staged-construction-failpoint-sweep",
+                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS - 1u, stage_failures);
+    SDK_CHECK_TRUE("sdk.state-ym.staged-construction-failpoints-cover-all-sites",
+                   stage_sweep_ok);
+    SDK_CHECK_TRUE("sdk.state-ym.capture-vector-growth-failpoint-sweep",
+                   capture_sweep_ok && capture_success_points != 0u);
+    SDK_CHECK_TRUE("sdk.state-ym.partial-construction-lifetimes-balanced",
+                   construction_balanced);
+    SDK_CHECK_TRUE("sdk.state-ym.failure-preserves-target-bytes-and-observations",
+                   target_untouched);
+}
+
 static void assert_run_result(const char *label, uint64_t request,
                               uint64_t elapsed, uint64_t overshoot,
                               uint64_t instructions, uint32_t pc,
@@ -3664,6 +3787,7 @@ static void sdk_state_identity_suite(void) {
 static void sdk_state_ym_suite(void) {
     RUN_TEST(ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruction);
     RUN_TEST(ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input);
+    RUN_TEST(ym2610_state_allocation_failures_are_swept_and_atomic);
 }
 
 static void sdk_run_suite(void) {

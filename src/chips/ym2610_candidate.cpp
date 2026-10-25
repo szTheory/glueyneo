@@ -14,6 +14,48 @@ namespace {
 constexpr uint32_t kMaxClocksPerCall = 1000000u;
 constexpr uint32_t kClocksPerSample = 16u;
 
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+struct allocation_control {
+    size_t fail_at;
+    size_t allocation_points = 0u;
+    int64_t lifetime_balance = 0;
+};
+
+thread_local allocation_control *active_allocation_control = nullptr;
+
+class allocation_scope {
+public:
+    explicit allocation_scope(size_t fail_at) : previous_(active_allocation_control) {
+        control_.fail_at = fail_at;
+        active_allocation_control = &control_;
+    }
+    ~allocation_scope() { active_allocation_control = previous_; }
+    allocation_scope(const allocation_scope &) = delete;
+    allocation_scope &operator=(const allocation_scope &) = delete;
+
+    size_t points() const noexcept { return control_.allocation_points; }
+    int64_t lifetime_balance() const noexcept { return control_.lifetime_balance; }
+
+private:
+    allocation_control control_{};
+    allocation_control *previous_;
+};
+
+void allocation_point() {
+    if (active_allocation_control == nullptr) return;
+    const size_t current = active_allocation_control->allocation_points++;
+    if (current == active_allocation_control->fail_at) throw std::bad_alloc();
+}
+
+void lifetime_delta(int64_t delta) noexcept {
+    if (active_allocation_control != nullptr)
+        active_allocation_control->lifetime_balance += delta;
+}
+#else
+void allocation_point() {}
+void lifetime_delta(int64_t) noexcept {}
+#endif
+
 void increment(uint64_t &value) noexcept {
     if (value != std::numeric_limits<uint64_t>::max()) ++value;
 }
@@ -242,7 +284,10 @@ private:
 struct ym2610_candidate {
     ym2610_candidate(const ym2610_candidate_callbacks *callbacks,
                      void *userdata)
-        : interface(callbacks, userdata), chip(interface, 0x36u) {}
+        : interface(callbacks, userdata), chip(interface, 0x36u) {
+        lifetime_delta(1);
+    }
+    ~ym2610_candidate() { lifetime_delta(-1); }
 
     candidate_interface interface;
     ymfm::ym2610 chip;
@@ -570,6 +615,7 @@ extern "C" ym2610_candidate_status ym2610_candidate_create(
         return YM2610_CANDIDATE_INVALID_ARGUMENT;
     }
     return create_guarded(out_candidate, [callbacks, userdata] {
+        allocation_point();
         return new (std::nothrow) ym2610_candidate(callbacks, userdata);
     });
 }
@@ -806,6 +852,7 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
 
     ym2610_candidate *candidate = nullptr;
     try {
+        allocation_point();
         candidate = new (std::nothrow) ym2610_candidate(&kStageCallbacks, nullptr);
         if (candidate == nullptr) return YM2610_CANDIDATE_NO_MEMORY;
         ymfm::ymfm_saved_state state(bytes, length,
@@ -851,7 +898,7 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_rebind(
 }
 #endif
 
-#ifdef GLUEYNEO_YM2610_TEST_HOOKS
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 extern "C" ym2610_candidate_status ym2610_candidate_test_create_oom(void) {
     ym2610_candidate *candidate = nullptr;
     return create_guarded(&candidate, []() -> ym2610_candidate * {
@@ -872,5 +919,54 @@ extern "C" ym2610_candidate_status ym2610_candidate_test_throw(void) {
     return guarded(nullptr, []() -> ym2610_candidate_status {
         throw std::bad_alloc();
     });
+}
+
+extern "C" ym2610_candidate_status
+ym2610_candidate_test_state_create_failpoint(size_t fail_at,
+                                              size_t *allocation_points,
+                                              int64_t *lifetime_balance) {
+    if (allocation_points == nullptr || lifetime_balance == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    allocation_scope scope(fail_at);
+    ym2610_candidate *candidate = nullptr;
+    const ym2610_candidate_status status =
+        ym2610_candidate_create(&kStageCallbacks, nullptr, &candidate);
+    ym2610_candidate_destroy(candidate);
+    *allocation_points = scope.points();
+    *lifetime_balance = scope.lifetime_balance();
+    return status;
+}
+
+extern "C" ym2610_candidate_status
+ym2610_candidate_test_state_stage_failpoint(const uint8_t *bytes, size_t length,
+                                             size_t fail_at,
+                                             size_t *allocation_points,
+                                             int64_t *lifetime_balance) {
+    if (allocation_points == nullptr || lifetime_balance == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    allocation_scope scope(fail_at);
+    ym2610_candidate *staged = nullptr;
+    ym2610_candidate_state_detail detail{};
+    const ym2610_candidate_status status =
+        ym2610_candidate_state_stage(bytes, length, &staged, &detail);
+    ym2610_candidate_destroy(staged);
+    *allocation_points = scope.points();
+    *lifetime_balance = scope.lifetime_balance();
+    return status;
+}
+
+extern "C" ym2610_candidate_status
+ym2610_candidate_test_state_capture_failpoint(
+    const ym2610_candidate *candidate, uint8_t *destination, size_t capacity,
+    size_t *written, size_t fail_at, size_t *allocation_points,
+    int64_t *lifetime_balance) {
+    if (allocation_points == nullptr || lifetime_balance == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    allocation_scope scope(fail_at);
+    const ym2610_candidate_status status =
+        ym2610_candidate_state_capture(candidate, destination, capacity, written);
+    *allocation_points = scope.points();
+    *lifetime_balance = scope.lifetime_balance();
+    return status;
 }
 #endif

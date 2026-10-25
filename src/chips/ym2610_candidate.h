@@ -185,11 +185,25 @@ ym2610_candidate_state_rebind(ym2610_candidate *staged,
                               void *userdata);
 #endif
 
-#ifdef GLUEYNEO_YM2610_TEST_HOOKS
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_create_oom(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_probe_read(
     ym2610_candidate *candidate, uint32_t access, uint32_t address);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_throw(void);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_test_state_create_failpoint(size_t fail_at,
+                                              size_t *allocation_points,
+                                              int64_t *lifetime_balance);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_test_state_stage_failpoint(const uint8_t *bytes, size_t length,
+                                             size_t fail_at,
+                                             size_t *allocation_points,
+                                             int64_t *lifetime_balance);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_test_state_capture_failpoint(
+    const ym2610_candidate *candidate, uint8_t *destination, size_t capacity,
+    size_t *written, size_t fail_at, size_t *allocation_points,
+    int64_t *lifetime_balance);
 #endif
 
 #ifdef __cplusplus
