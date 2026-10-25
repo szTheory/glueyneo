@@ -5,16 +5,16 @@ milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 current_phase_name: Distributable release qualification
 status: executing
-stopped_at: "Phase 03 fresh verification: gaps_found (13/20); resume halted Plan 03-05 only when hosted actors and release evidence are available"
-last_updated: "2026-10-07T14:05:21.491Z"
-last_activity: 2026-10-07
-last_activity_desc: "Fresh Phase 03 re-verification confirmed scanner fixes and retained only hosted release, fork/merge, and artifact gaps; no new closure plan is warranted"
-state_head: 2d3379777a8241fd2e2f3c5e835267dfb77e0e98
+stopped_at: "Plan 03-05 Task 2 resumed: local release repairs committed; hosted gate still awaits independent actors and delivery evidence"
+last_updated: "2026-10-25T13:53:48Z"
+last_activity: 2026-10-25
+last_activity_desc: "Resumed Task 2, repaired manifest-version consumers and archive completeness, added existing-lane CI guards, retained narrow hosted halt"
+state_head: 288f38363e00acbd10caeb3b6b2d7154c74abeac
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 40
-  completed_plans: 40
+  completed_plans: 38
   percent: 67
 ---
 
@@ -22,7 +22,7 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-07)
+See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
 **Current focus:** Phase 03 — Distributable release qualification
@@ -32,8 +32,8 @@ See: .planning/PROJECT.md (updated 2026-10-07)
 
 Phase: 03 (Distributable release qualification) — EXECUTING
 Plan: 5 of 5
-Status: Plan 03-05 is halted at the hosted-evidence gate; fresh verification remains gaps_found (13/20). The earlier Windows-path and OpenPGP-key detector findings are resolved; remaining gaps require actual hosted actors and release artifacts.
-Last activity: 2026-10-07 — Direct re-verification refreshed 03-VERIFICATION.md; no new local repair plan is warranted. Once a first-time fork contributor, independent approver, and qualifying release event are available, resume the existing plan with /gsd-execute-phase 03.
+Status: Plan 03-05 Task 2 remains halted after fresh hosted observation and local repairs. The last whole-phase verdict is the historical 2026-10-07 gaps_found (13/20); no new phase verifier ran.
+Last activity: 2026-10-25 — Fixed release-version consumers, source archive dependency closure, SDK notices and scanner false positives at 0187b869; added guards to the existing Linux Clang CI job. Focused independent review has no remaining Critical/Warning findings. See [execution evidence and resume condition](phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md). No new hosted run, public push or release occurred. Resume only after first-time fork/reviewer prerequisites or the acceptance contract change.
 
 Progress: [███████░░░] 67% (two of three phases complete)
 
@@ -157,7 +157,7 @@ None yet.
 - Preserve the historical odd-IRQ, fixture-UBSan, reset-accounting/NMI, BSD address-error and malformed-state/zero-request counterexamples.
 - Both original Musashi adaptation attempts are consumed. Do not repeat them automatically.
 - Original-silicon saved PC, unsupported platforms, public persistence formats, board/BIOS compatibility, and gameplay performance remain unknown or outside scope. WR-01 is a documentation warning carried into the Phase 02 plan; it does not block bounded CPU acceptance.
-- Plan 03-05 Task 1 and its local policy test passed. The owner reports Release App 5217741 installed for szTheory/glueyneo and its Actions secret/variable configured; effective permissions and token/event behavior remain unverified. The first-time fork run, independent GitHub review, protected merge, release staging/download, and publication remain pending. Earlier receipts, CI lanes, protection settings, and review evidence are retained in 03-HOSTED-QUALIFICATION.md. Fresh verification at 2026-10-07T14:01:59Z remains gaps_found (13/20): the Windows-path and OpenPGP-key detector gaps are resolved, while hosted merge/release and actual archive evidence are not. Do not create another plan for those same external gaps. Once the first-time fork contributor and independent approver are available, resume the existing halted plan with /gsd-execute-phase 03; do not mark Phase 03 complete before a passing fresh verifier. The local all-ref scan is not evidence of public exposure; original private local refs must never be pushed.
+- Plan 03-05 Task 2 remains halted. Fresh 2026-10-25 observation: PR #1 closed; implementation merged via PR #3; App-created PR #4 proposes 0.2.0 and its CI failed on the locally repaired consumer-version defect. Main CI passed only at its recorded SHA. The release-control job and token-revocation log were observed, but App scope/lifetime, first-time fork, independent GitHub approval, actual staged/recovered release and verified downloads remain pending. Protection now requires zero GitHub approvals, differing from the recorded acceptance contract; this run changed no policy. Zero forks and owner-only collaborators supply no independent actors. Preserve the [dated execution receipt](phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md), historical verifier and failed runs. Do not create another gap plan, replay accepted UAT, bypass protection, or push original private local refs.
 
 ## Deferred Items
 
@@ -169,6 +169,10 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 
 ## Session Continuity
 
-Last session: 2026-10-07T14:05:21.491Z
-Stopped at: Fresh Phase 03 re-verification: gaps_found (13/20); awaiting hosted actors and actual release artifacts before resuming Plan 03-05
-Resume file: .planning/phases/03-distributable-release-qualification/03-VERIFICATION.md
+Last session: 2026-10-25T13:53:48Z
+Stopped at: Execute-phase 03 resumed Plan 03-05 Task 2 and committed local release repairs plus exact hosted observations. Phase 03 remains incomplete; the historical gaps_found (13/20) verdict is unchanged.
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md
+
+Next command after a first-time fork contributor and independent GitHub approver/qualifying PR are available, or the user explicitly changes that acceptance contract: `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. Continue this halted task; do not repeat implementation, accepted UAT or unchanged gap planning. All machine-observable verification should remain automated; missing actor authority is a prerequisite, not a request for human test execution.
+
+Publication concern carried forward: the First Playable Game archive recorded a pre-existing full-history scanner failure at its 512 MiB byte limit; no limit was relaxed and no history was removed. Source/SDK archive scans and bounded current-source controls pass for the local repair; they do not pass the full-history gate or qualify a release. See [archive limitations](../../milestones/ws-first-playable-game-2026-10-24/ARCHIVE.md). Branch `fix/sdk-release-version-and-archives` is local only; no shipping step was started.
