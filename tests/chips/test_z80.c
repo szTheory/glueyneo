@@ -235,6 +235,11 @@ static void write_test_u64_be(uint8_t *bytes, uint64_t value) {
     }
 }
 
+static void write_test_u16_be(uint8_t *bytes, uint16_t value) {
+    bytes[0] = (uint8_t)(value >> 8);
+    bytes[1] = (uint8_t)value;
+}
+
 static void load_state_microprogram(test_bus *bus) {
     static const uint8_t program[] = {
         0xedu, 0x56u,             /* IM 1 */
@@ -494,6 +499,64 @@ static void canonical_state_rejects_bad_lengths_bools_and_decoder_relations(void
     TEST_ASSERT_EQUAL_UINT(0u, bus.event_count);
     printf("z80_invalid_state_cases=%zu source_callbacks=0\n", rejected);
 #undef ASSERT_INVALID_BYTE
+    z80_candidate_destroy(candidate);
+}
+
+static void canonical_state_rejects_mismatched_prefix_entry_opcodes(void) {
+    test_bus bus = {0};
+    z80_candidate *candidate = NULL;
+    z80_candidate_state *staged = NULL;
+    z80_candidate_snapshot initial = {0};
+    uint8_t bytes[TEST_Z80_STATE_BYTES] = {0};
+    uint8_t invalid[TEST_Z80_STATE_BYTES];
+    size_t written = 0u;
+    z80_candidate_status status;
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &bus, &candidate));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(candidate, &initial));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_capture(candidate, bytes,
+                                                      sizeof(bytes), &written));
+
+    /* _z80_fetch_dd/fd retains the prefix byte at decoder step 1685. */
+    memcpy(invalid, bytes, sizeof(invalid));
+    write_test_u16_be(&invalid[5], TEST_Z80_DDFD_M1_T2);
+    invalid[10] = 0x3eu;
+    invalid[11] = 1u;
+    invalid[12] = 1u;
+    status = z80_candidate_state_stage(invalid, sizeof(invalid), &staged);
+    z80_candidate_state_discard(staged);
+    staged = NULL;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT, status);
+
+    memcpy(invalid, bytes, sizeof(invalid));
+    write_test_u16_be(&invalid[5], TEST_Z80_DDFD_M1_T2);
+    invalid[10] = 0xfdu; /* FD cannot select IX. */
+    invalid[11] = 1u;
+    invalid[12] = 1u;
+    status = z80_candidate_state_stage(invalid, sizeof(invalid), &staged);
+    z80_candidate_state_discard(staged);
+    staged = NULL;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT, status);
+
+    memcpy(invalid, bytes, sizeof(invalid));
+    write_test_u16_be(&invalid[5], TEST_Z80_CB_M1_T2);
+    invalid[10] = 0x00u;
+    invalid[12] = 1u;
+    status = z80_candidate_state_stage(invalid, sizeof(invalid), &staged);
+    z80_candidate_state_discard(staged);
+    staged = NULL;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT, status);
+
+    memcpy(invalid, bytes, sizeof(invalid));
+    write_test_u16_be(&invalid[5], TEST_Z80_ED_M1_T2);
+    invalid[10] = 0x00u;
+    invalid[12] = 1u;
+    status = z80_candidate_state_stage(invalid, sizeof(invalid), &staged);
+    z80_candidate_state_discard(staged);
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT, status);
     z80_candidate_destroy(candidate);
 }
 
@@ -948,6 +1011,7 @@ int main(int argc, char **argv) {
     RUN_TEST(restore_rejects_decoder_steps_outside_the_pinned_switch);
     RUN_TEST(canonical_state_rebinds_across_live_decoder_microstates);
     RUN_TEST(canonical_state_rejects_bad_lengths_bools_and_decoder_relations);
+    RUN_TEST(canonical_state_rejects_mismatched_prefix_entry_opcodes);
     RUN_TEST(canonical_state_resumes_a_pending_im1_acknowledgement);
     RUN_TEST(canonical_state_resumes_inside_nmi_entry);
     RUN_TEST(continuation_replays_from_supported_instruction_boundary);
