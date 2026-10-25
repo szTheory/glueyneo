@@ -36,11 +36,11 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 8 plans
+**Plans**: 1/8 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Production diagnostic native continuation tracer, identity and inventory
+- [x] 04-01-PLAN.md — Production diagnostic native continuation tracer, identity and inventory
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 04-02-PLAN.md — Safe canonical Z80 decoder continuation
@@ -114,7 +114,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 0/8 | Planned; ready to execute | - |
+| 04. Native playable continuation | v0.2 | 1/8 | In Progress; ready to execute | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |

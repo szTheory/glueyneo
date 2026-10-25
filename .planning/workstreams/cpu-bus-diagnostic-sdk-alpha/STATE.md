@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: "Phase 04 planning complete: plans 04-01 through 04-08 checked; 0/8 executed, phase incomplete. Next: $gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha"
-last_updated: "2026-10-25T22:25:55.863Z"
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-10-25T23:11:07.588Z"
 last_activity: 2026-10-25
-last_activity_desc: "Phase 04 planning complete: 8 plans, 17 tasks, 7 waves; independent plan check passed after one revision; 20/20 decisions and 5/5 requirements covered. Pause before execution."
-state_head: 487fd649bd5314a2591c284e8250f545a91d10c8
+last_activity_desc: Phase 04 execution started
+state_head: 6e1476120a8178c863b5e7b0736f8cd058c3bdd2
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,15 +25,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.2 - Playable continuation and durable saves; Phase 04 planning complete for plans 04-01 through 04-08. Independent plan verification passed; no implementation plan executed.
+**Current focus:** Phase 04 — Native playable continuation
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 04 (Native playable continuation) — READY TO EXECUTE
-Plan: 04-01 through 04-08 created and checked; 0/8 implementation plans executed
+Phase: 04 (Native playable continuation) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-10-25 - Phase 04 research, patterns, validation and 8 plans complete; independent plan check passed after one revision. Pause before execution.
+Last activity: 2026-10-25 — Phase 04 execution started
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
@@ -42,6 +42,12 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 - v0.2 plans completed: 0; execution time and average duration: not applicable.
 - Phase 04: 8 plans / 17 tasks / 7 waves; later phase plan counts remain TBD. No execution trend yet.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
+
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 04 P01 | 32min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -55,6 +61,9 @@ Planning v0.2 is distinct from public package v0.2.1. The user explicitly confir
 
 Machine-observable acceptance targets zero required human UAT in all phases; no v0.2 machine claim has passing evidence yet. Require complete nonzero audio/timer/filter state, fresh-process/isolation and nested hostile-input/atomic rejection evidence. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
 - [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. No runtime qualification yet.
+- [Phase 04]: Diagnostic v1 supports only the diagnostic CPU and mapped RAM; broader MVS state remains rejected until plans 04-02 through 04-04 implement and test device codecs.
+- [Phase 04]: Media, format, replay, ABI, profile, and configuration identities have independent meanings; durable-save identity remains unsupported.
+- [Phase 04]: State application preserves destination host bindings and clears only observation history whose observer contract permits it.
 
 ### Pending Todos
 
@@ -82,9 +91,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-25T22:25:55.863Z
-Stopped at: Phase 04 planning complete: plans 04-01 through 04-08 checked; 0/8 executed, phase itself incomplete. Next: $gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-01-PLAN.md
+Last session: 2026-10-25T23:11:07.574Z
+Stopped at: Completed 04-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
