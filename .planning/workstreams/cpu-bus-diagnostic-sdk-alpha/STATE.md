@@ -4,10 +4,10 @@ milestone: v0.1
 milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 status: completed
-stopped_at: Phase 03 automated UAT complete — milestone audit next
-last_updated: "2026-10-25T19:49:06.205869Z"
+stopped_at: Milestone audit complete with non-blocking debt — complete-milestone next
+last_updated: "2026-10-25T20:09:42Z"
 last_activity: 2026-10-25
-last_activity_desc: Phase 03 automated UAT 18/18; canonical verification 20/20
+last_activity_desc: Milestone audit27/27; integration3/3; flows4/4; tech_debt
 state_head: ff53baacf5e10dac72dff7c7ecaf6eee54648c49
 progress:
   total_phases: 3
@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase03 verified; milestone audit next
+**Current focus:** Milestone audited with non-blocking debt; archival next
 **Current milestone:** v0.1 — CPU/bus diagnostic SDK alpha
 
 ## Current Position
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 Phase: 03
 Plan: 5 of5 complete (03-05 complete)
 Status: Phase03 COMPLETE; fresh goal verdict20/20,0 behavior-unverified, no required human UAT. All3 phases complete; workstream/milestone closeout is separate.
-Last activity: 2026-10-25 — Phase03 automated UAT18/18; canonical verdict20/20; no required human verification
+Last activity: 2026-10-25 — Milestone audit27/27 requirements,3/3 primary integration connections,4/4 core flows; six non-blocking debt items
 
 Progress: [██████████] 100% (three of three phases complete;39 execution-complete plans plus the answered historical01-17 checkpoint)
 
@@ -149,7 +149,7 @@ The GSD completion transaction updated the active phase and requirements after t
 
 ### Pending Todos
 
-None yet.
+Six disclosed audit items await closeout disposition; see [milestone audit](v0.1-MILESTONE-AUDIT.md#debt-and-disposition-recommendation). They are not silently accepted deferrals or newly failed acceptance checks.
 
 ### Blockers/Concerns
 
@@ -170,10 +170,10 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 ## Session Continuity
 
 Last session: 2026-10-25
-Stopped at: Phase03 and all5 plans complete; automated UAT18/18 and canonical goal verification20/20 pass. Named verify-work boundary.
+Stopped at: Milestone audit complete (tech_debt):27/27 requirements,3/3 primary integration connections,4/4 flows. Phase03 and final Plan03-05 remain complete; milestone/workstream archival has not started.
 Resume file: None
 
-Next command: `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`. Milestone audit/archival was not started. No human UAT, summary approval, staffing approval or live-fork trial is required for this bounded release.
+Next command: `$gsd-complete-milestone v0.1 --ws cpu-bus-diagnostic-sdk-alpha`. The [audit](v0.1-MILESTONE-AUDIT.md) records six non-blocking items and the installed initializer1/3 versus canonical3/3 source-identity caveat. Reconcile the complete-milestone guards against the tested public release; do not force old fingerprints green or imply current local-HEAD qualification. No human UAT, summary approval, staffing approval or live-fork trial is required for this bounded release. Pause before archival for the named workflow/model boundary.
 
 [Automated UAT](phases/03-distributable-release-qualification/03-UAT.md) and its [machine receipt](phases/03-distributable-release-qualification/03-UAT-AUTOMATION.json) record exact release/repair identities, test results, preserved failures and reopening conditions. PROJECT-D-45 was reaffirmed2026-10-25: use machine evidence by default, place valuable recurring coverage in existing local/CI entrypoints, and reopen only affected implementation/artifacts, inputs, environment, criteria or actual regressions. Administrative edits alone do not reopen accepted release evidence.
 
