@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Confirmed by the user on 2026-10-25; roadmap creation and phase mapping pending.
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07, implementation pending.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -143,35 +143,37 @@ override, not a repair obligation or fresh-HEAD qualification.
 
 ## Traceability
 
-Requirements confirmed; awaiting installed roadmapper execution. No phase
-allocation or plan is created by this requirements document. Continue after archived Phase 03
-within this workstream, carrying `--ws cpu-bus-diagnostic-sdk-alpha` through all
-downstream commands.
+Requirements and roadmap confirmed; all 16 requirements map exactly
+once to approved phases. All requirements remain
+Pending and no implementation plan has been created or executed. Numbering
+continues after archived Phase 03 within this workstream; carry
+`--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| STATE-01 | Unallocated | Pending |
-| STATE-02 | Unallocated | Pending |
-| STATE-03 | Unallocated | Pending |
-| STATE-04 | Unallocated | Pending |
-| SAVE-01 | Unallocated | Pending |
-| SAVE-02 | Unallocated | Pending |
-| SAVE-03 | Unallocated | Pending |
-| SAVE-04 | Unallocated | Pending |
-| FRONT-01 | Unallocated | Pending |
-| FRONT-02 | Unallocated | Pending |
-| FRONT-03 | Unallocated | Pending |
-| EVID-05 | Unallocated | Pending |
-| EVID-06 | Unallocated | Pending |
-| BUILD-05 | Unallocated | Pending |
-| DOC-03 | Unallocated | Pending |
-| DEL-06 | Unallocated | Pending |
+| STATE-01 | Phase 04 | Pending |
+| STATE-02 | Phase 04 | Pending |
+| STATE-03 | Phase 04 | Pending |
+| STATE-04 | Phase 04 | Pending |
+| SAVE-01 | Phase 05 | Pending |
+| SAVE-02 | Phase 05 | Pending |
+| SAVE-03 | Phase 05 | Pending |
+| SAVE-04 | Phase 05 | Pending |
+| FRONT-01 | Phase 06 | Pending |
+| FRONT-02 | Phase 06 | Pending |
+| FRONT-03 | Phase 06 | Pending |
+| EVID-05 | Phase 04 | Pending |
+| EVID-06 | Phase 07 | Pending |
+| BUILD-05 | Phase 07 | Pending |
+| DOC-03 | Phase 07 | Pending |
+| DEL-06 | Phase 07 | Pending |
 
 **Coverage:**
 - v1 requirements: 16 total
-- Mapped to phases: 0
-- Unmapped: 16, expected before roadmap creation
+- Mapped to phases: 16
+- Unmapped: 0
+- Duplicate owners: 0
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-25 after explicit user confirmation of all 16 requirements.*
+*Last updated: 2026-10-25 after explicit user roadmap approval; requirement text and acceptance interpretation unchanged.*
