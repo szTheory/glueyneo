@@ -151,7 +151,7 @@ wall-clock service.
 
 ## Evidence and limits
 
-The fresh [Phase 01 whole-phase verification](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/01-cpu-acceptance-experiment/01-VERIFICATION.md)
+The fresh [Phase 01 whole-phase verification](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-phases/01-cpu-acceptance-experiment/01-VERIFICATION.md)
 passed 10/10 must-haves at source revision
 `09476ed57ee29c0798f8be8f082e05ad73776e3b` and admitted the bounded candidate
 for Phase 02 integration. The frozen candidate receipt remains
@@ -169,12 +169,14 @@ are listed in the verifier. Historical documents are preserved, and this
 correction is not a physical-pin trace. No original-hardware saved-PC result is
 inferred.
 
-The declared CMake floor is 3.20, but the package and consumers have only been
-executed on Darwin arm64 with AppleClang 21.0.0.21000101 and CMake 4.4.3. The
-floor and other platforms remain unqualified. Build, consumer, documentation,
-and capability checks are local evidence, not hosted CI or release authority.
+The declared CMake floor is 3.20 and remains unqualified. The published unsigned
+v0.2.1 diagnostic SDK has exact-source hosted and downloaded-consumer evidence
+for Linux x86_64, macOS arm64 and Windows x86_64; see [support identities](docs/testing.md).
+Broader platform combinations and the later local gameplay/audio implementation
+are not qualified by that release. Planning milestone v0.1 closed with an explicit
+[identity/debt override](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-CLOSEOUT.md).
 See the [CPU/bus SDK workstream state](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md)
-for that deliverable's contributor workflow, and its [requirements](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md)
+for that deliverable's contributor workflow, and its [requirements](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-REQUIREMENTS.md)
 and [roadmap](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md)
 for scope and next steps.
 

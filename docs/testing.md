@@ -678,7 +678,7 @@ elapsed time and billed cost are distinct; no billing multiplier or rounding
 is included. The schema's slowest-lane “critical path” excludes queue/setup and
 is not the workflow's end-to-end critical path.
 
-The [hosted receipt](../.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-CI-HOSTED-RECEIPT.json)
+The [hosted receipt](../.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-phases/03-distributable-release-qualification/03-CI-HOSTED-RECEIPT.json)
 retains exact job/build/fixture/binary identities and seven previous failed
 attempts. Those results apply to their recorded source revision and do not
 establish a broader platform range, original-silicon behavior, or general-game
