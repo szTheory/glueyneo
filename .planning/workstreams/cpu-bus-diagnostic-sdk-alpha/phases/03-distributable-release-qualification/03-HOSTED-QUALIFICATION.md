@@ -287,3 +287,25 @@ The two-line harness repair separates stdout/stderr and includes both on a
 failed child process. Full release-consumer suite passes7/7 locally. Final
 head `6f16b48fb2bca9a2528c19fcac94c4b7a9527010` received clean independent
 rereview; exact-head CI40210653677 is running. No failed run is discarded.
+
+### 2026-10-25 — Windows workspace defect resolved, actual staging resumed
+
+Ninja-only head083f332d4632daf65042c604d67e651df4fc3219 still failed the same
+static-library privacy check (CI40211405017/job121223350337). GSD debug retained
+that counterexample and identified the profile-based compilation workspace.
+Final candidate cf45f6306800e561739122d21c903f16892a7b38 selects explicit
+workspace, then RUNNER_TEMP, then system temp, rejecting known Windows profile
+roots before compilation. The complete archive scanner remains unchanged.
+Independent review's extended-path guard finding was repaired and rereviewed.
+CI40212662345 passed at that exact head: Windows archive/scan/relocated consumer
+job121227077590 passed11/11; aggregate121227607894 passed7evidence lanes and
+1,159,839 checks (matrix assertions plus content input checks), zero issues.
+See `.planning/debug/resolved/windows-sdk-profile-path.md` for retained debug
+evidence and limits; no raw bad archive/private path was published.
+
+Protected PR10 merged as4caa4b55067c8cd9d90061dd61951c8983078643. Release workflow
+was briefly held then restored active; staging-only dispatch40213095675 now
+uses this trusted helper and original v0.2.0 sourcebe43c51350ba40a91d65c577c6c12bf477f340c1.
+Release-control passed and platform builds started. Final staged/downloaded
+bytes and publication remain pending; neither source tag nor existing assets
+were changed.
