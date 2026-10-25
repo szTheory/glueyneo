@@ -1,10 +1,10 @@
 ---
-status: partial
+status: complete
 phase: 07-sound-and-scenario-qualification
 source: [07-VERIFICATION.md]
 coverage_sources: [07-01-SUMMARY.md, 07-02-SUMMARY.md, 07-03-SUMMARY.md, 07-04-SUMMARY.md, 07-05-SUMMARY.md, 07-06-SUMMARY.md, 07-07-SUMMARY.md]
 started: "2026-10-25T00:28:25Z"
-updated: 2026-10-25T00:55:24.432Z
+updated: 2026-10-25T02:02:06.038Z
 verified_head: "25064032"
 evidence_digest: "v3:sha256:476fbd0ef19c481ae846973f8865702cfe679eae5b65bbfe5e2d4120ae064648"
 ---
@@ -17,9 +17,11 @@ evidence_digest: "v3:sha256:476fbd0ef19c481ae846973f8865702cfe679eae5b65bbfe5e2d
 
 ### 1. Recognizable music and firing through the normal route
 expected: Both scene music and an action-triggered firing effect are physically audible and recognizable during the bounded scene.
-result: blocked
-blocked_by: physical-device
-reason: Current recorder/route and replay checks pass, but the recorder is upstream of device flush and mute. No available agent tool observes physical speaker output or supplies a bound recognition judgment. The automation request is not a listening result.
+result: pass
+source: user-listening
+reported: "Both recognizable music and firing effects"
+evidence: One user-authorized normal/action frontend-audio-only run completed; fresh capture/route/delivery and complete PCM replay pass. The user's listening reply is bound to that invocation in an ignored mode0600 local receipt. This observation supplies physical audibility/recognizability; machine checks alone still do not.
+host_context: User reported intermittent slowdown under heavy concurrent software-development load. Cause was not measured; this is not a performance qualification or attributed runtime regression.
 coverage_id: [07-05-D3, 07-07-D4]
 minimum_action: One brief normal enabled-route listen identifying both representative music and firing in the already-qualified scene; one observation covers SND-04 and the remaining QUAL-02 criterion.
 
@@ -188,18 +190,18 @@ evidence: 07-07-SUMMARY.md coverage D3; current-source scope reconciled by 07-VE
 ## Summary
 
 total: 24
-passed: 23
+passed: 24
 issues: 0
 pending: 0
 skipped: 0
-blocked: 1
+blocked: 0
 
 ## Gaps
 
-No implementation gap was found. The blocked row is an unavailable physical/
-semantic observation, not a reported runtime defect or a new gap plan.
+No implementation gap was found. The physical/semantic residual was closed by
+the user's direct listening observation during the bound normal-route session.
 
-## Verification evidence and limits
+## Initial automated reconciliation and limits
 
 Named verify-work resumed the execution-prepared session. OpenGSD
 @opengsd/gsd-core1.18.0 classified all seven summaries:25 entries,22 automatic,
@@ -234,7 +236,8 @@ Fresh focused checks at this source:
 
 User direction reaffirmed2026-10-24: target zero human UAT wherever adequate
 machine evidence is possible. PROJECT-D-45 and METHODOLOGY.md own the standing
-policy. This file owns Phase07's closed and blocked row dispositions.
+policy. This file owns Phase07's durable row dispositions. The original blocked
+listening row was subsequently closed by the bound observation below.
 
 Do not regenerate these rows from historical summary prose or re-present closed
 automated checks. Administrative state, coverage reconciliation or handoff edits
@@ -255,9 +258,27 @@ machine assertion belongs in the smallest useful existing seam before handoff.
 
 ## Routing
 
-Plans07-01 through07-07 are execution-complete; Phase07 acceptance is incomplete.
-No shipping, release or next milestone starts here. The remaining criterion was
-not waived by requesting automation. Once Test1 has new evidence, resume
-`$gsd-verify-work 07 --ws first-playable-game` to record it and apply completion
-gates. An unchanged invocation should report this narrow blocker without a new
-campaign or gap plan.
+## Bound listening observation
+
+On2026-10-24(local date), the user authorized foreground playback and confirmed
+"Both recognizable music and firing effects" during the single normal/action
+audio-only session. That invocation completed with capture, active route,
+adapter delivery, chip alignment, complete audio receipt, current-source
+identity and complete replay passing. The exact trace, source/configuration,
+invocation and user observation are bound in an ignored mode0600 receipt.
+Machine audibility/recognition fields remain unknown in the original trace;
+the user supplies the separate observation. No trace was retroactively altered.
+
+The user also reported intermittent slowdown under heavy concurrent development
+load. This is unmeasured context, not an attribution or performance pass. A
+separate dormant seed captures a later measurement/QoS investigation. The
+frontend exited normally; the incidental empty menu was closed afterward.
+
+## Current routing
+
+Plans07-01 through07-07 are execution-complete. All24 UAT rows pass:23 automated
+and one bound user listening observation. Apply the installed phase-completion
+gates, then pause before milestone audit, shipping or another named step.
+Retain the initial blocked result and its automated-route limits as history
+in the preceding committed UAT revision. Do not repeat this listening check
+without a relevant change or actual regression.
