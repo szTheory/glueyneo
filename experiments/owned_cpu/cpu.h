@@ -115,8 +115,9 @@ typedef union {
     uint64_t counter;
 } owned_cpu_test_allocation_alignment;
 
-/* Private same-build continuation record. This is an in-memory test contract,
- * not a public ABI, wire format, emulator snapshot, replay, or durable save. */
+/* Private named CPU continuation record. It is not a public ABI or wire format;
+ * callers must encode its members explicitly and never copy its object bytes. */
+#endif
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
     "800d4aafcaf5ffda3ae14dc00f0b07db5525a1bda4bb19ef75da22fcad58643d"
@@ -167,7 +168,15 @@ typedef struct {
 } owned_cpu_state;
 
 owned_cpu_status owned_cpu_capture_state(const owned_cpu *cpu, owned_cpu_state *out_state);
+owned_cpu_status owned_cpu_validate_state(const owned_cpu_state *state);
+int owned_cpu_is_active(const owned_cpu *cpu);
+int owned_cpu_buffer_overlaps(const owned_cpu *cpu, const void *buffer,
+                              size_t length);
+/* Applies a previously validated guest record without changing bus or allocator
+ * bindings. No callbacks or allocation occur during the apply. */
+owned_cpu_status owned_cpu_apply_state(owned_cpu *cpu, const owned_cpu_state *state);
 owned_cpu_status owned_cpu_restore_state(owned_cpu *cpu, const owned_cpu_state *state);
+#ifdef OWNED_CPU_TEST_HOOKS
 /* Test-only inspection of partial state after a terminal host callback fault.
  * This does not make faulted state a resumable or public continuation. */
 owned_cpu_status owned_cpu_test_capture_faulted_state(

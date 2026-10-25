@@ -10103,7 +10103,6 @@ owned_cpu_status owned_cpu_copy_fetch_trace(
     return OWNED_CPU_OK;
 }
 
-#ifdef OWNED_CPU_TEST_HOOKS
 _Static_assert(sizeof(owned_cpu_state) <= UINT32_MAX,
                "private state record size must fit its fixed header");
 _Static_assert(sizeof(OWNED_CPU_STATE_CORE_IDENTITY_SHA256) == 65u,
@@ -10224,6 +10223,33 @@ static int state_valid(const owned_cpu_state *state) {
     return 1;
 }
 
+owned_cpu_status owned_cpu_validate_state(const owned_cpu_state *state) {
+    return state != NULL && state_valid(state)
+        ? OWNED_CPU_OK : OWNED_CPU_INVALID_ARGUMENT;
+}
+
+int owned_cpu_is_active(const owned_cpu *cpu) {
+    return cpu != NULL && cpu->active != 0u;
+}
+
+static int cpu_address_ranges_overlap(const void *left, size_t left_size,
+                                      const void *right, size_t right_size) {
+    if (left_size == 0u || right_size == 0u) return 0;
+    const uintptr_t left_start = (uintptr_t)left;
+    const uintptr_t right_start = (uintptr_t)right;
+    if (left_size > (size_t)(UINTPTR_MAX - left_start) ||
+        right_size > (size_t)(UINTPTR_MAX - right_start)) return 1;
+    const uintptr_t left_end = left_start + (uintptr_t)left_size;
+    const uintptr_t right_end = right_start + (uintptr_t)right_size;
+    return left_start < right_end && right_start < left_end;
+}
+
+int owned_cpu_buffer_overlaps(const owned_cpu *cpu, const void *buffer,
+                              size_t length) {
+    if (cpu == NULL || buffer == NULL || length == 0u) return 0;
+    return cpu_address_ranges_overlap(buffer, length, cpu, sizeof(*cpu));
+}
+
 owned_cpu_status owned_cpu_capture_state(const owned_cpu *cpu, owned_cpu_state *out_state) {
     if (cpu == NULL || out_state == NULL || cpu->active != 0u) {
         return OWNED_CPU_INVALID_ARGUMENT;
@@ -10237,24 +10263,10 @@ owned_cpu_status owned_cpu_capture_state(const owned_cpu *cpu, owned_cpu_state *
     return OWNED_CPU_OK;
 }
 
-owned_cpu_status owned_cpu_test_capture_faulted_state(
-    const owned_cpu *cpu, owned_cpu_state *out_state) {
-    if (cpu == NULL || out_state == NULL || cpu->active != 0u ||
-        cpu->faulted == 0u || cpu->ready == 0u)
-        return OWNED_CPU_INVALID_ARGUMENT;
-    state_from_cpu(cpu, out_state);
-    return OWNED_CPU_OK;
-}
-
-owned_cpu_status owned_cpu_restore_state(owned_cpu *cpu, const owned_cpu_state *state) {
+owned_cpu_status owned_cpu_apply_state(owned_cpu *cpu, const owned_cpu_state *state) {
     if (cpu == NULL || state == NULL || cpu->active != 0u) {
         return OWNED_CPU_INVALID_ARGUMENT;
     }
-    if (cpu->faulted != 0u) return OWNED_CPU_HOST_FAULT;
-
-    /* Read the fixed header first, then stage every member by name. The record
-     * is an in-process fixed-size object; size/version reject incompatible
-     * instances but do not make an arbitrary byte buffer safe to parse. */
     if (state->size != (uint32_t)sizeof(*state)) return OWNED_CPU_INVALID_ARGUMENT;
     owned_cpu_state candidate;
     state_copy_named(state, &candidate);
@@ -10283,7 +10295,31 @@ owned_cpu_status owned_cpu_restore_state(owned_cpu *cpu, const owned_cpu_state *
     cpu->idle_cycles = candidate.idle_cycles;
     cpu->total_cycles = candidate.total_cycles;
     cpu->reset_signal_events = candidate.reset_signal_events;
+    cpu->bus_cycles = 0u;
     cpu->ready = 1u;
+    cpu->faulted = 0u;
+    cpu->fetch_trace_run_sequence = 0u;
+    cpu->fetch_trace_count = 0u;
+    cpu->fetch_trace_next = 0u;
+    memset(cpu->fetch_trace, 0, sizeof(cpu->fetch_trace));
+    return OWNED_CPU_OK;
+}
+
+owned_cpu_status owned_cpu_restore_state(owned_cpu *cpu, const owned_cpu_state *state) {
+    if (cpu == NULL || state == NULL || cpu->active != 0u) {
+        return OWNED_CPU_INVALID_ARGUMENT;
+    }
+    if (cpu->faulted != 0u) return OWNED_CPU_HOST_FAULT;
+    return owned_cpu_apply_state(cpu, state);
+}
+
+#ifdef OWNED_CPU_TEST_HOOKS
+owned_cpu_status owned_cpu_test_capture_faulted_state(
+    const owned_cpu *cpu, owned_cpu_state *out_state) {
+    if (cpu == NULL || out_state == NULL || cpu->active != 0u ||
+        cpu->faulted == 0u || cpu->ready == 0u)
+        return OWNED_CPU_INVALID_ARGUMENT;
+    state_from_cpu(cpu, out_state);
     return OWNED_CPU_OK;
 }
 

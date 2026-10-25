@@ -59,8 +59,69 @@ extern "C" {
 #define GN_MAX_REGIONS 2u
 #define GN_MAX_MEDIA_BYTES ((size_t)1024u * (size_t)1024u)
 #define GN_MAX_CYCLE_BUDGET UINT64_C(1000000)
+#define GN_STATE_FORMAT_V1_VERSION UINT32_C(1)
+#define GN_STATE_FORMAT_V1_ID UINT32_C(1)
+#define GN_STATE_REPLAY_V1_ID UINT32_C(1)
+#define GN_STATE_CONFIGURATION_DIAGNOSTIC_V1 UINT32_C(1)
+#define GN_STATE_PUBLIC_ABI_V1_ID UINT32_C(1)
+#define GN_STATE_HEADER_V1_SIZE ((size_t)72u)
+#define GN_STATE_CPU_SECTION_V1_SIZE ((size_t)152u)
+#define GN_STATE_RAM_SECTION_V1_SIZE ((size_t)4096u)
+#define GN_STATE_MAX_SIZE_V1 \
+    (GN_STATE_HEADER_V1_SIZE + (size_t)8u + GN_STATE_CPU_SECTION_V1_SIZE + \
+     (size_t)8u + GN_STATE_RAM_SECTION_V1_SIZE)
 
 typedef struct gn_instance gn_instance;
+
+/* State tracer diagnostics are separate from gn_status so their numeric
+ * categories can evolve without changing the established status ABI. */
+typedef uint32_t gn_state_reason;
+enum {
+    GN_STATE_REASON_NONE = UINT32_C(0),
+    GN_STATE_REASON_INVALID_ARGUMENT = UINT32_C(1),
+    GN_STATE_REASON_INVALID_STATE = UINT32_C(2),
+    GN_STATE_REASON_UNSUPPORTED_PROFILE = UINT32_C(3),
+    GN_STATE_REASON_ACTIVE_CALL = UINT32_C(4),
+    GN_STATE_REASON_GUEST_FAULT = UINT32_C(5),
+    GN_STATE_REASON_CPU_STATE = UINT32_C(6),
+    GN_STATE_REASON_CAPACITY = UINT32_C(7),
+    GN_STATE_REASON_TRUNCATED = UINT32_C(8),
+    GN_STATE_REASON_TRAILING_BYTES = UINT32_C(9),
+    GN_STATE_REASON_FORMAT = UINT32_C(10),
+    GN_STATE_REASON_SECTION = UINT32_C(11),
+    GN_STATE_REASON_RESERVED = UINT32_C(12),
+    GN_STATE_REASON_REPLAY_IDENTITY = UINT32_C(13),
+    GN_STATE_REASON_PROFILE_IDENTITY = UINT32_C(14),
+    GN_STATE_REASON_CONFIGURATION_IDENTITY = UINT32_C(15),
+    GN_STATE_REASON_MEDIA_IDENTITY = UINT32_C(16),
+    GN_STATE_REASON_ALIAS = UINT32_C(17),
+    GN_STATE_REASON_OUT_OF_MEMORY = UINT32_C(18)
+};
+#define GN_STATE_REASON_INSUFFICIENT_CAPACITY GN_STATE_REASON_CAPACITY
+#define GN_STATE_REASON_TRAILING_DATA GN_STATE_REASON_TRAILING_BYTES
+#define GN_STATE_REASON_UNSUPPORTED_FORMAT GN_STATE_REASON_FORMAT
+
+typedef struct {
+    uint32_t size;
+    gn_state_reason reason;
+    uint32_t section;
+    uint32_t field;
+    uint32_t offset;
+} gn_state_detail_v1;
+
+/* Compatibility identifiers are semantic IDs, not source hashes or an
+ * authenticity claim. durable_save_id is zero while no durable-save format is
+ * implemented. The media digest identifies normalized immutable input bytes. */
+typedef struct {
+    uint32_t size;
+    uint32_t format_id;
+    uint32_t replay_id;
+    uint32_t durable_save_id;
+    uint32_t public_abi_id;
+    uint32_t profile_id;
+    uint32_t configuration_id;
+    uint8_t media_identity_sha256[32];
+} gn_state_compatibility_info_v1;
 
 typedef enum {
     GN_STATUS_OK = 0,
@@ -293,6 +354,37 @@ GN_API gn_status gn_load_mvs_v3(gn_instance *instance,
 GN_API gn_status gn_reset(gn_instance *instance);
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result);
+/* Native diagnostic continuation tracer v1. The maximum capacity is stable for
+ * the lifetime of a loaded diagnostic instance and is independent of its
+ * current PC/RAM. Capture writes exactly *out_written bytes and leaves the
+ * remaining caller buffer untouched. On a failed capture, a non-aliased valid
+ * out_written pointer is set to zero. detail may be NULL only when
+ * detail_size is zero; otherwise detail_size must equal sizeof the v1 record.
+ * For compatibility output, info_size must equal sizeof the v1 record.
+ *
+ * All non-NULL pointers must refer to readable/writable host storage of their
+ * advertised lengths for the complete call. Input/output records and payloads
+ * must not overlap each other or live instance storage. Known live-owned ranges
+ * are checked with overflow-safe arithmetic; arbitrary or dangling pointers
+ * cannot be validated. Insufficient capture capacity is rejected before any
+ * payload byte is changed. Restore consumes the bytes during the call and
+ * retains no caller buffer. Capture/restore never execute the guest, perform
+ * I/O, or consult host time. This v1 codec supports only the bounded diagnostic
+ * profile; it is not a durable save or MVS snapshot. */
+GN_API gn_status gn_state_capacity_v1(const gn_instance *instance,
+                                      size_t *out_capacity);
+GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
+                                     size_t capacity, size_t *out_written,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size);
+GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
+                                     size_t length,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size);
+GN_API gn_status gn_state_compatibility_v1(
+    const gn_instance *instance, gn_state_compatibility_info_v1 *out_info,
+    size_t info_size);
+GN_API const char *gn_state_reason_string(gn_state_reason reason);
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
 /* MVS inputs belong to one instance, remain held until changed and clear on

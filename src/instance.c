@@ -106,6 +106,9 @@ typedef struct {
     uint8_t *ram_seed;
     size_t ram_seed_size;
     uint32_t profile;
+    uint8_t diagnostic_media_identity[32];
+    uint8_t diagnostic_media_identity_valid;
+    uint8_t diagnostic_guest_faulted;
     uint16_t frame_input;
     uint32_t mvs_inputs;
     uint8_t marker_tile[GN_FIXTURE_TILE_SIZE];
@@ -1646,6 +1649,162 @@ static uint16_t gn_read16_be(const uint8_t *bytes) {
     return (uint16_t)(((uint16_t)bytes[0] << 8) | (uint16_t)bytes[1]);
 }
 
+/* SHA-256 follows RFC 6234 section 6.1 (2011-05),
+ * https://www.rfc-editor.org/rfc/rfc6234.html. This is an independent
+ * implementation of the algorithm; no RFC sample implementation is copied. */
+typedef struct {
+    uint32_t words[8];
+    uint64_t total_bytes;
+    uint8_t block[64];
+    size_t used;
+} gn_sha256;
+
+static uint32_t gn_sha256_rotr(uint32_t value, unsigned count) {
+    return (value >> count) | (value << (32u - count));
+}
+
+static void gn_sha256_process(gn_sha256 *sha, const uint8_t block[64]) {
+    static const uint32_t constants[64] = {
+        UINT32_C(0x428a2f98), UINT32_C(0x71374491), UINT32_C(0xb5c0fbcf), UINT32_C(0xe9b5dba5),
+        UINT32_C(0x3956c25b), UINT32_C(0x59f111f1), UINT32_C(0x923f82a4), UINT32_C(0xab1c5ed5),
+        UINT32_C(0xd807aa98), UINT32_C(0x12835b01), UINT32_C(0x243185be), UINT32_C(0x550c7dc3),
+        UINT32_C(0x72be5d74), UINT32_C(0x80deb1fe), UINT32_C(0x9bdc06a7), UINT32_C(0xc19bf174),
+        UINT32_C(0xe49b69c1), UINT32_C(0xefbe4786), UINT32_C(0x0fc19dc6), UINT32_C(0x240ca1cc),
+        UINT32_C(0x2de92c6f), UINT32_C(0x4a7484aa), UINT32_C(0x5cb0a9dc), UINT32_C(0x76f988da),
+        UINT32_C(0x983e5152), UINT32_C(0xa831c66d), UINT32_C(0xb00327c8), UINT32_C(0xbf597fc7),
+        UINT32_C(0xc6e00bf3), UINT32_C(0xd5a79147), UINT32_C(0x06ca6351), UINT32_C(0x14292967),
+        UINT32_C(0x27b70a85), UINT32_C(0x2e1b2138), UINT32_C(0x4d2c6dfc), UINT32_C(0x53380d13),
+        UINT32_C(0x650a7354), UINT32_C(0x766a0abb), UINT32_C(0x81c2c92e), UINT32_C(0x92722c85),
+        UINT32_C(0xa2bfe8a1), UINT32_C(0xa81a664b), UINT32_C(0xc24b8b70), UINT32_C(0xc76c51a3),
+        UINT32_C(0xd192e819), UINT32_C(0xd6990624), UINT32_C(0xf40e3585), UINT32_C(0x106aa070),
+        UINT32_C(0x19a4c116), UINT32_C(0x1e376c08), UINT32_C(0x2748774c), UINT32_C(0x34b0bcb5),
+        UINT32_C(0x391c0cb3), UINT32_C(0x4ed8aa4a), UINT32_C(0x5b9cca4f), UINT32_C(0x682e6ff3),
+        UINT32_C(0x748f82ee), UINT32_C(0x78a5636f), UINT32_C(0x84c87814), UINT32_C(0x8cc70208),
+        UINT32_C(0x90befffa), UINT32_C(0xa4506ceb), UINT32_C(0xbef9a3f7), UINT32_C(0xc67178f2)
+    };
+    uint32_t schedule[64];
+    for (size_t index = 0u; index < 16u; ++index) {
+        const size_t at = index * 4u;
+        schedule[index] = ((uint32_t)block[at] << 24) |
+            ((uint32_t)block[at + 1u] << 16) |
+            ((uint32_t)block[at + 2u] << 8) | (uint32_t)block[at + 3u];
+    }
+    for (size_t index = 16u; index < 64u; ++index) {
+        const uint32_t x = schedule[index - 15u];
+        const uint32_t y = schedule[index - 2u];
+        const uint32_t small0 = gn_sha256_rotr(x, 7u) ^
+            gn_sha256_rotr(x, 18u) ^ (x >> 3);
+        const uint32_t small1 = gn_sha256_rotr(y, 17u) ^
+            gn_sha256_rotr(y, 19u) ^ (y >> 10);
+        schedule[index] = schedule[index - 16u] + small0 +
+            schedule[index - 7u] + small1;
+    }
+    uint32_t a = sha->words[0];
+    uint32_t b = sha->words[1];
+    uint32_t c = sha->words[2];
+    uint32_t d = sha->words[3];
+    uint32_t e = sha->words[4];
+    uint32_t f = sha->words[5];
+    uint32_t g = sha->words[6];
+    uint32_t h = sha->words[7];
+    for (size_t index = 0u; index < 64u; ++index) {
+        const uint32_t big1 = gn_sha256_rotr(e, 6u) ^
+            gn_sha256_rotr(e, 11u) ^ gn_sha256_rotr(e, 25u);
+        const uint32_t choose = (e & f) ^ (~e & g);
+        const uint32_t first = h + big1 + choose + constants[index] + schedule[index];
+        const uint32_t big0 = gn_sha256_rotr(a, 2u) ^
+            gn_sha256_rotr(a, 13u) ^ gn_sha256_rotr(a, 22u);
+        const uint32_t majority = (a & b) ^ (a & c) ^ (b & c);
+        const uint32_t second = big0 + majority;
+        h = g; g = f; f = e; e = d + first;
+        d = c; c = b; b = a; a = first + second;
+    }
+    sha->words[0] += a; sha->words[1] += b;
+    sha->words[2] += c; sha->words[3] += d;
+    sha->words[4] += e; sha->words[5] += f;
+    sha->words[6] += g; sha->words[7] += h;
+}
+
+static void gn_sha256_init(gn_sha256 *sha) {
+    static const uint32_t initial[8] = {
+        UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372), UINT32_C(0xa54ff53a),
+        UINT32_C(0x510e527f), UINT32_C(0x9b05688c), UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19)
+    };
+    memcpy(sha->words, initial, sizeof(initial));
+    sha->total_bytes = 0u;
+    sha->used = 0u;
+}
+
+static void gn_sha256_update(gn_sha256 *sha, const uint8_t *bytes, size_t length) {
+    sha->total_bytes += (uint64_t)length;
+    while (length != 0u) {
+        size_t amount = sizeof(sha->block) - sha->used;
+        if (amount > length) amount = length;
+        memcpy(sha->block + sha->used, bytes, amount);
+        sha->used += amount;
+        bytes += amount;
+        length -= amount;
+        if (sha->used == sizeof(sha->block)) {
+            gn_sha256_process(sha, sha->block);
+            sha->used = 0u;
+        }
+    }
+}
+
+static void gn_sha256_finish(gn_sha256 *sha, uint8_t digest[32]) {
+    const uint64_t bit_length = sha->total_bytes * UINT64_C(8);
+    sha->block[sha->used++] = UINT8_C(0x80);
+    if (sha->used > 56u) {
+        memset(sha->block + sha->used, 0, sizeof(sha->block) - sha->used);
+        gn_sha256_process(sha, sha->block);
+        sha->used = 0u;
+    }
+    memset(sha->block + sha->used, 0, 56u - sha->used);
+    for (unsigned index = 0u; index < 8u; ++index) {
+        sha->block[63u - index] = (uint8_t)(bit_length >> (index * 8u));
+    }
+    gn_sha256_process(sha, sha->block);
+    for (size_t word = 0u; word < 8u; ++word) {
+        for (unsigned byte = 0u; byte < 4u; ++byte) {
+            digest[word * 4u + byte] =
+                (uint8_t)(sha->words[word] >> (24u - byte * 8u));
+        }
+    }
+}
+
+static void gn_sha256_u32(gn_sha256 *sha, uint32_t value) {
+    const uint8_t bytes[4] = {(uint8_t)(value >> 24), (uint8_t)(value >> 16),
+                              (uint8_t)(value >> 8), (uint8_t)value};
+    gn_sha256_update(sha, bytes, sizeof(bytes));
+}
+
+static void gn_sha256_u64(gn_sha256 *sha, uint64_t value) {
+    gn_sha256_u32(sha, (uint32_t)(value >> 32));
+    gn_sha256_u32(sha, (uint32_t)value);
+}
+
+static void gn_diagnostic_media_identity(const gn_image *image,
+                                         uint8_t out_digest[32]) {
+    static const uint8_t domain[] = "Glueyneo diagnostic media identity v1";
+    gn_sha256 sha;
+    gn_sha256_init(&sha);
+    gn_sha256_update(&sha, domain, sizeof(domain) - 1u);
+    gn_sha256_u32(&sha, GN_PROFILE_DIAGNOSTIC);
+    gn_sha256_u32(&sha, GN_STATE_CONFIGURATION_DIAGNOSTIC_V1);
+    gn_sha256_u32(&sha, (uint32_t)GN_REGION_ROM);
+    gn_sha256_u32(&sha, image->rom.base);
+    gn_sha256_u32(&sha, image->rom.size);
+    gn_sha256_u64(&sha, image->rom.size);
+    gn_sha256_update(&sha, image->rom.bytes, image->rom.size);
+    gn_sha256_u32(&sha, (uint32_t)GN_REGION_RAM);
+    gn_sha256_u32(&sha, image->ram.base);
+    gn_sha256_u32(&sha, image->ram.size);
+    gn_sha256_u64(&sha, (uint64_t)image->ram_seed_size);
+    gn_sha256_u64(&sha, image->ram.size);
+    gn_sha256_update(&sha, image->ram.bytes, image->ram.size);
+    gn_sha256_finish(&sha, out_digest);
+}
+
 static gn_status gn_validate_region_layout(const gn_manifest *manifest) {
     if (manifest == NULL) {
         return GN_STATUS_INVALID_ARGUMENT;
@@ -1909,7 +2068,9 @@ static gn_status gn_initialize_candidate(gn_image *image) {
     memset(image->ram.bytes, 0, (size_t)image->ram.size);
     memcpy(image->ram.bytes, image->ram_seed, image->ram_seed_size);
     const owned_cpu_status status = owned_cpu_reset(image->cpu);
-    return status == OWNED_CPU_OK ? GN_STATUS_OK : GN_STATUS_CPU_FAILURE;
+    if (status != OWNED_CPU_OK) return GN_STATUS_CPU_FAILURE;
+    image->diagnostic_guest_faulted = 0u;
+    return GN_STATUS_OK;
 }
 
 static gn_status gn_create_with_allocator(gn_allocator allocator,
@@ -2340,6 +2501,11 @@ GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
         gn_free_image(candidate);
         return status;
     }
+    if (candidate->profile == GN_PROFILE_DIAGNOSTIC) {
+        gn_diagnostic_media_identity(candidate,
+                                     candidate->diagnostic_media_identity);
+        candidate->diagnostic_media_identity_valid = 1u;
+    }
 
     gn_image *previous = instance->image;
     instance->image = candidate;
@@ -2533,6 +2699,457 @@ GN_API gn_status gn_reset(gn_instance *instance) {
     return gn_initialize_candidate(instance->image);
 }
 
+#define GN_STATE_SECTION_CPU UINT32_C(1)
+#define GN_STATE_SECTION_RAM UINT32_C(2)
+#define GN_STATE_CPU_BYTES ((size_t)152u)
+#define GN_STATE_RAM_BYTES ((size_t)GN_RAM_SIZE)
+
+static int gn_state_range_valid(const void *pointer, size_t length) {
+    if (length == 0u) return 1;
+    if (pointer == NULL) return 0;
+    const uintptr_t start = (uintptr_t)pointer;
+    return (uintmax_t)length <= (uintmax_t)(UINTPTR_MAX - start);
+}
+
+static int gn_state_ranges_overlap(const void *left, size_t left_size,
+                                   const void *right, size_t right_size) {
+    if (left_size == 0u || right_size == 0u) return 0;
+    if (!gn_state_range_valid(left, left_size) ||
+        !gn_state_range_valid(right, right_size)) return 1;
+    const uintptr_t left_start = (uintptr_t)left;
+    const uintptr_t right_start = (uintptr_t)right;
+    const uintptr_t left_end = left_start + (uintptr_t)left_size;
+    const uintptr_t right_end = right_start + (uintptr_t)right_size;
+    return left_start < right_end && right_start < left_end;
+}
+
+static int gn_state_overlaps_owned(const gn_instance *instance,
+                                   const void *buffer, size_t length) {
+    if (instance == NULL || buffer == NULL || length == 0u) return 0;
+    if (gn_state_ranges_overlap(buffer, length, instance, sizeof(*instance))) return 1;
+    const gn_image *image = instance->image;
+    if (image == NULL) return 0;
+    if (gn_state_ranges_overlap(buffer, length, image, sizeof(*image)) ||
+        gn_state_ranges_overlap(buffer, length, image->rom.bytes, image->rom.size) ||
+        gn_state_ranges_overlap(buffer, length, image->ram.bytes, image->ram.size) ||
+        gn_state_ranges_overlap(buffer, length, image->ram_seed,
+                                image->ram_seed_size) ||
+        owned_cpu_buffer_overlaps(image->cpu, buffer, length)) return 1;
+    for (size_t index = 0u; index < image->mvs_region_count; ++index) {
+        if (gn_state_ranges_overlap(buffer, length,
+                image->mvs_regions[index].bytes,
+                image->mvs_regions[index].size)) return 1;
+    }
+    if (gn_state_ranges_overlap(buffer, length, image->mvs_work_ram,
+                                image->mvs_work_ram_size) ||
+        gn_state_ranges_overlap(buffer, length, image->mvs_save_ram,
+                                image->mvs_save_ram_size) ||
+        gn_state_ranges_overlap(buffer, length, image->mvs_palette_ram,
+                                image->mvs_palette_ram_size)) return 1;
+    if (image->mvs_video_ram_words != 0u &&
+        gn_state_ranges_overlap(buffer, length, image->mvs_video_ram,
+                                image->mvs_video_ram_words * sizeof(uint16_t))) return 1;
+    return 0;
+}
+
+static int gn_state_detail_args_valid(const gn_state_detail_v1 *detail,
+                                      size_t detail_size) {
+    if (detail == NULL) return detail_size == 0u;
+    return detail_size == sizeof(*detail) &&
+        ((uintptr_t)detail % _Alignof(gn_state_detail_v1)) == 0u;
+}
+
+static void gn_state_set_detail(gn_state_detail_v1 *detail,
+                                gn_state_reason reason, uint32_t section,
+                                uint32_t field, uint32_t offset) {
+    if (detail == NULL) return;
+    detail->size = (uint32_t)sizeof(*detail);
+    detail->reason = reason;
+    detail->section = section;
+    detail->field = field;
+    detail->offset = offset;
+}
+
+static gn_status gn_state_fail(gn_state_detail_v1 *detail,
+                               gn_state_reason reason, uint32_t section,
+                               uint32_t field, uint32_t offset,
+                               gn_status status) {
+    gn_state_set_detail(detail, reason, section, field, offset);
+    return status;
+}
+
+static void gn_state_write_u16(uint8_t **cursor, uint16_t value) {
+    *(*cursor)++ = (uint8_t)(value >> 8);
+    *(*cursor)++ = (uint8_t)value;
+}
+
+static void gn_state_write_u32(uint8_t **cursor, uint32_t value) {
+    *(*cursor)++ = (uint8_t)(value >> 24);
+    *(*cursor)++ = (uint8_t)(value >> 16);
+    *(*cursor)++ = (uint8_t)(value >> 8);
+    *(*cursor)++ = (uint8_t)value;
+}
+
+static void gn_state_write_u64(uint8_t **cursor, uint64_t value) {
+    gn_state_write_u32(cursor, (uint32_t)(value >> 32));
+    gn_state_write_u32(cursor, (uint32_t)value);
+}
+
+static uint16_t gn_state_read_u16(const uint8_t **cursor) {
+    const uint16_t value = (uint16_t)(((uint16_t)(*cursor)[0] << 8) |
+                                      (uint16_t)(*cursor)[1]);
+    *cursor += 2u;
+    return value;
+}
+
+static uint32_t gn_state_read_u32(const uint8_t **cursor) {
+    const uint32_t value = gn_read32_be(*cursor);
+    *cursor += 4u;
+    return value;
+}
+
+static uint64_t gn_state_read_u64(const uint8_t **cursor) {
+    const uint64_t high = gn_state_read_u32(cursor);
+    const uint64_t low = gn_state_read_u32(cursor);
+    return (high << 32) | low;
+}
+
+static void gn_state_encode_cpu(const owned_cpu_state *state, uint8_t *bytes) {
+    uint8_t *cursor = bytes;
+    for (unsigned index = 0u; index < 8u; ++index)
+        gn_state_write_u32(&cursor, state->data_registers[index]);
+    for (unsigned index = 0u; index < 8u; ++index)
+        gn_state_write_u32(&cursor, state->address_registers[index]);
+    gn_state_write_u32(&cursor, state->pc);
+    gn_state_write_u32(&cursor, state->previous_pc);
+    gn_state_write_u32(&cursor, state->usp);
+    gn_state_write_u32(&cursor, state->ssp);
+    gn_state_write_u32(&cursor, state->fault_pc);
+    gn_state_write_u16(&cursor, state->sr);
+    gn_state_write_u16(&cursor, state->instruction_register);
+    *cursor++ = state->stopped;
+    *cursor++ = state->irq_level;
+    *cursor++ = state->irq7_pending;
+    *cursor++ = state->reset_pending;
+    *cursor++ = state->last_exception_vector;
+    memset(cursor, 0, 3u);
+    cursor += 3u;
+    gn_state_write_u64(&cursor, state->instructions);
+    gn_state_write_u64(&cursor, state->instruction_cycles);
+    gn_state_write_u64(&cursor, state->reset_cycles);
+    gn_state_write_u64(&cursor, state->exception_cycles);
+    gn_state_write_u64(&cursor, state->idle_cycles);
+    gn_state_write_u64(&cursor, state->total_cycles);
+    gn_state_write_u64(&cursor, state->reset_signal_events);
+}
+
+static int gn_state_decode_cpu(const uint8_t *bytes, owned_cpu_state *state,
+                               uint32_t *bad_field) {
+    memset(state, 0, sizeof(*state));
+    state->size = (uint32_t)sizeof(*state);
+    state->version = OWNED_CPU_STATE_VERSION;
+    memcpy(state->core_identity, OWNED_CPU_STATE_CORE_IDENTITY_SHA256,
+           sizeof(state->core_identity));
+    state->present_fields = OWNED_CPU_STATE_REQUIRED_FIELDS;
+    const uint8_t *cursor = bytes;
+    for (unsigned index = 0u; index < 8u; ++index)
+        state->data_registers[index] = gn_state_read_u32(&cursor);
+    for (unsigned index = 0u; index < 8u; ++index)
+        state->address_registers[index] = gn_state_read_u32(&cursor);
+    state->pc = gn_state_read_u32(&cursor);
+    state->previous_pc = gn_state_read_u32(&cursor);
+    state->usp = gn_state_read_u32(&cursor);
+    state->ssp = gn_state_read_u32(&cursor);
+    state->fault_pc = gn_state_read_u32(&cursor);
+    state->sr = gn_state_read_u16(&cursor);
+    state->instruction_register = gn_state_read_u16(&cursor);
+    state->stopped = *cursor++;
+    state->irq_level = *cursor++;
+    state->irq7_pending = *cursor++;
+    state->reset_pending = *cursor++;
+    state->last_exception_vector = *cursor++;
+    if (cursor[0] != 0u || cursor[1] != 0u || cursor[2] != 0u) {
+        *bad_field = UINT32_C(1);
+        return 0;
+    }
+    cursor += 3u;
+    state->instructions = gn_state_read_u64(&cursor);
+    state->instruction_cycles = gn_state_read_u64(&cursor);
+    state->reset_cycles = gn_state_read_u64(&cursor);
+    state->exception_cycles = gn_state_read_u64(&cursor);
+    state->idle_cycles = gn_state_read_u64(&cursor);
+    state->total_cycles = gn_state_read_u64(&cursor);
+    state->reset_signal_events = gn_state_read_u64(&cursor);
+    return (size_t)(cursor - bytes) == GN_STATE_CPU_BYTES;
+}
+
+static gn_status gn_state_loaded_diagnostic(const gn_instance *instance,
+                                             gn_state_detail_v1 *detail) {
+    if (instance == NULL)
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
+                             0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_STATE, 0u, 0u,
+                             0u, GN_STATUS_INVALID_STATE);
+    if (instance->image->profile != GN_PROFILE_DIAGNOSTIC ||
+        instance->image->mvs_region_count != 0u)
+        return gn_state_fail(detail, GN_STATE_REASON_UNSUPPORTED_PROFILE, 0u, 0u,
+                             0u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (instance->image->diagnostic_media_identity_valid == 0u)
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_STATE, 0u, 0u,
+                             0u, GN_STATUS_INVALID_STATE);
+    return GN_STATUS_OK;
+}
+
+static void gn_state_encode_image(const gn_image *image,
+                                  const owned_cpu_state *cpu_state,
+                                  uint8_t output[GN_STATE_MAX_SIZE_V1]) {
+    memset(output, 0, GN_STATE_MAX_SIZE_V1);
+    memcpy(output, "GNST", 4u);
+    uint8_t *cursor = output + 4u;
+    gn_state_write_u32(&cursor, GN_STATE_FORMAT_V1_VERSION);
+    gn_state_write_u32(&cursor, (uint32_t)GN_STATE_HEADER_V1_SIZE);
+    gn_state_write_u32(&cursor, (uint32_t)GN_STATE_MAX_SIZE_V1);
+    gn_state_write_u32(&cursor, GN_STATE_FORMAT_V1_ID);
+    gn_state_write_u32(&cursor, GN_STATE_REPLAY_V1_ID);
+    gn_state_write_u32(&cursor, GN_PROFILE_DIAGNOSTIC);
+    gn_state_write_u32(&cursor, GN_STATE_CONFIGURATION_DIAGNOSTIC_V1);
+    memcpy(cursor, image->diagnostic_media_identity, 32u);
+    cursor += 32u;
+    gn_state_write_u32(&cursor, UINT32_C(2));
+    gn_state_write_u32(&cursor, 0u);
+    gn_state_write_u32(&cursor, GN_STATE_SECTION_CPU);
+    gn_state_write_u32(&cursor, (uint32_t)GN_STATE_CPU_BYTES);
+    gn_state_encode_cpu(cpu_state, cursor);
+    cursor += GN_STATE_CPU_BYTES;
+    gn_state_write_u32(&cursor, GN_STATE_SECTION_RAM);
+    gn_state_write_u32(&cursor, (uint32_t)GN_STATE_RAM_BYTES);
+    memcpy(cursor, image->ram.bytes, GN_STATE_RAM_BYTES);
+}
+
+static int gn_state_pointer_aligned(const void *pointer, size_t alignment) {
+    return pointer != NULL && ((uintptr_t)pointer % alignment) == 0u;
+}
+
+GN_API gn_status gn_state_capacity_v1(const gn_instance *instance,
+                                      size_t *out_capacity) {
+    if (out_capacity == NULL ||
+        !gn_state_pointer_aligned(out_capacity, _Alignof(size_t)) ||
+        gn_state_overlaps_owned(instance, out_capacity, sizeof(*out_capacity)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    if (instance->image->profile != GN_PROFILE_DIAGNOSTIC ||
+        instance->image->mvs_region_count != 0u)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    if (instance->image->diagnostic_media_identity_valid == 0u)
+        return GN_STATUS_INVALID_STATE;
+    *out_capacity = GN_STATE_MAX_SIZE_V1;
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
+                                     size_t capacity, size_t *out_written,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size) {
+    if (out_written == NULL ||
+        !gn_state_pointer_aligned(out_written, _Alignof(size_t)) ||
+        !gn_state_range_valid(out_written, sizeof(*out_written)) ||
+        gn_state_overlaps_owned(instance, out_written, sizeof(*out_written)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if ((buffer == NULL && capacity != 0u) ||
+        (capacity != 0u && !gn_state_range_valid(buffer, capacity)) ||
+        (detail != NULL && detail_size != 0u &&
+         !gn_state_range_valid(detail, detail_size)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (gn_state_ranges_overlap(out_written, sizeof(*out_written),
+                                buffer, capacity) ||
+        gn_state_ranges_overlap(out_written, sizeof(*out_written), detail,
+                                detail == NULL ? 0u : detail_size) ||
+        gn_state_ranges_overlap(buffer, capacity, detail,
+                                detail == NULL ? 0u : detail_size) ||
+        gn_state_overlaps_owned(instance, buffer, capacity) ||
+        (detail != NULL && gn_state_overlaps_owned(instance, detail,
+                                                    detail_size)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    *out_written = 0u;
+    if (!gn_state_detail_args_valid(detail, detail_size))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    gn_status status = gn_state_loaded_diagnostic(instance, detail);
+    if (status != GN_STATUS_OK) return status;
+    gn_image *image = instance->image;
+    if (owned_cpu_is_active(image->cpu))
+        return gn_state_fail(detail, GN_STATE_REASON_ACTIVE_CALL, 0u, 0u,
+                             0u, GN_STATUS_INVALID_STATE);
+    if (image->diagnostic_guest_faulted != 0u)
+        return gn_state_fail(detail, GN_STATE_REASON_GUEST_FAULT, 0u, 0u,
+                             0u, GN_STATUS_INVALID_STATE);
+    if (capacity < GN_STATE_MAX_SIZE_V1)
+        return gn_state_fail(detail, GN_STATE_REASON_CAPACITY, 0u, 0u,
+                             (uint32_t)capacity, GN_STATUS_INVALID_ARGUMENT);
+    owned_cpu_state cpu_state;
+    memset(&cpu_state, 0, sizeof(cpu_state));
+    if (owned_cpu_capture_state(image->cpu, &cpu_state) != OWNED_CPU_OK)
+        return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE, GN_STATE_SECTION_CPU,
+                             0u, 0u, GN_STATUS_CPU_FAILURE);
+    uint8_t encoded[GN_STATE_MAX_SIZE_V1];
+    gn_state_encode_image(image, &cpu_state, encoded);
+    memcpy(buffer, encoded, sizeof(encoded));
+    *out_written = sizeof(encoded);
+    gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
+                                     size_t length,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size) {
+    if (!gn_state_detail_args_valid(detail, detail_size) ||
+        (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
+            gn_state_overlaps_owned(instance, detail, sizeof(*detail)))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    if (bytes == NULL || !gn_state_range_valid(bytes, length))
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
+                             0u, GN_STATUS_INVALID_ARGUMENT);
+    if (gn_state_ranges_overlap(bytes, length, detail,
+                                detail == NULL ? 0u : sizeof(*detail)) ||
+        gn_state_overlaps_owned(instance, bytes, length))
+        return gn_state_fail(detail, GN_STATE_REASON_ALIAS, 0u, 0u, 0u,
+                             GN_STATUS_INVALID_ARGUMENT);
+    gn_status status = gn_state_loaded_diagnostic(instance, detail);
+    if (status != GN_STATUS_OK) return status;
+    gn_image *image = instance->image;
+    if (owned_cpu_is_active(image->cpu))
+        return gn_state_fail(detail, GN_STATE_REASON_ACTIVE_CALL, 0u, 0u,
+                             0u, GN_STATUS_INVALID_STATE);
+    if (length < GN_STATE_MAX_SIZE_V1)
+        return gn_state_fail(detail, GN_STATE_REASON_TRUNCATED, 0u, 0u,
+                             (uint32_t)length, GN_STATUS_INVALID_ARGUMENT);
+    if (length > GN_STATE_MAX_SIZE_V1)
+        return gn_state_fail(detail, GN_STATE_REASON_TRAILING_BYTES, 0u, 0u,
+                             (uint32_t)GN_STATE_MAX_SIZE_V1,
+                             GN_STATUS_INVALID_ARGUMENT);
+
+    const uint8_t *input = (const uint8_t *)bytes;
+    if (memcmp(input, "GNST", 4u) != 0 ||
+        gn_read32_be(input + 4u) != GN_STATE_FORMAT_V1_VERSION ||
+        gn_read32_be(input + 8u) != (uint32_t)GN_STATE_HEADER_V1_SIZE ||
+        gn_read32_be(input + 12u) != (uint32_t)GN_STATE_MAX_SIZE_V1 ||
+        gn_read32_be(input + 16u) != GN_STATE_FORMAT_V1_ID)
+        return gn_state_fail(detail, GN_STATE_REASON_FORMAT, 0u, 0u, 4u,
+                             GN_STATUS_INVALID_ARGUMENT);
+    if (gn_read32_be(input + 20u) != GN_STATE_REPLAY_V1_ID)
+        return gn_state_fail(detail, GN_STATE_REASON_REPLAY_IDENTITY, 0u, 0u,
+                             20u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (gn_read32_be(input + 24u) != GN_PROFILE_DIAGNOSTIC)
+        return gn_state_fail(detail, GN_STATE_REASON_PROFILE_IDENTITY, 0u, 0u,
+                             24u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (gn_read32_be(input + 28u) != GN_STATE_CONFIGURATION_DIAGNOSTIC_V1)
+        return gn_state_fail(detail, GN_STATE_REASON_CONFIGURATION_IDENTITY,
+                             0u, 0u, 28u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (memcmp(input + 32u, image->diagnostic_media_identity, 32u) != 0)
+        return gn_state_fail(detail, GN_STATE_REASON_MEDIA_IDENTITY, 0u, 0u,
+                             32u, GN_STATUS_INVALID_MEDIA);
+    if (gn_read32_be(input + 64u) != UINT32_C(2))
+        return gn_state_fail(detail, GN_STATE_REASON_SECTION, 0u, 0u, 64u,
+                             GN_STATUS_INVALID_MEDIA);
+    if (gn_read32_be(input + 68u) != 0u)
+        return gn_state_fail(detail, GN_STATE_REASON_RESERVED, 0u, 0u, 68u,
+                             GN_STATUS_INVALID_MEDIA);
+    const size_t cpu_header = GN_STATE_HEADER_V1_SIZE;
+    const size_t cpu_data = cpu_header + 8u;
+    const size_t ram_header = cpu_data + GN_STATE_CPU_BYTES;
+    const size_t ram_data = ram_header + 8u;
+    if (gn_read32_be(input + cpu_header) != GN_STATE_SECTION_CPU ||
+        gn_read32_be(input + cpu_header + 4u) != (uint32_t)GN_STATE_CPU_BYTES ||
+        gn_read32_be(input + ram_header) != GN_STATE_SECTION_RAM ||
+        gn_read32_be(input + ram_header + 4u) != (uint32_t)GN_STATE_RAM_BYTES)
+        return gn_state_fail(detail, GN_STATE_REASON_SECTION, 0u, 0u,
+                             (uint32_t)cpu_header, GN_STATUS_INVALID_MEDIA);
+
+    owned_cpu_state cpu_state;
+    uint32_t bad_field = 0u;
+    if (!gn_state_decode_cpu(input + cpu_data, &cpu_state, &bad_field))
+        return gn_state_fail(detail, GN_STATE_REASON_RESERVED, GN_STATE_SECTION_CPU,
+                             bad_field, (uint32_t)(cpu_data + 93u),
+                             GN_STATUS_INVALID_MEDIA);
+    if (owned_cpu_validate_state(&cpu_state) != OWNED_CPU_OK)
+        return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
+                             GN_STATE_SECTION_CPU, 0u, (uint32_t)cpu_data,
+                             GN_STATUS_INVALID_MEDIA);
+    uint8_t staged_ram[GN_RAM_SIZE];
+    memcpy(staged_ram, input + ram_data, sizeof(staged_ram));
+
+    /* Every operation that can reject has completed. CPU apply is named,
+     * allocation-free and callback-free; the following RAM copy cannot fail. */
+    if (owned_cpu_apply_state(image->cpu, &cpu_state) != OWNED_CPU_OK)
+        return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
+                             GN_STATE_SECTION_CPU, 0u, (uint32_t)cpu_data,
+                             GN_STATUS_CPU_FAILURE);
+    memcpy(image->ram.bytes, staged_ram, sizeof(staged_ram));
+    image->diagnostic_guest_faulted = 0u;
+    gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_state_compatibility_v1(
+    const gn_instance *instance, gn_state_compatibility_info_v1 *out_info,
+    size_t info_size) {
+    if (out_info == NULL || info_size != sizeof(*out_info) ||
+        !gn_state_pointer_aligned(out_info, _Alignof(gn_state_compatibility_info_v1)) ||
+        !gn_state_range_valid(out_info, sizeof(*out_info)) ||
+        gn_state_overlaps_owned(instance, out_info, sizeof(*out_info)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+    if (instance->image->profile != GN_PROFILE_DIAGNOSTIC ||
+        instance->image->mvs_region_count != 0u)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    if (instance->image->diagnostic_media_identity_valid == 0u)
+        return GN_STATUS_INVALID_STATE;
+    gn_state_compatibility_info_v1 info;
+    memset(&info, 0, sizeof(info));
+    info.size = (uint32_t)sizeof(info);
+    info.format_id = GN_STATE_FORMAT_V1_ID;
+    info.replay_id = GN_STATE_REPLAY_V1_ID;
+    info.durable_save_id = 0u;
+    info.public_abi_id = GN_STATE_PUBLIC_ABI_V1_ID;
+    info.profile_id = GN_PROFILE_DIAGNOSTIC;
+    info.configuration_id = GN_STATE_CONFIGURATION_DIAGNOSTIC_V1;
+    memcpy(info.media_identity_sha256,
+           instance->image->diagnostic_media_identity,
+           sizeof(info.media_identity_sha256));
+    memcpy(out_info, &info, sizeof(info));
+    return GN_STATUS_OK;
+}
+
+GN_API const char *gn_state_reason_string(gn_state_reason reason) {
+    switch (reason) {
+        case GN_STATE_REASON_NONE: return "ok";
+        case GN_STATE_REASON_INVALID_ARGUMENT: return "invalid argument";
+        case GN_STATE_REASON_INVALID_STATE: return "invalid state";
+        case GN_STATE_REASON_UNSUPPORTED_PROFILE: return "unsupported profile";
+        case GN_STATE_REASON_ACTIVE_CALL: return "active guest call";
+        case GN_STATE_REASON_GUEST_FAULT: return "guest fault latched";
+        case GN_STATE_REASON_CPU_STATE: return "invalid CPU state";
+        case GN_STATE_REASON_CAPACITY: return "insufficient capacity";
+        case GN_STATE_REASON_TRUNCATED: return "truncated state";
+        case GN_STATE_REASON_TRAILING_BYTES: return "trailing state bytes";
+        case GN_STATE_REASON_FORMAT: return "unsupported state format";
+        case GN_STATE_REASON_SECTION: return "invalid state section";
+        case GN_STATE_REASON_RESERVED: return "nonzero reserved field";
+        case GN_STATE_REASON_REPLAY_IDENTITY: return "incompatible replay identity";
+        case GN_STATE_REASON_PROFILE_IDENTITY: return "incompatible profile identity";
+        case GN_STATE_REASON_CONFIGURATION_IDENTITY: return "incompatible configuration identity";
+        case GN_STATE_REASON_MEDIA_IDENTITY: return "incompatible media identity";
+        case GN_STATE_REASON_ALIAS: return "overlapping buffers";
+        case GN_STATE_REASON_OUT_OF_MEMORY: return "out of memory";
+        default: return "unknown state reason";
+    }
+}
+
 GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask) {
     if ((input_mask & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u)
         return GN_STATUS_INVALID_ARGUMENT;
@@ -2602,6 +3219,11 @@ static gn_status gn_run_cpu(gn_instance *instance, uint64_t cycle_budget,
         }
     }
 #endif
+    if (mapped_status == GN_STATUS_OK &&
+        out_result->reason == GN_RUN_FAULT &&
+        instance->image->profile == GN_PROFILE_DIAGNOSTIC) {
+        instance->image->diagnostic_guest_faulted = 1u;
+    }
     return mapped_status;
 }
 

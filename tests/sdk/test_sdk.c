@@ -627,6 +627,36 @@ static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
     SDK_CHECK_TRUE("sdk.state-tracer.format-rejection-preserves-machine",
                    sdk_state_future_equal(state_peer, state_witness, 8u));
     free(wrong_format);
+
+    guest_fixture_image fault_fixture;
+    gn_manifest fault_manifest;
+    make_manifest(&fault_manifest, &fault_fixture,
+                  GUEST_FIXTURE_SCENARIO_A);
+    fault_fixture.rom[0x100u] = UINT8_C(0x4a);
+    fault_fixture.rom[0x101u] = UINT8_C(0xfc);
+    SDK_CHECK_STATUS("sdk.state-tracer.load-guest-fault", GN_STATUS_OK,
+                     gn_load(instance, &fault_manifest));
+    SDK_CHECK_STATUS("sdk.state-tracer.run-guest-fault", GN_STATUS_OK,
+                     gn_run(instance, 172u, &source_run));
+    SDK_CHECK_STATUS("sdk.state-tracer.guest-fault-reason", GN_RUN_FAULT,
+                     source_run.reason);
+    failed_written = SIZE_MAX;
+    SDK_CHECK_STATUS("sdk.state-tracer.reject-latched-guest-fault",
+                     GN_STATUS_INVALID_STATE,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &failed_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.guest-fault-count-zero", 0u,
+                  failed_written);
+    SDK_CHECK_U64("sdk.state-tracer.guest-fault-capture-reason",
+                  GN_STATE_REASON_GUEST_FAULT, detail.reason);
+    SDK_CHECK_STATUS("sdk.state-tracer.reset-clears-guest-fault",
+                     GN_STATUS_OK, gn_reset(instance));
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-after-fault-reset",
+                     GN_STATUS_OK,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &reset_written, &detail,
+                                         sizeof(detail)));
     free(small);
     free(larger);
     free(repeat);
