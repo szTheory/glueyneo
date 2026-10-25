@@ -1206,7 +1206,8 @@ class DocumentationCopies:
     def copy_documentation(self, source_root: Path) -> Path:
         """Copy the docs as they read without tracked frontend evidence."""
         for path in (playable.GUIDE, playable.VALIDATION, Path("docs/audio-contract.md"),
-                     Path("tests/consumers/test_playable_install.py"), Path("tests/consumers/sound_consumer.c")):
+                     Path("tests/consumers/test_playable_install.py"), Path("tests/consumers/sound_consumer.c"),
+                     Path("examples/diagnostic.c")):
             (source_root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, source_root / path)
         self.copy_review_provenance(source_root)
@@ -1222,7 +1223,7 @@ class DocumentationCopies:
     def copy_documentation_with_evidence(self, source_root: Path) -> dict[str, object]:
         for path in (playable.GUIDE, playable.VALIDATION, playable.FRONTEND_EVIDENCE,
                      Path("docs/audio-contract.md"), Path("tests/consumers/test_playable_install.py"),
-                     Path("tests/consumers/sound_consumer.c")):
+                     Path("tests/consumers/sound_consumer.c"), Path("examples/diagnostic.c")):
             (source_root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, source_root / path)
         self.copy_review_provenance(source_root)

@@ -169,7 +169,7 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 10 and lane["named_tests"] == names
+    assert lane["ctest_cases"] == 16 and len(names) == 16 and lane["named_tests"] == names
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
 
@@ -183,10 +183,10 @@ def mvs_lane_controls() -> None:
         raise AssertionError("MVS CTest collector accepted the lane without mvs_failure_diagnostics")
 
     for observed, denominator, percent, returncode in (
-            (names[:-1], 7, 100, 0),
+            (names[:-1], len(names) - 1, 100, 0),
             (names, 0, 100, 0),
-            ([*names[:-1], "mvs_renamed"], 8, 100, 0),
-            (names, 8, 85, 1)):
+            ([*names[:-1], "mvs_renamed"], len(names), 100, 0),
+            (names, len(names), 85, 1)):
         try:
             collect(output_for(observed, denominator, percent), returncode)
         except verify_sdk.VerificationError:
@@ -330,7 +330,7 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_replay_and_sound_recipe_mutations_change_identity_and_dirty_flag(self) -> None:
         targets = {"tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
-                   "docs/audio-contract.md", "tests/fixture/public_sound_guest.h"}
+                   "docs/audio-contract.md"}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in set(evidence.RELEVANT_FILES) | targets:
@@ -339,7 +339,8 @@ class MvsLaneTests(unittest.TestCase):
                 path.write_bytes(("synthetic original source: " + name).encode())
             build = root / "build/sdk-debug"
             build.mkdir(parents=True)
-            for name in ("libglueyneo.a", "glueyneo-diagnostic", "mvs_importer"):
+            for name in ("libglueyneo.a", "glueyneo.lib", "glueyneo-diagnostic",
+                         "glueyneo-diagnostic.exe", "mvs_importer", "mvs_importer.exe"):
                 (build / name).write_bytes(b"synthetic identity-only artifact")
             changed = set()
             def git_output(*args: str, cwd: Path = root) -> str:

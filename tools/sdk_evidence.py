@@ -143,6 +143,8 @@ RELEVANT_FILES = (
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/mvs/fuzz_import.c", "tests/libretro/retroarch_smoke.py",
     "tests/libretro/test_retroarch_smoke.py", "docs/mvs-media.md",
+    "tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
+    "docs/audio-contract.md",
     "tools/workflow/ci_policy.py", "tests/workflow/test_ci_policy.py",
     "tests/sdk/test_matrix_evidence.py", ".github/workflows/ci.yml",
     "fixtures/diagnostic/manifest.json",
