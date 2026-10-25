@@ -240,6 +240,14 @@ static void write_test_u16_be(uint8_t *bytes, uint16_t value) {
     bytes[1] = (uint8_t)value;
 }
 
+static uint64_t read_test_u64_be(const uint8_t *bytes) {
+    uint64_t value = 0u;
+    for (size_t index = 0u; index < 8u; ++index) {
+        value = (value << 8) | bytes[index];
+    }
+    return value;
+}
+
 static void load_state_microprogram(test_bus *bus) {
     static const uint8_t program[] = {
         0xedu, 0x56u,             /* IM 1 */
@@ -314,6 +322,16 @@ static void canonical_state_rebinds_across_live_decoder_microstates(void) {
         TEST_ASSERT_EQUAL_HEX8('8', bytes[2]);
         TEST_ASSERT_EQUAL_HEX8('0', bytes[3]);
         TEST_ASSERT_EQUAL_HEX8(1u, bytes[4]);
+        TEST_ASSERT_EQUAL_HEX8((source_snapshot.cpu.step >> 8) & 0xffu,
+                               bytes[5]);
+        TEST_ASSERT_EQUAL_HEX8(source_snapshot.cpu.step & 0xffu, bytes[6]);
+        TEST_ASSERT_EQUAL_HEX8((source_snapshot.cpu.pc >> 8) & 0xffu,
+                               bytes[29]);
+        TEST_ASSERT_EQUAL_HEX8(source_snapshot.cpu.pc & 0xffu, bytes[30]);
+        TEST_ASSERT_EQUAL_UINT64(source_snapshot.pins,
+                                 read_test_u64_be(&bytes[60]));
+        TEST_ASSERT_EQUAL_UINT64(source_snapshot.cycles,
+                                 read_test_u64_be(&bytes[68]));
         if (source_snapshot.cpu.step >= TEST_Z80_DDFD_M1_T2 &&
             source_snapshot.cpu.step <= TEST_Z80_DDFD_LDHLN_OVERLAPPED) ++ddfd_states;
         if (source_snapshot.cpu.step >= 1621u && source_snapshot.cpu.step <= 1635u) {
@@ -330,14 +348,19 @@ static void canonical_state_rebinds_across_live_decoder_microstates(void) {
             ++cb_states;
         }
         size_t event_count_before_stage = source_bus.event_count;
+        size_t destination_event_count_before_stage = destination_bus.event_count;
         TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
                               z80_candidate_state_stage(bytes, sizeof(bytes),
                                                         &staged));
         TEST_ASSERT_NOT_NULL(staged);
         TEST_ASSERT_EQUAL_UINT(event_count_before_stage, source_bus.event_count);
+        TEST_ASSERT_EQUAL_UINT(destination_event_count_before_stage,
+                               destination_bus.event_count);
         TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
                               z80_candidate_state_rebind(staged, destination));
         TEST_ASSERT_EQUAL_UINT(event_count_before_stage, source_bus.event_count);
+        TEST_ASSERT_EQUAL_UINT(destination_event_count_before_stage,
+                               destination_bus.event_count);
         z80_candidate_state_apply(destination, staged);
         z80_candidate_state_discard(staged);
         staged = NULL;
@@ -558,6 +581,7 @@ static void canonical_state_rejects_mismatched_prefix_entry_opcodes(void) {
     z80_candidate_state_discard(staged);
     TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT, status);
     z80_candidate_destroy(candidate);
+    printf("z80_prefix_opcode_invalid_cases=4\n");
 }
 
 static void canonical_state_resumes_a_pending_im1_acknowledgement(void) {
@@ -711,6 +735,181 @@ static void canonical_state_resumes_inside_nmi_entry(void) {
            (unsigned long long)checkpoint.cycles,
            source_bus.event_count);
     z80_candidate_destroy(destination);
+    z80_candidate_destroy(source);
+}
+
+static void canonical_staging_allocation_failures_preserve_destination_and_peer(void) {
+    test_bus source_bus = {0};
+    test_bus target_bus = {0};
+    test_bus peer_bus = {0};
+    test_bus create_failure_bus = {0};
+    test_bus success_bus = {0};
+    z80_candidate *source = NULL;
+    z80_candidate *target = NULL;
+    z80_candidate *peer = NULL;
+    z80_candidate *success = NULL;
+    z80_candidate_state *staged = NULL;
+    z80_candidate_snapshot before_target = {0};
+    z80_candidate_snapshot before_peer = {0};
+    z80_candidate_snapshot after_target = {0};
+    z80_candidate_snapshot after_peer = {0};
+    z80_candidate_tick_result source_tick = {0};
+    z80_candidate_tick_result target_tick = {0};
+    z80_candidate_tick_result peer_tick = {0};
+    uint8_t bytes[TEST_Z80_STATE_BYTES] = {0};
+    size_t written = 0u;
+    z80_candidate_test_failpoint create_failure = {.fail_at = 1u};
+    z80_candidate_test_failpoint stage_failure = {.fail_at = 2u};
+    z80_candidate_test_failpoint success_allocator = {0};
+    size_t target_events_before_stage;
+    size_t peer_events_before_stage;
+
+    load_state_microprogram(&source_bus);
+    load_state_microprogram(&target_bus);
+    load_state_microprogram(&peer_bus);
+    load_state_microprogram(&create_failure_bus);
+    load_state_microprogram(&success_bus);
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &source_bus,
+                                               &source));
+    TEST_ASSERT_TRUE(tick_many(&source_bus, source, 18u, false, &source_tick));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_capture(source, bytes,
+                                                      sizeof(bytes), &written));
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OUT_OF_MEMORY,
+                          z80_candidate_test_create(test_bus_access,
+                                                    &create_failure_bus,
+                                                    &create_failure, &target));
+    TEST_ASSERT_NULL(target);
+    TEST_ASSERT_EQUAL_UINT(1u, create_failure.attempts);
+    TEST_ASSERT_EQUAL_UINT(0u, create_failure.allocations);
+    TEST_ASSERT_EQUAL_UINT(0u, create_failure.frees);
+    TEST_ASSERT_EQUAL_UINT(0u, create_failure_bus.event_count);
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_test_create(test_bus_access, &target_bus,
+                                                    &stage_failure, &target));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &peer_bus, &peer));
+    TEST_ASSERT_TRUE(tick_many(&target_bus, target, 10u, false, &target_tick));
+    TEST_ASSERT_TRUE(tick_many(&peer_bus, peer, 10u, false, &peer_tick));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(target, &before_target));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(peer, &before_peer));
+    TEST_ASSERT_EQUAL_INT(1, snapshots_equal(&before_target, &before_peer));
+    target_events_before_stage = target_bus.event_count;
+    peer_events_before_stage = peer_bus.event_count;
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OUT_OF_MEMORY,
+                          z80_candidate_state_test_stage(bytes, sizeof(bytes),
+                                                        &stage_failure, &staged));
+    TEST_ASSERT_NULL(staged);
+    TEST_ASSERT_EQUAL_UINT(2u, stage_failure.attempts);
+    TEST_ASSERT_EQUAL_UINT(1u, stage_failure.allocations);
+    TEST_ASSERT_EQUAL_UINT(0u, stage_failure.frees);
+    TEST_ASSERT_EQUAL_UINT(target_events_before_stage, target_bus.event_count);
+    TEST_ASSERT_EQUAL_UINT(peer_events_before_stage, peer_bus.event_count);
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(target, &after_target));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(peer, &after_peer));
+    TEST_ASSERT_EQUAL_INT(1, snapshots_equal(&before_target, &after_target));
+    TEST_ASSERT_EQUAL_INT(1, snapshots_equal(&before_peer, &after_peer));
+
+    target_bus.event_count = 0u;
+    peer_bus.event_count = 0u;
+    target_bus.current_cycle = before_target.cycles;
+    peer_bus.current_cycle = before_peer.cycles;
+    TEST_ASSERT_TRUE(tick_many(&target_bus, target, 24u, true, &target_tick));
+    TEST_ASSERT_TRUE(tick_many(&peer_bus, peer, 24u, true, &peer_tick));
+    TEST_ASSERT_EQUAL_UINT64(target_tick.cycles, peer_tick.cycles);
+    TEST_ASSERT_TRUE(event_traces_equal(&target_bus, &peer_bus));
+    TEST_ASSERT_EQUAL_MEMORY(target_bus.memory, peer_bus.memory,
+                             sizeof(target_bus.memory));
+    z80_candidate_destroy(target);
+    target = NULL;
+    z80_candidate_destroy(peer);
+    peer = NULL;
+    TEST_ASSERT_EQUAL_UINT(1u, stage_failure.allocations);
+    TEST_ASSERT_EQUAL_UINT(1u, stage_failure.frees);
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_test_create(test_bus_access, &success_bus,
+                                                    &success_allocator, &success));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_test_stage(bytes, sizeof(bytes),
+                                                        &success_allocator, &staged));
+    TEST_ASSERT_EQUAL_UINT(2u, success_allocator.attempts);
+    TEST_ASSERT_EQUAL_UINT(2u, success_allocator.allocations);
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_rebind(staged, success));
+    z80_candidate_state_apply(success, staged);
+    z80_candidate_state_discard(staged);
+    staged = NULL;
+    z80_candidate_destroy(success);
+    success = NULL;
+    TEST_ASSERT_EQUAL_UINT(2u, success_allocator.frees);
+    printf("z80_allocation_sites=2 create_failures=1 stage_failures=1 "
+           "successful_allocations_after_sweep=2 leaks=0 unchanged_peer=1\n");
+    z80_candidate_destroy(source);
+}
+
+static void canonical_capture_and_rebind_reject_faulted_candidates(void) {
+    test_bus source_bus = {0};
+    test_bus target_bus = {0};
+    z80_candidate *source = NULL;
+    z80_candidate *faulted_source = NULL;
+    z80_candidate *faulted_target = NULL;
+    z80_candidate_state *staged = NULL;
+    z80_candidate_tick_result tick = {0};
+    uint8_t valid[TEST_Z80_STATE_BYTES] = {0};
+    uint8_t rejected[TEST_Z80_STATE_BYTES];
+    uint8_t before[TEST_Z80_STATE_BYTES];
+    size_t written = 0u;
+    size_t rejected_written = 1u;
+
+    memset(rejected, 0xa5, sizeof(rejected));
+    memcpy(before, rejected, sizeof(before));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &source_bus,
+                                               &source));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_capture(source, valid,
+                                                      sizeof(valid), &written));
+
+    source_bus.fail_on_event = 1u;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &source_bus,
+                                               &faulted_source));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_BUS_FAILURE,
+                          z80_candidate_tick(faulted_source, false, false, &tick));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_BUS_FAILURE,
+                          z80_candidate_state_capture(faulted_source, rejected,
+                                                      sizeof(rejected),
+                                                      &rejected_written));
+    TEST_ASSERT_EQUAL_UINT(0u, rejected_written);
+    TEST_ASSERT_EQUAL_MEMORY(before, rejected, sizeof(before));
+
+    target_bus.fail_on_event = 1u;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &target_bus,
+                                               &faulted_target));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_BUS_FAILURE,
+                          z80_candidate_tick(faulted_target, false, false, &tick));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_state_stage(valid, sizeof(valid), &staged));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_BUS_FAILURE,
+                          z80_candidate_state_rebind(staged, faulted_target));
+    TEST_ASSERT_EQUAL_UINT(1u, target_bus.event_count);
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_BUS_FAILURE,
+                          z80_candidate_tick(faulted_target, false, false, &tick));
+    TEST_ASSERT_EQUAL_UINT(1u, target_bus.event_count);
+    z80_candidate_state_discard(staged);
+    printf("z80_faulted_state_cases=2 source_capture_rejected=1 target_rebind_rejected=1 callbacks_after_failure=0\n");
+    z80_candidate_destroy(faulted_target);
+    z80_candidate_destroy(faulted_source);
     z80_candidate_destroy(source);
 }
 
@@ -1014,6 +1213,8 @@ int main(int argc, char **argv) {
     RUN_TEST(canonical_state_rejects_mismatched_prefix_entry_opcodes);
     RUN_TEST(canonical_state_resumes_a_pending_im1_acknowledgement);
     RUN_TEST(canonical_state_resumes_inside_nmi_entry);
+    RUN_TEST(canonical_staging_allocation_failures_preserve_destination_and_peer);
+    RUN_TEST(canonical_capture_and_rebind_reject_faulted_candidates);
     RUN_TEST(continuation_replays_from_supported_instruction_boundary);
     RUN_TEST(irq_is_accepted_at_the_adjacent_documented_boundary);
     RUN_TEST(two_distinguishable_instances_match_isolated_baselines);

@@ -82,17 +82,20 @@ and transient execution state stay on the destination CPU.
 
 ## Z80 candidate (`src/chips/z80_candidate.c`, `third_party/chips/z80.h`)
 
-No Z80 codec is implemented in 04-01. The candidate snapshot currently holds a
-private core record and requires the checked, named canonical schema planned in
-04-02; raw structure copying is not a public or cross-build contract.
+Plan 04-02 implements the private `GZ80` v1 canonical codec for candidate
+continuation. The complete byte map, source-derived decoder relations,
+allocation/failure behavior, and exact source ancestry are in
+[`state-z80-inventory.md`](state-z80-inventory.md). This chip codec does not
+make the whole MVS profile restorable; public MVS state remains unsupported
+until the later board and device schemas are integrated.
 
 | Fields | Class | Mapping / validation |
 | --- | --- | --- |
 | `z80_candidate.bus`, `.userdata` | Host | Borrowed bus callback and owner context; rebind/preserve destination. |
-| `z80_candidate.cpu` / `z80_t.step`, `addr`, `dlatch`, `opcode`, `hlx_idx`, `prefix_active`, `pins`, `int_bits`, `pc`, `af`, `bc`, `de`, `hl`, `ix`, `iy`, `wz`, `sp`, `ir`, `af2`, `bc2`, `de2`, `hl2`, `im`, `iff1`, `iff2` | Guest | Full decoder, temporary, pin/interrupt, primary/shadow register and interrupt-mode continuation. Future Z80 schema must encode canonical named scalars, validate domains/pin mask/relations, and preserve exactly between ticks. Unions are alternative views of the same bytes and must be encoded once. |
-| `z80_candidate.pins`, `.cycles`, `.bus_failed` | Guest + lifecycle | Current pin bus phase and cycle count affect next tick; retain exact cycles. A latched callback failure is terminal and not resumable; restore must reject it or require reset according to the candidate contract. The separate `z80_t.pins` is the library's saved pin state and must agree with wrapper pins. |
-| `z80_candidate_snapshot.version`, `.cpu`, `.pins`, `.cycles` | Guest/schema | Versioned internal continuation shape. 04-02 must turn it into checked canonical bytes and establish wrapper/core pin and cycle relations. |
-| Candidate test-only counters/hooks | Observation/test-only | No production snapshot fields are declared by 04-01; do not infer a codec from tests. |
+| `z80_candidate.cpu` / `z80_t.step`, `addr`, `dlatch`, `opcode`, `hlx_idx`, `prefix_active`, `pins`, `int_bits`, `pc`, `af`, `bc`, `de`, `hl`, `ix`, `iy`, `wz`, `sp`, `ir`, `af2`, `bc2`, `de2`, `hl2`, `im`, `iff1`, `iff2` | Guest | Full decoder, temporary, pin/interrupt, primary/shadow register and interrupt-mode continuation. The private canonical schema encodes named fixed-width big-endian scalars and validates source-derived decoder relations. Unions are alternative views of the same bytes and are encoded once. See `state-z80-inventory.md` for offsets and criteria. |
+| `z80_candidate.pins`, `.cycles`, `.bus_failed` | Guest + lifecycle | Current pin bus phase and cycle count affect the next tick; the canonical schema retains both. A latched callback failure is terminal: capture and destination rebind reject it. The separate `z80_t.pins` is the library's saved pin state; control bits agree with wrapper pins while read data may differ after bus service. |
+| `z80_candidate_snapshot.version`, `.cpu`, `.pins`, `.cycles` | Legacy in-memory/test schema | Retained for internal adapter compatibility, with semantic validation. It is not the canonical byte format or a public/cross-build contract. Canonical bytes use the `z80_candidate_state_*` seams. |
+| Candidate test-only allocator hooks | Observation/test-only | `Z80_CANDIDATE_TEST_HOOKS` is compiled only into `z80_admission_test`; these per-call counters are absent from consumer/runtime builds and canonical bytes. |
 
 ## YM2610 wrapper and pinned ymfm core
 

@@ -820,6 +820,7 @@ if(GLUEYNEO_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chips
   )
   target_compile_features(z80_admission_test PRIVATE c_std_17)
+  target_compile_definitions(z80_admission_test PRIVATE Z80_CANDIDATE_TEST_HOOKS=1)
   set_target_properties(z80_admission_test PROPERTIES
     C_STANDARD 17
     C_STANDARD_REQUIRED YES

@@ -24,6 +24,9 @@ struct z80_candidate {
     void *userdata;
     uint64_t pins;
     uint64_t cycles;
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *test_failpoint;
+#endif
     bool bus_failed;
 };
 
@@ -34,7 +37,36 @@ struct z80_candidate_state {
     z80_candidate *rebind_target;
     uint64_t pins;
     uint64_t cycles;
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *test_failpoint;
+#endif
 };
+
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+static void *candidate_calloc(z80_candidate_test_failpoint *failpoint,
+                              size_t count, size_t size) {
+    if (failpoint != NULL) {
+        if (failpoint->attempts == SIZE_MAX) return NULL;
+        ++failpoint->attempts;
+        if (failpoint->fail_at != 0u &&
+            failpoint->attempts == failpoint->fail_at) {
+            return NULL;
+        }
+    }
+    void *allocation = calloc(count, size);
+    if (allocation != NULL && failpoint != NULL) ++failpoint->allocations;
+    return allocation;
+}
+
+static void candidate_free(z80_candidate_test_failpoint *failpoint,
+                           void *allocation) {
+    if (allocation == NULL) return;
+    if (failpoint != NULL && failpoint->frees < failpoint->allocations) {
+        ++failpoint->frees;
+    }
+    free(allocation);
+}
+#endif
 
 static uint16_t read_u16_be(const uint8_t *bytes) {
     return (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
@@ -76,11 +108,20 @@ static bool valid_decoder_state(const z80_t *cpu, uint64_t pins) {
 
     /* _z80_fetch_dd/fd, _z80_fetch_cb/ed and _z80_fetch in z80.h:993-1030. */
     if (cpu->step >= Z80_DDFD_M1_T2 && cpu->step <= Z80_DDFD_LDHLN_OVERLAPPED) {
+        if (cpu->step == Z80_DDFD_M1_T2 &&
+            ((cpu->hlx_idx == 1u && cpu->opcode != 0xDDu) ||
+             (cpu->hlx_idx == 2u && cpu->opcode != 0xFDu))) {
+            return false;
+        }
         return cpu->prefix_active && cpu->hlx_idx != 0u;
     }
-    if ((cpu->step >= Z80_CB_M1_T2 && cpu->step <= Z80_CB_M1_T4) ||
-        (cpu->step >= Z80_ED_M1_T2 && cpu->step <= Z80_ED_M1_T4)) {
-        return cpu->prefix_active && cpu->hlx_idx == 0u;
+    if (cpu->step >= Z80_CB_M1_T2 && cpu->step <= Z80_CB_M1_T4) {
+        return cpu->prefix_active && cpu->hlx_idx == 0u &&
+               (cpu->step != Z80_CB_M1_T2 || cpu->opcode == 0xCBu);
+    }
+    if (cpu->step >= Z80_ED_M1_T2 && cpu->step <= Z80_ED_M1_T4) {
+        return cpu->prefix_active && cpu->hlx_idx == 0u &&
+               (cpu->step != Z80_ED_M1_T2 || cpu->opcode == 0xEDu);
     }
     if (cpu->step >= Z80_M1_T2) {
         return !cpu->prefix_active && cpu->hlx_idx == 0u;
@@ -244,21 +285,56 @@ static z80_candidate_status service_bus(z80_candidate *candidate) {
     return Z80_CANDIDATE_OK;
 }
 
-z80_candidate_status z80_candidate_create(z80_candidate_bus_fn bus, void *userdata,
-                                          z80_candidate **out_candidate) {
+static z80_candidate_status candidate_create(
+    z80_candidate_bus_fn bus, void *userdata,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *failpoint,
+#endif
+    z80_candidate **out_candidate) {
     if (bus == NULL || out_candidate == NULL) return Z80_CANDIDATE_INVALID_ARGUMENT;
     *out_candidate = NULL;
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate *candidate = candidate_calloc(failpoint, 1u,
+                                                sizeof(*candidate));
+#else
     z80_candidate *candidate = calloc(1u, sizeof(*candidate));
+#endif
     if (candidate == NULL) return Z80_CANDIDATE_OUT_OF_MEMORY;
     candidate->bus = bus;
     candidate->userdata = userdata;
     candidate->pins = z80_init(&candidate->cpu);
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    candidate->test_failpoint = failpoint;
+#endif
     *out_candidate = candidate;
     return Z80_CANDIDATE_OK;
 }
 
+z80_candidate_status z80_candidate_create(z80_candidate_bus_fn bus, void *userdata,
+                                          z80_candidate **out_candidate) {
+    return candidate_create(bus, userdata,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+                            NULL,
+#endif
+                            out_candidate);
+}
+
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+z80_candidate_status z80_candidate_test_create(
+    z80_candidate_bus_fn bus, void *userdata,
+    z80_candidate_test_failpoint *failpoint, z80_candidate **out_candidate) {
+    if (out_candidate != NULL) *out_candidate = NULL;
+    if (failpoint == NULL) return Z80_CANDIDATE_INVALID_ARGUMENT;
+    return candidate_create(bus, userdata, failpoint, out_candidate);
+}
+#endif
+
 void z80_candidate_destroy(z80_candidate *candidate) {
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    if (candidate != NULL) candidate_free(candidate->test_failpoint, candidate);
+#else
     free(candidate);
+#endif
 }
 
 z80_candidate_status z80_candidate_reset(z80_candidate *candidate) {
@@ -354,8 +430,13 @@ z80_candidate_status z80_candidate_state_capture(const z80_candidate *candidate,
                : Z80_CANDIDATE_INVALID_SNAPSHOT;
 }
 
-z80_candidate_status z80_candidate_state_stage(const void *bytes, size_t length,
-                                               z80_candidate_state **out_state) {
+static z80_candidate_status state_stage(
+    const void *bytes, size_t length,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *failpoint, z80_candidate_state **out_state) {
+#else
+    z80_candidate_state **out_state) {
+#endif
     z80_t cpu = {0};
     uint64_t pins = 0u;
     uint64_t cycles = 0u;
@@ -365,17 +446,47 @@ z80_candidate_status z80_candidate_state_stage(const void *bytes, size_t length,
         !decode_cpu((const uint8_t *)bytes, &cpu, &pins, &cycles)) {
         return Z80_CANDIDATE_INVALID_SNAPSHOT;
     }
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_state *state = candidate_calloc(failpoint, 1u, sizeof(*state));
+#else
     z80_candidate_state *state = calloc(1u, sizeof(*state));
+#endif
     if (state == NULL) return Z80_CANDIDATE_OUT_OF_MEMORY;
     state->cpu = cpu;
     state->pins = pins;
     state->cycles = cycles;
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    state->test_failpoint = failpoint;
+#endif
     *out_state = state;
     return Z80_CANDIDATE_OK;
 }
 
+z80_candidate_status z80_candidate_state_stage(const void *bytes, size_t length,
+                                               z80_candidate_state **out_state) {
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    return state_stage(bytes, length, NULL, out_state);
+#else
+    return state_stage(bytes, length, out_state);
+#endif
+}
+
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+z80_candidate_status z80_candidate_state_test_stage(
+    const void *bytes, size_t length,
+    z80_candidate_test_failpoint *failpoint, z80_candidate_state **out_state) {
+    if (out_state != NULL) *out_state = NULL;
+    if (failpoint == NULL) return Z80_CANDIDATE_INVALID_ARGUMENT;
+    return state_stage(bytes, length, failpoint, out_state);
+}
+#endif
+
 void z80_candidate_state_discard(z80_candidate_state *state) {
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    if (state != NULL) candidate_free(state->test_failpoint, state);
+#else
     free(state);
+#endif
 }
 
 z80_candidate_status z80_candidate_state_rebind(z80_candidate_state *state,
