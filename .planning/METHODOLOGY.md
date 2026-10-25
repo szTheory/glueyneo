@@ -98,7 +98,7 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
-**Standing user direction, reaffirmed 2026-10-23 (PROJECT-D-45):** Target zero
+**Standing user direction, reaffirmed 2026-10-24 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
 passing machine evidence, close verify-work from that evidence and report the
 result. Do not invent an approval test or ask for a ceremonial confirmation of
@@ -107,6 +107,18 @@ verify-work workflow's all-auto-covered confirmation prompt and transition's
 redundant mark-complete prompt for an already authorized verification step.
 It does not auto-start the next named GSD step or phase: retain the separate
 workflow/model pause and concrete next command.
+
+Persist each verification's automation disposition in its UAT and active STATE:
+which machine claims are closed, their covered identity, the exact remaining
+observation and the evidence change that would reopen it. Reconcile historical
+`human_judgment` flags against later completed machine coverage rather than
+inheriting a stale handoff. Deduplicate the same residual across plans and
+requirements. Never interpret an automation request as a failed behavior or a
+positive human observation. A passing upstream capture campaign cannot close
+physical output or semantic recognition; repeating that unchanged campaign is
+not progress. Retain that narrow unknown until suitable new evidence exists,
+without regenerating gap plans or reopening closed machine checks. Phase07
+applies this disposition in its [UAT](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md).
 
 Optional brief gameplay is welcome when it can reveal a specific remaining
 subjective issue; it is not a prerequisite for machine-covered acceptance.

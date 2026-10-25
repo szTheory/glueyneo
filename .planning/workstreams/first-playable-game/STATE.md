@@ -2,8 +2,8 @@
 gsd_state_version: "1.0"
 milestone: first-playable-game
 status: verifying
-stopped_at: Phase07 execution complete7/7; one listening check pending verify-work
-last_updated: "2026-10-25T00:28:25Z"
+stopped_at: Phase07 verify-work partial;23 automated rows closed, one physical listening item blocked
+last_updated: "2026-10-25T00:53:24Z"
 last_activity: 2026-10-24
 state_head: 06a69855
 progress:
@@ -15,7 +15,7 @@ milestone_name: First Playable Game
 current_phase: 07
 current_phase_name: Sound and Scenario Qualification
 current_plan: 7
-last_activity_desc: All7 plans/17 tasks executed; final goalhuman_needed8/9, no implementation blocker. Current79/79 and clean public61/61 pass; one physical music/fire judgment pending. Next verify-work07 --ws first-playable-game.
+last_activity_desc: Named verify-work reconciled25 coverage entries to23 machine passes and one deduplicated physical blocker; focused native5/5, recorder12/12, replay1/1 and docs pass. No implementation or acceptance criteria changed; preserve closed evidence and await a new listening observation.
 ---
 
 # Project State
@@ -27,11 +27,40 @@ physical listening evidence pending.
 
 ## Current Position
 
-Phase07 execution complete:7/7 plans and17/17 tasks. The final goal assessment
-is `human_needed`,8/9 must-haves verified, with no implementation blocker.
-One normal-route listening judgment remains; Phase07 acceptance is incomplete.
-Next: `$gsd-verify-work 07 --ws first-playable-game` after user continuation.
-No GUI, named UAT, shipping or next-phase work starts automatically.
+Phase07 execution complete:7/7 plans and17/17 tasks. Named verify-work now
+records23 automated coverage passes and one blocked physical listening item.
+The goal assessment remains `human_needed`,8/9 must-haves verified; acceptance
+is incomplete. No implementation blocker or new gap plan was found.
+Resume `$gsd-verify-work 07 --ws first-playable-game` only when that item has
+new evidence. No GUI campaign, shipping or next-phase work starts automatically.
+
+## Durable verify-work disposition
+
+The user reaffirmed PROJECT-D-45 on2026-10-24: aim for zero human UAT, add
+unit/seam/integration/e2e/smoke evidence before handoff, and extend existing CI
+only for recurring fault value. METHODOLOGY.md and07-UAT.md record the policy
+and this phase's exact row dispositions.
+
+The installed classifier returned25 entries:22 automatic and three presented.
+Plan01's native buffer/lifecycle handoff was a historical dependency flag;
+later completed machine coverage resolves it. Plan05/Plan07 name the same
+physical residual, so they become one blocked row. Preserve original summaries;
+do not regenerate human checkpoints from them or reopen the23 closed rows.
+
+The61-file report fingerprint matches exactly. Fresh focused native CTest5/5
+passes in34.06s; recorder/route12/12, replay audio-binding1/1 and docs pass.
+The earlier full79/79, clean public61/61 and actual private/frontend results
+remain scoped to their retained identities; they were not reacquired here.
+Existing local/CI entrypoints already cover public sound, real consumers and
+stage/freshness controls. No duplicate lane or capture framework was added.
+
+The recorder is before device flush/mute. Repeating its passing campaign
+cannot answer physical speaker audibility or recognizable music/firing.
+No available agent tool supplies that physical/semantic observation. Only
+new adequate downstream evidence or one brief bound normal-route listening
+observation changes this blocker. An automation request is neither a sound
+failure nor a listening pass. Keep that one unknown honest; no unchanged
+campaign or new gap plan is queued. Administrative edits do not reopen UAT.
 
 ## Current evidence
 
@@ -93,10 +122,11 @@ preparation edits and old Phase06 handoffs remain untouched and unstaged.
 
 ## Routing and provenance
 
-Current authorized command: `$gsd-execute-phase 07 --ws first-playable-game`.
-Final configured execution gates are complete. The owner routes the current
-`human_needed` report to `$gsd-verify-work 07 --ws first-playable-game`.
-Pause here; do not auto-start that named step, shipping or another phase.
+Current authorized command: `$gsd-verify-work 07 --ws first-playable-game`.
+Execution gates are complete. Named verification has reconciled machine evidence
+and remains partial for the one physical item. Pause here; resume the same
+command after new evidence, without replaying closed checks. Do not auto-start
+shipping or another phase.
 
 [goal assessment](phases/07-sound-and-scenario-qualification/07-VERIFICATION.md),
 [one pending UAT item](phases/07-sound-and-scenario-qualification/07-UAT.md),
@@ -114,7 +144,7 @@ REQUIREMENTS.md, ROADMAP.md and METHODOLOGY.md own scope and workflow boundaries
 
 Last Activity:2026-10-24
 Last session:2026-10-24T23:46:00Z
-Stopped at: Execute07 complete; one physical listening judgment pending namedverify-work
+Stopped at: Verify07 partial;23 automated rows closed and one physical observation blocked
 Resume file: phases/07-sound-and-scenario-qualification/07-UAT.md
 
 ## Performance Metrics

@@ -178,7 +178,10 @@ active control. Sound/full scenario qualification remains Phase7.
 
 **Plans**: 7/7 plans executed; Plans07-01 through07-07 are complete.
 All17 execution tasks are complete across five waves. Goal verification is
-human_needed8/9; one physical listening judgment remains pending. Phase07 acceptance is incomplete.
+human_needed8/9. Named verify-work closes23 automated coverage rows and retains
+one physical listening blocker, deduplicated across SND-04/QUAL-02. Phase07
+acceptance is incomplete; do not repeat closed campaigns without relevant new
+evidence. See07-UAT.md for the durable disposition.
 
 Plans:
 
@@ -225,7 +228,7 @@ and useful reruns follow [DEVELOPMENT.md](DEVELOPMENT.md).
 |4. Public Playable Tracer|62/62|Complete|2026-10-12|
 |5. Selected MVS Boot| 4/4 | Complete    | 2026-10-20 |
 |6. Active Title Control| 4/4 | Complete    | 2026-10-23 |
-|7. Sound and Scenario Qualification|7/7|Execution complete; goalhuman_needed8/9, one listening item pending|—|
+|7. Sound and Scenario Qualification|7/7|Execution complete; goalhuman_needed8/9; UAT23 automated passes, one physical blocker|—|
 
 The38 retired Phase05 plans and33 execution summaries retain historical outcomes;
 their count does not establish a completed boot or a current execution backlog.
