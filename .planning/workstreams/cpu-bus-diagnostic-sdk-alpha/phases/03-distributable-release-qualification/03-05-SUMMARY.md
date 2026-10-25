@@ -88,6 +88,7 @@ coverage:
 duration: not measured
 completed: 2026-10-07
 status: halted
+last_resumed: 2026-10-25
 plan_head_before: 5978661188aeb98b5774fcca3d4f2421d90cf5f8
 plan_head_after: 00f7516ac4455a4eb3cd731ffbd5e676127d5911
 ---
@@ -131,3 +132,20 @@ Phase 03 remains incomplete. The hosted work resumes only after a first-time for
 ---
 *Phase: 03-distributable-release-qualification*
 *Recorded: 2026-10-07*
+
+## Resumed execution — 2026-10-25
+
+Task 2 remains halted after fresh hosted checks and in-scope release repairs at
+`0187b869c7a6299f2f7877fb36bbc37552aacfc3`. See the
+[execution receipt](03-EXECUTION-2026-10-25.md) for observed main/PR/App/protection
+state, failed attempts, exact changes, tests, independent review and the narrow
+resume condition. This supersedes the older instruction to approve PR #1,
+which is now closed; it does not pass the missing fork/approval/release criteria.
+The independent repair re-review found no remaining Critical or Warning findings.
+The last phase verdict remains historical gaps_found (13/20). No phase verifier,
+shipping, public push or publication was performed.
+
+Next, after a first-time fork contributor and independent GitHub approver are
+available (or the user explicitly changes that acceptance contract), run
+`$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha` to continue the same
+hosted task. Do not repeat implementation, accepted UAT or unchanged gap planning.

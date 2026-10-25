@@ -1,5 +1,7 @@
 # Phase 03 hosted qualification receipts
 
+**Current resumption (2026-10-25):** Plan 03-05 Task 2 remains halted. Main now contains the original implementation via PR #3; the App created release PR #4, whose CI exposed a repaired local version defect. Live protection requires zero approvals, differing from the recorded acceptance contract. See [dated execution and repair evidence](03-EXECUTION-2026-10-25.md) for exact SHAs, current observations, preserved failures and the resume condition. The dated observations below remain historical. No release is qualified.
+
 **Status: exact hosted SDK CI passed; Plan 03-05 Task 2 incomplete.**
 These observations qualify the named diagnostic SDK configurations at source
 `2c7926383222cee174ede5ddde06374b43002191`. They do not qualify a release, a platform range,
