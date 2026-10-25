@@ -8,11 +8,10 @@ status: provisional
 scope: "Development efficiency through Plan07-05; Phase07 execution remains incomplete"
 counts:
   decisions: 4
-  lessons: 8
+  lessons: 9
   patterns: 3
   surprises: 3
 missing_artifacts:
-  - 07-07-SUMMARY.md
   - 07-VERIFICATION.md
   - 07-UAT.md
 tags: [emulator-development, developer-efficiency, headless, shared-desktop, deterministic-replay, libretro, frontend-integration, audio, evidence-provenance]
@@ -21,8 +20,8 @@ tags: [emulator-development, developer-efficiency, headless, shared-desktop, det
 # Phase 07 Learnings: Sound and Scenario Qualification
 
 This is an interim extraction requested during execution, focused on development
-efficiency. It is not a completed-phase assessment. Plans01–06 are complete;
-Plan07 documentation/review remains in progress. The source artifacts own current implementation and
+efficiency. All seven execution plans are now complete; the phase goal and
+physical listening judgment remain pending, so this stays provisional. The source artifacts own current implementation and
 acceptance. Stable item IDs support later cross-project search; retain IDs for
 unchanged items when this file is regenerated. No sibling emulator has been
 inspected or changed for this extraction.
@@ -277,6 +276,33 @@ validators and add stale/mixed-source negative controls. Do not bypass an
 integration criterion to avoid a desktop check.
 **Source:** [Plan05 summary](07-05-SUMMARY.md); input repair50bfdc45,
 source-current actual audio controls plus reviewed custom fresh visual campaign.
+
+### GN-DEV-L009 — Evidence inputs include validators and their source fixtures
+
+Independent review found that the SDK source digest and dirty pathspec omitted
+the new replay evaluator and its test. The fix also includes the audio document
+now consumed by installed-package qualification. A small temporary-byte mutation
+test proves each dependency changes the digest and is included in the collector's
+Git dirty query. Identity-only synthetic artifacts are explicitly separate from
+runtime correctness evidence.
+
+The literal installed-consumer recipe caught a staged-only diagnostic filename;
+actual command execution repaired it. Later full tests caught the same source
+missing from temporary documentation fixtures. The source inventory also exposed
+one stale CPU-test hash in a second metadata document, while the rights inventory
+found missing/stale first-party records. Exact scoped repairs and negative
+controls preserved every rejection rather than weakening a gate. Final owned
+checks pass79/79; committed-source public checks pass61/61, with frontend not-run.
+
+**Transfer:** When a new validation seam reads a document/helper/source, include
+that input in evidence identity and test-fixture construction. Exercise literal
+instructions once through the real consumer; passing a similar staged recipe is
+not sufficient. Maintain explicit test inventories with current boundary-negative
+cases. Prefer a focused failing mutation and re-review to another broad emulator
+campaign; administrative identity repairs do not require new device acquisition.
+**Source:** [Plan07 summary](07-07-SUMMARY.md),
+[review/dispositions](07-REVIEW-DISPOSITION.md); f5e542e7,1c6fa1a7,
+72d4f8ed,d597e9ff,dc8a734a. No sibling repository was changed.
 
 ## Patterns
 
