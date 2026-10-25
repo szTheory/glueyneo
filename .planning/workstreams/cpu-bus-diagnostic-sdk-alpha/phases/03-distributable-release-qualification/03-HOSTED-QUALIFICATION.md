@@ -309,3 +309,27 @@ uses this trusted helper and original v0.2.0 sourcebe43c51350ba40a91d65c577c6c12
 Release-control passed and platform builds started. Final staged/downloaded
 bytes and publication remain pending; neither source tag nor existing assets
 were changed.
+
+### 2026-10-25 — actual draft snapshot/CLI seam
+
+Run40213095675 passed all3 platform SDK builds. Staging job121229027364 then
+failed before upload: `query-api` saves the canonical found/release wrapper,
+but `validate-draft` passed that wrapper directly to the inner-object validator.
+Expected manifest artifact12606601231 ZIP SHA256 is
+`d0c9b3de65c4e75b0546f5685b5a3c749a0ecfe530246fca492b3e955ce40404`.
+The stage App scope passed and revocation was observed. No assets or publication.
+PR11 candidate57f233b3123619bca12acd61a5029b0335ce979d unwraps only a canonical
+found snapshot and rejects malformed/absent state. Actual subprocess CLI tests
+first reproduced2failures; release-recovery now passes28controls. Protection,
+identity and exact-byte requirements remain unchanged; fresh review/CI pending.
+
+Publication direction: retain the original v0.2.0 tag/draft and failed runs as
+qualification history; use the fixed patch release from current reviewed main
+for first publication. GitHub's current [Update a release contract](https://docs.github.com/en/rest/releases/releases#update-a-release)
+requires Workflows write when the existing target differs in workflow files
+from the default branch. The requested App token has Contents write, so the
+old target should not be used to infer publication authority after workflow
+repairs. A new patch target with the current workflow avoids requesting a
+broader account grant and includes the repaired maintainer tools in its source.
+This is a documented API constraint, not an observed failed publish request;
+actual publication and downloads still must pass.
