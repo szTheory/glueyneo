@@ -1,0 +1,177 @@
+# Requirements: Glueyneo
+
+**Planning milestone:** v0.2 — Playable continuation and durable saves
+**Defined:** 2026-10-25
+**Status:** Confirmed by the user on 2026-10-25; roadmap creation and phase mapping pending.
+**Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
+
+## Scope and provenance
+
+The user selected continuation/persistence with AUD-02/03 repairs, then the
+existing bounded playable machine through both native and RetroArch consumers.
+The user requested independent upstream review and directed us to follow its
+synthesized recommendations. The [direction review](../../preparation/2026-10-25-continuation-persistence-direction.md)
+and [pinned frontend research](../../preparation/2026-10-25-continuation-frontend-research.md)
+record alternatives, primary sources, uncertainty and reopening conditions.
+They guide requirements without prescribing downstream APIs, encodings or plans.
+
+In this template, **v1 Requirements** means the current scoped deliverable,
+planning v0.2, not a stable 1.0 API. Planning v0.2 is distinct from the published
+SDK v0.2.1 package. Public package numbering is decided by the release workflow.
+[Archived v0.1 requirements](milestones/v0.1-REQUIREMENTS.md) retain their recorded
+acceptance identities. The deferred STATE-01 and SAVE-01 IDs are promoted and
+refined here; other category numbering continues without recycling IDs.
+
+The supported denominator is the existing diagnostic and original public
+fixture paths plus the already bounded selected-MVS playable scenario, as
+explicitly listed by downstream compatibility evidence. This adds no new game,
+BIOS, board or memory-card support. Snapshot import requires independently
+supplied matching immutable media; it does not redistribute that media.
+
+## v1 Requirements
+
+### Native playable continuation
+
+- [ ] **STATE-01**: A native integrator can restore a supported-boundary snapshot into a fresh loaded instance and obtain the same subsequent guest effects, video, PCM and deterministic timing as uninterrupted execution for identical future inputs.
+- [ ] **STATE-02**: A maintainer can reproduce supported continuation in a fresh process and across distinguishable independent instances, without relying on surviving host pointers, callbacks or hidden process state.
+- [ ] **STATE-03**: A native integrator receives bounded, actionable rejection of malformed, truncated, oversized or semantically invalid snapshot data without changing the live machine's subsequent continuation or persistence ownership.
+- [ ] **STATE-04**: An integrator can identify snapshot-format, replay-behavior, durable-save and public-ABI compatibility separately, and incompatible media/profile/configuration or state identities are rejected before live-state mutation.
+
+### Durable MVS backup RAM
+
+- [ ] **SAVE-01**: A user can reopen supported MVS backup RAM in a fresh process and a guest demonstrably consumes prior guest writes; this claim is separate from restoring a game position with a snapshot.
+- [ ] **SAVE-02**: A native host can distinguish current dirty data from stale, duplicate, reordered or foreign-instance/load/restore-branch acknowledgments, so old work cannot mark newer pending data clean.
+- [ ] **SAVE-03**: A native host has explicit save ownership across reset, failed import/replacement, successful replacement, unload and destruction; reset retains backup RAM and no lifecycle call silently claims a disk commit.
+- [ ] **SAVE-04**: A user of a small reference host persistence path gets ordered commits to one authoritative save slot; tested write/flush/replacement failures and process interruptions preserve the prior committed save or report a detectable incomplete commit, and never acknowledge uncommitted data as durable.
+
+### RetroArch consumer
+
+- [ ] **FRONT-01**: A user of the pinned actual RetroArch configuration can save and restore the existing bounded playable machine through libretro serialization, with continuation and buffer-size behavior matching the supported native contract.
+- [ ] **FRONT-02**: A user of that frontend can retain supported backup RAM across content restart, while the exposed save-memory buffer remains valid for the frontend's retention period across successful and rejected state loads.
+- [ ] **FRONT-03**: A frontend user can identify and exercise full historical-SRAM restoration and the frontend's explicit current-SRAM-preservation setting as distinct policies, with exact-continuation and disk-write guarantees stated separately.
+
+### Evidence and bounded repairs
+
+- [ ] **EVID-05**: A maintainer can run automated continuation, isolation and import-safety regressions whose negative controls detect meaningful omitted state and whose hostile-input coverage reaches nested chip payloads.
+- [ ] **EVID-06**: A maintainer gets the documented evidence-validation error for null and other non-object rows, covered by boundary regressions, while invalid evidence continues to fail closed (AUD-02).
+- [ ] **BUILD-05**: An integrator can install and link an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually repairing missing sanitizer-runtime link requirements; ordinary packages remain uninstrumented (AUD-03).
+
+### Usable and traceable delivery
+
+- [ ] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
+- [ ] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
+
+## Acceptance interpretation
+
+- STATE-01 includes future-affecting CPU, board, video, Z80, YM2610, timer,
+  calendar, clock-carry and PCM conversion state, wherever the supported path
+  uses them. It excludes serialized host addresses, active output buffers and
+  frontend device queues. Capture is at supported completed-call boundaries,
+  without advancing the guest merely to serialize. Field inventories and the
+  exact safe boundaries belong to phase discussion/design.
+- STATE-04 requires a canonical encoding with explicit byte order independent
+  of host struct layout, padding and pointer values. Native exchange claims
+  name the build/toolchain/platform combinations actually tested; canonical
+  encoding alone does not establish cross-build or cross-platform support.
+- Full snapshot restoration intentionally restores historical guest backup RAM.
+  SAVE-02 ownership/ACK lineage remains outside guest snapshots. State loading
+  itself does no filesystem work; subsequent host publication of restored
+  bytes is an explicit documented policy. Native hosts order writes and resolve
+  pending work before changing save branch/slot. A rejected stale ACK alone
+  cannot undo an obsolete disk write that was already allowed to commit.
+- SAVE-04 can use a synchronous reference consumer. It does not require a
+  general asynchronous writer framework, multiple concurrent authoritative
+  writers, cross-process merging, or a database. Its crash claims name the
+  exercised commit stages, OS/filesystem and recovery behavior; process
+  interruption is not a universal power-loss proof. Core code remains free of
+  filesystem, wall-clock, device and network dependencies.
+- FRONT-01 uses a serialization-size bound valid from successful content load
+  through unload. FRONT-02 respects the frontend's retained raw pointer and
+  external writes, not just guest write hooks. FRONT-03 must not attribute the
+  native ACK protocol to RetroArch's conventional SAVE_RAM interface or claim
+  exact historical continuation when a frontend deliberately preserves current
+  SRAM. Native payloads and frontend file containers remain distinct.
+- Native output comparisons and original guest effects establish continuation
+  of this emulator, not independent hardware accuracy. Include nontrivial
+  audio/timer/filter/interrupt phases, repeated restoration, malformed state,
+  allocation failure, old-state-after-new-save and stale-ACK cases. A
+  serialize/deserialize byte roundtrip alone is insufficient. Seek zero
+  required human UAT for machine-observable criteria; optional brief play is
+  distinct from acceptance evidence.
+- Use rights-audited original public fixtures for recurring CI. Extend
+  continuation evidence locally to the existing selected private MVS scene;
+  do not require it to demonstrate an invented save-game feature or publish
+  proprietary states/captures. Existing media/audio/gameplay evidence is an
+  input baseline, not proof of new snapshot or persistence behavior.
+- DEL-06 qualifies the actual intended public source/package, including the
+  already approved narrow private-interface ymfm C++ exception and notices.
+  Public SDK v0.2.1 and the later local playable tree are different identities.
+  Reuse release gates rather than constructing a new release system; no private
+  history push or broad new platform qualification is implied.
+
+## v2 Requirements
+
+Deferred beyond this milestone; current-source evidence will select the next
+deliverable rather than assigning it phases here.
+
+- **HW-01**: Expand banking/protection/raster/audio/peripheral families from minimal public regressions and explicitly qualified hardware evidence, preserving original slowdown.
+- **INTEG-01**: Demonstrate a real Playstead/shared-host consumer, with its process/FFI, save-directory, flush, loss-window and graceful-stop contract qualified in that host's separately authorized scope.
+- **PERF-01**: Optimize representative measured workloads with behavior-equivalence evidence and controlled-host budgets before adding architecture-specific acceleration; retain the dormant host-contention seed for a matching milestone.
+
+The earlier interactive PLAY/HOST outline was completed in the separate First
+Playable Game workstream; do not recreate it as pending v0.2 requirements.
+AUD-01/04 remain deferred as recorded in the [closeout](milestones/v0.1-CLOSEOUT.md#debt-disposition);
+AUD-05 is reconciled metadata and AUD-06 remains the historical identity
+override, not a repair obligation or fresh-HEAD qualification.
+
+## Out of Scope
+
+| Feature | Reason |
+|---------|--------|
+| New games/BIOS/board profiles, broad AES support or Neo Geo memory cards | This milestone qualifies restoration/persistence of existing modeled behavior. |
+| Capture during active native execution or a host callback | Completed-call snapshots still retain any in-progress secondary-chip microstate; arbitrary capture during execution is outside consumer needs. |
+| Rewind, run-ahead, rollback netplay, user replay recording/file ecosystem | State foundations do not qualify these separate features; replay identity here describes continuation semantics. |
+| Permanent cross-version ABI/state compatibility or general migration tooling | Admit only explicitly tested compatibility combinations; no accidental blanket promise. |
+| New serializer/compression/database dependencies, generic state framework, C rewrite of ymfm | No demonstrated benefit justifies the extra scope or dependency tree. |
+| Cloud sync, multi-writer save conflict resolution, distributed persistence | One authoritative host writer per save slot bounds correctness and cost. |
+| Guaranteed preservation of newer disk saves under every frontend setting | Intentional guest rollback, frontend policy and host commit guarantees differ. |
+| All-device power-loss durability or external emulator save-file interoperability | Requires independent platform/format evidence beyond fresh-process reopening. |
+| GUI/shared-host application, native core filesystem/device/network ownership | Existing host/core boundaries remain in force. |
+| New performance, original-silicon fidelity or broad platform claims | Require representative measurements and their own tested denominator. |
+| Commercial media, game-derived snapshots or private captures in Git/public CI/releases | No established redistribution right; local evidence remains private. |
+| Rebuilding frozen evidence or reopening accepted historical source overrides | Preserve failures and recorded identities; repair only the two selected live defects. |
+
+## Traceability
+
+Requirements confirmed; awaiting installed roadmapper execution. No phase
+allocation or plan is created by this requirements document. Continue after archived Phase 03
+within this workstream, carrying `--ws cpu-bus-diagnostic-sdk-alpha` through all
+downstream commands.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| STATE-01 | Unallocated | Pending |
+| STATE-02 | Unallocated | Pending |
+| STATE-03 | Unallocated | Pending |
+| STATE-04 | Unallocated | Pending |
+| SAVE-01 | Unallocated | Pending |
+| SAVE-02 | Unallocated | Pending |
+| SAVE-03 | Unallocated | Pending |
+| SAVE-04 | Unallocated | Pending |
+| FRONT-01 | Unallocated | Pending |
+| FRONT-02 | Unallocated | Pending |
+| FRONT-03 | Unallocated | Pending |
+| EVID-05 | Unallocated | Pending |
+| EVID-06 | Unallocated | Pending |
+| BUILD-05 | Unallocated | Pending |
+| DOC-03 | Unallocated | Pending |
+| DEL-06 | Unallocated | Pending |
+
+**Coverage:**
+- v1 requirements: 16 total
+- Mapped to phases: 0
+- Unmapped: 16, expected before roadmap creation
+
+---
+*Requirements defined: 2026-10-25*
+*Last updated: 2026-10-25 after explicit user confirmation of all 16 requirements.*
