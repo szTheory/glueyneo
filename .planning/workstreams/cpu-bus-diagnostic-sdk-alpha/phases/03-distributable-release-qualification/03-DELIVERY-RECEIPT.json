@@ -525,7 +525,15 @@
   "selected_scope": "public-main diagnostic SDK; later local gameplay/audio source excluded",
   "shipping_triage": {
     "date": "2026-10-25",
-    "new_docs_reconciliation": "in progress",
+    "new_docs_reconciliation": {
+      "ci": "success",
+      "ci_run": 40223938356,
+      "head": "be9ceb1e869798c42f7219864a9e8f7db0814000",
+      "independent_review": "clean; CR-01 dispositioned by explicit unsupported UNC/custom-network workspace claim",
+      "merge_commit": "b6319a251c535e24d214745396ca7e8e1fb92177",
+      "pr": 14,
+      "scope": "README/docs only; release tag/assets unchanged"
+    },
     "open_issues": 0,
     "open_prs": [
       {

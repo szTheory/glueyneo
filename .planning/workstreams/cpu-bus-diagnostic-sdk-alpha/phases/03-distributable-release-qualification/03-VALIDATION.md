@@ -121,3 +121,7 @@ The earlier manual-only hosted row is resolved by these live automated receipts.
 | Gaps found | 0 |
 | Resolved | 1 |
 | Escalated | 0 |
+
+## Current regression disposition
+
+`03-REGRESSION-RECEIPT.json` records a fresh released-source diagnostic matrix pass (43cases/1,440assertions/10lanes). The configured root CTest also ran:75/79 initially passed in209.14s; the README phrase regression and stale archived-workstream/security-row bookkeeping were repaired and all3 focused checks pass. The sole remaining frozen Phase01 source-manifest mismatch is the already-disclosed pre-admission historical baseline, not a runtime regression or current SDK oracle; it remains preserved and is not claimed green. No accepted hardware/FPG UAT or frozen source qualification is reopened. Exact released-source CI and real downloaded consumers are the current delivery acceptance evidence.

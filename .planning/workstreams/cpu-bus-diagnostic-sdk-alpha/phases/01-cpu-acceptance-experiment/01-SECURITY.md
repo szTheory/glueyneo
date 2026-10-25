@@ -5,8 +5,12 @@ status: verified
 threats_open: 0
 asvs_level: 1
 created: "2026-10-01"
-updated: "2026-10-04"
+updated: "2026-10-25"
 ---
+
+## Current register reconciliation — 2026-10-25
+
+The active T-01-15-03 row now reflects the candidate-only supersession already documented below and accepted by Phase01's2026-10-05 whole-goal verifier. This is an administrative consistency repair, not a new hardware decision, runtime change, source recollection or acceptance rerun. The prior file, including the original HIGH/open row and dated sign-offs, is preserved verbatim in `history/01-SECURITY-before-register-reconciliation-2026-10-25.md`. Historical prose below remains dated evidence; it does not undo the later bounded candidate admission. Original-silicon saved PC stays unknown.
 
 ## Historical frontmatter (Plan 01-21)
 
@@ -96,7 +100,7 @@ created: "2026-10-01"
 | T-01-14-04 | Repudiation | Final decision | medium | mitigate | Unqualified seal on blockers, preserved counterexamples, append-only accounting (`tools/owned_cpu/acceptance.py:345`, `experiments/owned_cpu/REVIEW.md:28`, `tools/owned_cpu/contract.py`) | closed |
 | T-01-15-01 | Spoofing | Primary-source interpretation | high | mitigate | Exact manual hashes/pages/applicability and independent unresolved challenge (`experiments/owned_cpu/illegal-reconciliation.json`, `experiments/owned_cpu/REVIEW.md:84,114`) | closed |
 | T-01-15-02 | Tampering | Contract and ledger | high | mitigate | Frozen-root/history checks and tamper/accounting regressions; no contract revision occurred (`tools/owned_cpu/contract.py:208`, `tests/owned_cpu/test_contract.py:46,62,186`) | closed |
-| T-01-15-03 | Elevation | ILLEGAL frame writes | high | mitigate | Planned narrow dispatch repair and direct frame/bus assertions are withheld; `cpu.c:479` still stacks `instruction_pc`, and `test_timing.c:264-276` retains only the old `$100` assertion. Fresh lanes do not implement this mitigation (`experiments/owned_cpu/REVIEW.md:63,114`) | open |
+| T-01-15-03 | Elevation | ILLEGAL frame writes | high | mitigate | Closed for the accepted bounded candidate only: exact0x4AFC is explicitly unsupported before frame/vector side effects, as the current supersession below and 01-29-ADMISSION-SECURITY.md establish. Phase01 whole-goal verification admitted that bounded subset on2026-10-05. Original-silicon saved PC remains unknown; the original frame repair was not implemented or qualified. The original open row is preserved in history/01-SECURITY-before-register-reconciliation-2026-10-25.md. | closed |
 | T-01-15-04 | Repudiation | Intermediate source identities | high | mitigate | Preceding hashes/handoff and independent exact-final binding (`experiments/owned_cpu/illegal-reconciliation.json:220,273`, `experiments/owned_cpu/REVIEW.md:5`) | closed |
 | T-01-15-05 | Information disclosure | Downloaded sources/evidence | medium | mitigate | Distribution bounds, sanitized paths, original summaries/hashes only (`tools/owned_cpu/inventory.py:74,112`, `tools/owned_cpu/acceptance.py:54`) | closed |
 | T-01-15-06 | Denial of service | Qualification/resource gates | medium | mitigate | Finite test/collector timeouts, budget and pause gates (`experiments/owned_cpu/CMakeLists.txt:128`, `tools/owned_cpu/acceptance.py:58`, `tools/owned_cpu/contract.py:208,415`) | closed |

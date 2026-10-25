@@ -78,3 +78,7 @@ The authored-register/zero-open/L1 short-circuit applies: no deeper auditor is r
 | Threats found | 15 |
 | Closed | 15 |
 | Open | 0 |
+
+## CR-01 bounded workspace disposition
+
+The final code review identified unsupported UNC/custom network profile roots beyond the scanner/workspace guard's finite patterns. The release-guide claim is narrowed to the tested neutral local-drive workspace; clean scans do not qualify other layouts. No UNC packaging support is admitted. A supplementary targeted scan of all284 files across4 published archives found0 known UNC profile-root forms in byte text and UTF-16LE at both alignments (`03-PUBLISHED-UNC-CHECK.json`). This is bounded evidence, not universal absence proof. The privacy mitigation remains closed for the actual neutral CI/release profiles; future network-workspace support requires its own guard/scanner regressions and artifact evidence. No runtime change, permission expansion or artifact replacement was made.

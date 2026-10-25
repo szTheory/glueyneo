@@ -5,7 +5,9 @@ delivers an offline-installable C17 library, a headless runner, and one bounded,
 firmware-free CPU/bus diagnostic. The published [v0.2.1 diagnostic SDK](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1)
 at public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334` has Linux x86_64/GNU,
 macOS arm64/AppleClang and Windows x86_64/MSVC download/consumer evidence.
-That release is separate from the newer local gameplay/audio implementation.
+Local package checks do not qualify a platform support matrix or release artifact;
+the hosted receipts qualify only the exact profiles above. That release is
+separate from the newer local gameplay/audio implementation.
 The local checkout's manifest/package version below is not a claim that its
 later source was released or qualified by those artifacts.
 

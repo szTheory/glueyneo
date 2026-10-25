@@ -1,0 +1,49 @@
+{
+  "aggregate": {
+    "assertion_count": 1440,
+    "case_count": 43,
+    "lane_execution_count": 10
+  },
+  "command": "python3 tools/verify_sdk.py --suite matrix",
+  "configured_root_check": {
+    "acceptance_gate": "Released-source ordinary SDK diagnostic/consumer matrix passes43cases1440assertions10lanes; exact hosted CI40222108429 passes6matrixlanes. No owned runtime changes made in this delivery step.",
+    "command": "ctest --preset owned-debug --output-on-failure",
+    "duration_seconds": 209.14,
+    "focused_rerun": {
+      "duration_seconds": 0.08,
+      "passed": 3,
+      "tests": 3
+    },
+    "initial_failures": [
+      {
+        "disposition": "README contract phrase restored with narrow hosted scope; focused rerun passed",
+        "test": "sdk_package_docs_readme"
+      },
+      {
+        "disposition": "same README repair; focused rerun passed",
+        "test": "sdk_package_capabilities"
+      },
+      {
+        "disposition": "stale CMake workstream cache retargeted to current SDK; superseded Phase01 candidate-only row reconciled with already accepted disposition; exact previous file preserved; focused rerun passed",
+        "test": "planning_security_register_consistency"
+      },
+      {
+        "disposition": "known historical Phase01 frozen source manifest differs at CMakeLists.txt/tests/owned_cpu/ORACLE.md; pre-admission artifact, not current SDK acceptance oracle; baseline preserved, not regenerated or claimed green",
+        "test": "owned_cpu_inventory_check"
+      }
+    ],
+    "outcome": "75/79 pass initially; failures retained",
+    "scope": "newer local gameplay tree, separate from released diagnostic source"
+  },
+  "duration_seconds": 7.021528,
+  "outcome": "pass",
+  "prior_attempt": {
+    "command": "python3 tools/verify_sdk.py --suite matrix --lane macos-appleclang",
+    "disposition": "local machine cannot claim GitHub-hosted image; local default selector passes without inventing a hosted identity; exact hosted matrix remains CI40222108429",
+    "exit_code": 1,
+    "outcome": "unknown",
+    "reason": "local execution did not identify a GitHub hosted runner image"
+  },
+  "scope": "released public diagnostic source; native API lifecycle/boundaries/isolation and installed static/shared C/C++ consumers",
+  "source_revision": "fdc241e0f554d61c7a270cad141fd51c2aa2b334"
+}
