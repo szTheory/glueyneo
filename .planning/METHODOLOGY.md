@@ -118,7 +118,7 @@ positive human observation. A passing upstream capture campaign cannot close
 physical output or semantic recognition; repeating that unchanged campaign is
 not progress. Retain that narrow unknown until suitable new evidence exists,
 without regenerating gap plans or reopening closed machine checks. Phase07
-applies this disposition in its [UAT](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md).
+applies this disposition in its [UAT](milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md).
 
 Optional brief gameplay is welcome when it can reveal a specific remaining
 subjective issue; it is not a prerequisite for machine-covered acceptance.
@@ -325,7 +325,7 @@ The user retired the finite observation/qualification protocol on 2026-10-16.
 Its old plans, controllers and receipts preserve history; they confer no
 current development permissions and must not be resumed or copied into future
 plans. Use the active workstream's ordinary [development
-contract](workstreams/first-playable-game/DEVELOPMENT.md) and the installed GSD
+contract](milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md) and the installed GSD
 workflow. A development invocation does not need a single-use owner, admission,
 publication, coordinator capture or pin.
 

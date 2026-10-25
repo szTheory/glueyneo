@@ -214,13 +214,13 @@ No audio window was repeated or relabeled a new observation. All eight visual
 predicates and the music/fire/release aggregate pass. Exact code/dependency,
 configuration, media, input and output identities remain bound in ignored local
 records; no private identities, PCM, captures or derived features are published.
-The execution record is [Plan07-05](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-05-SUMMARY.md).
+The execution record is [Plan07-05](../.planning/milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-05-SUMMARY.md).
 
 The separate listening observation confirms representative scene music and
 firing effects during brief normal-route playback. Recorder non-silence, an
 active route and byte equality alone cannot supply that judgment. Muted/disabled
 recording can stay non-silent at this upstream stage; no physical silence is
-asserted. [Phase07 UAT](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md)
+asserted. [Phase07 UAT](../.planning/milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md)
 records the observation and acceptance. Intermittent slowdown under reported
 heavy host load was not diagnosed or qualified as performance.
 

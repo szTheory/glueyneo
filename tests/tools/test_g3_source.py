@@ -17,7 +17,7 @@ import g3_source as G
 import private_paths as Q
 import public_content as P
 
-PLAN = ROOT / ".planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-27-PLAN.md"
+PLAN = ROOT / ".planning/milestones/ws-first-playable-game-2026-10-24/retired/2026-10-16-development-workflow/phase05/05-27-PLAN.md"
 COMMIT = "63c1d2c217887c35de68f847ed0db59de6c6250e"
 PATH = "tools/verify_playable.py"
 SUFFIX_NAME = "." + "tm" + "p"

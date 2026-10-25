@@ -989,11 +989,13 @@ def _markdown_table_rows(document: str, header: str) -> list[list[str]]:
     return rows
 
 
-FRONTEND_EVIDENCE = Path(
-    ".planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-FRONTEND-RECEIPT.json")
+# The accepted workstream is archived; its committed review ancestry retains
+# the original paths. Keep evidence lookup separate from historical Git lookup.
+PHASE_DIRECTORY = Path(".planning/milestones/ws-first-playable-game-2026-10-24/phases/04-public-playable-tracer")
+PHASE_HISTORY_DIRECTORY = Path(".planning/workstreams/first-playable-game/phases/04-public-playable-tracer")
+FRONTEND_EVIDENCE = PHASE_DIRECTORY / "04-FRONTEND-RECEIPT.json"
 GUIDE = Path("docs/first-playable-build.md")
-VALIDATION = Path(".planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-VALIDATION.md")
-PHASE_DIRECTORY = Path(".planning/workstreams/first-playable-game/phases/04-public-playable-tracer")
+VALIDATION = PHASE_DIRECTORY / "04-VALIDATION.md"
 SECURITY = PHASE_DIRECTORY / "04-SECURITY.md"
 REVIEW = PHASE_DIRECTORY / "04-REVIEW.md"
 DISPOSITION = PHASE_DIRECTORY / "04-REVIEW-DISPOSITION.md"
@@ -1791,8 +1793,16 @@ def _review_round_anchor(finding_id: str, source_root: Path, repository: Path, h
         return _reviewed_revision((source_root / REVIEW).read_text(encoding="utf-8")), "04-REVIEW.md reviewed_revision"
     round_number = match.group("round")
     name = "04-REVIEW-GAPS.md" if not round_number else f"04-REVIEW-GAPS-R{round_number}.md"
-    added = _git_stdout(repository, ["log", "--diff-filter=A", "--format=%H", head, "--", (PHASE_DIRECTORY / name).as_posix()])
-    lines = added.split() if added else []
+    # Prefer the immutable original path so archiving cannot become a new
+    # review-round anchor. Avoid rename heuristics: separate rounds can have
+    # identical text. The archive path supports histories without the old path.
+    lines: list[str] = []
+    for directory in (PHASE_HISTORY_DIRECTORY, PHASE_DIRECTORY):
+        added = _git_stdout(repository, ["log", "--diff-filter=A", "--format=%H", head,
+                                         "--", (directory / name).as_posix()])
+        lines = added.split() if added else []
+        if lines:
+            break
     if not lines:
         return f"review round file {name} for {finding_id} is not committed at the checked head"
     return lines[-1], name

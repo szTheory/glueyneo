@@ -19,7 +19,7 @@ audio before fresh visual acquisition, rather than claiming a single new
 fourteen-window recording. Exact private media/configuration/output identities
 remain local. A separate bound normal-route session supplies the user's
 confirmation of recognizable music and firing effects; see
-[Phase07 UAT](../.planning/workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md).
+[Phase07 UAT](../.planning/milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md).
 This observation does not establish performance or broader compatibility.
 
 The public original sound guest separately exercises SSG and ADPCM-B through
@@ -862,7 +862,7 @@ Behavior in force:
   check independent of the charge.
 
 Demand record (D-07): the selected-run rerun after this change is identical to
-the historical05-08 diagnosis (see [retired Phase05 validation](../.planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md), "Plan 05-10 reruns"). VBlank was an
+the historical05-08 diagnosis (see [retired Phase05 validation](../.planning/milestones/ws-first-playable-game-2026-10-24/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md), "Plan 05-10 reruns"). VBlank was an
 inferred demand and was not confirmed; it is kept because the plan named it,
 sources pin it and regressions cover it, not because the selected run needed it.
 
@@ -1057,12 +1057,12 @@ branch forms, BIOS memory-test/input behavior, calendar access and status-byte
 reads while the owned CPU subset expanded. The instruction tables and cited
 regressions retain their own supported scope; those intermediate stops do not
 describe the current first blocker. See
-[retired Phase05 validation](../.planning/workstreams/first-playable-game/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md)
+[retired Phase05 validation](../.planning/milestones/ws-first-playable-game-2026-10-24/retired/2026-10-16-development-workflow/phase05/05-VALIDATION.md)
 for the dated observations and moved-neighbor controls.
 
 The observation-count limits, plan ownership handoffs and stop/replan rules in
 that record are retired. Current development follows
-[DEVELOPMENT.md](../.planning/workstreams/first-playable-game/DEVELOPMENT.md).
+[DEVELOPMENT.md](../.planning/milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).
 GAME-02 remains Pending; historical checks never established attract/start.
 
 ### Exception-entry timing table selection
@@ -1850,4 +1850,4 @@ A later post-repair observation reported a main-bus access fault without its
 exact access details. Successful selected continuation, audible output and
 Phase05 acceptance remain unqualified. The former observation-permission
 protocol is retired; current development follows
-[DEVELOPMENT.md](../.planning/workstreams/first-playable-game/DEVELOPMENT.md).
+[DEVELOPMENT.md](../.planning/milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).

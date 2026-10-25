@@ -1739,6 +1739,23 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
                 [f"review finding {finding} cites revision {anchor[:12]} equal to its review round anchor ({label})"])
             self.assertEqual(self.round_errors(finding, later, head, repository, commits[0]), [])
 
+    def test_workstream_archive_preserves_original_review_round_anchor(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="playable-archive-") as temporary:
+            repository = Path(temporary) / "repo"
+            with mock.patch.object(playable, "PHASE_DIRECTORY", playable.PHASE_HISTORY_DIRECTORY):
+                commits = self.rounds(repository)
+            old = repository / playable.PHASE_HISTORY_DIRECTORY
+            archived = repository / playable.PHASE_DIRECTORY
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            old.rename(archived)
+            subprocess.run(["git", "-C", str(repository), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(repository), "-c", "user.name=t", "-c",
+                            "user.email=t@example.invalid", "commit", "-qm", "archive workstream"], check=True)
+            anchor = (commits[2], "04-REVIEW-GAPS-R2.md")
+            self.assertEqual(playable._review_round_anchor("G2WR-01", repository, repository, "HEAD"), anchor)
+            self.assertEqual(playable._review_round_anchor("G2WR-01", repository, repository, commits[4]), anchor)
+            self.assertEqual(self.round_errors("G2WR-01", commits[3], "HEAD", repository, commits[0]), [])
+
     def test_g3wr_05_gap_round_two_closure_must_strictly_follow_its_round_file(self) -> None:
         self.check_round("G2WR-01", "04-REVIEW-GAPS-R2.md", 2)
 

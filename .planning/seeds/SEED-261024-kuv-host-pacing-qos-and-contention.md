@@ -53,10 +53,10 @@ results. Do not commit to a new scheduler, framework or core threading model.
 
 ## Breadcrumbs
 
-- [Development policy](../workstreams/first-playable-game/DEVELOPMENT.md#headless-development-and-shared-desktop): optimized vs Debug, host load and guest-time boundaries.
-- [Phase07 UAT](../workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-UAT.md): listening observation and unqualified slowdown context.
+- [Development policy](../milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md#headless-development-and-shared-desktop): optimized vs Debug, host load and guest-time boundaries.
+- [Phase07 UAT](../milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md): listening observation and unqualified slowdown context.
 - [Native sound contract](../../docs/audio-contract.md): conversion cost and frontend-owned device behavior.
-- [Roadmap](../workstreams/first-playable-game/ROADMAP.md): measured optimization and shared-host longer horizon.
+- [Roadmap](../milestones/ws-first-playable-game-2026-10-24/ROADMAP.md): measured optimization and shared-host longer horizon.
 
 ## Source notes
 

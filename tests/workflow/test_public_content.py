@@ -97,6 +97,40 @@ class PublicContentTests(unittest.TestCase):
                 self.assertTrue(row["rules"])
                 self.assertTrue(row["reason"])
 
+    def test_archived_history_disposition_retains_exact_blob_and_path_binding(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="public-content-archive-") as temp:
+            root = Path(temp)
+            original = ".planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-10-PLAN.md"
+            archived = original.replace("workstreams/first-playable-game", "milestones/ws-first-playable-game-2026-10-24")
+            target = root / original
+            target.parent.mkdir(parents=True)
+            target.write_text("/".join(("", "Us" + "ers", "placeholder", "sentinel.txt")), encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            def commit(message: str) -> None:
+                subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+                subprocess.run(["git", "-C", str(root), "-c", "user.name=Public User", "-c",
+                                "user.email=public@example.invalid", "commit", "-qm", message], check=True)
+            commit("original")
+            oid = subprocess.check_output(["git", "-C", str(root), "hash-object", original], text=True).strip()
+            (root / archived).parent.mkdir(parents=True)
+            target.rename(root / archived)
+            commit("archive")
+            entry = {oid: {"path": original, "rules": {"personal-path"}, "reason": "synthetic audited object"}}
+            with mock.patch.object(content, "HISTORY_FINDING_DISPOSITIONS", entry):
+                _, rows, _, _ = content._git_history(root)
+                self.assertTrue(any(row["object"] == oid and "reason" in row for row in rows))
+                # A changed blob remains a finding even at the admitted archive path.
+                with (root / archived).open("a", encoding="utf-8") as stream:
+                    stream.write(" changed")
+                commit("changed blob")
+                _, rows, _, _ = content._git_history(root)
+                self.assertTrue(any("reason" not in row for row in rows))
+                (root / archived).write_bytes(subprocess.check_output(["git", "-C", str(root), "cat-file", "blob", oid]))
+                (root / archived).rename(root / "other.md")
+                commit("unrelated path")
+                with self.assertRaisesRegex(content.ContentError, "no longer matches"):
+                    content._git_history(root)
+
     def test_tracked_plan_text_has_no_unaudited_privacy_finding(self) -> None:
         tracked = subprocess.run(
             ["git", "ls-files", "--", ".planning"], cwd=ROOT, check=True,

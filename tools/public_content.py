@@ -596,7 +596,12 @@ def _git_history(root: Path, revision: str = "--all") -> tuple[bytes, list[dict[
             disposition = HISTORY_FINDING_DISPOSITIONS.get(object_id)
             if disposition is not None:
                 actual_rules = set(result["findings"][0]["rules"] if result["findings"] else ())
-                if path != disposition["path"] or actual_rules != disposition["rules"]:
+                accepted_paths = {disposition["path"]}
+                original = ".planning/workstreams/first-playable-game/"
+                archived = ".planning/milestones/ws-first-playable-game-2026-10-24/"
+                if disposition["path"].startswith(original):
+                    accepted_paths.add(archived + disposition["path"][len(original):])
+                if path not in accepted_paths or actual_rules != disposition["rules"]:
                     raise ContentError("history-disposition", "a provenance-bound history disposition no longer matches its object")
                 dispositions.append({"object": object_id, "location": _safe_location(f"history/{path}"),
                                      "rules": sorted(disposition["rules"]), "reason": disposition["reason"]})
