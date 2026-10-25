@@ -1,16 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.2
-milestone_name: Playable continuation and durable saves
+current_phase: 04
+current_phase_name: Native playable continuation
 status: planning
-last_updated: "2026-10-25T21:13:13Z"
+stopped_at: "Phase 04 discussion complete (no implementation plan); phase itself incomplete. Next: $gsd-plan-phase 04 --ws cpu-bus-diagnostic-sdk-alpha"
+last_updated: "2026-10-25T21:25:43.780Z"
 last_activity: 2026-10-25
+last_activity_desc: "Phase 04 discussion complete: all four areas researched, recommendations adopted under user delegation, context/log verified. Pause before planning."
+state_head: 5f36873e466031f6ae08fb689047d8639df4fa70
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
   percent: 0
+milestone_name: Playable continuation and durable saves
+milestone: v0.2
 ---
 
 # Project State
@@ -20,15 +25,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.2 — Playable continuation and durable saves; all 16 requirements and the four-phase roadmap approved. Initialization complete; Phase 04 discussion is next.
+**Current focus:** v0.2 - Playable continuation and durable saves; Phase 04 discussion complete with 20 decisions in 04-CONTEXT.md. Phase 04 planning is next; no implementation plan executed.
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 04 (Native playable continuation), first of 4 v0.2 phases; not started
-Plan: None created; 0 implementation plans executed
+Phase: 04 (Native playable continuation), first of 4 v0.2 phases; context gathered, implementation incomplete
+Plan: None created; 0 implementation plans executed; discussion has no plan number
 Status: Ready to plan
-Last activity: 2026-10-25 — User approved the roadmap; milestone initialization complete with 16/16 requirements mapped to Phases 04–07. Pause before Phase 04 discussion.
+Last activity: 2026-10-25 - Phase 04 discussion complete: all four areas researched, recommendations adopted under user delegation, context/log verified. Pause before planning.
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
@@ -49,6 +54,7 @@ The user selected native and RetroArch continuation for the existing bounded pla
 Planning v0.2 is distinct from public package v0.2.1. The user explicitly confirmed all 16 requirements on 2026-10-25 (requirements commit `ac83a74c`) and then approved the four-phase roadmap; requirement text and acceptance interpretation are unchanged. Phases 04–07 continue this workstream after Phase 03, independently of sibling archived numbering. Phase 04 owns native continuation/safety, Phase 05 durable backup RAM, Phase 06 actual RetroArch policies, and Phase 07 usable source-bound delivery with bounded AUD-02/03 repairs. No phase plan or implementation exists for v0.2. The shared PROJECT.md/config and frozen v0.1 archive remain outside this roadmap edit. Skip duplicate generic ecosystem research; use the two dated source reviews and retain historical shared research unchanged.
 
 Machine-observable acceptance targets zero required human UAT in all phases; no v0.2 machine claim has passing evidence yet. Require complete nonzero audio/timer/filter state, fresh-process/isolation and nested hostile-input/atomic rejection evidence. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
+- [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. No runtime qualification yet.
 
 ### Pending Todos
 
@@ -76,12 +82,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-25
-Stopped at: v0.2 milestone initialization complete after requirements and roadmap approval; coverage 16/16; pause before Phase 04 discussion.
-Resume file: None
+Last session: 2026-10-25T21:25:24.866Z
+Stopped at: Phase 04 discussion complete (no implementation plan); phase itself incomplete. Next: $gsd-plan-phase 04 --ws cpu-bus-diagnostic-sdk-alpha
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-CONTEXT.md
 
 ## Operator Next Steps
 
-`$gsd-discuss-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-plan-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-The initialization step is complete. Pause here for user direction/model selection; do not start discussion automatically. Phase 04 is incomplete and has no plan. No discuss/plan/execute step has started. Do not rerun the milestone switch or reopen the v0.1 archive.
+Phase 04 discussion is complete, with 20 decisions and a verified context/log. No implementation plan was completed or executed; the phase itself remains incomplete (0/4 milestone phases). Pause here for user direction/model selection before planning. Do not rerun milestone initialization or reopen the v0.1 archive.
