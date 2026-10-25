@@ -5,11 +5,11 @@ milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
 current_phase_name: Distributable release qualification
 status: executing
-stopped_at: "Plan 03-05 Task 2 resumed: local release repairs committed; hosted gate still awaits independent actors and delivery evidence"
-last_updated: "2026-10-25T13:53:48Z"
+stopped_at: "Public PR #5 and exact-SHA review/CI are green; awaiting actor-policy decision before protected merge/release qualification"
+last_updated: "2026-10-25T14:44:48Z"
 last_activity: 2026-10-25
-last_activity_desc: "Resumed Task 2, repaired manifest-version consumers and archive completeness, added existing-lane CI guards, retained narrow hosted halt"
-state_head: 288f38363e00acbd10caeb3b6b2d7154c74abeac
+last_activity_desc: "Prepared clean public SDK repair PR #5, captured green exact-SHA aggregate and independent review, added automated App-token scope guard"
+state_head: c4b291ce6d5476e10e1a244971f611ebd5b6d470
 progress:
   total_phases: 3
   completed_phases: 2
@@ -32,8 +32,8 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 
 Phase: 03 (Distributable release qualification) — EXECUTING
 Plan: 5 of 5
-Status: Plan 03-05 Task 2 remains halted after fresh hosted observation and local repairs. The last whole-phase verdict is the historical 2026-10-07 gaps_found (13/20); no new phase verifier ran.
-Last activity: 2026-10-25 — Fixed release-version consumers, source archive dependency closure, SDK notices and scanner false positives at 0187b869; added guards to the existing Linux Clang CI job. Focused independent review has no remaining Critical/Warning findings. See [execution evidence and resume condition](phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md). No new hosted run, public push or release occurred. Resume only after first-time fork/reviewer prerequisites or the acceptance contract change.
+Status: Plan 03-05 Task 2 has a concrete green public repair and remains halted at the pending actor-policy decision before merge/release. Phase 03 is incomplete; its last whole-phase verdict is historical gaps_found (13/20), not a current release verdict.
+Last activity: 2026-10-25 — Clean public-main draft PR #5 at 7746619fa4b794e84414b6bbf5474a438f934d0b passes all six matrix lanes, public-content and required ci-policy. Exact-head independent review has no remaining Critical/Warning findings; downloaded aggregate artifact/digest and technical merge-readiness policy pass. New App scope guard is fixture-tested/reviewed; actual trusted-token execution awaits merge. See [unblock receipt](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md). No merge, protection change, release or named workflow transition occurred.
 
 Progress: [███████░░░] 67% (two of three phases complete)
 
@@ -157,7 +157,7 @@ None yet.
 - Preserve the historical odd-IRQ, fixture-UBSan, reset-accounting/NMI, BSD address-error and malformed-state/zero-request counterexamples.
 - Both original Musashi adaptation attempts are consumed. Do not repeat them automatically.
 - Original-silicon saved PC, unsupported platforms, public persistence formats, board/BIOS compatibility, and gameplay performance remain unknown or outside scope. WR-01 is a documentation warning carried into the Phase 02 plan; it does not block bounded CPU acceptance.
-- Plan 03-05 Task 2 remains halted. Fresh 2026-10-25 observation: PR #1 closed; implementation merged via PR #3; App-created PR #4 proposes 0.2.0 and its CI failed on the locally repaired consumer-version defect. Main CI passed only at its recorded SHA. The release-control job and token-revocation log were observed, but App scope/lifetime, first-time fork, independent GitHub approval, actual staged/recovered release and verified downloads remain pending. Protection now requires zero GitHub approvals, differing from the recorded acceptance contract; this run changed no policy. Zero forks and owner-only collaborators supply no independent actors. Preserve the [dated execution receipt](phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md), historical verifier and failed runs. Do not create another gap plan, replay accepted UAT, bypass protection, or push original private local refs.
+- The public SDK repair is ready as draft PR #5 with exact-head CI/review/technical readiness passing. The remaining immediate checkpoint is the user's pending decision: use independent exact-SHA GSD review instead of a second GitHub approver and defer the live first-time fork trial, retaining strict green main, read-only/no-secret PRs, first-time approval settings and all release artifact gates. Silence is not approval. If approved, amend affected acceptance wording and continue this existing Task 2 through protected merge and actual staged/retry/downloaded release qualification. If retained, wait for actors using this already-tested candidate; do not repeat its implementation/CI/gap planning. Effective App-token scope will be checked automatically on trusted runs; installation-wide grant and actual expiry are not claimed. Private local refs must never be pushed. See [unblock evidence](phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md).
 
 ## Deferred Items
 
@@ -169,10 +169,10 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 
 ## Session Continuity
 
-Last session: 2026-10-25T13:53:48Z
-Stopped at: Execute-phase 03 resumed Plan 03-05 Task 2 and committed local release repairs plus exact hosted observations. Phase 03 remains incomplete; the historical gaps_found (13/20) verdict is unchanged.
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-EXECUTION-2026-10-25.md
+Last session: 2026-10-25T14:44:48Z
+Stopped at: User requested unblocking. Prepared draft PR #5 from clean public main; all exact-head required CI and independent reviews pass. Awaiting the pending acceptance-policy answer before merge/release. Phase 03 and Plan 03-05 Task 2 remain incomplete.
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-UNBLOCK-2026-10-25.md
 
-Next command after a first-time fork contributor and independent GitHub approver/qualifying PR are available, or the user explicitly changes that acceptance contract: `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. Continue this halted task; do not repeat implementation, accepted UAT or unchanged gap planning. All machine-observable verification should remain automated; missing actor authority is a prerequisite, not a request for human test execution.
+Next action: answer the existing policy question (automated exact-SHA independent GSD review and deferred live fork trial, or retain separate actors). The answer continues the same Task 2; equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. Do not repeat the backport, review, known green CI, accepted UAT or unchanged gap planning. Public candidate head is 7746619fa4b794e84414b6bbf5474a438f934d0b; CI run 40202956057; aggregate artifact 12602537905; exact technical readiness receipts are preserved beside the unblock report. Source or head changes invalidate the corresponding review/check receipt.
 
-Publication concern carried forward: the First Playable Game archive recorded a pre-existing full-history scanner failure at its 512 MiB byte limit; no limit was relaxed and no history was removed. Source/SDK archive scans and bounded current-source controls pass for the local repair; they do not pass the full-history gate or qualify a release. See [archive limitations](../../milestones/ws-first-playable-game-2026-10-24/ARCHIVE.md). Branch `fix/sdk-release-version-and-archives` is local only; no shipping step was started.
+Publication scope: only the isolated public-main backport was pushed to draft PR #5. Root branch `fix/sdk-release-version-and-archives` still contains later local gameplay and private historical refs and was not pushed. The public candidate's full bounded history scan passes; the unrelated local all-history 512 MiB failure remains preserved. No scan limit/history was changed and no release was published. The optional GitHub installation-settings tab remains open at passkey authentication after automatic approval review rejected closing the marked handoff; it is not a prerequisite to the automated job-token scope check.
