@@ -94,8 +94,7 @@ enum {
     GN_STATE_REASON_PROFILE_IDENTITY = UINT32_C(14),
     GN_STATE_REASON_CONFIGURATION_IDENTITY = UINT32_C(15),
     GN_STATE_REASON_MEDIA_IDENTITY = UINT32_C(16),
-    GN_STATE_REASON_ALIAS = UINT32_C(17),
-    GN_STATE_REASON_OUT_OF_MEMORY = UINT32_C(18)
+    GN_STATE_REASON_ALIAS = UINT32_C(17)
 };
 #define GN_STATE_REASON_INSUFFICIENT_CAPACITY GN_STATE_REASON_CAPACITY
 #define GN_STATE_REASON_TRAILING_DATA GN_STATE_REASON_TRAILING_BYTES
@@ -358,9 +357,10 @@ GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
  * the lifetime of a loaded diagnostic instance and is independent of its
  * current PC/RAM. Capture writes exactly *out_written bytes and leaves the
  * remaining caller buffer untouched. On a failed capture, a non-aliased valid
- * out_written pointer is set to zero. detail may be NULL only when
- * detail_size is zero; otherwise detail_size must equal sizeof the v1 record.
- * For compatibility output, info_size must equal sizeof the v1 record.
+ * out_written pointer is set to zero. The size_t count/capacity pointers and
+ * sized records must have their natural alignment. detail may be NULL only
+ * when detail_size is zero; otherwise detail_size must equal sizeof the v1
+ * record. For compatibility output, info_size must equal sizeof the v1 record.
  *
  * All non-NULL pointers must refer to readable/writable host storage of their
  * advertised lengths for the complete call. Input/output records and payloads

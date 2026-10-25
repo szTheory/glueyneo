@@ -423,6 +423,7 @@ gn_status gn_private_mvs_sound_observe(
     const gn_instance *instance, gn_mvs_sound_observation *out_observation);
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
+#define GN_TEST_NATIVE_SHA256_HOOK 1
 typedef struct {
     uint64_t main_cycles_advanced;
     uint64_t ym_input_clocks;
@@ -573,6 +574,8 @@ void gn_test_allocator_disarm(gn_test_allocator *allocator);
 gn_status gn_test_create(gn_test_allocator *allocator,
                          gn_instance **out_instance);
 gn_status gn_test_validate_region_layout(const gn_manifest *manifest);
+gn_status gn_test_sha256(const uint8_t *bytes, size_t length,
+                         uint8_t out_digest[32]);
 gn_status gn_test_image_digest(const gn_instance *instance, uint64_t *out_digest);
 gn_status gn_test_seed_counters(gn_instance *instance, uint64_t instructions,
                                 uint64_t instruction_cycles,

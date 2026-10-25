@@ -1934,6 +1934,17 @@ static uint64_t gn_digest_u64(uint64_t digest, uint64_t value) {
     return gn_digest_u32(digest, (uint32_t)value);
 }
 
+gn_status gn_test_sha256(const uint8_t *bytes, size_t length,
+                         uint8_t out_digest[32]) {
+    if (out_digest == NULL || (bytes == NULL && length != 0u))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_sha256 sha;
+    gn_sha256_init(&sha);
+    if (length != 0u) gn_sha256_update(&sha, bytes, length);
+    gn_sha256_finish(&sha, out_digest);
+    return GN_STATUS_OK;
+}
+
 gn_status gn_test_image_digest(const gn_instance *instance, uint64_t *out_digest) {
     if (out_digest == NULL) return GN_STATUS_INVALID_ARGUMENT;
     *out_digest = 0u;
@@ -2704,6 +2715,15 @@ GN_API gn_status gn_reset(gn_instance *instance) {
 #define GN_STATE_CPU_BYTES ((size_t)152u)
 #define GN_STATE_RAM_BYTES ((size_t)GN_RAM_SIZE)
 
+_Static_assert(sizeof(gn_state_reason) == 4u,
+               "native state reasons use a fixed 32-bit representation");
+_Static_assert(sizeof(gn_state_detail_v1) == 20u,
+               "native state detail v1 layout must stay fixed width");
+_Static_assert(sizeof(gn_state_compatibility_info_v1) == 60u,
+               "native state compatibility v1 layout must stay fixed width");
+_Static_assert(GN_STATE_MAX_SIZE_V1 == 4336u,
+               "diagnostic native state v1 maximum must be stable");
+
 static int gn_state_range_valid(const void *pointer, size_t length) {
     if (length == 0u) return 1;
     if (pointer == NULL) return 0;
@@ -2957,25 +2977,33 @@ GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
         !gn_state_range_valid(out_written, sizeof(*out_written)) ||
         gn_state_overlaps_owned(instance, out_written, sizeof(*out_written)))
         return GN_STATUS_INVALID_ARGUMENT;
-    if ((buffer == NULL && capacity != 0u) ||
-        (capacity != 0u && !gn_state_range_valid(buffer, capacity)) ||
+    if ((buffer != NULL && capacity != 0u &&
+         !gn_state_range_valid(buffer, capacity)) ||
         (detail != NULL && detail_size != 0u &&
          !gn_state_range_valid(detail, detail_size)))
         return GN_STATUS_INVALID_ARGUMENT;
+    const size_t buffer_range = buffer == NULL ? 0u : capacity;
+    const size_t detail_range = detail == NULL ? 0u : detail_size;
     if (gn_state_ranges_overlap(out_written, sizeof(*out_written),
-                                buffer, capacity) ||
+                                buffer, buffer_range) ||
         gn_state_ranges_overlap(out_written, sizeof(*out_written), detail,
-                                detail == NULL ? 0u : detail_size) ||
-        gn_state_ranges_overlap(buffer, capacity, detail,
-                                detail == NULL ? 0u : detail_size) ||
-        gn_state_overlaps_owned(instance, buffer, capacity) ||
-        (detail != NULL && gn_state_overlaps_owned(instance, detail,
-                                                    detail_size)))
+                                detail_range) ||
+        gn_state_ranges_overlap(buffer, buffer_range, detail,
+                                detail_range))
         return GN_STATUS_INVALID_ARGUMENT;
     *out_written = 0u;
     if (!gn_state_detail_args_valid(detail, detail_size))
         return GN_STATUS_INVALID_ARGUMENT;
+    if (detail != NULL && gn_state_overlaps_owned(instance, detail,
+                                                   sizeof(*detail)))
+        return GN_STATUS_INVALID_ARGUMENT;
     gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    if (buffer == NULL && capacity != 0u)
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
+                             0u, GN_STATUS_INVALID_ARGUMENT);
+    if (gn_state_overlaps_owned(instance, buffer, capacity))
+        return gn_state_fail(detail, GN_STATE_REASON_ALIAS, 0u, 0u, 0u,
+                             GN_STATUS_INVALID_ARGUMENT);
     gn_status status = gn_state_loaded_diagnostic(instance, detail);
     if (status != GN_STATUS_OK) return status;
     gn_image *image = instance->image;
@@ -3014,8 +3042,9 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
         return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
                              0u, GN_STATUS_INVALID_ARGUMENT);
     if (gn_state_ranges_overlap(bytes, length, detail,
-                                detail == NULL ? 0u : sizeof(*detail)) ||
-        gn_state_overlaps_owned(instance, bytes, length))
+                                detail == NULL ? 0u : sizeof(*detail)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (gn_state_overlaps_owned(instance, bytes, length))
         return gn_state_fail(detail, GN_STATE_REASON_ALIAS, 0u, 0u, 0u,
                              GN_STATUS_INVALID_ARGUMENT);
     gn_status status = gn_state_loaded_diagnostic(instance, detail);
@@ -3145,7 +3174,6 @@ GN_API const char *gn_state_reason_string(gn_state_reason reason) {
         case GN_STATE_REASON_CONFIGURATION_IDENTITY: return "incompatible configuration identity";
         case GN_STATE_REASON_MEDIA_IDENTITY: return "incompatible media identity";
         case GN_STATE_REASON_ALIAS: return "overlapping buffers";
-        case GN_STATE_REASON_OUT_OF_MEMORY: return "out of memory";
         default: return "unknown state reason";
     }
 }
