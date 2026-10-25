@@ -328,6 +328,42 @@ class MvsLaneTests(unittest.TestCase):
         }
         self.assertTrue(expected.issubset(set(evidence.RELEVANT_FILES)))
 
+    def test_replay_and_sound_recipe_mutations_change_identity_and_dirty_flag(self) -> None:
+        targets = {"tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
+                   "docs/audio-contract.md", "tests/fixture/public_sound_guest.h"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in set(evidence.RELEVANT_FILES) | targets:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(("synthetic original source: " + name).encode())
+            build = root / "build/sdk-debug"
+            build.mkdir(parents=True)
+            for name in ("libglueyneo.a", "glueyneo-diagnostic", "mvs_importer"):
+                (build / name).write_bytes(b"synthetic identity-only artifact")
+            changed = set()
+            def git_output(*args: str, cwd: Path = root) -> str:
+                if args[0] == "rev-parse":
+                    return "a" * 40
+                if args[0] == "status":
+                    return "\n".join(" M " + name for name in changed if name in args)
+                raise AssertionError(args)
+            with mock.patch.object(evidence, "_git", side_effect=git_output), \
+                 mock.patch.object(evidence, "_run", return_value="synthetic version"):
+                before = evidence.public_source_identity(root)
+                self.assertFalse(before["working_tree_dirty"])
+                for name in sorted(targets):
+                    with self.subTest(source=name):
+                        path = root / name
+                        original = path.read_bytes()
+                        path.write_bytes(original + b"\nsource mutation")
+                        changed.add(name)
+                        after = evidence.public_source_identity(root)
+                        self.assertNotEqual(before["relevant_source_sha256"], after["relevant_source_sha256"])
+                        self.assertTrue(after["working_tree_dirty"])
+                        path.write_bytes(original)
+                        changed.remove(name)
+
     def test_z80_headers_are_hashed_and_in_dirty_pathspec(self) -> None:
         headers = {"src/chips/z80_candidate.h", "third_party/chips/z80.h"}
         self.assertTrue(headers.issubset(evidence.RELEVANT_FILES))
