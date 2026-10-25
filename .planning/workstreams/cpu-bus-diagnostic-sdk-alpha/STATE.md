@@ -176,3 +176,14 @@ Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distri
 Next action: continue approved Plan 03-05 Task 2 through protected merge and actual release qualification. Equivalent continuation command is `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha`. PROJECT-D-50 was explicitly approved; do not ask for that approval again or wait for a second GitHub account. Live first-time fork execution stays deferred/unverified. Preserve exact-head review/check identity and capture the staged draft, no-new-release retry, downloads and publication before completion.
 
 Publication scope: only the isolated public-main backport was pushed to draft PR #5. Root branch `fix/sdk-release-version-and-archives` still contains later local gameplay and private historical refs and was not pushed. The public candidate's full bounded history scan passes; the unrelated local all-history 512 MiB failure remains preserved. No scan limit/history was changed and no release was published. The optional GitHub installation-settings tab remains open at passkey authentication after automatic approval review rejected closing the marked handoff; it is not a prerequisite to the automated job-token scope check.
+
+### Current delivery observation (2026-10-25)
+
+PRs #5–#7 and final release PR #4 merged through protection with exact reviewed
+heads and green checks. Versioned source `be43c51350ba40a91d65c577c6c12bf477f340c1`
+has green main CI. Staging-only run `40207970322` created the exact v0.2.0 draft
+but failed at draft lookup (by-tag404; list/by-ID found it). No assets or
+publication. A bounded lookup/recovery repair is in progress within Plan03-05
+Task2. No new owner approval is needed; PROJECT-D-50 is approved. Preserve the
+failed result and original tag. Continue this execute step through actual
+downloaded staging/retry/publication evidence before the fresh phase verifier.

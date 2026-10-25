@@ -221,3 +221,34 @@ build/stage/download/publication. No release is qualified yet. A small trusted
 manual staging-only dispatch control is being prepared so the actual draft
 can be verified once without publication and then recovered/published by a
 no-new-release retry at the same versioned commit.
+
+### 2026-10-25 — version merge and first staging failure
+
+Protected PRs #6/#7 merged the staging-only control and compiler-lane repair;
+release PR #4's final head `2c7df6b20ea678526c6513c214a6b3b9ff9fd54e`
+received independent review and green CI run `40207499748`, then merged as
+`be43c51350ba40a91d65c577c6c12bf477f340c1`. Main CI `40207933389` passed.
+Only the Release workflow was briefly held during that merge, then restored
+and confirmed active; required CI remained enabled.
+
+The staging-only dispatch `40207970322` (`publish=false`) created draft
+`423492876`, tag `v0.2.0`, bound to that exact source. Release-control job
+`121212905108` then failed: GitHub's by-tag release lookup returned 404, even
+though authenticated listing and by-ID lookups found the draft. Snapshot
+artifact `12605051033` has ZIP SHA-256
+`b8a46a212cdab6969172e68e258663c18c8ee333690f5acafbf4d5f29dd51b63`.
+No release assets were uploaded and nothing was published. App token revocation
+was observed after the failure. This result is retained, not converted to a
+successful release observation.
+
+Repair decision: use bounded authenticated release-list fallback for draft
+lookup, and distinguish the trusted workflow revision from the immutable
+release source during recovery. Require the source tag to resolve to a full
+ancestor commit with the same committed root version; newly created releases
+still require workflow/source SHA equality. Build and consumer jobs use the
+original tag commit; control/staging/publication helpers use reviewed protected
+workflow code. This permits repairing release automation without moving tags
+or changing existing assets. A fresh patch version was considered, but would
+leave recovery across workflow repairs unqualified. Exact asset inventory,
+digests, scope checks and downloaded-consumer publication gates remain required.
+The release and Phase03 remain incomplete until those observations pass.
