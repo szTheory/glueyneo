@@ -112,6 +112,14 @@ void adpcm_a_channel::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_curaddress);
 	state.save_restore(m_accumulator);
 	state.save_restore(m_step_index);
+	state.require(m_playing <= 1 && m_curnibble <= 1);
+	state.require(m_curbyte <= 0xff);
+	// YM2610 uses an 8-bit address shift. 0x1000000 is the valid
+	// one-past-end sentinel for the inclusive 0xffff address.
+	state.require(m_curaddress <= 0x1000000);
+	state.require(m_step_index >= 0 && m_step_index <= 48);
+	// The decoder stores the wrapped 12-bit hardware value as unsigned.
+	state.require(m_accumulator >= 0 && m_accumulator <= 0xfff);
 }
 
 
@@ -437,6 +445,13 @@ void adpcm_b_channel::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_accumulator);
 	state.save_restore(m_prev_accum);
 	state.save_restore(m_adpcm_step);
+	state.require((m_status & ~(STATUS_EOS | STATUS_BRDY | STATUS_PLAYING)) == 0);
+	state.require(m_curnibble <= 1 && m_dummy_read <= 2);
+	state.require(m_position <= 0xffff);
+	state.require(m_curaddress <= 0xffffff);
+	state.require(m_accumulator >= -32768 && m_accumulator <= 32767);
+	state.require(m_prev_accum >= -32768 && m_prev_accum <= 32767);
+	state.require(m_adpcm_step >= STEP_MIN && m_adpcm_step <= STEP_MAX);
 }
 
 

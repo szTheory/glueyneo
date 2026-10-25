@@ -413,9 +413,13 @@ void fm_operator<RegisterType>::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_phase);
 	state.save_restore(m_env_attenuation);
 	state.save_restore(m_env_state);
+	state.require(m_env_attenuation <= 0x3ff);
+	state.require(m_env_state == EG_ATTACK || m_env_state == EG_DECAY ||
+		m_env_state == EG_SUSTAIN || m_env_state == EG_RELEASE);
 	state.save_restore(m_ssg_inverted);
 	state.save_restore(m_key_state);
 	state.save_restore(m_keyon_live);
+	state.require(m_ssg_inverted <= 1 && m_key_state <= 1 && m_keyon_live <= 7);
 }
 
 
@@ -829,6 +833,9 @@ void fm_channel<RegisterType>::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_feedback[0]);
 	state.save_restore(m_feedback[1]);
 	state.save_restore(m_feedback_in);
+	state.require(m_feedback[0] >= -8191 && m_feedback[0] <= 8191);
+	state.require(m_feedback[1] >= -8191 && m_feedback[1] <= 8191);
+	state.require(m_feedback_in >= -8191 && m_feedback_in <= 8191);
 }
 
 
@@ -1254,6 +1261,13 @@ void fm_engine_base<RegisterType>::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_timer_running[0]);
 	state.save_restore(m_timer_running[1]);
 	state.save_restore(m_total_clocks);
+	state.require(m_clock_prescale == 2 || m_clock_prescale == 3 ||
+		m_clock_prescale == 6);
+	state.require((m_status & ~(STATUS_TIMERA | STATUS_TIMERB |
+		STATUS_BUSY | STATUS_IRQ)) == 0);
+	state.require((m_irq_mask & ~(STATUS_TIMERA | STATUS_TIMERB)) == 0);
+	state.require(m_irq_state <= 1);
+	state.require(m_timer_running[0] <= 1 && m_timer_running[1] <= 1);
 
 	// save the register/family data
 	m_regs.save_restore(state);
@@ -1266,8 +1280,10 @@ void fm_engine_base<RegisterType>::save_restore(ymfm_saved_state &state)
 	for (uint32_t opnum = 0; opnum < OPERATORS; opnum++)
 		m_operator[opnum]->save_restore(state);
 
-	// invalidate any caches
-	invalidate_caches();
+	// A measurement/capture is a read-only traversal. Restore still clears
+	// derived pointers and caches before the staged instance can be applied.
+	if (!state.checked() || !state.saving())
+		invalidate_caches();
 }
 
 

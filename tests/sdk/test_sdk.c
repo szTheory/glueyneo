@@ -1214,6 +1214,13 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
                 detail.reason == YM2610_CANDIDATE_STATE_REASON_RANGE;
 
             memcpy(mutated, valid, written);
+            mutated[40u] = 2u;
+            boolean_found =
+                ym2610_candidate_state_validate(mutated, written, &detail) ==
+                    YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_BOOLEAN;
+
+            memcpy(mutated, valid, written);
             mutated[55u] = 0xffu;
             invalid_eos_status_rejected =
                 ym2610_candidate_state_validate(mutated, written, &detail) ==
@@ -1225,9 +1232,6 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
                 mutated[offset] = 0xffu;
                 const ym2610_candidate_status status =
                     ym2610_candidate_state_validate(mutated, written, &detail);
-                if (status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
-                    detail.reason == YM2610_CANDIDATE_STATE_REASON_BOOLEAN)
-                    boolean_found = 1;
                 if (status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
                     detail.reason == YM2610_CANDIDATE_STATE_REASON_ENUM)
                     enum_found = 1;

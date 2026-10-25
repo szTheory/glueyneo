@@ -668,6 +668,12 @@ public:
 
 	// save/restore
 	void save_restore(ymfm_saved_state &state);
+	// Glueyneo's private state visitor includes this held FM value because the
+	// canonical wrapper can capture between MAX-fidelity output ticks.
+	void save_restore_held_output(ymfm_saved_state &state)
+	{
+		state.save_restore(m_last_fm.data);
+	}
 
 	// pass-through helpers
 	uint32_t sample_rate(uint32_t input_clock) const

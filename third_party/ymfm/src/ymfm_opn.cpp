@@ -1894,6 +1894,9 @@ void ym2610::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_address);
 	state.save_restore(m_eos_status);
 	state.save_restore(m_flag_mask);
+	state.require(m_address <= 0x1ff);
+	state.require(m_eos_status <= 0x7f);
+	state.require((m_flag_mask & ~EOS_FLAGS_MASK) == 0);
 
 	m_fm.save_restore(state);
 	m_ssg.save_restore(state);

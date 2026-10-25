@@ -47,7 +47,8 @@ typedef enum ym2610_candidate_access {
 } ym2610_candidate_access;
 
 #if defined(GLUEYNEO_YM2610_CANDIDATE_INTERNAL) || \
-    defined(GLUEYNEO_YM2610_TEST_HOOKS)
+    defined(GLUEYNEO_YM2610_TEST_HOOKS) || \
+    defined(GLUEYNEO_SDK_TEST_HOOKS)
 #define YM2610_CANDIDATE_DIAGNOSTIC_EVENT_CAPACITY 32u
 
 typedef enum ym2610_candidate_family {
@@ -139,6 +140,50 @@ YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_clock(
     size_t capacity_frames, size_t *produced_frames);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_sample_rate(uint32_t input_clock,
                                                       uint32_t *rate);
+
+#if defined(GLUEYNEO_YM2610_CANDIDATE_INTERNAL) || \
+    defined(GLUEYNEO_YM2610_TEST_HOOKS) || \
+    defined(GLUEYNEO_SDK_TEST_HOOKS)
+typedef enum ym2610_candidate_state_reason {
+    YM2610_CANDIDATE_STATE_REASON_NONE = 0,
+    YM2610_CANDIDATE_STATE_REASON_ARGUMENT = 1,
+    YM2610_CANDIDATE_STATE_REASON_TRUNCATED = 2,
+    YM2610_CANDIDATE_STATE_REASON_TRAILING = 3,
+    YM2610_CANDIDATE_STATE_REASON_MAGIC = 4,
+    YM2610_CANDIDATE_STATE_REASON_VERSION = 5,
+    YM2610_CANDIDATE_STATE_REASON_BOOLEAN = 6,
+    YM2610_CANDIDATE_STATE_REASON_ENUM = 7,
+    YM2610_CANDIDATE_STATE_REASON_RANGE = 8,
+    YM2610_CANDIDATE_STATE_REASON_INVARIANT = 9
+} ym2610_candidate_state_reason;
+
+typedef struct ym2610_candidate_state_detail {
+    ym2610_candidate_state_reason reason;
+    size_t offset;
+    size_t consumed;
+} ym2610_candidate_state_detail;
+
+/* Private native-state seams. A staged candidate owns only private chip state
+ * and callback bindings; rebind supplies destination-owned callbacks before
+ * the caller replaces its live candidate pointer. */
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_size(const ym2610_candidate *candidate, size_t *size);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_capture(const ym2610_candidate *candidate,
+                               uint8_t *destination, size_t capacity,
+                               size_t *written);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_validate(const uint8_t *bytes, size_t length,
+                                ym2610_candidate_state_detail *detail);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_stage(const uint8_t *bytes, size_t length,
+                             ym2610_candidate **staged,
+                             ym2610_candidate_state_detail *detail);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_rebind(ym2610_candidate *staged,
+                              const ym2610_candidate_callbacks *callbacks,
+                              void *userdata);
+#endif
 
 #ifdef GLUEYNEO_YM2610_TEST_HOOKS
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_create_oom(void);

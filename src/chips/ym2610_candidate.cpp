@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <new>
+#include <vector>
 
 namespace {
 
@@ -56,6 +58,34 @@ public:
 
     ym2610_candidate_status failure() const noexcept { return failure_; }
     bool callback_active() const noexcept { return callback_active_; }
+    void state_clock(uint64_t &now, uint64_t &busy_end,
+                     uint64_t (&timer_due)[2], bool (&timer_active)[2]) const noexcept {
+        now = now_;
+        busy_end = busy_end_;
+        for (uint32_t timer = 0u; timer < 2u; ++timer) {
+            timer_due[timer] = timer_due_[timer];
+            timer_active[timer] = timer_active_[timer];
+        }
+    }
+    void restore_clock(uint64_t now, uint64_t busy_end,
+                       const uint64_t (&timer_due)[2],
+                       const bool (&timer_active)[2]) noexcept {
+        now_ = now;
+        busy_end_ = busy_end;
+        for (uint32_t timer = 0u; timer < 2u; ++timer) {
+            timer_due_[timer] = timer_due[timer];
+            timer_active_[timer] = timer_active[timer];
+        }
+        failure_ = YM2610_CANDIDATE_OK;
+        callback_active_ = false;
+    }
+    void rebind(const ym2610_candidate_callbacks &callbacks,
+                void *userdata) noexcept {
+        callbacks_ = callbacks;
+        userdata_ = userdata;
+        failure_ = YM2610_CANDIDATE_OK;
+        callback_active_ = false;
+    }
     void fail(ym2610_candidate_status status) noexcept {
         if (failure_ == YM2610_CANDIDATE_OK) failure_ = status;
     }
@@ -364,6 +394,130 @@ void record_native_frame(ym2610_candidate *candidate,
                                       std::max(left, std::max(right, ssg)));
 }
 
+constexpr uint32_t kStateMagic = UINT32_C(0x47594d31); /* GYM1 */
+constexpr uint32_t kStateVersion = 1u;
+
+int stage_read(void *, uint32_t, uint32_t, uint8_t *value) {
+    if (value == nullptr) return -1;
+    *value = 0u;
+    return 0;
+}
+
+int stage_write(void *, uint32_t, uint32_t, uint8_t) { return 0; }
+void stage_irq(void *, int) {}
+
+const ym2610_candidate_callbacks kStageCallbacks = {
+    stage_read, stage_write, stage_irq, 0u, 0u, 0u
+};
+
+ym2610_candidate_state_reason state_reason(ymfm::ymfm_saved_state::error error) {
+    using saved_error = ymfm::ymfm_saved_state::error;
+    switch (error) {
+        case saved_error::underflow:
+            return YM2610_CANDIDATE_STATE_REASON_TRUNCATED;
+        case saved_error::trailing_data:
+            return YM2610_CANDIDATE_STATE_REASON_TRAILING;
+        case saved_error::invalid_boolean:
+            return YM2610_CANDIDATE_STATE_REASON_BOOLEAN;
+        case saved_error::invalid_enum:
+            return YM2610_CANDIDATE_STATE_REASON_ENUM;
+        case saved_error::invalid_range:
+        case saved_error::too_large:
+            return YM2610_CANDIDATE_STATE_REASON_RANGE;
+        case saved_error::none:
+        default:
+            return YM2610_CANDIDATE_STATE_REASON_NONE;
+    }
+}
+
+ym2610_candidate_status state_status(ym2610_candidate_state_reason reason) {
+    return reason == YM2610_CANDIDATE_STATE_REASON_NONE
+        ? YM2610_CANDIDATE_OK : YM2610_CANDIDATE_INVALID_ARGUMENT;
+}
+
+void set_state_detail(ym2610_candidate_state_detail *detail,
+                      ym2610_candidate_state_reason reason,
+                      size_t offset, size_t consumed) {
+    if (detail == nullptr) return;
+    detail->reason = reason;
+    detail->offset = offset;
+    detail->consumed = consumed;
+}
+
+ym2610_candidate_state_reason traverse_state(
+    ym2610_candidate *candidate, ymfm::ymfm_saved_state &state) {
+    uint32_t magic = kStateMagic;
+    uint32_t version = kStateVersion;
+    uint64_t now = 0u;
+    uint64_t busy_end = 0u;
+    uint64_t timer_due[2] = {0u, 0u};
+    bool timer_active[2] = {false, false};
+    uint8_t clock_remainder = 0u;
+    uint64_t total_clocks = 0u;
+    uint8_t selected_register[2] = {0u, 0u};
+
+    if (state.saving()) {
+        candidate->interface.state_clock(now, busy_end, timer_due, timer_active);
+        clock_remainder = candidate->clock_remainder;
+        total_clocks = candidate->total_clocks;
+        selected_register[0] = candidate->selected_register[0];
+        selected_register[1] = candidate->selected_register[1];
+    }
+
+    state.save_restore(magic);
+    state.save_restore(version);
+    if (!state.saving() && state.failed())
+        return state_reason(state.failure());
+    if (!state.saving() && magic != kStateMagic) {
+        state.reject(ymfm::ymfm_saved_state::error::invalid_range);
+        return YM2610_CANDIDATE_STATE_REASON_MAGIC;
+    }
+    if (!state.saving() && version != kStateVersion) {
+        state.reject(ymfm::ymfm_saved_state::error::invalid_range);
+        return YM2610_CANDIDATE_STATE_REASON_VERSION;
+    }
+
+    state.save_restore(now);
+    state.save_restore(busy_end);
+    state.save_restore(timer_due);
+    state.save_restore(timer_active);
+    state.save_restore(clock_remainder);
+    state.save_restore(total_clocks);
+    state.save_restore(selected_register);
+
+    if (!state.saving()) {
+        state.require(total_clocks == now);
+        state.require(clock_remainder < kClocksPerSample);
+        state.require(clock_remainder == total_clocks % kClocksPerSample);
+        for (uint32_t timer = 0u; timer < 2u; ++timer) {
+            if (timer_active[timer]) state.require(timer_due[timer] > now);
+        }
+    }
+
+    if (!state.saving()) {
+        candidate->interface.restore_clock(now, busy_end, timer_due, timer_active);
+        candidate->clock_remainder = clock_remainder;
+        candidate->total_clocks = total_clocks;
+        candidate->selected_register[0] = selected_register[0];
+        candidate->selected_register[1] = selected_register[1];
+    }
+
+    candidate->chip.save_restore(state);
+    candidate->chip.save_restore_held_output(state);
+    state.finish();
+    return state_reason(state.failure());
+}
+
+ym2610_candidate_state_reason measure_state(const ym2610_candidate *candidate,
+                                             size_t *size) {
+    ymfm::ymfm_saved_state state(size);
+    ym2610_candidate *mutable_candidate = const_cast<ym2610_candidate *>(candidate);
+    const ym2610_candidate_state_reason reason = traverse_state(mutable_candidate, state);
+    if (reason != YM2610_CANDIDATE_STATE_REASON_NONE) return reason;
+    return state.failed() ? state_reason(state.failure())
+                         : YM2610_CANDIDATE_STATE_REASON_NONE;
+}
+
 } // namespace
 
 namespace {
@@ -578,6 +732,124 @@ extern "C" ym2610_candidate_status ym2610_candidate_sample_rate(
     return *rate == 0u ? YM2610_CANDIDATE_INVALID_ARGUMENT
                        : YM2610_CANDIDATE_OK;
 }
+
+#if defined(GLUEYNEO_YM2610_CANDIDATE_INTERNAL) || \
+    defined(GLUEYNEO_YM2610_TEST_HOOKS) || \
+    defined(GLUEYNEO_SDK_TEST_HOOKS)
+extern "C" ym2610_candidate_status ym2610_candidate_state_size(
+    const ym2610_candidate *candidate, size_t *size) {
+    if (size != nullptr) *size = 0u;
+    if (candidate == nullptr || size == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    if (candidate->interface.callback_active())
+        return YM2610_CANDIDATE_CALLBACK_FAILURE;
+    if (candidate->interface.failure() != YM2610_CANDIDATE_OK)
+        return candidate->interface.failure();
+    try {
+        const ym2610_candidate_state_reason reason = measure_state(candidate, size);
+        return state_status(reason);
+    } catch (const std::bad_alloc &) {
+        *size = 0u;
+        return YM2610_CANDIDATE_NO_MEMORY;
+    } catch (...) {
+        *size = 0u;
+        return YM2610_CANDIDATE_EXCEPTION;
+    }
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_state_capture(
+    const ym2610_candidate *candidate, uint8_t *destination, size_t capacity,
+    size_t *written) {
+    if (written == nullptr) return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    *written = 0u;
+    if (candidate == nullptr) return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    if (candidate->interface.callback_active())
+        return YM2610_CANDIDATE_CALLBACK_FAILURE;
+    if (candidate->interface.failure() != YM2610_CANDIDATE_OK)
+        return candidate->interface.failure();
+
+    size_t required = 0u;
+    ym2610_candidate_status status = ym2610_candidate_state_size(candidate, &required);
+    if (status != YM2610_CANDIDATE_OK) return status;
+    if (capacity < required) return YM2610_CANDIDATE_CAPACITY;
+    if (destination == nullptr) return YM2610_CANDIDATE_INVALID_ARGUMENT;
+
+    try {
+        std::vector<uint8_t> bytes;
+        ymfm::ymfm_saved_state state(bytes, true,
+            ymfm::ymfm_saved_state::format::canonical_big_endian, required);
+        const ym2610_candidate_state_reason reason =
+            traverse_state(const_cast<ym2610_candidate *>(candidate), state);
+        if (reason != YM2610_CANDIDATE_STATE_REASON_NONE)
+            return state_status(reason);
+        if (state.failed() || bytes.size() != required)
+            return YM2610_CANDIDATE_EXCEPTION;
+        std::memcpy(destination, bytes.data(), bytes.size());
+        *written = bytes.size();
+        return YM2610_CANDIDATE_OK;
+    } catch (const std::bad_alloc &) {
+        return YM2610_CANDIDATE_NO_MEMORY;
+    } catch (...) {
+        return YM2610_CANDIDATE_EXCEPTION;
+    }
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
+    const uint8_t *bytes, size_t length, ym2610_candidate **staged,
+    ym2610_candidate_state_detail *detail) {
+    if (staged != nullptr) *staged = nullptr;
+    set_state_detail(detail, YM2610_CANDIDATE_STATE_REASON_NONE, 0u, 0u);
+    if (staged == nullptr || (bytes == nullptr && length != 0u)) {
+        set_state_detail(detail, YM2610_CANDIDATE_STATE_REASON_ARGUMENT, 0u, 0u);
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    }
+
+    ym2610_candidate *candidate = nullptr;
+    try {
+        candidate = new (std::nothrow) ym2610_candidate(&kStageCallbacks, nullptr);
+        if (candidate == nullptr) return YM2610_CANDIDATE_NO_MEMORY;
+        ymfm::ymfm_saved_state state(bytes, length,
+            ymfm::ymfm_saved_state::format::canonical_big_endian);
+        const ym2610_candidate_state_reason reason = traverse_state(candidate, state);
+        set_state_detail(detail, reason, state.error_offset(), state.consumed());
+        if (reason != YM2610_CANDIDATE_STATE_REASON_NONE) {
+            delete candidate;
+            return state_status(reason);
+        }
+        *staged = candidate;
+        return YM2610_CANDIDATE_OK;
+    } catch (const std::bad_alloc &) {
+        delete candidate;
+        return YM2610_CANDIDATE_NO_MEMORY;
+    } catch (...) {
+        delete candidate;
+        return YM2610_CANDIDATE_EXCEPTION;
+    }
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_state_validate(
+    const uint8_t *bytes, size_t length,
+    ym2610_candidate_state_detail *detail) {
+    ym2610_candidate *staged = nullptr;
+    const ym2610_candidate_status status =
+        ym2610_candidate_state_stage(bytes, length, &staged, detail);
+    ym2610_candidate_destroy(staged);
+    return status;
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_state_rebind(
+    ym2610_candidate *staged,
+    const ym2610_candidate_callbacks *callbacks, void *userdata) {
+    if (staged == nullptr || callbacks == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    if (staged->interface.callback_active())
+        return YM2610_CANDIDATE_CALLBACK_FAILURE;
+    if (staged->interface.failure() != YM2610_CANDIDATE_OK)
+        return staged->interface.failure();
+    staged->interface.rebind(*callbacks, userdata);
+    return YM2610_CANDIDATE_OK;
+}
+#endif
 
 #ifdef GLUEYNEO_YM2610_TEST_HOOKS
 extern "C" ym2610_candidate_status ym2610_candidate_test_create_oom(void) {
