@@ -882,6 +882,7 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state"
     TIMEOUT 60
   )
+  add_test(NAME sdk_state_identity COMMAND sdk_diagnostic state-identity)
   add_test(NAME sdk_lifecycle COMMAND sdk_diagnostic lifecycle)
   set_tests_properties(sdk_lifecycle PROPERTIES LABELS "sdk-contract;sdk-lifecycle")
   add_test(NAME sdk_media COMMAND sdk_diagnostic media)

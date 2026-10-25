@@ -265,6 +265,7 @@ void setUp(void) {
     SDK_CHECK_STATUS("sdk.instance.create", GN_STATUS_OK, gn_create(&instance));
     if (instance != NULL && (strcmp(selected_suite, "diagnostic") == 0 ||
                              strcmp(selected_suite, "state-tracer") == 0 ||
+                             strcmp(selected_suite, "state-identity") == 0 ||
                              strcmp(selected_suite, "run") == 0 ||
                              strcmp(selected_suite, "controls") == 0 ||
                              suite_is_control())) {
@@ -662,6 +663,229 @@ static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
     free(repeat);
     free(exact);
 #endif
+}
+
+static void sdk_state_write_u32(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+#if defined(GN_TEST_NATIVE_SHA256_HOOK)
+static int sdk_hex_nibble(char value) {
+    if (value >= '0' && value <= '9') return value - '0';
+    if (value >= 'a' && value <= 'f') return value - 'a' + 10;
+    if (value >= 'A' && value <= 'F') return value - 'A' + 10;
+    return -1;
+}
+
+static int sdk_sha256_matches_hex(const uint8_t digest[32], const char *hex) {
+    for (size_t index = 0u; index < 32u; ++index) {
+        const int high = sdk_hex_nibble(hex[index * 2u]);
+        const int low = sdk_hex_nibble(hex[index * 2u + 1u]);
+        if (high < 0 || low < 0 ||
+            digest[index] != (uint8_t)((high << 4) | low)) return 0;
+    }
+    return hex[64] == '\0';
+}
+
+static void diagnostic_sha256_known_answer_vectors(void) {
+    uint8_t digest[32];
+    static const uint8_t abc[] = "abc";
+    static const uint8_t padding_edge[] =
+        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    static const char block_pattern[] =
+        "0123456701234567012345670123456701234567012345670123456701234567";
+    uint8_t exact_blocks[640];
+    SDK_CHECK_U64("sdk.state-identity.sha256-pattern-size", 64u,
+                  sizeof(block_pattern) - 1u);
+    for (size_t block = 0u; block < 10u; ++block)
+        memcpy(exact_blocks + block * 64u, block_pattern, 64u);
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-empty-status", GN_STATUS_OK,
+                     gn_test_sha256(NULL, 0u, digest));
+    SDK_CHECK_TRUE("sdk.state-identity.sha256-empty-kat",
+                   sdk_sha256_matches_hex(digest,
+                       "e3b0c44298fc1c149afbf4c8996fb924"
+                       "27ae41e4649b934ca495991b7852b855"));
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-abc-status", GN_STATUS_OK,
+                     gn_test_sha256(abc, sizeof(abc) - 1u, digest));
+    SDK_CHECK_TRUE("sdk.state-identity.sha256-abc-kat",
+                   sdk_sha256_matches_hex(digest,
+                       "ba7816bf8f01cfea414140de5dae2223"
+                       "b00361a396177a9cb410ff61f20015ad"));
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-padding-edge-status",
+                     GN_STATUS_OK,
+                     gn_test_sha256(padding_edge,
+                                    sizeof(padding_edge) - 1u, digest));
+    SDK_CHECK_TRUE("sdk.state-identity.sha256-padding-edge-kat",
+                   sdk_sha256_matches_hex(digest,
+                       "248d6a61d20638b8e5c026930c3e6039"
+                       "a33ce45964ff2167f6ecedd419db06c1"));
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-exact-blocks-status",
+                     GN_STATUS_OK,
+                     gn_test_sha256(exact_blocks, sizeof(exact_blocks), digest));
+    SDK_CHECK_TRUE("sdk.state-identity.sha256-exact-blocks-kat",
+                   sdk_sha256_matches_hex(digest,
+                       "594847328451bdfa85056225462cc1d8"
+                       "67d877fb388df0ce35f25ab5562bfbb5"));
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-reject-null-input",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_test_sha256(NULL, 1u, digest));
+    SDK_CHECK_STATUS("sdk.state-identity.sha256-reject-null-output",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_test_sha256(abc, sizeof(abc) - 1u, NULL));
+}
+#endif
+
+static void diagnostic_identity_exposes_ids_and_rejects_mismatch(void) {
+    SDK_CASE("sdk.state-identity.native-identities");
+    gn_state_compatibility_info_v1 source_info;
+    memset(&source_info, 0xa5, sizeof(source_info));
+    SDK_CHECK_STATUS("sdk.state-identity.compatibility", GN_STATUS_OK,
+                     gn_state_compatibility_v1(instance, &source_info,
+                                               sizeof(source_info)));
+    SDK_CHECK_U64("sdk.state-identity.compatibility-size",
+                  sizeof(source_info), source_info.size);
+    SDK_CHECK_U64("sdk.state-identity.format-id", GN_STATE_FORMAT_V1_ID,
+                  source_info.format_id);
+    SDK_CHECK_U64("sdk.state-identity.replay-id", GN_STATE_REPLAY_V1_ID,
+                  source_info.replay_id);
+    SDK_CHECK_U64("sdk.state-identity.durable-save-unsupported", 0u,
+                  source_info.durable_save_id);
+    SDK_CHECK_U64("sdk.state-identity.public-abi-id", GN_STATE_PUBLIC_ABI_V1_ID,
+                  source_info.public_abi_id);
+    SDK_CHECK_U64("sdk.state-identity.profile-id", GN_PROFILE_DIAGNOSTIC,
+                  source_info.profile_id);
+    SDK_CHECK_U64("sdk.state-identity.configuration-id",
+                  GN_STATE_CONFIGURATION_DIAGNOSTIC_V1,
+                  source_info.configuration_id);
+
+    gn_state_compatibility_info_v1 untouched_info;
+    memset(&untouched_info, 0xa5, sizeof(untouched_info));
+    SDK_CHECK_STATUS("sdk.state-identity.reject-short-compatibility",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_compatibility_v1(instance, &untouched_info,
+                                               sizeof(untouched_info) - 1u));
+    SDK_CHECK_U64("sdk.state-identity.short-output-untouched",
+                  UINT32_C(0xa5a5a5a5), untouched_info.size);
+
+    size_t capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(instance, &capacity));
+    uint8_t *state = (uint8_t *)malloc(capacity);
+    uint8_t *mutated = (uint8_t *)malloc(capacity);
+    SDK_CHECK_TRUE("sdk.state-identity.allocate-state",
+                   state != NULL && mutated != NULL);
+    size_t written = 0u;
+    gn_state_detail_v1 detail;
+    SDK_CHECK_STATUS("sdk.state-identity.capture-source", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, state, capacity, &written,
+                                         &detail, sizeof(detail)));
+
+    gn_instance *role_order_peer = NULL;
+    SDK_CHECK_STATUS("sdk.state-identity.create-role-order-peer", GN_STATUS_OK,
+                     gn_create(&role_order_peer));
+    guest_fixture_image role_order_fixture;
+    gn_manifest role_order_manifest;
+    make_manifest(&role_order_manifest, &role_order_fixture,
+                  GUEST_FIXTURE_SCENARIO_A);
+    const gn_region first_region = role_order_manifest.regions[0];
+    role_order_manifest.regions[0] = role_order_manifest.regions[1];
+    role_order_manifest.regions[1] = first_region;
+    SDK_CHECK_STATUS("sdk.state-identity.load-role-order-peer", GN_STATUS_OK,
+                     gn_load(role_order_peer, &role_order_manifest));
+    gn_state_compatibility_info_v1 role_order_info;
+    SDK_CHECK_STATUS("sdk.state-identity.role-order-compatibility", GN_STATUS_OK,
+                     gn_state_compatibility_v1(role_order_peer, &role_order_info,
+                                               sizeof(role_order_info)));
+    SDK_CHECK_TRUE("sdk.state-identity.role-order-normalized",
+                   memcmp(source_info.media_identity_sha256,
+                          role_order_info.media_identity_sha256, 32u) == 0);
+
+    SDK_CHECK_STATUS("sdk.state-identity.create-media-mismatch-peer",
+                     GN_STATUS_OK, gn_create(&state_peer));
+    SDK_CHECK_STATUS("sdk.state-identity.create-media-witness",
+                     GN_STATUS_OK, gn_create(&state_witness));
+    guest_fixture_image changed_fixture;
+    gn_manifest changed_manifest;
+    make_manifest(&changed_manifest, &changed_fixture,
+                  GUEST_FIXTURE_SCENARIO_A);
+    changed_fixture.ram_seed[8u] ^= UINT8_C(0x01);
+    SDK_CHECK_STATUS("sdk.state-identity.load-changed-media-peer",
+                     GN_STATUS_OK, gn_load(state_peer, &changed_manifest));
+    SDK_CHECK_STATUS("sdk.state-identity.load-changed-media-witness",
+                     GN_STATUS_OK, load_scenario(state_witness,
+                                                 GUEST_FIXTURE_SCENARIO_A));
+    gn_state_compatibility_info_v1 changed_info;
+    SDK_CHECK_STATUS("sdk.state-identity.changed-media-compatibility",
+                     GN_STATUS_OK,
+                     gn_state_compatibility_v1(state_peer, &changed_info,
+                                               sizeof(changed_info)));
+    SDK_CHECK_TRUE("sdk.state-identity.effective-ram-changes-identity",
+                   memcmp(source_info.media_identity_sha256,
+                          changed_info.media_identity_sha256, 32u) != 0);
+    SDK_CHECK_STATUS("sdk.state-identity.reject-media-mismatch",
+                     GN_STATUS_INVALID_MEDIA,
+                     gn_state_restore_v1(state_peer, state, written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.media-mismatch-reason",
+                  GN_STATE_REASON_MEDIA_IDENTITY, detail.reason);
+    SDK_CHECK_TRUE("sdk.state-identity.media-reject-no-mutation",
+                   sdk_state_future_equal(state_peer, state_witness, 8u));
+
+    memcpy(mutated, state, written);
+    sdk_state_write_u32(mutated + 20u, GN_STATE_REPLAY_V1_ID + 1u);
+    SDK_CHECK_STATUS("sdk.state-identity.reject-replay-id",
+                     GN_STATUS_UNSUPPORTED_PROFILE,
+                     gn_state_restore_v1(role_order_peer, mutated, written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.replay-id-reason",
+                  GN_STATE_REASON_REPLAY_IDENTITY, detail.reason);
+    memcpy(mutated, state, written);
+    sdk_state_write_u32(mutated + 24u, GN_PROFILE_DIAGNOSTIC + 1u);
+    SDK_CHECK_STATUS("sdk.state-identity.reject-profile-id",
+                     GN_STATUS_UNSUPPORTED_PROFILE,
+                     gn_state_restore_v1(role_order_peer, mutated, written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.profile-id-reason",
+                  GN_STATE_REASON_PROFILE_IDENTITY, detail.reason);
+    memcpy(mutated, state, written);
+    sdk_state_write_u32(mutated + 28u,
+                        GN_STATE_CONFIGURATION_DIAGNOSTIC_V1 + 1u);
+    SDK_CHECK_STATUS("sdk.state-identity.reject-configuration-id",
+                     GN_STATUS_UNSUPPORTED_PROFILE,
+                     gn_state_restore_v1(role_order_peer, mutated, written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.configuration-id-reason",
+                  GN_STATE_REASON_CONFIGURATION_IDENTITY, detail.reason);
+    memcpy(mutated, state, written);
+    mutated[68u] = UINT8_C(1);
+    SDK_CHECK_STATUS("sdk.state-identity.reject-reserved-corruption",
+                     GN_STATUS_INVALID_MEDIA,
+                     gn_state_restore_v1(role_order_peer, mutated, written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.reserved-corruption-reason",
+                  GN_STATE_REASON_RESERVED, detail.reason);
+
+    gn_state_compatibility_info_v1 after_reset_info;
+    SDK_CHECK_STATUS("sdk.state-identity.reset-preserves-media-identity",
+                     GN_STATUS_OK, gn_reset(instance));
+    SDK_CHECK_STATUS("sdk.state-identity.compatibility-after-reset",
+                     GN_STATUS_OK,
+                     gn_state_compatibility_v1(instance, &after_reset_info,
+                                               sizeof(after_reset_info)));
+    SDK_CHECK_TRUE("sdk.state-identity.reset-keeps-cached-identity",
+                   memcmp(source_info.media_identity_sha256,
+                          after_reset_info.media_identity_sha256, 32u) == 0);
+#if defined(GN_TEST_NATIVE_SHA256_HOOK)
+    diagnostic_sha256_known_answer_vectors();
+#else
+    SDK_CHECK_TRUE("sdk.state-identity.sha256-test-hook-available", 0);
+#endif
+    free(mutated);
+    free(state);
+    gn_destroy(role_order_peer);
 }
 
 static void assert_run_result(const char *label, uint64_t request,
@@ -3061,6 +3285,10 @@ static void sdk_state_tracer_suite(void) {
     RUN_TEST(diagnostic_native_state_tracer_round_trips_real_continuation);
 }
 
+static void sdk_state_identity_suite(void) {
+    RUN_TEST(diagnostic_identity_exposes_ids_and_rejects_mismatch);
+}
+
 static void sdk_run_suite(void) {
     RUN_TEST(bounded_run_reports_actual_progress_and_preserves_invalid_requests);
     RUN_TEST(stopped_guest_consumes_idle_budget_without_dispatches);
@@ -3121,6 +3349,8 @@ int main(int argc, char **argv) {
         sdk_cold_suite();
     } else if (strcmp(selected_suite, "state-tracer") == 0) {
         sdk_state_tracer_suite();
+    } else if (strcmp(selected_suite, "state-identity") == 0) {
+        sdk_state_identity_suite();
     } else if (suite_is_control()) {
         sdk_control_suite();
     } else {
