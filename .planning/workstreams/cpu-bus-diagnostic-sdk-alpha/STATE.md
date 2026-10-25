@@ -3,19 +3,18 @@ gsd_state_version: "1.0"
 milestone: v0.1
 milestone_name: CPU/bus diagnostic SDK alpha
 current_phase: 03
-current_phase_name: Distributable release qualification
-status: executing
-stopped_at: "Plan03-05 delivery passed; final execute hooks and goal verification"
-last_updated: "2026-10-25T17:09:37Z"
+status: completed
+stopped_at: Phase 03 complete — all phases complete
+last_updated: "2026-10-25T19:19:03.522Z"
 last_activity: 2026-10-25
-last_activity_desc: "Published v0.2.1; all three hosted consumers, anonymous digests and local consumer passed"
-state_head: c4b291ce6d5476e10e1a244971f611ebd5b6d470
+last_activity_desc: Phase 03 complete
+state_head: ff53baacf5e10dac72dff7c7ecaf6eee54648c49
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 40
-  completed_plans: 38
-  percent: 67
+  completed_plans: 39
+  percent: 100
 ---
 
 # Project State
@@ -25,17 +24,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 03 — Distributable release qualification
+**Current focus:** Phase03 complete; named verification/lifecycle checkpoint
 **Current milestone:** v0.1 — CPU/bus diagnostic SDK alpha
 
 ## Current Position
 
-Phase: 03 (Distributable release qualification) — EXECUTING
-Plan: 5 of 5
-Status: Plan03-05 Tasks1 and2 are complete. v0.2.1 is published at exact public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; final execute hooks and a fresh whole-phase goal verifier remain before Phase03 completion.
-Last activity: 2026-10-25 — Release40222108594 passed fresh SDK builds, all3 platform downloaded/offline/relocated consumers, content gate and publication; main CI40222108429 passed7 evidence lanes and1,159,842 checks. Anonymous public downloads match the trusted manifest and a fresh local macOS consumer passed. Held partial recovery and native stage/consumer-only retries40220803583 attempts1–3 passed without asset changes; published no-op40222563029 passed. The old v0.2.0 draft remains unpublished. Exact evidence and all preserved failures: [03-DELIVERY-RECEIPT.json](phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json).
+Phase: 03
+Plan: 5 of5 complete (03-05 complete)
+Status: Phase03 COMPLETE; fresh goal verdict20/20,0 behavior-unverified, no required human UAT. All3 phases complete; workstream/milestone closeout is separate.
+Last activity: 2026-10-25 — Phase 03 complete
 
-Progress: [███████░░░] 67% (two of three phases complete)
+Progress: [██████████] 100% (three of three phases complete;39 execution-complete plans plus the answered historical01-17 checkpoint)
 
 Phase 01 passed its fresh whole-phase verifier at source revision `09476ed57ee29c0798f8be8f082e05ad73776e3b`: 10/10 must-haves, zero behavior-unverified items, zero overrides, and no human verification required. The report freshly ran 41 bounded native assertions plus cold-process, inventory, and contract-boundary checks; historical lanes and UAT rows were not replayed. It admits the owned backend for the exact bounded diagnostic subset. The candidate-level receipt remains `unqualified`, and original-silicon saved-PC behavior remains unknown.
 
@@ -57,6 +56,7 @@ The GSD completion transaction updated the active phase and requirements after t
 |-------|-------|-------|----------|
 | 01 | 28 completed + 01-17 checkpoint | 1,237min | 44.2min |
 | 02 | 6 | - | - |
+| 03 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -157,7 +157,7 @@ None yet.
 - Preserve the historical odd-IRQ, fixture-UBSan, reset-accounting/NMI, BSD address-error and malformed-state/zero-request counterexamples.
 - Both original Musashi adaptation attempts are consumed. Do not repeat them automatically.
 - Original-silicon saved PC, unsupported platforms, public persistence formats, board/BIOS compatibility, and gameplay performance remain unknown or outside scope. WR-01 is a documentation warning carried into the Phase 02 plan; it does not block bounded CPU acceptance.
-- No owner/account wait remains. PROJECT-D-50 is approved: exact-SHA GSD review and protected current-head checks satisfy the review prerequisite; live first-time fork execution remains deferred/unverified. Effective token scope and revocation are observed; installation-wide grant and actual expiry are not claimed. Newer private gameplay refs remain unpublished. Complete final execute hooks and fresh goal verification before the next named workflow.
+- No owner/account wait remains. PROJECT-D-50 is approved: exact-SHA GSD review and protected current-head checks satisfy the review prerequisite; live first-time fork execution remains deferred/unverified. Effective token scope and revocation are observed; installation-wide grant and actual expiry are not claimed. Newer private gameplay refs remain unpublished. Final execute hooks and goal verification20/20 passed; no required human verification remains.
 
 ## Deferred Items
 
@@ -169,10 +169,12 @@ Items acknowledged at milestone close (none yet); future scope is outlined in RO
 
 ## Session Continuity
 
-Last session: 2026-10-25T17:09:37Z
-Stopped at: Plan03-05 delivery passed; final execute hooks and goal verification pending.
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json
+Last session: 2026-10-25
+Stopped at: Phase03 andPlan03-05 complete; fresh goal verification20/20 passed; named workflow boundary.
+Resume file: None
 
-Next action: finish the current `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha` final hooks and goal verification. Do not ask for D50 approval again, wait for a second account, repeat accepted UAT or republish artifacts. Pause at the execute boundary before the next named workflow.
+Next command: `$gsd-verify-work 03 --ws cpu-bus-diagnostic-sdk-alpha`. All active claims have machine evidence; close covered acceptance without new manual UAT. This next named workflow was not started. Workstream/milestone closeout remains separate.
 
-Publication scope: only isolated clean-public-main branches were pushed. v0.2.1 publishes the bounded diagnostic SDK; newer local gameplay/audio source and private historical refs were not pushed. The original v0.2.0 tag/draft and failed runs remain unchanged. Public source/history/archives scans pass; the unrelated root all-history512MiB failure remains preserved. No scan limits were relaxed.
+The published [v0.2.1SDK](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1) is fixed at public source`fdc241e0f554d61c7a270cad141fd51c2aa2b334`. Later local gameplay/audio and private refs were not published. Public docsPR14 merged after exact-head review/CI; its mainCI40224207478 and release no-op40224207167 pass. Originalv0.2.0 and all failures remain unchanged.
+
+Current closure: [03-VERIFICATION.md](phases/03-distributable-release-qualification/03-VERIFICATION.md) passes20/20 with0 behavior-unverified and approvedPROJECT-D-50 recorded. All27 workstream requirements are Complete. [Execution closeout](phases/03-distributable-release-qualification/03-EXECUTION-CLOSEOUT.md) records tool notices and residual limitations. Earlier pending/halted artifacts are dated provenance; do not reopen unchanged acceptance or staffing questions. Rawaggregate`local-*` labels remain a disclosed metadata warning; actual hostedrun/job/image evidence supports provenance. UNC/custom network packaging remains unsupported. The frozen Phase01 source-manifest mismatch is historical, not the current SDK acceptance oracle.

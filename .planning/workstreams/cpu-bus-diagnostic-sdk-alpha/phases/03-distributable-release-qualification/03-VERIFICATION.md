@@ -1,114 +1,83 @@
 ---
 phase: 03-distributable-release-qualification
-verified: 2026-10-07T14:01:59Z
-status: gaps_found
-score: 13/20 must-haves verified
+verified: 2026-10-25T19:17:58Z
+status: passed
+score: 20/20 must-haves verified
 covered_files:
-  - ".github/workflows/ci.yml"
-  - ".github/workflows/release.yml"
-  - ".planning/phases/03-distributable-release-qualification/03-01-PLAN.md"
-  - ".planning/phases/03-distributable-release-qualification/03-01-SUMMARY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-02-PLAN.md"
-  - ".planning/phases/03-distributable-release-qualification/03-02-SUMMARY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-03-PLAN.md"
-  - ".planning/phases/03-distributable-release-qualification/03-03-SUMMARY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-04-PLAN.md"
-  - ".planning/phases/03-distributable-release-qualification/03-04-SUMMARY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-05-PLAN.md"
-  - ".planning/phases/03-distributable-release-qualification/03-05-SUMMARY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md"
-  - ".planning/phases/03-distributable-release-qualification/03-REVIEW.md"
-  - ".planning/phases/03-distributable-release-qualification/03-RELEASE-APP-SETUP.md"
-  - ".planning/phases/03-distributable-release-qualification/03-SECURITY.md"
-  - ".planning/phases/03-distributable-release-qualification/03-VALIDATION.md"
-  - ".release-please-manifest.json"
-  - "CMakeLists.txt"
-  - "docs/evidence-schema.md"
-  - "docs/public-content.md"
-  - "docs/releasing.md"
-  - "docs/rights-inventory.md"
-  - "docs/testing.md"
-  - "evidence/sdk/verification.json"
-  - "release-please-config.json"
-  - "tests/consumers/check_package.py"
-  - "tests/consumers/test_exports.py"
-  - "tests/consumers/test_release_consumer.py"
-  - "tests/sdk/test_matrix_evidence.py"
-  - "tests/workflow/test_ci_policy.py"
-  - "tests/workflow/test_public_content.py"
-  - "tests/workflow/test_release_recovery.py"
-  - "tools/public_content.py"
-  - "tools/release_manifest.py"
-  - "tools/release_state.py"
-  - "tools/sdk_evidence.py"
-  - "tools/verify_sdk.py"
-  - "tools/workflow/ci_policy.py"
-covered_digest: "v3:sha256:cde4063e441f2f73569a4e0bca5301a00d0bfabae4c944ad75c2a2c7c8ecf0bd"
-behavior_unverified: 1
-overrides_applied: 0
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-01-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-01-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-02-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-02-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-03-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-03-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-04-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-04-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-05-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-05-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-APP-SCOPE-MAIN-2026-10-25.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-DELIVERY-RECEIPT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PR5-CI-AGGREGATE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PR5-MERGE-READINESS.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-CI-AGGREGATE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-CONTENT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-DOWNLOADS.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-EXPECTED-MANIFEST.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-LOCAL-CONSUMER.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-SDK-MANIFESTS.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-PUBLISHED-UNC-CHECK.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-REGRESSION-RECEIPT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/03-distributable-release-qualification/03-VALIDATION.md"
+covered_digest: "v3:sha256:c3a952fa117cbd22005a48f4e6cbf36769e23a76bea8656e370e105d62cc6090"
+behavior_unverified: 0
+overrides_applied: 1
+overrides:
+  - must_have: "Qualifying PRs merge through protection only after current-revision checks and independent review; fork/App events and actual protected merge demonstrate unattended operation."
+    reason: "PROJECT-D-50 accepts independent exact-PR-head GSD review with strict protected current-head checks and explicitly defers the first live first-time fork observation until a contributor exists. Protected merges, trusted repository-scoped App execution, release publication, and required checks were observed; the fork trial is not a release blocker."
+    accepted_by: "project owner"
+    accepted_at: "2026-10-25"
 re_verification:
   previous_status: gaps_found
-  previous_score: 13/20
-  gaps_closed: []
-  gaps_remaining:
-    - "A complete unsigned SDK is not available as a verified release download."
-    - "Independent protected merge, first-time fork execution, and release App event/authority evidence remain unobserved."
-    - "No actual release archive or published bytes are available for final content/rights validation."
-gaps:
-  - truth: "A release consumer can download the complete unsigned SDK for the tested commit and reproduce its diagnostic, including offline source rebuild and relocation."
-    status: failed
-    reason: "Local generated-archive rebuild/relocation passes, but no complete SDK has been staged or published for a release consumer to download and verify."
-    artifacts:
-      - path: ".github/workflows/release.yml"
-        issue: "The staged-download-consumer-publication graph exists but has never run with the configured repository App and an actual release draft."
-      - path: ".planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md"
-        issue: "Receipt explicitly records no staged or published release and no downloaded release assets."
-    missing:
-      - "Exercise the release workflow at the exact tested versioned commit, stage all expected assets, download and verify them, then publish and verify the public download."
-  - truth: "Qualifying PRs merge through protection only after current-revision checks and independent review, with fork and App event behavior qualified."
-    status: failed
-    reason: "Exact-head hosted CI passed and protection settings were observed, but PR #1 remains draft with no reviews and no protected merge; no first-time fork approval/run or App event was observed."
-    artifacts:
-      - path: ".planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md"
-        issue: "Pending evidence table names the fork boundary, independent protected merge, and App authority/event chain."
-    missing:
-      - "Obtain a first-time fork run and workflow approval, an independent final-head review, and an observed protected merge with receipts bound to the same SHA."
-      - "Exercise the Release App's effective scope and the release-please draft/retry/downstream event chain without recording credentials."
-  - truth: "Release content and rights evidence covers the source, documentation, commit identity, CI logs, and distributed archives before publication."
-    status: failed
-    reason: "Current rules and passing tests cover Windows home paths and OpenPGP private-key armor, but no release archives or published assets exist to scan. A fresh local all-reachable-ref scan reports 24 historical personal-path findings in this checkout; the selected sanitized public-history scan is a separate bounded receipt, and local preserved refs do not establish public exposure."
-    artifacts:
-      - path: ".planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md"
-        issue: "No release archives or published downloads exist to bind to the scan receipt."
-      - path: "tools/public_content.py"
-        issue: "The current --all scan finds historical personal paths in local Phase 01/02 plan blobs; only the exact sanitized refs intended for publication may be published."
-    missing:
-      - "Scan exact staged archives, captured CI logs, selected public source/history, and rights inventory before publication; keep preserved private refs out of publication."
+  previous_score: "13/20"
+  gaps_closed:
+    - "A complete unsigned SDK is now published and directly downloadable for tested source fdc241e0f554d61c7a270cad141fd51c2aa2b334; every current public asset matches the trusted manifest."
+    - "Protected exact-head review/checks, merge and trusted App release behavior are observed; the first live first-time fork trial is accepted as deferred by PROJECT-D-50."
+    - "The released source, selected history, bounded CI logs and all four published archives have a passing content/rights receipt."
+  gaps_remaining: []
+  regressions: []
+decision_coverage:
+  honored: 15
+  total: 15
+  not_honored: []
 advisory: []
-behavior_unverified_items:
-  - truth: "A trusted hosted release run builds the exact versioned commit, stages the complete draft, and wires downloaded-byte verification through to App-authorized publication."
-    test: "Run the release workflow on the trusted repository with the configured App, exercise a fresh draft and a no-new-release retry, and inspect the downloaded assets before publication."
-    expected: "The tag, build, manifest, draft, assets, downloaded bytes, consumers, and final publication all bind to the same tested commit; incomplete or changed assets stop publication."
-    why_human: "Local fixtures and static workflow checks cannot establish GitHub App permissions, event delivery, stored draft state, or actual published bytes."
 ---
 
 # Phase 03: Distributable Release Qualification Verification Report
 
 **Phase Goal:** As a release consumer, I want to download a complete unsigned SDK bound to a tested commit and rebuild or relocate it, so that I can reproduce its diagnostic under truthful support claims.
-**Verified:** 2026-10-07T14:01:59Z
-**Status:** gaps_found
-**Re-verification:** Yes — current evidence recheck after the 2026-10-07 gaps report
+**Verified:** 2026-10-25T19:17:58Z
+**Status:** passed
+**Re-verification:** Yes — current evidence recheck after the 2026-10-07 gaps_found report.
+
+## Release Identity and Scope
+
+The public v0.2.1 release is bound to source commit fdc241e0f554d61c7a270cad141fd51c2aa2b334; its source archive SHA-256 is f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607. The exact-source checkout was clean at that commit. A fresh check of the public release API showed tag v0.2.1 published against that commit with all five assets uploaded.
+
+The release qualifies the bounded diagnostic SDK represented by that source commit. The later local gameplay/audio tree is outside this release's source identity and support claims. The later docs-only PR14 was reviewed at be9ceb1e869798c42f7219864a9e8f7db0814000 and is recorded as merged at b6319a251c535e24d214745396ca7e8e1fb92177; it does not change the published SDK source revision. CMake 3.20 remains unqualified, and no broad game, BIOS, video, audio, persistence or hardware compatibility claim follows from this release.
 
 ## User Flow Coverage
 
-User story: «As a release consumer, I want to download a complete unsigned SDK bound to a tested commit and rebuild or relocate it, so that I can reproduce its diagnostic under truthful support claims.»
+User story: “As a release consumer, I want to download a complete unsigned SDK bound to a tested commit and rebuild or relocate it, so that I can reproduce its diagnostic under truthful support claims.” The canonical user-story.validate check returned true.
 
 | Step | Expected | Evidence | Status |
 |------|----------|----------|--------|
-| Obtain the SDK | A complete unsigned SDK archive is available for a versioned, tested commit. | `tools/release_manifest.py` builds deterministic host archives; release workflow stages Linux, macOS, and Windows assets. Hosted receipt says no draft or release was staged or published. | ✗ FAILED |
-| Relocate and run | The installed diagnostic and C/C++ consumers work after source, build, and install paths are unavailable. | Local generated-archive consumer checks passed; `03-VALIDATION.md` records release consumer 5/5 at source `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1`. | ✓ VERIFIED (local generated bytes) |
-| Rebuild source offline | The exact release source archive rebuilds without network access. | Same local consumer test rebuilds extracted source with FetchContent disconnected. No published release source archive has been downloaded. | ✓ VERIFIED (local generated bytes) |
-| Reproduce under truthful claims | A consumer can identify support evidence and reproduce the diagnostic from the downloaded release. | Hosted CI run 37618668537 passed at `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1`; no downloadable release exists, so the story's outcome is not available to a release consumer. | ✗ FAILED |
+| Obtain the SDK | A complete unsigned release is public and tied to the tested commit. | GitHub release API returned HTTP 200 for v0.2.1, draft=false, target fdc241e; all five assets were uploaded. The four archives plus release manifest were streamed from the public download URLs and each size and SHA-256 matched 03-PUBLISHED-EXPECTED-MANIFEST.json. | ✓ VERIFIED |
+| Rebuild and relocate | The downloaded source rebuilds offline; installed static/shared SDK consumers run after relocation. | Release run 40222108594 passed downloaded-byte verification, offline source rebuild and relocated C consumers for Linux x86_64, macOS arm64 and Windows x86_64. 03-PUBLISHED-LOCAL-CONSUMER.json independently records a fresh local macOS rebuild and relocated static/shared diagnostic consumers from public bytes. | ✓ VERIFIED |
+| Identify support | Consumers can see exact exercised compilers, SDKs, OS images, architectures, build variants and outcomes, with unknowns explicit. | The published CI aggregate binds passing lanes to source fdc241e and records compiler/SDK/OS-image/configuration identities, positive assertion counts and measured durations. Release archive manifests identify GNU 13.3.0, AppleClang 17.0.0.17000013 and MSVC 19.51.36260.0. Public documentation keeps unsupported and untested combinations explicit. | ✓ VERIFIED |
+| Reproduce the diagnostic under those claims | The released diagnostic produces its expected result through real installed consumers. | The published release run's three downloaded-archive consumer jobs passed before publication. The exact-source local SDK matrix also passed 43 cases and 1,440 assertions; its local macOS identity is reported only as a local spot-check. | ✓ VERIFIED |
 
 ## Goal Achievement
 
@@ -116,146 +85,130 @@ User story: «As a release consumer, I want to download a complete unsigned SDK 
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | **Roadmap:** A consumer runs the relocated installed diagnostic, rebuilds the release source archive offline, and can identify exercised support combinations and explicit failed/skipped/unsupported/untested cases. | ✗ FAILED | Local archive tests and exact support records exist, but no complete SDK or source archive has been released for download; local generated bytes do not fulfill the release-consumer entry step. |
-| 2 | **Roadmap:** An always-started aggregate CI check uses conservative change classification, meaningful counts, and recorded build/critical-path/runner-minute evidence. | ✓ VERIFIED | CI run 37618668537 passed classify, six matrix lanes, public-content, and `ci-policy` at the exact current SHA. Receipt records 108 s end-to-end and 163 s summed job wall time; detailed per-lane cold-build and verification timings are retained for run 37525280735. |
-| 3 | **Roadmap:** Protected qualifying PRs require current-revision checks and independent review; fork/App events and actual protected merge demonstrate unattended operation. | ✗ FAILED | Branch protection configuration was read and exact-SHA CI/review evidence is documented, but PR #1 remains draft with no reviews; no independent approval, protected merge, first-time fork run, or App event qualification occurred. |
-| 4 | **Roadmap:** Release-please stages/recoveries a complete tested-commit draft, and published downloads pass digest and diagnostic consumer checks. | ✗ FAILED | Workflow, state validator, and adversarial recovery tests exist. No hosted draft, no-new-release retry, downloaded release assets, or publication was exercised. |
-| 5 | **Roadmap:** Public-content evidence covers source, documentation, commit identity, logs, and release archives before publication. | ✗ FAILED | Current rules include Windows-drive home paths and OpenPGP private-key armor; focused tests pass 17/17. Fresh `python3 tools/public_content.py` scanned 99 source files / 2,174,290 bytes and 1,205 history entries / 31,176,345 bytes, reporting 24 historical personal-path findings; zero logs and archives were supplied. The 21-record rights inventory passes. No actual release archive or published bytes are available. |
-| 6 | **Plan 03-01:** A consumer can rebuild the exact source archive offline and run the diagnostic from a relocated SDK archive after original paths are unavailable. | ✓ VERIFIED | Local release consumer suite validates safe extraction, offline source rebuild, moved install prefix, diagnostic runner, and compiled C/C++ consumers; 5/5 passed in current validation. |
-| 7 | **Plan 03-01:** The root release-please manifest controls CMake project and installed package versions. | ✓ VERIFIED | `CMakeLists.txt` reads `.release-please-manifest.json` before `project()`; manifest/version tests pass in `tests/consumers/test_release_consumer.py`. |
-| 8 | **Plan 03-01:** Shared exports enforce the exact public/private symbol contract on Linux, macOS, and Windows, failing without an inspector. | ✓ VERIFIED | Export parser and fail-closed controls are wired through `tests/consumers/check_package.py`; current validation records 12/12 export tests and hosted Windows matrix success. |
-| 9 | **Plan 03-02:** Source, publishable metadata, bounded CI logs, and release archives are scanned with deterministic redacted results. | ✗ FAILED | Rules are wired to source/history/log/archive inputs. Fresh focused suite passed 17/17, including Windows-path and OpenPGP-key canaries. The fresh full local scan failed on historical paths in all-ref history, and no release archive or published bytes were supplied, so the complete release-input truth remains unmet. |
-| 10 | **Plan 03-02:** Unknown media/corpus items or missing affirmative redistribution records prevent packaging. | ✓ VERIFIED | `tools/public_content.py` compares path, digest, provenance, rights, and notices; local rights-inventory tests passed and current inventory reports 21 items. |
-| 11 | **Plan 03-02:** Unreadable input, archive links/traversal, or size/count overflow cannot pass cleanly. | ✓ VERIFIED | Scanner mutation tests exercise archive member safety, limits, unreadable inputs, and redacted findings; 17/17 passed in current validation. |
-| 12 | **Plan 03-03:** Exact Linux Clang/GCC, macOS arm64 AppleClang, Windows x64 MSVC, sanitizer, and fuzz configurations run diagnostics and installed consumers. | ✓ VERIFIED | Hosted runs 37525280735 and 37618668537 retain passing six-lane results; run 37618668537 is exact current SHA. Unsupported and unknown dimensions remain explicit. |
-| 13 | **Plan 03-03:** Required aggregate starts for each PR/push and unknown paths or diff errors select all lanes. | ✓ VERIFIED | `.github/workflows/ci.yml` has unconditional PR/push triggers and `ci-policy`; focused policy tests passed, and exact hosted aggregate passed. |
-| 14 | **Plan 03-03:** Support rows name exact identities, outcomes, positive denominators, and measured durations. | ✓ VERIFIED | Hosted receipt and `docs/testing.md` provide six exact identities, assertion counts, cold-build and verifier durations, plus workflow/job-wall timings and explicit limits. |
-| 15 | **Plan 03-04:** A serialized release run builds/tests the exact versioned commit before its draft can be published. | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Workflow jobs and dependencies encode the ordering, but no hosted release run exercised this cross-job state transition. See behavior-unverified item. |
-| 16 | **Plan 03-04:** Existing-draft retry with no new release output is safe only for the exact target, version, asset set, and hashes. | ✓ VERIFIED | `tests/workflow/test_release_recovery.py` exercises exact identity, partial resume, mismatches, duplicates, and no-new-output lookup; 10/10 passed. |
-| 17 | **Plan 03-04:** Downloaded staged assets pass digest, offline rebuild, relocated consumer, and public-content gates before publication. | ✗ FAILED | Local synthetic byte and consumer tests pass, and the workflow graph wires the gates; no actual staged release assets were downloaded or published. |
-| 18 | **Plan 03-05:** The exact PR SHA has passing aggregate checks and a separate GSD review with findings resolved or evidenced before protected merge. | ✓ VERIFIED | Current head is `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1`; hosted run 37618668537 and the final review section are bound to that SHA, with no open findings. The later merge itself remains unobserved. |
-| 19 | **Plan 03-05:** Hosted fork/App/ruleset/merge/release claims are made only when actual receipts support them. | ✓ VERIFIED | Hosted qualification and setup checkpoint distinguish read-only observed configuration and owner-reported App setup from unobserved permissions, events, actors, merge, and publication. |
-| 20 | **Plan 03-05:** Documentation states exact support identities, measured CI costs, scanner limits, and pending authority/rights questions. | ✓ VERIFIED | `docs/testing.md`, `docs/releasing.md`, hosted qualification, and release App setup record exact identities, durations, detector limits, and pending evidence. |
+| 1 | Roadmap: A consumer runs a relocated installed diagnostic, rebuilds the release source archive offline, and can identify exercised combinations and explicit failed/skipped/unsupported/untested cases. | ✓ VERIFIED | Actual public bytes match the trusted manifest; release run 40222108594 passed source rebuild and relocated consumers on all three packaged platforms. Exact support/outcome rows are in 03-PUBLISHED-CI-AGGREGATE.json and the published SDK manifests. |
+| 2 | Roadmap: An always-started aggregate CI check uses conservative change classification, meaningful counts, and recorded build/critical-path/runner-minute evidence. | ✓ VERIFIED | .github/workflows/ci.yml makes ci-policy unconditional and gathers classifier, matrix and content results. Run 40222108429 passed seven evidence lanes and 1,159,842 checks (1,159,040 matrix assertions plus 802 content-input checks); the receipt records 42.427865 s maximum cold build, 72.156 s critical path and 3.5422573 runner-minutes. |
+| 3 | Roadmap: Protected qualifying merges require current-revision checks and independent review, with fork/App behavior and a protected merge demonstrating unattended operation. | PASSED (override) | Exact-head GSD review, current checks, protected expected-head merges, trusted repository-scoped App execution and publication are evidenced. PROJECT-D-50 explicitly defers the first live first-time fork observation until a contributor exists and accepts that as non-blocking; it remains unverified and is not represented as exercised. See override above. |
+| 4 | Roadmap: Pinned release-please automation stages/retries a complete tested-commit draft, rejects incomplete or wrong-commit publication, and produces a downloaded release whose digest and consumer checks pass. | ✓ VERIFIED | Release run 40222108594 built source fdc241e, staged and verified the complete five-asset set, ran three downloaded-archive consumers and published v0.2.1. Held-draft recovery run 40220803583 and published no-op run 40222563029 passed; no network-interruption claim is made. |
+| 5 | Roadmap: Public-content evidence covers source, documentation, commit identity, logs and release archives for notices and excluded private material before publication. | ✓ VERIFIED | 03-PUBLISHED-CONTENT.json records 167 source files, 1,432 selected-history objects, one bounded log and four archives; no findings and 77 affirmative rights rows. Detector-negative evidence is bounded and is not universal secret-detection or legal-rights proof. |
+| 6 | Plan 03-01: A consumer can rebuild the exact source archive offline and execute the SDK diagnostic after original source/build/install paths are unavailable. | ✓ VERIFIED | Three hosted release consumers passed after download; the fresh macOS consumer also reports offline rebuild and moved-prefix static/shared C/C++ use with producer paths unavailable. |
+| 7 | Plan 03-01: The root release-please manifest controls CMake project and installed package versions. | ✓ VERIFIED | The exact released source contains the manifest-to-CMake version path; the published version and tag are 0.2.1 at source fdc241e. The release-consumer manifest/version regression remains in the exact source. |
+| 8 | Plan 03-01: Linux, macOS and Windows export inspection enforces the same exact public/private symbol contract and fails closed without an inspector. | ✓ VERIFIED | The shared export checks and fail-closed controls are present in the reviewed source; the exact Windows/MSVC and Linux/macOS release matrix jobs passed. The source tests include inspector/parser negative controls. |
+| 9 | Plan 03-02: Public source, publishable commit metadata, bounded CI logs and release archives receive deterministic redacted scans. | ✓ VERIFIED | The pre-publication release-content receipt covers the released tree, selected history, bounded log and all four archives with zero findings; all scope and limits are recorded. |
+| 10 | Plan 03-02: Unknown media/corpus items or missing affirmative redistribution records prevent packaging. | ✓ VERIFIED | The scanner and rights gate are wired to the release policy; the published content receipt records 77 passing item-level rights rows and an inventory digest. |
+| 11 | Plan 03-02: Unreadable input, archive links/traversal or size/count overflow cannot pass cleanly. | ✓ VERIFIED | The exact source contains the scanner and adversarial archive controls. No disabled tests were found; published archives passed the bounded scanner and rights gate before publication. |
+| 12 | Plan 03-03: Exact Linux Clang/GCC, macOS arm64 AppleClang and Windows x64 MSVC configurations exercise diagnostics/consumers, with Linux Clang sanitizer/fuzz controls. | ✓ VERIFIED | Main CI run 40222108429 has six passing matrix lanes at fdc241e, including Clang/GCC, AppleClang, MSVC, sanitizer and fuzz. The three released archives were freshly built and consumed on Linux, macOS and Windows in release run 40222108594. |
+| 13 | Plan 03-03: The required aggregate starts for PR/push and unknown paths or diff errors select every lane. | ✓ VERIFIED | The reviewed CI workflow always runs the aggregate after its required jobs; the exact run's public Jobs API shows all six matrix jobs, content scan and policy job succeeded. Classifier and aggregate negative controls remain in the exact source. |
+| 14 | Plan 03-03: Every support row states exact identities, outcomes and positive denominators, and costs use measured durations. | ✓ VERIFIED | The aggregate provides exact compiler/SDK/OS-image/architecture/config/source/build identities, outcomes, assertions and durations. A metadata caveat is recorded below: its runner_id field uses a local-* fallback label; live workflow job/run IDs and hosted image labels independently establish hosted provenance. No physical-host identity is inferred. |
+| 15 | Plan 03-04: A serialized release run builds/tests the exact versioned commit before a draft can publish. | ✓ VERIFIED | The exact source's test_release_workflow_keeps_publish_behind_three_downloaded_consumers passed. Release run 40222108594 records successful build, stage, downloaded-consumer and release-policy jobs before publish-release; the tag and public target both bind to fdc241e. |
+| 16 | Plan 03-04: A no-new-release retry resumes only the exact target, version, expected assets and hashes. | ✓ VERIFIED | test_retry_queries_existing_draft_even_without_new_release_output passed; the published no-op run 40222563029 succeeded with build/stage/consumer/publish skipped and no release mutation. Partial v0.2.0 recovery evidence retains all original asset identities. |
+| 17 | Plan 03-04: Downloaded staged assets pass digests, offline rebuild, relocated consumer and public-content gates before publication. | ✓ VERIFIED | test_downloaded_release_requires_exact_bytes_and_complete_archive_set passed. Release run 40222108594 passed all three downloaded-archive consumers and content/policy gates before publication; current anonymous downloads match all expected sizes and digests. |
+| 18 | Plan 03-05: The exact PR head has current checks and separate review/dispositions before protected merge. | ✓ VERIFIED | PR9 head fbce9f172d4ec8bd836086e427c22e376ed54857 passed independent review and CI run 40220831567, then protected expected-head squash-merged to fdc241e. The final release-source checks are also current and passing. |
+| 19 | Plan 03-05: Hosted fork/App/ruleset/merge/release claims appear only when supported by actual receipts. | ✓ VERIFIED | The active qualification receipt and PROJECT-D-50 record observed protection, protected merges, repository-scoped App use and revocation. First-time fork execution, installation-wide grant and actual token expiry are explicitly unverified, not claimed. |
+| 20 | Plan 03-05: Documentation states exact support identities, measured CI costs, scanner limits and pending authority/rights questions. | ✓ VERIFIED | The docs-only PR14 revision be9ceb1 was independently reviewed and recorded as merged at b6319a; it carries exact support/cost and scanner boundaries. Its contents were checked from that reviewed public docs checkout; the newer local working-tree docs were not used as release-source evidence. |
 
-**Score:** 13/20 truths verified (1 present, behavior-unverified). The former WR-02/WR-03 detector misses are resolved in current code and passing regression canaries; the larger release/archive truth remains failed.
+**Score:** 20/20 truths verified, including one accepted PROJECT-D-50 override; 0 present-but-behavior-unverified truths.
 
 ### Required Artifacts
 
-All 18 plan-declared artifacts exist and contain substantive implementation or evidence. “Verified” below means existence, substantive content, and local wiring; it does not imply a hosted release occurred.
+The installed verify.artifacts and verify.key-links queries returned total: 0 for all five plans because their must-have artifact and link entries use inline string lists. I checked the declared paths and connections manually against the exact public source, live workflow receipts, review record and downloaded bytes.
 
-| Artifact | Expected | Status | Details |
-|---|---|---|---|
-| `tools/release_manifest.py` | Deterministic, manifest-bound source/SDK archive builder | ✓ VERIFIED | Builds exact-commit archives, emits digests/identity, safe extraction and local offline rebuild; consumed by release workflow. |
-| `tests/consumers/test_release_consumer.py` | Offline rebuild and relocated SDK consumer | ✓ VERIFIED | Exercises archive extraction, moved install prefix, diagnostic runner and C/C++ consumers; 5/5 current. |
-| `tests/consumers/test_exports.py` | Cross-format export contract controls | ✓ VERIFIED | Parser and fail-closed fixtures; 12/12 current. |
-| `.release-please-manifest.json` | Sole package/release version source | ✓ VERIFIED | Read by CMake and release control. |
-| `tools/public_content.py` | Bounded, redacted public-content and rights scanner | ✓ VERIFIED | Tests and CI/release workflow use it; current patterns include Windows drive-root home paths and OpenPGP private-key headers. The separate fresh all-ref scan still finds historical paths in this checkout. |
-| `tests/workflow/test_public_content.py` | Scanner, archive, canary, and rights controls | ✓ VERIFIED | Fresh `python3 tests/workflow/test_public_content.py`: 17/17 passed in 3.938 seconds, including both detector regressions. |
-| `docs/public-content.md` | Scanner scope, limits, and invocation contract | ✓ VERIFIED | Documents detector scope and limits. |
-| `docs/rights-inventory.md` | Item-level redistribution evidence | ✓ VERIFIED | Current inventory contains 21 entries and validates locally. |
-| `tools/workflow/ci_policy.py` | Conservative path selection and merge-readiness policy | ✓ VERIFIED | Classifier and exact-SHA policy are exercised by tests and CI workflow. |
-| `.github/workflows/ci.yml` | Matrix and always-started aggregate | ✓ VERIFIED | Wired to classifier, matrix, scanner, and `ci-policy`; exact current hosted run passed. |
-| `tests/workflow/test_ci_policy.py` | CI and merge-policy adversarial checks | ✓ VERIFIED | Passed current validation; hosted review/merge authority remains external. |
-| `tests/sdk/test_matrix_evidence.py` | Exact-identity and denominator schema controls | ✓ VERIFIED | Local validation passed positive/adversarial cases. |
-| `tools/release_state.py` | Draft identity/retry and downloaded-byte validator | ✓ VERIFIED | Used by release workflow and tested with fake API/download fixtures. |
-| `tests/workflow/test_release_recovery.py` | Release state and retry tests | ✓ VERIFIED | 10/10 current validation. |
-| `.github/workflows/release.yml` | Serialized staging, downloaded-byte verification, gated publication | ⚠️ PRESENT — HOSTED BEHAVIOR UNVERIFIED | Static graph and policy are substantive; no actual App-authorized run or draft was exercised. |
-| `docs/releasing.md` | Release and protected-merge contract | ✓ VERIFIED | Describes required gates and accurately labels hosted gaps. |
-| `docs/testing.md` | Exact support and timing evidence | ✓ VERIFIED | Lists exact supported observations and explicit unknown/unsupported cases. |
-| `.planning/phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md` | Hosted authority and release receipts | ✓ VERIFIED | Records exact hosted CI runs and pending actors/events/assets; no release receipt is claimed. |
+| Plan | Required artifacts | Status | Details |
+|------|--------------------|--------|---------|
+| 03-01 | tools/release_manifest.py; tests/consumers/test_release_consumer.py; tests/consumers/test_exports.py; .release-please-manifest.json | ✓ VERIFIED | Substantive implementation and adversarial consumers exist in the released source; actual exact-commit archives and cross-platform consumer jobs pass. |
+| 03-02 | tools/public_content.py; tests/workflow/test_public_content.py; docs/public-content.md; docs/rights-inventory.md | ✓ VERIFIED | Scanner, source/archive allowlist and rights inventory are used by the release content gate; the exact release scan reports zero findings and 77 passing rights records. |
+| 03-03 | tools/workflow/ci_policy.py; .github/workflows/ci.yml; tests/workflow/test_ci_policy.py; tests/sdk/test_matrix_evidence.py | ✓ VERIFIED | Classifier, always-started aggregate, evidence validator and CI jobs are connected; run 40222108429 passed its required lanes and positive counts. |
+| 03-04 | tools/release_state.py; tests/workflow/test_release_recovery.py; .github/workflows/release.yml; docs/releasing.md | ✓ VERIFIED | Release state validator gates stage/download/consumer/publication; the exact named retry/order/byte tests and real release jobs pass. |
+| 03-05 | docs/releasing.md; active workstream 03-HOSTED-QUALIFICATION.md | ✓ VERIFIED | Public docs at reviewed PR14 head be9ceb1 and the active workstream qualification record document observed events, exact identities, limits and deferred fork evidence. |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
-|---|---|---|---|---|
-| `.release-please-manifest.json` | CMake project/package version | Configure-time manifest parse in `CMakeLists.txt` | WIRED | Project and installed package consume the same version source. |
-| `tools/release_manifest.py` | Offline/relocated consumer | Archive build → bounded extraction → source rebuild → moved package consumer | WIRED | Local integration suite exercises the path end to end. |
-| `tools/public_content.py` | Rights inventory and notices | Path/digest/provenance/notice validation | WIRED | Scanner tests and actual source scan use the inventory. |
-| `.github/workflows/release.yml` | Public-content gate | Publication job depends on scanner/rights job | WIRED | Gate is in the workflow graph; no hosted release execution. |
-| `tools/workflow/ci_policy.py` | CI matrix and aggregate | Classifier outputs lane plan; aggregate validates completed jobs/evidence | WIRED | Focused tests and exact hosted CI run pass. |
-| `.github/workflows/ci.yml` matrix jobs | Diagnostic and installed consumers | `tools/verify_sdk.py` lane selectors | WIRED | Six hosted lanes report positive evidence. |
-| Manifest and tested SHA | Release tag/build/draft/assets | Release-control job and `release_state.py` identity checks | WIRED | Code path is present; actual tag/draft behavior not observed. |
-| Staged bytes | Downloaded verification and publication | Same workflow `needs`, fresh download jobs, final revalidation | WIRED | Static graph is present; no staged bytes or publication exist. |
-| Required aggregate and independent GSD review | Proposed PR head SHA | Merge-readiness validator | WIRED | Both current receipts are for `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1`; no protected merge was observed. |
-| Hosted App/event receipt | Published assets and tested SHA | Trusted workflow execution | NOT WIRED TO OBSERVED EVIDENCE | Setup is reported and secret name/App ID variable checked; permission scope, events, downloads, and published asset digest remain absent. |
+|------|----|-----|--------|---------|
+| .release-please-manifest.json | CMake project/package | Configure-time manifest parsing | ✓ WIRED | Exact released source and v0.2.1 published package identity agree. |
+| Release source manifest | Source archive and SDK packages | tools/release_manifest.py and source SHA | ✓ WIRED | The manifest's source_commit is fdc241e; all platform package manifests and source archive bind to it. |
+| Scanner and rights inventory | Release publication policy | public-content and release-policy jobs | ✓ WIRED | Release workflow runs the content/rights gate before publish; actual run and receipt pass. |
+| CI classifier | Matrix and required aggregate | ci-policy depends on classifier, matrix and content jobs | ✓ WIRED | Workflow uses an unconditional aggregate; exact run completed all expected jobs. |
+| Matrix verifier/installed consumer | Machine-readable aggregate | Per-lane evidence artifacts and aggregate validation | ✓ WIRED | Six passing lanes at the release SHA carry positive assertion counts and measured timings. |
+| Release control/build/stage | Downloaded consumers and publish | Explicit job needs plus exact manifest/hash validation | ✓ WIRED | Named workflow-order test passed; actual release run's stage, three consumer, policy and publish jobs succeeded in order. |
+| Reviewed PR head and required CI | Protected merge target | Exact-head review/current checks | ✓ WIRED | PR9 head review and CI passed before the protected merge to fdc241e; no bypass or second-account prerequisite was used. |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data variable | Source | Produces real data | Status |
-|---|---|---|---|---|
-| `tools/verify_sdk.py` → matrix receipt | lane cases/assertions, source/build identity | Executed diagnostics and installed consumers on hosted runners | Yes; current hosted run and prior detailed receipt contain positive counts | ✓ FLOWING |
-| `tools/release_manifest.py` → release manifest | archive names, sizes, SHA-256, commit/version | Final archive bytes and Git commit | Yes for local generated archives; no release assets exist | ⚠️ STATIC FOR HOSTED RELEASE |
-| `tools/release_state.py` → publication decision | target, version, asset inventory/digests | GitHub release API and downloaded files | Fixture-backed locally; no live API/draft/download input | ⚠️ NO HOSTED DATA |
-| `tools/public_content.py` → content verdict | source/history/log/archive counts and findings | Supplied source, history, logs, and archive bytes | Yes for current source/history and supplied receipts; no release archives supplied | ⚠️ INCOMPLETE INPUT SET |
+|----------|---------------|--------|--------------------|--------|
+| Release identity | source_commit, asset names/sizes/digests | Exact versioned source and trusted release manifest | Yes; streamed current public bytes match all five expected records | ✓ FLOWING |
+| SDK consumer | Installed runner, fixture and C/C++ static/shared package outputs | Downloaded SDK archives | Yes; hosted platform consumers and fresh downloaded macOS consumer pass with diagnostic values | ✓ FLOWING |
+| Public-content gate | Source/history/log/archive inputs and rights rows | Exact release tree, selected commit history, bounded logs and published archives | Yes; actual four archives and 77 rights rows are represented | ✓ FLOWING |
 
 ### Behavioral Spot-Checks
 
-| Behavior | Command/evidence | Result | Status |
-|---|---|---|---|
-| Offline source rebuild and relocated installed diagnostic/consumers | `python3 tests/consumers/test_release_consumer.py` (validation receipt at exact SHA) | 5/5 passed | ✓ PASS |
-| Public-content and rights fail-closed controls | `python3 tests/workflow/test_public_content.py`; `python3 tools/public_content.py` | Focused suite: 17/17 passed in 3.938 s; 21-item rights inventory validated. Full scan: source 99 files / 2,174,290 bytes; history 1,205 entries / 31,176,345 bytes; 24 redacted historical `personal-path` findings; zero archives/logs supplied | ✓ PASS focused controls; ✗ full local all-ref scan |
-| Shared export contract | `python3 tests/consumers/test_exports.py` | 12/12 passed; hosted Windows lane passed | ✓ PASS |
-| Draft identity and interrupted/no-new-release retry state | `python3 tests/workflow/test_release_recovery.py` | 10/10 passed against fixture API states | ✓ PASS (local state logic) |
-| Current hosted required aggregate | GitHub run 37618668537 at `2c1b40bc27980da6d3d29fd3ef42436ce8e6b8e1` | classify, six matrix lanes, public-content, and `ci-policy` passed | ✓ PASS (this exact SHA only) |
-| Consolidated native SDK verifier | `python3 tools/verify_sdk.py`, relevant-source digest `7dbfb63af99aaa240e3c4dfed75731b296c77652fd2c9f3b973ff92afa272fef` | 73 lane executions, 1,154,997 assertions, 20.359 seconds; receipt SHA-256 `a36b2885cd506c1692def371bb930f0f48485ba2d4dcb1d4435948c66625e9cf` | ✓ PASS (local SDK scope) |
-| Preserved regression baseline | `ctest --preset owned-debug --output-on-failure` | 12/13; sole failure is frozen Phase 01 `owned_cpu_inventory_check` inventory/hash mismatch, previously documented | ✗ NOT GREEN; baseline retained |
-
-The 36-case/1,440-assertion local AppleClang matrix subset also passed at the same source/digest identity. The hosted 37618668537 pass does not qualify release publication.
+| Behavior | Command/check | Result | Status |
+|----------|---------------|--------|--------|
+| Released source diagnostic and installed consumers | python3 tools/verify_sdk.py --suite matrix on the clean fdc241e checkout | Exit 0; 43 cases, 1,440 assertions, 10 lane executions, 6.73 s. This invocation ran on the local macOS host and is not counted as hosted-platform evidence. | ✓ PASS |
+| Publication is gated behind three downloaded consumers | python3 tests/workflow/test_release_recovery.py ReleaseRecoveryTests.test_release_workflow_keeps_publish_behind_three_downloaded_consumers | One named test passed; actual release run 40222108594 also passed all three consumer jobs before publication. | ✓ PASS |
+| No-new-release retry queries the existing tag without mutation | python3 tests/workflow/test_release_recovery.py ReleaseRecoveryTests.test_retry_queries_existing_draft_even_without_new_release_output | One named test passed; published no-op run 40222563029 succeeded without release mutation. | ✓ PASS |
+| Downloaded-byte set rejects mismatch/incompleteness | python3 tests/consumers/test_release_consumer.py ReleaseConsumerTests.test_downloaded_release_requires_exact_bytes_and_complete_archive_set | One named test passed; current public release downloads also match expected sizes and digests. | ✓ PASS |
+| Current public release exists and bytes are unchanged | GitHub release API lookup plus anonymous streaming downloads of all five v0.2.1 assets against 03-PUBLISHED-EXPECTED-MANIFEST.json | Release API 200, published, source fdc241e. All five downloads returned 200 and matched expected byte sizes and SHA-256 values. | ✓ PASS |
 
 ### Probe Execution
 
-No phase-declared or conventional `scripts/*/tests/probe-*.sh` probes were found; this phase uses focused Python tests and hosted workflow evidence instead.
+No phase-declared or conventional probe-*.sh files were found, and none are referenced by the five plans or summaries. No separate probe was applicable.
 
 ### Requirements Coverage
 
-| Requirement | Source Plan | Description | Status | Evidence |
-|---|---|---|---|---|
-| BUILD-03 | 03-01, 03-04 | Offline source archive rebuild and relocated installed diagnostic consumer | SATISFIED LOCALLY | Current release consumer suite passed 5/5 with source/build/install paths removed; no published download is implied. |
-| BUILD-04 | 03-03, 03-05 | Exact exercised compiler/SDK/OS/architecture/build variants and explicit outcomes | SATISFIED | Hosted six-lane evidence and exact identities/outcomes are documented; untested, unknown, and unsupported dimensions remain explicit. |
-| DEL-01 | 03-03, 03-05 | Always-started aggregate, conservative classification, counts, measured CI costs | SATISFIED | Exact current hosted aggregate passed; 108 s end-to-end and 163 s summed job wall time are recorded, with detailed cold-build/lane timings in the earlier exact hosted receipt. |
-| DEL-02 | 03-03, 03-05 | Protected current-revision merge, independent review, triage, and actual fork/App event qualification | BLOCKED | Configuration and current-SHA checks/review are evidenced, but independent approval/merge, first-time fork execution, and App event behavior are not. |
-| DEL-03 | 03-01, 03-04, 03-05 | Pinned release-please stages a complete unsigned draft and recovers retries | PARTIAL | Manifest, pinned workflow, validator, and local recovery tests exist; no actual hosted draft or retry was observed. |
-| DEL-04 | 03-01, 03-04, 03-05 | Wrong/incomplete release rejected; downloaded published assets pass digest and diagnostic checks | BLOCKED | Local synthetic asset controls pass, but no release assets were staged, downloaded, published, or verified. |
-| DEL-05 | 03-02, 03-04, 03-05 | Source/docs/identity/logs/archives pass content and rights checks before publication | PARTIAL | Current source/history scan and rights inventory pass. Actual release archives are absent; documented Windows-home-path and OpenPGP-key-header probes are missed by current detector. |
+| Requirement | Source plan | Description | Status | Evidence |
+|-------------|-------------|-------------|--------|----------|
+| BUILD-03 | 03-01, 03-04 | Offline source rebuild and relocated installed-package diagnostic consumer | ✓ SATISFIED | Actual public archives; release consumers on Linux/macOS/Windows; fresh macOS consumer from public bytes. |
+| BUILD-04 | 03-03, 03-05 | Exact exercised compiler/SDK/OS/architecture/build combinations and explicit outcomes | ✓ SATISFIED | Published aggregate and SDK manifests at fdc241e; named identities and positive counts. |
+| DEL-01 | 03-03, 03-05 | Always-started conservative CI aggregate with counts and measured cost | ✓ SATISFIED | CI run 40222108429, seven evidence lanes, 1,159,842 checks and measured timing/cost fields. |
+| DEL-02 | 03-03, 03-05 | Protected current-check merges, independent review, issue/PR triage and observed bot/App operation | ✓ SATISFIED (PROJECT-D-50 override) | Exact-head review/checks, protected merges and trusted App release behavior observed. First live first-time fork is explicitly deferred and unverified. |
+| DEL-03 | 03-01, 03-04, 03-05 | Pinned release-please, single C version source, exact-commit draft staging and retry recovery | ✓ SATISFIED | v0.2.1 release run; held partial recovery and no-op retry receipts. |
+| DEL-04 | 03-01, 03-04, 03-05 | Refuse incomplete/wrong-commit publication and verify public download digests/consumer | ✓ SATISFIED | Named rejection/byte tests, gated release, live API and all five current asset hashes. |
+| DEL-05 | 03-02, 03-04, 03-05 | Bounded source/docs/identity/log/archive scan and affirmative rights evidence | ✓ SATISFIED | Published-content receipt: zero findings, 77 rights rows, all four actual archives; limitations are disclosed. |
 
-All seven requirement IDs map to at least one plan; no phase-mapped requirement is orphaned.
+### Test Quality Audit
+
+| Test files | Linked requirements | Active | Skipped | Circular expected-value generation | Assertion level | Verdict |
+|-------------|-------------------|--------|---------|------------------------------------|-----------------|---------|
+| tests/consumers/test_release_consumer.py, tests/consumers/test_exports.py | BUILD-03, DEL-03, DEL-04 | Yes | 0 | 0 identified; writes create temporary input archives/manifests | Value and workflow behavior | PASS |
+| tests/workflow/test_public_content.py | DEL-05 | Yes | 0 | 0 identified; writes are synthetic scanner/archive inputs | Value and fail-closed behavior | PASS |
+| tests/workflow/test_ci_policy.py, tests/sdk/test_matrix_evidence.py | BUILD-04, DEL-01, DEL-02 | Yes | 0 | 0 identified | Value and policy behavior | PASS |
+| tests/workflow/test_release_recovery.py, tests/workflow/test_release_identity.py, tests/workflow/test_release_build_reuse.py, tests/workflow/test_app_scope.py | DEL-02, DEL-03, DEL-04 | Yes | 0 | 0 identified; temporary files model inputs/fixtures | Value and state-transition behavior | PASS |
+
+The disabled-test scan found no skipped linked tests. Fixture writes are independent inputs; no test was found generating its expected value by invoking the system under test. The exact source's byte-mismatch, retry and workflow-order checks were individually run above.
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
-|---|---:|---|---|---|
-| Local all-ref history (historical Phase 01/02 plan blobs) | — | `personal-path` findings | ⚠️ WARNING | Fresh scan found 24 historical findings in refs available in this checkout. This is not evidence that preserved refs are on the selected public remote; an earlier sanitized selected-public-history scan is a separate bounded receipt. Keep private refs out of publication and scan the exact publication refs. |
-| `ctest --preset owned-debug` baseline | — | Frozen Phase 01 inventory/hash mismatch | ℹ️ INFO | 12/13 result is preserved exactly; this is not reported as a passing regression gate. |
+|------|------|---------|----------|--------|
+| 03-PUBLISHED-CI-AGGREGATE.json | — | Lane runner_id fields use local-* fallback labels alongside dated hosted image identities. | ⚠️ Warning | Do not treat this field as a physical runner identity. Live workflow job/run metadata and image labels establish hosted provenance; no physical-machine identity or performance claim is inferred. This does not weaken compiler/SDK/OS/configuration support evidence. |
 
-The earlier Windows-home-path and OpenPGP-key-header review findings are closed: both detector rules and the named redaction tests are present, and the fresh focused suite passes. Their original historical findings remain in `03-REVIEW.md` as provenance; its final review marks WR-02/WR-03 resolved.
+The 28-file review scan found no unreferenced TBD, FIXME or XXX markers. Its sole “placeholder” match is scanner-rule documentation describing synthetic canaries, not a stub or user-visible output. The disabled-test scan found no skips.
 
 ### Advisory (New Scope, Unevidenced)
 
-No new-scope unevidenced Step 7 finding was promoted to a blocker. The all-ref scan result is recorded above as current bounded evidence and does not establish current public-remote exposure.
+None. The hosted-runner label caveat above is directly evidenced and is reported as a metadata warning.
 
-No unreferenced `TBD`, `FIXME`, or `XXX` debt markers were found in the phase implementation files. No release-ready placeholder or static empty user-facing output was found. No probe scripts were declared or discovered.
+### Decision Coverage
+
+All trackable CONTEXT.md decisions are honored by shipped artifacts. (15 honored of 15; non-blocking gate.)
 
 ### Human Verification Required
 
-These external steps remain required after local implementation gaps are addressed. They cannot be established by repository files or fixture APIs.
+None. This user flow is exercised by the published downloads and actual compiled consumers. The first live first-time fork approval/run remains explicitly deferred and unverified under PROJECT-D-50; it is not represented as a performed test or a release prerequisite.
 
-#### 1. Qualify the protected fork and merge path
+### Known Authority and Detection Limits
 
-**Test:** Have a first-time fork contributor open/update a PR, approve and inspect its workflow run, then obtain an independent reviewer’s final-head GSD review and merge through configured protection.
-**Expected:** The fork run has read-only/no-secret authority; required aggregate and independent review bind to the same final SHA; the observed merge is protected and current.
-**Why human:** It requires external contributor/reviewer actors and actual GitHub enforcement. Current PR #1 remains draft with no review.
-
-#### 2. Qualify App-authorized release and downloaded bytes
-
-**Test:** Exercise the trusted release workflow with the configured App, inspect effective repository scope and event behavior without exposing credentials, create and retry a draft, download all assets, and complete publication.
-**Expected:** Exact tested commit/version, full expected asset set and hashes, offline source rebuild, all platform consumers, content/rights scan, and final published download agree.
-**Why human:** Live App permissions, token lifecycle, Release Please events, GitHub draft state, and published bytes cannot be inferred from local tests. No release has been staged or published.
+- The effective release App scope was observed as the single repository and post-job token revocation was observed. Installation-wide grant and actual one-hour token expiry were not inspected/measured.
+- The first live first-time fork approval/run remains unverified. The configured first-time-contributor approval and read-only/no-secret boundaries remain in place.
+- The content scan is a finite detector over the recorded source, selected history, bounded logs and four published archives. Zero findings do not prove absence of all secrets or legal rights beyond the 77 affirmative inventory rows. UNC/custom network workspace profiles remain unsupported and unqualified; the supplementary check covers only two known roots and finite encodings.
+- Hosted support is limited to the exact compiler, SDK, OS-image, architecture and configuration rows in evidence. CMake 3.20, other host profiles, broad hardware/game compatibility and gameplay performance remain unqualified.
 
 ### Gaps Summary
 
-The local SDK and archive path is implemented and exercised, exact support identities are recorded, and the hosted CI aggregate passed at its documented exact PR SHA. The Windows-home-path and OpenPGP-key detector misses from the earlier review are resolved in current code and pass targeted canaries. Phase 03 remains incomplete: no complete unsigned SDK is available to download, independent protected merge and first-time fork/App behavior remain unobserved, and no staged or published bytes exist for final consumer/content/rights validation. A fresh all-reachable-ref scan of this local checkout reports 24 historical path findings; the earlier sanitized selected-public-history receipt is a different scope and does not establish anything about the local preserved refs. The 12/13 `owned-debug` baseline remains historical evidence and was not rerun or recast as green.
+None. The three previous gaps are closed by actual publication, current public-byte verification and protected hosted delivery evidence. The first-time fork observation is handled by the documented PROJECT-D-50 override, not reported as exercised.
 
 ---
 
-_Verified: 2026-10-07T14:01:59Z_
+_Verified: 2026-10-25T19:17:58Z_
 _Verifier: the agent (gsd-verifier)_

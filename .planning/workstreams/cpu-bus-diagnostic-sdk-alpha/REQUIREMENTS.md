@@ -35,8 +35,8 @@ Historical Musashi CPU-05 decision evidence: [bounded rejection](../experiments/
 
 - [x] **BUILD-01**: An integrator can build the C17 static and shared runtime from an offline source tree with target-scoped CMake, CTest and pinned test-only Unity, without inherited developer flags or configure-time dependency downloads.
 - [x] **BUILD-02**: An out-of-tree C consumer can find and link an installed CMake package and execute the diagnostic against both static and shared library variants; a C++ consumer can compile and link the public headers without changing the runtime language.
-- [ ] **BUILD-03**: An integrator can relocate the installed package and execute its diagnostic consumer after access to the original source/build/install locations is removed, and can rebuild a release source archive offline.
-- [ ] **BUILD-04**: An integrator can identify the exact compiler, SDK, OS, architecture and build variants actually exercised for the release, with failed, skipped, unsupported and untested combinations stated explicitly.
+- [x] **BUILD-03**: An integrator can relocate the installed package and execute its diagnostic consumer after access to the original source/build/install locations is removed, and can rebuild a release source archive offline.
+- [x] **BUILD-04**: An integrator can identify the exact compiler, SDK, OS, architecture and build variants actually exercised for the release, with failed, skipped, unsupported and untested combinations stated explicitly.
 
 ### Evidence and Measurement
 
@@ -49,11 +49,11 @@ Historical Musashi CPU-05 decision evidence: [bounded rejection](../experiments/
 
 - [x] **DOC-01**: A new integrator can follow a compiled getting-started example, ownership/lifetime/error guide and small failure reproduction procedure that match the shipped API and artifacts.
 - [x] **DOC-02**: An integrator can inspect the alpha's exact CPU/bus/bootstrap capability subset, timing limitations and unverified dimensions, including explicit absence of game, original-BIOS, video, audio and public snapshot/persistence compatibility claims.
-- [ ] **DEL-01**: A maintainer gets a small always-started aggregate required CI check with conservative change classification, meaningful execution counts and recorded cold-build, critical-path and runner-minute evidence.
-- [ ] **DEL-02**: Qualifying changes can merge through protected PRs only after current-revision required checks and independent review pass; relevant issues/PRs are triaged at repository setup and shipping, and actual bot/App event behavior is qualified for unattended operation.
-- [ ] **DEL-03**: A maintainer can use pinned release-please automation with one C version source to stage a complete unsigned SDK draft bound to the tested release commit, including correct recovery from interrupted staging and retries that report no newly created release.
-- [ ] **DEL-04**: Publication refuses wrong-commit or incomplete artifact sets, and a downloaded release's expected digests and diagnostic consumer are verified before claiming the release usable.
-- [ ] **DEL-05**: Source, documentation, commit identity, logs and distributed archives pass a public-content check for required notices and excluded personal paths/private identity, credentials, commercial media and private corpus evidence before publication.
+- [x] **DEL-01**: A maintainer gets a small always-started aggregate required CI check with conservative change classification, meaningful execution counts and recorded cold-build, critical-path and runner-minute evidence.
+- [x] **DEL-02**: Qualifying changes can merge through protected PRs only after current-revision required checks and independent review pass; relevant issues/PRs are triaged at repository setup and shipping, and actual bot/App event behavior is qualified for unattended operation.
+- [x] **DEL-03**: A maintainer can use pinned release-please automation with one C version source to stage a complete unsigned SDK draft bound to the tested release commit, including correct recovery from interrupted staging and retries that report no newly created release.
+- [x] **DEL-04**: Publication refuses wrong-commit or incomplete artifact sets, and a downloaded release's expected digests and diagnostic consumer are verified before claiming the release usable.
+- [x] **DEL-05**: Source, documentation, commit identity, logs and distributed archives pass a public-content check for required notices and excluded personal paths/private identity, credentials, commercial media and private corpus evidence before publication.
 
 ## v2 Requirements
 
@@ -127,19 +127,19 @@ Each v1 requirement has exactly one primary phase in v0.1. Later requirements re
 | DIAG-03 | Phase 2 | Complete |
 | BUILD-01 | Phase 2 | Complete |
 | BUILD-02 | Phase 2 | Complete |
-| BUILD-03 | Phase 3 | Pending |
-| BUILD-04 | Phase 3 | Pending |
+| BUILD-03 | Phase 3 | Complete |
+| BUILD-04 | Phase 3 | Complete |
 | EVID-01 | Phase 2 | Complete |
 | EVID-02 | Phase 2 | Complete |
 | EVID-03 | Phase 2 | Complete |
 | EVID-04 | Phase 2 | Complete |
 | DOC-01 | Phase 2 | Complete |
 | DOC-02 | Phase 2 | Complete |
-| DEL-01 | Phase 3 | Pending |
-| DEL-02 | Phase 3 | Pending |
-| DEL-03 | Phase 3 | Pending |
-| DEL-04 | Phase 3 | Pending |
-| DEL-05 | Phase 3 | Pending |
+| DEL-01 | Phase 3 | Complete |
+| DEL-02 | Phase 3 | Complete |
+| DEL-03 | Phase 3 | Complete |
+| DEL-04 | Phase 3 | Complete |
+| DEL-05 | Phase 3 | Complete |
 
 **Coverage:**
 
@@ -149,4 +149,4 @@ Each v1 requirement has exactly one primary phase in v0.1. Later requirements re
 
 ---
 *Requirements defined: 2026-10-01*
-*Last updated: 2026-10-01 after automatic scope definition from the brief and research.*
+*Last updated: 2026-10-25 after Phase03 verification20/20; all27 requirement dispositions Complete.*
