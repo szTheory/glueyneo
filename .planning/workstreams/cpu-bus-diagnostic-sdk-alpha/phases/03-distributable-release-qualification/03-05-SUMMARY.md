@@ -149,3 +149,21 @@ Next, after a first-time fork contributor and independent GitHub approver are
 available (or the user explicitly changes that acceptance contract), run
 `$gsd-execute-phase 03 --ws cpu-bus-diagnostic-sdk-alpha` to continue the same
 hosted task. Do not repeat implementation, accepted UAT or unchanged gap planning.
+
+## Concrete hosted unblock — 2026-10-25
+
+The user requested unblocking after the halted execution. A clean public-main
+backport is now [draft PR #5](https://github.com/szTheory/glueyneo/pull/5), with
+all six matrix lanes, public-content and required aggregate passing at exact
+head `7746619fa4b794e84414b6bbf5474a438f934d0b`. Independent core and scope-guard
+review has no remaining Critical/Warning findings. Downloaded CI and technical
+merge-readiness receipts are saved; the current public history scan passes.
+See [unblock evidence](03-UNBLOCK-2026-10-25.md).
+
+Task 2 remains halted solely at the pending policy decision for its staffing
+prerequisites before proceeding to merge/release qualification. The user was
+asked to accept independent exact-SHA GSD review instead of a second GitHub
+account and defer the live first-time fork trial until a contributor exists,
+while retaining strict green protection and all trust/artifact safeguards.
+That policy change is not yet approved. No merge, release, whole-phase verifier
+or next named workflow was started; do not replay the completed repair/CI work.

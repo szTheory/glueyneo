@@ -1,6 +1,6 @@
 # Phase 03 hosted qualification receipts
 
-**Current resumption (2026-10-25):** Plan 03-05 Task 2 remains halted. Main now contains the original implementation via PR #3; the App created release PR #4, whose CI exposed a repaired local version defect. Live protection requires zero approvals, differing from the recorded acceptance contract. See [dated execution and repair evidence](03-EXECUTION-2026-10-25.md) for exact SHAs, current observations, preserved failures and the resume condition. The dated observations below remain historical. No release is qualified.
+**Current unblock (2026-10-25):** [Draft PR #5](https://github.com/szTheory/glueyneo/pull/5) is a clean public-main SDK repair at `7746619fa4b794e84414b6bbf5474a438f934d0b`, with independent review and all six matrix lanes/public-content/required aggregate passing. Its full public-history scan passes. The technical merge-readiness receipt passes; the proposed replacement of separate-account/live-fork prerequisites remains pending user approval. No merge, release or protection change occurred. See [unblock evidence and pending policy](03-UNBLOCK-2026-10-25.md); earlier [local repair observations](03-EXECUTION-2026-10-25.md) and dated receipts below remain historical.
 
 **Status: exact hosted SDK CI passed; Plan 03-05 Task 2 incomplete.**
 These observations qualify the named diagnostic SDK configurations at source
