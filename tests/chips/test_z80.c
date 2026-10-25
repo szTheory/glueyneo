@@ -175,6 +175,28 @@ static void cycle_counter_rejects_wrap_before_candidate_tick(void) {
     z80_candidate_destroy(candidate);
 }
 
+static void restore_rejects_decoder_steps_outside_the_pinned_switch(void) {
+    test_bus bus = {0};
+    z80_candidate *candidate = NULL;
+    z80_candidate_snapshot before = {0};
+    z80_candidate_snapshot invalid = {0};
+    z80_candidate_snapshot after = {0};
+
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_create(test_bus_access, &bus, &candidate));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(candidate, &before));
+    invalid = before;
+    invalid.cpu.step = UINT16_MAX;
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_INVALID_SNAPSHOT,
+                          z80_candidate_restore(candidate, &invalid));
+    TEST_ASSERT_EQUAL_INT(Z80_CANDIDATE_OK,
+                          z80_candidate_capture(candidate, &after));
+    TEST_ASSERT_EQUAL_INT(0, memcmp(&before, &after, sizeof(before)));
+    TEST_ASSERT_EQUAL_UINT(0u, bus.event_count);
+    z80_candidate_destroy(candidate);
+}
+
 static int snapshots_equal(const z80_candidate_snapshot *left,
                            const z80_candidate_snapshot *right) {
     return memcmp(left, right, sizeof(*left)) == 0;
@@ -485,6 +507,7 @@ int main(int argc, char **argv) {
     RUN_TEST(bus_program_runs_documented_memory_write_cycles);
     RUN_TEST(reset_reinitializes_candidate_but_preserves_external_memory);
     RUN_TEST(cycle_counter_rejects_wrap_before_candidate_tick);
+    RUN_TEST(restore_rejects_decoder_steps_outside_the_pinned_switch);
     RUN_TEST(continuation_replays_from_supported_instruction_boundary);
     RUN_TEST(irq_is_accepted_at_the_adjacent_documented_boundary);
     RUN_TEST(two_distinguishable_instances_match_isolated_baselines);
