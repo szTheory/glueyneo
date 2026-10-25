@@ -6,11 +6,13 @@
 
 ## Current state
 
-All three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
+Planning milestone **v0.2 — Playable continuation and durable saves** is being defined. Requirements confirmation and roadmap creation are pending; no new phase or plan is allocated. The [upstream direction review](../../preparation/2026-10-25-continuation-persistence-direction.md) records adopted scope guidance without prescribing APIs or execution plans. This workstream will continue phase numbering after 03.
+
+For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
 ## Next milestone outline
 
-First Playable Game already completed its separate workstream on 2026-10-24, superseding the old interactive-only outline. [PROJECT.md](../../PROJECT.md#next-milestone-goals) proposes public continuation/persistence and bounded evidence/package repairs for discussion. No version, requirements or phase allocation is active; define fresh requirements with `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha` when the user continues.
+First Playable Game already completed its separate workstream on 2026-10-24, superseding the old interactive-only outline. Its existing bounded playable machine is an input to v0.2; its archived phases and receipts do not qualify new state behavior. Beyond v0.2, select the next deliverable from measured compatibility, real shared-host consumer needs, and performance evidence. Do not allocate a later milestone during this initialization.
 
 ## Revisable longer horizon
 

@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.1
-milestone_name: CPU/bus diagnostic SDK alpha
-status: Awaiting next milestone
-closeout_type: override_closeout
-stopped_at: v0.1 archived with accepted debt and source-identity override; next milestone awaits user
-last_updated: "2026-10-25T20:26:09.404869Z"
+milestone: v0.2
+milestone_name: Playable continuation and durable saves
+status: planning
+last_updated: "2026-10-25T20:50:30.318Z"
 last_activity: 2026-10-25
-last_activity_desc: Milestone v0.1 archived; Phase 03 and Plan 03-05 complete at recorded identity
-state_head: ecf32871b4ccf8ed654900110cd7411f57f001e2
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 40
-  completed_plans: 39
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -24,25 +20,27 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-25)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Planning next milestone; no new milestone requirements allocated.
+**Current focus:** Defining v0.2 — Playable continuation and durable saves; scope direction adopted, requirements checkpoint pending.
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: Milestone v0.1 complete at recorded acceptance identities
-Plan: 03-05 complete; no active next plan
-Status: Awaiting next milestone
-Last activity: 2026-10-25 — User accepted six debt dispositions and the Phase 01/02 identity override; milestone archived.
-
-Three phases, 40 summaries, 39 execution-complete plans plus answered, incomplete historical checkpoint 01-17. Lifecycle completion does not complete the original-silicon inquiry. Full metrics and chronology remain in the [pre-closeout state](milestones/v0.1-STATE.md); corrected accounting is in [closeout](milestones/v0.1-CLOSEOUT.md#plan-task-and-history-accounting).
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-10-25 — Milestone v0.2 started
 
 ## Accumulated Context
 
-Decisions and source identities are in [PROJECT.md](../../PROJECT.md) and [closeout](milestones/v0.1-CLOSEOUT.md). Resolved execution blockers are historical; no owner/account wait or required human UAT remains. Candidate receipt remains `unqualified`; original-silicon saved PC remains unknown. Current local HEAD is not qualified by the old Phase 01/02 reports.
+Decisions and source identities are in [PROJECT.md](../../PROJECT.md) and [closeout](milestones/v0.1-CLOSEOUT.md). Resolved v0.1 execution blockers are historical; no owner/account wait or required human UAT remains for that archived scope. Candidate receipt remains `unqualified`; original-silicon saved PC remains unknown. Current local HEAD is not qualified by the old Phase 01/02 reports.
+
+The user selected native and RetroArch continuation for the existing bounded playable machine, durable MVS backup RAM, and AUD-02/03 repairs. On 2026-10-25 the user requested independent upstream research and directed us to follow synthesized recommendations. The [direction review](../../preparation/2026-10-25-continuation-persistence-direction.md) and [frontend primary-source review](../../preparation/2026-10-25-continuation-frontend-research.md) record that research, alternatives and limits. Full-state loads rewind guest backup RAM; host persistence ownership never rewinds. Native ACK safety and frontend SAVE_RAM policy need separate evidence. No new runtime or durability claim is qualified.
+
+Planning v0.2 is distinct from public package v0.2.1. Phase numbering will continue after this workstream's Phase 03; no phase or plan has been allocated. The shared PROJECT.md milestone section is not rewritten under the installed workstream guard. Skip a duplicate generic ecosystem research fan-out; use the completed targeted source review for requirements and retain historical shared research unchanged. Remaining implementation research belongs to downstream OpenGSD workflows.
 
 ### Pending Todos
 
-No active execution todo. Six accepted audit items are retained below for future scope; no repair phase has been started.
+No active execution todo. AUD-02/03 are selected for v0.2 requirements; no repair phase has been started. The other accepted audit dispositions remain historical/deferred below.
 
 ### Blockers/Concerns
 
@@ -57,8 +55,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
 | milestone_audit | AUD-01 frozen trace prose | Deferred; existing correction retained | 2026-10-25 | v0.1 |
-| milestone_audit | AUD-02 null evidence rows | Deferred repair | 2026-10-25 | v0.1 |
-| milestone_audit | AUD-03 sanitizer static-package linkage | Deferred contract/consumer repair | 2026-10-25 | v0.1 |
+| milestone_audit | AUD-02 null evidence rows | Selected for v0.2 requirements; unrepaired | 2026-10-25 | v0.1 |
+| milestone_audit | AUD-03 sanitizer static-package linkage | Selected for v0.2 requirements; unrepaired | 2026-10-25 | v0.1 |
 | milestone_audit | AUD-04 runner labels | Deferred future receipt improvement | 2026-10-25 | v0.1 |
 | milestone_audit | AUD-05 summary metadata | Reconciled; historical omission retained | 2026-10-25 | v0.1 |
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
@@ -66,11 +64,11 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 ## Session Continuity
 
 Last session: 2026-10-25
-Stopped at: v0.1 archive and identity/debt closeout; next named workflow awaits the user.
+Stopped at: v0.2 new-milestone requirements checkpoint; upstream direction adopted; roadmap not created.
 Resume file: None
 
 ## Operator Next Steps
 
 `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`
 
-Start with fresh requirements; do not execute that command until the user continues at this workflow/model boundary.
+Continue this in-progress workflow at the requirements checkpoint; do not restart the milestone switch or reopen the v0.1 archive. After requirements confirmation, create and review the roadmap through the installed workflow. No discuss/plan/execute step is authorized by this initialization alone.
