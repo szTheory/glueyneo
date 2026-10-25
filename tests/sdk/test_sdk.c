@@ -25,6 +25,8 @@
 #endif
 
 static gn_instance *instance;
+static gn_instance *state_peer;
+static gn_instance *state_witness;
 static const char *selected_suite;
 static uint64_t sdk_failpoint_positions;
 static uint64_t sdk_failpoint_failures;
@@ -262,6 +264,7 @@ void setUp(void) {
     }
     SDK_CHECK_STATUS("sdk.instance.create", GN_STATUS_OK, gn_create(&instance));
     if (instance != NULL && (strcmp(selected_suite, "diagnostic") == 0 ||
+                             strcmp(selected_suite, "state-tracer") == 0 ||
                              strcmp(selected_suite, "run") == 0 ||
                              strcmp(selected_suite, "controls") == 0 ||
                              suite_is_control())) {
@@ -278,6 +281,10 @@ void setUp(void) {
 void tearDown(void) {
     gn_destroy(instance);
     instance = NULL;
+    gn_destroy(state_peer);
+    state_peer = NULL;
+    gn_destroy(state_witness);
+    state_witness = NULL;
 }
 
 static void original_guest_computes_named_results(void) {
@@ -385,6 +392,246 @@ static void original_instruction_boundaries_match_manual_recipe(void) {
                 : GN_RUN_BUDGET;
         SDK_CHECK_STATUS("sdk.boundary.reason", expected_reason, run.reason);
     }
+}
+
+#if defined(GN_STATE_FORMAT_V1_VERSION)
+static int sdk_state_future_equal(gn_instance *left, gn_instance *right,
+                                  uint64_t budget) {
+    gn_run_result left_run;
+    gn_run_result right_run;
+    gn_observations left_observations;
+    gn_observations right_observations;
+    if (gn_run(left, budget, &left_run) != GN_STATUS_OK ||
+        gn_run(right, budget, &right_run) != GN_STATUS_OK ||
+        left_run.requested_cycles != right_run.requested_cycles ||
+        left_run.elapsed_cycles != right_run.elapsed_cycles ||
+        left_run.overshoot_cycles != right_run.overshoot_cycles ||
+        left_run.instructions != right_run.instructions ||
+        left_run.boundary_pc != right_run.boundary_pc ||
+        left_run.reason != right_run.reason ||
+        gn_observe(left, &left_observations) != GN_STATUS_OK ||
+        gn_observe(right, &right_observations) != GN_STATUS_OK) return 0;
+    return left_observations.arithmetic_result ==
+               right_observations.arithmetic_result &&
+           left_observations.initialized_result ==
+               right_observations.initialized_result &&
+           left_observations.bss_result == right_observations.bss_result &&
+           left_observations.ready == right_observations.ready;
+}
+#endif
+
+static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
+    SDK_CASE("sdk.state-tracer.diagnostic-continuation");
+#if !defined(GN_STATE_FORMAT_V1_VERSION)
+    SDK_CHECK_TRUE("sdk.state-tracer.public-api-available", 0);
+#else
+    size_t capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-tracer.capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(instance, &capacity));
+    SDK_CHECK_TRUE("sdk.state-tracer.capacity-nonzero", capacity > 1u);
+    SDK_CHECK_STATUS("sdk.state-tracer.create-peer", GN_STATUS_OK,
+                     gn_create(&state_peer));
+    SDK_CHECK_STATUS("sdk.state-tracer.load-peer", GN_STATUS_OK,
+                     load_scenario(state_peer, 0u));
+
+    uint8_t *exact = (uint8_t *)malloc(capacity);
+    uint8_t *repeat = (uint8_t *)malloc(capacity);
+    uint8_t *larger = (uint8_t *)malloc(capacity + 1u);
+    SDK_CHECK_TRUE("sdk.state-tracer.allocate-capture-buffers",
+                   exact != NULL && repeat != NULL && larger != NULL);
+    memset(exact, 0xa5, capacity);
+    memset(repeat, 0x3c, capacity);
+    memset(larger, 0x5a, capacity + 1u);
+
+    gn_observations before_capture;
+    gn_observations after_capture;
+    SDK_CHECK_STATUS("sdk.state-tracer.observe-before-capture", GN_STATUS_OK,
+                     gn_observe(instance, &before_capture));
+    size_t exact_written = SIZE_MAX;
+    size_t repeat_written = SIZE_MAX;
+    size_t larger_written = SIZE_MAX;
+    gn_state_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    detail.size = (uint32_t)sizeof(detail);
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-loaded", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &exact_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-repeat", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, repeat, capacity,
+                                         &repeat_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-larger-buffer", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, larger, capacity + 1u,
+                                         &larger_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.capture-length-exact", exact_written,
+                  repeat_written);
+    SDK_CHECK_U64("sdk.state-tracer.capture-length-larger", exact_written,
+                  larger_written);
+    SDK_CHECK_TRUE("sdk.state-tracer.capture-bytes-deterministic",
+                   exact_written <= capacity &&
+                       memcmp(exact, repeat, exact_written) == 0 &&
+                       memcmp(exact, larger, exact_written) == 0);
+    SDK_CHECK_U64("sdk.state-tracer.larger-buffer-tail-untouched", 0x5au,
+                  larger[capacity]);
+    SDK_CHECK_STATUS("sdk.state-tracer.observe-after-capture", GN_STATUS_OK,
+                     gn_observe(instance, &after_capture));
+    SDK_CHECK_U64("sdk.state-tracer.capture-no-execution-arithmetic",
+                  before_capture.arithmetic_result,
+                  after_capture.arithmetic_result);
+    SDK_CHECK_U64("sdk.state-tracer.capture-no-execution-initialized",
+                  before_capture.initialized_result,
+                  after_capture.initialized_result);
+    SDK_CHECK_U64("sdk.state-tracer.capture-no-execution-bss",
+                  before_capture.bss_result, after_capture.bss_result);
+
+    uint8_t *small = (uint8_t *)malloc(capacity);
+    SDK_CHECK_TRUE("sdk.state-tracer.allocate-small-buffer", small != NULL);
+    memset(small, 0xa5, capacity);
+    size_t failed_written = SIZE_MAX;
+    SDK_CHECK_STATUS("sdk.state-tracer.reject-capacity-minus-one",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_capture_v1(instance, small, capacity - 1u,
+                                         &failed_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.failed-capture-count-zero", 0u,
+                  failed_written);
+    SDK_CHECK_U64("sdk.state-tracer.capacity-error-reason",
+                  GN_STATE_REASON_INSUFFICIENT_CAPACITY, detail.reason);
+    int untouched = 1;
+    for (size_t index = 0u; index < capacity; ++index) {
+        if (small[index] != UINT8_C(0xa5)) untouched = 0;
+    }
+    SDK_CHECK_TRUE("sdk.state-tracer.capacity-reject-no-write", untouched);
+
+    uint8_t *transfer = (uint8_t *)malloc(exact_written);
+    SDK_CHECK_TRUE("sdk.state-tracer.allocate-transfer", transfer != NULL);
+    memcpy(transfer, exact, exact_written);
+    SDK_CHECK_STATUS("sdk.state-tracer.restore-fresh-peer", GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, transfer, exact_written,
+                                         &detail, sizeof(detail)));
+    memset(transfer, 0x96, exact_written);
+    free(transfer);
+    transfer = NULL;
+    gn_run_result source_run;
+    gn_run_result peer_run;
+    SDK_CHECK_STATUS("sdk.state-tracer.run-source-after-load-capture",
+                     GN_STATUS_OK, gn_run(instance, 172u, &source_run));
+    SDK_CHECK_STATUS("sdk.state-tracer.run-peer-after-buffer-destroy",
+                     GN_STATUS_OK, gn_run(state_peer, 172u, &peer_run));
+    SDK_CHECK_U64("sdk.state-tracer.future-cycles-match",
+                  source_run.elapsed_cycles, peer_run.elapsed_cycles);
+    SDK_CHECK_U64("sdk.state-tracer.future-instructions-match",
+                  source_run.instructions, peer_run.instructions);
+    SDK_CHECK_U64("sdk.state-tracer.future-stop-match", source_run.reason,
+                  peer_run.reason);
+    SDK_CHECK_TRUE("sdk.state-tracer.future-observations-match",
+                   sdk_state_future_equal(instance, state_peer, 8u));
+
+    SDK_CHECK_STATUS("sdk.state-tracer.reset-capture-source", GN_STATUS_OK,
+                     gn_reset(instance));
+    size_t reset_written = 0u;
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-after-reset", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &reset_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.raw-budget", GN_STATUS_OK,
+                     gn_run(instance, 40u, &source_run));
+    SDK_CHECK_U64("sdk.state-tracer.raw-budget-reason", GN_RUN_BUDGET,
+                  source_run.reason);
+    size_t raw_written = 0u;
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-after-raw-budget", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &raw_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.restore-raw-budget", GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, exact, raw_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-tracer.raw-budget-continuation-matches",
+                   sdk_state_future_equal(instance, state_peer, 132u));
+    size_t stop_written = 0u;
+    SDK_CHECK_STATUS("sdk.state-tracer.capture-after-normal-stop", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, exact, capacity,
+                                         &stop_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.restore-stop-state", GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-tracer.stop-continuation-matches",
+                   sdk_state_future_equal(instance, state_peer, 16u));
+
+    SDK_CHECK_STATUS("sdk.state-tracer.create-independent-witness",
+                     GN_STATUS_OK, gn_create(&state_witness));
+    SDK_CHECK_STATUS("sdk.state-tracer.load-independent-witness", GN_STATUS_OK,
+                     load_scenario(state_witness, 0u));
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-peer-for-rejection", GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-witness-for-rejection", GN_STATUS_OK,
+                     gn_state_restore_v1(state_witness, exact, stop_written,
+                                         &detail, sizeof(detail)));
+
+    SDK_CHECK_STATUS("sdk.state-tracer.reject-truncated-state",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_restore_v1(state_peer, exact, stop_written - 1u,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.truncated-reason", GN_STATE_REASON_TRUNCATED,
+                  detail.reason);
+    SDK_CHECK_TRUE("sdk.state-tracer.truncated-rejection-preserves-machine",
+                   sdk_state_future_equal(state_peer, state_witness, 8u));
+
+    uint8_t *extended = (uint8_t *)malloc(stop_written + 1u);
+    SDK_CHECK_TRUE("sdk.state-tracer.allocate-extended", extended != NULL);
+    memcpy(extended, exact, stop_written);
+    extended[stop_written] = UINT8_C(0x7e);
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-peer-before-trailing-reject",
+                     GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-witness-before-trailing-reject",
+                     GN_STATUS_OK,
+                     gn_state_restore_v1(state_witness, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.reject-trailing-data",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_restore_v1(state_peer, extended,
+                                         stop_written + 1u, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.trailing-reason",
+                  GN_STATE_REASON_TRAILING_DATA, detail.reason);
+    SDK_CHECK_TRUE("sdk.state-tracer.trailing-rejection-preserves-machine",
+                   sdk_state_future_equal(state_peer, state_witness, 8u));
+    free(extended);
+
+    uint8_t *wrong_format = (uint8_t *)malloc(stop_written);
+    SDK_CHECK_TRUE("sdk.state-tracer.allocate-wrong-format",
+                   wrong_format != NULL);
+    memcpy(wrong_format, exact, stop_written);
+    wrong_format[16u] ^= UINT8_C(0x80);
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-peer-before-format-reject",
+                     GN_STATUS_OK,
+                     gn_state_restore_v1(state_peer, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.seed-witness-before-format-reject",
+                     GN_STATUS_OK,
+                     gn_state_restore_v1(state_witness, exact, stop_written,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-tracer.reject-format-mismatch",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_restore_v1(state_peer, wrong_format,
+                                         stop_written, &detail,
+                                         sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-tracer.format-mismatch-reason",
+                  GN_STATE_REASON_UNSUPPORTED_FORMAT, detail.reason);
+    SDK_CHECK_TRUE("sdk.state-tracer.format-rejection-preserves-machine",
+                   sdk_state_future_equal(state_peer, state_witness, 8u));
+    free(wrong_format);
+    free(small);
+    free(larger);
+    free(repeat);
+    free(exact);
+#endif
 }
 
 static void assert_run_result(const char *label, uint64_t request,
@@ -2780,6 +3027,10 @@ static void sdk_diagnostic_suite(void) {
     RUN_TEST(original_instruction_boundaries_match_manual_recipe);
 }
 
+static void sdk_state_tracer_suite(void) {
+    RUN_TEST(diagnostic_native_state_tracer_round_trips_real_continuation);
+}
+
 static void sdk_run_suite(void) {
     RUN_TEST(bounded_run_reports_actual_progress_and_preserves_invalid_requests);
     RUN_TEST(stopped_guest_consumes_idle_budget_without_dispatches);
@@ -2838,6 +3089,8 @@ int main(int argc, char **argv) {
         sdk_isolation_suite();
     } else if (strcmp(selected_suite, "cold") == 0) {
         sdk_cold_suite();
+    } else if (strcmp(selected_suite, "state-tracer") == 0) {
+        sdk_state_tracer_suite();
     } else if (suite_is_control()) {
         sdk_control_suite();
     } else {
@@ -2845,6 +3098,11 @@ int main(int argc, char **argv) {
         return 2;
     }
     const int failures = UNITY_END();
+    if (sdk_cases == 0u) {
+        (void)fprintf(stderr, "suite executed zero named cases: %s\n",
+                       selected_suite);
+        return 2;
+    }
     sdk_test_result(selected_suite, failures, GLUEYNEO_SOURCE_REVISION,
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
                     GLUEYNEO_COMPILER_VERSION);

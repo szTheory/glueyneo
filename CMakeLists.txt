@@ -877,6 +877,11 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(sdk_mutation)
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
+  add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
+  set_tests_properties(sdk_state_tracer PROPERTIES
+    LABELS "sdk-state"
+    TIMEOUT 60
+  )
   add_test(NAME sdk_lifecycle COMMAND sdk_diagnostic lifecycle)
   set_tests_properties(sdk_lifecycle PROPERTIES LABELS "sdk-contract;sdk-lifecycle")
   add_test(NAME sdk_media COMMAND sdk_diagnostic media)
