@@ -688,6 +688,7 @@ public:
 	}
 	uint32_t ssg_effective_clock(uint32_t input_clock) const { return input_clock / 4; }
 	void invalidate_caches() { m_fm.invalidate_caches(); }
+	const fm_engine &fm_engine_state() const { return m_fm; }
 
 	// read access
 	uint8_t read_status();

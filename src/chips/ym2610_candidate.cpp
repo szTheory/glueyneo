@@ -955,6 +955,15 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_validate(
     return status;
 }
 
+extern "C" ym2610_candidate_status
+ym2610_candidate_state_irq_line(const ym2610_candidate *candidate,
+                                uint8_t *out_asserted) {
+    if (candidate == nullptr || out_asserted == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    *out_asserted = candidate->chip.fm_engine_state().irq_state() != 0u;
+    return YM2610_CANDIDATE_OK;
+}
+
 extern "C" ym2610_candidate_status ym2610_candidate_state_rebind(
     ym2610_candidate *staged,
     const ym2610_candidate_callbacks *callbacks, void *userdata) {

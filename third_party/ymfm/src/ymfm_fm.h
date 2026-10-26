@@ -394,6 +394,8 @@ public:
 
 	// return the current clock prescale
 	uint32_t clock_prescale() const { return m_clock_prescale; }
+	uint8_t irq_state() const { return m_irq_state; }
+	uint8_t timer_running(uint32_t tnum) const { return m_timer_running[tnum & 1]; }
 
 	// set prescale factor (2/3/6)
 	void set_clock_prescale(uint32_t prescale) { m_clock_prescale = prescale; }

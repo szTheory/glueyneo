@@ -21,10 +21,10 @@ FILES = {
     "src/ymfm.h": "cfee36f433c6ddb705e33448f58b4792634f99f3702c3b56618727e6c871dc9b",
     "src/ymfm_adpcm.cpp": "c02fee503f12472e8450b24a4869dc1f4430575d9343cce7c3abdee2394b2a37",
     "src/ymfm_adpcm.h": "7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47",
-    "src/ymfm_fm.h": "2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2",
+    "src/ymfm_fm.h": "ea4e9d89f16208b878d70d7015ae7e2adbd01a24323d3ca3208040f78475a8e3",
     "src/ymfm_fm.ipp": "46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c",
     "src/ymfm_opn.cpp": "7ff2a907be4af34e3422f16569b591184f93d44e682d46b2f34e91be36a56af4",
-    "src/ymfm_opn.h": "53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c",
+    "src/ymfm_opn.h": "8b5881221fa0f26712421d34454cba942a68b85e6e394c7b4cc71c8cbe09af84",
     "src/ymfm_ssg.cpp": "bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196",
     "src/ymfm_ssg.h": "27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584",
 }

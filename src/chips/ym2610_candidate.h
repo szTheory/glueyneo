@@ -180,6 +180,9 @@ ym2610_candidate_state_stage(const uint8_t *bytes, size_t length,
                              ym2610_candidate **staged,
                              ym2610_candidate_state_detail *detail);
 YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_irq_line(const ym2610_candidate *candidate,
+                                uint8_t *out_asserted);
+YM2610_CANDIDATE_API ym2610_candidate_status
 ym2610_candidate_state_rebind(ym2610_candidate *staged,
                               const ym2610_candidate_callbacks *callbacks,
                               void *userdata);

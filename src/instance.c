@@ -3526,6 +3526,15 @@ static int gn_state_decode_mvs_sound(const uint8_t *bytes,
         sound->pcm_output_phase < 125u;
 }
 
+static int gn_state_mvs_ym_irq_relation_valid(
+    const gn_state_mvs_sound *sound, const ym2610_candidate *candidate) {
+    uint8_t chip_irq = 0u;
+    return sound != NULL && candidate != NULL &&
+        ym2610_candidate_state_irq_line(candidate, &chip_irq) ==
+            YM2610_CANDIDATE_OK &&
+        sound->ym_irq == chip_irq;
+}
+
 static void gn_state_encode_cpu(const owned_cpu_state *state, uint8_t *bytes) {
     uint8_t *cursor = bytes;
     for (unsigned index = 0u; index < 8u; ++index)
@@ -4018,6 +4027,14 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              ym_status == YM2610_CANDIDATE_NO_MEMORY
                                  ? GN_STATUS_OUT_OF_MEMORY
                                  : GN_STATUS_INVALID_MEDIA);
+    }
+    if (!gn_state_mvs_ym_irq_relation_valid(&sound_state, staged_ym)) {
+        z80_candidate_state_discard(staged_z80);
+        ym2610_candidate_destroy(staged_ym);
+        return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
+                             GN_STATE_SECTION_MVS_SOUND, 0u,
+                             (uint32_t)(sections[3] - input + z80_bytes + 1u),
+                             GN_STATUS_INVALID_MEDIA);
     }
     z80_candidate *replacement_z80 = NULL;
     GN_STATE_CHARGE(instance, 6u, z80_candidate_state_heap_bound());
