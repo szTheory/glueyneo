@@ -844,6 +844,7 @@ if(GLUEYNEO_BUILD_TESTS)
   add_executable(sdk_state_mutation
     tests/sdk/test_state.c
     tests/fuzz/state_mutation.c
+    tests/fuzz/state_oom.c
     tests/fixture/public_sound_guest.c
   )
   target_include_directories(sdk_state_mutation PRIVATE
@@ -861,6 +862,7 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   target_compile_definitions(sdk_state_mutation PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_STATE_MUTATION_EXECUTABLE
     GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
     GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
     GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
@@ -996,6 +998,11 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state;hostile"
     TIMEOUT 60
   )
+  add_test(NAME sdk_state_oom COMMAND sdk_state_mutation oom)
+  set_tests_properties(sdk_state_oom PROPERTIES
+    LABELS "sdk-state;oom"
+    TIMEOUT 60
+  )
   add_test(NAME sdk_state_registration
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_state_test_metadata.py)
@@ -1016,8 +1023,12 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME sdk_mutation_minimizer
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/minimize.py
             --self-test)
+  add_test(NAME sdk_state_minimizer
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/minimize.py
+            --self-test --state)
   set_tests_properties(sdk_mutation_media sdk_mutation_sequence
-    sdk_mutation_minimizer PROPERTIES LABELS "sdk-hostile;sdk-mutation" TIMEOUT 180)
+    sdk_mutation_minimizer sdk_state_minimizer
+    PROPERTIES LABELS "sdk-hostile;sdk-mutation" TIMEOUT 180)
   add_test(NAME sdk_controls
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/controls.py --controls

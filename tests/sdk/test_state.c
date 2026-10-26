@@ -6,6 +6,10 @@
 void state_mutation_ym_offset_test(void);
 void state_mutation_corpus_coverage_test(void);
 void state_mutation_hostile_matrix_test(void);
+#if defined(GLUEYNEO_STATE_MUTATION_EXECUTABLE)
+void state_mutation_oom_red_test(void);
+void state_oom_case_counts(uint64_t *out_cases, uint64_t *out_assertions);
+#endif
 void state_mutation_negative_control_z80_test(void);
 void state_mutation_negative_control_ym_test(void);
 void state_mutation_case_counts(uint64_t *out_cases,
@@ -564,6 +568,10 @@ static void run_suite(const char *suite) {
         RUN_TEST(state_mutation_corpus_coverage_test);
         RUN_TEST(state_mutation_hostile_matrix_test);
     }
+    #if defined(GLUEYNEO_STATE_MUTATION_EXECUTABLE)
+    else if (strcmp(suite, "oom") == 0)
+        RUN_TEST(state_mutation_oom_red_test);
+    #endif
     else if (strcmp(suite, "negative-control-z80") == 0)
         RUN_TEST(state_mutation_negative_control_z80_test);
     else if (strcmp(suite, "negative-control-ym") == 0)
@@ -583,6 +591,13 @@ static void run_suite(const char *suite) {
     state_mutation_case_counts(&mutation_cases, &mutation_assertions);
     sdk_cases += mutation_cases;
     sdk_assertions += mutation_assertions;
+    #if defined(GLUEYNEO_STATE_MUTATION_EXECUTABLE)
+    uint64_t oom_cases = 0u;
+    uint64_t oom_assertions = 0u;
+    state_oom_case_counts(&oom_cases, &oom_assertions);
+    sdk_cases += oom_cases;
+    sdk_assertions += oom_assertions;
+    #endif
     sdk_test_result("sdk-state", failures, GLUEYNEO_SOURCE_REVISION,
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
                     GLUEYNEO_COMPILER_VERSION);

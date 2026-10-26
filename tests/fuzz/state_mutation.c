@@ -482,10 +482,10 @@ static void state_mutation_apply_recipe(
             state_fixture_advance(target, GN_MVS_INPUT_P1_A, &actual));
         SDK_CHECK_TRUE("sdk.state.hostile.reject-preserves-full-continuation",
             state_fixture_observation_equal(&expected, &actual));
-        SDK_CHECK_U64("sdk.state.hostile.reject-retains-save-ram-owner",
-            target_save_ram, gn_test_mvs_save_ram_address(target));
-        SDK_CHECK_U64("sdk.state.hostile.reject-retains-peer-owner",
-            witness_save_ram, gn_test_mvs_save_ram_address(witness));
+        SDK_CHECK_TRUE("sdk.state.hostile.reject-retains-save-ram-owner",
+            target_save_ram == gn_test_mvs_save_ram_address(target));
+        SDK_CHECK_TRUE("sdk.state.hostile.reject-retains-peer-owner",
+            witness_save_ram == gn_test_mvs_save_ram_address(witness));
     } else {
         /* A bad input accepted by the importer must never be advanced. */
         SDK_CHECK_STATUS("sdk.state.hostile.accepted-mutation-reset",
@@ -574,10 +574,10 @@ void state_mutation_hostile_matrix_test(void) {
         state_fixture_advance(witness, GN_MVS_INPUT_P1_A, &accepted_expected));
     SDK_CHECK_TRUE("sdk.state.hostile.accepted-continuation-equal",
         state_fixture_observation_equal(&accepted_expected, &accepted_actual));
-    SDK_CHECK_U64("sdk.state.hostile.accepted-target-owner-retained",
-                  target_save_ram, gn_test_mvs_save_ram_address(target));
-    SDK_CHECK_U64("sdk.state.hostile.accepted-peer-owner-retained",
-                  witness_save_ram, gn_test_mvs_save_ram_address(witness));
+    SDK_CHECK_TRUE("sdk.state.hostile.accepted-target-owner-retained",
+                  target_save_ram == gn_test_mvs_save_ram_address(target));
+    SDK_CHECK_TRUE("sdk.state.hostile.accepted-peer-owner-retained",
+                  witness_save_ram == gn_test_mvs_save_ram_address(witness));
 
     size_t ym_offset = 0u;
     size_t ym_length = 0u;
@@ -747,10 +747,10 @@ void state_mutation_ym_offset_test(void) {
                    state_fixture_advance(target, input, &actual));
     SDK_CHECK_TRUE("sdk.state.hostile.reject-preserves-continuation",
                    state_fixture_observation_equal(&expected, &actual));
-    SDK_CHECK_U64("sdk.state.hostile.save-ram-retained", retained_save_ram,
-                  gn_test_mvs_save_ram_address(target));
-    SDK_CHECK_U64("sdk.state.hostile.peer-save-ram-retained", witness_save_ram,
-                  gn_test_mvs_save_ram_address(witness));
+    SDK_CHECK_TRUE("sdk.state.hostile.save-ram-retained",
+                  retained_save_ram == gn_test_mvs_save_ram_address(target));
+    SDK_CHECK_TRUE("sdk.state.hostile.peer-save-ram-retained",
+                  witness_save_ram == gn_test_mvs_save_ram_address(witness));
     (void)sdk_test_result;
 
 cleanup:
