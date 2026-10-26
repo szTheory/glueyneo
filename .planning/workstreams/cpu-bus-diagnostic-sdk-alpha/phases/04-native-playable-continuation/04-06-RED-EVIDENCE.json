@@ -1,0 +1,13 @@
+{
+  "command": "cmake --preset sdk-debug && cmake --build --preset sdk-debug && ctest --preset sdk-debug --no-tests=error -R \"^sdk_state_oom$\" --output-on-failure --output-junit build/sdk-debug/Testing/Temporary/04-06-oom-red.xml",
+  "exitCode": 8,
+  "output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"(empty)\"\n\ttests=\"1\"\n\tfailures=\"1\"\n\tdisabled=\"0\"\n\tskipped=\"0\"\n\thostname=\"\"\n\ttime=\"0\"\n\ttimestamp=\"2026-10-25T21:55:22\"\n\t>\n\t<testcase name=\"sdk_state_oom\" classname=\"sdk_state_oom\" time=\"0.734587\" status=\"fail\">\n\t\t<failure message=\"Failed\"/>\n\t\t<properties>\n\t\t\t<property name=\"cmake_labels\" value=\"oom;sdk-state\"/>\n\t\t</properties>\n\t\t<system-out># CASE sdk.state.oom.actual-z80-stage-allocation\n# ASSERT sdk.state.oom.target-load expected=1 observed=1\n# ASSERT sdk.state.oom.capture expected=1 observed=1\n# ASSERT sdk.state.oom.arm-z80-stage expected=0 observed=0\n# ASSERT sdk.state.oom.run-through-real-import expected=0 observed=0\n# ASSERT sdk.state.oom.injected-c-status expected=5 observed=3\ntests/sdk/test_state.c:160:state_mutation_oom_red_test:FAIL: Expected 5 Was 3:sdk.state.oom.injected-c-status\n\n-----------------------\n1 Tests 1 Failures 0 Ignored \nFAIL\nSDK_RESULT {\"schema_version\":1,\"suite\":\"sdk-state\",\"outcome\":\"fail\",\"outcomes\":[\"pass\",\"fail\",\"skipped\",\"unsupported\",\"unknown\"],\"cases\":0,\"assertions\":0,\"identity\":{\"source_revision\":\"8e823e98902b\",\"configuration\":\"Debug\",\"compiler\":\"AppleClang 21.0.0.21000101\",\"sanitizer\":\"NONE\"}}\n</system-out>\n\t</testcase>\n</testsuite>\n",
+  "targetTest": "sdk_state_oom",
+  "targetFile": "tests/fuzz/state_mutation.c",
+  "expected": "gn_state_restore_v1 must return GN_STATUS_OUT_OF_MEMORY when the actual Z80 state-staging calloc is failed",
+  "actual": "the public importer returned GN_STATUS_INVALID_MEDIA (numeric 3), not GN_STATUS_OUT_OF_MEMORY (numeric 5)",
+  "reportPath": "build/sdk-debug/build/sdk-debug/Testing/Temporary/04-06-oom-red.xml",
+  "runStartedAt": "2026-10-26T01:55:22.000Z",
+  "reportModifiedAt": "2026-10-26T01:55:23.086Z",
+  "semanticAssessment": "The named CTest and Unity target executed and failed only at the planned public-status assertion. The test loaded the synthetic guest, captured a coherent valid state, armed the actual per-import Z80 staging allocation failpoint, and called gn_state_restore_v1 through the C++ allocation scope. The observed status mismatch is the intended defect; setup, fixture, parser, crash, sanitizer, timeout, and unrelated assertions did not fail."
+}

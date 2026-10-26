@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 6
 waived_count: 2
-fixed_count: 9
-total_count: 17
-last_updated: 2026-10-26T01:37:46.281Z
+fixed_count: 12
+total_count: 20
+last_updated: 2026-10-26T02:50:58.163Z
 ---
 
 # Broken Windows Ledger
@@ -32,6 +32,9 @@ last_updated: 2026-10-26T01:37:46.281Z
 | 15 | 04 | unrun-verify | CMakeLists.txt |  | planning_security_register_consistency was not registered because .planning/workstreams/first-playable-game is absent. | open |  | 2026-10-25T23:09:35.626Z |  |
 | 16 | 04 | deviation | docs/state-z80-inventory.md | 23 | Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist. | fixed |  | 2026-10-25T23:36:46.988Z | 2026-10-25T23:36:49.734Z |
 | 17 | 04 | deviation | tests/sdk/state_controls.py |  | Added dedicated exact-signature supervisor for state omission controls. | open |  | 2026-10-26T01:37:46.281Z |  |
+| 18 | 04 | deviation | src/instance.c |  | Z80 staged OOM was reported as invalid media; restore now preserves the OOM status. | fixed |  | 2026-10-26T02:50:48.006Z | 2026-10-26T02:50:49.735Z |
+| 19 | 04 | deviation | tests/chips/check_ym2610.py |  | YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance. | fixed |  | 2026-10-26T02:50:51.846Z | 2026-10-26T02:50:54.109Z |
+| 20 | 04 | deviation | tests/fuzz/state_mutation.c |  | State witness assertions printed raw retained RAM pointers; they now log boolean equality only. | fixed |  | 2026-10-26T02:50:56.211Z | 2026-10-26T02:50:58.163Z |
 
 ````json
 [
@@ -254,6 +257,45 @@ last_updated: 2026-10-26T01:37:46.281Z
     "reason": "",
     "recorded_at": "2026-10-26T01:37:46.281Z",
     "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 18,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "src/instance.c",
+    "line": null,
+    "description": "Z80 staged OOM was reported as invalid media; restore now preserves the OOM status.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:48.006Z",
+    "resolved_at": "2026-10-26T02:50:49.735Z",
+    "milestone": null
+  },
+  {
+    "id": 19,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/chips/check_ym2610.py",
+    "line": null,
+    "description": "YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:51.846Z",
+    "resolved_at": "2026-10-26T02:50:54.109Z",
+    "milestone": null
+  },
+  {
+    "id": 20,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/fuzz/state_mutation.c",
+    "line": null,
+    "description": "State witness assertions printed raw retained RAM pointers; they now log boolean equality only.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:56.211Z",
+    "resolved_at": "2026-10-26T02:50:58.163Z",
     "milestone": null
   }
 ]

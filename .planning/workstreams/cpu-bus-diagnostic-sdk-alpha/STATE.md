@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-05-PLAN.md
-last_updated: "2026-10-26T01:37:58.936Z"
+stopped_at: Completed 04-06-PLAN.md
+last_updated: "2026-10-26T02:51:13.790Z"
 last_activity: 2026-10-26
 last_activity_desc: Completed Phase 04 Plan 04-05
-state_head: ec63a04be767b950ed7bcb33cef80e75c01e816c
+state_head: cdbdc79c9f66258db07a686e1a5be415f7174f03
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-10-26 — Completed Phase 04 Plan 04-05
 
@@ -39,8 +39,8 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans completed: 5; execution time: 144m07s; average duration: 28m49s.
-- Phase 04: 8 plans / 17 tasks / 7 waves; 5 plans and 11 tasks executed. Later phase plan counts remain TBD.
+- v0.2 plans completed: 6; execution time: 200m07s; average duration: 33m21s.
+- Phase 04: 8 plans / 17 tasks / 7 waves; 6 plans and 13 tasks executed. Later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -52,6 +52,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P03 | 37m32s | 2 tasks | 18 files |
 | Phase 04 P04 | 36m | 2 tasks | 8 files |
 | Phase 04 P05 | 20m32s | 2 tasks | 8 files |
+| Phase 04 P06 | 56m | 2 tasks | 27 files |
 
 ## Accumulated Context
 
@@ -77,12 +78,14 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: Keep YMFM allocation fault injection test-only and fail the C boundary without crossing C++ exceptions.
 - [Phase 04]: MVS continuation uses a five-section profile schema and hashes effective media by canonical role, normalized extent, and transformed bytes.
 - [Phase 04]: Restore stages chip state and destination callback rebinding, then applies guest bytes into existing destination-owned allocations.
-- [Phase 04]: Aggregate C/C++ MVS restore staging remains unmeasured and blocks downstream qualification; serialized size is not a memory cap.
+- [Phase 04]: Plan 04-06 measured public-fixture restore staging at 2 Z80 allocation sites / 208 requested bytes and 38 YM construction points / 6,632 requested bytes. These figures exclude allocator metadata and stack use and do not establish broader profile or release limits.
 - [Phase 04]: Keep omission mutations in copied state buffers and verify them through the public restore API; test-only board observations remain private to test builds.
+- [Phase 04]: Keep allocation failpoints test-only and scoped to the target instance or current YM import invocation.
+- [Phase 04]: Measure actual restore staging sites and requested bytes rather than deriving a memory bound from encoded length.
 
 ### Pending Todos
 
-Plan 04-05 is complete; current position is plan 6 of 8, ready to execute. Phase 04 remains incomplete pending plans 04-06 through 04-08 and phase-level verification. Aggregate MVS restore staging remains unmeasured and blocks downstream qualification. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
+Plan 04-06 is complete; current position is plan 7 of 8, ready to execute. Phase 04 remains incomplete pending plans 04-07 through 04-08 and phase-level verification. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
 
 ### Blockers/Concerns
 
@@ -90,7 +93,7 @@ Plan 04-05 is complete; current position is plan 6 of 8, ready to execute. Phase
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
 - Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Public state/persistence, broad compatibility and gameplay performance remain unqualified.
 - Complete chip restoration, safe nested import and stable frontend buffer lifetime remain implementation risks, not measured failures. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Reconcile old PR #2 against intended public source during shipping rather than carrying private history forward.
-- Peak aggregate MVS restore staging across C and C++ chip candidates remains unmeasured and blocks downstream qualification.
+- Peak heap staging is measured for the synthetic public fixture; allocator overhead, stack use and selected local MVS profile limits remain to be closed by later Phase 04 verification.
 
 ## Deferred Items
 
@@ -107,12 +110,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T01:37:58.921Z
-Stopped at: Completed 04-05-PLAN.md
+Last session: 2026-10-26T02:51:13.775Z
+Stopped at: Completed 04-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
 `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 Plan 04-05 is complete; Phase 04 remains in progress with 5/8 plans executed, and Plan 04-06 is next. Continuation now has observation-sensitive full-output, omission-control, repeated-restore, and distinct-instance evidence for the tested public fixture. Peak aggregate restore staging remains unmeasured and blocks downstream qualification. The full sdk-debug suite passed 69/69 in 259.51 seconds. Continue the authorized Phase 04 execution with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+Phase 04 Plan 04-06 is complete; Phase 04 remains in progress with 6/8 plans executed, and Plan 04-07 is next. Continuation has hostile outer/nested rejection, actual C/C++ allocation-failure unwind, and future-observation/ownership witnesses for the synthetic public fixture. Restore requested-byte measurements are recorded in the 04-06 summary; allocator overhead, stack use and broader profile limits remain outside that measurement. The full sdk-debug suite passed 72/72 in 321.80 seconds at `cdbdc79c9f66`. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
