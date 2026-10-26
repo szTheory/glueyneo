@@ -3609,6 +3609,14 @@ static void mvs_native_state_identity_is_normalized_and_fail_closed(void) {
                    0x6du, verify[0]);
     SDK_CHECK_U64("sdk.state-identity.alias-detail-untouched",
                    UINT32_C(0xa5a5a5a5), alias_detail.reason);
+    memcpy(verify, state, capacity);
+    SDK_CHECK_STATUS("sdk.state-identity.restore-input-detail-alias-rejected",
+                     GN_STATUS_INVALID_ARGUMENT,
+        gn_state_restore_v1(role_peer, verify, capacity,
+                            (gn_state_detail_v1 *)(void *)verify,
+                            sizeof(gn_state_detail_v1)));
+    SDK_CHECK_TRUE("sdk.state-identity.restore-input-detail-alias-untouched",
+                   memcmp(verify, state, capacity) == 0);
     memset(verify, 0x6du, capacity + 1u);
     written = 0u;
     SDK_CHECK_STATUS("sdk.state-identity.oversized-capture", GN_STATUS_OK,

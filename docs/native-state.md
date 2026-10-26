@@ -76,7 +76,9 @@ and byte `offset`; no input strings, addresses, or source bytes are returned.
 
 Some precondition failures that make the detail destination itself unsafe or
 aliased leave that detail destination untouched. Aliased count/payload ranges
-are rejected before any attempted write. A valid, separate count is set to
+are rejected before any attempted write. A restore whose detail record overlaps
+its input bytes is rejected before detail initialization, leaving both ranges
+untouched. A valid, separate count is set to
 zero before capacity, lifecycle, eligibility, or CPU-state failures.
 
 ## MVS MSX continuation profile

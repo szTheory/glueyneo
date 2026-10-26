@@ -4162,13 +4162,15 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
         (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
             gn_state_overlaps_owned(instance, detail, sizeof(*detail)))))
         return GN_STATUS_INVALID_ARGUMENT;
+    /* Input/detail aliasing must be rejected before the first detail write. */
+    if (bytes != NULL && gn_state_range_valid(bytes, length) &&
+        gn_state_ranges_overlap(bytes, length, detail,
+                                detail == NULL ? 0u : sizeof(*detail)))
+        return GN_STATUS_INVALID_ARGUMENT;
     gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
     if (bytes == NULL || !gn_state_range_valid(bytes, length))
         return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
                              0u, GN_STATUS_INVALID_ARGUMENT);
-    if (gn_state_ranges_overlap(bytes, length, detail,
-                                detail == NULL ? 0u : sizeof(*detail)))
-        return GN_STATUS_INVALID_ARGUMENT;
     if (gn_state_overlaps_owned(instance, bytes, length))
         return gn_state_fail(detail, GN_STATE_REASON_ALIAS, 0u, 0u, 0u,
                              GN_STATUS_INVALID_ARGUMENT);
