@@ -31,10 +31,11 @@ tech-stack:
     - "Profile-specific canonical state sections with checked derived capacity"
     - "Stage candidates and destination callbacks before retained-address no-fail apply"
 key-files:
-  created: [src/mvs/mvs_bus.c]
+  created: []
   modified:
     - CMakeLists.txt
     - src/instance.c
+    - src/mvs/mvs_bus.c
     - src/sdk_private.h
     - tests/sdk/test_sdk.c
     - docs/native-state.md
@@ -180,3 +181,24 @@ Plan 04-04 is complete; Phase 04 is still in progress with 4 of 8 plans executed
 - Summary and all eight plan-owned implementation/documentation files exist.
 - All four task commits are ancestors of the measured plan head `b9b863e972212677886df68be150616c4815ddb7`.
 - The persisted plan baseline matches the supplied start head, and `git rev-list` measures four task commits before the separate plan metadata commit.
+
+## Same-run follow-up: resolve aggregate timeout
+
+The orchestrator reproduced the 60-second failure, then measured the unchanged
+aggregate under a separate 120-second diagnostic bound: exit 0 in 71.513
+seconds. This supersedes the initial inference that the timeout was unrelated
+to this plan: the new load-time media identity hashing adds work to each content
+load. A 64 MiB hash probe took 0.747 CPU seconds in this Debug build. The
+aggregate repeated the same checks already required by dedicated CTests.
+
+`mvs_synthetic_trace` now imports and runs its original boot guest once;
+callback checks remain in `mvs_callback_contract`, P1/bus-fault checks in
+`mvs_boot_checkpoint`, attract/stall checks in `mvs_attract_predicate`, and
+media/zoom checks in `mvs_media_contract`. No assertion or dedicated suite was
+removed, and all timeouts are unchanged. `docs/testing.md` records that map.
+
+After rebuilding, `ctest --preset sdk-debug --no-tests=error
+--output-on-failure` passed **65/65** in 269.42 seconds. The smoke took 0.80
+seconds, callback 22.35, boot 37.23, attract 11.40, media 4.07 and board 129.71.
+These timings describe this local Debug run, not platform or gameplay
+performance qualification. The original failures remain preserved above.

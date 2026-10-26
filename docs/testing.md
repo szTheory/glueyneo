@@ -519,6 +519,13 @@ The configured SDK MVS lane is this exact ten-case inventory:
 - `mvs_board_behavior`
 - `mvs_import_fuzz_corpus`
 
+`mvs_synthetic_trace` imports the original synthetic bundle and executes its
+boot checkpoint once. Callback checks run in `mvs_callback_contract`; P1 and
+bus-fault checks in `mvs_boot_checkpoint`; attract/stall checks in
+`mvs_attract_predicate`; and media/zoom checks in `mvs_media_contract`.
+These dedicated cases retain the full assertions without repeating their
+content loads in the smoke test. The smoke test retains its 60-second limit.
+
 Historical nine-case receipts remain dated evidence and are not the current
 inventory. At source revision
 `e3cdebb395ca1ace8a6a54fe1fb4b309372c18c5`, the configured owned Debug run
