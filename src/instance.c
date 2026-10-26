@@ -181,6 +181,9 @@ typedef struct {
 struct gn_instance {
     gn_allocator allocator;
     gn_image *image;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    gn_test_state_resources state_resources;
+#endif
 #if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
     z80_candidate_test_failpoint state_failpoint;
     uint8_t state_failpoint_active;
@@ -3073,6 +3076,63 @@ typedef struct {
     uint16_t pcm_output_phase;
 } gn_state_mvs_sound;
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+static void gn_state_resource_charge(gn_instance *instance, unsigned phase,
+                                      size_t bytes) {
+    gn_test_state_resources *r = &instance->state_resources;
+    const uint32_t bit = UINT32_C(1) << phase;
+    if ((r->phase_mask & bit) != 0u) r->repeated_phase = 1u;
+    r->phase_mask |= bit;
+    ++r->phases;
+    r->byte_work += bytes;
+}
+
+gn_status gn_test_state_resources_read(const gn_instance *instance,
+                                       gn_test_state_resources *out) {
+    if (instance == NULL || out == NULL || instance->image == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    const gn_image *image = instance->image;
+    *out = instance->state_resources;
+    const size_t cpu = sizeof(owned_cpu_state);
+    if (image->mvs_region_count == 0u) {
+        out->input_bytes = GN_STATE_MAX_SIZE_V1;
+        out->stack_staging_bytes = 2u * cpu + GN_RAM_SIZE;
+        out->heap_staging_bytes = 0u;
+        out->phase_limit = 4u;
+        out->byte_work_limit = GN_STATE_HEADER_V1_SIZE + 16u +
+            GN_STATE_CPU_BYTES + 3u * cpu + 2u * GN_RAM_SIZE;
+    } else {
+        const size_t z80_heap = z80_candidate_state_heap_bound();
+        const size_t ym_heap = ym2610_candidate_state_heap_bound();
+        const size_t memory = image->mvs_work_ram_size +
+            image->mvs_save_ram_size + image->mvs_palette_ram_size +
+            image->mvs_video_ram_words * sizeof(uint16_t);
+        const size_t fixed = GN_STATE_HEADER_V1_SIZE + 40u +
+            GN_STATE_CPU_BYTES + memory + GN_STATE_MVS_BOARD_BYTES +
+            GN_STATE_MVS_SOUND_FIXED_BYTES + z80_candidate_state_size();
+        const size_t ym_wire = image->mvs_state_capacity - fixed;
+        out->ym_bytes_limit = ym_wire;
+        out->input_bytes = image->mvs_state_capacity;
+        out->stack_staging_bytes = 2u * cpu + sizeof(gn_state_mvs_board) +
+            sizeof(gn_state_mvs_sound) + z80_candidate_state_stack_bound() +
+            ym2610_candidate_state_stack_bound();
+        out->heap_staging_bytes = z80_heap + ym_heap;
+        out->phase_limit = 9u;
+        out->byte_work_limit = GN_STATE_HEADER_V1_SIZE + 40u +
+            GN_STATE_CPU_BYTES + 2u * GN_STATE_MVS_BOARD_BYTES +
+            2u * sizeof(gn_state_mvs_board) + GN_STATE_MVS_SOUND_FIXED_BYTES +
+            2u * sizeof(gn_state_mvs_sound) + z80_candidate_state_size() +
+            4u * z80_heap + z80_candidate_state_stack_bound() +
+            ym_wire + 2u * ym_heap + 3u * cpu + memory;
+    }
+    out->staging_bytes = out->stack_staging_bytes + out->heap_staging_bytes;
+    return GN_STATUS_OK;
+}
+#define GN_STATE_CHARGE(i, p, b) gn_state_resource_charge((i), (p), (b))
+#else
+#define GN_STATE_CHARGE(i, p, b) ((void)0)
+#endif
+
 static void gn_state_encode_calendar(const gn_mvs_calendar *calendar,
                                      uint8_t **cursor) {
     memcpy(*cursor, calendar->time_counter, sizeof(calendar->time_counter));
@@ -3822,6 +3882,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     if (length > capacity)
         return gn_state_fail(detail, GN_STATE_REASON_TRAILING_BYTES, 0u, 0u,
                              (uint32_t)capacity, GN_STATUS_INVALID_ARGUMENT);
+    GN_STATE_CHARGE(instance, 0u, GN_STATE_HEADER_V1_SIZE + 40u);
     if (memcmp(input, "GNST", 4u) != 0 ||
         gn_read32_be(input + 4u) != GN_STATE_FORMAT_V1_VERSION ||
         gn_read32_be(input + 8u) != (uint32_t)GN_STATE_HEADER_V1_SIZE ||
@@ -3894,6 +3955,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
 
     owned_cpu_state cpu_state;
     uint32_t bad_field = 0u;
+    GN_STATE_CHARGE(instance, 1u, GN_STATE_CPU_BYTES);
     if (!gn_state_decode_cpu(sections[0], &cpu_state, &bad_field) ||
         owned_cpu_validate_state(&cpu_state) != OWNED_CPU_OK)
         return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
@@ -3901,6 +3963,8 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              (uint32_t)(sections[0] - input),
                              GN_STATUS_INVALID_MEDIA);
     gn_state_mvs_board board;
+    GN_STATE_CHARGE(instance, 2u, 2u * GN_STATE_MVS_BOARD_BYTES +
+                                  2u * sizeof(board));
     if (!gn_state_decode_board(sections[2], &board))
         return gn_state_fail(detail, GN_STATE_REASON_RESERVED,
                              GN_STATE_SECTION_MVS_BOARD, 0u,
@@ -3908,6 +3972,8 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              GN_STATUS_INVALID_MEDIA);
     const size_t z80_bytes = z80_candidate_state_size();
     gn_state_mvs_sound sound_state;
+    GN_STATE_CHARGE(instance, 3u, GN_STATE_MVS_SOUND_FIXED_BYTES +
+                                  2u * sizeof(sound_state));
     if (!gn_state_decode_mvs_sound(sections[3] + z80_bytes, &sound_state))
         return gn_state_fail(detail, GN_STATE_REASON_RESERVED,
                              GN_STATE_SECTION_MVS_SOUND, 0u,
@@ -3915,6 +3981,9 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              GN_STATUS_INVALID_MEDIA);
 
     z80_candidate_state *staged_z80 = NULL;
+    GN_STATE_CHARGE(instance, 4u, z80_bytes +
+        3u * z80_candidate_state_heap_bound() +
+        z80_candidate_state_stack_bound());
     const z80_candidate_status z80_status =
 #if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
         failpoint != NULL
@@ -3932,9 +4001,14 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                                  : GN_STATUS_INVALID_MEDIA);
     ym2610_candidate *staged_ym = NULL;
     ym2610_candidate_state_detail ym_detail;
+    GN_STATE_CHARGE(instance, 5u, ym_bytes +
+                                  2u * ym2610_candidate_state_heap_bound());
     const ym2610_candidate_status ym_status =
         ym2610_candidate_state_stage(sections[4], ym_bytes, &staged_ym,
                                      &ym_detail);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    instance->state_resources.ym_bytes_read = ym_detail.consumed;
+#endif
     if (ym_status != YM2610_CANDIDATE_OK) {
         z80_candidate_state_discard(staged_z80);
         return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
@@ -3946,6 +4020,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                                  : GN_STATUS_INVALID_MEDIA);
     }
     z80_candidate *replacement_z80 = NULL;
+    GN_STATE_CHARGE(instance, 6u, z80_candidate_state_heap_bound());
     gn_status status = gn_mvs_sound_prepare_state_rebind(
         &image->mvs_sound, staged_ym,
 #if defined(Z80_CANDIDATE_TEST_HOOKS)
@@ -3975,6 +4050,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     /* All parsing, validation, allocations, and callback rebinds are complete.
      * The CPU apply validates before its first write; after it succeeds the
      * remainder is bounded copies and pointer swaps with no failure path. */
+    GN_STATE_CHARGE(instance, 7u, 3u * sizeof(cpu_state));
     if (owned_cpu_apply_state(image->cpu, &cpu_state) != OWNED_CPU_OK) {
         z80_candidate_destroy(replacement_z80);
         ym2610_candidate_destroy(staged_ym);
@@ -3984,6 +4060,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              GN_STATUS_CPU_FAILURE);
     }
     const uint8_t *memory = sections[1];
+    GN_STATE_CHARGE(instance, 8u, memory_bytes);
     memcpy(image->mvs_work_ram, memory, image->mvs_work_ram_size);
     memory += image->mvs_work_ram_size;
     memcpy(image->mvs_save_ram, memory, image->mvs_save_ram_size);
@@ -4077,6 +4154,10 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
                                      size_t length,
                                      gn_state_detail_v1 *detail,
                                      size_t detail_size) {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (instance != NULL)
+        memset(&instance->state_resources, 0, sizeof(instance->state_resources));
+#endif
     if (!gn_state_detail_args_valid(detail, detail_size) ||
         (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
             gn_state_overlaps_owned(instance, detail, sizeof(*detail)))))
@@ -4108,6 +4189,7 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
                              (uint32_t)GN_STATE_MAX_SIZE_V1,
                              GN_STATUS_INVALID_ARGUMENT);
 
+    GN_STATE_CHARGE(instance, 0u, GN_STATE_HEADER_V1_SIZE + 16u);
     const uint8_t *input = (const uint8_t *)bytes;
     if (memcmp(input, "GNST", 4u) != 0 ||
         gn_read32_be(input + 4u) != GN_STATE_FORMAT_V1_VERSION ||
@@ -4147,6 +4229,7 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
 
     owned_cpu_state cpu_state;
     uint32_t bad_field = 0u;
+    GN_STATE_CHARGE(instance, 1u, GN_STATE_CPU_BYTES);
     if (!gn_state_decode_cpu(input + cpu_data, &cpu_state, &bad_field))
         return gn_state_fail(detail, GN_STATE_REASON_RESERVED, GN_STATE_SECTION_CPU,
                              bad_field, (uint32_t)(cpu_data + 93u),
@@ -4156,10 +4239,12 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
                              GN_STATE_SECTION_CPU, 0u, (uint32_t)cpu_data,
                              GN_STATUS_INVALID_MEDIA);
     uint8_t staged_ram[GN_RAM_SIZE];
+    GN_STATE_CHARGE(instance, 8u, 2u * sizeof(staged_ram));
     memcpy(staged_ram, input + ram_data, sizeof(staged_ram));
 
     /* Every operation that can reject has completed. CPU apply is named,
      * allocation-free and callback-free; the following RAM copy cannot fail. */
+    GN_STATE_CHARGE(instance, 7u, 3u * sizeof(cpu_state));
     if (owned_cpu_apply_state(image->cpu, &cpu_state) != OWNED_CPU_OK)
         return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
                              GN_STATE_SECTION_CPU, 0u, (uint32_t)cpu_data,

@@ -549,6 +549,43 @@ gn_status gn_private_mvs_failure(const gn_instance *instance,
                                  gn_mvs_failure *out);
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
+/* Per-invocation accounting: bytes are conservative charges for admitted
+ * schema passes/bulk copies, not elapsed time or retired instructions. */
+typedef struct {
+    size_t input_bytes;
+    size_t stack_staging_bytes;
+    size_t heap_staging_bytes;
+    size_t staging_bytes;
+    size_t byte_work_limit;
+    size_t byte_work;
+    size_t ym_bytes_read;
+    size_t ym_bytes_limit;
+    size_t phase_limit;
+    size_t phases;
+    uint32_t phase_mask;
+    uint32_t repeated_phase;
+} gn_test_state_resources;
+gn_status gn_test_state_resources_read(const gn_instance *instance,
+                                       gn_test_state_resources *out);
+
+/* Test assertion helper expands only in test translation units. */
+#define STATE_RESOURCE_CHECK(instance) do { \
+    gn_test_state_resources resource_check; \
+    SDK_CHECK_STATUS("sdk.state.resources.read", GN_STATUS_OK, \
+        gn_test_state_resources_read((instance), &resource_check)); \
+    SDK_CHECK_TRUE("sdk.state.resources.aggregate-includes-stack", \
+        resource_check.stack_staging_bytes > 0u && \
+        resource_check.staging_bytes == resource_check.stack_staging_bytes + \
+                                        resource_check.heap_staging_bytes); \
+    SDK_CHECK_TRUE("sdk.state.resources.byte-work-bounded", \
+        resource_check.byte_work <= resource_check.byte_work_limit); \
+    SDK_CHECK_TRUE("sdk.state.resources.phase-work-bounded", \
+        resource_check.phases <= resource_check.phase_limit && \
+        resource_check.repeated_phase == 0u); \
+    SDK_CHECK_TRUE("sdk.state.resources.ym-span-work-bounded", \
+        resource_check.ym_bytes_read <= resource_check.ym_bytes_limit); \
+} while (0)
+
 typedef struct {
     size_t fail_at;
     size_t attempts;

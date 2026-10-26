@@ -140,11 +140,9 @@ only the exact envelope; and restore rejects short/trailing input before
 mutation. Known caller/live-storage aliases are rejected before writing
 through the alias.
 
-Exact payload size is measured, but peak aggregate staging allocation across
-the C and C++ chip paths is **not measured**. The 224,113-byte envelope is not
-a staging-memory cap. This remains a blocking measurement for downstream
-qualification; the implementation and current test evidence make no peak
-allocation claim. The private MVS transaction suite verifies exact future
+The resource bounds below account for C/C++ requested objects and stack guest
+staging separately from the 224,113-byte envelope. The private MVS transaction
+suite verifies exact future
 guest/video/PCM/time continuation, status-OK raw-fault rejection/recovery,
 sound-fault recovery, stable backup-RAM address, and caller transfer-buffer
 lifetime. The identity suite verifies normalized role/layout equivalence,
@@ -315,9 +313,107 @@ the 38 YM construction points reached 6,632 requested bytes at high-water. One
 restore used 91,000 ns of host process CPU time. These are requested-byte and
 single-observation measurements: they exclude allocator metadata and
 stack-resident staging, do not bound total staging peak or worst-case import
-work, and do not change emulated guest time. The 224,113-byte
-serialized payload is not a staging-memory cap. Aggregate staging peak and a
-worst-case decode-work bound remain unmeasured and open.
+work, and do not change emulated guest time. They remain historical observations.
+The following source-derived bounds supersede that evidence gap; the serialized
+payload is not used as a staging-memory cap.
+
+#### Per-import derived bounds
+
+`gn_test_state_resources_read` exposes the budget privately in test builds.
+The codec and component `sizeof` expressions determine it anew for each build;
+no caller field chooses an allocation extent or iteration limit. The measured
+Debug AppleClang 21.0.0.21000101 build has these limits:
+
+| Resource / unit | Diagnostic | MVS MSX |
+| --- | ---: | ---: |
+| Exact admitted input bytes | 4,336 | 224,113 |
+| Stack guest staging and span visitor object bytes, conservative sum | 4,576 | 6,353 |
+| Requested heap object bytes, including replacement chips | 0 | 6,840 |
+| Aggregate staging object bytes, conservative sum | 4,576 | 13,193 |
+| Admitted schema/bulk-byte work charges | 9,152 | 253,099 |
+| Nonrepeatable fixed work stages | 4 | 9 |
+| Public entry-guard invocations before charged stages | 1 | 1 |
+| C / C++ allocation attempts | 0 / 0 | 2 / 38 |
+
+Storage derivation: diagnostic reserves two `owned_cpu_state` objects (the
+decoder and CPU apply's private validated copy) plus 4,096 RAM bytes. MVS
+reserves those same two CPU objects, `gn_state_mvs_board` including protocol
+arrays, `gn_state_mvs_sound` including sound RAM/filter arrays, Z80 decoder
+`z80_t`/pin/cycle copies, and YM wrapper clock/latch copies plus its span visitor.
+The sum is conservative: the extra CPU apply copy and Z80 decoder copy need
+not coexist. The heap bound is the Z80 staged-state plus replacement candidate
+and the YM candidate plus six FM channels, 24 FM operators, six ADPCM-A
+channels and one ADPCM-B channel. Fixed configuration creates all of these
+regardless of guest register values. Measured requested peaks equal the
+derived 208 Z80 and 6,632 YM bytes; both chip graphs coexist before commit.
+The complete chip heap graph fits within the aggregate sum alongside all
+listed stack staging. No board-memory heap copy is made: its validated input
+span is copied directly into retained work/save/palette/video storage.
+
+These are **staging object storage** bounds. They include structure padding
+within each `sizeof` object. They exclude the caller's transfer buffer,
+already-loaded machine/media, allocator bookkeeping/size classes, exception
+runtime storage, compiler spill slots/frame alignment/call metadata, and
+total process RSS. Small parser scalars, pointers and constructor/cache-map
+temporaries are fixed host bookkeeping, not extra guest snapshots. Their
+compiler stack footprint and allocator/RSS costs remain unmeasured; these
+numbers must not be advertised as a process-memory or native-stack cap.
+
+Work is a deterministic envelope, not a host deadline or instruction count.
+One byte-work charge reserves an admitted schema byte visit or bulk-object
+initialization/copy byte. Each stage reserves its full conservative charge
+before entry, even when validation fails early. Charges therefore bound work
+without claiming the early-reject path read all reserved bytes. Fixed scalar
+validation/reconstruction is bounded separately by nonrepeatable stages:
+
+| Stage | Maximum charged byte work | Fixed work inside the stage |
+| --- | --- | --- |
+| Envelope | header + 8 bytes per required section | owner/range/identity checks; 2 diagnostic or 5 MVS section headers |
+| CPU decode | 152 | two 8-register loops; scalar semantic validation |
+| Board (MVS) | twice board wire bytes + twice board object bytes | decode/zero/apply and protocol revalidation; 64 events, 32 polled rows, 8 SR and 5 PC buckets; polled count validated before its loop |
+| Sound (MVS) | fixed sound wire bytes + twice sound object bytes | sound RAM/bank copy and two fixed filter-tap loops |
+| Z80 stage (MVS) | 76 + three times Z80 heap bound + Z80 stack guest bytes | fixed decoder, semantic checks, calloc/field copies |
+| YM stage (MVS) | YM wire bytes + twice YM heap bound | one fixed constructor graph and one checked traversal |
+| Rebind (MVS) | Z80 heap bound | one replacement Z80 constructor, one callback rebind, state apply/discard |
+| CPU apply | three times CPU object bytes | named copy, revalidation, register apply; no callbacks |
+| Memory commit | MVS memory bytes, or twice diagnostic RAM bytes | fixed RAM copies; MVS 34,816 big-endian video-word iterations |
+
+The fixed YM stage includes a 1,024-entry waveform-construction loop, six FM
+channel and 24 operator constructors, six ADPCM-A and one ADPCM-B constructors,
+and a six-by-four operator assignment. Traversal visits fixed register arrays,
+six FM channels, 24 operators, three SSG tone channels, six ADPCM-A channels
+and one ADPCM-B channel. Timer wrapper loops have two entries. Cache invalidation
+and prescaler/resampler selection are fixed work; imported time/sample counts
+never drive a tick/generate loop. Generic saved-state array/64-bit byte loops
+use compile-time array extents / eight bytes. Once the reader fails, later
+fixed visitor calls cannot read more input. Its actual consumed-byte count is
+recorded and checked against the trusted YM wire length. Import creates no
+vector; vector growth belongs to capture. Destruction/unwind visits at most
+the same fixed chip graph and never guest-selected counts. Alias checks visit
+only the loaded bounded region table, not region contents. The public entry
+guard runs once, including at most two owner scans (detail and input): each
+has at most eight region iterations plus ten fixed owner-range checks, for
+at most 36 range comparisons. This fixed prefix precedes byte charges; an
+early invalid-call/length rejection can therefore report zero charged stages
+while still doing bounded entry-guard work. Identity checks
+compare cached 32-byte digests; restore never hashes media.
+
+Length gates precede staging, section extents must equal trusted component
+lengths, and the stage graph has no back edge, recursion or guest execution.
+Thus each byte charge and fixed stage occurs at most once per import. All
+fallible allocation/reconstruction/rebinding completes before CPU apply's
+first live write; the remaining copies/swaps/destruction cannot reject.
+Resource counters reset per call and are absent from canonical state and
+consumer runtime. They impose no lifetime observation limit.
+
+`sdk_state_tracer` checks diagnostic success and rejection. The 32-recipe
+`sdk_state_hostile` corpus measures C/C++ requested-byte peaks for early/late
+malformed and nested semantic failures; `sdk_state_oom` compares actual peaks
+and construction counts with the derived component bounds and sweeps every
+C/C++ failure point. Both assert per-import work envelopes and retain their
+future-continuation, independent-peer and owner-address witnesses. These
+claims cover the current fixed diagnostic/MVS schemas, not new profiles,
+changed chip constructors or broader platform support.
 
 The automated public verification route passed 13 state CTests with 1,673
 assertions in 37.85 seconds on the named local toolchain; the full Debug CTest
@@ -340,7 +436,7 @@ and media mismatch are rejected before live mutation.
 The codecs remain limited to the implemented diagnostic and bounded MVS MSX
 profiles. Plans 04-02 through 04-04 supplied canonical, validated device
 sections; later phase work must close its independent compatibility,
-portability, staging-bound, and broader phase-goal evidence before making
+portability and broader phase-goal evidence before making
 additional claims. See
 [state-inventory.md](state-inventory.md) for the field-by-field ownership,
 validation, observer-reset, and downstream-chip obligations.

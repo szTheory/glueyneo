@@ -347,6 +347,27 @@ struct ym2610_candidate {
         YM2610_CANDIDATE_DIAGNOSTIC_EVENT_CAPACITY] = {};
 };
 
+extern "C" size_t ym2610_candidate_state_heap_bound(void) {
+    using registers = ymfm::opna_registers;
+    return sizeof(ym2610_candidate) +
+        registers::CHANNELS * sizeof(ymfm::fm_channel<registers>) +
+        registers::OPERATORS * sizeof(ymfm::fm_operator<registers>) +
+        ymfm::adpcm_a_engine::CHANNELS * sizeof(ymfm::adpcm_a_channel) +
+        sizeof(ymfm::adpcm_b_channel);
+}
+
+extern "C" size_t ym2610_candidate_state_allocation_bound(void) {
+    return 1u + ymfm::opna_registers::CHANNELS +
+        ymfm::opna_registers::OPERATORS + ymfm::adpcm_a_engine::CHANNELS + 1u;
+}
+
+extern "C" size_t ym2610_candidate_state_stack_bound(void) {
+    /* traverse_state's guest clock/latch copies plus the span visitor.
+     * This is object storage, not compiler-generated stack-frame usage. */
+    return sizeof(ymfm::ymfm_saved_state) + 2u * sizeof(uint32_t) +
+        5u * sizeof(uint64_t) + 2u * sizeof(bool) + 3u * sizeof(uint8_t);
+}
+
 namespace {
 
 void clear_candidate_diagnostics(ym2610_candidate *candidate) noexcept {

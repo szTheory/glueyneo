@@ -6,7 +6,7 @@ canonical big-endian header, CPU section, and 4 KiB RAM section. MVS MSX now has
 profile-specific CPU, memory, board, sound, and YM2610 sections; the field map
 below identifies what is persisted, rebuilt, retained from the destination, or
 cleared at a successful restore. The byte map, compatibility rules, exact
-fixture-size calculation, and current unmeasured staging bound are in
+fixture-size calculation, and derived staging/work bounds are in
 [`native-state.md`](native-state.md). This is implementation evidence for the
 bounded first-party fixture, not a broad hardware-fidelity claim.
 
@@ -69,6 +69,7 @@ sections before staging or changing live guest state.
 | Test-only `test_fail_bus_callbacks`, `test_trace_count`, `test_trace_dropped`, `test_mutation`, `test_mvs_failure`, `test_trace[]` | Observation/test-only | Compiled only with `GLUEYNEO_SDK_TEST_HOOKS`; absent from consumer runtime and every production codec. |
 | `gn_instance.allocator` | Host | Retained instance allocation binding; not serialized. |
 | `gn_instance.image` | Host/ownership | Image pointer is the owning graph edge; keep the destination image and its allocation graph, never copy an address from a state buffer. |
+| Test-only `gn_instance.state_resources` | Observation/test-only | Reset at each restore entry; counts fixed work stages, conservative schema/bulk-byte charges and actual YM span consumption. Private build-derived object-storage bounds include stack guest staging and C/C++ replacement graphs. Absent from consumer builds and canonical bytes; no lifetime counter. See `native-state.md` for equations and overhead exclusions. |
 
 ## Owned 68000 (`experiments/owned_cpu/cpu.h`, `cpu.c`)
 

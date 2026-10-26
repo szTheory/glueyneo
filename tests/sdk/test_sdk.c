@@ -423,6 +423,29 @@ static int sdk_state_future_equal(gn_instance *left, gn_instance *right,
 }
 #endif
 
+static void check_diagnostic_restore_resources(gn_instance *subject,
+                                              int complete) {
+    gn_test_state_resources r;
+    SDK_CHECK_STATUS("sdk.state-tracer.resources.read", GN_STATUS_OK,
+                     gn_test_state_resources_read(subject, &r));
+    SDK_CHECK_U64("sdk.state-tracer.resources.no-heap-staging", 0u,
+                  r.heap_staging_bytes);
+    SDK_CHECK_TRUE("sdk.state-tracer.resources.includes-ram-and-cpu-copies",
+                   r.stack_staging_bytes > 4096u);
+    SDK_CHECK_TRUE("sdk.state-tracer.resources.bounded-work",
+        r.byte_work <= r.byte_work_limit && r.phases <= r.phase_limit &&
+        r.repeated_phase == 0u);
+    if (complete) {
+        SDK_CHECK_U64("sdk.state-tracer.resources.full-byte-charge",
+                      r.byte_work_limit, r.byte_work);
+        SDK_CHECK_U64("sdk.state-tracer.resources.full-fixed-phases", 4u,
+                      r.phases);
+        (void)printf("SDK_STATE_DIAGNOSTIC_BOUND input_bytes=%zu "
+            "stack_staging_bytes=%zu byte_work_limit=%zu fixed_phases=%zu\n",
+            r.input_bytes, r.stack_staging_bytes, r.byte_work_limit, r.phases);
+    }
+}
+
 static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
     SDK_CASE("sdk.state-tracer.diagnostic-continuation");
 #if !defined(GN_STATE_FORMAT_V1_VERSION)
@@ -514,6 +537,7 @@ static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
     SDK_CHECK_STATUS("sdk.state-tracer.restore-fresh-peer", GN_STATUS_OK,
                      gn_state_restore_v1(state_peer, transfer, exact_written,
                                          &detail, sizeof(detail)));
+    check_diagnostic_restore_resources(state_peer, 1);
     memset(transfer, 0x96, exact_written);
     free(transfer);
     transfer = NULL;
@@ -579,6 +603,7 @@ static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
                      GN_STATUS_INVALID_ARGUMENT,
                      gn_state_restore_v1(state_peer, exact, stop_written - 1u,
                                          &detail, sizeof(detail)));
+    check_diagnostic_restore_resources(state_peer, 0);
     SDK_CHECK_U64("sdk.state-tracer.truncated-reason", GN_STATE_REASON_TRUNCATED,
                   detail.reason);
     SDK_CHECK_TRUE("sdk.state-tracer.truncated-rejection-preserves-machine",
@@ -625,6 +650,7 @@ static void diagnostic_native_state_tracer_round_trips_real_continuation(void) {
                      gn_state_restore_v1(state_peer, wrong_format,
                                          stop_written, &detail,
                                          sizeof(detail)));
+    check_diagnostic_restore_resources(state_peer, 0);
     SDK_CHECK_U64("sdk.state-tracer.format-mismatch-reason",
                   GN_STATE_REASON_UNSUPPORTED_FORMAT, detail.reason);
     SDK_CHECK_TRUE("sdk.state-tracer.format-rejection-preserves-machine",

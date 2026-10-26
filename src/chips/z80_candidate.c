@@ -42,6 +42,14 @@ struct z80_candidate_state {
 #endif
 };
 
+size_t z80_candidate_state_heap_bound(void) {
+    return sizeof(z80_candidate_state) + sizeof(z80_candidate);
+}
+
+size_t z80_candidate_state_stack_bound(void) {
+    return sizeof(z80_t) + 2u * sizeof(uint64_t);
+}
+
 #if defined(Z80_CANDIDATE_TEST_HOOKS)
 static void *candidate_calloc(z80_candidate_test_failpoint *failpoint,
                               size_t count, size_t size, uint32_t site) {

@@ -220,6 +220,11 @@ ym2610_candidate_test_invoke_with_failpoint(
     size_t *high_water_bytes, uint32_t *failed_site);
 #endif
 
+/* Fixed import graph; excludes allocator metadata and compiler stack frames. */
+YM2610_CANDIDATE_API size_t ym2610_candidate_state_heap_bound(void);
+YM2610_CANDIDATE_API size_t ym2610_candidate_state_stack_bound(void);
+YM2610_CANDIDATE_API size_t ym2610_candidate_state_allocation_bound(void);
+
 #ifdef __cplusplus
 }
 #endif

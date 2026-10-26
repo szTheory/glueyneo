@@ -86,6 +86,9 @@ z80_candidate_status z80_candidate_state_rebind(z80_candidate_state *state,
 /* Applies only after rebind succeeded for this exact destination. */
 void z80_candidate_state_apply(z80_candidate *destination,
                                const z80_candidate_state *state);
+/* Concrete storage for one import, including the decoder's stack guest copy. */
+size_t z80_candidate_state_heap_bound(void);
+size_t z80_candidate_state_stack_bound(void);
 
 z80_candidate_status z80_candidate_create(z80_candidate_bus_fn bus, void *userdata,
                                           z80_candidate **out_candidate);

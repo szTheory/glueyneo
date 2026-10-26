@@ -103,8 +103,8 @@ static void state_restore_continues_full_guest_video_pcm_and_time(void) {
                                                &expected));
     SDK_CHECK_TRUE("sdk.state.restore-public-api",
                    state_fixture_restore(destination, transfer, transfer_size));
-    SDK_CHECK_U64("sdk.state.save-ram-owner-address-retained",
-                  retained_save_ram, gn_test_mvs_save_ram_address(destination));
+    SDK_CHECK_TRUE("sdk.state.save-ram-owner-address-retained",
+                  retained_save_ram == gn_test_mvs_save_ram_address(destination));
     SDK_CHECK_TRUE("sdk.state.transfer-host-sentinel-retained",
                    state_fixture_guard_valid(transfer, transfer_size));
     memset(transfer, 0x96, transfer_size);

@@ -388,6 +388,19 @@ static int mutation_apply(const mutation_recipe *recipe, uint8_t *state,
     }
 }
 
+typedef struct {
+    gn_instance *target;
+    const uint8_t *input;
+    size_t length;
+    gn_state_detail_v1 *detail;
+} measured_mutation_import;
+
+static int invoke_mutation_import(void *raw) {
+    measured_mutation_import *operation = (measured_mutation_import *)raw;
+    return (int)gn_state_restore_v1(operation->target, operation->input,
+        operation->length, operation->detail, sizeof(*operation->detail));
+}
+
 static void state_mutation_apply_recipe(
     gn_instance *target, gn_instance *witness, const uint8_t *valid_state,
     size_t state_size, uint8_t *working, uint8_t *snapshot,
@@ -425,8 +438,33 @@ static void state_mutation_apply_recipe(
     memcpy(snapshot, working, readable_input_length);
     gn_state_detail_v1 detail;
     memset(&detail, 0, sizeof(detail));
-    const gn_status status = gn_state_restore_v1(
-        target, working, input_length, &detail, sizeof(detail));
+    measured_mutation_import operation = {target, working, input_length, &detail};
+    size_t ym_points = 0u, ym_requested = 0u, ym_peak = 0u;
+    int64_t ym_lifetime = 0;
+    uint32_t ym_failed_site = 0u;
+    int import_result = -1;
+    gn_test_state_failpoint_info c_allocations;
+    gn_test_state_resources resources;
+    SDK_CHECK_STATUS("sdk.state.resources.hostile-arm-c-measurement",
+        GN_STATUS_OK, gn_test_state_failpoint_arm(target, 0u));
+    SDK_CHECK_STATUS("sdk.state.resources.hostile-measure-real-import",
+        YM2610_CANDIDATE_OK, ym2610_candidate_test_invoke_with_failpoint(
+            invoke_mutation_import, &operation, SIZE_MAX, &import_result,
+            &ym_points, &ym_lifetime, &ym_requested, &ym_peak, &ym_failed_site));
+    const gn_status status = (gn_status)import_result;
+    STATE_RESOURCE_CHECK(target);
+    SDK_CHECK_STATUS("sdk.state.resources.hostile-read-c", GN_STATUS_OK,
+        gn_test_state_failpoint_read(target, &c_allocations));
+    SDK_CHECK_STATUS("sdk.state.resources.hostile-read-budget", GN_STATUS_OK,
+        gn_test_state_resources_read(target, &resources));
+    SDK_CHECK_TRUE("sdk.state.resources.hostile-measured-aggregate-bounded",
+        resources.stack_staging_bytes + c_allocations.high_water_bytes +
+            ym_peak <= resources.staging_bytes);
+    SDK_CHECK_TRUE("sdk.state.resources.hostile-fixed-constructors-bounded",
+        ym_points <= ym2610_candidate_state_allocation_bound() &&
+        c_allocations.attempts <= 2u);
+    SDK_CHECK_STATUS("sdk.state.resources.hostile-disarm-c", GN_STATUS_OK,
+        gn_test_state_failpoint_disarm(target));
     SDK_CHECK_STATUS("sdk.state.hostile.expected-status", recipe->status,
                      status);
     SDK_CHECK_U64("sdk.state.hostile.expected-reason", recipe->reason,

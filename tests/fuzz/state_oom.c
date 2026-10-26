@@ -27,9 +27,11 @@ typedef struct {
 static int invoke_restore(void *raw) {
     restore_operation *operation = (restore_operation *)raw;
     memset(&operation->detail, 0, sizeof(operation->detail));
-    return (int)gn_state_restore_v1(operation->instance, operation->state,
-                                    operation->state_size, &operation->detail,
-                                    sizeof(operation->detail));
+    const gn_status status = gn_state_restore_v1(
+        operation->instance, operation->state, operation->state_size,
+        &operation->detail, sizeof(operation->detail));
+    STATE_RESOURCE_CHECK(operation->instance);
+    return (int)status;
 }
 
 static void state_mutation_fault_recovery_test(void) {
@@ -139,6 +141,8 @@ void state_mutation_oom_red_test(void) {
     int operation_result = -99;
     size_t z80_attempts = 0u;
     size_t z80_high_water = 0u;
+    gn_test_state_resources resources = {0};
+    size_t measured_aggregate = 0u;
     size_t ym_site_failures[8] = {0u};
     uintptr_t target_owner = 0u;
     uintptr_t peer_owner = 0u;
@@ -188,6 +192,24 @@ void state_mutation_oom_red_test(void) {
                    allocations.live_bytes <= allocations.high_water_bytes);
     SDK_CHECK_TRUE("sdk.state.oom.ym-construction-sites-reached",
                    ym_points > 0u && ym_high_water > 0u && ym_bytes > 0u);
+    SDK_CHECK_STATUS("sdk.state.resources.derived-profile-bound", GN_STATUS_OK,
+                     gn_test_state_resources_read(target, &resources));
+    SDK_CHECK_U64("sdk.state.resources.trusted-input-size", state_size,
+                  resources.input_bytes);
+    SDK_CHECK_U64("sdk.state.resources.full-success-byte-charge",
+                  resources.byte_work_limit, resources.byte_work);
+    SDK_CHECK_U64("sdk.state.resources.full-success-fixed-phases", 9u,
+                  resources.phases);
+    SDK_CHECK_U64("sdk.state.resources.derived-z80-requested-peak",
+                  z80_candidate_state_heap_bound(), z80_high_water);
+    SDK_CHECK_U64("sdk.state.resources.derived-ym-requested-peak",
+                  ym2610_candidate_state_heap_bound(), ym_high_water);
+    SDK_CHECK_U64("sdk.state.resources.derived-ym-construction-count",
+                  ym2610_candidate_state_allocation_bound(), ym_points);
+    measured_aggregate = resources.stack_staging_bytes + z80_high_water +
+                         ym_high_water;
+    SDK_CHECK_TRUE("sdk.state.resources.aggregate-requested-peak-bounded",
+                   measured_aggregate <= resources.staging_bytes);
     SDK_CHECK_U64("sdk.state.oom.no-c-failed-site-on-success", 0u,
                   allocations.failed_site);
     SDK_CHECK_U64("sdk.state.oom.no-ym-failed-site-on-success", 0u,
@@ -235,6 +257,9 @@ void state_mutation_oom_red_test(void) {
                       allocations.attempts);
         SDK_CHECK_U64("sdk.state.oom.c-exact-failed-site", fail_at,
                       allocations.failed_site);
+        SDK_CHECK_TRUE("sdk.state.resources.c-oom-aggregate-bounded",
+            resources.stack_staging_bytes + allocations.high_water_bytes +
+                ym_high_water <= resources.staging_bytes);
         SDK_CHECK_U64("sdk.state.oom.c-failure-unwinds-count", 0u,
                       allocations.allocations - allocations.frees);
         SDK_CHECK_U64("sdk.state.oom.c-failure-unwinds-live-bytes", 0u,
@@ -312,6 +337,11 @@ void state_mutation_oom_red_test(void) {
                        ym_failed_site >= 1u && ym_failed_site <= 7u &&
                        ym_failed_site != 5u && ym_failed_site != 6u);
         ++ym_site_failures[ym_failed_site];
+        SDK_CHECK_TRUE("sdk.state.resources.ym-oom-requested-peak-bounded",
+            ym_high_water <= ym2610_candidate_state_heap_bound());
+        SDK_CHECK_TRUE("sdk.state.resources.ym-oom-aggregate-bounded",
+            resources.stack_staging_bytes + z80_high_water + ym_high_water <=
+                resources.staging_bytes);
         SDK_CHECK_U64("sdk.state.oom.ym-partial-construction-unwinds", 0u,
                       (uint64_t)(ym_lifetime < 0 ? -ym_lifetime : ym_lifetime));
         SDK_CHECK_TRUE("sdk.state.oom.ym-failure-high-water-bounded",
@@ -369,6 +399,13 @@ void state_mutation_oom_red_test(void) {
         ? ((double)(latency_end - latency_start) * 1000000000.0) /
               (double)CLOCKS_PER_SEC
         : 0.0;
+    (void)printf("SDK_STATE_RESOURCE_BOUND input_bytes=%zu stack_staging_bytes=%zu "
+                 "heap_staging_bytes=%zu aggregate_staging_bytes=%zu "
+                 "measured_aggregate_upper_bytes=%zu byte_work_limit=%zu "
+                 "fixed_phase_limit=%zu\n", resources.input_bytes,
+        resources.stack_staging_bytes, resources.heap_staging_bytes,
+        resources.staging_bytes, measured_aggregate, resources.byte_work_limit,
+        resources.phase_limit);
     (void)printf("SDK_STATE_RESTORE_METRICS source=%s config=%s compiler=%s-%s "
                  "fixture=public_sound_guest-v1 payload_bytes=%zu "
                  "outer_parser_alloc_sites=0 cpu_state_alloc_sites=0 "
