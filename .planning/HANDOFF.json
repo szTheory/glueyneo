@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-10-26T16:33:27.958Z",
+  "workstream": "cpu-bus-diagnostic-sdk-alpha",
+  "phase": "04",
+  "phase_name": "Native playable continuation",
+  "phase_dir": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation",
+  "plan": 9,
+  "task": 0,
+  "total_tasks": 7,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": 1, "name": "Plan gap closure 04-09..04-11 (plan-phase --gaps)", "status": "done", "commit": "d6d9aeba"}
+  ],
+  "remaining_tasks": [
+    {"id": 2, "name": "Execute 04-09 (IRQ relation tracer, WR-03, provenance/rights repair)", "status": "not_started"},
+    {"id": 3, "name": "Execute 04-10 (timer/busy relations, negative controls)", "status": "not_started"},
+    {"id": 4, "name": "Execute 04-11 (enforcement-map docs, record correction, full verification)", "status": "not_started"},
+    {"id": 5, "name": "Re-verify Phase 04", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Optionally set GLUEYNEO_PRIVATE_STATE_CONFIG for the local private-scene run", "context": "Without it the private-scene step is recorded as blocked, not passed", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Fix WR-02 with cross-section checks instead of narrowing docs", "rationale": "Verifier's preferred option; keeps STATE-03 claim true", "phase": "04"},
+    {"decision": "Add read-only accessors to pinned ymfm", "rationale": "Chip IRQ/timer state is protected; change documented and re-pinned", "phase": "04"},
+    {"decision": "Bound timer_due/busy_end by derived windows (A 147456, B 589824, busy 192 clocks) rather than equality", "rationale": "Deadlines are derived; inactive/expired values are legitimate", "phase": "04"},
+    {"decision": "Binding rights gate = focused inventory test + scan_inputs(history_text=''); full public-content stays not-a-pass", "rationale": "History-total-limit deferral from 04-08; rights_revision_errors does not see working-tree drift", "phase": "04"}
+  ],
+  "uncommitted_files": [
+    " M .planning/preparation/2026-10-04-gsd-verification-loop.md",
+    "?? .planning/milestones/ws-first-playable-game-2026-10-24/phases/06-active-title-control/.continue-here.md",
+    "?? .planning/milestones/ws-first-playable-game-2026-10-24/phases/06-active-title-control/06-02-CHECKPOINT.md",
+    "?? .planning/preparation/2026-10-09-sibling-lessons.md"
+  ],
+  "next_action": "/gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha",
+  "context_notes": "Rights inventory test is already red at HEAD (3 committed drifted rows); 04-08 SUMMARY rights claim is false and gets a dated correction in 04-11, not a rewrite. Confirm assumption A5 (fixture has active and inactive YM timer) first. The uncommitted files above predate this session and are unrelated."
+}
