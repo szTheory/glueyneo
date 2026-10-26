@@ -565,6 +565,7 @@ def _check_api_docs(
         "gn_mvs_save_receipt_v1": int(observations["receipt_bytes"]),
         "gn_mvs_save_info_v1": int(observations["info_bytes"]),
         "gn_mvs_save_detail_v1": int(observations["detail_bytes"]),
+        "gn_mvs_save_lifecycle_result_v1": 8,
     }
     record_count = 0
     for type_name, size in record_sizes.items():
@@ -587,6 +588,8 @@ def _check_api_docs(
         "gn_mvs_save_query_v1", "gn_mvs_save_export_v1",
         "gn_mvs_save_import_baseline_v1", "gn_mvs_save_ack_v1",
         "gn_mvs_save_scope_renew_v1", "gn_mvs_save_reason_string",
+        "gn_load_mvs_v3_checked_v1", "gn_unload_checked_v1",
+        "gn_destroy_checked_v1",
     }
     legacy_names = {"gn_load", "gn_load_mvs", "gn_load_mvs_v3",
                     "gn_unload", "gn_destroy"}
@@ -762,6 +765,7 @@ def _check_lifecycle_docs(
         "Successful export", "Successful ACK",
         "Rejected import, restore, or ACK",
         "Successful load replacement, unload, or destroy",
+        "Checked lifecycle transition",
     }
     _docs_require(set(by_event) == expected_events and len(rows) == len(expected_events),
                   "save.docs-ownership", f"{path}: lifecycle event rows are missing, duplicated, or extra")
@@ -769,13 +773,14 @@ def _check_lifecycle_docs(
         "Successful MVS load": ("load_generation", "startup import"),
         "Effective changed unlocked byte or word store": ("dirty", "mutation_sequence", "same-value"),
         "MVS reset or watchdog reset": ("preserves sram", "does not reopen"),
-        "Valid startup baseline import": ("baseline", "closes"),
+        "Valid startup baseline import": ("baseline", "repeat", "before first guest"),
         "First guest execution": ("permanently closes",),
         "Successful full continuation restore": ("dirty", "restore_branch", "invalidates"),
         "Successful export": ("export_sequence", "leaves dirty"),
         "Successful ACK": ("latest current receipt", "clears dirty"),
         "Rejected import, restore, or ACK": ("does not copy", "cannot clear dirty"),
         "Successful load replacement, unload, or destroy": ("ends", "resolve host work"),
+        "Checked lifecycle transition": ("require_resolved", "allow_discard", "failed replacement"),
     }
     for event, needles in fragments.items():
         content = " ".join(by_event[event].values()).lower()
@@ -792,6 +797,7 @@ def _check_lifecycle_docs(
         "Valid startup import", "Successful GNST continuation restore",
         "Rejected GNST restore", "GNSV export", "Receipt ACK",
         "Successful load replacement, unload, or destroy",
+        "Checked lifecycle transition",
     }
     _docs_require(set(owner_operations) == expected_owner_operations and
                   len(owner_operations) == len(owner_rows),
@@ -811,6 +817,7 @@ def _check_lifecycle_docs(
     ack_body = _c_function_body(source, "gn_mvs_save_ack_v1", "save.docs-ownership")
     restore_apply = _c_function_body(source, "gn_state_restore_mvs", "save.docs-ownership")
     load_apply = _c_function_body(source, "gn_load_mvs_regions", "save.docs-ownership")
+    candidate_commit = _c_function_body(source, "gn_mvs_candidate_commit", "save.docs-ownership")
     _docs_require("save->startup_import_allowed = 1u" in load_body and
                   "++save->load_generation" in load_body and
                   "save->dirty = 0u" in load_body,
@@ -824,13 +831,14 @@ def _check_lifecycle_docs(
                   "gn_mvs_save_restore_committed(image)" in restore_apply,
                   "save.docs-ownership", "restore branch hook is missing from successful apply")
     _docs_require("startup_import_allowed = 0u" in startup_body and
-                  "save->startup_import_allowed = 0u" in import_body and
+                  "save->startup_import_allowed = 0u" not in import_body and
                   "save->baseline_known = 1u" in import_body,
                   "save.docs-ownership", "startup gate/import implementation differs")
     _docs_require("save->dirty = 0u" not in export_body and
                   "save->dirty = 0u" in ack_body and
                   "save->receipt_consumed = 1u" in ack_body and
-                  "candidate->save_owner = instance" in load_apply,
+                  "candidate->save_owner = instance" in candidate_commit and
+                  "gn_mvs_candidate_commit(instance, candidate)" in load_apply,
                   "save.docs-ownership", "export, ACK, or candidate owner binding differs")
 
     writer = observations["writers"][0]
@@ -908,7 +916,7 @@ def _check_snapshot_docs(
                   "save.docs-ownership", "implementation owner fields differ from the inventory")
     encode_mvs = _c_function_body(source, "gn_state_encode_mvs_image", "save.docs-ownership")
     encode_diagnostic = _c_function_body(source, "gn_state_encode_image", "save.docs-ownership")
-    load_mvs = _c_function_body(source, "gn_load_mvs_regions", "save.docs-ownership")
+    load_mvs = _c_function_body(source, "gn_mvs_candidate_commit", "save.docs-ownership")
     restore_mvs = _c_function_body(source, "gn_state_restore_mvs", "save.docs-ownership")
     _docs_require("image->mvs_save_ram" in encode_mvs and
                   not re.search(r"\bimage->save_owner\b|\binstance->mvs_save\b", encode_mvs) and

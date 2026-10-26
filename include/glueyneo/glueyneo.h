@@ -190,6 +190,16 @@ typedef struct {
 } gn_mvs_save_detail_v1;
 
 typedef enum {
+    GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED = UINT32_C(1),
+    GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD = UINT32_C(2)
+} gn_mvs_save_lifecycle_policy_v1;
+
+typedef struct {
+    uint32_t size;
+    uint32_t discarded_pending;
+} gn_mvs_save_lifecycle_result_v1;
+
+typedef enum {
     GN_STATUS_OK = 0,
     GN_STATUS_INVALID_ARGUMENT,
     GN_STATUS_INVALID_STATE,
@@ -457,8 +467,13 @@ GN_API const char *gn_state_reason_string(gn_state_reason reason);
  * nonzero and never reused by the host for another instance lifetime. Export
  * writes one exact GNSV v1 envelope and issues the latest receipt only after
  * all validation succeeds. ACK only after the host's complete commit protocol.
- * Baseline import is an authoritative startup operation and must happen before
- * the first guest instruction and before any unresolved host transaction. */
+ * Baseline imports are authoritative startup operations and may be repeated
+ * before the first guest instruction, while no guest or host work is pending.
+ * The checked lifecycle calls take the host's resolution attestation; the core
+ * cannot inspect host storage. REQUIRE_RESOLVED refuses unresolved host or core
+ * work. ALLOW_DISCARD explicitly drops pending core SRAM only after a checked
+ * replacement succeeds; discarded_pending reports that loss and makes no
+ * durable-completion claim. */
 GN_API gn_status gn_mvs_save_query_v1(
     const gn_instance *instance, gn_mvs_save_info_v1 *out_info,
     size_t info_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);
@@ -476,6 +491,21 @@ GN_API gn_status gn_mvs_save_scope_renew_v1(
     gn_instance *instance, const gn_mvs_save_scope_v1 *scope,
     size_t scope_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);
 GN_API const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason);
+GN_API gn_status gn_load_mvs_v3_checked_v1(
+    gn_instance *instance, const gn_mvs_manifest_v3 *manifest,
+    gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_unload_checked_v1(
+    gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_destroy_checked_v1(
+    gn_instance **inout_instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
 /* MVS inputs belong to one instance, remain held until changed and clear on

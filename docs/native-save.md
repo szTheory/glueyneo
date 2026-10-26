@@ -31,12 +31,16 @@ field lists checked against `glueyneo.h` by the direct documentation test.
 | record | `gn_mvs_save_receipt_v1` | `size, reserved, scope[16], load_generation, restore_branch, mutation_sequence, export_sequence` | 56; exact tuple for one successful export |
 | record | `gn_mvs_save_info_v1` | `size, supported, save_id, profile_id, media_identity_sha256[32], envelope_bytes, dirty, baseline_known, scope_valid, exhausted, startup_import_allowed, reserved[3]` | 60; current support and ownership state |
 | record | `gn_mvs_save_detail_v1` | `size, reason, field, offset` | 16; numeric diagnostics only |
+| record | `gn_mvs_save_lifecycle_result_v1` | `size, discarded_pending` | 8; reports core SRAM discarded by a successful checked transition; never claims host durability |
 | api | `gn_mvs_save_query_v1` | `gn_status gn_mvs_save_query_v1(const gn_instance *instance, gn_mvs_save_info_v1 *out_info, size_t info_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Queries save support and lineage without running the guest or doing I/O |
 | api | `gn_mvs_save_export_v1` | `gn_status gn_mvs_save_export_v1(gn_instance *instance, void *buffer, size_t capacity, size_t *out_written, gn_mvs_save_receipt_v1 *out_receipt, size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Writes one canonical envelope and issues the latest receipt only after success; export does not clear dirty state |
 | api | `gn_mvs_save_import_baseline_v1` | `gn_status gn_mvs_save_import_baseline_v1(gn_instance *instance, const void *bytes, size_t length, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Validates the full envelope, then copies its payload as the authoritative startup baseline |
 | api | `gn_mvs_save_ack_v1` | `gn_status gn_mvs_save_ack_v1(gn_instance *instance, const gn_mvs_save_receipt_v1 *receipt, size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Consumes the exact latest unconsumed receipt after the host commit completes |
 | api | `gn_mvs_save_scope_renew_v1` | `gn_status gn_mvs_save_scope_renew_v1(gn_instance *instance, const gn_mvs_save_scope_v1 *scope, size_t scope_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Binds a caller-issued nonzero scope; the host promises lifetime nonreuse |
 | api | `gn_mvs_save_reason_string` | `const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason);` | Static fixed text; unknown values return fixed generic text |
+| api | `gn_load_mvs_v3_checked_v1` | `gn_status gn_load_mvs_v3_checked_v1(gn_instance *instance, const gn_mvs_manifest_v3 *manifest, gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved, gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Stages and validates a replacement image before applying the selected pending-save policy |
+| api | `gn_unload_checked_v1` | `gn_status gn_unload_checked_v1(gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved, gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Unloads only after the selected pending-save policy succeeds |
+| api | `gn_destroy_checked_v1` | `gn_status gn_destroy_checked_v1(gn_instance **inout_instance, gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved, gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Destroys and clears the caller handle only after the selected policy succeeds |
 | legacy | `gn_load` | `gn_status gn_load(gn_instance *instance, const gn_manifest *manifest);` | Successful image replacement discards the previous save lineage |
 | legacy | `gn_load_mvs` | `gn_status gn_load_mvs(gn_instance *instance, const gn_mvs_manifest *manifest);` | Successful image replacement discards the previous save lineage |
 | legacy | `gn_load_mvs_v3` | `gn_status gn_load_mvs_v3(gn_instance *instance, const gn_mvs_manifest_v3 *manifest);` | Successful image replacement discards the previous save lineage |
@@ -50,6 +54,21 @@ caller pointer. Output records and counts are initialized deterministically;
 rejected export does not change payload or receipt bytes. The owner permits one
 caller at a time per instance. Renew the scope before relying on a new host
 lifetime, including after address reuse.
+
+The checked lifecycle policy is `GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED` or
+`GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD`. The checked calls take
+`host_work_resolved` as an explicit host attestation; the core cannot inspect
+the filesystem or know whether a prior rename/sync outcome is uncertain.
+`REQUIRE_RESOLVED` requires that attestation and refuses core-dirty SRAM with
+`GN_MVS_SAVE_REASON_HOST_WORK_PENDING`. `ALLOW_DISCARD` allows an unresolved
+host outcome and/or pending core SRAM, but reports core SRAM loss only after a
+replacement has been fully prepared and committed. On any rejected or
+out-of-memory replacement, the previous image, continuation, SRAM backing,
+and receipt eligibility remain intact. Checked unload and destroy have no
+fallible staging after policy acceptance; checked destroy sets
+`*inout_instance` to null only on success. Legacy `gn_load*`, `gn_unload`, and
+`gn_destroy` remain available with their original signatures; their callers
+must resolve host work or deliberately accept data loss before using them.
 
 ### Numeric save reasons
 
@@ -116,13 +135,14 @@ and blocks further commits, scope changes, and lifecycle transitions.
 | Successful MVS load | Resets per-load branch, mutation, export, dirty, baseline, and receipt state; opens startup import; advances `load_generation` when a scope is already bound | Bind or renew a never-reused scope before persistence work |
 | Effective changed unlocked byte or word store | Sets dirty and advances `mutation_sequence`; exhaustion latches conservatively without blocking the guest store | Locked and same-value stores do not advance the sequence |
 | MVS reset or watchdog reset | Preserves SRAM bytes and save lineage | Reset does not reopen startup import after it closes |
-| Valid startup baseline import | Copies SRAM only after full envelope validation; sets baseline known, clears dirty, branches lineage, and closes startup import | Import once before first execution and before unresolved host work |
+| Valid startup baseline import | Copies SRAM only after full envelope validation; sets baseline known, clears dirty, and branches lineage | May repeat before first guest execution while no guest, export, receipt, or unresolved host work is pending |
 | First guest execution | Permanently closes startup import for that loaded image | Later clean state or reset cannot reopen the gate |
 | Successful full continuation restore | Restores historical SRAM, sets dirty, advances `restore_branch`, and invalidates the prior receipt | Snapshot restore is not a disk commit and may replace newer SRAM history |
 | Successful export | Advances `export_sequence`, returns an exact receipt, and leaves dirty set | Keep immutable exported bytes until host commit outcome is resolved |
 | Successful ACK | Consumes only the exact latest current receipt; clears dirty and establishes baseline | Call only after complete host publication and namespace synchronization |
 | Rejected import, restore, or ACK | Does not copy SRAM or clean pending state | Stale, foreign, reordered, and duplicate receipts cannot clear dirty state |
 | Successful load replacement, unload, or destroy | Ends the old image's save ownership lifetime | Legacy signatures remain unchanged; resolve host work before replacement or unload |
+| Checked lifecycle transition | `REQUIRE_RESOLVED` refuses host attestation=false or dirty core state; `ALLOW_DISCARD` reports pending core SRAM loss only after success | Host supplies its unresolved-work attestation; a failed replacement leaves the existing image and receipt usable |
 
 The ownership record is per `gn_instance`, outside guest snapshots and durable
 files. The image-to-owner pointer is non-owned and bound only when a candidate

@@ -67,12 +67,13 @@ host publication uncertainty is a separate host-owned state.
 | Successful MVS load | Creates the new image's SRAM | Resets per-load lineage and opens startup import; a failed replacement preserves the previous image |
 | MVS reset or watchdog reset | Preserves SRAM bytes | Does not clear dirty state; does not reopen a closed startup gate |
 | First guest execution | No direct SRAM change | Closes startup baseline import for that load |
-| Valid startup import | Copies the fully validated payload | Establishes baseline and closes startup import; malformed, foreign-media, or late input leaves SRAM unchanged |
+| Valid startup import | Copies the fully validated payload | Establishes baseline and can repeat before first guest execution; malformed, foreign-media, or late input leaves SRAM unchanged |
 | Successful GNST continuation restore | Replaces SRAM with snapshot history | Marks save dirty, advances restore branch, and invalidates the previous receipt after validation and apply |
 | Rejected GNST restore | Preserves SRAM | Leaves save lineage unchanged |
 | GNSV export | Copies current SRAM to caller storage | Returns the latest receipt but does not clear dirty state |
 | Receipt ACK | No SRAM copy | Clears dirty only for the exact latest current receipt after the host has completed publication |
 | Successful load replacement, unload, or destroy | Ends the old image lifetime | Resolve host pending work before transition; legacy public signatures are unchanged |
+| Checked lifecycle transition | `ALLOW_DISCARD` may discard pending core SRAM after successful staging | `REQUIRE_RESOLVED` requires host attestation and clean core state; failed replacement preserves the current image and receipt |
 
 An export, snapshot restore, guest reset, or clean core status does not publish a
 host slot. After atomic rename, any later directory sync, close, or ACK failure
@@ -80,6 +81,16 @@ leaves the host outcome uncertain; keep the immutable exported bytes and block
 further lifecycle transitions until that outcome is resolved. The core itself
 does no filesystem I/O. The reference Darwin order and its limits are in
 [`native-save.md`](native-save.md#synchronous-host-commit-order).
+
+The checked `gn_load_mvs_v3_checked_v1`, `gn_unload_checked_v1`, and
+`gn_destroy_checked_v1` calls accept `GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED`
+or `GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD`, plus a `host_work_resolved`
+attestation. The core cannot verify that claim against host storage.
+`discarded_pending` reports SRAM dropped by a successful checked transition;
+it does not mean the prior host transaction became durable. Checked destroy
+clears the caller's handle only when successful. Legacy load, unload, and
+void destroy signatures retain their existing behavior and require the caller
+to resolve or deliberately discard host work first.
 
 ## Validated diagnostic manifest
 

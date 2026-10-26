@@ -1217,7 +1217,7 @@ if(GLUEYNEO_BUILD_TESTS)
     PROCESSORS 1
   )
   add_test(NAME sdk_save_lifecycle
-    COMMAND sdk_save_lifecycle_test repeat-import
+    COMMAND sdk_save_lifecycle_test lifecycle
   )
   set_tests_properties(sdk_save_lifecycle PROPERTIES
     LABELS "sdk-save"

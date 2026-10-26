@@ -18,6 +18,10 @@ int save_fixture_load(gn_instance **out_instance);
 int save_fixture_load_with_allocator(gn_test_allocator *allocator,
                                      gn_instance **out_instance);
 int save_fixture_reload(gn_instance *instance);
+gn_status save_fixture_reload_checked(
+    gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved, gn_mvs_save_lifecycle_result_v1 *out_result,
+    gn_mvs_save_detail_v1 *detail);
 int save_fixture_run_guest(gn_instance *instance, uint32_t input_mask);
 int save_fixture_read_guest_output(
     const gn_instance *instance, uint8_t output[SAVE_FIXTURE_OUTPUT_COUNT]);

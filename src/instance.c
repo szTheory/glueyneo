@@ -2771,11 +2771,13 @@ GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
     return GN_STATUS_OK;
 }
 
-static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
-                                     uint32_t profile, size_t region_count,
-                                     const gn_mvs_region *regions,
-                                     size_t region_capacity) {
-    if (instance == NULL || regions == NULL) return GN_STATUS_INVALID_ARGUMENT;
+static gn_status gn_build_mvs_candidate(
+    const gn_allocator *allocator, uint32_t version, uint32_t profile,
+    size_t region_count, const gn_mvs_region *regions, size_t region_capacity,
+    gn_image **out_candidate) {
+    if (out_candidate == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    *out_candidate = NULL;
+    if (allocator == NULL || regions == NULL) return GN_STATUS_INVALID_ARGUMENT;
     const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM &&
                       region_capacity == GN_MVS_V3_MAX_REGIONS;
     if ((!is_v3 && version != GN_MVS_MANIFEST_VERSION &&
@@ -2837,25 +2839,27 @@ static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
         if (roles != expected_roles) return GN_STATUS_INVALID_MEDIA;
     }
 
-    const gn_allocator allocator = instance->allocator;
-    gn_image *candidate = (gn_image *)gn_allocate(&allocator, sizeof(*candidate));
+    const gn_allocator candidate_allocator = *allocator;
+    gn_image *candidate = (gn_image *)gn_allocate(&candidate_allocator,
+                                                   sizeof(*candidate));
     if (candidate == NULL) return GN_STATUS_OUT_OF_MEMORY;
     memset(candidate, 0, sizeof(*candidate));
-    candidate->allocator = allocator;
+    candidate->allocator = candidate_allocator;
     candidate->profile = GN_MVS_PROFILE_MSX;
     candidate->mvs_region_count = region_count;
     candidate->mvs_work_ram_size = (size_t)0x10000u;
     candidate->mvs_work_ram = (uint8_t *)gn_allocate(
-        &allocator, candidate->mvs_work_ram_size);
+        &candidate_allocator, candidate->mvs_work_ram_size);
     candidate->mvs_save_ram_size = GN_MVS_SAVE_RAM_BYTES;
     candidate->mvs_save_ram = (uint8_t *)gn_allocate(
-        &allocator, candidate->mvs_save_ram_size);
+        &candidate_allocator, candidate->mvs_save_ram_size);
     candidate->mvs_palette_ram_size = GN_MVS_PALETTE_RAM_BYTES;
     candidate->mvs_palette_ram = (uint8_t *)gn_allocate(
-        &allocator, candidate->mvs_palette_ram_size);
+        &candidate_allocator, candidate->mvs_palette_ram_size);
     candidate->mvs_video_ram_words = GN_MVS_VIDEO_RAM_WORDS;
     candidate->mvs_video_ram = (uint16_t *)gn_allocate(
-        &allocator, candidate->mvs_video_ram_words * sizeof(*candidate->mvs_video_ram));
+        &candidate_allocator, candidate->mvs_video_ram_words *
+                                  sizeof(*candidate->mvs_video_ram));
     if (candidate->mvs_work_ram == NULL || candidate->mvs_save_ram == NULL ||
         candidate->mvs_palette_ram == NULL || candidate->mvs_video_ram == NULL) {
         gn_free_image(candidate);
@@ -2868,7 +2872,7 @@ static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
     for (size_t index = 0u; index < region_count; ++index) {
         const gn_mvs_region *source = &regions[index];
         gn_mvs_owned_region *destination = &candidate->mvs_regions[index];
-        destination->bytes = (uint8_t *)gn_allocate(&allocator,
+        destination->bytes = (uint8_t *)gn_allocate(&candidate_allocator,
                                                     source->source_size);
         if (destination->bytes == NULL) {
             gn_free_image(candidate);
@@ -2935,11 +2939,30 @@ static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
     }
     gn_mvs_media_identity(candidate, candidate->mvs_media_identity);
     candidate->mvs_media_identity_valid = 1u;
+    *out_candidate = candidate;
+    return GN_STATUS_OK;
+}
+
+static void gn_mvs_candidate_commit(gn_instance *instance,
+                                   gn_image *candidate) {
     gn_image *previous = instance->image;
     candidate->save_owner = instance;
     instance->image = candidate;
     gn_mvs_save_load_committed(instance);
     gn_free_image(previous);
+}
+
+static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
+                                     uint32_t profile, size_t region_count,
+                                     const gn_mvs_region *regions,
+                                     size_t region_capacity) {
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    gn_image *candidate = NULL;
+    const gn_status status = gn_build_mvs_candidate(
+        &instance->allocator, version, profile, region_count, regions,
+        region_capacity, &candidate);
+    if (status != GN_STATUS_OK) return status;
+    gn_mvs_candidate_commit(instance, candidate);
     return GN_STATUS_OK;
 }
 
@@ -4812,8 +4835,8 @@ GN_API gn_status gn_mvs_save_import_baseline_v1(
         return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_STARTUP_CLOSED,
                                 GN_SAVE_FIELD_LIFECYCLE, 0u,
                                 GN_STATUS_INVALID_STATE);
-    if (save->baseline_known != 0u || save->dirty != 0u ||
-        save->export_sequence != 0u || save->receipt_valid != 0u)
+    if (save->dirty != 0u || save->export_sequence != 0u ||
+        save->receipt_valid != 0u)
         return gn_mvs_save_fail(detail,
             GN_MVS_SAVE_REASON_HOST_WORK_PENDING, GN_SAVE_FIELD_LIFECYCLE,
             0u, GN_STATUS_INVALID_STATE);
@@ -4827,7 +4850,6 @@ GN_API gn_status gn_mvs_save_import_baseline_v1(
            GN_MVS_SAVE_PAYLOAD_V1_BYTES);
     save->baseline_known = 1u;
     save->dirty = 0u;
-    save->startup_import_allowed = 0u;
     ++save->restore_branch;
     save->receipt_valid = 0u;
     save->receipt_consumed = 0u;
@@ -4953,6 +4975,145 @@ GN_API const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason) {
         case GN_MVS_SAVE_REASON_SCOPE_REUSED: return "save scope was reused";
         default: return "unknown save reason";
     }
+}
+
+static int gn_mvs_lifecycle_result_args_valid(
+    const gn_instance *instance, gn_mvs_save_lifecycle_result_v1 *result,
+    size_t result_size, gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    return result != NULL && result_size == sizeof(*result) &&
+        gn_state_pointer_aligned(result,
+            _Alignof(gn_mvs_save_lifecycle_result_v1)) &&
+        gn_state_range_valid(result, sizeof(*result)) &&
+        !gn_state_overlaps_owned(instance, result, sizeof(*result)) &&
+        gn_mvs_save_detail_args_valid(instance, detail, detail_size) &&
+        (detail == NULL || !gn_state_ranges_overlap(
+            result, sizeof(*result), detail, sizeof(*detail)));
+}
+
+static int gn_mvs_lifecycle_policy_valid(
+    gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved) {
+    return (policy == GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED ||
+            policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD) &&
+        host_work_resolved <= 1u;
+}
+
+static gn_status gn_mvs_lifecycle_policy_check(
+    const gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved, gn_mvs_save_detail_v1 *detail) {
+    if (!gn_mvs_lifecycle_policy_valid(policy, host_work_resolved))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                GN_SAVE_FIELD_LIFECYCLE, 0u,
+                                GN_STATUS_INVALID_ARGUMENT);
+    if (policy == GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED &&
+        (host_work_resolved == 0u ||
+         (instance != NULL && instance->mvs_save.dirty != 0u)))
+        return gn_mvs_save_fail(detail,
+            GN_MVS_SAVE_REASON_HOST_WORK_PENDING, GN_SAVE_FIELD_LIFECYCLE,
+            0u, GN_STATUS_INVALID_STATE);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_load_mvs_v3_checked_v1(
+    gn_instance *instance, const gn_mvs_manifest_v3 *manifest,
+    gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (!gn_mvs_lifecycle_result_args_valid(instance, out_result, result_size,
+                                             detail, detail_size))
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->size = (uint32_t)sizeof(*out_result);
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (instance == NULL || manifest == NULL ||
+        !gn_state_pointer_aligned(manifest, _Alignof(gn_mvs_manifest_v3)) ||
+        !gn_state_range_valid(manifest, sizeof(*manifest)) ||
+        gn_state_overlaps_owned(instance, manifest, sizeof(*manifest)) ||
+        gn_state_ranges_overlap(out_result, sizeof(*out_result), manifest,
+                                sizeof(*manifest)) ||
+        (detail != NULL && gn_state_ranges_overlap(
+            detail, sizeof(*detail), manifest, sizeof(*manifest))))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    const gn_status policy_status = gn_mvs_lifecycle_policy_check(
+        instance, policy, host_work_resolved, detail);
+    if (policy_status != GN_STATUS_OK) return policy_status;
+
+    const uint32_t discarded_pending = instance->mvs_save.dirty != 0u ? 1u : 0u;
+    gn_image *candidate = NULL;
+    const gn_status status = gn_build_mvs_candidate(
+        &instance->allocator, manifest->version, manifest->profile,
+        manifest->region_count, manifest->regions, GN_MVS_V3_MAX_REGIONS,
+        &candidate);
+    if (status != GN_STATUS_OK) return status;
+
+    gn_mvs_candidate_commit(instance, candidate);
+    out_result->discarded_pending = discarded_pending;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_unload_checked_v1(
+    gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (!gn_mvs_lifecycle_result_args_valid(instance, out_result, result_size,
+                                             detail, detail_size))
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->size = (uint32_t)sizeof(*out_result);
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    const gn_status policy_status = gn_mvs_lifecycle_policy_check(
+        instance, policy, host_work_resolved, detail);
+    if (policy_status != GN_STATUS_OK) return policy_status;
+
+    const uint32_t discarded_pending = instance->mvs_save.dirty != 0u ? 1u : 0u;
+    if (instance->image != NULL) {
+        gn_mvs_save_load_committed(instance);
+        gn_free_image(instance->image);
+        instance->image = NULL;
+    }
+    out_result->discarded_pending = discarded_pending;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_destroy_checked_v1(
+    gn_instance **inout_instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved,
+    gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (inout_instance == NULL ||
+        !gn_state_pointer_aligned(inout_instance, _Alignof(gn_instance *)) ||
+        !gn_state_range_valid(inout_instance, sizeof(*inout_instance)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_instance *instance = *inout_instance;
+    if (!gn_mvs_lifecycle_result_args_valid(instance, out_result, result_size,
+                                             detail, detail_size) ||
+        gn_state_ranges_overlap(inout_instance, sizeof(*inout_instance),
+                                out_result, sizeof(*out_result)) ||
+        (detail != NULL && gn_state_ranges_overlap(
+            inout_instance, sizeof(*inout_instance), detail, sizeof(*detail))) ||
+        gn_state_overlaps_owned(instance, inout_instance,
+                                sizeof(*inout_instance)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->size = (uint32_t)sizeof(*out_result);
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    const gn_status policy_status = gn_mvs_lifecycle_policy_check(
+        instance, policy, host_work_resolved, detail);
+    if (policy_status != GN_STATUS_OK) return policy_status;
+
+    const uint32_t discarded_pending = instance != NULL &&
+        instance->mvs_save.dirty != 0u ? 1u : 0u;
+    gn_destroy(instance);
+    *inout_instance = NULL;
+    out_result->discarded_pending = discarded_pending;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
 }
 
 GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask) {

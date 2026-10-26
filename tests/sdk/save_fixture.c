@@ -13,23 +13,16 @@ static uint32_t read_u32be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
-int save_fixture_reload(gn_instance *instance) {
-    if (instance == NULL) return 0;
-    const size_t bundle_size = public_save_guest_size();
-    if (bundle_size == 0u || bundle_size > SAVE_FIXTURE_BUNDLE_BYTES)
-        return 0;
-    uint8_t *bundle = (uint8_t *)malloc(bundle_size);
-    if (bundle == NULL || !public_save_guest_build(bundle, bundle_size)) {
-        free(bundle);
-        return 0;
-    }
-    if (memcmp(bundle, "GNMV", 4u) != 0 ||
+static int save_fixture_manifest_from_bundle(
+    const uint8_t *bundle, size_t bundle_size,
+    gn_mvs_manifest_v3 *out_manifest) {
+    if (bundle == NULL || out_manifest == NULL ||
+        bundle_size < 16u + GN_MVS_V3_MAX_REGIONS * 12u ||
+        memcmp(bundle, "GNMV", 4u) != 0 ||
         read_u32be(bundle + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
         read_u32be(bundle + 8u) != GN_MVS_PROFILE_MSX ||
-        read_u32be(bundle + 12u) != GN_MVS_V3_MAX_REGIONS) {
-        free(bundle);
+        read_u32be(bundle + 12u) != GN_MVS_V3_MAX_REGIONS)
         return 0;
-    }
     gn_mvs_manifest_v3 manifest;
     memset(&manifest, 0, sizeof(manifest));
     manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
@@ -37,29 +30,74 @@ int save_fixture_reload(gn_instance *instance) {
     manifest.region_count = GN_MVS_V3_MAX_REGIONS;
     size_t cursor = 16u;
     for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
-        if (cursor > bundle_size || bundle_size - cursor < 12u) {
-            free(bundle);
-            return 0;
-        }
+        if (cursor > bundle_size || bundle_size - cursor < 12u) return 0;
         const uint32_t role = read_u32be(bundle + cursor);
         const uint32_t reserved = read_u32be(bundle + cursor + 4u);
         const uint32_t extent = read_u32be(bundle + cursor + 8u);
         cursor += 12u;
         if (role != index + 1u || reserved != 0u || extent == 0u ||
-            (size_t)extent > bundle_size - cursor) {
-            free(bundle);
+            (size_t)extent > bundle_size - cursor)
             return 0;
-        }
         manifest.regions[index] = (gn_mvs_region){
             (gn_mvs_region_role)role, bundle + cursor, (size_t)extent,
             (size_t)extent, GN_MVS_LAYOUT_LINEAR
         };
         cursor += (size_t)extent;
     }
-    const gn_status status = cursor == bundle_size
-        ? gn_load_mvs_v3(instance, &manifest) : GN_STATUS_INVALID_MEDIA;
+    if (cursor != bundle_size) return 0;
+    *out_manifest = manifest;
+    return 1;
+}
+
+static uint8_t *save_fixture_bundle(size_t *out_bundle_size) {
+    if (out_bundle_size == NULL) return NULL;
+    *out_bundle_size = 0u;
+    const size_t bundle_size = public_save_guest_size();
+    if (bundle_size == 0u || bundle_size > SAVE_FIXTURE_BUNDLE_BYTES)
+        return NULL;
+    uint8_t *bundle = (uint8_t *)malloc(bundle_size);
+    if (bundle == NULL || !public_save_guest_build(bundle, bundle_size)) {
+        free(bundle);
+        return NULL;
+    }
+    *out_bundle_size = bundle_size;
+    return bundle;
+}
+
+int save_fixture_reload(gn_instance *instance) {
+    if (instance == NULL) return 0;
+    size_t bundle_size = 0u;
+    uint8_t *bundle = save_fixture_bundle(&bundle_size);
+    if (bundle == NULL) return 0;
+    gn_mvs_manifest_v3 manifest;
+    if (!save_fixture_manifest_from_bundle(bundle, bundle_size, &manifest)) {
+        free(bundle);
+        return 0;
+    }
+    const gn_status status = gn_load_mvs_v3(instance, &manifest);
     free(bundle);
     return status == GN_STATUS_OK;
+}
+
+gn_status save_fixture_reload_checked(
+    gn_instance *instance, gn_mvs_save_lifecycle_policy_v1 policy,
+    uint32_t host_work_resolved, gn_mvs_save_lifecycle_result_v1 *out_result,
+    gn_mvs_save_detail_v1 *detail) {
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    size_t bundle_size = 0u;
+    uint8_t *bundle = save_fixture_bundle(&bundle_size);
+    if (bundle == NULL) return GN_STATUS_OUT_OF_MEMORY;
+    gn_mvs_manifest_v3 manifest;
+    if (!save_fixture_manifest_from_bundle(bundle, bundle_size, &manifest)) {
+        free(bundle);
+        return GN_STATUS_INVALID_MEDIA;
+    }
+    const gn_status status = gn_load_mvs_v3_checked_v1(
+        instance, &manifest, policy, host_work_resolved, out_result,
+        out_result == NULL ? 0u : sizeof(*out_result), detail,
+        detail == NULL ? 0u : sizeof(*detail));
+    free(bundle);
+    return status;
 }
 
 int save_fixture_load_with_allocator(gn_test_allocator *allocator,
