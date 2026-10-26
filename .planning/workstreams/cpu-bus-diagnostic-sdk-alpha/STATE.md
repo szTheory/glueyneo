@@ -8,7 +8,7 @@ status: executing
 stopped_at: Completed 04-09-PLAN.md
 last_updated: "2026-10-26T17:33:56.442Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 04 execution started
+last_activity_desc: Phase 04 plan 04-09 completed
 state_head: e4dfe41560456d25bba89c44ad08e29458df5d33
 progress:
   total_phases: 4
@@ -33,14 +33,14 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 Phase: 04 (Native playable continuation) — EXECUTING
 Plan: 10 of 11
 Status: Ready to execute
-Last activity: 2026-10-26 — Phase 04 execution started
+Last activity: 2026-10-26 — Phase 04 plan 04-09 completed
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
 - v0.2 plans completed: 7; execution time: 220m07s; average duration: 31m27s.
-- Phase 04: 8 plans / 17 tasks / 7 waves; all 8 plans and 17 tasks executed. Phase-level verification remains pending. Later phase plan counts remain TBD.
+- Phase 04: 9 plans / 20 tasks / 8 waves executed. Plans 04-10 and 04-11 plus phase-level verification remain. Later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -125,10 +125,12 @@ Last session: 2026-10-26T17:33:56.424Z
 Stopped at: Completed 04-09-PLAN.md
 Resume file: None
 
-Resume reconciliation: 8 of 11 plans have summaries; 04-09..04-11 are planned, not interrupted executions. Phase verification remains `gaps_found` (4/5; STATE-03 partial, WR-02). No interrupted agent, outstanding async manifest or pending todo was found. The working tree additionally contains a modified `.planning/config.json` beyond the handoff's unrelated file list; preserve it and all pre-existing changes. The installed runtime warns that changed model configuration has not been baked into the static Codex agent files. The structured handoff has been consumed; the phase checkpoint retains its detailed constraints.
+Resume reconciliation: 9 of 11 plans have summaries; 04-10 and 04-11 remain planned gap-closure executions. Phase verification remains `gaps_found` (4/5; STATE-03 partial, WR-02). Plan 04-09 completed its YM IRQ relation, WR-03 hook, and rights repair. No interrupted agent, outstanding async manifest or pending todo was found. The working tree additionally contains a modified `.planning/config.json` beyond the handoff's unrelated file list; preserve it and all pre-existing changes. The installed runtime warns that changed model configuration has not been baked into the static Codex agent files. The structured handoff has been consumed; the phase checkpoint retains its detailed constraints.
 
 ## Operator Next Steps
 
 `$gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 gap planning is complete (04-09..04-11); the last executed plan is 04-08. Phase 04 itself is incomplete: 8/11 plans executed and verification reports `gaps_found`. Execute the three serial gap plans to repair WR-02, fix the WR-03 test-hook guard, reconcile provenance/rights records and correct the historical false rights-pass claim with a dated note. Preserve the pre-existing rights failure as evidence; the full public-content history scan remains not-a-pass. Confirm fixture assumption A5 at the start of execution. A missing private-scene configuration must be recorded as blocked, not passed. After execution, pause before the next named verification step; do not start Phase 05. No runtime tests were run during this session's context restoration.
+`$gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
+
+Phase 04 remains incomplete: 9/11 plans are executed and phase verification reports `gaps_found` (4/5; STATE-03 partial, WR-02). Continue the two serial gap plans, 04-10 and 04-11. Plan 04-09 enforced the YM IRQ relation, repaired WR-03, and reconciled source rights. Plan 04-11 must add a dated correction for historical 04-08 false rights-pass claims and run the full-history public-content scan; preserve historical summaries and the recorded baseline drift. Confirm fixture assumption A5 at the start of the next plan. A missing private-scene configuration must be recorded as blocked, not passed. After 04-11, pause before phase verification and do not start Phase 05. The 04-09 targeted hostile, OOM, admission, inventory, and source-scan checks passed.
