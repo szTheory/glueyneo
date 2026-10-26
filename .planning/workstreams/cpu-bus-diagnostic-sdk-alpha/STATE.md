@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: planning
-stopped_at: Phase 04 verification complete, ready to discuss Phase 05
-last_updated: "2026-10-26T19:50:09.514Z"
+stopped_at: Phase 05 discussion complete; ready for $gsd-plan-phase 05 --ws cpu-bus-diagnostic-sdk-alpha
+last_updated: "2026-10-26T20:17:13.871Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 04 complete, transitioned to Phase 05
-state_head: 2e789750b7137365770c9c928e5d9193b3c8e161
+last_activity_desc: Phase 05 discussion complete; 19 reviewed decisions captured; no plan executed
+state_head: c02807117335f9ae669960aceba3a1521859be74
 progress:
   total_phases: 4
   completed_phases: 1
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-26)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 — Durable MVS backup RAM (discussion not started)
+**Current focus:** Phase 05 — Durable MVS backup RAM (discussion complete; ready for planning)
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
@@ -33,7 +33,7 @@ See: .planning/PROJECT.md (updated 2026-10-26)
 Phase: 05 — Durable MVS backup RAM
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-10-26 — Phase 04 complete, transitioned to Phase 05
+Last activity: 2026-10-26 — Phase 05 discussion complete; 19 reviewed decisions captured; no plan executed
 
 Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 
@@ -98,6 +98,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 04]: Keep the A5 active-timer repair isolated to a dedicated state fixture variant.
 - [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
 - [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
+- [Phase 05]: Discussion complete: D5-01–19 in phases/05-durable-mvs-backup-ram/05-CONTEXT.md govern save-only canonical medium, host-scope ACK provenance, additive save/discard lifecycle and synchronous ordered commits with uncertain-outcome barriers. Three read-only reviews and independent combined/artifact review complete; no runtime tests, plan execution or SAVE-01–04 acceptance claimed. This supersedes earlier Phase 05 not-started/context-absent routing prose in this STATE. Next: $gsd-plan-phase 05 --ws cpu-bus-diagnostic-sdk-alpha; pause at discuss boundary.
 
 ### Pending Todos
 
@@ -135,9 +136,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26
-Stopped at: Phase 04 verification/UAT complete; ready to discuss Phase 05
-Resume file: None
+Last session: 2026-10-26T20:17:13.843Z
+Stopped at: Phase 05 discussion complete; ready for $gsd-plan-phase 05 --ws cpu-bus-diagnostic-sdk-alpha
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-CONTEXT.md
 
 All 11 Phase 04 plans, including final plan 04-11, are complete. The independent
 current verdict supersedes the preserved initial failed report; WR-02 and WR-03
