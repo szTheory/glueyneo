@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-06-PLAN.md
-last_updated: "2026-10-26T02:51:13.790Z"
+stopped_at: Completed 04-07-PLAN.md
+last_updated: "2026-10-26T03:32:41.924Z"
 last_activity: 2026-10-26
-last_activity_desc: Completed Phase 04 Plan 04-05
-state_head: cdbdc79c9f66258db07a686e1a5be415f7174f03
+last_activity_desc: Completed Phase 04 Plan 04-07
+state_head: e57a000a62be9599767ba42e11859626e157f64d
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-10-26 — Completed Phase 04 Plan 04-05
+Last activity: 2026-10-26 — Completed Phase 04 Plan 04-07
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans completed: 6; execution time: 200m07s; average duration: 33m21s.
-- Phase 04: 8 plans / 17 tasks / 7 waves; 6 plans and 13 tasks executed. Later phase plan counts remain TBD.
+- v0.2 plans completed: 7; execution time: 220m07s; average duration: 31m27s.
+- Phase 04: 8 plans / 17 tasks / 7 waves; 7 plans and 15 tasks executed. Later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -53,6 +53,8 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P04 | 36m | 2 tasks | 8 files |
 | Phase 04 P05 | 20m32s | 2 tasks | 8 files |
 | Phase 04 P06 | 56m | 2 tasks | 27 files |
+| Phase 04 P07 | 20m | 2 tasks | 8 files |
+| Phase 04 P07 | 20m | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -62,7 +64,7 @@ Decisions and source identities are in [PROJECT.md](../../PROJECT.md) and [close
 
 The user selected native and RetroArch continuation for the existing bounded playable machine, durable MVS backup RAM, and AUD-02/03 repairs. On 2026-10-25 the user requested independent upstream research and directed us to follow synthesized recommendations. The [direction review](../../preparation/2026-10-25-continuation-persistence-direction.md) and [frontend primary-source review](../../preparation/2026-10-25-continuation-frontend-research.md) record that research, alternatives and limits. Full-state loads rewind guest backup RAM; host persistence ownership never rewinds. Native ACK safety and frontend SAVE_RAM policy need separate evidence. No new runtime or durability claim is qualified.
 
-Planning v0.2 is distinct from public package v0.2.1. The user explicitly confirmed all 16 requirements on 2026-10-25 (requirements commit `ac83a74c`) and then approved the four-phase roadmap; requirement text and acceptance interpretation are unchanged. Phases 04–07 continue this workstream after Phase 03, independently of sibling archived numbering. Phase 04 owns native continuation/safety, Phase 05 durable backup RAM, Phase 06 actual RetroArch policies, and Phase 07 usable source-bound delivery with bounded AUD-02/03 repairs. Phase 04 has eight checked plans; plans 04-01 through 04-04 have executed, while all five Phase 04 requirements remain pending until the phase goal is verified. The shared PROJECT.md/config and frozen v0.1 archive remain outside this planning edit. Use the dated source reviews and current Phase 04 research; retain historical shared research unchanged.
+Planning v0.2 is distinct from public package v0.2.1. The user explicitly confirmed all 16 requirements on 2026-10-25 (requirements commit `ac83a74c`) and then approved the four-phase roadmap; requirement text and acceptance interpretation are unchanged. Phases 04–07 continue this workstream after Phase 03, independently of sibling archived numbering. Phase 04 owns native continuation/safety, Phase 05 durable backup RAM, Phase 06 actual RetroArch policies, and Phase 07 usable source-bound delivery with bounded AUD-02/03 repairs. Phase 04 has eight checked plans; plans 04-01 through 04-07 have executed, while all five Phase 04 requirements remain pending until the phase goal is verified. The named Debug/Release matrix in the 04-07 summary is limited to one executed Darwin arm64 compiler pair. The shared PROJECT.md/config and frozen v0.1 archive remain outside this planning edit. Use the dated source reviews and current Phase 04 research; retain historical shared research unchanged.
 
 Machine-observable acceptance targets zero required human UAT in all phases. Plan-level automated evidence now covers the bounded native diagnostic and MVS state slices; no complete v0.2 phase-level machine claim is qualified yet. Phase verification still requires complete nonzero audio/timer/filter state, fresh-process/isolation, and nested hostile-input/atomic rejection evidence. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
 - [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. No runtime qualification yet.
@@ -82,10 +84,12 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: Keep omission mutations in copied state buffers and verify them through the public restore API; test-only board observations remain private to test builds.
 - [Phase 04]: Keep allocation failpoints test-only and scoped to the target instance or current YM import invocation.
 - [Phase 04]: Measure actual restore staging sites and requested bytes rather than deriving a memory bound from encoded length.
+- [Phase 04]: Record source revision and source-content hashes as build freshness/provenance; keep native import gates on schema, profile, configuration and normalized media identity.
+- [Phase 04]: Register cross-build CTest only when both full-SDK Debug and Release runners exist; resolve and reject identical paths before execution, with no recursive build.
 
 ### Pending Todos
 
-Plan 04-06 is complete; current position is plan 7 of 8, ready to execute. Phase 04 remains incomplete pending plans 04-07 through 04-08 and phase-level verification. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
+Plan 04-07 is complete; current position is plan 8 of 8, ready to execute. Phase 04 remains incomplete pending Plan 04-08 and phase-level verification. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. Plan 04-07 adds fresh-process evidence and one named Debug/Release continuation pair; it does not establish broader platform or package support. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
 
 ### Blockers/Concerns
 
@@ -110,12 +114,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T02:51:13.775Z
-Stopped at: Completed 04-06-PLAN.md
+Last session: 2026-10-26T03:32:41.904Z
+Stopped at: Completed 04-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
 `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 Plan 04-06 is complete; Phase 04 remains in progress with 6/8 plans executed, and Plan 04-07 is next. Continuation has hostile outer/nested rejection, actual C/C++ allocation-failure unwind, and future-observation/ownership witnesses for the synthetic public fixture. Restore requested-byte measurements are recorded in the 04-06 summary; allocator overhead, stack use and broader profile limits remain outside that measurement. The full sdk-debug suite passed 72/72 in 321.80 seconds at `cdbdc79c9f66`. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+Phase 04 Plan 04-07 is complete; Phase 04 remains in progress with 7/8 plans executed, and Plan 04-08 is next. Plans 04-05 through 04-07 now cover future-observation/ownership witnesses, hostile nested rejection, actual C/C++ restore allocation-failure unwind, genuine fresh-process continuation, and one named bidirectional full-SDK Debug/Release pair. Restore requested-byte measurements are recorded in the 04-06 summary; allocator metadata, stack use and broader profile limits remain outside that measurement. The full sdk-debug suite passed 74/74 in 331.02 seconds; the one passing platform/compiler pair and exact identities are recorded in the 04-07 summary. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha` to execute Plan 04-08 and phase-level verification when this plan boundary is released.

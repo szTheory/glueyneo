@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 6
 waived_count: 2
-fixed_count: 12
-total_count: 20
-last_updated: 2026-10-26T02:50:58.163Z
+fixed_count: 13
+total_count: 21
+last_updated: 2026-10-26T03:31:40.572Z
 ---
 
 # Broken Windows Ledger
@@ -35,6 +35,7 @@ last_updated: 2026-10-26T02:50:58.163Z
 | 18 | 04 | deviation | src/instance.c |  | Z80 staged OOM was reported as invalid media; restore now preserves the OOM status. | fixed |  | 2026-10-26T02:50:48.006Z | 2026-10-26T02:50:49.735Z |
 | 19 | 04 | deviation | tests/chips/check_ym2610.py |  | YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance. | fixed |  | 2026-10-26T02:50:51.846Z | 2026-10-26T02:50:54.109Z |
 | 20 | 04 | deviation | tests/fuzz/state_mutation.c |  | State witness assertions printed raw retained RAM pointers; they now log boolean equality only. | fixed |  | 2026-10-26T02:50:56.211Z | 2026-10-26T02:50:58.163Z |
+| 21 | 04 | deviation | CMakeLists.txt |  | Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass. | fixed |  | 2026-10-26T03:31:26.952Z | 2026-10-26T03:31:40.572Z |
 
 ````json
 [
@@ -296,6 +297,19 @@ last_updated: 2026-10-26T02:50:58.163Z
     "reason": "",
     "recorded_at": "2026-10-26T02:50:56.211Z",
     "resolved_at": "2026-10-26T02:50:58.163Z",
+    "milestone": null
+  },
+  {
+    "id": 21,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "CMakeLists.txt",
+    "line": null,
+    "description": "Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T03:31:26.952Z",
+    "resolved_at": "2026-10-26T03:31:40.572Z",
     "milestone": null
   }
 ]
