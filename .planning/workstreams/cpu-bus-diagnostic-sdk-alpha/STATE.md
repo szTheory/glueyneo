@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-08-PLAN.md
-last_updated: "2026-10-26T16:25:57.544Z"
+stopped_at: Completed 04-09-PLAN.md
+last_updated: "2026-10-26T17:33:56.442Z"
 last_activity: 2026-10-26
-last_activity_desc: Completed Phase 04 Plan 04-08
-state_head: b24cc96ce4219fc3c0917f51e18e4e914c6b011b
+last_activity_desc: Phase 04 execution started
+state_head: e4dfe41560456d25bba89c44ad08e29458df5d33
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -30,10 +30,10 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 
 ## Current Position
 
-Phase: 04 (Native playable continuation) — READY TO EXECUTE
-Plan: 8 of 11 complete
-Status: Gap-closure plans 04-09..04-11 planned (verification gaps_found: WR-02); ready to execute
-Last activity: 2026-10-26 — Completed Phase 04 Plan 04-08
+Phase: 04 (Native playable continuation) — EXECUTING
+Plan: 10 of 11
+Status: Ready to execute
+Last activity: 2026-10-26 — Phase 04 execution started
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
@@ -56,6 +56,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P08 | 79m | 2 tasks | 22 files |
+| Phase 04 P09 | 19m19s | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -90,6 +91,8 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: Reuse existing CI runner lanes and preserve fail-safe full verification for unknown paths.
 - [Phase 04]: Keep selected-scene continuation evidence local and bind it to current source, media, and configuration identities.
 - [Phase 04]: Report requested-byte measurements separately from aggregate peak memory and leave unmeasured staging/decode bounds open.
+- [Phase 04]: Native restore compares sound.ym_irq with staged YM chip IRQ before callback rebind, preserving existing CPU_STATE/MVS_SOUND error fields.
+- [Phase 04]: The hooks-only state-validation bypass is consumed at state-stage entry so allocation failure cannot leave it armed.
 
 ### Pending Todos
 
@@ -118,12 +121,14 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T05:00:18.050Z
-Stopped at: Completed 04-08-PLAN.md
+Last session: 2026-10-26T17:33:56.424Z
+Stopped at: Completed 04-09-PLAN.md
 Resume file: None
+
+Resume reconciliation: 8 of 11 plans have summaries; 04-09..04-11 are planned, not interrupted executions. Phase verification remains `gaps_found` (4/5; STATE-03 partial, WR-02). No interrupted agent, outstanding async manifest or pending todo was found. The working tree additionally contains a modified `.planning/config.json` beyond the handoff's unrelated file list; preserve it and all pre-existing changes. The installed runtime warns that changed model configuration has not been baked into the static Codex agent files. The structured handoff has been consumed; the phase checkpoint retains its detailed constraints.
 
 ## Operator Next Steps
 
-`$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 Plan 04-08 is complete; Phase 04 remains in progress with all 8/8 plans executed. All five Phase 04 requirements remain pending until phase-level verification. The full Debug CTest suite passed 74/74 in 292.62 seconds; the selected private MVS continuation and public process exchange passed on the named Darwin arm64/AppleClang toolchain. Peak RSS, allocator metadata, stack use, aggregate staging peak and worst-case decode-work bounds remain unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` to verify the Phase 04 goal; do not start Phase 05 until that workflow boundary is released.
+Phase 04 gap planning is complete (04-09..04-11); the last executed plan is 04-08. Phase 04 itself is incomplete: 8/11 plans executed and verification reports `gaps_found`. Execute the three serial gap plans to repair WR-02, fix the WR-03 test-hook guard, reconcile provenance/rights records and correct the historical false rights-pass claim with a dated note. Preserve the pre-existing rights failure as evidence; the full public-content history scan remains not-a-pass. Confirm fixture assumption A5 at the start of execution. A missing private-scene configuration must be recorded as blocked, not passed. After execution, pause before the next named verification step; do not start Phase 05. No runtime tests were run during this session's context restoration.
