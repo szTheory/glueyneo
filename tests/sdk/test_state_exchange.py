@@ -8,7 +8,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
+import shlex
 import shutil
 import signal
 import struct
@@ -79,6 +81,156 @@ class PairReport:
     payload_sha256: str = ""
     trace_stats: dict[str, int] = field(default_factory=dict)
     passed_assertions: int = 0
+
+
+def sha256_paths(relative_paths: list[str]) -> str:
+    material = bytearray()
+    for relative in sorted(relative_paths):
+        path = ROOT / relative
+        material.extend(relative.encode("utf-8") + b"\0")
+        material.extend(hashlib.sha256(path.read_bytes()).hexdigest().encode("ascii"))
+        material.extend(b"\n")
+    return hashlib.sha256(material).hexdigest()
+
+
+def future_input_identity() -> str:
+    schedule = {"diagnostic_budgets": DIAGNOSTIC_BUDGETS,
+                "mvs_input_masks": MVS_INPUTS}
+    encoded = json.dumps(schedule, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def dependency_provenance() -> dict[str, str]:
+    chips_notice = (ROOT / "third_party/chips/NOTICE.md").read_text(encoding="utf-8")
+    ymfm_notice_path = ROOT / "third_party/ymfm/NOTICE.md"
+    ymfm_notice = ymfm_notice_path.read_text(encoding="utf-8")
+    chips_revision = re.search(r"Revision:\s*`([0-9a-f]{40})`", chips_notice)
+    ymfm_revision = re.search(r"upstream revision `([0-9a-f]{40})`", ymfm_notice)
+    ymfm_sources = sorted(
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "third_party/ymfm/src").rglob("*")
+        if path.is_file() and path.suffix in {".cpp", ".h", ".hpp", ".ipp"}
+    )
+    require(chips_revision is not None, "sdk.state.exchange.z80-revision-present", {})
+    require(ymfm_revision is not None, "sdk.state.exchange.ymfm-revision-present", {})
+    return {
+        "z80_upstream_revision": chips_revision.group(1),
+        "z80_source_sha256": hashlib.sha256(
+            (ROOT / "third_party/chips/z80.h").read_bytes()).hexdigest(),
+        "chips_notice_sha256": hashlib.sha256(chips_notice.encode("utf-8")).hexdigest(),
+        "ymfm_upstream_revision": ymfm_revision.group(1),
+        "ymfm_source_closure_sha256": sha256_paths(ymfm_sources),
+        "ymfm_notice_sha256": hashlib.sha256(ymfm_notice.encode("utf-8")).hexdigest(),
+    }
+
+
+def cmake_cache(path: Path) -> dict[str, str]:
+    cache_file = path / "CMakeCache.txt"
+    values: dict[str, str] = {}
+    if not cache_file.is_file():
+        return values
+    for line in cache_file.read_text(encoding="utf-8").splitlines():
+        if line.startswith("//") or line.startswith("#") or ":" not in line:
+            continue
+        key, value = line.split("=", 1)
+        name = key.split(":", 1)[0]
+        values[name] = value
+    return values
+
+
+def normalized_compile_commands(build_dir: Path) -> tuple[str, int]:
+    path = build_dir / "compile_commands.json"
+    if not path.is_file():
+        return "", 0
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    normalized: list[dict[str, object]] = []
+    for entry in entries:
+        arguments = entry.get("arguments")
+        if arguments is None:
+            arguments = shlex.split(str(entry.get("command", "")))
+        tokens = [str(token) for token in arguments]
+        if tokens:
+            tokens[0] = Path(tokens[0]).name
+        for index, token in enumerate(tokens):
+            token = token.replace(str(build_dir), "$BUILD")
+            token = token.replace(str(ROOT), "$SOURCE")
+            tokens[index] = token
+        normalized.append({
+            "file": str(entry.get("file", "")).replace(str(ROOT), "$SOURCE"),
+            "arguments": tokens,
+        })
+    encoded = json.dumps(sorted(normalized, key=lambda item: str(item["file"])),
+                         sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest(), len(normalized)
+
+
+def cmake_compiler_identity(build_dir: Path, language: str) -> tuple[str, str]:
+    pattern = f"CMakeFiles/*/CMake{language}Compiler.cmake"
+    paths = sorted(build_dir.glob(pattern))
+    if not paths:
+        return "unknown", "unknown"
+    content = paths[-1].read_text(encoding="utf-8", errors="replace")
+    identifier = re.search(
+        rf'set\(CMAKE_{language}_COMPILER_ID "([^"]+)"\)', content)
+    version = re.search(
+        rf'set\(CMAKE_{language}_COMPILER_VERSION "([^"]+)"\)', content)
+    return (identifier.group(1) if identifier else "unknown",
+            version.group(1) if version else "unknown")
+
+
+def build_provenance(runner: Path, expected_configuration: str) -> dict[str, object]:
+    build_dir = runner.resolve().parent
+    cache = cmake_cache(build_dir)
+    config = cache.get("CMAKE_BUILD_TYPE", "")
+    require(config == expected_configuration,
+            f"sdk.state.exchange.{expected_configuration.lower()}-build-type", {})
+    require(cache.get("GLUEYNEO_BUILD_TESTS") == "ON" and
+            cache.get("GLUEYNEO_CPU_EXPERIMENT") == "OFF" and
+            cache.get("GLUEYNEO_OWNED_CPU_EXPERIMENT") == "OFF" and
+            cache.get("GLUEYNEO_SDK_SANITIZER") == "NONE",
+            f"sdk.state.exchange.{expected_configuration.lower()}-full-sdk-options", {})
+    compile_digest, compile_count = normalized_compile_commands(build_dir)
+    require(bool(compile_digest) and compile_count > 0,
+            f"sdk.state.exchange.{expected_configuration.lower()}-compile-options-present", {})
+    c_compiler, c_version = cmake_compiler_identity(build_dir, "C")
+    cxx_compiler, cxx_version = cmake_compiler_identity(build_dir, "CXX")
+    require(c_compiler != "unknown" and c_version != "unknown" and
+            cxx_compiler != "unknown" and cxx_version != "unknown",
+            f"sdk.state.exchange.{expected_configuration.lower()}-compiler-identities-present",
+            {})
+    cmake_version = subprocess.run(
+        ["cmake", "--version"], cwd=ROOT, capture_output=True, text=True,
+        timeout=10, check=True).stdout.splitlines()[0]
+    relevant_options = {
+        key: value for key, value in sorted(cache.items())
+        if key.startswith("GLUEYNEO_") or key in {
+            "CMAKE_BUILD_TYPE", "CMAKE_C_COMPILER_ID", "CMAKE_C_COMPILER_VERSION",
+            "CMAKE_CXX_COMPILER_ID", "CMAKE_CXX_COMPILER_VERSION",
+            "CMAKE_EXPORT_COMPILE_COMMANDS", "CMAKE_GENERATOR",
+        }
+    }
+    relevant_options.update({
+        "CMAKE_C_COMPILER_ID": c_compiler,
+        "CMAKE_C_COMPILER_VERSION": c_version,
+        "CMAKE_CXX_COMPILER_ID": cxx_compiler,
+        "CMAKE_CXX_COMPILER_VERSION": cxx_version,
+    })
+    return {
+        "configuration": config,
+        "cmake_version": cmake_version,
+        "generator": cache.get("CMAKE_GENERATOR", "unknown"),
+        "c_compiler": c_compiler,
+        "c_compiler_version": c_version,
+        "cxx_compiler": cxx_compiler,
+        "cxx_compiler_version": cxx_version,
+        "compile_commands_sha256": compile_digest,
+        "compile_command_count": compile_count,
+        "options_sha256": hashlib.sha256(json.dumps(
+            relevant_options, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest(),
+        "platform": {"system": platform.system(), "release": platform.release(),
+                     "architecture": platform.machine()},
+    }
 
 
 def source_identity(root: Path = ROOT) -> str:
@@ -342,11 +494,16 @@ def ensure_trace(path: Path, profile: str, report: dict[str, object]) -> bytes:
 
 
 def check_metadata(profile: str, mode: str, metadata: dict[str, object],
-                   child: ChildResult, report: dict[str, object]) -> None:
+                   child: ChildResult, report: dict[str, object],
+                   expected_configuration: str | None = None) -> None:
     require(child.pid is not None and metadata.get("process_id") == child.pid,
             f"sdk.state.process.{profile}.{mode}-process-identity", report)
     require(metadata.get("mode") == mode and metadata.get("profile") == profile,
             f"sdk.state.process.{profile}.{mode}-result-identity", report)
+    if expected_configuration is not None:
+        require(metadata.get("configuration") == expected_configuration,
+                f"sdk.state.exchange.{expected_configuration.lower()}-child-configuration",
+                report)
     require(isinstance(metadata.get("assertions"), int) and
             metadata["assertions"] > 0,
             f"sdk.state.process.{profile}.{mode}-nonzero-assertions", report)
@@ -375,16 +532,21 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
                 f"sdk.state.process.diagnostic.{mode}-profile-config-identity", report)
 
 
-def run_profile_pair(runner: Path, profile: str) -> PairReport:
+def run_profile_pair(export_runner: Path, profile: str,
+                     import_runner: Path | None = None,
+                     pair_name: str | None = None,
+                     expected_export_configuration: str | None = None,
+                     expected_import_configuration: str | None = None) -> PairReport:
     report = PairReport(profile)
-    summary: dict[str, object] = {"profile": profile}
+    import_runner = import_runner or export_runner
+    summary: dict[str, object] = {"profile": profile, "pair": pair_name or "same-build"}
     try:
         with tempfile.TemporaryDirectory(prefix="glueyneo-state-process-") as temp:
             temp_dir = Path(temp)
             payload = temp_dir / "state.bin"
             expected = temp_dir / "expected.trace"
             actual = temp_dir / "actual.trace"
-            exporter = run_child([str(runner), "export", profile,
+            exporter = run_child([str(export_runner), "export", profile,
                                   str(payload), str(expected)])
             report.exporter = exporter
             report.export_metadata = parse_child_metadata(exporter)
@@ -402,7 +564,7 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
             require(exporter.returncode == 0,
                     f"sdk.state.process.{profile}.exporter-completed", summary)
             check_metadata(profile, "export", report.export_metadata,
-                           exporter, summary)
+                           exporter, summary, expected_export_configuration)
             require(payload.is_file() and 0 < payload.stat().st_size <= MAX_PAYLOAD_BYTES,
                     f"sdk.state.process.{profile}.exported-payload-present-bounded",
                     summary)
@@ -411,7 +573,7 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
             report.payload_sha256 = hashlib.sha256(payload.read_bytes()).hexdigest()
             source_exit_ns = exporter.finished_ns
 
-            importer = run_child([str(runner), "import", profile,
+            importer = run_child([str(import_runner), "import", profile,
                                   str(payload), str(actual)])
             report.importer = importer
             report.import_metadata = parse_child_metadata(importer)
@@ -439,7 +601,7 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
             require(importer.returncode == 0,
                     f"sdk.state.process.{profile}.importer-completed", summary)
             check_metadata(profile, "import", report.import_metadata,
-                           importer, summary)
+                           importer, summary, expected_import_configuration)
             require(report.export_metadata.get("media_identity_sha256") ==
                     report.import_metadata.get("media_identity_sha256"),
                     f"sdk.state.process.{profile}.independently-loaded-media-match",
@@ -484,11 +646,26 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
         "expected_sha256": report.expected_sha256,
         "actual_sha256": report.actual_sha256,
         "payload_sha256": report.payload_sha256,
+        "pair": pair_name or "same-build",
+        "exporter_source_revision": report.export_metadata.get("source_revision"),
+        "importer_source_revision": report.import_metadata.get("source_revision"),
+        "exporter_source_content_sha256": report.export_metadata.get("source_content_sha256"),
+        "importer_source_content_sha256": report.import_metadata.get("source_content_sha256"),
+        "exporter_configuration": report.export_metadata.get("configuration"),
+        "importer_configuration": report.import_metadata.get("configuration"),
+        "media_identity_sha256": report.export_metadata.get("media_identity_sha256"),
+        "profile_id": report.export_metadata.get("profile_id"),
+        "configuration_id": report.export_metadata.get("configuration_id"),
+        "input_schedule_sha256": future_input_identity(),
         "exporter_cpu_seconds": report.export_metadata.get("cpu_seconds"),
         "importer_cpu_seconds": report.import_metadata.get("cpu_seconds"),
+        "exporter_wall_seconds": report.exporter.wall_seconds,
+        "importer_wall_seconds": report.importer.wall_seconds,
         "assertions": report.passed_assertions,
         **report.trace_stats,
     })
+    summary.pop("exporter_output", None)
+    summary.pop("importer_output", None)
     print("STATE_CASE " + json.dumps(summary, sort_keys=True))
     return report
 
@@ -509,6 +686,92 @@ def save_failure_evidence(report: dict[str, object], stem: str) -> None:
               file=sys.stderr)
 
 
+def run_exchange(debug_runner: Path, release_runner: Path) -> int:
+    summary: dict[str, object] = {"mode": "exchange"}
+    try:
+        require(debug_runner.is_file(), "sdk.state.exchange.debug-runner-present", summary)
+        require(release_runner.is_file(), "sdk.state.exchange.release-runner-present", summary)
+        debug_runner = debug_runner.resolve()
+        release_runner = release_runner.resolve()
+        require(debug_runner != release_runner,
+                "sdk.state.exchange.distinct-debug-release-runners", summary)
+        debug_info = build_provenance(debug_runner, "Debug")
+        release_info = build_provenance(release_runner, "Release")
+        dependencies = dependency_provenance()
+        pair_reports: list[PairReport] = []
+
+        # Same-build controls execute first so cross-build results are not
+        # confused with a broken single-configuration continuation.
+        for runner, config in ((debug_runner, "Debug"), (release_runner, "Release")):
+            for profile in PROFILE_CASES:
+                pair_reports.append(run_profile_pair(
+                    runner, profile, pair_name=f"{config}-same-build",
+                    expected_export_configuration=config,
+                    expected_import_configuration=config))
+
+        for exporter, importer, export_config, import_config in (
+                (debug_runner, release_runner, "Debug", "Release"),
+                (release_runner, debug_runner, "Release", "Debug")):
+            for profile in PROFILE_CASES:
+                pair_reports.append(run_profile_pair(
+                    exporter, profile, importer,
+                    pair_name=f"{export_config}-to-{import_config}",
+                    expected_export_configuration=export_config,
+                    expected_import_configuration=import_config))
+
+        records = [{
+            "pair": f"{report.export_metadata.get('configuration')}-to-"
+                    f"{report.import_metadata.get('configuration')}",
+            "profile": report.profile,
+            "exporter_source_revision": report.export_metadata.get("source_revision"),
+            "importer_source_revision": report.import_metadata.get("source_revision"),
+            "exporter_source_content_sha256": report.export_metadata.get(
+                "source_content_sha256"),
+            "importer_source_content_sha256": report.import_metadata.get(
+                "source_content_sha256"),
+            "media_identity_sha256": report.export_metadata.get("media_identity_sha256"),
+            "profile_id": report.export_metadata.get("profile_id"),
+            "configuration_id": report.export_metadata.get("configuration_id"),
+            "input_schedule_sha256": future_input_identity(),
+            "future_observations_sha256": report.actual_sha256,
+            "observations": report.trace_stats,
+            "assertions": report.passed_assertions,
+            "payload_bytes": report.export_metadata.get("payload_bytes"),
+            "exporter_cpu_seconds": report.export_metadata.get("cpu_seconds"),
+            "importer_cpu_seconds": report.import_metadata.get("cpu_seconds"),
+            "exporter_wall_seconds": report.exporter.wall_seconds,
+            "importer_wall_seconds": report.importer.wall_seconds,
+        } for report in pair_reports]
+        for record in records:
+            print("STATE_EXCHANGE_PAIR " + json.dumps(record, sort_keys=True))
+        assertion_count = sum(report.passed_assertions for report in pair_reports)
+        require(len(pair_reports) == 8 and assertion_count > 0,
+                "sdk.state.exchange.nonzero-pairs-and-assertions", summary)
+        print("STATE_EXCHANGE_RESULT " + json.dumps({
+            "schema_version": 1,
+            "mode": "exchange",
+            "outcome": "pass",
+            "pair_cases": len(pair_reports),
+            "assertions": assertion_count,
+            "source_revision": subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                text=True, timeout=10, check=True).stdout.strip(),
+            "source_content_sha256": source_identity(),
+            "input_schedule_sha256": future_input_identity(),
+            "platform": debug_info["platform"],
+            "debug": debug_info,
+            "release": release_info,
+            "dependencies": dependencies,
+            "pairs": records,
+        }, sort_keys=True))
+        return 0
+    except ExchangeFailure as error:
+        summary["failed_assertion"] = error.assertion
+        save_failure_evidence(summary, "state-exchange")
+        print(f"ASSERTION FAILED {error.assertion}", file=sys.stderr)
+        return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
@@ -520,24 +783,14 @@ def main() -> int:
     if args.source_identity:
         print(source_identity())
         return 0
-    if args.runner is None or not args.runner.is_file():
-        if args.mode == "process":
-            print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
-            return 2
     if args.mode == "exchange":
-        debug_runner = args.debug_runner
-        release_runner = args.release_runner
-        if (debug_runner is None or release_runner is None or
-                not debug_runner.is_file() or not release_runner.is_file()):
+        if args.debug_runner is None or args.release_runner is None:
             print("ASSERTION FAILED sdk.state.exchange.runners-present", file=sys.stderr)
             return 2
-        if debug_runner.resolve() == release_runner.resolve():
-            print("ASSERTION FAILED sdk.state.exchange.distinct-debug-release-runners",
-                  file=sys.stderr)
-            return 1
-        print("ASSERTION FAILED sdk.state.exchange.exchange-not-implemented",
-              file=sys.stderr)
-        return 1
+        return run_exchange(args.debug_runner, args.release_runner)
+    if args.runner is None or not args.runner.is_file():
+        print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
+        return 2
     runner = args.runner.resolve()
     try:
         reports = [run_profile_pair(runner, profile) for profile in PROFILE_CASES]

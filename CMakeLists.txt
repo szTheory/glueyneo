@@ -705,9 +705,9 @@ if(GLUEYNEO_BUILD_TESTS)
     glueyneo_test glueyneo_unity mvs_import_lib glueyneo_libretro
     ${CMAKE_DL_LIBS})
   if(MSVC)
-    target_compile_options(mvs_test PRIVATE /W4 /WX)
+    target_compile_options(mvs_test PRIVATE /W4 /WX /UNDEBUG)
   else()
-    target_compile_options(mvs_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(mvs_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_test)
   # Compile an instrumented adapter directly with the private test runtime;
@@ -724,9 +724,9 @@ if(GLUEYNEO_BUILD_TESTS)
   target_link_libraries(mvs_observations_test PRIVATE
     glueyneo_test glueyneo_unity mvs_import_lib ${CMAKE_DL_LIBS})
   if(MSVC)
-    target_compile_options(mvs_observations_test PRIVATE /W4 /WX)
+    target_compile_options(mvs_observations_test PRIVATE /W4 /WX /UNDEBUG)
   else()
-    target_compile_options(mvs_observations_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(mvs_observations_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_observations_test)
   add_test(NAME mvs_input_observations
@@ -1087,17 +1087,25 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 300
     PROCESSORS 2
   )
-  add_test(NAME sdk_state_exchange
-    COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_state_exchange.py
-            --mode exchange
-            --debug-runner $<TARGET_FILE:sdk_state_process>
-            --release-runner $<TARGET_FILE:sdk_state_process>)
-  set_tests_properties(sdk_state_exchange PROPERTIES
-    LABELS "sdk-state;process-exchange"
-    TIMEOUT 300
-    PROCESSORS 2
-  )
+  set(SDK_STATE_DEBUG_RUNNER
+    "${CMAKE_SOURCE_DIR}/build/sdk-debug/sdk_state_process${CMAKE_EXECUTABLE_SUFFIX}")
+  set(SDK_STATE_RELEASE_RUNNER
+    "${CMAKE_SOURCE_DIR}/build/sdk-release/sdk_state_process${CMAKE_EXECUTABLE_SUFFIX}")
+  if(EXISTS "${SDK_STATE_DEBUG_RUNNER}" AND EXISTS "${SDK_STATE_RELEASE_RUNNER}" AND
+     NOT SDK_STATE_DEBUG_RUNNER STREQUAL SDK_STATE_RELEASE_RUNNER)
+    add_test(NAME sdk_state_exchange
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_state_exchange.py
+              --mode exchange
+              --debug-runner "${SDK_STATE_DEBUG_RUNNER}"
+              --release-runner "${SDK_STATE_RELEASE_RUNNER}")
+    set_tests_properties(sdk_state_exchange PROPERTIES
+      LABELS "sdk-state;process-exchange"
+      TIMEOUT 600
+      PROCESSORS 2
+      DEPENDS sdk_state_process
+    )
+  endif()
   add_test(NAME sdk_state_registration
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_state_test_metadata.py)
