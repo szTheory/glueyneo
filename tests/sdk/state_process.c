@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #include <process.h>
@@ -509,13 +510,6 @@ static int distinguishable_peer_control(const char *profile,
 
 static gn_status restore_import(const char *profile, gn_instance *instance,
                                 const uint8_t *state, size_t state_size) {
-#if defined(GLUEYNEO_STATE_PROCESS_RESTORE_DISABLED)
-    (void)profile;
-    (void)instance;
-    (void)state;
-    (void)state_size;
-    return GN_STATUS_OK;
-#else
     if (strcmp(profile, "mvs") == 0)
         return state_fixture_restore(instance, state, state_size)
                    ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
@@ -524,7 +518,6 @@ static gn_status restore_import(const char *profile, gn_instance *instance,
     detail.size = (uint32_t)sizeof(detail);
     return gn_state_restore_v1(instance, state, state_size, &detail,
                                sizeof(detail));
-#endif
 }
 
 static int import_process(const char *profile, const char *payload_path,
@@ -532,9 +525,7 @@ static int import_process(const char *profile, const char *payload_path,
     gn_instance *instance = NULL;
     uint8_t *state = NULL;
     size_t state_size = 0u;
-#if !defined(GLUEYNEO_STATE_PROCESS_RESTORE_DISABLED)
     char repeat_trace[4096];
-#endif
     int ok = process_check("sdk.state.process.importer-loads-independent-media",
                            load_profile(profile, &instance, 0u)) &&
              read_state_file(payload_path, &state, &state_size) &&
@@ -575,7 +566,6 @@ static int import_process(const char *profile, const char *payload_path,
                  ? run_diagnostic(instance, trace_path, metrics)
                  : run_mvs(instance, trace_path, metrics);
     }
-#if !defined(GLUEYNEO_STATE_PROCESS_RESTORE_DISABLED)
     if (ok && append_suffix(trace_path, ".repeat", repeat_trace,
                             sizeof(repeat_trace))) {
         const gn_status status = restore_import(profile, instance, state,
@@ -597,7 +587,6 @@ static int import_process(const char *profile, const char *payload_path,
     } else if (ok) {
         ok = 0;
     }
-#endif
     if (ok) {
         ok = distinguishable_peer_control(profile, peer, peer_reference,
                                             trace_path);
@@ -622,8 +611,15 @@ static void print_hex(const uint8_t *bytes, size_t length, char *out) {
 }
 
 static void print_result(const char *mode, const char *profile,
-                         const process_metrics *metrics) {
+                         const process_metrics *metrics,
+                         clock_t cpu_started) {
     char media_identity[65];
+    const clock_t cpu_finished = clock();
+    double cpu_seconds = -1.0;
+    if (cpu_started != (clock_t)-1 && cpu_finished != (clock_t)-1 &&
+        cpu_finished >= cpu_started)
+        cpu_seconds = (double)(cpu_finished - cpu_started) /
+                      (double)CLOCKS_PER_SEC;
     print_hex(metrics->media_identity, sizeof(metrics->media_identity),
               media_identity);
     (void)printf(
@@ -634,7 +630,8 @@ static void print_result(const char *mode, const char *profile,
         "\"video_frames\":%" PRIu64 ",\"video_bytes\":%" PRIu64 ","
         "\"nonzero_video_bytes\":%" PRIu64 ",\"audio_frames\":%" PRIu64 ","
         "\"audio_samples\":%" PRIu64 ",\"nonzero_audio_samples\":%" PRIu64 ","
-        "\"payload_bytes\":%" PRIu64 ",\"profile_id\":%u,"
+        "\"payload_bytes\":%" PRIu64 ",\"cpu_seconds\":%.6f,"
+        "\"profile_id\":%u,"
         "\"configuration_id\":%u,\"media_identity_sha256\":\"%s\","
         "\"source_revision\":\"%s\",\"source_content_sha256\":\"%s\","
         "\"configuration\":\"%s\",\"compiler_id\":\"%s\","
@@ -644,7 +641,7 @@ static void print_result(const char *mode, const char *profile,
         metrics->nonzero_guest_values, metrics->video_frames,
         metrics->video_bytes, metrics->nonzero_video_bytes,
         metrics->audio_frames, metrics->audio_samples,
-        metrics->nonzero_audio_samples, metrics->payload_bytes,
+        metrics->nonzero_audio_samples, metrics->payload_bytes, cpu_seconds,
         metrics->profile_id, metrics->configuration_id, media_identity,
         GLUEYNEO_SOURCE_REVISION, GLUEYNEO_SOURCE_CONTENT_ID,
         GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
@@ -660,6 +657,7 @@ int main(int argc, char **argv) {
                       "<diagnostic|mvs> <payload-path> <trace-path>\n");
         return 2;
     }
+    const clock_t cpu_started = clock();
     UnityBegin("tests/sdk/state_process.c");
     SDK_CASE("sdk.state.process.fresh-process-continuation");
     process_metrics metrics;
@@ -673,6 +671,6 @@ int main(int argc, char **argv) {
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
                     GLUEYNEO_COMPILER_VERSION);
     if (!ok || failures != 0) return 1;
-    print_result(argv[1], argv[2], &metrics);
+    print_result(argv[1], argv[2], &metrics, cpu_started);
     return 0;
 }

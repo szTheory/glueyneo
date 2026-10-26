@@ -61,6 +61,8 @@ class ChildResult:
     finished_ns: int
     output: str
     pid: int | None
+    wall_seconds: float
+    output_bytes: int
     timed_out: bool = False
     output_overflow: bool = False
 
@@ -266,9 +268,11 @@ def run_child(command: list[str]) -> ChildResult:
             preexec_fn=child_limits if os.name == "posix" else None,
         )
     except OSError as error:
-        return ChildResult(command, 127, started_ns, time.time_ns(),
+        finished_ns = time.time_ns()
+        return ChildResult(command, 127, started_ns, finished_ns,
                            f"could not start child: {error.__class__.__name__}",
-                           None)
+                           None, (finished_ns - started_ns) / 1_000_000_000,
+                           0)
 
     def read_output() -> None:
         assert child.stdout is not None
@@ -303,7 +307,8 @@ def run_child(command: list[str]) -> ChildResult:
     if read_error:
         decoded += "\noutput-reader-error=" + read_error[0].__class__.__name__
     return ChildResult(command, returncode, started_ns, finished_ns, decoded,
-                       child.pid, timed_out, overflow.is_set())
+                       child.pid, (finished_ns - started_ns) / 1_000_000_000,
+                       len(output), timed_out, overflow.is_set())
 
 
 def parse_child_metadata(child: ChildResult) -> dict[str, object]:
@@ -345,6 +350,10 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
     require(isinstance(metadata.get("assertions"), int) and
             metadata["assertions"] > 0,
             f"sdk.state.process.{profile}.{mode}-nonzero-assertions", report)
+    cpu_seconds = metadata.get("cpu_seconds")
+    require(isinstance(cpu_seconds, (int, float)) and
+            0.0 <= float(cpu_seconds) <= MAX_CHILD_CPU_SECONDS,
+            f"sdk.state.process.{profile}.{mode}-bounded-child-cpu", report)
     require(isinstance(metadata.get("observations"), int) and
             metadata["observations"] > 0,
             f"sdk.state.process.{profile}.{mode}-nonzero-observations", report)
@@ -382,8 +391,14 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
             summary["exporter_output"] = exporter.output
             summary["exporter_returncode"] = exporter.returncode
             summary["exporter_pid"] = exporter.pid
+            summary["exporter_wall_seconds"] = exporter.wall_seconds
+            summary["exporter_output_bytes"] = exporter.output_bytes
             require(not exporter.output_overflow and not exporter.timed_out,
                     f"sdk.state.process.{profile}.exporter-bounded", summary)
+            require(exporter.wall_seconds <= MAX_CHILD_SECONDS and
+                    exporter.output_bytes <= MAX_CHILD_OUTPUT_BYTES,
+                    f"sdk.state.process.{profile}.exporter-wall-output-bounds",
+                    summary)
             require(exporter.returncode == 0,
                     f"sdk.state.process.{profile}.exporter-completed", summary)
             check_metadata(profile, "export", report.export_metadata,
@@ -403,6 +418,8 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
             summary["importer_output"] = importer.output
             summary["importer_returncode"] = importer.returncode
             summary["importer_pid"] = importer.pid
+            summary["importer_wall_seconds"] = importer.wall_seconds
+            summary["importer_output_bytes"] = importer.output_bytes
             summary["importer_started_after_exporter_exit"] = (
                 importer.started_ns >= source_exit_ns and
                 exporter.returncode is not None
@@ -415,6 +432,10 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
                     f"sdk.state.process.{profile}.fresh-importer-process-id", summary)
             require(not importer.output_overflow and not importer.timed_out,
                     f"sdk.state.process.{profile}.importer-bounded", summary)
+            require(importer.wall_seconds <= MAX_CHILD_SECONDS and
+                    importer.output_bytes <= MAX_CHILD_OUTPUT_BYTES,
+                    f"sdk.state.process.{profile}.importer-wall-output-bounds",
+                    summary)
             require(importer.returncode == 0,
                     f"sdk.state.process.{profile}.importer-completed", summary)
             check_metadata(profile, "import", report.import_metadata,
@@ -463,6 +484,8 @@ def run_profile_pair(runner: Path, profile: str) -> PairReport:
         "expected_sha256": report.expected_sha256,
         "actual_sha256": report.actual_sha256,
         "payload_sha256": report.payload_sha256,
+        "exporter_cpu_seconds": report.export_metadata.get("cpu_seconds"),
+        "importer_cpu_seconds": report.import_metadata.get("cpu_seconds"),
         "assertions": report.passed_assertions,
         **report.trace_stats,
     })
