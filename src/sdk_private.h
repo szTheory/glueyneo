@@ -442,12 +442,28 @@ typedef struct {
     uint8_t failed;
 } gn_test_mvs_sound_state;
 
+typedef struct {
+    uint32_t frame_count;
+    uint32_t frame_cycle;
+    uint64_t frame_cycle_carry;
+    uint32_t watchdog_pet_count;
+    uint32_t watchdog_reset_count;
+    uint64_t watchdog_remaining_cycles;
+    uint8_t irq_pending_mask;
+    uint8_t animation_counter;
+    uint8_t animation_frame_counter;
+    uint8_t animation_speed;
+    uint8_t animation_disabled;
+} gn_test_mvs_machine_state;
+
 gn_status gn_test_mvs_run_with_pcm_capture(
     gn_instance *instance, uint64_t cycle_budget, int16_t *audio,
     size_t audio_capacity_frames, gn_run_result *out_result,
     size_t *out_delivered_frames);
 gn_status gn_test_mvs_sound_state_read(
     const gn_instance *instance, gn_test_mvs_sound_state *out_state);
+gn_status gn_test_mvs_machine_state_read(
+    const gn_instance *instance, gn_test_mvs_machine_state *out_state);
 uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance);
 #endif
 

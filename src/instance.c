@@ -2342,6 +2342,15 @@ gn_status gn_test_mvs_sound_state_read(
     return GN_STATUS_OK;
 }
 
+gn_status gn_test_mvs_machine_state_read(
+    const gn_instance *instance, gn_test_mvs_machine_state *out_state) {
+    if (instance == NULL || out_state == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_state, 0, sizeof(*out_state));
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    return GN_STATUS_OK;
+}
+
 uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance) {
     if (instance == NULL || instance->image == NULL ||
         instance->image->mvs_region_count == 0u) return (uintptr_t)0;

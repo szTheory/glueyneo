@@ -807,6 +807,36 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_diagnostic)
 
+  add_executable(sdk_state_test
+    tests/sdk/test_state.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(sdk_state_test PRIVATE tests/sdk src tests/fixture)
+  target_compile_features(sdk_state_test PRIVATE c_std_17)
+  set_target_properties(sdk_state_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(sdk_state_test PRIVATE glueyneo_test glueyneo_unity)
+  if(NOT WIN32)
+    target_link_libraries(sdk_state_test PRIVATE Threads::Threads)
+  endif()
+  target_compile_definitions(sdk_state_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS)
+  target_compile_definitions(sdk_state_test PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(sdk_state_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sdk_state_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sdk_state_test)
+
   # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
     tests/chips/test_z80.c
@@ -895,6 +925,29 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   add_test(NAME sdk_state_machine COMMAND sdk_diagnostic state-machine)
   set_tests_properties(sdk_state_machine PROPERTIES
+    LABELS "sdk-state"
+    TIMEOUT 60
+  )
+  add_test(NAME sdk_state_continuation COMMAND sdk_state_test continuation)
+  set_tests_properties(sdk_state_continuation PROPERTIES
+    LABELS "sdk-state"
+    TIMEOUT 60
+  )
+  add_test(NAME sdk_state_controls
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/state_controls.py
+            $<TARGET_FILE:sdk_state_test>)
+  set_tests_properties(sdk_state_controls PROPERTIES
+    LABELS "sdk-state;sdk-controls"
+    TIMEOUT 300
+  )
+  add_test(NAME sdk_state_isolation COMMAND sdk_state_test isolation)
+  set_tests_properties(sdk_state_isolation PROPERTIES
+    LABELS "sdk-state;sdk-isolation"
+    TIMEOUT 180
+  )
+  add_test(NAME sdk_state_repeat COMMAND sdk_state_test repeat)
+  set_tests_properties(sdk_state_repeat PROPERTIES
     LABELS "sdk-state"
     TIMEOUT 60
   )
