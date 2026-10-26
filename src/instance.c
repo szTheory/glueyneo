@@ -202,6 +202,7 @@ struct gn_instance {
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     gn_test_state_resources state_resources;
     uint8_t state_bypass_ym_irq_relation;
+    uint8_t state_bypass_save_stale_clean;
 #endif
 #if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
     z80_candidate_test_failpoint state_failpoint;
@@ -2509,6 +2510,51 @@ uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance) {
     return (uintptr_t)instance->image->mvs_save_ram;
 }
 
+gn_status gn_test_save_seed_lineage(
+    gn_instance *instance, uint64_t load_generation, uint64_t restore_branch,
+    uint64_t mutation_sequence, uint64_t export_sequence) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    save->load_generation = load_generation;
+    save->restore_branch = restore_branch;
+    save->mutation_sequence = mutation_sequence;
+    save->export_sequence = export_sequence;
+    save->exhausted = 0u;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_save_observe(
+    const gn_instance *instance, gn_test_save_observation *out_observation) {
+    if (instance == NULL || out_observation == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_observation, 0, sizeof(*out_observation));
+    if (instance->image == NULL || instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    const gn_mvs_save_ownership *save = &instance->mvs_save;
+    out_observation->load_generation = save->load_generation;
+    out_observation->restore_branch = save->restore_branch;
+    out_observation->mutation_sequence = save->mutation_sequence;
+    out_observation->export_sequence = save->export_sequence;
+    out_observation->scope_valid = save->scope_valid;
+    out_observation->dirty = save->dirty;
+    out_observation->baseline_known = save->baseline_known;
+    out_observation->startup_import_allowed = save->startup_import_allowed;
+    out_observation->exhausted = save->exhausted;
+    out_observation->receipt_valid = save->receipt_valid;
+    out_observation->receipt_consumed = save->receipt_consumed;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_save_stale_clean_bypass_arm(gn_instance *instance) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    instance->state_bypass_save_stale_clean = 1u;
+    return GN_STATUS_OK;
+}
+
 gn_status gn_test_trace_clear(gn_instance *instance) {
     if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
@@ -4793,6 +4839,13 @@ GN_API gn_status gn_mvs_save_import_baseline_v1(
 GN_API gn_status gn_mvs_save_ack_v1(
     gn_instance *instance, const gn_mvs_save_receipt_v1 *receipt,
     size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    int bypass_stale_clean = 0;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (instance != NULL && instance->state_bypass_save_stale_clean != 0u) {
+        instance->state_bypass_save_stale_clean = 0u;
+        bypass_stale_clean = 1;
+    }
+#endif
     if (!gn_mvs_save_detail_args_valid(instance, detail, detail_size) ||
         receipt == NULL || receipt_size != sizeof(*receipt) ||
         !gn_state_pointer_aligned(receipt,
@@ -4840,10 +4893,12 @@ GN_API gn_status gn_mvs_save_ack_v1(
         receipt->mutation_sequence != save->mutation_sequence ||
         receipt->mutation_sequence != latest->mutation_sequence ||
         receipt->export_sequence != save->export_sequence ||
-        receipt->export_sequence != latest->export_sequence)
+        receipt->export_sequence != latest->export_sequence) {
+        if (bypass_stale_clean != 0) save->dirty = 0u;
         return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_STALE_RECEIPT,
                                 GN_SAVE_FIELD_RECEIPT, 0u,
                                 GN_STATUS_INVALID_STATE);
+    }
     save->receipt_consumed = 1u;
     save->dirty = 0u;
     save->baseline_known = 1u;

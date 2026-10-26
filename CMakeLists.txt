@@ -982,6 +982,36 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_save_process)
 
+  add_executable(sdk_save_test
+    tests/sdk/test_save.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(sdk_save_test PRIVATE
+    tests/sdk src tests/fixture third_party/chips
+  )
+  target_compile_features(sdk_save_test PRIVATE c_std_17)
+  set_target_properties(sdk_save_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(sdk_save_test PRIVATE glueyneo_test glueyneo_unity)
+  target_compile_definitions(sdk_save_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(sdk_save_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sdk_save_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sdk_save_test)
+
   # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
     tests/chips/test_z80.c
@@ -1131,6 +1161,20 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   set_tests_properties(sdk_save_process PROPERTIES
     LABELS "sdk-save;process-exchange"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+  add_test(NAME sdk_save_api COMMAND sdk_save_test api)
+  set_tests_properties(sdk_save_api PROPERTIES
+    LABELS "sdk-save"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+  # RED probe for the named stale-clean negative control. It is changed to the
+  # normal receipt suite once its exact failing assertion is captured.
+  add_test(NAME sdk_save_receipts COMMAND sdk_save_test stale-clean)
+  set_tests_properties(sdk_save_receipts PROPERTIES
+    LABELS "sdk-save"
     TIMEOUT 60
     PROCESSORS 1
   )

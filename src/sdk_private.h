@@ -468,6 +468,25 @@ gn_status gn_test_mvs_sound_state_read(
 gn_status gn_test_mvs_machine_state_read(
     const gn_instance *instance, gn_test_mvs_machine_state *out_state);
 uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance);
+typedef struct {
+    uint64_t load_generation;
+    uint64_t restore_branch;
+    uint64_t mutation_sequence;
+    uint64_t export_sequence;
+    uint8_t scope_valid;
+    uint8_t dirty;
+    uint8_t baseline_known;
+    uint8_t startup_import_allowed;
+    uint8_t exhausted;
+    uint8_t receipt_valid;
+    uint8_t receipt_consumed;
+} gn_test_save_observation;
+gn_status gn_test_save_seed_lineage(
+    gn_instance *instance, uint64_t load_generation, uint64_t restore_branch,
+    uint64_t mutation_sequence, uint64_t export_sequence);
+gn_status gn_test_save_observe(
+    const gn_instance *instance, gn_test_save_observation *out_observation);
+gn_status gn_test_save_stale_clean_bypass_arm(gn_instance *instance);
 #endif
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
