@@ -183,6 +183,7 @@ struct gn_instance {
     gn_image *image;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     gn_test_state_resources state_resources;
+    uint8_t state_bypass_ym_irq_relation;
 #endif
 #if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
     z80_candidate_test_failpoint state_failpoint;
@@ -2193,8 +2194,13 @@ gn_status gn_test_state_failpoint_arm(gn_instance *instance, size_t fail_at) {
 gn_status gn_test_state_validation_bypass_arm(gn_instance *instance,
                                                uint32_t validator) {
     if (instance == NULL || instance->image == NULL ||
-        instance->image->mvs_region_count == 0u ||
-        validator != GN_TEST_STATE_BYPASS_Z80_VALIDATOR)
+        instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (validator == GN_TEST_STATE_BYPASS_YM_IRQ_RELATION) {
+        instance->state_bypass_ym_irq_relation = 1u;
+        return GN_STATUS_OK;
+    }
+    if (validator != GN_TEST_STATE_BYPASS_Z80_VALIDATOR)
         return GN_STATUS_INVALID_ARGUMENT;
     memset(&instance->state_failpoint, 0, sizeof(instance->state_failpoint));
     instance->state_failpoint.bypass_validation = 1u;
@@ -3869,7 +3875,8 @@ GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
 
 static gn_status gn_state_restore_mvs(gn_instance *instance,
                                       const uint8_t *input, size_t length,
-                                      gn_state_detail_v1 *detail) {
+                                      gn_state_detail_v1 *detail,
+                                      int bypass_ym_irq_relation) {
     gn_image *image = instance->image;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
     z80_candidate_test_failpoint *failpoint =
@@ -4028,7 +4035,8 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                                  ? GN_STATUS_OUT_OF_MEMORY
                                  : GN_STATUS_INVALID_MEDIA);
     }
-    if (!gn_state_mvs_ym_irq_relation_valid(&sound_state, staged_ym)) {
+    if (!bypass_ym_irq_relation &&
+        !gn_state_mvs_ym_irq_relation_valid(&sound_state, staged_ym)) {
         z80_candidate_state_discard(staged_z80);
         ym2610_candidate_destroy(staged_ym);
         return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
@@ -4171,9 +4179,14 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
                                      size_t length,
                                      gn_state_detail_v1 *detail,
                                      size_t detail_size) {
+    int bypass_ym_irq_relation = 0;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
-    if (instance != NULL)
+    if (instance != NULL) {
         memset(&instance->state_resources, 0, sizeof(instance->state_resources));
+        bypass_ym_irq_relation =
+            instance->state_bypass_ym_irq_relation != 0u;
+        instance->state_bypass_ym_irq_relation = 0u;
+    }
 #endif
     if (!gn_state_detail_args_valid(detail, detail_size) ||
         (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
@@ -4196,7 +4209,7 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
     gn_image *image = instance->image;
     if (image->mvs_region_count != 0u)
         return gn_state_restore_mvs(instance, (const uint8_t *)bytes, length,
-                                    detail);
+                                    detail, bypass_ym_irq_relation);
     if (owned_cpu_is_active(image->cpu))
         return gn_state_fail(detail, GN_STATE_REASON_ACTIVE_CALL, 0u, 0u,
                              0u, GN_STATUS_INVALID_STATE);

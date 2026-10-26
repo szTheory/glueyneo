@@ -605,7 +605,8 @@ typedef struct {
 } gn_test_state_failpoint_info;
 
 enum {
-    GN_TEST_STATE_BYPASS_Z80_VALIDATOR = 1u
+    GN_TEST_STATE_BYPASS_Z80_VALIDATOR = 1u,
+    GN_TEST_STATE_BYPASS_YM_IRQ_RELATION = 2u
 };
 
 #define GN_TEST_TRACE_CAPACITY 256u

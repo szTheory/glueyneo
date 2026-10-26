@@ -293,10 +293,10 @@ static void state_mutation_nested_validator_disabled_test(
             state_fixture_capture(target, &after_precheck, &after_size) &&
             after_size == state_size &&
             memcmp(after_precheck, state, state_size) == 0);
-        /* Use 2u in the RED test until the dedicated hook is implemented. */
         SDK_CHECK_STATUS(
             "sdk.state.hostile.negative-control-arm-ym-irq-relation-bypass",
-            GN_STATUS_OK, gn_test_state_validation_bypass_arm(target, 2u));
+            GN_STATUS_OK, gn_test_state_validation_bypass_arm(
+                target, GN_TEST_STATE_BYPASS_YM_IRQ_RELATION));
     } else {
         uint32_t timer = 2u;
         for (uint32_t index = 0u; index < 2u; ++index) {
