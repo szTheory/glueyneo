@@ -13,7 +13,7 @@ static uint32_t read_u32be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
-static int save_fixture_manifest_from_bundle(
+int save_fixture_manifest_from_bundle(
     const uint8_t *bundle, size_t bundle_size,
     gn_mvs_manifest_v3 *out_manifest) {
     if (bundle == NULL || out_manifest == NULL ||

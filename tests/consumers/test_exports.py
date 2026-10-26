@@ -53,6 +53,9 @@ File Type: DLL
          26   25 00001190 gn_mvs_save_ack_v1
          27   26 000011a0 gn_mvs_save_scope_renew_v1
          28   27 000011b0 gn_mvs_save_reason_string
+         29   28 000011c0 gn_load_mvs_v3_checked_v1
+         30   29 000011d0 gn_unload_checked_v1
+         31   30 000011e0 gn_destroy_checked_v1
 """
 
 WINDOWS_SYMBOLS = """
@@ -207,7 +210,7 @@ class SharedExportTests(unittest.TestCase):
         parser = check_package.parse_windows_exports
         contract = check_package.check_export_contract
         observed = parser(WINDOWS_EXPORTS)
-        self.assertEqual(6, len(check_package.SAVE_API_EXPORTS))
+        self.assertEqual(9, len(check_package.SAVE_API_EXPORTS))
         self.assertTrue(check_package.SAVE_API_EXPORTS <= observed)
         self.assertTrue(check_package.SAVE_API_EXPORTS <= check_package.EXPECTED_SHARED_EXPORTS)
         for symbol in sorted(check_package.SAVE_API_EXPORTS):
@@ -222,7 +225,7 @@ class SharedExportTests(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, source)
         self.assertIn("GN_STATUS_INVALID_STATE", source)
-        self.assertIn("SDK_SAVE_API pass symbols=6", source)
+        self.assertIn("SDK_SAVE_API pass symbols=9", source)
 
     def test_export_contract_rejects_extra_missing_and_private_names(self) -> None:
         parser = getattr(check_package, "parse_windows_exports", None)

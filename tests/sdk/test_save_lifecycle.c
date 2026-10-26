@@ -385,7 +385,7 @@ static void lifecycle_checked_discard_and_teardown(void) {
                      lifecycle_export(instance, &receipt));
     SDK_CHECK_STATUS("save.lifecycle-checked.allow-unload", GN_STATUS_OK,
                      gn_unload_checked_v1(instance,
-                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
                          &result, sizeof(result), &detail, sizeof(detail)));
     SDK_CHECK_U64("save.lifecycle-checked.unload-reports-discard", 1u,
                   result.discarded_pending);
@@ -411,7 +411,7 @@ static void lifecycle_checked_discard_and_teardown(void) {
 
     SDK_CHECK_STATUS("save.lifecycle-checked.allow-destroy", GN_STATUS_OK,
                      gn_destroy_checked_v1(&instance,
-                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
                          &result, sizeof(result), &detail, sizeof(detail)));
     SDK_CHECK_U64("save.lifecycle-checked.destroy-reports-discard", 1u,
                   result.discarded_pending);
@@ -485,7 +485,7 @@ static void lifecycle_checked_candidate_oom_is_atomic(void) {
     SDK_CHECK_STATUS("save.lifecycle-candidate.invalid-allow-candidate",
                      GN_STATUS_UNSUPPORTED_PROFILE,
                      gn_load_mvs_v3_checked_v1(instance, &invalid_manifest,
-                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
                          &result, sizeof(result), &detail, sizeof(detail)));
     SDK_CHECK_U64("save.lifecycle-candidate.invalid-reports-no-discard", 0u,
                   result.discarded_pending);
@@ -497,7 +497,7 @@ static void lifecycle_checked_candidate_oom_is_atomic(void) {
     gn_test_allocator_arm(&allocator, 0u);
     SDK_CHECK_STATUS("save.lifecycle-candidate.measure-success", GN_STATUS_OK,
                      save_fixture_reload_checked(instance,
-                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
                          &result, &detail));
     candidate_sites = allocator.attempts;
     SDK_CHECK_TRUE("save.lifecycle-candidate.nonzero-failpoint-denominator",
@@ -522,7 +522,7 @@ static void lifecycle_checked_candidate_oom_is_atomic(void) {
     for (size_t fail_at = 1u; fail_at <= candidate_sites; ++fail_at) {
         gn_test_allocator_arm(&allocator, fail_at);
         const gn_status status = save_fixture_reload_checked(instance,
-            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u, &result, &detail);
+            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u, &result, &detail);
         SDK_CHECK_TRUE("save.lifecycle-candidate.failpoint-is-oom",
                        status == GN_STATUS_OUT_OF_MEMORY);
         gn_test_allocator_disarm(&allocator);
@@ -558,7 +558,7 @@ static void lifecycle_checked_candidate_oom_is_atomic(void) {
     SDK_CHECK_STATUS("save.lifecycle-candidate.discard-commits-after-stage",
                      GN_STATUS_OK,
                      save_fixture_reload_checked(instance,
-                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                         GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
                          &result, &detail));
     SDK_CHECK_U64("save.lifecycle-candidate.success-reports-discard", 1u,
                   result.discarded_pending);
@@ -858,6 +858,108 @@ cleanup:
     gn_destroy(instance);
 }
 
+static void lifecycle_checked_barriers_and_input_aliases(void) {
+    SDK_CASE("save.lifecycle.checked-barriers-and-input-aliases");
+    gn_instance *instance = NULL;
+    gn_mvs_save_lifecycle_result_v1 result;
+    gn_mvs_save_detail_v1 detail;
+    gn_mvs_save_receipt_v1 receipt;
+    gn_mvs_manifest_v3 manifest;
+    uint8_t *bundle = NULL;
+    uint8_t *expected_state = NULL;
+    size_t expected_size = 0u;
+    const size_t bundle_size = public_save_guest_size();
+    SDK_CHECK_TRUE("save.checked-boundary.load", save_fixture_load(&instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("save.checked-boundary.scope", GN_STATUS_OK,
+                     save_fixture_scope(instance, 81u, &detail));
+    SDK_CHECK_TRUE("save.checked-boundary.guest-a",
+                   save_fixture_run_guest(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_STATUS("save.checked-boundary.export", GN_STATUS_OK,
+                     lifecycle_export(instance, &receipt));
+    SDK_CHECK_TRUE("save.checked-boundary.capture",
+                   save_fixture_capture(instance, &expected_state, &expected_size));
+    const uintptr_t backing = gn_test_mvs_save_ram_address(instance);
+    gn_instance *const original = instance;
+    bundle = (uint8_t *)malloc(bundle_size);
+    SDK_CHECK_TRUE("save.checked-boundary.bundle", bundle != NULL &&
+                   public_save_guest_build(bundle, bundle_size) &&
+                   save_fixture_manifest_from_bundle(bundle, bundle_size, &manifest));
+    if (bundle == NULL || expected_state == NULL) goto cleanup;
+
+    SDK_CHECK_STATUS("save.checked-boundary.unresolved-unload", GN_STATUS_INVALID_STATE,
+        gn_unload_checked_v1(instance, GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                            &result, sizeof(result), &detail, sizeof(detail)));
+    SDK_CHECK_U64("save.checked-boundary.unresolved-unload-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, detail.reason);
+    SDK_CHECK_STATUS("save.checked-boundary.unresolved-replace", GN_STATUS_INVALID_STATE,
+        gn_load_mvs_v3_checked_v1(instance, &manifest,
+            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+            &result, sizeof(result), &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.checked-boundary.unresolved-destroy", GN_STATUS_INVALID_STATE,
+        gn_destroy_checked_v1(&instance, GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+                             &result, sizeof(result), &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("save.checked-boundary.unresolved-preserves-handle", instance == original);
+    /* Stop safely on the old implementation after a destructive failure. */
+    if (instance != original || gn_test_mvs_save_ram_address(instance) != backing)
+        goto cleanup;
+
+    for (uint32_t version = GN_MVS_MANIFEST_VERSION_LEGACY;
+         version <= GN_MVS_MANIFEST_VERSION; ++version) {
+        gn_mvs_manifest_v3 older = manifest;
+        older.version = version;
+        older.region_count = version == GN_MVS_MANIFEST_VERSION_LEGACY
+            ? GN_MVS_LEGACY_REGIONS : GN_MVS_MAX_REGIONS;
+        SDK_CHECK_STATUS("save.checked-boundary.v3-rejects-old-version",
+            GN_STATUS_UNSUPPORTED_PROFILE,
+            gn_load_mvs_v3_checked_v1(instance, &older,
+                GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
+                &result, sizeof(result), &detail, sizeof(detail)));
+    }
+    for (unsigned output_kind = 0u; output_kind < 2u; ++output_kind) {
+        gn_mvs_manifest_v3 alias = manifest;
+        gn_mvs_save_lifecycle_result_v1 *result_out = output_kind == 0u
+            ? (gn_mvs_save_lifecycle_result_v1 *)(void *)&alias : &result;
+        gn_mvs_save_detail_v1 *detail_out = output_kind == 1u
+            ? (gn_mvs_save_detail_v1 *)(void *)&alias : &detail;
+        SDK_CHECK_STATUS("save.checked-boundary.manifest-overlap-rejected",
+            GN_STATUS_INVALID_ARGUMENT,
+            gn_load_mvs_v3_checked_v1(instance, &alias,
+                GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
+                result_out, sizeof(result), detail_out, sizeof(detail)));
+        SDK_CHECK_TRUE("save.checked-boundary.manifest-preserved",
+                       memcmp(&alias, &manifest, sizeof(alias)) == 0);
+    }
+    for (size_t index = 0u; index < manifest.region_count; ++index) {
+        for (unsigned output_kind = 0u; output_kind < 2u; ++output_kind) {
+            uint8_t before[sizeof(gn_mvs_save_detail_v1)];
+            uint8_t *source = (uint8_t *)(uintptr_t)manifest.regions[index].source;
+            memcpy(before, source, sizeof(before));
+            gn_mvs_save_lifecycle_result_v1 *result_out = output_kind == 0u
+                ? (gn_mvs_save_lifecycle_result_v1 *)(void *)source : &result;
+            gn_mvs_save_detail_v1 *detail_out = output_kind == 1u
+                ? (gn_mvs_save_detail_v1 *)(void *)source : &detail;
+            SDK_CHECK_STATUS("save.checked-boundary.media-overlap-rejected",
+                GN_STATUS_INVALID_ARGUMENT,
+                gn_load_mvs_v3_checked_v1(instance, &manifest,
+                    GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
+                    result_out, sizeof(result), detail_out, sizeof(detail)));
+            SDK_CHECK_TRUE("save.checked-boundary.media-preserved",
+                           memcmp(before, source, sizeof(before)) == 0);
+        }
+    }
+    SDK_CHECK_TRUE("save.checked-boundary.all-rejections-preserve-state",
+                   lifecycle_state_equal(instance, expected_state, expected_size));
+    SDK_CHECK_TRUE("save.checked-boundary.all-rejections-preserve-backing",
+                   gn_test_mvs_save_ram_address(instance) == backing);
+    SDK_CHECK_STATUS("save.checked-boundary.all-rejections-preserve-receipt",
+                     GN_STATUS_OK, lifecycle_ack(instance, &receipt));
+cleanup:
+    free(bundle);
+    free(expected_state);
+    gn_destroy(instance);
+}
+
 static void run_suite(const char *suite) {
     UnityBegin("tests/sdk/test_save_lifecycle.c");
     if (strcmp(suite, "repeat-import") == 0 ||
@@ -868,6 +970,7 @@ static void run_suite(const char *suite) {
             RUN_TEST(lifecycle_checked_discard_and_teardown);
             RUN_TEST(lifecycle_checked_candidate_oom_is_atomic);
             RUN_TEST(lifecycle_restore_rollback_and_staging_oom);
+            RUN_TEST(lifecycle_checked_barriers_and_input_aliases);
         }
     } else {
         (void)fprintf(stderr, "unknown sdk save lifecycle suite: %s\n", suite);

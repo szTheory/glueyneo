@@ -470,8 +470,9 @@ GN_API const char *gn_state_reason_string(gn_state_reason reason);
  * Baseline imports are authoritative startup operations and may be repeated
  * before the first guest instruction, while no guest or host work is pending.
  * The checked lifecycle calls take the host's resolution attestation; the core
- * cannot inspect host storage. REQUIRE_RESOLVED refuses unresolved host or core
- * work. ALLOW_DISCARD explicitly drops pending core SRAM only after a checked
+ * cannot inspect host storage. Both policies require host_work_resolved=1;
+ * REQUIRE_RESOLVED also refuses pending core SRAM. ALLOW_DISCARD drops pending
+ * core SRAM only after a checked
  * replacement succeeds; discarded_pending reports that loss and makes no
  * durable-completion claim. */
 GN_API gn_status gn_mvs_save_query_v1(

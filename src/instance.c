@@ -5004,9 +5004,9 @@ static gn_status gn_mvs_lifecycle_policy_check(
         return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
                                 GN_SAVE_FIELD_LIFECYCLE, 0u,
                                 GN_STATUS_INVALID_ARGUMENT);
-    if (policy == GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED &&
-        (host_work_resolved == 0u ||
-         (instance != NULL && instance->mvs_save.dirty != 0u)))
+    if (host_work_resolved == 0u ||
+        (policy == GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED &&
+         instance != NULL && instance->mvs_save.dirty != 0u))
         return gn_mvs_save_fail(detail,
             GN_MVS_SAVE_REASON_HOST_WORK_PENDING, GN_SAVE_FIELD_LIFECYCLE,
             0u, GN_STATUS_INVALID_STATE);
@@ -5018,13 +5018,11 @@ GN_API gn_status gn_load_mvs_v3_checked_v1(
     gn_mvs_save_lifecycle_policy_v1 policy, uint32_t host_work_resolved,
     gn_mvs_save_lifecycle_result_v1 *out_result, size_t result_size,
     gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    /* Reject every input/output alias before writing even diagnostic outputs.
+     * Region data remains caller-owned until candidate copying completes. */
     if (!gn_mvs_lifecycle_result_args_valid(instance, out_result, result_size,
-                                             detail, detail_size))
-        return GN_STATUS_INVALID_ARGUMENT;
-    memset(out_result, 0, sizeof(*out_result));
-    out_result->size = (uint32_t)sizeof(*out_result);
-    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
-    if (instance == NULL || manifest == NULL ||
+                                             detail, detail_size) ||
+        instance == NULL || manifest == NULL ||
         !gn_state_pointer_aligned(manifest, _Alignof(gn_mvs_manifest_v3)) ||
         !gn_state_range_valid(manifest, sizeof(*manifest)) ||
         gn_state_overlaps_owned(instance, manifest, sizeof(*manifest)) ||
@@ -5032,8 +5030,23 @@ GN_API gn_status gn_load_mvs_v3_checked_v1(
                                 sizeof(*manifest)) ||
         (detail != NULL && gn_state_ranges_overlap(
             detail, sizeof(*detail), manifest, sizeof(*manifest))))
-        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
-                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (manifest->region_count <= GN_MVS_V3_MAX_REGIONS) {
+        for (size_t index = 0u; index < manifest->region_count; ++index) {
+            const gn_mvs_region *region = &manifest->regions[index];
+            if (gn_state_ranges_overlap(out_result, sizeof(*out_result),
+                                        region->source, region->source_size) ||
+                (detail != NULL && gn_state_ranges_overlap(
+                    detail, sizeof(*detail), region->source,
+                    region->source_size)))
+                return GN_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->size = (uint32_t)sizeof(*out_result);
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (manifest->version != GN_MVS_MANIFEST_VERSION_ZOOM)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
     const gn_status policy_status = gn_mvs_lifecycle_policy_check(
         instance, policy, host_work_resolved, detail);
     if (policy_status != GN_STATUS_OK) return policy_status;

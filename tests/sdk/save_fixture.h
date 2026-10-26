@@ -14,6 +14,8 @@
 extern size_t public_save_guest_size(void);
 extern int public_save_guest_build(uint8_t *bundle, size_t capacity);
 
+int save_fixture_manifest_from_bundle(
+    const uint8_t *bundle, size_t bundle_size, gn_mvs_manifest_v3 *out_manifest);
 int save_fixture_load(gn_instance **out_instance);
 int save_fixture_load_with_allocator(gn_test_allocator *allocator,
                                      gn_instance **out_instance);

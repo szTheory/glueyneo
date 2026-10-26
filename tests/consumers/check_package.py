@@ -204,6 +204,9 @@ def inspect_exports(
 
 
 SAVE_API_EXPORTS = {
+    "gn_load_mvs_v3_checked_v1",
+    "gn_unload_checked_v1",
+    "gn_destroy_checked_v1",
     "gn_mvs_save_query_v1",
     "gn_mvs_save_export_v1",
     "gn_mvs_save_import_baseline_v1",
@@ -275,8 +278,18 @@ int main(void) {
             &detail, sizeof(detail)) != GN_STATUS_INVALID_STATE) return 6;
     if (gn_mvs_save_reason_string(GN_MVS_SAVE_REASON_NONE) == NULL) return 7;
 
-    gn_destroy(instance);
-    puts("SDK_SAVE_API pass symbols=6");
+    gn_mvs_save_lifecycle_result_v1 result;
+    if (gn_load_mvs_v3_checked_v1(instance, NULL,
+            GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+            &result, sizeof(result), &detail, sizeof(detail)) !=
+            GN_STATUS_INVALID_ARGUMENT) return 8;
+    if (gn_unload_checked_v1(instance, GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 0u,
+            &result, sizeof(result), &detail, sizeof(detail)) !=
+            GN_STATUS_INVALID_STATE) return 9;
+    if (gn_destroy_checked_v1(&instance, GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED,
+            1u, &result, sizeof(result), &detail, sizeof(detail)) !=
+            GN_STATUS_OK || instance != NULL) return 10;
+    puts("SDK_SAVE_API pass symbols=9");
     return 0;
 }
 """

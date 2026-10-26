@@ -85,7 +85,8 @@ does no filesystem I/O. The reference Darwin order and its limits are in
 The checked `gn_load_mvs_v3_checked_v1`, `gn_unload_checked_v1`, and
 `gn_destroy_checked_v1` calls accept `GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED`
 or `GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD`, plus a `host_work_resolved`
-attestation. The core cannot verify that claim against host storage.
+attestation. Both policies require resolved host work; discard applies only
+to pending core SRAM. The core cannot verify that claim against host storage.
 `discarded_pending` reports SRAM dropped by a successful checked transition;
 it does not mean the prior host transaction became durable. Checked destroy
 clears the caller's handle only when successful. Legacy load, unload, and

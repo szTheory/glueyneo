@@ -55,14 +55,17 @@ rejected export does not change payload or receipt bytes. The owner permits one
 caller at a time per instance. Renew the scope before relying on a new host
 lifetime, including after address reuse.
 
+Checked load rejects result/detail overlap with the manifest or any source
+region before writing outputs, and accepts only v3 manifests.
+
 The checked lifecycle policy is `GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED` or
 `GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD`. The checked calls take
 `host_work_resolved` as an explicit host attestation; the core cannot inspect
 the filesystem or know whether a prior rename/sync outcome is uncertain.
-`REQUIRE_RESOLVED` requires that attestation and refuses core-dirty SRAM with
-`GN_MVS_SAVE_REASON_HOST_WORK_PENDING`. `ALLOW_DISCARD` allows an unresolved
-host outcome and/or pending core SRAM, but reports core SRAM loss only after a
-replacement has been fully prepared and committed. On any rejected or
+Both policies require `host_work_resolved=1`; unresolved host work is refused
+with `GN_MVS_SAVE_REASON_HOST_WORK_PENDING`. `REQUIRE_RESOLVED` also refuses
+core-dirty SRAM. `ALLOW_DISCARD` permits discarding pending core SRAM, and
+reports that loss only after a replacement has been fully prepared and committed. On any rejected or
 out-of-memory replacement, the previous image, continuation, SRAM backing,
 and receipt eligibility remain intact. Checked unload and destroy have no
 fallible staging after policy acceptance; checked destroy sets
@@ -142,7 +145,7 @@ and blocks further commits, scope changes, and lifecycle transitions.
 | Successful ACK | Consumes only the exact latest current receipt; clears dirty and establishes baseline | Call only after complete host publication and namespace synchronization |
 | Rejected import, restore, or ACK | Does not copy SRAM or clean pending state | Stale, foreign, reordered, and duplicate receipts cannot clear dirty state |
 | Successful load replacement, unload, or destroy | Ends the old image's save ownership lifetime | Legacy signatures remain unchanged; resolve host work before replacement or unload |
-| Checked lifecycle transition | `REQUIRE_RESOLVED` refuses host attestation=false or dirty core state; `ALLOW_DISCARD` reports pending core SRAM loss only after success | Host supplies its unresolved-work attestation; a failed replacement leaves the existing image and receipt usable |
+| Checked lifecycle transition | Both policies refuse host attestation=false; `REQUIRE_RESOLVED` also refuses dirty core state; `ALLOW_DISCARD` reports pending core SRAM loss only after success | Host supplies its unresolved-work attestation; a failed replacement leaves the existing image and receipt usable |
 
 The ownership record is per `gn_instance`, outside guest snapshots and durable
 files. The image-to-owner pointer is non-owned and bound only when a candidate
