@@ -6,10 +6,10 @@ current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
 stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-10-26T22:08:35.889Z"
+last_updated: "2026-10-26T22:10:13.277Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 05 execution started
-state_head: e1ae5bd517672e38fdf0d5c44303c9bb69802dcd
+last_activity_desc: Phase 05 plan 05-01 complete; plan 05-02 ready
+state_head: 2ddc28ec7a0fe1cb500a73c0d61835e515349d04
 progress:
   total_phases: 4
   completed_phases: 1
@@ -33,14 +33,14 @@ See: .planning/PROJECT.md (updated 2026-10-26)
 Phase: 05 (Durable MVS backup RAM) — EXECUTING
 Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-10-26 — Phase 05 execution started
+Last activity: 2026-10-26 — Phase 05 plan 05-01 complete; plan 05-02 ready
 
 Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans executed: 11; Phase 04 accepted on 2026-10-26. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves, none executed; Phases 06–07 plan counts remain TBD.
+- v0.2 plans executed: 12; Phase 04 accepted on 2026-10-26 and Phase 05 P01 execution completed. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; P01 (3 tasks) is complete and P02–P04 remain. Phases 06–07 plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -99,7 +99,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 04]: Keep the A5 active-timer repair isolated to a dedicated state fixture variant.
 - [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
 - [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
-- [Phase 05]: D5-01–19 in phases/05-durable-mvs-backup-ram/05-CONTEXT.md govern save-only canonical medium, host-scope ACK provenance, additive save/discard lifecycle and synchronous ordered commits with uncertain-outcome barriers. Research, pattern mapping and plans 05-01–04 are complete. Independent revised plan check passed; its initial four-warning report is preserved under phase history. Two file-scope advisories are accepted with honest 12/14-path lists, at most five files per task and serial ownership. Documentation tasks now directly check their semantic/measured contracts. Planning coverage is 4/4 requirements and 19/19 decisions; the two spec-less unclassified assumptions and descriptorless prohibitions remain explicitly flagged. No Phase 05 runtime acceptance or plan execution is claimed.
+- [Phase 05]: D5-01–19 in 05-CONTEXT govern the save medium, host-scope ACK provenance, lifecycle and ordered commits with uncertain-outcome barriers. Research, plan check and plans 05-01–04 are complete; two scope advisories remain bounded by task. Planning covers 4/4 requirements and 19/19 decisions; spec-less assumptions and descriptorless prohibitions remain flagged. Plan 05-01 has executed; Phase 05 acceptance remains pending.
 - [Phase 05]: Durable save ID 1 identifies only MVS MSX SRAM; diagnostic and unsupported profiles remain ID 0, independent from snapshot, replay, media and ABI identities.
 - [Phase 05]: Save lineage is nonserialized instance state; callers provide fresh nonzero 16-byte scopes, and only the latest unconsumed receipt can be ACKed.
 - [Phase 05]: On Darwin, host ACK follows checked temp write, file sync/close, rename and directory sync/close; post-rename errors remain unresolved and block transitions.
@@ -107,18 +107,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 ### Pending Todos
 
-Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and
-31/31 automated UAT rows pass. No human check remains for that scope. Fresh
-Debug CTest 74/74, state 13/13 (2,580 assertions), ASan+UBSan 10/10, TSan 3/3
-(579,076 aggregate assertions), CI policy 2/2, current-source rights/content and
-private selected-scene continuation (31 assertions/four frames) pass.
+Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Next named step: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.
-Do not start it until the user continues. Plans 05-01 through 05-04 cover the
-guest/process tracer, native receipts/lifecycle, host faults/recovery and recurring
-verification/measured contracts. Durable backup RAM and actual frontend
-policies remain unqualified; AUD-02/03 remain Phase 07. Full-history content
-scanning remains deferred at `history-total-limit`.
+Next named step: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects the remaining plan 05-02 after the user continues. Plan 05-01 passed its process and docs checks; Phase 05 and SAVE-01–04 remain unaccepted. Plans 05-02–04 cover receipts/lifecycle, host recovery and recurring verification. AUD-02/03 remain Phase 07; full-history scanning remains deferred at `history-total-limit`.
 
 ### Blockers/Concerns
 
@@ -143,30 +134,14 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T22:08:35.721Z
+Last session: 2026-10-26T22:10:13.070Z
 Stopped at: Completed 05-01-PLAN.md
 Resume file: None
 
-All 11 Phase 04 plans, including final plan 04-11, are complete. The independent
-current verdict supersedes the preserved initial failed report; WR-02 and WR-03
-are closed by the executed repairs and current regressions. Historical RED,
-rights and freshness failures remain in their original records. WR-01 remains
-nonblocking range hardening with bounded arithmetic, as assessed by the verifier.
-The earlier private-config unavailability is superseded by this runtime's pass.
-Unrelated pre-existing workspace changes remain unstaged.
+Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects plan 05-02 after continuation.
 
-Phase 04 is **complete**. No mandatory human UAT, unchanged repair replay or new
-Phase 04 gap plan remains. Preserve the source-bound scope in 04-UAT.md and
-04-VERIFICATION.md. Phase 05 planning is complete through plan 05-04, with
-independent [plan verification](phases/05-durable-mvs-backup-ram/05-PLAN-CHECK.md)
-and 23/23 requirement/decision items covered. Phase 05 itself is **incomplete**:
-0/4 plans executed, SAVE-01–04 pending, validation strategy draft. Pause here
-for the user and model checkpoint before execution. Research's disposable
-filesystem probe establishes syscall acceptance/ordinary reopen only, not
-crash recovery or durable-save acceptance. The execution plans target zero
-required human UAT through causal guest, native boundary and host recovery
-checks; measured support/loss windows remain to be established there.
+Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plan 05-01 is **complete** (3/3 tasks); plans 05-02–04 remain. Phase 05 itself is **incomplete**, SAVE-01–04 remain pending phase acceptance, and its validation strategy is draft. The disposable filesystem probe covers ordinary reopen only, not crash recovery. Pause here before the next plan; measured support/loss windows remain to be established.

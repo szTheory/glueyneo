@@ -152,9 +152,9 @@ allocator metadata, compiler frames and RSS remain outside the accepted claim.
 Phase 05 discussion, research and planning are complete: plans 05-01 through
 05-04, ten tasks, four serial waves. The revised independent plan check passed;
 all four SAVE requirements and 19 decisions are covered. Two file-scope
-advisories are accepted with bounded per-task ownership. No Phase 05 plan has
-executed and SAVE-01–04 remain unqualified. Pause at the planning boundary
-before execution.
+advisories are accepted with bounded per-task ownership. Plan 05-01 is complete;
+plans 05-02–04 remain, and SAVE-01–04 are pending phase acceptance. Pause after
+05-01 before continuing to the next plan.
 
 ## Next milestone outline
 
