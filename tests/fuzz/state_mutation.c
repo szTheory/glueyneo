@@ -660,6 +660,105 @@ static int state_mutation_find_ym_reason(
     return 0;
 }
 
+static void state_mutation_ym_relation_bounds_accepted_test(void) {
+    SDK_CASE("sdk.state.hostile.ym-relation-bounds-accepted");
+    ym2610_candidate_callbacks callbacks = {0};
+    ym2610_candidate *candidate = NULL;
+    uint8_t *bytes = NULL;
+    size_t state_size = 0u;
+    size_t written = 0u;
+    ym2610_candidate_state_detail detail;
+    SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-candidate-create",
+        YM2610_CANDIDATE_OK,
+        ym2610_candidate_create(&callbacks, NULL, &candidate));
+    if (candidate == NULL) goto cleanup;
+    SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-size",
+        YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_size(candidate, &state_size));
+    bytes = (uint8_t *)malloc(state_size);
+    SDK_CHECK_TRUE("sdk.state.hostile.ym-bounds-storage", bytes != NULL);
+    if (bytes == NULL) goto cleanup;
+
+    for (uint32_t timer = 0u; timer < 2u; ++timer) {
+        uint64_t timer_bound = 0u;
+        uint64_t busy_bound = 0u;
+        const uint64_t expected_timer_bound = timer == 0u
+            ? UINT64_C(147456) : UINT64_C(589824);
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-reset",
+            YM2610_CANDIDATE_OK, ym2610_candidate_reset(candidate));
+        if (timer == 0u) {
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-value-low",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 0u, 0x24u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-value-low-data",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 1u, 0u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-value-high",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 0u, 0x25u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-value-high-data",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 1u, 0u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-control",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 0u, 0x27u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-a-control-data",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 1u, 0x05u));
+        } else {
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-b-value",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 0u, 0x26u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-b-value-data",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 1u, 0u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-b-control",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 0u, 0x27u));
+            SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-b-control-data",
+                YM2610_CANDIDATE_OK,
+                ym2610_candidate_write(candidate, 1u, 0x0au));
+        }
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-timer-accessor",
+            YM2610_CANDIDATE_OK,
+            ym2610_candidate_state_timer_bound(timer, &timer_bound));
+        SDK_CHECK_U64("sdk.state.hostile.ym-bounds-timer-value",
+                      expected_timer_bound, timer_bound);
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-busy-accessor",
+            YM2610_CANDIDATE_OK,
+            ym2610_candidate_state_busy_bound(&busy_bound));
+        SDK_CHECK_U64("sdk.state.hostile.ym-bounds-busy-value", 192u,
+                      busy_bound);
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-capture",
+            YM2610_CANDIDATE_OK,
+            ym2610_candidate_state_capture(candidate, bytes, state_size,
+                                          &written));
+        SDK_CHECK_TRUE("sdk.state.hostile.ym-bounds-capture-complete",
+                       written == state_size);
+        SDK_CHECK_U64("sdk.state.hostile.ym-bounds-captured-timer-active", 1u,
+                      bytes[40u + timer]);
+
+        const uint64_t now = read_u64be(bytes + 8u);
+        SDK_CHECK_TRUE("sdk.state.hostile.ym-bounds-clock-no-overflow",
+            now <= UINT64_MAX - timer_bound &&
+            now <= UINT64_MAX - busy_bound);
+        write_u64be(bytes + 24u + 8u * timer, now + timer_bound);
+        write_u64be(bytes + 16u, now + busy_bound);
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-exact-maximum-accepted",
+            YM2610_CANDIDATE_OK,
+            ym2610_candidate_state_validate(bytes, state_size, &detail));
+
+        write_u64be(bytes + 16u, 0u);
+        SDK_CHECK_STATUS("sdk.state.hostile.ym-bounds-expired-busy-accepted",
+            YM2610_CANDIDATE_OK,
+            ym2610_candidate_state_validate(bytes, state_size, &detail));
+    }
+
+cleanup:
+    free(bytes);
+    ym2610_candidate_destroy(candidate);
+}
+
 void state_mutation_hostile_matrix_test(void) {
     SDK_CASE("sdk.state.hostile.outer-and-nested-matrix");
     gn_instance *target = NULL;
@@ -748,6 +847,7 @@ void state_mutation_hostile_matrix_test(void) {
                    active_timer < 2u);
     SDK_CHECK_TRUE("sdk.state.hostile.matrix-finds-inactive-ym-timer",
                    inactive_timer < 2u);
+    state_mutation_ym_relation_bounds_accepted_test();
 
     /* Direct nested length controls prove the YM parser's underflow and
      * exact-consumption errors independently of the fixed outer descriptor. */

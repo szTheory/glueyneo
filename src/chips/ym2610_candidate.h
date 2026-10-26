@@ -183,6 +183,10 @@ YM2610_CANDIDATE_API ym2610_candidate_status
 ym2610_candidate_state_irq_line(const ym2610_candidate *candidate,
                                 uint8_t *out_asserted);
 YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_timer_bound(uint32_t timer, uint64_t *out_bound);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_state_busy_bound(uint64_t *out_bound);
+YM2610_CANDIDATE_API ym2610_candidate_status
 ym2610_candidate_state_rebind(ym2610_candidate *staged,
                               const ym2610_candidate_callbacks *callbacks,
                               void *userdata);
@@ -192,6 +196,8 @@ ym2610_candidate_state_rebind(ym2610_candidate *staged,
 typedef int (*ym2610_candidate_test_operation)(void *userdata);
 YM2610_CANDIDATE_API void
 ym2610_candidate_test_bypass_next_state_validation(void);
+YM2610_CANDIDATE_API void
+ym2610_candidate_test_bypass_next_state_relation(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_create_oom(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_probe_read(
     ym2610_candidate *candidate, uint32_t access, uint32_t address);

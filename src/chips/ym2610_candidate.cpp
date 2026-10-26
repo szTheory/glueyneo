@@ -14,6 +14,13 @@ namespace {
 
 constexpr uint32_t kMaxClocksPerCall = 1000000u;
 constexpr uint32_t kClocksPerSample = 16u;
+constexpr uint64_t kYmTimerMaxDuration[2] = {
+    UINT64_C(1024) * ymfm::ym2610::fm_engine::OPERATORS * UINT64_C(6),
+    UINT64_C(4096) * ymfm::ym2610::fm_engine::OPERATORS * UINT64_C(6)
+};
+constexpr uint64_t kYmBusyMaxDuration = UINT64_C(32) * UINT64_C(6);
+static_assert(ymfm::ym2610::fm_engine::OPERATORS == 24u,
+              "YM2610 timer bounds require the six-channel, 24-operator OPN-A engine");
 
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 struct allocation_control {
@@ -27,6 +34,7 @@ struct allocation_control {
 
 thread_local allocation_control *active_allocation_control = nullptr;
 thread_local bool bypass_next_state_validation = false;
+thread_local bool bypass_next_state_relation = false;
 
 class allocation_scope {
 public:
@@ -611,6 +619,40 @@ ym2610_candidate_state_reason traverse_state(
     return state_reason(state.failure());
 }
 
+ym2610_candidate_state_reason check_wrapper_chip_relation(
+    const ym2610_candidate *candidate, size_t *field_offset) {
+    if (field_offset != nullptr) *field_offset = 0u;
+    if (candidate == nullptr || field_offset == nullptr)
+        return YM2610_CANDIDATE_STATE_REASON_ARGUMENT;
+
+    uint64_t now = 0u;
+    uint64_t busy_end = 0u;
+    uint64_t timer_due[2] = {0u, 0u};
+    bool timer_active[2] = {false, false};
+    candidate->interface.state_clock(now, busy_end, timer_due, timer_active);
+    if (!(busy_end <= now || busy_end - now <= kYmBusyMaxDuration)) {
+        *field_offset = 16u;
+        return YM2610_CANDIDATE_STATE_REASON_INVARIANT;
+    }
+
+    for (uint32_t timer = 0u; timer < 2u; ++timer) {
+        const bool chip_running =
+            candidate->chip.fm_engine_state().timer_running(timer) != 0u;
+        if (timer_active[timer] != chip_running) {
+            *field_offset = 40u + timer;
+            return YM2610_CANDIDATE_STATE_REASON_INVARIANT;
+        }
+    }
+    for (uint32_t timer = 0u; timer < 2u; ++timer) {
+        if (timer_active[timer] && timer_due[timer] > now &&
+            timer_due[timer] - now > kYmTimerMaxDuration[timer]) {
+            *field_offset = 24u + 8u * timer;
+            return YM2610_CANDIDATE_STATE_REASON_INVARIANT;
+        }
+    }
+    return YM2610_CANDIDATE_STATE_REASON_NONE;
+}
+
 ym2610_candidate_state_reason measure_state(const ym2610_candidate *candidate,
                                              size_t *size) {
     ymfm::ymfm_saved_state state(size);
@@ -861,6 +903,22 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_size(
     }
 }
 
+extern "C" ym2610_candidate_status ym2610_candidate_state_timer_bound(
+    uint32_t timer, uint64_t *out_bound) {
+    if (out_bound != nullptr) *out_bound = 0u;
+    if (out_bound == nullptr || timer >= 2u)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    *out_bound = kYmTimerMaxDuration[timer];
+    return YM2610_CANDIDATE_OK;
+}
+
+extern "C" ym2610_candidate_status ym2610_candidate_state_busy_bound(
+    uint64_t *out_bound) {
+    if (out_bound == nullptr) return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    *out_bound = kYmBusyMaxDuration;
+    return YM2610_CANDIDATE_OK;
+}
+
 extern "C" ym2610_candidate_status ym2610_candidate_state_capture(
     const ym2610_candidate *candidate, uint8_t *destination, size_t capacity,
     size_t *written) {
@@ -911,6 +969,10 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
     const bool bypass_validation =
         std::exchange(bypass_next_state_validation, false);
+    const bool bypass_relation =
+        std::exchange(bypass_next_state_relation, false);
+#else
+    constexpr bool bypass_relation = false;
 #endif
     if (staged != nullptr) *staged = nullptr;
     set_state_detail(detail, YM2610_CANDIDATE_STATE_REASON_NONE, 0u, 0u);
@@ -937,6 +999,17 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
         if (reason != YM2610_CANDIDATE_STATE_REASON_NONE) {
             delete candidate;
             return state_status(reason);
+        }
+        if (!bypass_relation) {
+            size_t field_offset = 0u;
+            const ym2610_candidate_state_reason relation_reason =
+                check_wrapper_chip_relation(candidate, &field_offset);
+            if (relation_reason != YM2610_CANDIDATE_STATE_REASON_NONE) {
+                set_state_detail(detail, relation_reason, field_offset,
+                                 state.consumed());
+                delete candidate;
+                return state_status(relation_reason);
+            }
         }
         *staged = candidate;
         return YM2610_CANDIDATE_OK;
@@ -985,6 +1058,10 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_rebind(
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 extern "C" void ym2610_candidate_test_bypass_next_state_validation(void) {
     bypass_next_state_validation = true;
+}
+
+extern "C" void ym2610_candidate_test_bypass_next_state_relation(void) {
+    bypass_next_state_relation = true;
 }
 
 extern "C" ym2610_candidate_status ym2610_candidate_test_create_oom(void) {
