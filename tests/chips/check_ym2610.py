@@ -18,14 +18,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "81aec25ccbb98f4873a255f7551ac4dadac59b4a"
 FILES = {
-    "src/ymfm.h": "f5ab6fed63c8669abab8403e0e93132e1dad0ae4d8e4954e7836ab9e5b228405",
-    "src/ymfm_adpcm.cpp": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-    "src/ymfm_adpcm.h": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-    "src/ymfm_fm.h": "1b27bfb7fa4963d7c54cb06fd9bf659450362d8ed496c6af7d487b068cac45c9",
-    "src/ymfm_fm.ipp": "4fb7fe59d4494a19e9f9c7888eb644a63d86e109fdefb27a8117bf6a5f6ab4b9",
-    "src/ymfm_opn.cpp": "d4f5b1bb05dbd697e9bc428fe6bcf208436bcece451dc48832365e034803ffbe",
-    "src/ymfm_opn.h": "e32dc9432f0c79a008e952a1af5d03ebc330353c14592f2fde1b8f91d5ee4ed6",
-    "src/ymfm_ssg.cpp": "73a3028a77f13f3769b7705079659eb8325431a67b8164ded25e12f324f42bfd",
+    "src/ymfm.h": "94a7ffc0e2034a18bab58aaed80006bd715a7453e9e5eed735a205134e25f398",
+    "src/ymfm_adpcm.cpp": "5c4ac7688163e3d13808964ff34391528339434489a7b91b24327aedeae8aedf",
+    "src/ymfm_adpcm.h": "7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47",
+    "src/ymfm_fm.h": "2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2",
+    "src/ymfm_fm.ipp": "ee34c061329ad0cdd9fea0acb6257a7283639fc2f1b437b112f2856041e81ff3",
+    "src/ymfm_opn.cpp": "35db4516a0eae17962d815dc35369bb179c8a242387203f2e58eda3252a09ffa",
+    "src/ymfm_opn.h": "53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c",
+    "src/ymfm_ssg.cpp": "bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196",
     "src/ymfm_ssg.h": "27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584",
 }
 
