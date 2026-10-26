@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-07-PLAN.md
-last_updated: "2026-10-26T03:32:41.924Z"
+stopped_at: Completed 04-08-PLAN.md
+last_updated: "2026-10-26T05:00:18.071Z"
 last_activity: 2026-10-26
-last_activity_desc: Completed Phase 04 Plan 04-07
-state_head: e57a000a62be9599767ba42e11859626e157f64d
+last_activity_desc: Completed Phase 04 Plan 04-08
+state_head: 5607a0afd0ff629a0b9d31cdc172d8af9345a1f4
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 8 of 8
-Status: Ready to execute
-Last activity: 2026-10-26 — Completed Phase 04 Plan 04-07
+Plan: 8 of 8 complete
+Status: Awaiting phase-level verification
+Last activity: 2026-10-26 — Completed Phase 04 Plan 04-08
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
 - v0.2 plans completed: 7; execution time: 220m07s; average duration: 31m27s.
-- Phase 04: 8 plans / 17 tasks / 7 waves; 7 plans and 15 tasks executed. Later phase plan counts remain TBD.
+- Phase 04: 8 plans / 17 tasks / 7 waves; all 8 plans and 17 tasks executed. Phase-level verification remains pending. Later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -55,6 +55,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P06 | 56m | 2 tasks | 27 files |
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
+| Phase 04 P08 | 79m | 2 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -86,10 +87,13 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: Measure actual restore staging sites and requested bytes rather than deriving a memory bound from encoded length.
 - [Phase 04]: Record source revision and source-content hashes as build freshness/provenance; keep native import gates on schema, profile, configuration and normalized media identity.
 - [Phase 04]: Register cross-build CTest only when both full-SDK Debug and Release runners exist; resolve and reject identical paths before execution, with no recursive build.
+- [Phase 04]: Reuse existing CI runner lanes and preserve fail-safe full verification for unknown paths.
+- [Phase 04]: Keep selected-scene continuation evidence local and bind it to current source, media, and configuration identities.
+- [Phase 04]: Report requested-byte measurements separately from aggregate peak memory and leave unmeasured staging/decode bounds open.
 
 ### Pending Todos
 
-Plan 04-07 is complete; current position is plan 8 of 8, ready to execute. Phase 04 remains incomplete pending Plan 04-08 and phase-level verification. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. Plan 04-07 adds fresh-process evidence and one named Debug/Release continuation pair; it does not establish broader platform or package support. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
+Plan 04-08 is complete; Phase 04 remains incomplete pending phase-level verification. All five Phase 04 requirements remain pending until the phase goal is verified. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. Plan 04-07 adds fresh-process evidence and one named Debug/Release continuation pair; it does not establish broader platform or package support. Plan 04-08 adds public state CI/sanitizer and private selected-scene continuation evidence, with aggregate staging/decode bounds still open. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
 
 ### Blockers/Concerns
 
@@ -114,12 +118,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T03:32:41.904Z
-Stopped at: Completed 04-07-PLAN.md
+Last session: 2026-10-26T05:00:18.050Z
+Stopped at: Completed 04-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 Plan 04-07 is complete; Phase 04 remains in progress with 7/8 plans executed, and Plan 04-08 is next. Plans 04-05 through 04-07 now cover future-observation/ownership witnesses, hostile nested rejection, actual C/C++ restore allocation-failure unwind, genuine fresh-process continuation, and one named bidirectional full-SDK Debug/Release pair. Restore requested-byte measurements are recorded in the 04-06 summary; allocator metadata, stack use and broader profile limits remain outside that measurement. The full sdk-debug suite passed 74/74 in 331.02 seconds; the one passing platform/compiler pair and exact identities are recorded in the 04-07 summary. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha` to execute Plan 04-08 and phase-level verification when this plan boundary is released.
+Phase 04 Plan 04-08 is complete; Phase 04 remains in progress with all 8/8 plans executed. All five Phase 04 requirements remain pending until phase-level verification. The full Debug CTest suite passed 74/74 in 292.62 seconds; the selected private MVS continuation and public process exchange passed on the named Darwin arm64/AppleClang toolchain. Peak RSS, allocator metadata, stack use, aggregate staging peak and worst-case decode-work bounds remain unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` to verify the Phase 04 goal; do not start Phase 05 until that workflow boundary is released.

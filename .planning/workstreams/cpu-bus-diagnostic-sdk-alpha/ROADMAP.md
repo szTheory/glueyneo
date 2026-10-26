@@ -36,7 +36,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 7/8 plans executed
+**Plans**: 8/8 plans executed
 
 Plans:
 **Wave 1**
@@ -59,7 +59,7 @@ Plans:
 - [x] 04-07-PLAN.md — Fresh processes and bidirectional full-SDK Debug/Release exchange
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 04-08-PLAN.md — Public CI/sanitizers and separate selected private-scene evidence
+- [x] 04-08-PLAN.md — Public CI/sanitizers and separate selected private-scene evidence
 
 ### Phase 05: Durable MVS backup RAM
 
@@ -114,12 +114,12 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 7/8 | In Progress; ready to execute | - |
+| 04. Native playable continuation | v0.2 | 8/8 | In Progress; ready to execute | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** Phase 04 planning is complete for plans 04-01 through 04-08; independent plan verification passed. Phase 04 itself is incomplete (7/8 plans executed); Plan 04-08 is next. Plan 04-07 proves fresh-process continuation and one bidirectional full-SDK Debug/Release pair; its compatibility matrix is limited to the named Darwin arm64/AppleClang build. Plan 04-06 measured restore allocation sites on the synthetic public fixture; allocator metadata, stack use and broader profile limits remain outside that measurement. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha` when this plan boundary is released.
+**Next step:** All plans 04-01 through 04-08 are complete; Phase 04 itself remains incomplete pending phase-level verification, and all five Phase 04 requirements remain pending. Plan 04-07 proves fresh-process continuation and one bidirectional full-SDK Debug/Release pair; its compatibility matrix is limited to the named Darwin arm64/AppleClang build. Plan 04-08 adds public state CI/sanitizer and local selected-scene continuation evidence. Plan 04-06 measurements exclude allocator metadata, stack use and broader profile limits; peak RSS, aggregate staging peak and worst-case decode-work bounds remain unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after this plan boundary is released; do not advance to Phase 05 until phase verification completes.
 
 ## Next milestone outline
 
