@@ -450,11 +450,12 @@ reports `CPU_STATE`, section `MVS_YM2610`, field `9` (`INVARIANT`), and the
 offset of the offending wrapper flag; recipes
 `state.ym.timer-running-without-active` and
 `state.ym.timer-active-without-running` exercise the two directions.
-For active timers, the deadline must be strictly after `now` and no farther
-than 147456 clocks for timer A or 589824 clocks for timer B. The upper bounds
-are enforced by `check_wrapper_chip_relation`; the staged YM detail is
-`INVARIANT` (field `9`) in `MVS_YM2610`, with the offset at the offending
-deadline. Recipe `state.ym.timer-due-beyond-period` exercises the upper bound.
+The YM traversal requires an active timer deadline to be strictly after `now`.
+For a future active deadline, `check_wrapper_chip_relation` also rejects values
+more than 147456 clocks after `now` for timer A or 589824 clocks after `now`
+for timer B. The staged YM detail is `INVARIANT` (field `9`) in
+`MVS_YM2610`, with the offset at the offending deadline; recipe
+`state.ym.timer-due-beyond-period` exercises the upper bound.
 The YM busy deadline may be expired, but if it is in the future it must be no
 more than 192 clocks after `now`. A failure reports the same YM section,
 `INVARIANT` field, and the `busy_end` offset; recipe

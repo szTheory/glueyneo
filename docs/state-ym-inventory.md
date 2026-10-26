@@ -61,7 +61,7 @@ diagnostics restart empty and the destination owner supplies its own bindings.
 | ADPCM-A | `0x30` register bytes and six channels: playing, nibble, current byte/address, accumulator, step index | Playing/nibble are 0/1; byte is `<= 0xff`; address is `<= 0x1000000` (the pinned 8-bit-shift one-past-end sentinel); accumulator is `0..0xfff`; step index is `0..48`. |
 | ADPCM-B | `0x11` register bytes and channel status, nibble, byte, dummy-read count, position/address, current/previous accumulator, step | Status uses only EOS/BRDY/PLAYING bits; nibble `<= 1`; dummy-read `<= 2`; position `<= 0xffff`; address `<= 0xffffff`; accumulators are signed 16-bit; step is within pinned `STEP_MIN..STEP_MAX` (`127..24576`). |
 | Held YM2610 FM output | Output lanes in `m_last_fm.data` | Preserved because it can be consumed by the next output call even when no new FM sample is generated at the capture point. |
-| Candidate wrapper | Clock/timer/register state above | `total_clocks == now`; remainder is `< 16` and equals total clocks modulo 16. Active deadlines are in the timer-specific windows above; wrapper active flags match chip timer-running in both directions; future `busy_end` is bounded to 192 clocks. These wrapper/chip relations are checked by `check_wrapper_chip_relation` and mapped below. |
+| Candidate wrapper | Clock/timer/register state above | `total_clocks == now`; remainder is `< 16` and equals total clocks modulo 16. Traversal requires each active deadline to be after `now`; `check_wrapper_chip_relation` enforces the timer-specific upper bounds and matches wrapper active flags to chip timer-running in both directions. Future `busy_end` is bounded to 192 clocks. |
 
 ## Relation enforcement map
 
@@ -70,7 +70,7 @@ diagnostics restart empty and the destination owner supplies its own bindings.
 | `sound.ym_irq` equals the staged chip IRQ state. | `gn_state_mvs_ym_irq_relation_valid` | `state.sound.ym-irq-mismatch` |
 | The chip timer is running while the wrapper's `timer_active` is false. | `check_wrapper_chip_relation` | `state.ym.timer-running-without-active` |
 | The wrapper's `timer_active` is true while the chip timer is not running. | `check_wrapper_chip_relation` | `state.ym.timer-active-without-running` |
-| Each active timer deadline is after `now` and within its source-derived maximum: 147456 clocks for A and 589824 for B. | `check_wrapper_chip_relation` | `state.ym.timer-due-beyond-period` |
+| A future active timer deadline does not exceed its source-derived maximum: 147456 clocks for A and 589824 for B. | `check_wrapper_chip_relation` | `state.ym.timer-due-beyond-period` |
 | A future `busy_end` is no more than 192 clocks after `now`; expired values are accepted. | `check_wrapper_chip_relation` | `state.ym.busy-end-beyond-window` |
 
 The YM relation validators run on the staged candidate before live state is
