@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-10-25T23:37:14.857Z"
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-10-26T00:18:09.000Z"
 last_activity: 2026-10-25
 last_activity_desc: Phase 04 execution started
-state_head: 4319f727fbd0284b0004957b19d0c2cbc5dc073a
+state_head: 17cecdd8ed568c68e0607c7ebe960dce10d34dda
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-10-25 — Phase 04 execution started
 
@@ -49,6 +49,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 |------|----------|-------|-------|
 | Phase 04 P01 | 32min | 3 tasks | 14 files |
 | Phase 04 P02 | 18m03s | 2 tasks | 8 files |
+| Phase 04 P03 | 37m32s | 2 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,9 @@ Machine-observable acceptance targets zero required human UAT in all phases; no 
 - [Phase 04]: Keep callbacks and userdata out of canonical bytes; rebind only a healthy destination before allocation-free apply.
 - [Phase 04]: Compile allocation failpoint hooks only into z80_admission_test with caller-owned per-invocation counters.
 - [Phase 04]: Keep floooh/chips z80.h unchanged at its pinned revision and verify the digest with generated-step inventory.
+- [Phase 04]: Keep GYM1 v1 as a private checked YM continuation seam; public MVS state remains unsupported until board integration.
+- [Phase 04]: Persist held YM2610 FM output and SSG resampler output/phase because both affect subsequent samples.
+- [Phase 04]: Keep YMFM allocation fault injection test-only and fail the C boundary without crossing C++ exceptions.
 
 ### Pending Todos
 
@@ -96,8 +100,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-25T23:37:14.841Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-10-26T00:18:08.985Z
+Stopped at: Completed 04-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
