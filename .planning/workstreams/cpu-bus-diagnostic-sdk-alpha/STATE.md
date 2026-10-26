@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-10-26T22:10:13.277Z"
+stopped_at: Wave 1 complete after independent repair review; ready-wave gate requires next invocation for 05-02
+last_updated: "2026-10-26T22:47:23.345Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 05 plan 05-01 complete; plan 05-02 ready
-state_head: 2ddc28ec7a0fe1cb500a73c0d61835e515349d04
+last_activity_desc: Phase 05 plan 05-01 and wave repair review complete; 1/4 plans executed; 05-02 next
+state_head: f1de5bc37c3735b7996cb269a8ce9e8358f93469
 progress:
   total_phases: 4
   completed_phases: 1
@@ -73,7 +73,7 @@ Planning v0.2 is distinct from public package v0.2.1. The user explicitly confir
 PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on 2026-10-26. Phase 04 closes all 31 UAT rows automatically, including nonzero audio/timer/filter state, fresh-process/isolation, nested hostile-input/atomic rejection and the selected local scene. The current [UAT](phases/04-native-playable-continuation/04-UAT.md) records commands, covered identity and reopening triggers. Do not request confirmation or repeat unchanged campaigns; rerun only affected checks after relevant implementation/input/environment/criteria changes or a concrete regression. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
 - [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. The bounded native scope is now accepted; wider machine support is not claimed.
 - [Phase 04 planning baseline, superseded by plan 04-04]: Diagnostic v1 began with only diagnostic CPU and mapped RAM. Plan 04-04 integrates bounded MVS MSX state; the current schema, implementation limits, and outstanding qualification are described in the native-state contract.
-- [Phase 04]: Media, format, replay, ABI, profile, and configuration identities have independent meanings; durable-save identity remains unsupported.
+- [Phase 04 historical baseline, superseded by 05-01]: Snapshot/replay/ABI identities remain independent; Phase 05 implements durable save ID 1 only for bounded MVS MSX SRAM, with phase acceptance pending.
 - [Phase 04]: State application preserves destination host bindings and clears only observation history whose observer contract permits it.
 - [Phase 04]: The pinned Z80 step labels are contiguous 0..1708; reject out-of-domain steps and source-derived cross-field violations.
 - [Phase 04]: Keep callbacks and userdata out of canonical bytes; rebind only a healthy destination before allocation-free apply.
@@ -134,9 +134,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T22:10:13.070Z
-Stopped at: Completed 05-01-PLAN.md
-Resume file: None
+Last session: 2026-10-26T22:47:23.345Z
+Stopped at: Wave 1 / plan 05-01 complete; installed ready-wave gate requires a fresh execute invocation for 05-02
+Resume file: phases/05-durable-mvs-backup-ram/05-02-PLAN.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
@@ -144,4 +144,8 @@ Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR
 
 `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects plan 05-02 after continuation.
 
-Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plan 05-01 is **complete** (3/3 tasks); plans 05-02–04 remain. Phase 05 itself is **incomplete**, SAVE-01–04 remain pending phase acceptance, and its validation strategy is draft. The disposable filesystem probe covers ordinary reopen only, not crash recovery. Pause here before the next plan; measured support/loss windows remain to be established.
+Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plan 05-01 is **complete** (3/3 tasks); plans 05-02–04 remain. Phase 05 itself is **incomplete**, SAVE-01–04 remain pending phase acceptance, and its validation strategy is draft. The disposable filesystem probe covers ordinary reopen only, not crash recovery. The installed execute-phase ready-wave gate says a plan not ready at initialization must not be dispatched in that run; 05-02 depended on then-incomplete 05-01, 05-03 on 05-02, and 05-04 on 05-03. Resume with the command above. Measured support/loss windows remain to be established.
+
+## Wave 1 Repair Evidence
+
+Independent review is clean at code `f1de5bc3`; all six findings across two review iterations are repaired and both earlier reports are preserved in phase history. Final process/docs checks pass 10/10 with 150 documentation assertions. Builds and an affected integration rerun passed 8/8 at `82fd428b`; follow-up host-only fixes passed the process/docs checks at `f1de5bc3`. The original full-suite failure remains 89/94 (exit 8, 410.72 seconds); all five failed checks passed after repair/rebuild. See 05-REVIEW.md and 05-REVIEW-FIX.md for identities, commands, limitations and the final resume check. Windows/MSVC execution remains unverified; non-Darwin host tests explicitly skip. No additional human gate is required for the covered automated behaviors.

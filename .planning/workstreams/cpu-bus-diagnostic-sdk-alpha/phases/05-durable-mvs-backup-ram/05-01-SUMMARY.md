@@ -181,3 +181,20 @@ Plan 05-01 is complete. The workstream is updated to Plan 05-02; Phase 05 remain
 
 - Summary file exists at the expected active-workstream path.
 - All six task commits are ancestors of the current HEAD.
+
+## Post-wave independent review and repairs
+
+The original implementation summary above remains tied to its recorded task identities. Independent review found four issues, then two follow-up warnings; all six are resolved by the clean review at code `f1de5bc37c3735b7996cb269a8ce9e8358f93469`. Original reports are preserved under `history/05-REVIEW-initial.md` and `history/05-REVIEW-iteration-2.md`; `05-REVIEW-FIX.md` records exact repair commits, failures, commands and limitations.
+
+- `5afb0ed5`: non-Darwin unsupported host stub and explicit CTest skip; source inventory refreshed. MSVC itself remains unverified.
+- `a54ae11d`: distinct missing first save versus invalid/unreadable existing save, with zero-SRAM startup regression.
+- `4a4848c1`: immutable unresolved transaction retention, transition gate, explicit durable retry and deliberate discard.
+- `24a94769`: bounded concurrent output capture with overflow termination/reaping and timeout regressions.
+- `addbfef0`: six public save exports and relocated static/shared consumer calls. This narrow integration repair pulls necessary wiring forward from 05-04 without executing that plan.
+- `82fd428b`: intentional MVS durable-save ID expectation 1; diagnostic remains 0.
+- `935adde9`: observation capacity cannot prevent repeated sync retry/ACK; eight failed attempts then successful ninth tested.
+- `f1de5bc3`: nonblocking authoritative open and explicit real-FIFO rejection before timeout.
+
+The configured post-wave `owned-debug` build passed. Its full CTest run exited 8 with 89/94 passing in 410.72 seconds; the unchanged log remains `build/sdk-debug/05-01-wave-tests.log`. Failed rows were MVS identity, stale peer build freshness, stale source inventory and two shared-package export checks. After actual repairs and fresh Debug/Release/owned builds at `82fd428b`, the affected rerun passed 8/8 including all five failed rows and a fixture dependency. Unchanged expensive gameplay campaigns were not repeated. Final host-only repairs at `f1de5bc3` passed process/docs 10/10 plus 150 documentation assertions and targeted CTest 1/1.
+
+Plan 05-01 / wave 1 is complete; Phase 05 remains incomplete (1/4 plans), and SAVE-01–04 remain pending. The installed `execute-phase/steps/ready-wave-gate.md` disallows dispatching plans that lacked predecessor completion at invocation initialization. Thus 05-02–04 were not started. Next: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`, selecting 05-02. This gate is workflow routing, not a new permission requirement for routine development runs.
