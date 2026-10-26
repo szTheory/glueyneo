@@ -1,4 +1,17 @@
 /* SPDX-License-Identifier: MIT; original persistence diagnostic guest. */
+#if !defined(__APPLE__)
+
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    fputs("save.process.unsupported: Darwin host commit protocol required\n", stderr);
+    return 77;
+}
+
+#else
+
 #include "glueyneo/glueyneo.h"
 #include "sdk_private.h"
 
@@ -738,3 +751,5 @@ int main(int argc, char **argv) {
     if (mode == NULL || save_path == NULL) return 2;
     return run_process(mode, use_b, save_path, skip_import);
 }
+
+#endif

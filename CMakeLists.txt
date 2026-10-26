@@ -1118,10 +1118,17 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 300
     PROCESSORS 2
   )
-  add_test(NAME sdk_save_process
-    COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_process.py
-            --mode process --runner $<TARGET_FILE:sdk_save_process>)
+  if(APPLE)
+    add_test(NAME sdk_save_process
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_process.py
+              --mode process --runner $<TARGET_FILE:sdk_save_process>)
+  else()
+    # The reference file-commit protocol is Darwin-specific. Keep a portable
+    # executable stub in every build and report the process test as skipped.
+    add_test(NAME sdk_save_process COMMAND $<TARGET_FILE:sdk_save_process>)
+    set_tests_properties(sdk_save_process PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
   set_tests_properties(sdk_save_process PROPERTIES
     LABELS "sdk-save;process-exchange"
     TIMEOUT 60

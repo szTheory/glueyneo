@@ -141,6 +141,11 @@ uncertain outcome and must retain the host's immutable pending transfer and
 block further transitions. The core never weakens a missing host sync primitive
 into a successful commit.
 
+The process target compiles a small unsupported stub on non-Darwin platforms,
+and CTest marks that host-protocol case skipped. This keeps POSIX file and
+process calls out of MSVC builds; it is not evidence that an MSVC build was
+executed or that the Darwin commit protocol is supported elsewhere.
+
 | Order | Stage | Requirement | ACK allowed |
 |---:|---|---|---|
 | 1 | `temp-created` | Exclusive same-directory temporary file | No |
