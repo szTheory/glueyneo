@@ -33,8 +33,16 @@ typedef enum {
     MUTATION_UNKNOWN_SECTION,
     MUTATION_DUPLICATE_SECTION,
     MUTATION_SECTION_LENGTH,
-    MUTATION_SECTION_LENGTH_MAX
+    MUTATION_SECTION_LENGTH_MAX,
+    MUTATION_YM_WRAPPER_FORGE
 } mutation_kind;
+
+typedef enum {
+    YM_WRAPPER_RUNNING_WITHOUT_ACTIVE,
+    YM_WRAPPER_ACTIVE_WITHOUT_RUNNING,
+    YM_WRAPPER_TIMER_DUE_BEYOND_BOUND,
+    YM_WRAPPER_BUSY_END_BEYOND_WINDOW
+} ym_wrapper_forge_kind;
 
 typedef enum {
     OFFSET_ABSOLUTE,
@@ -263,6 +271,13 @@ static uint32_t read_u32be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+static uint64_t read_u64be(const uint8_t *bytes) {
+    uint64_t value = 0u;
+    for (size_t index = 0u; index < 8u; ++index)
+        value = (value << 8) | bytes[index];
+    return value;
+}
+
 static int find_section(uint8_t *state, size_t size, uint32_t wanted,
                         size_t *out_offset, size_t *out_length) {
     if (state == NULL || size < STATE_HEADER_BYTES || out_offset == NULL ||
@@ -317,6 +332,13 @@ static void write_u32be(uint8_t *bytes, uint32_t value) {
     bytes[3] = (uint8_t)value;
 }
 
+static void write_u64be(uint8_t *bytes, uint64_t value) {
+    for (size_t index = 0u; index < 8u; ++index) {
+        bytes[7u - index] = (uint8_t)value;
+        value >>= 8;
+    }
+}
+
 static int mutation_apply(const mutation_recipe *recipe, uint8_t *state,
                           size_t state_size, size_t *out_length,
                           size_t *out_mutated_offset) {
@@ -339,6 +361,51 @@ static int mutation_apply(const mutation_recipe *recipe, uint8_t *state,
     }
     if (recipe->kind == MUTATION_OVERSIZE_LENGTH) {
         *out_length = SIZE_MAX;
+        return 1;
+    }
+
+    if (recipe->kind == MUTATION_YM_WRAPPER_FORGE) {
+        static const uint64_t timer_max_duration[2] = {
+            UINT64_C(147456), UINT64_C(589824)
+        };
+        size_t ym_offset = 0u;
+        size_t ym_length = 0u;
+        if (!find_section(state, state_size, STATE_YM_SECTION,
+                          &ym_offset, &ym_length) || ym_length < 42u)
+            return 0;
+        const uint64_t now = read_u64be(state + ym_offset + 8u);
+        size_t field_offset = 0u;
+        uint64_t delta = 0u;
+        switch ((ym_wrapper_forge_kind)recipe->value) {
+            case YM_WRAPPER_RUNNING_WITHOUT_ACTIVE:
+                if (recipe->offset >= 2u) return 0;
+                field_offset = 40u + recipe->offset;
+                state[ym_offset + field_offset] = 0u;
+                break;
+            case YM_WRAPPER_ACTIVE_WITHOUT_RUNNING:
+                if (recipe->offset >= 2u || now == UINT64_MAX) return 0;
+                field_offset = 40u + recipe->offset;
+                write_u64be(state + ym_offset + 24u + recipe->offset * 8u,
+                            now + 1u);
+                state[ym_offset + field_offset] = 1u;
+                break;
+            case YM_WRAPPER_TIMER_DUE_BEYOND_BOUND:
+                if (recipe->offset >= 2u) return 0;
+                delta = timer_max_duration[recipe->offset] + 1u;
+                if (delta > UINT64_MAX - now) return 0;
+                field_offset = 24u + recipe->offset * 8u;
+                write_u64be(state + ym_offset + field_offset, now + delta);
+                break;
+            case YM_WRAPPER_BUSY_END_BEYOND_WINDOW:
+                delta = UINT64_C(193);
+                if (delta > UINT64_MAX - now) return 0;
+                field_offset = 16u;
+                write_u64be(state + ym_offset + field_offset, now + delta);
+                break;
+            default:
+                return 0;
+        }
+        *out_mutated_offset = ym_offset + field_offset;
         return 1;
     }
 
@@ -429,17 +496,25 @@ static void state_mutation_apply_recipe(
     memset(&nested_detail, 0, sizeof(nested_detail));
     size_t ym_offset = 0u;
     size_t ym_length = 0u;
+    int check_staged_relation = 0;
     if (recipe->ym_reason != YM2610_CANDIDATE_STATE_REASON_NONE) {
         SDK_CHECK_TRUE("sdk.state.hostile.locate-nested-ym",
             find_section(working, state_size, STATE_YM_SECTION,
                          &ym_offset, &ym_length));
-        const ym2610_candidate_status nested_status =
-            ym2610_candidate_state_validate(working + ym_offset, ym_length,
-                                            &nested_detail);
-        SDK_CHECK_STATUS("sdk.state.hostile.expected-nested-validator-rejects",
-                         YM2610_CANDIDATE_INVALID_ARGUMENT, nested_status);
-        SDK_CHECK_U64("sdk.state.hostile.expected-nested-reason",
-                      recipe->ym_reason, nested_detail.reason);
+        if (recipe->ym_reason == YM2610_CANDIDATE_STATE_REASON_INVARIANT) {
+            /* This cross-field check belongs to stage, not the read-only
+             * traversal validator. Defer it until after the outer restore
+             * assertion so a pre-fix RED identifies the accepted snapshot. */
+            check_staged_relation = 1;
+        } else {
+            const ym2610_candidate_status nested_status =
+                ym2610_candidate_state_validate(
+                working + ym_offset, ym_length, &nested_detail);
+            SDK_CHECK_STATUS("sdk.state.hostile.expected-nested-validator-rejects",
+                             YM2610_CANDIDATE_INVALID_ARGUMENT, nested_status);
+            SDK_CHECK_U64("sdk.state.hostile.expected-nested-reason",
+                          recipe->ym_reason, nested_detail.reason);
+        }
     }
     const size_t readable_input_length = input_length > state_size + 1u
         ? state_size : input_length;
@@ -479,6 +554,17 @@ static void state_mutation_apply_recipe(
                   detail.reason);
     SDK_CHECK_U64("sdk.state.hostile.expected-section", recipe->error_section,
                   detail.section);
+    if (check_staged_relation) {
+        ym2610_candidate *staged_ym = NULL;
+        const ym2610_candidate_status nested_status =
+            ym2610_candidate_state_stage(working + ym_offset, ym_length,
+                                         &staged_ym, &nested_detail);
+        ym2610_candidate_destroy(staged_ym);
+        SDK_CHECK_STATUS("sdk.state.hostile.expected-nested-validator-rejects",
+                         YM2610_CANDIDATE_INVALID_ARGUMENT, nested_status);
+        SDK_CHECK_U64("sdk.state.hostile.expected-nested-reason",
+                      recipe->ym_reason, nested_detail.reason);
+    }
 
     size_t expected_offset = 0u;
     switch (recipe->offset_kind) {
@@ -585,10 +671,22 @@ void state_mutation_hostile_matrix_test(void) {
     state_fixture_observation accepted_expected;
     state_fixture_observation accepted_actual;
     SDK_CHECK_TRUE("sdk.state.hostile.matrix-target-load",
-                   state_fixture_load(&target, 0u));
+                   state_fixture_load(&target,
+                       STATE_FIXTURE_VARIANT_ACTIVE_TIMER));
     SDK_CHECK_TRUE("sdk.state.hostile.matrix-witness-load",
-                   state_fixture_load(&witness, 0u));
+                   state_fixture_load(&witness,
+                       STATE_FIXTURE_VARIANT_ACTIVE_TIMER));
     if (target == NULL || witness == NULL) goto cleanup;
+    SDK_CHECK_TRUE("sdk.state.hostile.matrix-target-timer-setup",
+        state_fixture_advance(target, 0u, &accepted_actual));
+    SDK_CHECK_TRUE("sdk.state.hostile.matrix-witness-timer-setup",
+        state_fixture_advance(witness, 0u, &accepted_expected));
+    gn_mvs_sound_observation timer_observation;
+    SDK_CHECK_STATUS("sdk.state.hostile.matrix-target-timer-observation",
+        GN_STATUS_OK, gn_private_mvs_sound_observe(target, &timer_observation));
+    SDK_CHECK_TRUE("sdk.state.hostile.matrix-timer-setup-leaves-programmed-timer",
+        timer_observation.chip.timer_programs >
+            timer_observation.chip.timer_expirations);
     uint8_t *captured = NULL;
     SDK_CHECK_TRUE("sdk.state.hostile.matrix-capture",
                    state_fixture_capture(target, &captured, &state_size));
@@ -637,6 +735,19 @@ void state_mutation_hostile_matrix_test(void) {
                                         &valid_ym_detail));
     SDK_CHECK_TRUE("sdk.state.hostile.valid-ym-checked-traversal-consumes",
                    valid_ym_detail.consumed == ym_length);
+
+    size_t active_timer = 2u;
+    size_t inactive_timer = 2u;
+    for (size_t timer = 0u; timer < 2u; ++timer) {
+        if (valid_state[ym_offset + 40u + timer] == 1u && active_timer == 2u)
+            active_timer = timer;
+        if (valid_state[ym_offset + 40u + timer] == 0u && inactive_timer == 2u)
+            inactive_timer = timer;
+    }
+    SDK_CHECK_TRUE("sdk.state.hostile.matrix-finds-active-ym-timer",
+                   active_timer < 2u);
+    SDK_CHECK_TRUE("sdk.state.hostile.matrix-finds-inactive-ym-timer",
+                   inactive_timer < 2u);
 
     /* Direct nested length controls prove the YM parser's underflow and
      * exact-consumption errors independently of the fixed outer descriptor. */
@@ -706,6 +817,38 @@ void state_mutation_hostile_matrix_test(void) {
         state_mutation_apply_recipe(target, witness, valid_state, state_size,
             working, snapshot, &mutation_recipes[index], target_save_ram,
             witness_save_ram);
+    }
+
+    if (active_timer < 2u && inactive_timer < 2u) {
+        const mutation_recipe ym_relation_recipes[] = {
+            {"state.ym.timer-running-without-active",
+             MUTATION_YM_WRAPPER_FORGE, STATE_YM_SECTION, active_timer,
+             YM_WRAPPER_RUNNING_WITHOUT_ACTIVE, GN_STATE_REASON_CPU_STATE,
+             STATE_YM_SECTION, GN_STATUS_INVALID_MEDIA, OFFSET_NESTED_DETAIL,
+             0u, YM2610_CANDIDATE_STATE_REASON_INVARIANT},
+            {"state.ym.timer-active-without-running",
+             MUTATION_YM_WRAPPER_FORGE, STATE_YM_SECTION, inactive_timer,
+             YM_WRAPPER_ACTIVE_WITHOUT_RUNNING, GN_STATE_REASON_CPU_STATE,
+             STATE_YM_SECTION, GN_STATUS_INVALID_MEDIA, OFFSET_NESTED_DETAIL,
+             0u, YM2610_CANDIDATE_STATE_REASON_INVARIANT},
+            {"state.ym.timer-due-beyond-period",
+             MUTATION_YM_WRAPPER_FORGE, STATE_YM_SECTION, active_timer,
+             YM_WRAPPER_TIMER_DUE_BEYOND_BOUND, GN_STATE_REASON_CPU_STATE,
+             STATE_YM_SECTION, GN_STATUS_INVALID_MEDIA, OFFSET_NESTED_DETAIL,
+             0u, YM2610_CANDIDATE_STATE_REASON_INVARIANT},
+            {"state.ym.busy-end-beyond-window",
+             MUTATION_YM_WRAPPER_FORGE, STATE_YM_SECTION, 0u,
+             YM_WRAPPER_BUSY_END_BEYOND_WINDOW, GN_STATE_REASON_CPU_STATE,
+             STATE_YM_SECTION, GN_STATUS_INVALID_MEDIA, OFFSET_NESTED_DETAIL,
+             0u, YM2610_CANDIDATE_STATE_REASON_INVARIANT}
+        };
+        for (size_t index = 0u;
+             index < sizeof(ym_relation_recipes) /
+                 sizeof(ym_relation_recipes[0]); ++index) {
+            state_mutation_apply_recipe(target, witness, valid_state,
+                state_size, working, snapshot, &ym_relation_recipes[index],
+                target_save_ram, witness_save_ram);
+        }
     }
 
     size_t nested_offset = 0u;

@@ -20,7 +20,10 @@ enum {
     STATE_FIXTURE_DESCRIPTOR_BYTES = 12,
     STATE_FIXTURE_WIDTH = 320,
     STATE_FIXTURE_HEIGHT = 224,
-    STATE_FIXTURE_FRAMES = 4
+    STATE_FIXTURE_FRAMES = 4,
+    STATE_FIXTURE_VARIANT_ALTERNATE = 1,
+    STATE_FIXTURE_VARIANT_REVERSED_SAMPLES = 2,
+    STATE_FIXTURE_VARIANT_ACTIVE_TIMER = 3
 };
 
 typedef struct {
@@ -115,7 +118,8 @@ static int state_fixture_build(state_fixture_bundle *bundle, unsigned variant) {
     static const uint8_t music_compare_variant[] = {
         0x0cu, 0x00u, 0x00u, 0x3du
     };
-    if (variant != 0u &&
+    if ((variant == STATE_FIXTURE_VARIANT_ALTERNATE ||
+         variant == STATE_FIXTURE_VARIANT_REVERSED_SAMPLES) &&
         (!state_fixture_patch(main_bios, bundle->lengths[0], start_music,
                               sizeof(start_music), start_music_variant, 2u) ||
          !state_fixture_patch(main_bios, bundle->lengths[0], music_compare,
@@ -129,12 +133,20 @@ static int state_fixture_build(state_fixture_bundle *bundle, unsigned variant) {
     };
     size_t audio_cursor = sizeof(startup);
     memcpy(audio_bios, startup, sizeof(startup));
-    static const uint8_t timer_setup[][8] = {
+    static const uint8_t timer_setup_default[][8] = {
         {0x3eu, 0x24u, 0xd3u, 0x04u, 0x3eu, 0xffu, 0xd3u, 0x05u},
         {0x3eu, 0x25u, 0xd3u, 0x04u, 0x3eu, 0x03u, 0xd3u, 0x05u},
         {0x3eu, 0x27u, 0xd3u, 0x04u, 0x3eu, 0x05u, 0xd3u, 0x05u}
     };
-    for (size_t index = 0u; index < sizeof(timer_setup) / sizeof(timer_setup[0]);
+    static const uint8_t timer_setup_active[][8] = {
+        {0x3eu, 0x24u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u},
+        {0x3eu, 0x25u, 0xd3u, 0x04u, 0x3eu, 0x00u, 0xd3u, 0x05u},
+        {0x3eu, 0x27u, 0xd3u, 0x04u, 0x3eu, 0x05u, 0xd3u, 0x05u}
+    };
+    const uint8_t (*timer_setup)[8] =
+        variant == STATE_FIXTURE_VARIANT_ACTIVE_TIMER
+            ? timer_setup_active : timer_setup_default;
+    for (size_t index = 0u; index < 3u;
          ++index) {
         memcpy(audio_bios + audio_cursor, timer_setup[index],
                sizeof(timer_setup[index]));
@@ -149,12 +161,20 @@ static int state_fixture_build(state_fixture_bundle *bundle, unsigned variant) {
     audio_bios[0x38u] = 0xc3u;
     audio_bios[0x39u] = 0x00u;
     audio_bios[0x3au] = 0x01u;
-    static const uint8_t timer_isr[] = {
+    static const uint8_t timer_isr_default[] = {
         0xf5u, 0x3eu, 0x27u, 0xd3u, 0x04u, 0x3eu, 0x10u, 0xd3u,
         0x05u, 0xf1u, 0xfbu, 0xedu, 0x4du
     };
-    memcpy(audio_bios + 0x100u, timer_isr, sizeof(timer_isr));
-    if (variant != 0u) {
+    static const uint8_t timer_isr_active[] = {
+        0xf5u, 0x3eu, 0x27u, 0xd3u, 0x04u, 0x3eu, 0x11u, 0xd3u,
+        0x05u, 0xf1u, 0xfbu, 0xedu, 0x4du
+    };
+    const uint8_t *timer_isr =
+        variant == STATE_FIXTURE_VARIANT_ACTIVE_TIMER
+            ? timer_isr_active : timer_isr_default;
+    memcpy(audio_bios + 0x100u, timer_isr, 13u);
+    if (variant == STATE_FIXTURE_VARIANT_ALTERNATE ||
+        variant == STATE_FIXTURE_VARIANT_REVERSED_SAMPLES) {
         static const uint8_t audio_compare[] = {0xfeu, 0x3cu};
         static const uint8_t audio_compare_variant[] = {0xfeu, 0x3du};
         static const uint8_t ssg_pitch[] = {
@@ -178,7 +198,7 @@ static int state_fixture_build(state_fixture_bundle *bundle, unsigned variant) {
                 adpcm_pan, sizeof(adpcm_pan), adpcm_pan_variant, 1u))
             goto fail;
     }
-    if (variant == 2u) {
+    if (variant == STATE_FIXTURE_VARIANT_REVERSED_SAMPLES) {
         uint8_t *samples = bundle->bytes + bundle->offsets[4];
         for (size_t index = 0u; index < 256u; ++index)
             samples[index] = (uint8_t)((samples[index] << 4) |
