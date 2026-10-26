@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. No v0.2 implementation plan has been created or executed and no v0.2 phase is complete. Phase discussion awaits the separate workflow/model checkpoint.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is executing; plans 04-01 through 04-05 are complete and no v0.2 phase is complete. Phase-level verification and requirements remain pending.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -36,7 +36,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 4/8 plans executed
+**Plans**: 5/8 plans executed
 
 Plans:
 **Wave 1**
@@ -50,7 +50,7 @@ Plans:
 - [x] 04-04-PLAN.md — Complete atomic native playable restoration
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-05-PLAN.md — Observable continuation, omission controls and isolation
+- [x] 04-05-PLAN.md — Observable continuation, omission controls and isolation
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 04-06-PLAN.md — Nested hostile import, OOM and bounded minimization
@@ -114,12 +114,12 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 4/8 | In Progress; ready to execute | - |
+| 04. Native playable continuation | v0.2 | 5/8 | In Progress; ready to execute | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** Phase 04 planning is complete for plans 04-01 through 04-08; independent plan verification passed. Phase 04 itself is incomplete (0/8 executed). Pause for user direction/model selection before `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+**Next step:** Phase 04 planning is complete for plans 04-01 through 04-08; independent plan verification passed. Phase 04 itself is incomplete (5/8 plans executed); Plan 04-06 is next. Continue with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha` when this plan boundary is released.
 
 ## Next milestone outline
 

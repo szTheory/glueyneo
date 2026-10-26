@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-04-PLAN.md
-last_updated: "2026-10-26T01:01:32.242Z"
-last_activity: 2026-10-25
-last_activity_desc: Phase 04 execution started
-state_head: b9b863e972212677886df68be150616c4815ddb7
+stopped_at: Completed 04-05-PLAN.md
+last_updated: "2026-10-26T01:37:58.936Z"
+last_activity: 2026-10-26
+last_activity_desc: Completed Phase 04 Plan 04-05
+state_head: ec63a04be767b950ed7bcb33cef80e75c01e816c
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 8
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
-Last activity: 2026-10-26 — Completed Phase 04 Plan 04
+Last activity: 2026-10-26 — Completed Phase 04 Plan 04-05
 
 Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans completed: 0; execution time and average duration: not applicable.
-- Phase 04: 8 plans / 17 tasks / 7 waves; later phase plan counts remain TBD. No execution trend yet.
+- v0.2 plans completed: 5; execution time: 144m07s; average duration: 28m49s.
+- Phase 04: 8 plans / 17 tasks / 7 waves; 5 plans and 11 tasks executed. Later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -51,6 +51,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P02 | 18m03s | 2 tasks | 8 files |
 | Phase 04 P03 | 37m32s | 2 tasks | 18 files |
 | Phase 04 P04 | 36m | 2 tasks | 8 files |
+| Phase 04 P05 | 20m32s | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -77,10 +78,11 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: MVS continuation uses a five-section profile schema and hashes effective media by canonical role, normalized extent, and transformed bytes.
 - [Phase 04]: Restore stages chip state and destination callback rebinding, then applies guest bytes into existing destination-owned allocations.
 - [Phase 04]: Aggregate C/C++ MVS restore staging remains unmeasured and blocks downstream qualification; serialized size is not a memory cap.
+- [Phase 04]: Keep omission mutations in copied state buffers and verify them through the public restore API; test-only board observations remain private to test builds.
 
 ### Pending Todos
 
-Plan 04-04 is complete; current position is plan 5 of 8, ready to execute. The existing Phase 04 authorization continues sequentially. Aggregate MVS restore staging remains unmeasured and blocks downstream qualification. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
+Plan 04-05 is complete; current position is plan 6 of 8, ready to execute. Phase 04 remains incomplete pending plans 04-06 through 04-08 and phase-level verification. Aggregate MVS restore staging remains unmeasured and blocks downstream qualification. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
 
 ### Blockers/Concerns
 
@@ -105,12 +107,12 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T01:01:32.228Z
-Stopped at: Completed 04-04-PLAN.md
+Last session: 2026-10-26T01:37:58.921Z
+Stopped at: Completed 04-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
 `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Phase 04 Plan 04-04 is complete; Phase 04 remains in progress with 4/8 plans executed, and Plan 04-05 is next. Bounded MVS native state now restores the tested public fixture. Peak aggregate restore staging remains unmeasured and blocks downstream qualification; the full 65-test sdk-debug run had one unrelated `mvs_synthetic_trace` timeout recorded in the phase deferred-items file. The current Phase 04 execution is authorized to continue sequentially. Resume an interrupted run with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+Phase 04 Plan 04-05 is complete; Phase 04 remains in progress with 5/8 plans executed, and Plan 04-06 is next. Continuation now has observation-sensitive full-output, omission-control, repeated-restore, and distinct-instance evidence for the tested public fixture. Peak aggregate restore staging remains unmeasured and blocks downstream qualification. The full sdk-debug suite passed 69/69 in 259.51 seconds. Continue the authorized Phase 04 execution with `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.

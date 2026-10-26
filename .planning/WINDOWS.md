@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 5
+open_count: 6
 waived_count: 2
 fixed_count: 9
-total_count: 16
-last_updated: 2026-10-25T23:36:49.734Z
+total_count: 17
+last_updated: 2026-10-26T01:37:46.281Z
 ---
 
 # Broken Windows Ledger
@@ -31,6 +31,7 @@ last_updated: 2026-10-25T23:36:49.734Z
 | 14 | 07 | lint-warning | third_party/ymfm/src/ymfm.h | 527 | 16 pre-existing unused-parameter warnings in vendored ymfm during sdk-debug rights-check build; build and checker passed. | open |  | 2026-10-23T23:28:12.884Z |  |
 | 15 | 04 | unrun-verify | CMakeLists.txt |  | planning_security_register_consistency was not registered because .planning/workstreams/first-playable-game is absent. | open |  | 2026-10-25T23:09:35.626Z |  |
 | 16 | 04 | deviation | docs/state-z80-inventory.md | 23 | Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist. | fixed |  | 2026-10-25T23:36:46.988Z | 2026-10-25T23:36:49.734Z |
+| 17 | 04 | deviation | tests/sdk/state_controls.py |  | Added dedicated exact-signature supervisor for state omission controls. | open |  | 2026-10-26T01:37:46.281Z |  |
 
 ````json
 [
@@ -240,6 +241,19 @@ last_updated: 2026-10-25T23:36:49.734Z
     "reason": "",
     "recorded_at": "2026-10-25T23:36:46.988Z",
     "resolved_at": "2026-10-25T23:36:49.734Z",
+    "milestone": null
+  },
+  {
+    "id": 17,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/sdk/state_controls.py",
+    "line": null,
+    "description": "Added dedicated exact-signature supervisor for state omission controls.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-26T01:37:46.281Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]
