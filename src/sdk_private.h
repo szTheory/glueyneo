@@ -448,10 +448,14 @@ gn_status gn_test_mvs_run_with_pcm_capture(
     size_t *out_delivered_frames);
 gn_status gn_test_mvs_sound_state_read(
     const gn_instance *instance, gn_test_mvs_sound_state *out_state);
+uintptr_t gn_test_mvs_save_ram_address(const gn_instance *instance);
 #endif
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
                               size_t program_size);
+gn_status gn_mvs_sound_prepare_state_rebind(
+    gn_mvs_sound *sound, ym2610_candidate *staged_ym,
+    z80_candidate **out_healthy_cpu);
 void gn_mvs_sound_destroy(gn_mvs_sound *sound);
 gn_status gn_mvs_sound_reset(gn_mvs_sound *sound);
 gn_status gn_mvs_sound_advance(gn_mvs_sound *sound, uint64_t main_cycles);

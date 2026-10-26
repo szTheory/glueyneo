@@ -3053,6 +3053,198 @@ static void mvs_native_state_api_accepts_the_public_machine_profile(void) {
     sdk_mvs_fixture_destroy(&fixture);
 }
 
+static int sdk_mvs_state_snapshot_equal(const sdk_mvs_snapshot *expected,
+                                        const sdk_mvs_snapshot *actual) {
+    sdk_mvs_snapshot expected_copy = *expected;
+    sdk_mvs_snapshot actual_copy = *actual;
+    gn_test_mvs_sound_state *left = &expected_copy.sound;
+    gn_test_mvs_sound_state *right = &actual_copy.sound;
+    left->main_cycles_advanced = right->main_cycles_advanced = 0u;
+    left->ym_input_clocks = right->ym_input_clocks = 0u;
+    left->native_samples = right->native_samples = 0u;
+    left->irq_assertions = right->irq_assertions = 0u;
+    left->irq_deassertions = right->irq_deassertions = 0u;
+    left->bank_changes = right->bank_changes = 0u;
+    memset(left->timer_register_writes, 0, sizeof(left->timer_register_writes));
+    memset(right->timer_register_writes, 0, sizeof(right->timer_register_writes));
+    left->ym_clock_remainder = right->ym_clock_remainder = 0u;
+    return sdk_mvs_snapshot_equal(&expected_copy, &actual_copy);
+}
+
+static void mvs_native_state_restores_full_continuation_atomically(void) {
+    SDK_CASE("sdk.state-machine.mvs-continuation");
+    sdk_mvs_isolation_fixture fixture;
+    memset(&fixture, 0, sizeof(fixture));
+    SDK_CHECK_TRUE("sdk.state-machine.fixture-prepared",
+                   sdk_mvs_fixture_prepare(&fixture));
+    if (fixture.owners[0].bytes == NULL) return;
+    uint8_t *main_bios = fixture.owners[0].bytes +
+        fixture.owners[0].offsets[GN_MVS_REGION_BIOS - 1u];
+    static const uint8_t input_poll[] = {
+        0x10u, 0x39u, 0x00u, 0x30u, 0x00u, 0x00u,
+        0x0cu, 0x00u, 0x00u, 0xefu
+    };
+    static const uint8_t stop_after_sound[] = {
+        0x4eu, 0x72u, 0x27u, 0x00u, 0x4eu, 0x71u,
+        0x4eu, 0x71u, 0x4eu, 0x71u
+    };
+    size_t stop_patches = 0u;
+    SDK_CHECK_TRUE("sdk.state-machine.stopped-guest-fixture",
+        sdk_sound_patch_sequence(main_bios,
+            fixture.owners[0].lengths[GN_MVS_REGION_BIOS - 1u], input_poll,
+            sizeof(input_poll), stop_after_sound, sizeof(stop_after_sound),
+            &stop_patches));
+    SDK_CHECK_U64("sdk.state-machine.single-stop-patch", 1u, stop_patches);
+    gn_instance *subject = NULL;
+    gn_test_allocator allocator;
+    gn_test_allocator_init(&allocator);
+    gn_mvs_manifest_v3 manifest;
+    const int manifest_ready = sdk_mvs_manifest_make(&fixture.owners[0],
+                                                      &manifest);
+    SDK_CHECK_TRUE("sdk.state-machine.fixture-manifest", manifest_ready);
+    if (manifest_ready == 0) {
+        sdk_mvs_fixture_destroy(&fixture);
+        return;
+    }
+    const gn_status owner_status = gn_test_create(&allocator, &subject);
+    SDK_CHECK_STATUS("sdk.state-machine.fixture-owner-created", GN_STATUS_OK,
+                     owner_status);
+    if (subject == NULL) {
+        sdk_mvs_fixture_destroy(&fixture);
+        return;
+    }
+    const gn_status load_status = gn_load_mvs_v3(subject, &manifest);
+    SDK_CHECK_STATUS("sdk.state-machine.fixture-loaded", GN_STATUS_OK,
+                     load_status);
+    if (load_status != GN_STATUS_OK) {
+        gn_destroy(subject);
+        sdk_mvs_fixture_destroy(&fixture);
+        return;
+    }
+    if (subject == NULL) {
+        sdk_mvs_fixture_destroy(&fixture);
+        return;
+    }
+    size_t capacity = 0u;
+    gn_state_detail_v1 detail;
+    size_t written = 0u;
+    SDK_CHECK_STATUS("sdk.state-machine.capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(subject, &capacity));
+    uint8_t *baseline = (uint8_t *)malloc(capacity);
+    uint8_t *current = (uint8_t *)malloc(capacity);
+    uint8_t *rejected = (uint8_t *)malloc(capacity);
+    const size_t surface_bytes = (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT *
+                                 sizeof(uint32_t);
+    uint8_t *expected_surface = (uint8_t *)malloc(surface_bytes);
+    uint8_t *replayed_surface = (uint8_t *)malloc(surface_bytes);
+    SDK_CHECK_TRUE("sdk.state-machine.transfer-buffers-allocated",
+                   baseline != NULL && current != NULL && rejected != NULL &&
+                   expected_surface != NULL && replayed_surface != NULL);
+    if (baseline == NULL || current == NULL || rejected == NULL ||
+        expected_surface == NULL || replayed_surface == NULL) goto cleanup;
+
+    gn_run_result raw;
+    SDK_CHECK_STATUS("sdk.state-machine.raw-run-status", GN_STATUS_OK,
+                     gn_run(subject, 20000u, &raw));
+    SDK_CHECK_STATUS("sdk.state-machine.raw-run-stopped", GN_RUN_STOPPED,
+                     raw.reason);
+
+    sdk_mvs_snapshot prefix;
+    sdk_mvs_snapshot expected;
+    sdk_mvs_snapshot replayed;
+    uint64_t prior_elapsed = 0u;
+    SDK_CHECK_TRUE("sdk.state-machine.first-frame",
+                   sdk_mvs_capture_frame(subject, 0u, 0u, prior_elapsed,
+                                         &prefix));
+    prior_elapsed = prefix.elapsed_total;
+    SDK_CHECK_STATUS("sdk.state-machine.capture-frame-boundary", GN_STATUS_OK,
+        gn_state_capture_v1(subject, baseline, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-machine.full-mvs-state-written", capacity, written);
+    const uintptr_t save_ram_before = gn_test_mvs_save_ram_address(subject);
+    SDK_CHECK_TRUE("sdk.state-machine.save-ram-owned-address",
+                   save_ram_before != (uintptr_t)0);
+
+    SDK_CHECK_TRUE("sdk.state-machine.expected-continuation",
+                   sdk_mvs_capture_frame(subject, 0u, 1u, prior_elapsed,
+                                         &expected));
+    size_t pixels_produced = 0u;
+    SDK_CHECK_STATUS("sdk.state-machine.raw-video-observation", GN_STATUS_OK,
+        gn_private_mvs_render_frame(subject, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+            (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), expected_surface,
+            surface_bytes, &pixels_produced));
+    SDK_CHECK_U64("sdk.state-machine.raw-video-byte-count",
+                   (uint64_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT,
+                   pixels_produced);
+    SDK_CHECK_TRUE("sdk.state-machine.chip-and-filter-state-advanced",
+                   expected.sound.native_samples > prefix.sound.native_samples &&
+                   expected.sound.filter_history_digest !=
+                       prefix.sound.filter_history_digest);
+    SDK_CHECK_STATUS("sdk.state-machine.inject-sound-fault", GN_STATUS_OK,
+        gn_test_mvs_set_failure(subject, GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT));
+    SDK_CHECK_STATUS("sdk.state-machine.sound-fault-status",
+                     GN_STATUS_CPU_FAILURE, gn_run(subject, 64u, &raw));
+    SDK_CHECK_STATUS("sdk.state-machine.faulted-capture-rejected",
+                     GN_STATUS_INVALID_STATE,
+        gn_state_capture_v1(subject, current, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-machine.fault-latch-reason",
+                   GN_STATE_REASON_GUEST_FAULT, detail.reason);
+    gn_test_allocator_arm(&allocator, 1u);
+    SDK_CHECK_STATUS("sdk.state-machine.restore-full-machine", GN_STATUS_OK,
+        gn_state_restore_v1(subject, baseline, capacity, &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-machine.no-fallible-image-allocation-at-commit",
+                   0u, allocator.attempts);
+    gn_test_allocator_disarm(&allocator);
+    SDK_CHECK_U64("sdk.state-machine.save-ram-address-retained",
+                   save_ram_before, gn_test_mvs_save_ram_address(subject));
+    memset(baseline, 0xddu, capacity);
+    free(baseline);
+    baseline = NULL;
+    SDK_CHECK_TRUE("sdk.state-machine.transfer-buffer-independent",
+                   sdk_mvs_capture_frame(subject, 0u, 1u, prior_elapsed,
+                                         &replayed));
+    SDK_CHECK_TRUE("sdk.state-machine.guest-video-pcm-time-match",
+                   sdk_mvs_state_snapshot_equal(&expected, &replayed));
+    pixels_produced = 0u;
+    SDK_CHECK_STATUS("sdk.state-machine.raw-video-replay", GN_STATUS_OK,
+        gn_private_mvs_render_frame(subject, SDK_SOUND_WIDTH, SDK_SOUND_HEIGHT,
+            (size_t)SDK_SOUND_WIDTH * sizeof(uint32_t), replayed_surface,
+            surface_bytes, &pixels_produced));
+    SDK_CHECK_TRUE("sdk.state-machine.full-raw-video-match",
+                   pixels_produced == (size_t)SDK_SOUND_WIDTH * SDK_SOUND_HEIGHT &&
+                   memcmp(expected_surface, replayed_surface, surface_bytes) == 0);
+
+    SDK_CHECK_STATUS("sdk.state-machine.capture-pre-rejection", GN_STATUS_OK,
+        gn_state_capture_v1(subject, current, capacity, &written,
+                            &detail, sizeof(detail)));
+    memcpy(rejected, current, capacity);
+    rejected[68] = 1u; /* Reserved header word must reject before any apply. */
+    SDK_CHECK_STATUS("sdk.state-machine.reject-malformed-state",
+                     GN_STATUS_INVALID_MEDIA,
+                     gn_state_restore_v1(subject, rejected, capacity,
+                                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-machine.rejection-reason",
+                   GN_STATE_REASON_RESERVED, detail.reason);
+    SDK_CHECK_STATUS("sdk.state-machine.capture-after-rejection", GN_STATUS_OK,
+        gn_state_capture_v1(subject, baseline = (uint8_t *)malloc(capacity),
+                            capacity, &written, &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-machine.rejected-load-is-atomic",
+                   baseline != NULL && memcmp(current, baseline, capacity) == 0);
+    SDK_CHECK_U64("sdk.state-machine.save-ram-address-after-rejection",
+                   save_ram_before, gn_test_mvs_save_ram_address(subject));
+cleanup:
+    free(replayed_surface);
+    free(expected_surface);
+    free(rejected);
+    free(current);
+    free(baseline);
+    gn_destroy(subject);
+    SDK_CHECK_U64("sdk.state-machine.owner-allocation-balance", 0u,
+                   allocator.live_allocations);
+    sdk_mvs_fixture_destroy(&fixture);
+}
+
 static void repeat_split_and_interleaved_instances_match_isolated_boundaries(void) {
     SDK_CASE("sdk.isolation.equal-boundary-determinism");
     sdk_isolation_baselines baselines;
@@ -3862,6 +4054,7 @@ static void sdk_state_ym_suite(void) {
 
 static void sdk_state_machine_suite(void) {
     RUN_TEST(mvs_native_state_api_accepts_the_public_machine_profile);
+    RUN_TEST(mvs_native_state_restores_full_continuation_atomically);
 }
 
 static void sdk_run_suite(void) {

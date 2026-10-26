@@ -613,6 +613,34 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
     return reset_status;
 }
 
+gn_status gn_mvs_sound_prepare_state_rebind(
+    gn_mvs_sound *sound, ym2610_candidate *staged_ym,
+    z80_candidate **out_healthy_cpu) {
+    if (out_healthy_cpu == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    *out_healthy_cpu = NULL;
+    if (sound == NULL || staged_ym == NULL || sound->program == NULL ||
+        sound->samples == NULL) return GN_STATUS_INVALID_STATE;
+    z80_candidate *candidate = NULL;
+    const z80_candidate_status cpu_status = z80_candidate_create(
+        gn_mvs_sound_bus, sound, &candidate);
+    if (cpu_status != Z80_CANDIDATE_OK)
+        return cpu_status == Z80_CANDIDATE_OUT_OF_MEMORY
+            ? GN_STATUS_OUT_OF_MEMORY : GN_STATUS_CPU_FAILURE;
+    const ym2610_candidate_callbacks callbacks = {
+        gn_mvs_sound_sample_read, NULL, gn_mvs_sound_ym_irq,
+        (uint32_t)GN_MVS_SAMPLES_BYTES, (uint32_t)GN_MVS_SAMPLES_BYTES, 0u
+    };
+    const ym2610_candidate_status ym_status = ym2610_candidate_state_rebind(
+        staged_ym, &callbacks, sound);
+    if (ym_status != YM2610_CANDIDATE_OK) {
+        z80_candidate_destroy(candidate);
+        return ym_status == YM2610_CANDIDATE_NO_MEMORY
+            ? GN_STATUS_OUT_OF_MEMORY : GN_STATUS_CPU_FAILURE;
+    }
+    *out_healthy_cpu = candidate;
+    return GN_STATUS_OK;
+}
+
 void gn_mvs_sound_destroy(gn_mvs_sound *sound) {
     if (sound == NULL) return;
     z80_candidate_destroy(sound->cpu);
