@@ -1,6 +1,6 @@
 # ymfm YM2610 candidate notice and inventory
 
-Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). The local reset patch described below modifies two source files; all other included source bytes remain upstream-identical.
+Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). Glueyneo keeps two narrow local patches: the reset repair below and the checked private continuation traversal below. The current source hashes identify the exact included bytes.
 
 ## Included source closure
 
@@ -9,14 +9,14 @@ All paths below are copied from upstream `src/`; SHA-256 is over the exact track
 | Path | SHA-256 |
 |---|---|
 | `LICENSE` | `2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c` |
-| `src/ymfm.h` | `f5ab6fed63c8669abab8403e0e93132e1dad0ae4d8e4954e7836ab9e5b228405` |
-| `src/ymfm_adpcm.cpp` | `74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0` |
-| `src/ymfm_adpcm.h` | `5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d` |
-| `src/ymfm_fm.h` | `1b27bfb7fa4963d7c54cb06fd9bf659450362d8ed496c6af7d487b068cac45c9` |
-| `src/ymfm_fm.ipp` | `4fb7fe59d4494a19e9f9c7888eb644a63d86e109fdefb27a8117bf6a5f6ab4b9` |
-| `src/ymfm_opn.cpp` | `d4f5b1bb05dbd697e9bc428fe6bcf208436bcece451dc48832365e034803ffbe` |
-| `src/ymfm_opn.h` | `e32dc9432f0c79a008e952a1af5d03ebc330353c14592f2fde1b8f91d5ee4ed6` |
-| `src/ymfm_ssg.cpp` | `73a3028a77f13f3769b7705079659eb8325431a67b8164ded25e12f324f42bfd` |
+| `src/ymfm.h` | `94a7ffc0e2034a18bab58aaed80006bd715a7453e9e5eed735a205134e25f398` |
+| `src/ymfm_adpcm.cpp` | `5c4ac7688163e3d13808964ff34391528339434489a7b91b24327aedeae8aedf` |
+| `src/ymfm_adpcm.h` | `7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47` |
+| `src/ymfm_fm.h` | `2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2` |
+| `src/ymfm_fm.ipp` | `ee34c061329ad0cdd9fea0acb6257a7283639fc2f1b437b112f2856041e81ff3` |
+| `src/ymfm_opn.cpp` | `35db4516a0eae17962d815dc35369bb179c8a242387203f2e58eda3252a09ffa` |
+| `src/ymfm_opn.h` | `53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c` |
+| `src/ymfm_ssg.cpp` | `bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196` |
 | `src/ymfm_ssg.h` | `27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584` |
 
 The closure is determined by the YM2610 implementation's direct header includes and the linked object references from `ymfm_opn.cpp`: FM templates are included from `ymfm_fm.ipp`; YM2610 owns SSG and ADPCM-A/B engines implemented by the included SSG and ADPCM units. `ymfm_misc.cpp`, other chip families, examples, and the upstream repository build system are not needed. This was checked by compiling the four selected C++ units and inspecting undefined object references on Apple Clang 21.0.1; compiler/runtime support symbols are not additional ymfm source dependencies.
@@ -44,6 +44,47 @@ On an upstream update, the maintainer must compare this patch with upstream
 reset behavior and rerun native reset/failure continuation plus source-closure,
 mutable-state, and installed-consumer checks before removing or changing it.
 
+## Checked private YM2610 continuation patch (2026-10-25)
+
+Plan 04-03 adds a narrow canonical big-endian mode to `ymfm_saved_state`; legacy
+consumers keep the original little-endian visitor. The checked mode detects sticky
+underflow, trailing bytes, invalid booleans/enums, numeric range failures, and
+reports consumed length/offset. It adds no public YMFM API promise. The YM2610
+candidate owns the private `GYM1` wrapper/chip traversal described field-by-field in
+[`docs/state-ym-inventory.md`](../../docs/state-ym-inventory.md). That traversal
+includes future-affecting wrapper clocks/timers, the SSG resampler position and held
+output, and the YM2610 held FM value omitted by upstream `ym2610::save_restore`.
+Restore stages a private candidate with inert callbacks; destination callbacks are
+assigned only by the no-allocation/no-callback rebind operation. The patch preserves
+the existing C ABI boundary and maps C++ allocation/exception failures to C status
+codes.
+
+For the exact patch applied by plan 04-03, SHA-256 of
+`git diff 1872445 -- third_party/ymfm/src` is
+`e887a5e53dfcedeefcbcc91d0ba54e67e9158cc1a9c5c1a588d77e928e5dc137`. The modified
+YMFM files are `ymfm.h`, `ymfm_adpcm.cpp`, `ymfm_adpcm.h`, `ymfm_fm.h`,
+`ymfm_fm.ipp`, `ymfm_opn.cpp`, `ymfm_opn.h`, and `ymfm_ssg.cpp`; the table above
+records their current source hashes. The initial plan-base SHA-256 values are
+retained here for patch review:
+
+| Path | SHA-256 at plan base `1872445` |
+|---|---|
+| `src/ymfm.h` | `f5ab6fed63c8669abab8403e0e93132e1dad0ae4d8e4954e7836ab9e5b228405` |
+| `src/ymfm_adpcm.cpp` | `74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0` |
+| `src/ymfm_adpcm.h` | `5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d` |
+| `src/ymfm_fm.h` | `1b27bfb7fa4963d7c54cb06fd9bf659450362d8ed496c6af7d487b068cac45c9` |
+| `src/ymfm_fm.ipp` | `4fb7fe59d4494a19e9f9c7888eb644a63d86e109fdefb27a8117bf6a5f6ab4b9` |
+| `src/ymfm_opn.cpp` | `d4f5b1bb05dbd697e9bc428fe6bcf208436bcece451dc48832365e034803ffbe` |
+| `src/ymfm_opn.h` | `e32dc9432f0c79a008e952a1af5d03ebc330353c14592f2fde1b8f91d5ee4ed6` |
+| `src/ymfm_ssg.cpp` | `73a3028a77f13f3769b7705079659eb8325431a67b8164ded25e12f324f42bfd` |
+
+The source changes are Glueyneo-owned, limited to private save/restore validation,
+read-only cache handling, the missing held-output field, and test-only allocation /
+lifetime hooks. No package is added. The source map derives from the upstream
+`save_restore` implementations and checked consumer operations; state v1 remains
+private and requires review and a version decision if the selected YMFM revision or
+candidate configuration changes.
+
 ## State, callback, timing, and failure inventory
 
 - **Mutable global state:** no mutable namespace/global state was found in the selected implementation units. Function-local/static tables found by source scan are immutable lookup tables (`const`); compile-time chip constants are `static constexpr`. This does not establish thread safety for shared instances: one thread per instance is required.
@@ -52,7 +93,7 @@ mutable-state, and installed-consumer checks before removing or changing it.
 - **External callback access classes:** upstream uses `ACCESS_ADPCM_A`, `ACCESS_ADPCM_B`, and `ACCESS_IO`. Every address must be checked by the wrapper before forwarding; failed callbacks latch the instance in an error state.
 - **Lazy initialization/races:** the selected units show no mutable lazy singleton or process-global initialization. Static lookup tables are constant. Independent-instance tests remain necessary and do not establish safety for concurrent use of a single object.
 - **Exceptions/allocation:** `ymfm.h` uses standard C++ containers and allocation in `ymfm_saved_state`; object construction can allocate and upstream operations may throw. Every C ABI entry point must catch all exceptions. Any exception or callback error becomes a stable C failure status and latches failure; no C++ exception may cross the boundary.
-- **State serialization:** upstream `ymfm_saved_state` is an internal byte-vector visitor, with no version, size cap, format identifier, or validation contract of its own (restore reads missing bytes as zero). Glueyneo does not expose it as public save state or promise durable snapshots. The admission test compares replay at the explicitly supported reset boundary only.
+- **State serialization:** upstream `ymfm_saved_state` remains an internal visitor. Glueyneo's explicit checked mode and private `GYM1` candidate state are described in [`docs/state-ym-inventory.md`](../../docs/state-ym-inventory.md); they are not exported save-state APIs or a durable snapshot promise. The bounded YM continuation gate compares nonzero future PCM/timer/IRQ after staged restore and destination callback rebinding; it does not establish broad driver/game compatibility.
 - **Clock/sample assumptions:** YM2610's documented API requires the consumer to clock the chip and call `generate`; `sample_rate(input_clock)` is clock divided by 144 for MIN/MED fidelity and divided by 16 for MAX. The candidate fixes MAX fidelity and uses an integer rational accumulator at a caller-supplied input clock; it emits only complete chip-native sample ticks. No host wall clock, resampling, or frontend audio API is used.
 - **Evidence limit:** source and compile closure are reviewed; YM2610-specific determinism, reset, instance isolation, failure containment, static/shared C consumption and admission are established only by the executable gate report. None of this establishes audible game output, driver compatibility, or physical-hardware fidelity.
 
