@@ -140,6 +140,13 @@ typedef enum {
     HOST_COMMIT_UNSUPPORTED
 } host_commit_outcome;
 
+typedef enum {
+    HOST_READ_INVALID = 0,
+    HOST_READ_MISSING,
+    HOST_READ_READY,
+    HOST_READ_NOT_APPLICABLE
+} host_read_outcome;
+
 static int append_stage(char *stages, size_t capacity, const char *stage) {
     const size_t used = strlen(stages);
     const size_t stage_size = strlen(stage);
@@ -276,12 +283,13 @@ static host_commit_outcome host_commit_darwin(
 #endif
 }
 
-static int host_read_authoritative(const char *path, uint8_t *bytes,
-                                   size_t capacity) {
+static host_read_outcome host_read_authoritative(
+    const char *path, uint8_t *bytes, size_t capacity) {
     if (path == NULL || bytes == NULL ||
-        capacity != GN_MVS_SAVE_ENVELOPE_V1_BYTES) return 0;
+        capacity != GN_MVS_SAVE_ENVELOPE_V1_BYTES) return HOST_READ_INVALID;
     const int descriptor = open(path, O_RDONLY);
-    if (descriptor < 0) return 0;
+    if (descriptor < 0)
+        return errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID;
     struct stat file_status;
     int ok = fstat(descriptor, &file_status) == 0 &&
         S_ISREG(file_status.st_mode) &&
@@ -296,8 +304,26 @@ static int host_read_authoritative(const char *path, uint8_t *bytes,
         }
         offset += (size_t)count;
     }
+    uint8_t trailing = 0u;
+    if (ok) {
+        ssize_t count;
+        do {
+            count = read(descriptor, &trailing, sizeof(trailing));
+        } while (count < 0 && errno == EINTR);
+        ok = count == 0;
+    }
     if (close(descriptor) != 0) ok = 0;
-    return ok && offset == capacity;
+    return ok && offset == capacity ? HOST_READ_READY : HOST_READ_INVALID;
+}
+
+static const char *host_read_outcome_name(host_read_outcome outcome) {
+    switch (outcome) {
+        case HOST_READ_MISSING: return "missing";
+        case HOST_READ_READY: return "readable";
+        case HOST_READ_NOT_APPLICABLE: return "not_applicable";
+        case HOST_READ_INVALID:
+        default: return "invalid";
+    }
 }
 
 static int new_scope(gn_mvs_save_scope_v1 *scope) {
@@ -460,6 +486,7 @@ static void print_hex(const char *name, const uint8_t *bytes, size_t length) {
 }
 
 static void print_observation(const char *mode,
+                              host_read_outcome startup_read,
                               const gn_mvs_save_info_v1 *before,
                               const gn_mvs_save_info_v1 *after_import,
                               const gn_mvs_save_info_v1 *after_guest,
@@ -490,7 +517,8 @@ static void print_observation(const char *mode,
            "\"reset_preserved_sram\":%d,\"restore_branched\":%d,"
            "\"stale_ack_preserved_dirty\":%d,"
            "\"duplicate_ack_rejected\":%d,"
-           "\"closed_import_rejected\":%d,\"host_outcome\":\"%s\","
+           "\"closed_import_rejected\":%d,\"startup_read_result\":\"%s\","
+           "\"host_outcome\":\"%s\","
            "\"stages\":\"%s\"}\n",
         mode, sizeof(gn_mvs_save_scope_v1), sizeof(gn_mvs_save_receipt_v1),
         sizeof(gn_mvs_save_info_v1), sizeof(gn_mvs_save_detail_v1),
@@ -505,7 +533,8 @@ static void print_observation(const char *mode,
         (unsigned long long)(receipt != NULL ? receipt->restore_branch : 0u),
         (unsigned long long)(receipt != NULL ? receipt->export_sequence : 0u),
         reset_preserved_sram, restore_branched, stale_ack_preserved_dirty,
-        duplicate_ack_rejected, closed_import_rejected, host_outcome, stages);
+        duplicate_ack_rejected, closed_import_rejected,
+        host_read_outcome_name(startup_read), host_outcome, stages);
 }
 
 static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
@@ -565,6 +594,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     int stale_ack_preserved_dirty = 0;
     int duplicate_ack_rejected = 0;
     int closed_import_rejected = 0;
+    host_read_outcome startup_read = HOST_READ_NOT_APPLICABLE;
     uint8_t *save_bytes = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
     if (save_bytes == NULL) {
         gn_destroy(instance);
@@ -579,21 +609,25 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     }
 
     if (writer == 0) {
-        if (!host_read_authoritative(save_path, save_bytes,
-                                    GN_MVS_SAVE_ENVELOPE_V1_BYTES)) {
+        startup_read = host_read_authoritative(save_path, save_bytes,
+                                                GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+        if (startup_read == HOST_READ_INVALID) {
             free(save_bytes);
             gn_destroy(instance);
-            fputs("save.authoritative-read failed\n", stderr);
+            fputs("save.authoritative-read failed outcome=invalid\n", stderr);
             return 2;
         }
-        (void)append_stage(stages, sizeof(stages), "read");
-        if (!corrupt_import_is_atomic(instance, save_bytes)) {
-            free(save_bytes);
-            gn_destroy(instance);
-            fputs("save.import-validation-atomic failed\n", stderr);
-            return 4;
+        (void)append_stage(stages, sizeof(stages),
+                           startup_read == HOST_READ_MISSING ? "missing" : "read");
+        if (startup_read == HOST_READ_READY) {
+            if (!corrupt_import_is_atomic(instance, save_bytes)) {
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("save.import-validation-atomic failed\n", stderr);
+                return 4;
+            }
         }
-        if (skip_import == 0) {
+        if (skip_import == 0 && startup_read == HOST_READ_READY) {
             if (gn_mvs_save_import_baseline_v1(instance, save_bytes,
                     GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail,
                     sizeof(detail)) != GN_STATUS_OK) {
@@ -674,7 +708,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         else
             after_ack = after_export;
     } else {
-        if (skip_import == 0) {
+        if (skip_import == 0 && startup_read == HOST_READ_READY) {
             memset(&detail, 0, sizeof(detail));
             const gn_status closed_status = gn_mvs_save_import_baseline_v1(
                 instance, save_bytes, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
@@ -693,7 +727,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         outcome = HOST_COMMIT_NOT_COMMITTED;
     }
 
-    print_observation(mode, &before, &after_import, &after_guest,
+    print_observation(mode, startup_read, &before, &after_import, &after_guest,
                       &after_export, &after_ack, writer != 0 ? &receipt : NULL,
                       reset_preserved_sram, restore_branched,
                       stale_ack_preserved_dirty, duplicate_ack_rejected,
@@ -706,6 +740,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     if (writer == 0) {
         uint8_t expected[SAVE_OUTPUT_COUNT];
         (void)expected_guest_output(use_b, expected);
+        if (startup_read == HOST_READ_MISSING)
+            memset(expected, 0, sizeof(expected));
         if (memcmp(output, expected, sizeof(output)) != 0) {
             fputs("ASSERTION FAILED save.guest-output expected=", stderr);
             for (size_t index = 0u; index < sizeof(expected); ++index)

@@ -194,6 +194,22 @@ class SaveProcessTests(unittest.TestCase):
             control = self.run_child("read", "A", save_file)
             self.assert_guest_output_control_fails(control)
 
+    def test_missing_first_slot_starts_with_unknown_zero_sram(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-first-slot-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child("read", "A", save_file)
+            self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+            observed = child.stdout.split("save.guest-output=")[-1].splitlines()[0]
+            self.assertEqual("000000000000", observed, "save.first-slot-zero-sram")
+            observation = self.observation(child)
+            self.assertEqual("missing", observation["startup_read_result"])
+            self.assertEqual(0, observation["after_import_baseline_known"])
+            self.assertEqual(0, observation["after_guest_dirty"])
+            self.assertEqual(0, observation["after_guest_baseline_known"])
+            self.assertEqual("missing", observation["stages"])
+            self.assertFalse(save_file.exists())
+            DOC_OBSERVATIONS["fresh_slot_observation"] = observation
+
 
 class SaveDocsError(AssertionError):
     def __init__(self, claim_id: str, message: str):
@@ -701,7 +717,7 @@ def _check_host_order_docs(
     _docs_require(observations["writer_exit_before_reader"] and
                   observations["writer_pids"][0] != observations["reader_pids"][0],
                   "save.docs-host-order", "observed reader did not follow an exited distinct writer")
-    return len(rows) + 2
+    return len(rows) + 2 + _check_startup_read_outcomes(documents, observations)
 
 
 def _check_measurements(
@@ -822,6 +838,56 @@ def _move_ack_before_directory_sync(document: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _check_startup_read_outcomes(
+    documents: dict[str, str], observations: dict[str, object]
+) -> int:
+    path = "docs/native-save.md"
+    headers, rows = _read_table(documents[path], "Startup authoritative-slot outcomes",
+                                path, "save.docs-host-order")
+    _docs_require(headers == ["Outcome", "File condition", "Startup behavior"],
+                  "save.docs-host-order", f"{path}: startup outcome table headings changed")
+    by_outcome = {_clean_cell(row["Outcome"]): row for row in rows}
+    expected = {"missing", "readable", "invalid", "not_applicable"}
+    _docs_require(set(by_outcome) == expected and len(by_outcome) == len(rows),
+                  "save.docs-host-order",
+                  f"{path}: startup outcomes are missing, duplicated, or extra")
+    row_text = {name: " ".join(row.values()).lower()
+                for name, row in by_outcome.items()}
+    for outcome, needles in {
+        "missing": ("enoent", "zero-filled", "baseline unknown", "without import"),
+        "readable": ("regular", "exact-size", "validate the envelope", "import"),
+        "invalid": ("unreadable", "wrong-size", "truncated", "fail visibly",
+                    "fresh zero baseline"),
+        "not_applicable": ("writer",),
+    }.items():
+        for needle in needles:
+            _docs_require(needle in row_text[outcome], "save.docs-host-order",
+                          f"{path} row {outcome}: missing {needle!r}")
+
+    source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
+        encoding="utf-8")
+    read_body = _c_function_body(source, "host_read_authoritative", "save.docs-host-order")
+    _docs_require("errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID" in read_body and
+                  "HOST_READ_READY" in read_body and "HOST_READ_INVALID" in read_body and
+                  "S_ISREG(file_status.st_mode)" in read_body and
+                  "file_status.st_size == (off_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES" in read_body,
+                  "save.docs-host-order",
+                  "host startup reader does not distinguish absence from invalid existing data")
+
+    writer = observations["writers"][0]
+    reader = observations["readers"][0]
+    fresh = observations["fresh_slot_observation"]
+    _docs_require(writer["startup_read_result"] == "not_applicable" and
+                  reader["startup_read_result"] == "readable" and
+                  fresh["startup_read_result"] == "missing" and
+                  fresh["after_import_baseline_known"] == 0 and
+                  fresh["after_guest_baseline_known"] == 0 and
+                  fresh["after_guest_dirty"] == 0 and fresh["stages"] == "missing",
+                  "save.docs-host-order",
+                  "observed first-slot startup differs from the documented missing-file policy")
+    return len(rows) + 2
+
+
 def check_save_docs(
     root: Path, observations: dict[str, object], require_measured: bool = False,
     *, _document_overrides: dict[str, str] | None = None,
@@ -869,11 +935,16 @@ def check_save_docs(
     order_mutation = dict(documents)
     order_mutation[native_path] = _move_ack_before_directory_sync(
         documents[native_path])
+    startup_mutation = dict(documents)
+    startup_mutation[native_path] = _remove_table_row(
+        documents[native_path], "Startup authoritative-slot outcomes", "Outcome", "missing")
     controls = (
         ("api row removal", api_mutation, "save.docs-api", "missing"),
         ("envelope length alteration", envelope_mutation, "save.docs-envelope", "contradiction"),
         ("dirty/ACK reversal", ownership_mutation, "save.docs-ownership", "contradiction"),
         ("ACK before directory sync", order_mutation, "save.docs-host-order", "contradiction"),
+        ("missing first-slot outcome removed", startup_mutation,
+         "save.docs-host-order", "missing"),
     )
     control_counts = {"save.docs-missing": 0, "save.docs-contradiction": 0}
     for label, mutated, expected_claim, category in controls:
