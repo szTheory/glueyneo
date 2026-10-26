@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 04
 current_phase_name: Native playable continuation
 status: executing
-stopped_at: Completed 04-09-PLAN.md
-last_updated: "2026-10-26T17:33:56.442Z"
+stopped_at: Completed 04-10-PLAN.md
+last_updated: "2026-10-26T18:17:07.986Z"
 last_activity: 2026-10-26
 last_activity_desc: Phase 04 plan 04-09 completed
-state_head: e4dfe41560456d25bba89c44ad08e29458df5d33
+state_head: 8a1a5023dfcf8937917b7394f053d3d8ccdaac4f
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 ## Current Position
 
 Phase: 04 (Native playable continuation) — EXECUTING
-Plan: 10 of 11
+Plan: 11 of 11
 Status: Ready to execute
 Last activity: 2026-10-26 — Phase 04 plan 04-09 completed
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P08 | 79m | 2 tasks | 22 files |
 | Phase 04 P09 | 19m19s | 3 tasks | 13 files |
+| Phase 04 P10 | 31m | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,10 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 - [Phase 04]: Report requested-byte measurements separately from aggregate peak memory and leave unmeasured staging/decode bounds open.
 - [Phase 04]: Native restore compares sound.ym_irq with staged YM chip IRQ before callback rebind, preserving existing CPU_STATE/MVS_SOUND error fields.
 - [Phase 04]: The hooks-only state-validation bypass is consumed at state-stage entry so allocation failure cannot leave it armed.
+- [Phase 04]: Derive timer and busy bounds from the pinned YM2610 source using 24 operators and maximum prescale 6.
+- [Phase 04]: Keep the A5 active-timer repair isolated to a dedicated state fixture variant.
+- [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
+- [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
 
 ### Pending Todos
 
@@ -121,8 +126,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T17:33:56.424Z
-Stopped at: Completed 04-09-PLAN.md
+Last session: 2026-10-26T18:17:07.966Z
+Stopped at: Completed 04-10-PLAN.md
 Resume file: None
 
 Resume reconciliation: 9 of 11 plans have summaries; 04-10 and 04-11 remain planned gap-closure executions. Phase verification remains `gaps_found` (4/5; STATE-03 partial, WR-02). Plan 04-09 completed its YM IRQ relation, WR-03 hook, and rights repair. No interrupted agent, outstanding async manifest or pending todo was found. The working tree additionally contains a modified `.planning/config.json` beyond the handoff's unrelated file list; preserve it and all pre-existing changes. The installed runtime warns that changed model configuration has not been baked into the static Codex agent files. The structured handoff has been consumed; the phase checkpoint retains its detailed constraints.
