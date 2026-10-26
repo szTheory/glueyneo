@@ -313,9 +313,9 @@ def parse_save_api_consumer(output: str) -> dict[str, object]:
     marker = "SDK_SAVE_API "
     records = [line[len(marker):] for line in output.splitlines()
                if line.startswith(marker)]
-    if records != ["pass symbols=6"]:
-        raise CheckError(f"Installed native-save API consumer did not pass all six symbols: {records}")
-    return {"outcome": "pass", "symbols": 6}
+    if records != ["pass symbols=9"]:
+        raise CheckError(f"Installed native-save API consumer did not pass all nine symbols: {records}")
+    return {"outcome": "pass", "symbols": 9}
 
 
 def parse_windows_exports(output: str) -> set[str]:

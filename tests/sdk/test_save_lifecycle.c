@@ -939,13 +939,19 @@ static void lifecycle_checked_barriers_and_input_aliases(void) {
                 ? (gn_mvs_save_lifecycle_result_v1 *)(void *)source : &result;
             gn_mvs_save_detail_v1 *detail_out = output_kind == 1u
                 ? (gn_mvs_save_detail_v1 *)(void *)source : &detail;
-            SDK_CHECK_STATUS("save.checked-boundary.media-overlap-rejected",
-                GN_STATUS_INVALID_ARGUMENT,
-                gn_load_mvs_v3_checked_v1(instance, &manifest,
-                    GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
-                    result_out, sizeof(result), detail_out, sizeof(detail)));
-            SDK_CHECK_TRUE("save.checked-boundary.media-preserved",
-                           memcmp(before, source, sizeof(before)) == 0);
+            const size_t counts[] = {manifest.region_count,
+                                     GN_MVS_V3_MAX_REGIONS + 1u, SIZE_MAX};
+            for (size_t count_index = 0u; count_index < 3u; ++count_index) {
+                gn_mvs_manifest_v3 input = manifest;
+                input.region_count = counts[count_index];
+                SDK_CHECK_STATUS("save.checked-boundary.media-overlap-rejected",
+                    GN_STATUS_INVALID_ARGUMENT,
+                    gn_load_mvs_v3_checked_v1(instance, &input,
+                        GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, 1u,
+                        result_out, sizeof(result), detail_out, sizeof(detail)));
+                SDK_CHECK_TRUE("save.checked-boundary.media-preserved",
+                               memcmp(before, source, sizeof(before)) == 0);
+            }
         }
     }
     SDK_CHECK_TRUE("save.checked-boundary.all-rejections-preserve-state",

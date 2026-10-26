@@ -5031,16 +5031,15 @@ GN_API gn_status gn_load_mvs_v3_checked_v1(
         (detail != NULL && gn_state_ranges_overlap(
             detail, sizeof(*detail), manifest, sizeof(*manifest))))
         return GN_STATUS_INVALID_ARGUMENT;
-    if (manifest->region_count <= GN_MVS_V3_MAX_REGIONS) {
-        for (size_t index = 0u; index < manifest->region_count; ++index) {
-            const gn_mvs_region *region = &manifest->regions[index];
-            if (gn_state_ranges_overlap(out_result, sizeof(*out_result),
-                                        region->source, region->source_size) ||
-                (detail != NULL && gn_state_ranges_overlap(
-                    detail, sizeof(*detail), region->source,
-                    region->source_size)))
-                return GN_STATUS_INVALID_ARGUMENT;
-        }
+    for (size_t index = 0u; index < manifest->region_count &&
+                            index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        const gn_mvs_region *region = &manifest->regions[index];
+        if (gn_state_ranges_overlap(out_result, sizeof(*out_result),
+                                    region->source, region->source_size) ||
+            (detail != NULL && gn_state_ranges_overlap(
+                detail, sizeof(*detail), region->source,
+                region->source_size)))
+            return GN_STATUS_INVALID_ARGUMENT;
     }
     memset(out_result, 0, sizeof(*out_result));
     out_result->size = (uint32_t)sizeof(*out_result);
