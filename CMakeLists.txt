@@ -951,6 +951,36 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_state_process)
 
+  add_executable(sdk_save_process
+    tests/sdk/save_process.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(sdk_save_process PRIVATE
+    tests/sdk src tests/fixture third_party/chips
+  )
+  target_compile_features(sdk_save_process PRIVATE c_std_17)
+  set_target_properties(sdk_save_process PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(sdk_save_process PRIVATE glueyneo_test glueyneo_unity)
+  target_compile_definitions(sdk_save_process PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_SOURCE_CONTENT_ID="${GLUEYNEO_SOURCE_CONTENT_ID}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(sdk_save_process PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sdk_save_process PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sdk_save_process)
+
   # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
     tests/chips/test_z80.c
@@ -1086,6 +1116,15 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state;process-exchange"
     TIMEOUT 300
     PROCESSORS 2
+  )
+  add_test(NAME sdk_save_process
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_process.py
+            --mode process --runner $<TARGET_FILE:sdk_save_process>)
+  set_tests_properties(sdk_save_process PROPERTIES
+    LABELS "sdk-save;process-exchange"
+    TIMEOUT 60
+    PROCESSORS 1
   )
   set(SDK_STATE_DEBUG_RUNNER
     "${CMAKE_SOURCE_DIR}/build/sdk-debug/sdk_state_process${CMAKE_EXECUTABLE_SUFFIX}")
