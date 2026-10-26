@@ -12,6 +12,9 @@ void state_oom_case_counts(uint64_t *out_cases, uint64_t *out_assertions);
 #endif
 void state_mutation_negative_control_z80_test(void);
 void state_mutation_negative_control_ym_test(void);
+void state_mutation_negative_control_ym_irq_relation_test(void);
+void state_mutation_negative_control_ym_timer_relation_test(void);
+void state_mutation_negative_control_ym_busy_relation_test(void);
 void state_mutation_case_counts(uint64_t *out_cases,
                                 uint64_t *out_assertions);
 
@@ -576,6 +579,12 @@ static void run_suite(const char *suite) {
         RUN_TEST(state_mutation_negative_control_z80_test);
     else if (strcmp(suite, "negative-control-ym") == 0)
         RUN_TEST(state_mutation_negative_control_ym_test);
+    else if (strcmp(suite, "negative-control-ym-irq-relation") == 0)
+        RUN_TEST(state_mutation_negative_control_ym_irq_relation_test);
+    else if (strcmp(suite, "negative-control-ym-timer-relation") == 0)
+        RUN_TEST(state_mutation_negative_control_ym_timer_relation_test);
+    else if (strcmp(suite, "negative-control-ym-busy-relation") == 0)
+        RUN_TEST(state_mutation_negative_control_ym_busy_relation_test);
     else if (strncmp(suite, "control-", 8u) == 0) {
         selected_control = suite + 8u;
         RUN_TEST(state_omission_control_case);

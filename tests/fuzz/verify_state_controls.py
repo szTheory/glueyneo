@@ -70,7 +70,11 @@ def main() -> int:
         print(f"observed={sorted(observed_recipes)}", file=sys.stderr)
         return 1
 
-    for validator in ("z80", "ym"):
+    validators = (
+        "z80", "ym", "ym-irq-relation", "ym-timer-relation",
+        "ym-busy-relation",
+    )
+    for validator in validators:
         suite = f"negative-control-{validator}"
         status, output = run(executable, suite)
         marker = f"SDK_STATE_NEGATIVE_CONTROL accepted_disabled_validator={validator}"
@@ -83,10 +87,10 @@ def main() -> int:
                   "its named import assertion", file=sys.stderr)
             print(output, file=sys.stderr)
             return 1
-    print("PASS: hostile matrix plus Z80/YM validator disabled controls")
+    print("PASS: hostile matrix plus five validator disabled controls")
     print("STATE_HOSTILE_RESULT " + json.dumps({
-        "outcome": "pass", "cases": int(result["cases"]) + 2,
-        "assertions": int(result["assertions"]) + 2,
+        "outcome": "pass", "cases": int(result["cases"]) + len(validators),
+        "assertions": int(result["assertions"]) + len(validators),
     }, sort_keys=True))
     return 0
 

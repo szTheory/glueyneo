@@ -175,6 +175,8 @@ static const mutation_recipe mutation_recipes[] = {
 
 static int find_section(uint8_t *state, size_t size, uint32_t wanted,
                         size_t *out_offset, size_t *out_length);
+static uint64_t read_u64be(const uint8_t *bytes);
+static void write_u64be(uint8_t *bytes, uint64_t value);
 
 void state_mutation_corpus_coverage_test(void) {
     SDK_CASE("sdk.state.hostile.corpus-coverage");
@@ -183,21 +185,58 @@ void state_mutation_corpus_coverage_test(void) {
                    recipes >= 20u);
 }
 
-static void state_mutation_nested_validator_disabled_test(int ym_validator) {
-    SDK_CASE(ym_validator
-        ? "sdk.state.hostile.negative-control-disable-ym-validator"
-        : "sdk.state.hostile.negative-control-disable-z80-validator");
+typedef enum {
+    STATE_VALIDATOR_Z80,
+    STATE_VALIDATOR_YM,
+    STATE_VALIDATOR_YM_IRQ_RELATION,
+    STATE_VALIDATOR_YM_TIMER_RELATION,
+    STATE_VALIDATOR_YM_BUSY_RELATION
+} state_validator_selector;
+
+static const char *state_validator_name(state_validator_selector validator) {
+    switch (validator) {
+    case STATE_VALIDATOR_Z80: return "z80";
+    case STATE_VALIDATOR_YM: return "ym";
+    case STATE_VALIDATOR_YM_IRQ_RELATION: return "ym-irq-relation";
+    case STATE_VALIDATOR_YM_TIMER_RELATION: return "ym-timer-relation";
+    case STATE_VALIDATOR_YM_BUSY_RELATION: return "ym-busy-relation";
+    }
+    return "unknown";
+}
+
+static void state_mutation_nested_validator_disabled_test(
+    state_validator_selector validator) {
+    const char *name = state_validator_name(validator);
+    SDK_CASE(validator == STATE_VALIDATOR_Z80
+        ? "sdk.state.hostile.negative-control-disable-z80-validator"
+        : validator == STATE_VALIDATOR_YM
+            ? "sdk.state.hostile.negative-control-disable-ym-validator"
+            : validator == STATE_VALIDATOR_YM_IRQ_RELATION
+                ? "sdk.state.hostile.negative-control-disable-ym-irq-relation"
+                : validator == STATE_VALIDATOR_YM_TIMER_RELATION
+                    ? "sdk.state.hostile.negative-control-disable-ym-timer-relation"
+                    : "sdk.state.hostile.negative-control-disable-ym-busy-relation");
     gn_instance *target = NULL;
     uint8_t *state = NULL;
     uint8_t *working = NULL;
+    uint8_t *after_precheck = NULL;
     size_t state_size = 0u;
     size_t section_offset = 0u;
     size_t section_length = 0u;
     gn_state_detail_v1 detail;
     gn_status imported = GN_STATUS_INVALID_STATE;
+    const unsigned fixture_variant =
+        validator == STATE_VALIDATOR_YM_TIMER_RELATION ||
+        validator == STATE_VALIDATOR_YM_BUSY_RELATION
+            ? STATE_FIXTURE_VARIANT_ACTIVE_TIMER : 0u;
     SDK_CHECK_TRUE("sdk.state.hostile.negative-control-target-load",
-                   state_fixture_load(&target, 0u));
+                   state_fixture_load(&target, fixture_variant));
     if (target == NULL) goto cleanup;
+    if (fixture_variant == STATE_FIXTURE_VARIANT_ACTIVE_TIMER) {
+        state_fixture_observation observation;
+        SDK_CHECK_TRUE("sdk.state.hostile.negative-control-timer-setup",
+                       state_fixture_advance(target, 0u, &observation));
+    }
     SDK_CHECK_TRUE("sdk.state.hostile.negative-control-capture",
                    state_fixture_capture(target, &state, &state_size));
     if (state == NULL) goto cleanup;
@@ -206,12 +245,14 @@ static void state_mutation_nested_validator_disabled_test(int ym_validator) {
                    working != NULL);
     if (working == NULL) goto cleanup;
     memcpy(working, state, state_size);
-    const uint32_t section_id = ym_validator ? STATE_YM_SECTION : 4u;
+    const uint32_t section_id =
+        validator == STATE_VALIDATOR_Z80 ||
+        validator == STATE_VALIDATOR_YM_IRQ_RELATION ? 4u : STATE_YM_SECTION;
     SDK_CHECK_TRUE("sdk.state.hostile.negative-control-find-section",
         find_section(working, state_size, section_id,
                      &section_offset, &section_length));
 
-    if (ym_validator != 0) {
+    if (validator == STATE_VALIDATOR_YM) {
         working[section_offset] ^= 1u;
         ym2610_candidate_state_detail ym_detail;
         SDK_CHECK_STATUS("sdk.state.hostile.negative-control-ym-validator-is-active",
@@ -221,7 +262,7 @@ static void state_mutation_nested_validator_disabled_test(int ym_validator) {
         SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-reason-is-magic",
             YM2610_CANDIDATE_STATE_REASON_MAGIC, ym_detail.reason);
         ym2610_candidate_test_bypass_next_state_validation();
-    } else {
+    } else if (validator == STATE_VALIDATOR_Z80) {
         if (section_length < 76u) goto cleanup;
         working[section_offset + 5u] = 0xffu;
         working[section_offset + 6u] = 0xffu;
@@ -234,6 +275,69 @@ static void state_mutation_nested_validator_disabled_test(int ym_validator) {
         SDK_CHECK_STATUS("sdk.state.hostile.negative-control-arm-z80-bypass",
             GN_STATUS_OK, gn_test_state_validation_bypass_arm(
                 target, GN_TEST_STATE_BYPASS_Z80_VALIDATOR));
+    } else if (validator == STATE_VALIDATOR_YM_IRQ_RELATION) {
+        if (section_length <= 77u) goto cleanup;
+        working[section_offset + 77u] ^= 1u;
+        memset(&detail, 0, sizeof(detail));
+        const gn_status precheck = gn_state_restore_v1(
+            target, working, state_size, &detail, sizeof(detail));
+        SDK_CHECK_STATUS(
+            "sdk.state.hostile.negative-control-ym-irq-relation-is-active",
+            GN_STATUS_INVALID_MEDIA, precheck);
+        SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-irq-reason",
+                      GN_STATE_REASON_CPU_STATE, detail.reason);
+        SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-irq-section",
+                      4u, detail.section);
+        size_t after_size = 0u;
+        SDK_CHECK_TRUE("sdk.state.hostile.negative-control-ym-irq-target-intact",
+            state_fixture_capture(target, &after_precheck, &after_size) &&
+            after_size == state_size &&
+            memcmp(after_precheck, state, state_size) == 0);
+        /* Use 2u in the RED test until the dedicated hook is implemented. */
+        SDK_CHECK_STATUS(
+            "sdk.state.hostile.negative-control-arm-ym-irq-relation-bypass",
+            GN_STATUS_OK, gn_test_state_validation_bypass_arm(target, 2u));
+    } else {
+        uint32_t timer = 2u;
+        for (uint32_t index = 0u; index < 2u; ++index) {
+            if (working[section_offset + 40u + index] != 0u) {
+                timer = index;
+                break;
+            }
+        }
+        SDK_CHECK_TRUE("sdk.state.hostile.negative-control-active-timer-found",
+                      timer < 2u);
+        if (timer >= 2u) goto cleanup;
+        ym2610_candidate_state_detail ym_detail;
+        if (validator == STATE_VALIDATOR_YM_TIMER_RELATION) {
+            working[section_offset + 40u + timer] = 0u;
+            SDK_CHECK_STATUS(
+                "sdk.state.hostile.negative-control-ym-timer-relation-is-active",
+                YM2610_CANDIDATE_INVALID_ARGUMENT,
+                ym2610_candidate_state_validate(working + section_offset,
+                                                section_length, &ym_detail));
+            SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-timer-reason",
+                          YM2610_CANDIDATE_STATE_REASON_INVARIANT,
+                          ym_detail.reason);
+            SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-timer-offset",
+                          40u + timer, ym_detail.offset);
+        } else {
+            const uint64_t now = read_u64be(working + section_offset + 8u);
+            if (now > UINT64_MAX - UINT64_C(193)) goto cleanup;
+            write_u64be(working + section_offset + 16u,
+                        now + UINT64_C(193));
+            SDK_CHECK_STATUS(
+                "sdk.state.hostile.negative-control-ym-busy-relation-is-active",
+                YM2610_CANDIDATE_INVALID_ARGUMENT,
+                ym2610_candidate_state_validate(working + section_offset,
+                                                section_length, &ym_detail));
+            SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-busy-reason",
+                          YM2610_CANDIDATE_STATE_REASON_INVARIANT,
+                          ym_detail.reason);
+            SDK_CHECK_U64("sdk.state.hostile.negative-control-ym-busy-offset",
+                          16u, ym_detail.offset);
+        }
+        ym2610_candidate_test_bypass_next_state_relation();
     }
 
     memset(&detail, 0, sizeof(detail));
@@ -241,16 +345,17 @@ static void state_mutation_nested_validator_disabled_test(int ym_validator) {
                                    sizeof(detail));
     if (imported == GN_STATUS_OK) {
         (void)printf("SDK_STATE_NEGATIVE_CONTROL accepted_disabled_validator=%s\n",
-                     ym_validator ? "ym" : "z80");
+                     name);
         /* The intentional bypass accepted malformed input. Tear down the
          * candidate before the expected assertion makes this test fail. */
-        if (!ym_validator)
+        if (validator == STATE_VALIDATOR_Z80)
             (void)gn_test_state_failpoint_disarm(target);
         (void)gn_unload(target);
-        (void)state_fixture_reload(target, 0u);
+        (void)state_fixture_reload(target, fixture_variant);
     }
 
 cleanup:
+    free(after_precheck);
     free(working);
     free(state);
     gn_destroy(target);
@@ -259,11 +364,26 @@ cleanup:
 }
 
 void state_mutation_negative_control_z80_test(void) {
-    state_mutation_nested_validator_disabled_test(0);
+    state_mutation_nested_validator_disabled_test(STATE_VALIDATOR_Z80);
 }
 
 void state_mutation_negative_control_ym_test(void) {
-    state_mutation_nested_validator_disabled_test(1);
+    state_mutation_nested_validator_disabled_test(STATE_VALIDATOR_YM);
+}
+
+void state_mutation_negative_control_ym_irq_relation_test(void) {
+    state_mutation_nested_validator_disabled_test(
+        STATE_VALIDATOR_YM_IRQ_RELATION);
+}
+
+void state_mutation_negative_control_ym_timer_relation_test(void) {
+    state_mutation_nested_validator_disabled_test(
+        STATE_VALIDATOR_YM_TIMER_RELATION);
+}
+
+void state_mutation_negative_control_ym_busy_relation_test(void) {
+    state_mutation_nested_validator_disabled_test(
+        STATE_VALIDATOR_YM_BUSY_RELATION);
 }
 
 static uint32_t read_u32be(const uint8_t *bytes) {
