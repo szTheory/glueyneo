@@ -3671,7 +3671,7 @@ GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
                                                    sizeof(*detail)))
         return GN_STATUS_INVALID_ARGUMENT;
     gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
-    if (buffer == NULL && capacity != 0u)
+    if (buffer == NULL)
         return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
                              0u, GN_STATUS_INVALID_ARGUMENT);
     if (gn_state_overlaps_owned(instance, buffer, capacity))

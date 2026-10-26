@@ -5,7 +5,9 @@ to the current public native-state codec. The diagnostic profile has its
 canonical big-endian header, CPU section, and 4 KiB RAM section. MVS MSX now has
 profile-specific CPU, memory, board, sound, and YM2610 sections; the field map
 below identifies what is persisted, rebuilt, retained from the destination, or
-cleared at a successful restore. This is implementation evidence for the
+cleared at a successful restore. The byte map, compatibility rules, exact
+fixture-size calculation, and current unmeasured staging bound are in
+[`native-state.md`](native-state.md). This is implementation evidence for the
 bounded first-party fixture, not a broad hardware-fidelity claim.
 
 ## Classification key
@@ -38,8 +40,8 @@ sections before staging or changing live guest state.
 | `gn_image.rom`, `.ram`, `.ram_seed`, `.ram_seed_size` | Host + immutable | ROM/seed storage pointers are host-owned. Diagnostic normalized identity hashes ROM and all effective zero-filled initial RAM, plus source-prefix presence/length and guest extents. Current live mapped RAM bytes use the RAM section. |
 | `gn_image.profile` | Immutable | Diagnostic or MVS MSX profile ID is in the envelope and compatibility gate; other profiles are rejected. |
 | `gn_image.diagnostic_media_identity[32]`, `.diagnostic_media_identity_valid` | Immutable/cache + lifecycle | Cached SHA-256 identity is recomputed only at successful load and checked during restore; validity gates API use. Identity digest bytes are in header offset 32. |
-| `gn_image.mvs_media_identity[32]`, `.mvs_media_identity_valid`, `.mvs_state_capacity` | Immutable/cache + lifecycle | MVS identity is computed once after normalized media load. Exact capacity is derived from the loaded memory extents, Z80 canonical size, and checked YM2610 payload size, then remains fixed for that content across run/reset/restore. |
-| `gn_image.diagnostic_guest_faulted` | Lifecycle | Raw status-OK guest fault blocks capture until reset or successful restore. It is eligibility state, not a restorable continuation field. |
+| `gn_image.mvs_media_identity[32]`, `.mvs_media_identity_valid`, `.mvs_state_capacity` | Immutable/cache + lifecycle | MVS identity is SHA-256 over the domain/profile/configuration and each ascending role's presence, normalized extent, and effective transformed bytes. It is computed once after successful load. Exact capacity is derived from loaded memory extents, Z80 canonical size, and checked YM2610 payload size, then stays fixed across run/reset/restore and failed replacement. |
+| `gn_image.diagnostic_guest_faulted`, `.mvs_failure`, `.mvs_bus_fault_valid`, `mvs_sound.failed` | Lifecycle | Raw status-OK guest fault, MVS execution/bus fault, or sound callback/device fault blocks capture until reset or a fully validated restore. These latches are not encoded as resumable state. A successful restore clears them after staging; a rejection preserves them. |
 | `gn_image.frame_input`, `.mvs_inputs` | Guest | MVS board section preserves the current input latch and validates supported input bits; absent from diagnostic profile. |
 | `gn_image.marker_tile[64]` | Rebuild/immutable | Diagnostic rendering marker comes from the diagnostic fixture/media. Reconstruct from loaded immutable image; it is not current guest-writable RAM. |
 | `gn_image.mvs_regions[GN_MVS_V3_MAX_REGIONS]`, `.mvs_region_count` | Host + immutable/rebuild | Region pointers remain destination-owned. Role, effective size, presence, and bytes in ascending role order feed the cached media identity after layout transforms; independently loaded manifest validation rebuilds the destination role table. |
@@ -60,7 +62,7 @@ sections before staging or changing live guest state.
 | `mvs_calendar` | Guest | Board section encodes all listed fields explicitly in fixed order; BCD, line, command and timer relations are validated before apply. |
 | `mvs_sound` | Guest + Host + Observation | Sound section contains Z80 continuation, guest RAM/handshake/banks, PCM phase and both filter histories. Destination media/callback pointers and inactive output ownership remain on the live sound owner. YM state is a separate checked section. |
 | `mvs_sound_step_cycles` | Guest | Board section retains the sound scheduler cycle phase. |
-| `mvs_failure` | Lifecycle/observation | Capture rejects a failure latch. Successful restore clears the old report after all validation; rejection preserves it. This supports recovery by replacement staging, not resuming a failed callback. |
+| `mvs_failure` | Lifecycle/observation | Capture rejects a failure latch, including raw `GN_RUN_FAULT` with status `GN_STATUS_OK`. Successful restore clears the old report after all validation; rejection preserves it. Tests witness raw guest-fault and sound-device-fault recovery by replacement staging, not resuming a failed callback. |
 | `mvs_completed_main_instructions` | Observation | Board section preserves this bounded failure-evidence count; it saturates at `UINT64_MAX`. |
 | `mvs_protocol` | Observation/continuation | Board section preserves protocol trace, verdict evidence, input correlation, and bounded stall counters. The transient `guest_active` call guard is always encoded as zero and rebuilt inactive. |
 | `cpu` | Host + Guest + Observation | Pointer and bus/allocator bindings remain destination-owned; CPU continuation uses the named CPU section. Successful apply clears only CPU fetch trace history. |
@@ -206,3 +208,22 @@ These entries describe the implemented bounded native schema and its source
 ancestry. State bytes remain separate from durable saves and replay files; the
 media digest is not authenticity proof, and continuation does not claim unknown
 hardware behavior or broad cross-build compatibility.
+
+## Measured fixture size and unmeasured staging
+
+For the public synthetic MVS fixture generated by `public_sound_test
+--write-fixture`, the current `sdk-debug` MVS envelope capacity is 224,113
+bytes. The calculation is a 72-byte header + five 8-byte section headers +
+152-byte CPU payload + 217,088-byte memory payload + 2,794-byte board payload,
+plus 2,781-byte sound payload and 1,186-byte `GYM1` payload. Memory is 65,536 bytes
+of work RAM + 65,536 bytes of backup RAM + 16,384 bytes of palette RAM + 34,816
+big-endian video words. Z80 and YM sizes come from their checked codecs at
+successful load; the YM length is specific to this fixture and source
+revision.
+
+Peak aggregate restore staging allocation across C and C++ candidates has not
+been measured. This remains a blocking bound for downstream qualification;
+the serialized capacity is not a staging-memory limit. The test allocator
+observes zero image-allocator attempts during no-fail apply, but it does not
+instrument all C++ YMFM heap allocations and does not prove aggregate peak
+memory. Do not infer or publish a peak number from the envelope size.
