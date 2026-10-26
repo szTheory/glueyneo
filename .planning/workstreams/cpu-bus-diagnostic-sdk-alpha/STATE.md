@@ -6,10 +6,10 @@ current_phase: 04
 current_phase_name: Native playable continuation
 status: verifying
 stopped_at: Completed 04-11-PLAN.md; ready for Phase 04 verification
-last_updated: "2026-10-26T18:49:54.788Z"
+last_updated: "2026-10-26T18:52:40Z"
 last_activity: 2026-10-26
 last_activity_desc: Phase 04 plan 04-11 completed
-state_head: 289b9534145de112ad3d6edb5bc9255872f9c05f
+state_head: 7a91dab939d03123a4a14eb23881135d5655b925
 progress:
   total_phases: 4
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-10-25)
 
 ## Current Position
 
-Phase: 04 (Native playable continuation) — EXECUTING
+Phase: 04 (Native playable continuation) — AWAITING VERIFICATION
 Plan: 11 of 11
 Status: verifying
 Last activity: 2026-10-26 — Phase 04 plan 04-11 completed
@@ -39,8 +39,8 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans completed: 7; execution time: 220m07s; average duration: 31m27s.
-- Phase 04: 9 plans / 20 tasks / 8 waves executed. Plans 04-10 and 04-11 plus phase-level verification remain. Later phase plan counts remain TBD.
+- v0.2 plans executed: 11; phase acceptance remains pending. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans. Phase-level verification remains pending; later phase plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -53,7 +53,6 @@ Progress: [░░░░░░░░░░] 0% — 0/4 v0.2 phases complete
 | Phase 04 P04 | 36m | 2 tasks | 8 files |
 | Phase 04 P05 | 20m32s | 2 tasks | 8 files |
 | Phase 04 P06 | 56m | 2 tasks | 27 files |
-| Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P07 | 20m | 2 tasks | 8 files |
 | Phase 04 P08 | 79m | 2 tasks | 22 files |
 | Phase 04 P09 | 19m19s | 3 tasks | 13 files |
@@ -68,7 +67,7 @@ Decisions and source identities are in [PROJECT.md](../../PROJECT.md) and [close
 
 The user selected native and RetroArch continuation for the existing bounded playable machine, durable MVS backup RAM, and AUD-02/03 repairs. On 2026-10-25 the user requested independent upstream research and directed us to follow synthesized recommendations. The [direction review](../../preparation/2026-10-25-continuation-persistence-direction.md) and [frontend primary-source review](../../preparation/2026-10-25-continuation-frontend-research.md) record that research, alternatives and limits. Full-state loads rewind guest backup RAM; host persistence ownership never rewinds. Native ACK safety and frontend SAVE_RAM policy need separate evidence. No new runtime or durability claim is qualified.
 
-Planning v0.2 is distinct from public package v0.2.1. The user explicitly confirmed all 16 requirements on 2026-10-25 (requirements commit `ac83a74c`) and then approved the four-phase roadmap; requirement text and acceptance interpretation are unchanged. Phases 04–07 continue this workstream after Phase 03, independently of sibling archived numbering. Phase 04 owns native continuation/safety, Phase 05 durable backup RAM, Phase 06 actual RetroArch policies, and Phase 07 usable source-bound delivery with bounded AUD-02/03 repairs. All eight Phase 04 plans have executed; Phase 04 itself and all five of its requirements remain pending until the phase goal is verified. The named Debug/Release matrix in the 04-07 summary is limited to one executed Darwin arm64 compiler pair. The shared PROJECT.md/config and frozen v0.1 archive remain outside this planning edit. Use the dated source reviews and current Phase 04 research; retain historical shared research unchanged.
+Planning v0.2 is distinct from public package v0.2.1. The user explicitly confirmed all 16 requirements on 2026-10-25 (requirements commit `ac83a74c`) and then approved the four-phase roadmap; requirement text and acceptance interpretation are unchanged. Phases 04–07 continue this workstream after Phase 03, independently of sibling archived numbering. Phase 04 owns native continuation/safety, Phase 05 durable backup RAM, Phase 06 actual RetroArch policies, and Phase 07 usable source-bound delivery with bounded AUD-02/03 repairs. All eleven Phase 04 plans have executed; Phase 04 itself and all five of its requirements remain pending until the phase goal is verified. The named Debug/Release matrix in the 04-07 summary is limited to one executed Darwin arm64 compiler pair. The shared PROJECT.md/config and frozen v0.1 archive remain outside this planning edit. Use the dated source reviews and current Phase 04 research; retain historical shared research unchanged.
 
 Machine-observable acceptance targets zero required human UAT in all phases. Plan-level automated evidence now covers the bounded native diagnostic and MVS state slices; no complete v0.2 phase-level machine claim is qualified yet. Phase verification still requires complete nonzero audio/timer/filter state, fresh-process/isolation, and nested hostile-input/atomic rejection evidence. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
 - [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. No runtime qualification yet.
@@ -102,7 +101,15 @@ Machine-observable acceptance targets zero required human UAT in all phases. Pla
 
 ### Pending Todos
 
-Plan 04-08 is complete; Phase 04 remains incomplete pending phase-level verification. All five Phase 04 requirements remain pending until the phase goal is verified. Plan 04-06 measured actual C/C++ restore allocation sites on the synthetic public fixture; allocator metadata, stack usage and broader profile limits remain outside that measurement. Plan 04-07 adds fresh-process evidence and one named Debug/Release continuation pair; it does not establish broader platform or package support. Plan 04-08 adds public state CI/sanitizer and private selected-scene continuation evidence, with aggregate staging/decode bounds still open. AUD-02/03 are mapped to Phase 07 via EVID-06/BUILD-05 and remain unrepaired. The other accepted audit dispositions remain historical/deferred below.
+All plans 04-01..04-11 are executed. Obtain a fresh Phase 04 goal verdict and
+close UAT through `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+All five Phase 04 requirements remain pending. The latest public evidence is
+recorded in 04-11-SUMMARY.md: state 13/13, sanitizer 10 ASan+UBSan plus 3 TSan,
+full SDK Debug CTest 74/74, policy and local-state self-test. Private selected-scene
+rerun is unavailable in this session; full-history content scanning remains
+deferred at `history-total-limit`. Current-source rights and history-excluded
+content scanning pass. AUD-02/03 remain Phase 07 work; this step does not
+qualify persistence, frontend policy, broad platform support or performance.
 
 ### Blockers/Concerns
 
@@ -127,16 +134,24 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T18:47:46.791Z
+Last session: 2026-10-26T18:52:40Z
 Stopped at: Completed 04-11-PLAN.md; ready for Phase 04 verification
 Resume file: None
 
-Resume reconciliation: 9 of 11 plans have summaries; 04-10 and 04-11 remain planned gap-closure executions. Phase verification remains `gaps_found` (4/5; STATE-03 partial, WR-02). Plan 04-09 completed its YM IRQ relation, WR-03 hook, and rights repair. No interrupted agent, outstanding async manifest or pending todo was found. The working tree additionally contains a modified `.planning/config.json` beyond the handoff's unrelated file list; preserve it and all pre-existing changes. The installed runtime warns that changed model configuration has not been baked into the static Codex agent files. The structured handoff has been consumed; the phase checkpoint retains its detailed constraints.
+Resume reconciliation: all 11 Phase 04 plans have summaries and task commits.
+Plans 04-09..04-11 enforce IRQ/timer/busy relations, repair the test hook and rights
+inventory, add isolated timer-fixture and validator controls, and document exact
+claims. The earlier phase verdict remains the preserved pre-repair `gaps_found`
+report; no fresh phase verdict or requirement completion is claimed. Initial
+rights, fixture, wave-gate and RED failures are retained in the plan summaries
+and evidence. Unrelated pre-existing workspace changes remain unstaged.
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha`
 
-`$gsd-execute-phase 04 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
-
-Phase 04 remains incomplete: 9/11 plans are executed and phase verification reports `gaps_found` (4/5; STATE-03 partial, WR-02). Continue the two serial gap plans, 04-10 and 04-11. Plan 04-09 enforced the YM IRQ relation, repaired WR-03, and reconciled source rights. Plan 04-11 must add a dated correction for historical 04-08 false rights-pass claims and run the full-history public-content scan; preserve historical summaries and the recorded baseline drift. Confirm fixture assumption A5 at the start of the next plan. A missing private-scene configuration must be recorded as blocked, not passed. After 04-11, pause before phase verification and do not start Phase 05. The 04-09 targeted hostile, OOM, admission, inventory, and source-scan checks passed.
+Phase 04 is **not complete**. All 11 plans are execution-complete; phase-goal
+verification and UAT acceptance remain pending. Follow the current verdict and
+its actual findings at that next step. Do not replay completed gap plans or
+advance to Phase 05 from plan-completion counters. Private selected-scene
+configuration is unavailable in this session; retain that outcome explicitly.

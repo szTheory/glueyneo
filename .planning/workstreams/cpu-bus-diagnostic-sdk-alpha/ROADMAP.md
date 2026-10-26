@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. All Phase 04 plans (04-01 through 04-08) are complete; Phase 04-level verification and its requirements remain pending. No v0.2 phase is complete.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. All Phase 04 plans (04-01 through 04-11) are executed; Phase 04-level verification and its requirements remain pending. No v0.2 phase is complete.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -128,7 +128,17 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** All plans 04-01 through 04-08 are complete; Phase 04 itself remains incomplete pending phase-level verification, and all five Phase 04 requirements remain pending. Plan 04-07 proves fresh-process continuation and one bidirectional full-SDK Debug/Release pair; its compatibility matrix is limited to the named Darwin arm64/AppleClang build. Plan 04-08 adds public state CI/sanitizer and local selected-scene continuation evidence. Plan 04-06 measurements exclude allocator metadata, stack use and broader profile limits; peak RSS, aggregate staging peak and worst-case decode-work bounds remain unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after this plan boundary is released; do not advance to Phase 05 until phase verification completes.
+**Next step:** All plans 04-01 through 04-11 are execution-complete; Phase 04
+itself and all five of its requirements remain pending fresh phase verification.
+The three gap plans repair the YM IRQ/timer/busy relations and test hook, prove
+the validators with negative controls, reconcile rights/provenance, and correct
+the historical 04-08 rights claim additively. See 04-11-SUMMARY.md for the tested
+source identities and public checks. The private selected-scene rerun was
+unavailable in this session; full-history scanning remains deferred at
+`history-total-limit`. The named Debug/Release matrix remains limited to the
+recorded Darwin arm64/AppleClang pair, and wider memory/decode limits remain
+unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after this
+execute boundary; do not advance to Phase 05 until phase verification completes.
 
 ## Next milestone outline
 
