@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 6
+open_count: 7
 waived_count: 2
 fixed_count: 13
-total_count: 21
-last_updated: 2026-10-26T03:31:40.572Z
+total_count: 22
+last_updated: 2026-10-26T23:33:58.392Z
 ---
 
 # Broken Windows Ledger
@@ -36,6 +36,7 @@ last_updated: 2026-10-26T03:31:40.572Z
 | 19 | 04 | deviation | tests/chips/check_ym2610.py |  | YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance. | fixed |  | 2026-10-26T02:50:51.846Z | 2026-10-26T02:50:54.109Z |
 | 20 | 04 | deviation | tests/fuzz/state_mutation.c |  | State witness assertions printed raw retained RAM pointers; they now log boolean equality only. | fixed |  | 2026-10-26T02:50:56.211Z | 2026-10-26T02:50:58.163Z |
 | 21 | 04 | deviation | CMakeLists.txt |  | Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass. | fixed |  | 2026-10-26T03:31:26.952Z | 2026-10-26T03:31:40.572Z |
+| 22 | 05 | todo | src/instance.c | 956 | RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal. | open |  | 2026-10-26T23:33:58.392Z |  |
 
 ````json
 [
@@ -310,6 +311,19 @@ last_updated: 2026-10-26T03:31:40.572Z
     "reason": "",
     "recorded_at": "2026-10-26T03:31:26.952Z",
     "resolved_at": "2026-10-26T03:31:40.572Z",
+    "milestone": null
+  },
+  {
+    "id": 22,
+    "kind": "todo",
+    "phase": "05",
+    "file": "src/instance.c",
+    "line": 956,
+    "description": "RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-26T23:33:58.392Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]
