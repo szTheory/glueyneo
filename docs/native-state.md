@@ -288,6 +288,43 @@ source, dependency, media and input identities. It does not qualify other
 operating systems, architectures, compilers, SDK distributions or shipped
 packages.
 
+## Local selected-scene continuation (2026-10-26)
+
+The local-only qualifier completed the already selected MVS scene using the
+existing local media/configuration contract. It exported at a nontrivial
+audio/timer/filter phase and a raw-frame boundary, stopped the exporter, then
+started a separate importer that independently loaded the same scene. Four
+future raw frames, exact PCM output, guest-visible results and emulated time
+matched the uninterrupted witness. The run also passed malformed-import
+atomicity and historical backup-RAM/address-retention checks (31 assertions).
+The public MVS envelope remained 224,113 bytes. The public self-test separately
+passed through the same subprocess and comparison path using only the authored
+fixture (30 assertions).
+
+The selected-scene configuration, media, payloads, raw traces and report remain
+in ignored local storage; CI does not read them. Only the local report binds the
+run to its source, input and configuration identities. No private media or
+identity hashes are copied here.
+
+### Resource and work measurements
+
+For the measured public fixture restore, 0 outer-parser and 0 CPU-state heap
+allocation sites were observed; the 2 Z80 staging sites reached 208 requested
+bytes at high-water, and the 38 YM construction points reached 6,632 requested
+bytes at high-water. One restore used 91,000 ns of host process CPU time. These
+are requested-byte and single-observation measurements: they exclude allocator
+metadata and stack-resident staging, do not bound total staging peak or worst
+case import work, and do not change emulated guest time. The 224,113-byte
+serialized payload is not a staging-memory cap. Aggregate staging peak and a
+worst-case decode-work bound remain unmeasured and open.
+
+The automated public verification route passed 13 state CTests with 1,673
+assertions in 37.85 seconds on the named local toolchain; the full Debug CTest
+and sanitizer evidence is recorded in [testing.md](testing.md). Per-test
+timeouts and resource limits remain enforced. The complete field and ownership
+cross-check is in [state-inventory.md](state-inventory.md); this selected-scene
+run adds no fields to the serialized schema.
+
 ## Validation and mutation boundary
 
 Restore validates in this order: API/lifecycle and pointer contract; exact

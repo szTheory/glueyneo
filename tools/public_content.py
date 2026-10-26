@@ -39,6 +39,7 @@ SOURCE_PATHS = (
 # though the SDK source archive intentionally has a narrower file set.
 REPOSITORY_PATHS = SOURCE_PATHS + (".github/workflows", "release-please-config.json", ".gitattributes")
 TEST_SOURCE_PATHS = frozenset({
+    "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
     "tests/consumers/header.cpp", "tests/consumers/test_exports.py",
     "tests/consumers/test_release_consumer.py", "tests/cpu/guest_fixture.c",
@@ -48,7 +49,9 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/cpu/test_audit.py", "tests/cpu/test_cold.c", "tests/cpu/test_faults.c",
     "tests/cpu/test_guest.c", "tests/cpu/test_inventory.py",
     "tests/cpu/test_isolation.c", "tests/cpu/test_state.c", "tests/cpu/test_timing.c",
-    "tests/fuzz/minimize.py", "tests/fuzz/sdk_mutation.c", "tests/owned_cpu/cold.py",
+    "tests/fuzz/minimize.py", "tests/fuzz/sdk_mutation.c",
+    "tests/fuzz/state_mutation.c", "tests/fuzz/state_oom.c",
+    "tests/fuzz/verify_state_controls.py", "tests/owned_cpu/cold.py",
     "tests/owned_cpu/isolation_fixture.h", "tests/owned_cpu/negative.py",
     "tests/owned_cpu/negative_timing.py", "tests/owned_cpu/test_acceptance.py",
     "tests/owned_cpu/test_cold.c", "tests/owned_cpu/test_contract.py",
@@ -56,8 +59,11 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/owned_cpu/test_inventory.py", "tests/owned_cpu/test_isolation.c",
     "tests/owned_cpu/test_semantics.c", "tests/owned_cpu/test_state.c",
     "tests/owned_cpu/test_timing.c", "tests/sdk/controls.py", "tests/sdk/guest_fixture.c",
-    "tests/sdk/guest_fixture.h", "tests/sdk/test_evidence.py",
-    "tests/sdk/test_matrix_evidence.py", "tests/sdk/test_sdk.c",
+    "tests/sdk/guest_fixture.h", "tests/sdk/state_controls.py",
+    "tests/sdk/state_fixture.h", "tests/sdk/state_process.c",
+    "tests/sdk/test_evidence.py", "tests/sdk/test_matrix_evidence.py",
+    "tests/sdk/test_sdk.c", "tests/sdk/test_state.c",
+    "tests/sdk/test_state_exchange.py",
     "tests/sdk/test_support.h", "tests/workflow/test_ci_policy.py",
     "tests/workflow/test_phase01_admission.py", "tests/workflow/test_phase01_docs.py",
     "tests/workflow/test_app_scope.py", "tests/workflow/test_release_build_reuse.py", "tests/workflow/test_release_identity.py",

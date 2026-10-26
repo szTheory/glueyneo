@@ -1895,7 +1895,7 @@ void ym2610::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_eos_status);
 	state.save_restore(m_flag_mask);
 	state.require(m_address <= 0x1ff);
-	state.require(m_eos_status <= 0x7f);
+	// Bits 6 and 7 retain ADPCM-B's internal and visible EOS transition state.
 	state.require((m_flag_mask & ~EOS_FLAGS_MASK) == 0);
 
 	m_fm.save_restore(state);

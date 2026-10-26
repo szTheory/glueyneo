@@ -14,7 +14,7 @@ All paths below are copied from upstream `src/`; SHA-256 is over the exact track
 | `src/ymfm_adpcm.h` | `7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47` |
 | `src/ymfm_fm.h` | `2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2` |
 | `src/ymfm_fm.ipp` | `46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c` |
-| `src/ymfm_opn.cpp` | `35db4516a0eae17962d815dc35369bb179c8a242387203f2e58eda3252a09ffa` |
+| `src/ymfm_opn.cpp` | `5ff5d9ffcbe82d444f86bea2d8c3b7ba4dcd7bfdb7ac4f3d2732138d41a5cad4` |
 | `src/ymfm_opn.h` | `53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c` |
 | `src/ymfm_ssg.cpp` | `bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196` |
 | `src/ymfm_ssg.h` | `27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584` |
@@ -98,6 +98,17 @@ bytes, and object lifetime balance. The vector observer records its real
 capacity after growth. Production builds omit the hook calls and API. These
 hooks add no dependency, production mutable state, serialization change, or
 callback to the live chip.
+
+## ADPCM-B EOS continuation range fix (2026-10-26)
+
+The checked YM2610 state traversal no longer rejects EOS status bit 7. Upstream's
+`ym2610::clock_fm_and_adpcm` records ADPCM-B's internal EOS latch in bit 6 and
+its visible edge in bit 7, so both bits can be present in a valid continuation.
+The earlier `m_eos_status <= 0x7f` check rejected those captured states even
+though the same implementation sets the high bit. The regression validates a
+state carrying all EOS bits and retains the independent address, boolean, enum,
+and nested range rejections. This changes only private state validation; it
+does not change register behavior, state layout, or the public API.
 
 For the exact instrumentation patch from the supplied plan baseline
 `8e823e98902b3adc5398e93e98cafadf679783a2`, SHA-256 of

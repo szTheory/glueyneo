@@ -28,6 +28,10 @@ MAX_CHILD_CPU_SECONDS = 30
 MAX_CHILD_OUTPUT_BYTES = 16 * 1024
 MAX_PAYLOAD_BYTES = 1024 * 1024
 MAX_TRACE_BYTES = 2 * 1024 * 1024
+MAX_LOCAL_CHILD_SECONDS = 180.0
+MAX_LOCAL_CHILD_CPU_SECONDS = 120
+MAX_LOCAL_TRACE_BYTES = 16 * 1024 * 1024
+MAX_LOCAL_FUTURE_FRAMES = 8
 DIAGNOSTIC_BUDGETS = [4, 8, 20, 4, 16, 8, 20, 4, 16, 8, 20, 4]
 MVS_INPUTS = [0, 0x40, 0x80, 0]
 PROFILE_CASES = ("mvs", "diagnostic")
@@ -370,14 +374,13 @@ def parse_trace(profile: str, data: bytes) -> dict[str, int]:
     return stats
 
 
-def child_limits() -> None:
+def child_limits(cpu_seconds: int = MAX_CHILD_CPU_SECONDS) -> None:
     try:
         import resource
 
         if hasattr(resource, "RLIMIT_CPU"):
             resource.setrlimit(resource.RLIMIT_CPU,
-                               (MAX_CHILD_CPU_SECONDS,
-                                MAX_CHILD_CPU_SECONDS + 1))
+                               (cpu_seconds, cpu_seconds + 1))
     except (ImportError, OSError, ValueError):
         pass
 
@@ -405,7 +408,9 @@ def terminate_child(child: subprocess.Popen[bytes]) -> None:
         child.wait()
 
 
-def run_child(command: list[str]) -> ChildResult:
+def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS,
+              cpu_seconds: int = MAX_CHILD_CPU_SECONDS,
+              output_limit: int = MAX_CHILD_OUTPUT_BYTES) -> ChildResult:
     started_ns = time.time_ns()
     output = bytearray()
     overflow = threading.Event()
@@ -417,7 +422,7 @@ def run_child(command: list[str]) -> ChildResult:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             start_new_session=(os.name == "posix"),
-            preexec_fn=child_limits if os.name == "posix" else None,
+            preexec_fn=(lambda: child_limits(cpu_seconds)) if os.name == "posix" else None,
         )
     except OSError as error:
         finished_ns = time.time_ns()
@@ -433,7 +438,7 @@ def run_child(command: list[str]) -> ChildResult:
                 chunk = child.stdout.read(4096)
                 if not chunk:
                     return
-                if len(output) + len(chunk) > MAX_CHILD_OUTPUT_BYTES:
+                if len(output) + len(chunk) > output_limit:
                     overflow.set()
                     return
                 output.extend(chunk)
@@ -442,7 +447,7 @@ def run_child(command: list[str]) -> ChildResult:
 
     reader = threading.Thread(target=read_output, daemon=True)
     reader.start()
-    deadline = time.monotonic() + MAX_CHILD_SECONDS
+    deadline = time.monotonic() + timeout
     timed_out = False
     while child.poll() is None:
         if overflow.is_set() or time.monotonic() >= deadline:
@@ -514,8 +519,10 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
     require(isinstance(metadata.get("observations"), int) and
             metadata["observations"] > 0,
             f"sdk.state.process.{profile}.{mode}-nonzero-observations", report)
-    require(metadata.get("source_revision") not in (None, "", "unknown") and
-            metadata.get("source_content_sha256") == source_identity(),
+    source_revision = metadata.get("source_revision")
+    source_content = metadata.get("source_content_sha256")
+    require(source_revision not in (None, "", "unknown") and
+            source_content == source_identity(),
             f"sdk.state.process.{profile}.{mode}-current-source-identity", report)
     require(metadata.get("sanitizer") == "NONE",
             f"sdk.state.process.{profile}.{mode}-unsanitized-named-evidence", report)
@@ -772,13 +779,175 @@ def run_exchange(debug_runner: Path, release_runner: Path) -> int:
         return 1
 
 
+def parse_local_metadata(child: ChildResult) -> dict[str, object]:
+    for line in child.output.splitlines():
+        if line.startswith("STATE_LOCAL_RESULT "):
+            try:
+                value = json.loads(line[len("STATE_LOCAL_RESULT "):])
+            except json.JSONDecodeError:
+                return {}
+            return value if isinstance(value, dict) else {}
+    return {}
+
+
+def local_child_assertion(child: ChildResult) -> str | None:
+    for line in child.output.splitlines():
+        match = re.match(r"STATE_ASSERT (sdk\.state\.local\.[A-Za-z0-9_.-]+) ", line)
+        if match is not None:
+            return match.group(1)
+    return None
+
+
+def bounded_file_bytes(path: Path, maximum: int, assertion: str,
+                       report: dict[str, object]) -> bytes:
+    if not path.is_file():
+        fail(assertion + ".present", report)
+    size = path.stat().st_size
+    if size <= 0 or size > maximum:
+        fail(assertion + ".bounded", report)
+    return path.read_bytes()
+
+
+def run_local_state(runner: Path, bundle: Path, schedule: Path,
+                    output_dir: Path) -> int:
+    report: dict[str, object] = {"mode": "local"}
+    try:
+        require(runner.is_file() and bundle.is_file() and schedule.is_file() and
+                output_dir.is_dir(), "sdk.state.local.inputs-present", report)
+        runner = runner.resolve()
+        bundle = bundle.resolve()
+        schedule = schedule.resolve()
+        output_dir = output_dir.resolve()
+        state = output_dir / "continuation.bin"
+        witness = output_dir / "uninterrupted.trace"
+        saved_sram = output_dir / "historical-sram.bin"
+        resumed = output_dir / "resumed.trace"
+        local_paths = (state, witness, saved_sram, resumed)
+        require(not any(path.exists() or path.is_symlink() for path in local_paths),
+                "sdk.state.local.output-names-unused", report)
+        source_revision = subprocess.run(
+            ["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
+            capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+        source_content = source_identity()
+        exporter = run_child(
+            [str(runner), "local-export", str(bundle), str(schedule),
+             str(state), str(witness), str(saved_sram)],
+            timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        export_metadata = parse_local_metadata(exporter)
+        if exporter.returncode != 0:
+            child_assertion = local_child_assertion(exporter)
+            if child_assertion is not None:
+                report["child_assertion"] = child_assertion
+        require(not exporter.output_overflow and not exporter.timed_out and
+                exporter.returncode == 0,
+                "sdk.state.local.exporter-completed-within-bounds", report)
+        require(exporter.pid is not None and exporter.wall_seconds <=
+                MAX_LOCAL_CHILD_SECONDS and exporter.output_bytes <=
+                MAX_CHILD_OUTPUT_BYTES,
+                "sdk.state.local.exporter-process-bounds", report)
+        require(export_metadata.get("mode") == "local-export" and
+                export_metadata.get("outcome") == "pass" and
+                isinstance(export_metadata.get("assertions"), int) and
+                export_metadata.get("assertions", 0) > 0 and
+                export_metadata.get("source_revision") == source_revision and
+                export_metadata.get("source_content_sha256") == source_content and
+                export_metadata.get("configuration") == "Debug" and
+                export_metadata.get("sanitizer") == "NONE",
+                "sdk.state.local.exporter-source-configuration-evidence", report)
+        state_bytes = bounded_file_bytes(
+            state, MAX_PAYLOAD_BYTES, "sdk.state.local.state", report)
+        sram_bytes = bounded_file_bytes(
+            saved_sram, 0x10000, "sdk.state.local.historical-sram", report)
+        witness_bytes = bounded_file_bytes(
+            witness, MAX_LOCAL_TRACE_BYTES, "sdk.state.local.witness", report)
+        require(len(sram_bytes) == 0x10000 and
+                len(witness_bytes) >= 16,
+                "sdk.state.local.private-artifacts-have-exact-bounds", report)
+        future_frames = export_metadata.get("future_frames")
+        require(isinstance(future_frames, int) and
+                1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
+                export_metadata.get("state_bytes") == len(state_bytes) and
+                export_metadata.get("elapsed_cycles", 0) > 0 and
+                export_metadata.get("nonzero_audio_samples", 0) > 0 and
+                export_metadata.get("nonzero_video_bytes", 0) > 0,
+                "sdk.state.local.exporter-observations-nonzero", report)
+
+        importer = run_child(
+            [str(runner), "local-import", str(bundle), str(schedule),
+             str(state), str(saved_sram), str(resumed)],
+            timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        import_metadata = parse_local_metadata(importer)
+        if importer.returncode != 0:
+            child_assertion = local_child_assertion(importer)
+            if child_assertion is not None:
+                report["child_assertion"] = child_assertion
+        require(importer.started_ns >= exporter.finished_ns and
+                importer.returncode == 0 and not importer.output_overflow and
+                not importer.timed_out,
+                "sdk.state.local.importer-starts-after-exporter-termination", report)
+        require(importer.pid is not None and importer.pid != exporter.pid and
+                importer.wall_seconds <= MAX_LOCAL_CHILD_SECONDS and
+                importer.output_bytes <= MAX_CHILD_OUTPUT_BYTES,
+                "sdk.state.local.independent-importer-process-bounds", report)
+        require(import_metadata.get("mode") == "local-import" and
+                import_metadata.get("outcome") == "pass" and
+                isinstance(import_metadata.get("assertions"), int) and
+                import_metadata.get("assertions", 0) > 0 and
+                import_metadata.get("source_revision") == source_revision and
+                import_metadata.get("source_content_sha256") == source_content and
+                import_metadata.get("configuration") == "Debug" and
+                import_metadata.get("sanitizer") == "NONE" and
+                import_metadata.get("future_frames") == future_frames and
+                import_metadata.get("state_bytes") == len(state_bytes),
+                "sdk.state.local.importer-source-configuration-evidence", report)
+        resumed_bytes = bounded_file_bytes(
+            resumed, MAX_LOCAL_TRACE_BYTES, "sdk.state.local.resumed", report)
+        require(witness_bytes == resumed_bytes,
+                "sdk.state.local.full-raw-future-video-pcm-guest-time-equal", report)
+        assertion_count = (int(export_metadata["assertions"]) +
+                           int(import_metadata["assertions"]) + 11)
+        print("STATE_LOCAL_RESULT " + json.dumps({
+            "schema_version": 1,
+            "outcome": "pass",
+            "cases": 1,
+            "assertions": assertion_count,
+            "source_revision": source_revision,
+            "source_content_sha256": source_content,
+            "configuration": "Debug",
+            "future_frames": future_frames,
+            "state_bytes": len(state_bytes),
+            "trace_bytes": len(witness_bytes),
+            "independent_processes": True,
+            "historical_sram_restored": True,
+            "invalid_import_atomic": True,
+            "full_trace_equal": True,
+        }, sort_keys=True))
+        return 0
+    except ExchangeFailure as error:
+        print(f"ASSERTION FAILED {error.assertion}", file=sys.stderr)
+        child_assertion = error.report.get("child_assertion")
+        if isinstance(child_assertion, str):
+            print(f"LOCAL CHILD ASSERTION {child_assertion}", file=sys.stderr)
+        return 1
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        print("ASSERTION FAILED sdk.state.local.private-runner-error",
+              file=sys.stderr)
+        return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
-    parser.add_argument("--mode", choices=("process", "exchange"), default="process")
+    parser.add_argument("--mode", choices=("process", "exchange", "local"),
+                        default="process")
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--debug-runner", type=Path)
     parser.add_argument("--release-runner", type=Path)
+    parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--schedule", type=Path)
+    parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args()
     if args.source_identity:
         print(source_identity())
@@ -788,6 +957,14 @@ def main() -> int:
             print("ASSERTION FAILED sdk.state.exchange.runners-present", file=sys.stderr)
             return 2
         return run_exchange(args.debug_runner, args.release_runner)
+    if args.mode == "local":
+        if (args.runner is None or args.bundle is None or args.schedule is None or
+                args.output_dir is None):
+            print("ASSERTION FAILED sdk.state.local.arguments-present",
+                  file=sys.stderr)
+            return 2
+        return run_local_state(args.runner, args.bundle, args.schedule,
+                               args.output_dir)
     if args.runner is None or not args.runner.is_file():
         print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
         return 2

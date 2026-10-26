@@ -3394,7 +3394,6 @@ static int gn_state_decode_board(const uint8_t *bytes,
         (board->irq_pending_mask & (uint8_t)~7u) != 0u ||
         board->frame_cycle >= GN_MVS_FRAME_CYCLES ||
         board->frame_cycle_carry >= GN_MVS_FRAME_BUDGET_CYCLES ||
-        board->output_data > 1u || board->output_latch > 1u ||
         board->use_cart_vectors > 1u || board->cart_audio_selected > 1u ||
         board->memcard_lock1 > 1u || board->memcard_unlock2 > 1u ||
         board->coin_lockout_mask > 7u || board->save_ram_unlocked > 1u ||

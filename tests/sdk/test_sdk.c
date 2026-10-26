@@ -1169,7 +1169,7 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
             YM2610_CANDIDATE_OK;
     int deterministic = 0, scalar_vector = 0, boundary_rejection = 0;
     int all_truncations_rejected = 1, all_extensions_rejected = 1;
-    int invalid_eos_status_rejected = 0;
+    int legal_eos_status_accepted = 0;
     if (setup_ok && ym2610_candidate_reset(candidate) == YM2610_CANDIDATE_OK &&
         ym2610_candidate_state_size(candidate, &state_bytes) == YM2610_CANDIDATE_OK) {
         valid = (uint8_t *)malloc((state_bytes * 2u) + 1u);
@@ -1258,10 +1258,10 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
 
             memcpy(mutated, valid, written);
             mutated[55u] = 0xffu;
-            invalid_eos_status_rejected =
+            legal_eos_status_accepted =
                 ym2610_candidate_state_validate(mutated, written, &detail) ==
-                    YM2610_CANDIDATE_INVALID_ARGUMENT &&
-                detail.reason == YM2610_CANDIDATE_STATE_REASON_RANGE;
+                    YM2610_CANDIDATE_OK &&
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_NONE;
 
             for (size_t offset = 57u; offset < written; ++offset) {
                 memcpy(mutated, valid, written);
@@ -1300,8 +1300,8 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
                    all_truncations_rejected);
     SDK_CHECK_TRUE("sdk.state-ym.every-extension-length-rejected",
                    all_extensions_rejected);
-    SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-eos-status",
-                   invalid_eos_status_rejected);
+    SDK_CHECK_TRUE("sdk.state-ym.accepts-full-eos-status-bits",
+                   legal_eos_status_accepted);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-raw-boolean", boolean_found);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-enum", enum_found);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-nested-index-range", nested_range_found);
@@ -3071,6 +3071,11 @@ static int sdk_mvs_state_snapshot_equal(const sdk_mvs_snapshot *expected,
     return sdk_mvs_snapshot_equal(&expected_copy, &actual_copy);
 }
 
+static int sdk_mvs_state_section_payload_offset(const uint8_t *state,
+                                                 size_t capacity,
+                                                 uint32_t section_id,
+                                                 size_t *out_offset);
+
 static void mvs_native_state_restores_full_continuation_atomically(void) {
     SDK_CASE("sdk.state-machine.mvs-continuation");
     sdk_mvs_isolation_fixture fixture;
@@ -3161,6 +3166,30 @@ static void mvs_native_state_restores_full_continuation_atomically(void) {
         gn_state_capture_v1(subject, baseline, capacity, &written,
                             &detail, sizeof(detail)));
     SDK_CHECK_U64("sdk.state-machine.full-mvs-state-written", capacity, written);
+    size_t board_payload_offset = 0u;
+    SDK_CHECK_TRUE("sdk.state-machine.board-section-located",
+        sdk_mvs_state_section_payload_offset(baseline, capacity, 3u,
+                                              &board_payload_offset));
+    memcpy(rejected, baseline, capacity);
+    rejected[board_payload_offset + 51u] = UINT8_C(0xa5);
+    rejected[board_payload_offset + 52u] = UINT8_C(0x5a);
+    SDK_CHECK_STATUS("sdk.state-machine.arbitrary-output-registers-restore",
+                     GN_STATUS_OK,
+        gn_state_restore_v1(subject, rejected, capacity, &detail,
+                            sizeof(detail)));
+    size_t output_register_state_size = 0u;
+    SDK_CHECK_STATUS("sdk.state-machine.arbitrary-output-registers-recapture",
+                     GN_STATUS_OK,
+        gn_state_capture_v1(subject, current, capacity,
+                            &output_register_state_size, &detail,
+                            sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-machine.arbitrary-output-registers-preserved",
+        output_register_state_size == capacity &&
+        memcmp(current, rejected, capacity) == 0);
+    SDK_CHECK_STATUS("sdk.state-machine.restore-baseline-after-register-check",
+                     GN_STATUS_OK,
+        gn_state_restore_v1(subject, baseline, capacity, &detail,
+                            sizeof(detail)));
     const uintptr_t save_ram_before = gn_test_mvs_save_ram_address(subject);
     SDK_CHECK_TRUE("sdk.state-machine.save-ram-owned-address",
                    save_ram_before != (uintptr_t)0);

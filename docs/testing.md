@@ -57,6 +57,43 @@ is **unmeasured**: this host denied process inspection (`ps`: “Operation not
 permitted”), so the supervisor records the memory measurement as unsupported.
 These timings describe this local diagnostic suite only.
 
+## Native state continuation lanes (2026-10-26)
+
+`python3 tools/verify_sdk.py --suite state` is the required, nonzero verification
+entrypoint for native save-state continuation. It builds the Debug SDK, selects
+the required `sdk_state_tracer`, `sdk_state_identity`, `sdk_state_ym`,
+`sdk_state_machine`, `sdk_state_continuation`, `sdk_state_controls`,
+`sdk_state_isolation`, `sdk_state_repeat`, `sdk_state_hostile`, `sdk_state_oom`,
+`sdk_state_process`, and `sdk_state_registration` CTests, and includes
+`sdk_state_exchange` whenever that test is registered. It fails on missing
+required names, zero cases or zero assertions; empty test selections fail via
+`--no-tests=error`. This route has no human UAT step. On this host it passed
+13/13 named tests with 1,673
+assertions; the measured CTest critical path was 37.85 seconds. The exchange
+test ran eight Debug/Release pairs with 176 assertions. These are local
+Darwin arm64 / AppleClang measurements, not a claim about other toolchains.
+
+The required state suite is also part of the existing Linux Clang matrix job,
+which already runs on matrix-suite changes. CI keeps the existing two-runner
+parallel limit and fail-closed path classifier: an unavailable or invalid diff
+selects every job. Unknown path classification is covered by `ci-policy`.
+
+`python3 tools/verify_sdk.py --suite sanitizer` now includes MVS state hostile
+input and allocation-failure cases in ASan + UBSan, plus per-instance state
+isolation in TSan. This host passed ASan + UBSan 10/10 tests (578,088
+assertions) and TSan 3/3 tests (97 assertions). The sanitizer startup probes
+passed; process-tree peak RSS remains unsupported on this host. Those results
+are separate from the older diagnostic-only sanitizer counts above.
+
+`python3 tools/mvs/qualify_local_state.py --self-test` exercises the actual
+exporter/importer process and comparison path using only the public fixture.
+The optional local selected-scene run accepts an explicit existing local
+qualification configuration; its private media, state buffers, full traces,
+and report stay in ignored local storage. Its comparison includes full raw
+video and PCM, guest results, and emulated time, with invalid-import atomicity
+and historical save-RAM address checks. Private inputs and their identities
+are not CI fixtures or public evidence.
+
 ## Bounded mutation corpus
 
 Both C harnesses use seeded xorshift64 mutation, with 1,024 iterations each.
