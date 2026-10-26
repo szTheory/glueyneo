@@ -428,6 +428,50 @@ install(FILES
 if(GLUEYNEO_BUILD_TESTS)
   enable_testing()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  # Bind the process exchange runner to the exact source and dependency bytes
+  # present when this SDK configuration is generated. The Python supervisor
+  # recomputes this value before accepting any child result.
+  set(_glueyneo_state_identity_roots
+    src
+    include/glueyneo
+    tests/sdk
+    tests/fixture
+    third_party/chips
+    third_party/ymfm/src
+  )
+  set(_glueyneo_state_identity_files)
+  foreach(_root IN LISTS _glueyneo_state_identity_roots)
+    file(GLOB_RECURSE _root_files
+      LIST_DIRECTORIES false
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.c"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.h"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.cpp"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.hpp"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/${_root}/*.md"
+    )
+    list(APPEND _glueyneo_state_identity_files ${_root_files})
+  endforeach()
+  list(APPEND _glueyneo_state_identity_files
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMakePresets.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm/NOTICE.md"
+  )
+  list(REMOVE_DUPLICATES _glueyneo_state_identity_files)
+  list(SORT _glueyneo_state_identity_files)
+  set(_glueyneo_state_identity_material "")
+  foreach(_identity_file IN LISTS _glueyneo_state_identity_files)
+    file(SHA256 "${_identity_file}" _identity_file_sha256)
+    file(RELATIVE_PATH _identity_relative "${CMAKE_CURRENT_SOURCE_DIR}"
+      "${_identity_file}")
+    string(APPEND _glueyneo_state_identity_material
+      "${_identity_relative}:${_identity_file_sha256}\n")
+  endforeach()
+  string(SHA256 GLUEYNEO_SOURCE_CONTENT_ID
+    "${_glueyneo_state_identity_material}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${_glueyneo_state_identity_files})
   if(NOT WIN32)
     find_package(Threads REQUIRED)
   endif()
@@ -876,6 +920,38 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_state_mutation)
 
+  add_executable(sdk_state_process
+    tests/sdk/state_process.c
+    tests/sdk/guest_fixture.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(sdk_state_process PRIVATE
+    tests/sdk src tests/fixture third_party/chips
+  )
+  target_compile_features(sdk_state_process PRIVATE c_std_17)
+  set_target_properties(sdk_state_process PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(sdk_state_process PRIVATE glueyneo_test glueyneo_unity)
+  target_compile_definitions(sdk_state_process PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_STATE_PROCESS_RESTORE_DISABLED
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_SOURCE_CONTENT_ID="${GLUEYNEO_SOURCE_CONTENT_ID}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(sdk_state_process PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sdk_state_process PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sdk_state_process)
+
   # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
     tests/chips/test_z80.c
@@ -1002,6 +1078,15 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(sdk_state_oom PROPERTIES
     LABELS "sdk-state;oom"
     TIMEOUT 60
+  )
+  add_test(NAME sdk_state_process
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_state_exchange.py
+            --mode process --runner $<TARGET_FILE:sdk_state_process>)
+  set_tests_properties(sdk_state_process PROPERTIES
+    LABELS "sdk-state;process-exchange"
+    TIMEOUT 300
+    PROCESSORS 2
   )
   add_test(NAME sdk_state_registration
     COMMAND ${Python3_EXECUTABLE}
