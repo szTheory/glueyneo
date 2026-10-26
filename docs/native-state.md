@@ -44,12 +44,16 @@ maximum emitted length, not a promise that an instance is currently eligible
 to capture. For both supported profiles, capture is eligible after successful
 load or reset and after a completed raw run or normal STOP. Capture does not
 advance the guest, tick a chip, poll input, flush audio, or read host time. A
-status-OK `GN_RUN_FAULT` or a latched MVS bus/device failure blocks capture
-with `GN_STATUS_INVALID_STATE` until reset or a successful restore. Active CPU
-execution, an active PCM call, and invalid nested chip relations fail closed.
-Restore can replace a previously faulted continuation only after its entire
-profile-specific envelope has validated and all staging/rebind work succeeds.
-Reset retains the cached media identity and capacity.
+status-OK `GN_RUN_FAULT` or a latched MVS bus/device/sound failure blocks
+capture with `GN_STATUS_INVALID_STATE` until reset or a successful restore.
+Active CPU execution, an active PCM capture, and an active PCM sink also block
+capture. The nested Z80 capture rejects a latched bus failure or invalid decoder
+state; the YM capture rejects an active callback or latched candidate failure.
+Capture does not stage candidates or evaluate the wrapper-to-chip relations
+checked during restore. Restore can replace a previously faulted continuation
+only after its entire profile-specific envelope has validated and all
+staging/rebind work succeeds. Reset retains the cached media identity and
+capacity.
 
 `gn_status` values 0 through 6 remain unchanged. State details use the separate
 fixed-width `gn_state_reason` and `gn_state_detail_v1` record. `detail_size`
@@ -429,11 +433,36 @@ run adds no fields to the serialized schema.
 Restore validates in this order: API/lifecycle and pointer contract; exact
 trusted length and outer magic/version/header/format; replay/profile/
 configuration/media identities; required section count/order/length and
-reserved fields; nested CPU, board, sound, Z80, and YM relations; bounded
-staging and destination callback rebinding; then the no-fail guest apply and
-retained-memory copy. Input strings are never interpreted, and no caller
-buffer is retained. Unsupported IDs, malformed bytes, invalid nested state,
-and media mismatch are rejected before live mutation.
+reserved fields; nested CPU, board, sound, Z80, and YM fields plus the YM
+relations below; bounded staging and destination callback rebinding; then the
+no-fail guest apply and retained-memory copy. Input strings are never
+interpreted, and no caller buffer is retained. Unsupported IDs, malformed
+bytes, invalid nested state, and media mismatch are rejected before live
+mutation.
+
+Before live mutation, `gn_state_mvs_ym_irq_relation_valid` requires
+`sound.ym_irq` to equal the staged YM chip IRQ state. A mismatch reports
+`CPU_STATE` in section `MVS_SOUND`, with the offset at the sound `ym_irq` byte;
+hostile recipe `state.sound.ym-irq-mismatch` exercises this relation.
+`check_wrapper_chip_relation` requires the YM wrapper's `timer_active` flag to
+match the staged chip's `timer_running` flag in both directions. A mismatch
+reports `CPU_STATE`, section `MVS_YM2610`, field `9` (`INVARIANT`), and the
+offset of the offending wrapper flag; recipes
+`state.ym.timer-running-without-active` and
+`state.ym.timer-active-without-running` exercise the two directions.
+For active timers, the deadline must be strictly after `now` and no farther
+than 147456 clocks for timer A or 589824 clocks for timer B. The upper bounds
+are enforced by `check_wrapper_chip_relation`; the staged YM detail is
+`INVARIANT` (field `9`) in `MVS_YM2610`, with the offset at the offending
+deadline. Recipe `state.ym.timer-due-beyond-period` exercises the upper bound.
+The YM busy deadline may be expired, but if it is in the future it must be no
+more than 192 clocks after `now`. A failure reports the same YM section,
+`INVARIANT` field, and the `busy_end` offset; recipe
+`state.ym.busy-end-beyond-window` exercises this bound.
+
+Not enforced: the chip-internal IRQ formula relating `m_irq_state` to status,
+IRQ masks, and the status mask is not recomputed, and deadlines for inactive
+timers are not checked against chip state.
 
 The codecs remain limited to the implemented diagnostic and bounded MVS MSX
 profiles. Plans 04-02 through 04-04 supplied canonical, validated device

@@ -22,9 +22,9 @@ The private wrapper prefix is 53 bytes:
 | 0–3 | `GYM1` | Exact magic. |
 | 4–7 | Version | Exactly 1. |
 | 8–15 | `now` | Wrapper chip-clock count. |
-| 16–23 | `busy_end` | Busy deadline; an expired deadline is valid. |
-| 24–39 | `timer_due[2]` | Two timer deadlines. |
-| 40–41 | `timer_active[2]` | Canonical booleans; an active timer must be due after `now`. |
+| 16–23 | `busy_end` | Busy deadline; expired values are valid. A future value may be at most 192 clocks after `now`, checked by `check_wrapper_chip_relation` (`state.ym.busy-end-beyond-window`). |
+| 24–39 | `timer_due[2]` | Timer A and B deadlines. Active deadlines must be in `(now, now + 147456]` and `(now, now + 589824]`, respectively; traversal checks the lower bound and `check_wrapper_chip_relation` checks the upper bound (`state.ym.timer-due-beyond-period`). |
+| 40–41 | `timer_active[2]` | Canonical booleans; each must match the staged chip's timer-running flag in both directions, checked by `check_wrapper_chip_relation` (`state.ym.timer-running-without-active`, `state.ym.timer-active-without-running`). |
 | 42 | `clock_remainder` | Less than 16 and equal to `total_clocks % 16`. |
 | 43–50 | `total_clocks` | Must equal `now`; overflow is rejected by the clock API. |
 | 51–52 | `selected_register[2]` | Last selected YM register for each port bank. |
@@ -61,7 +61,55 @@ diagnostics restart empty and the destination owner supplies its own bindings.
 | ADPCM-A | `0x30` register bytes and six channels: playing, nibble, current byte/address, accumulator, step index | Playing/nibble are 0/1; byte is `<= 0xff`; address is `<= 0x1000000` (the pinned 8-bit-shift one-past-end sentinel); accumulator is `0..0xfff`; step index is `0..48`. |
 | ADPCM-B | `0x11` register bytes and channel status, nibble, byte, dummy-read count, position/address, current/previous accumulator, step | Status uses only EOS/BRDY/PLAYING bits; nibble `<= 1`; dummy-read `<= 2`; position `<= 0xffff`; address `<= 0xffffff`; accumulators are signed 16-bit; step is within pinned `STEP_MIN..STEP_MAX` (`127..24576`). |
 | Held YM2610 FM output | Output lanes in `m_last_fm.data` | Preserved because it can be consumed by the next output call even when no new FM sample is generated at the capture point. |
-| Candidate wrapper | Clock/timer/register state above | `total_clocks == now`; remainder is `< 16` and equals total clocks modulo 16; each active timer deadline is strictly after `now`. |
+| Candidate wrapper | Clock/timer/register state above | `total_clocks == now`; remainder is `< 16` and equals total clocks modulo 16. Active deadlines are in the timer-specific windows above; wrapper active flags match chip timer-running in both directions; future `busy_end` is bounded to 192 clocks. These wrapper/chip relations are checked by `check_wrapper_chip_relation` and mapped below. |
+
+## Relation enforcement map
+
+| Claim | Check | Recipe |
+|---|---|---|
+| `sound.ym_irq` equals the staged chip IRQ state. | `gn_state_mvs_ym_irq_relation_valid` | `state.sound.ym-irq-mismatch` |
+| The chip timer is running while the wrapper's `timer_active` is false. | `check_wrapper_chip_relation` | `state.ym.timer-running-without-active` |
+| The wrapper's `timer_active` is true while the chip timer is not running. | `check_wrapper_chip_relation` | `state.ym.timer-active-without-running` |
+| Each active timer deadline is after `now` and within its source-derived maximum: 147456 clocks for A and 589824 for B. | `check_wrapper_chip_relation` | `state.ym.timer-due-beyond-period` |
+| A future `busy_end` is no more than 192 clocks after `now`; expired values are accepted. | `check_wrapper_chip_relation` | `state.ym.busy-end-beyond-window` |
+
+The YM relation validators run on the staged candidate before live state is
+changed. The cross-section IRQ check compares `sound.ym_irq` with the staged
+chip state exposed through the read-only YMFM accessor added in plan 04-09.
+
+## Source-derived bounds and assumptions
+
+- **A1 — timer active/running relation:** `ymfm_fm.ipp` `update_timer()` sets
+  the chip running flag when it schedules a timer and clears it when it cancels
+  one. `engine_timer_expired()` clears and then re-arms the timer. The wrapper
+  timer callback state and chip flag therefore track the same scheduled timer;
+  restore checks both mismatch directions in the map above (source lines
+  1500–1552).
+- **A2 — timer deadline maxima:** `update_timer()` derives Timer A's maximum
+  period from 1024 and Timer B's from 4096, then multiplies by the 24 FM
+  operators and prescale. Using the maximum supported prescale of 6 gives
+  conservative wrapper-clock maxima of `1024 × 24 × 6 = 147456` and
+  `4096 × 24 × 6 = 589824` (`ymfm_fm.ipp` lines 1505–1513). Timer B's
+  adjustment is at most 15 clocks (`ymfm_fm.ipp` lines 1613–1614); it does not
+  exceed these maxima.
+- **A3 — cross-section YM IRQ equality:** the sound wrapper is updated by the
+  YM IRQ callback as `m_irq_state` changes. `engine_check_interrupts()` computes
+  that chip state (`ymfm_fm.ipp` lines 1562–1576); both sides start clear on
+  reset, and staging traversal does not call that method. Plan 04-09 added a
+  read-only accessor for the staged chip state and enforces equality before
+  live rebind. This claim compares the two serialized sections; it does not
+  recompute the chip-internal formula.
+- **A6 — YM busy deadline maximum:** both YM2610 data-register paths set busy
+  time to `32 × prescale`; prescale is at most 6, yielding 192 clocks
+  (`ymfm_opn.cpp` `ym2610::write_data()` lines 2021–2057 and
+  `ym2610::write_data_hi()` lines 2078–2096). There is no lower bound: reset
+  uses zero and expired deadlines remain valid. The check uses subtraction
+  for future values to avoid overflow.
+
+Not enforced: the staged chip's `m_irq_state` is not recomputed from its
+internal status, interrupt-enable, and status-mask fields, and an inactive
+timer's `timer_due` is not checked against chip state. The map covers only the
+cross-section and wrapper/chip relations named there.
 
 The ranges are taken from the pinned engine's `save_restore` implementation and
 consumer operations, not inferred from the width of the serialized scalar. The
