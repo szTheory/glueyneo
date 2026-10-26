@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
-stopped_at: Phase 05 planning complete; plans 05-01 through 05-04 ready for execution; no Phase 05 plan executed
-last_updated: "2026-10-26T21:16:20.239Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-10-26T22:08:35.889Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 05 research and four-plan sequence independently checked; SAVE-01–04 remain pending
-state_head: bdde4fbc254af7740cb568b0470d8d31d9c54bc2
+last_activity_desc: Phase 05 execution started
+state_head: e1ae5bd517672e38fdf0d5c44303c9bb69802dcd
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 11
+  completed_plans: 12
   percent: 25
 ---
 
@@ -25,15 +25,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-26)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 — Durable MVS backup RAM (planning complete; ready to execute)
+**Current focus:** Phase 05 — Durable MVS backup RAM
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 05 (Durable MVS backup RAM) — READY TO EXECUTE
-Plan: 05-01 through 05-04 planned; 0/4 executed
+Phase: 05 (Durable MVS backup RAM) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-10-26 — Phase 05 planning complete: four plans, ten tasks, four serial waves; independent plan verification passed
+Last activity: 2026-10-26 — Phase 05 execution started
 
 Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 
@@ -58,6 +58,7 @@ Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 | Phase 04 P09 | 19m19s | 3 tasks | 13 files |
 | Phase 04 P10 | 31m | 2 tasks | 15 files |
 | Phase 04 P11 | 28m | 2 tasks | 6 files |
+| Phase 05 P01 | 43min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,10 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
 - [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
 - [Phase 05]: D5-01–19 in phases/05-durable-mvs-backup-ram/05-CONTEXT.md govern save-only canonical medium, host-scope ACK provenance, additive save/discard lifecycle and synchronous ordered commits with uncertain-outcome barriers. Research, pattern mapping and plans 05-01–04 are complete. Independent revised plan check passed; its initial four-warning report is preserved under phase history. Two file-scope advisories are accepted with honest 12/14-path lists, at most five files per task and serial ownership. Documentation tasks now directly check their semantic/measured contracts. Planning coverage is 4/4 requirements and 19/19 decisions; the two spec-less unclassified assumptions and descriptorless prohibitions remain explicitly flagged. No Phase 05 runtime acceptance or plan execution is claimed.
+- [Phase 05]: Durable save ID 1 identifies only MVS MSX SRAM; diagnostic and unsupported profiles remain ID 0, independent from snapshot, replay, media and ABI identities.
+- [Phase 05]: Save lineage is nonserialized instance state; callers provide fresh nonzero 16-byte scopes, and only the latest unconsumed receipt can be ACKed.
+- [Phase 05]: On Darwin, host ACK follows checked temp write, file sync/close, rename and directory sync/close; post-rename errors remain unresolved and block transitions.
+- [Phase 05]: The first-party guest fixture is emulator-only persistence evidence and does not assert hardware truth or private-game behavior.
 
 ### Pending Todos
 
@@ -138,9 +143,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T21:16:20.239Z
-Stopped at: Phase 05 planning complete; pause before executing plans 05-01 through 05-04
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-PLAN.md
+Last session: 2026-10-26T22:08:35.721Z
+Stopped at: Completed 05-01-PLAN.md
+Resume file: None
 
 All 11 Phase 04 plans, including final plan 04-11, are complete. The independent
 current verdict supersedes the preserved initial failed report; WR-02 and WR-03

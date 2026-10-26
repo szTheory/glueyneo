@@ -81,11 +81,11 @@ Plans:
   3. A native host can retain backup RAM on reset, recover the prior usable machine and pending ownership after failed import/replacement, and finish saving or explicitly discard pending work before successful replacement, unload or destruction. No lifecycle call silently claims durable completion or performs hidden core filesystem I/O.
   4. A user of the reference host has one ordered writer per authoritative save slot, with pending writes resolved before branch/slot changes. Controlled write, flush, replacement and process-interruption failures preserve the prior committed save or report a detectable incomplete commit, never acknowledge uncommitted bytes, and prevent obsolete allowed writes from landing last. Evidence names exercised stages, OS/filesystem assumptions, recovery and remaining loss windows without a universal power-loss claim.
 
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Production save-only guest/process tracer, immutable original fixture and native contract (Wave 1)
+- [x] 05-01-PLAN.md — Production save-only guest/process tracer, immutable original fixture and native contract (Wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-02-PLAN.md — Native receipts, bounded import rejection and checked lifecycle failure atomicity (Wave 2)
@@ -137,7 +137,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
-| 05. Durable MVS backup RAM | v0.2 | 0/4 | Planned | - |
+| 05. Durable MVS backup RAM | v0.2 | 1/4 | In Progress | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
