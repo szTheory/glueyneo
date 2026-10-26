@@ -25,7 +25,7 @@
   },
   "oracle_document": {
     "path": "tests/fixture/ORACLE.md",
-    "sha256": "05c26f41a5173c518c5881d750fe5659ed77c529775429bddcd1f7bd1297759a"
+    "sha256": "506b33bef7d665ebd156aeb6e7a05800c557e695526191dbf5753f4aa5531001"
   },
   "artifact": {
     "path": "build/sdk-debug/public-playable.bin",
@@ -151,6 +151,55 @@
       "families_exercised": ["SSG", "ADPCM-B"],
       "families_not_qualified_by_this_fixture": ["FM", "ADPCM-A"],
       "hardware_truth_established": false
+    },
+    "native_state_witness": {
+      "fixture_source": {
+        "path": "tests/sdk/state_fixture.h",
+        "license": "MIT",
+        "provenance": "Original Glueyneo in-memory reuse and bounded patch recipe for the public_sound_guest fixture; no third-party guest or firmware bytes.",
+        "sha256": "a27c5335411951b9abb16e1f229cd93f7f9a0f800e2679aa8cd0843f83766435",
+        "bytes": 13996
+      },
+      "assertion_source": {
+        "path": "tests/sdk/test_state.c",
+        "license": "MIT",
+        "provenance": "Original Glueyneo continuation, observation, repeated-restore, isolation, and future-effect omission assertions.",
+        "sha256": "c2a3b760f3c20e664cf4a953f32a56029692ff4955f856bf99669e752a9d49dd",
+        "bytes": 28266
+      },
+      "control_supervisor": {
+        "path": "tests/sdk/state_controls.py",
+        "license": "MIT",
+        "provenance": "Original Glueyneo exact-signature child-process supervisor; rejects unrelated failures, crashes, sanitizer diagnostics, timeouts, and empty reports.",
+        "sha256": "89ba3847f85882385bbb9212b1d66e587fec9b448ad5521e029a00e13f68de48",
+        "bytes": 4075
+      },
+      "recipe": {
+        "source_generator": "public_sound_guest_build in tests/fixture/public_sound_guest.c",
+        "artifact": "Generated in memory for tests; no bundle, state transfer, frame, or PCM capture is committed.",
+        "sound_setup": "Fixture-authored sound-bank selection, YM Timer A setup, and timer-acknowledging ISR; SSG/ADPCM-B source guest retained.",
+        "variants": [
+          "base public fixture",
+          "paired main/audio command and SSG patch",
+          "variant 1 plus original sample-nibble permutation"
+        ],
+        "external_generator_dependencies": []
+      },
+      "oracle": {
+        "contract": "Same media identity, same restored state, and same future input schedule must match an independent uninterrupted instance across all raw pixels, every delivered PCM sample, guest reply, timing, and tracked board state.",
+        "ancestry": "Original source-derived fixture and pinned YMFM implementation model; not an independent physical-hardware oracle.",
+        "hardware_truth_established": false,
+        "private_media_or_capture_bytes": false
+      },
+      "rights": {
+        "status": "affirmative",
+        "basis": "The public source fixture and all native state harness code are original MIT-licensed Glueyneo work.",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "game_rom_or_commercial_bytes": false,
+        "production_bios_bytes": false,
+        "private_media_or_capture_bytes": false
+      }
     }
   }
 }

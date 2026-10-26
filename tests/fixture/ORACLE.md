@@ -225,3 +225,36 @@ and timing checks.
 alongside the unchanged GNFX consumer and its input controls. The separate
 `libretro_audio_contract` test exercises the real C adapter callbacks; actual
 frontend/device playback remains a later qualification.
+
+### Native whole-machine continuation witness
+
+`tests/sdk/state_fixture.h` builds the same original GNMV v3 guest in memory by
+calling `public_sound_guest_build`. Its test-only setup writes the Z80 bank
+latch and YM Timer A registers, adds a timer ISR that clears the IRQ latch, and
+keeps the authored input-polling main guest active. The two isolation variants
+change only first-party fixture bytes: one updates the main/audio command and
+SSG setup together; the other also permutes the generated sample nibbles. The
+source recipe and all transformations are bound in `rights-manifest.json`.
+The 67,108,976-byte bundle is copied by the native load call, overwritten, and
+freed before continuation; no generated bundle or captured state is committed.
+
+`tests/sdk/test_state.c` captures/restores only through the public v1 state
+API. It compares the complete XRGB8888 frame, every delivered interleaved PCM
+sample, guest reply, frame result, board/calendar observations, video carry,
+watchdog state, interrupt mask, YM timer/clock state, and filter history against
+an independently uninterrupted instance on the same input schedule. The
+controls alter one canonical serialized section or one valid field in a copied
+state, restore that state through the public API, and require the named future
+guest, video, frame-time, or nonzero-PCM assertion to fail. The supervisor
+rejects a wrong assertion, extra failed assertion, empty report, crash, sanitizer
+diagnostic, or timeout. These controls demonstrate sensitivity to omitted or
+corrupted state in the tested observation path; they are not additional
+runtime qualification and do not establish hardware truth.
+
+The isolation suite uses three distinct normalized media identities and input
+schedules, retained save-RAM addresses, guarded caller state buffers, and
+same-instance serial references. Worker threads each query compatibility and
+restore one different instance; same-instance concurrent calls are outside the
+contract. Repeated successful restores, repeated rejection of the same invalid
+payload, and unload/reload are compared using future observations. Ordinary
+threaded success does not imply ThreadSanitizer coverage.
