@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is executing; plans 04-01 through 04-07 are complete and no v0.2 phase is complete. Phase-level verification and requirements remain pending.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. All Phase 04 plans (04-01 through 04-08) are complete; Phase 04-level verification and its requirements remain pending. No v0.2 phase is complete.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -114,7 +114,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 8/8 | In Progress; ready to execute | - |
+| 04. Native playable continuation | v0.2 | 8/8 | In Progress; awaiting verification | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
