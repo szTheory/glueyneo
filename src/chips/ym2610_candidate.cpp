@@ -281,6 +281,13 @@ private:
 
 } // namespace
 
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+namespace ymfm {
+void ymfm_test_allocation_point() { ::allocation_point(); }
+void ymfm_test_lifetime_delta(int64_t delta) noexcept { ::lifetime_delta(delta); }
+} // namespace ymfm
+#endif
+
 struct ym2610_candidate {
     ym2610_candidate(const ym2610_candidate_callbacks *callbacks,
                      void *userdata)
@@ -454,6 +461,10 @@ void stage_irq(void *, int) {}
 const ym2610_candidate_callbacks kStageCallbacks = {
     stage_read, stage_write, stage_irq, 0u, 0u, 0u
 };
+
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+void state_vector_growth(void *) { allocation_point(); }
+#endif
 
 ym2610_candidate_state_reason state_reason(ymfm::ymfm_saved_state::error error) {
     using saved_error = ymfm::ymfm_saved_state::error;
@@ -822,8 +833,14 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_capture(
 
     try {
         std::vector<uint8_t> bytes;
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+        ymfm::ymfm_saved_state state(bytes, true,
+            ymfm::ymfm_saved_state::format::canonical_big_endian, required,
+            state_vector_growth, nullptr);
+#else
         ymfm::ymfm_saved_state state(bytes, true,
             ymfm::ymfm_saved_state::format::canonical_big_endian, required);
+#endif
         const ym2610_candidate_state_reason reason =
             traverse_state(const_cast<ym2610_candidate *>(candidate), state);
         if (reason != YM2610_CANDIDATE_STATE_REASON_NONE)
@@ -965,6 +982,27 @@ ym2610_candidate_test_state_capture_failpoint(
     allocation_scope scope(fail_at);
     const ym2610_candidate_status status =
         ym2610_candidate_state_capture(candidate, destination, capacity, written);
+    *allocation_points = scope.points();
+    *lifetime_balance = scope.lifetime_balance();
+    return status;
+}
+
+extern "C" ym2610_candidate_status
+ym2610_candidate_test_state_rebind_failpoint(
+    ym2610_candidate *staged, const ym2610_candidate_callbacks *callbacks,
+    void *userdata, size_t fail_at, size_t *allocation_points,
+    int64_t *lifetime_balance) {
+    if (allocation_points == nullptr || lifetime_balance == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    allocation_scope scope(fail_at);
+    ym2610_candidate_status status = YM2610_CANDIDATE_EXCEPTION;
+    try {
+        status = ym2610_candidate_state_rebind(staged, callbacks, userdata);
+    } catch (const std::bad_alloc &) {
+        status = YM2610_CANDIDATE_NO_MEMORY;
+    } catch (...) {
+        status = YM2610_CANDIDATE_EXCEPTION;
+    }
     *allocation_points = scope.points();
     *lifetime_balance = scope.lifetime_balance();
     return status;

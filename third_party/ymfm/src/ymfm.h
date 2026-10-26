@@ -50,6 +50,24 @@
 namespace ymfm
 {
 
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+// Test-only hooks let the private C boundary deterministically fail every
+// construction and vector-growth allocation. Production builds omit calls.
+void ymfm_test_allocation_point();
+void ymfm_test_lifetime_delta(int64_t delta) noexcept;
+
+class ymfm_test_lifetime
+{
+public:
+	ymfm_test_lifetime() noexcept { ymfm_test_lifetime_delta(1); }
+	~ymfm_test_lifetime() { ymfm_test_lifetime_delta(-1); }
+	ymfm_test_lifetime(const ymfm_test_lifetime &) = delete;
+	ymfm_test_lifetime &operator=(const ymfm_test_lifetime &) = delete;
+};
+#else
+class ymfm_test_lifetime { };
+#endif
+
 //*********************************************************
 //  DEBUGGING
 //*********************************************************

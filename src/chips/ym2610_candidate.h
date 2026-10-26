@@ -204,6 +204,11 @@ ym2610_candidate_test_state_capture_failpoint(
     const ym2610_candidate *candidate, uint8_t *destination, size_t capacity,
     size_t *written, size_t fail_at, size_t *allocation_points,
     int64_t *lifetime_balance);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_test_state_rebind_failpoint(
+    ym2610_candidate *staged, const ym2610_candidate_callbacks *callbacks,
+    void *userdata, size_t fail_at, size_t *allocation_points,
+    int64_t *lifetime_balance);
 #endif
 
 #ifdef __cplusplus

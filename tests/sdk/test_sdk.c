@@ -1044,6 +1044,8 @@ static void ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruc
     size_t source_pre_frames = 0u, reference_pre_frames = 0u;
     size_t source_future_frames = 0u, reference_future_frames = 0u;
     size_t written = 0u, state_bytes = 0u;
+    size_t rebind_allocation_points = 0u;
+    int64_t rebind_lifetime_balance = -1;
     ym2610_candidate_state_detail detail = {0};
     ym2610_candidate_observation reference_before = {0}, reference_after = {0};
     ym2610_candidate_observation staged_before = {0}, staged_after = {0};
@@ -1078,6 +1080,10 @@ static void ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruc
             source = NULL;
             sdk_ym_owner_destroy(&source_owner);
             if (ym2610_candidate_state_stage(bytes, written, &staged, &detail) ==
+                    YM2610_CANDIDATE_OK &&
+                ym2610_candidate_test_state_rebind_failpoint(
+                    staged, &SDK_YM_CALLBACKS, &destination_owner, 0u,
+                    &rebind_allocation_points, &rebind_lifetime_balance) ==
                     YM2610_CANDIDATE_OK &&
                 ym2610_candidate_state_rebind(staged, &SDK_YM_CALLBACKS,
                                               &destination_owner) ==
@@ -1136,6 +1142,9 @@ static void ym2610_state_round_trip_continues_pcm_and_timer_after_source_destruc
                                         reference_warm_frames * 3u) != 0u);
     SDK_CHECK_U64("sdk.state-ym.warm-frame-count", 256u, reference_warm_frames);
     SDK_CHECK_TRUE("sdk.state-ym.stage-rebound-without-callbacks", owners_rebound);
+    SDK_CHECK_TRUE("sdk.state-ym.rebind-is-no-throw-no-allocation",
+                   rebind_allocation_points == 0u &&
+                       rebind_lifetime_balance == 0);
     SDK_CHECK_TRUE("sdk.state-ym.future-pcm-equal", continued);
     SDK_CHECK_TRUE("sdk.state-ym.future-timer-and-irq-equal", timer_observed);
     SDK_CHECK_TRUE("sdk.state-ym.future-nonzero-waveform",
@@ -1368,15 +1377,17 @@ static void ym2610_state_allocation_failures_are_swept_and_atomic(void) {
 
     SDK_CHECK_TRUE("sdk.state-ym.allocation-fixture-ready", setup_ok);
     SDK_CHECK_U64("sdk.state-ym.candidate-construction-failpoint-sweep",
-                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS - 1u, create_failures);
+                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS, create_failures);
     SDK_CHECK_TRUE("sdk.state-ym.candidate-construction-failpoints-cover-all-sites",
                    create_sweep_ok);
     SDK_CHECK_U64("sdk.state-ym.staged-construction-failpoint-sweep",
-                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS - 1u, stage_failures);
+                  SDK_YM_CONSTRUCTOR_ALLOCATION_POINTS, stage_failures);
     SDK_CHECK_TRUE("sdk.state-ym.staged-construction-failpoints-cover-all-sites",
                    stage_sweep_ok);
     SDK_CHECK_TRUE("sdk.state-ym.capture-vector-growth-failpoint-sweep",
                    capture_sweep_ok && capture_success_points != 0u);
+    SDK_CHECK_U64("sdk.state-ym.capture-vector-growth-allocation-count",
+                  capture_success_points, capture_failures);
     SDK_CHECK_TRUE("sdk.state-ym.partial-construction-lifetimes-balanced",
                    construction_balanced);
     SDK_CHECK_TRUE("sdk.state-ym.failure-preserves-target-bytes-and-observations",

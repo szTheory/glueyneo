@@ -162,7 +162,7 @@ template<class RegisterType> class fm_engine_base;
 // fm_operator represents an FM operator (or "slot" in FM parlance), which
 // produces an output sine wave modulated by an envelope
 template<class RegisterType>
-class fm_operator
+class fm_operator : private ymfm_test_lifetime
 {
 	// "quiet" value, used to optimize when we can skip doing work
 	static constexpr uint32_t EG_QUIET = 0x380;
@@ -247,7 +247,7 @@ private:
 // fm_channel represents an FM channel which combines the output of 2 or 4
 // operators into a final result
 template<class RegisterType>
-class fm_channel
+class fm_channel : private ymfm_test_lifetime
 {
 	using output_data = ymfm_output<RegisterType::OUTPUTS>;
 
