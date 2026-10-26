@@ -1087,6 +1087,17 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 300
     PROCESSORS 2
   )
+  add_test(NAME sdk_state_exchange
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_state_exchange.py
+            --mode exchange
+            --debug-runner $<TARGET_FILE:sdk_state_process>
+            --release-runner $<TARGET_FILE:sdk_state_process>)
+  set_tests_properties(sdk_state_exchange PROPERTIES
+    LABELS "sdk-state;process-exchange"
+    TIMEOUT 300
+    PROCESSORS 2
+  )
   add_test(NAME sdk_state_registration
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_state_test_metadata.py)

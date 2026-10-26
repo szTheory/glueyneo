@@ -512,15 +512,32 @@ def save_failure_evidence(report: dict[str, object], stem: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
-    parser.add_argument("--mode", choices=("process",), default="process")
+    parser.add_argument("--mode", choices=("process", "exchange"), default="process")
     parser.add_argument("--runner", type=Path)
+    parser.add_argument("--debug-runner", type=Path)
+    parser.add_argument("--release-runner", type=Path)
     args = parser.parse_args()
     if args.source_identity:
         print(source_identity())
         return 0
     if args.runner is None or not args.runner.is_file():
-        print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
-        return 2
+        if args.mode == "process":
+            print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
+            return 2
+    if args.mode == "exchange":
+        debug_runner = args.debug_runner
+        release_runner = args.release_runner
+        if (debug_runner is None or release_runner is None or
+                not debug_runner.is_file() or not release_runner.is_file()):
+            print("ASSERTION FAILED sdk.state.exchange.runners-present", file=sys.stderr)
+            return 2
+        if debug_runner.resolve() == release_runner.resolve():
+            print("ASSERTION FAILED sdk.state.exchange.distinct-debug-release-runners",
+                  file=sys.stderr)
+            return 1
+        print("ASSERTION FAILED sdk.state.exchange.exchange-not-implemented",
+              file=sys.stderr)
+        return 1
     runner = args.runner.resolve()
     try:
         reports = [run_profile_pair(runner, profile) for profile in PROFILE_CASES]
