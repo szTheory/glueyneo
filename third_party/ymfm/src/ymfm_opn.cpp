@@ -528,6 +528,12 @@ void ssg_resampler<OutputType, FirstOutput, MixTo1>::save_restore(ymfm_saved_sta
 {
 	state.save_restore(m_sampindex);
 	state.save_restore(m_last.data);
+
+	// held output is only ever produced by ssg_engine::output(), whose
+	// amplitude table spans 0..16382; anything else is unreachable and can
+	// overflow the signed resampler sums
+	for (int index = 0; index < 3; index++)
+		state.require(m_last.data[index] >= 0 && m_last.data[index] <= 16382);
 }
 
 

@@ -154,6 +154,11 @@ static const mutation_recipe mutation_recipes[] = {
      OFFSET_NESTED_DETAIL, 0u, YM2610_CANDIDATE_STATE_REASON_BOOLEAN},
     {"state.ym.clock-range", MUTATION_XOR_BYTE, 5u, 8u, 0x80u,
      GN_STATE_REASON_CPU_STATE, 5u, GN_STATUS_INVALID_MEDIA,
+     OFFSET_NESTED_DETAIL, 0u, YM2610_CANDIDATE_STATE_REASON_RANGE},
+    /* Held SSG resampler lane 0; INT32_MAX overflowed the signed resampler
+     * sums on continuation before the amplitude-table bound was checked. */
+    {"state.ym.ssg-held-range", MUTATION_SET_U32, 5u, 921u, 0x7fffffffu,
+     GN_STATE_REASON_CPU_STATE, 5u, GN_STATUS_INVALID_MEDIA,
      OFFSET_NESTED_DETAIL, 0u, YM2610_CANDIDATE_STATE_REASON_RANGE}
 };
 
@@ -651,6 +656,32 @@ void state_mutation_hostile_matrix_test(void) {
         YM2610_CANDIDATE_STATE_REASON_TRAILING, boundary_detail.reason);
     SDK_CHECK_TRUE("sdk.state.hostile.ym-trailing-offset-bounded",
                    boundary_detail.offset <= ym_length + 1u);
+    /* Held SSG lanes follow the sample index at 917; the largest table
+     * amplitude (16382) is admissible and one above it is not. */
+    int ssg_held_max_accepted = 1;
+    int ssg_held_above_rejected = 1;
+    for (size_t lane = 0u; lane < 3u; ++lane) {
+        const size_t held = ym_offset + 921u + lane * 4u;
+        memcpy(working, valid_state, state_size);
+        write_u32be(working + ym_offset + 917u, 1u);
+        write_u32be(working + held, 16382u);
+        if (ym2610_candidate_state_validate(working + ym_offset, ym_length,
+                &boundary_detail) != YM2610_CANDIDATE_OK)
+            ssg_held_max_accepted = 0;
+        write_u32be(working + held, 16383u);
+        if (ym2610_candidate_state_validate(working + ym_offset, ym_length,
+                &boundary_detail) != YM2610_CANDIDATE_INVALID_ARGUMENT ||
+            boundary_detail.reason != YM2610_CANDIDATE_STATE_REASON_RANGE)
+            ssg_held_above_rejected = 0;
+        write_u32be(working + held, 0xffffffffu);
+        if (ym2610_candidate_state_validate(working + ym_offset, ym_length,
+                &boundary_detail) != YM2610_CANDIDATE_INVALID_ARGUMENT)
+            ssg_held_above_rejected = 0;
+    }
+    SDK_CHECK_TRUE("sdk.state.hostile.ym-ssg-held-table-max-accepted",
+                   ssg_held_max_accepted);
+    SDK_CHECK_TRUE("sdk.state.hostile.ym-ssg-held-out-of-table-rejected",
+                   ssg_held_above_rejected);
 
     size_t sound_offset = 0u;
     size_t sound_length = 0u;
