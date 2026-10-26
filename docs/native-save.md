@@ -141,8 +141,14 @@ format, integrity, profile, and media validation before any SRAM import.
 |---|---|---|
 | `missing` | Opening the selected slot returns `ENOENT` | Keep zero-filled SRAM, leave the baseline unknown, and run the guest without import |
 | `readable` | A regular slot has the exact-size envelope and a complete read/close | Validate the envelope; malformed or incompatible bytes fail visibly before import |
-| `invalid` | An existing slot is unreadable, nonregular, wrong-size, truncated, or has trailing bytes | Fail visibly; never treat invalid existing data as a fresh zero baseline |
+| `invalid` | An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, or has trailing bytes | Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline |
 | `not_applicable` | A writer starts a new slot without reading a prior save | Start from zero-filled SRAM and write a new transaction |
+
+The reference reader assumes the selected save directory is trusted. It opens
+the slot with `O_NONBLOCK`, then checks the descriptor with `fstat` and rejects
+nonregular files before reading. This makes a FIFO with no writer fail as
+`invalid` instead of blocking startup; it does not establish safe traversal of
+an attacker-controlled directory hierarchy.
 
 ## Synchronous host commit order
 

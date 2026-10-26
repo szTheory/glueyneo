@@ -7,6 +7,7 @@ import argparse
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 import re
 import struct
 import subprocess
@@ -346,6 +347,39 @@ class SaveProcessTests(unittest.TestCase):
             self.assertEqual("missing", observation["stages"])
             self.assertFalse(save_file.exists())
             DOC_OBSERVATIONS["fresh_slot_observation"] = observation
+
+    def test_fifo_without_writer_fails_invalid_without_timeout(self) -> None:
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("named FIFOs are unavailable on this platform")
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-fifo-") as directory:
+            fifo = Path(directory) / "slot.gnsave"
+            os.mkfifo(fifo)
+            timeout_seconds = 2.0
+            started = time.monotonic()
+            child = _run_bounded_child(
+                [str(self.runner), "--mode", "read", "--value", "A",
+                 "--save-file", str(fifo)],
+                timeout_seconds=timeout_seconds,
+            )
+            elapsed_seconds = time.monotonic() - started
+            self.assertFalse(child.timed_out,
+                             child.stderr or "save.fifo-open-must-not-timeout")
+            self.assertFalse(child.output_limited,
+                             child.stderr or "save.fifo-diagnostic-within-bound")
+            self.assertTrue(child.reaped, "save.fifo-child-reaped")
+            self.assertEqual(2, child.returncode, child.stdout + child.stderr)
+            self.assertIn("save.authoritative-read failed outcome=invalid",
+                          child.stderr, "save.fifo-explicit-invalid-outcome")
+            self.assertLess(elapsed_seconds, timeout_seconds,
+                            "save.fifo-rejected-before-parent-timeout")
+            DOC_OBSERVATIONS["fifo_invalid_observation"] = {
+                "timed_out": child.timed_out,
+                "reaped": child.reaped,
+                "returncode": child.returncode,
+                "stderr": child.stderr,
+                "elapsed_seconds": elapsed_seconds,
+                "timeout_seconds": timeout_seconds,
+            }
 
     def test_uncertain_rename_retains_transaction_until_explicit_retry(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-uncertain-") as directory:
@@ -1062,8 +1096,8 @@ def _check_startup_read_outcomes(
     for outcome, needles in {
         "missing": ("enoent", "zero-filled", "baseline unknown", "without import"),
         "readable": ("regular", "exact-size", "validate the envelope", "import"),
-        "invalid": ("unreadable", "wrong-size", "truncated", "fail visibly",
-                    "fresh zero baseline"),
+        "invalid": ("unreadable", "fifo", "nonblocking", "before reading",
+                    "wrong-size", "truncated", "fail visibly", "fresh zero baseline"),
         "not_applicable": ("writer",),
     }.items():
         for needle in needles:
@@ -1073,12 +1107,16 @@ def _check_startup_read_outcomes(
     source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
         encoding="utf-8")
     read_body = _c_function_body(source, "host_read_authoritative", "save.docs-host-order")
+    nonblocking_open = read_body.find("open(path, O_RDONLY | O_NONBLOCK)")
+    descriptor_check = read_body.find("fstat(")
     _docs_require("errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID" in read_body and
                   "HOST_READ_READY" in read_body and "HOST_READ_INVALID" in read_body and
                   "S_ISREG(file_status.st_mode)" in read_body and
-                  "file_status.st_size == (off_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES" in read_body,
+                  "file_status.st_size == (off_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES" in read_body and
+                  nonblocking_open >= 0 and descriptor_check > nonblocking_open and
+                  "trusted directory" in documents[path].lower(),
                   "save.docs-host-order",
-                  "host startup reader does not distinguish absence from invalid existing data")
+                  "host startup reader must reject nonregular files after nonblocking open")
 
     writer = observations["writers"][0]
     reader = observations["readers"][0]
@@ -1091,7 +1129,13 @@ def _check_startup_read_outcomes(
                   fresh["after_guest_dirty"] == 0 and fresh["stages"] == "missing",
                   "save.docs-host-order",
                   "observed first-slot startup differs from the documented missing-file policy")
-    return len(rows) + 2
+    fifo = observations["fifo_invalid_observation"]
+    _docs_require(fifo["timed_out"] is False and fifo["reaped"] is True and
+                  fifo["returncode"] == 2 and fifo["elapsed_seconds"] < fifo["timeout_seconds"] and
+                  "save.authoritative-read failed outcome=invalid" in fifo["stderr"],
+                  "save.docs-host-order",
+                  "FIFO without a writer did not return the explicit invalid outcome before timeout")
+    return len(rows) + 3
 
 
 def _check_uncertain_transaction(

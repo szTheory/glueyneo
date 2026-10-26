@@ -434,7 +434,7 @@ static host_read_outcome host_read_authoritative(
     const char *path, uint8_t *bytes, size_t capacity) {
     if (path == NULL || bytes == NULL ||
         capacity != GN_MVS_SAVE_ENVELOPE_V1_BYTES) return HOST_READ_INVALID;
-    const int descriptor = open(path, O_RDONLY);
+    const int descriptor = open(path, O_RDONLY | O_NONBLOCK);
     if (descriptor < 0)
         return errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID;
     struct stat file_status;
