@@ -186,6 +186,7 @@ class SaveProcessTests(unittest.TestCase):
     def run_child(
         self, mode: str, value: str, save_file: Path, *, no_import: bool = False,
         fail_after_rename: bool = False, resolve_action: str | None = None,
+        test_retry_fsync_failures: int = 0,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -193,9 +194,14 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--no-import")
         if fail_after_rename:
             command.append("--test-fail-after-rename")
+        input_bytes = None
+        if test_retry_fsync_failures:
+            command.extend(("--test-retry-fsync-failures",
+                            str(test_retry_fsync_failures)))
+            input_bytes = b"retry\n" * test_retry_fsync_failures
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
-        result = _run_bounded_child(command)
+        result = _run_bounded_child(command, input_bytes=input_bytes)
         self.assertFalse(result.timed_out, result.stderr or "save.child-timeout")
         self.assertFalse(result.output_limited, result.stderr or "save.child-output-bound")
         return result
@@ -364,6 +370,33 @@ class SaveProcessTests(unittest.TestCase):
                                                      0xFFFE, 0xFFFF)
             ).hex(), "save.uncertain-retained-payload")
             DOC_OBSERVATIONS["uncertain_retry_observation"] = observation
+
+    def test_uncertain_retry_survives_repeated_sync_failures(self) -> None:
+        failure_count = 8
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-retry-failures-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child(
+                "write", "A", save_file, fail_after_rename=True,
+                resolve_action="retry",
+                test_retry_fsync_failures=failure_count,
+            )
+            self.assertEqual(failure_count,
+                             child.stderr.count("save.host-retry=still_uncertain"),
+                             "save.retry-injected-sync-failure-count")
+            self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+            observation = self.observation(child)
+            self.assertEqual("retry", observation["host_resolution"])
+            self.assertEqual("committed", observation["host_outcome"])
+            self.assertEqual(0, observation["after_ack_dirty"])
+            self.assertEqual(
+                "temp-created,write,file-fullfsync,file-close,rename,"
+                "retry-directory-open,retry-directory-fsync,retry-directory-close,ack-retry",
+                observation["stages"],
+                "save.retry-final-attempt-trace-is-complete",
+            )
+            self.assertTrue(save_file.exists(), "save.retry-recovered-slot-published")
+            DOC_OBSERVATIONS["uncertain_retry_after_repeated_failures"] = observation
+            DOC_OBSERVATIONS["uncertain_retry_failure_count"] = failure_count
 
     def test_uncertain_rename_requires_explicit_discard_to_drop_pending_work(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-discard-") as directory:
@@ -1104,7 +1137,12 @@ def _check_uncertain_transaction(
     process_body = _c_function_body(source, "run_process", "save.docs-host-order")
     _docs_require("fsync(directory_fd)" in retry_body and
                   "gn_mvs_save_ack_v1" in retry_body and "read(" not in retry_body and
+                  "const int close_status" in retry_body and
+                  "const gn_status ack_status" in retry_body and
+                  "if (!append_stage(stages" not in retry_body and
+                  "if (fsync_status != 0)" in retry_body and
                   "while (transaction->unresolved != 0)" in resolve_body and
+                  "stages[retry_stage_base_length] = '\\0';" in resolve_body and
                   'strcmp(action, "retry")' in resolve_body and
                   'strcmp(action, "discard")' in resolve_body and
                   "gn_destroy" not in resolve_body and "free(" not in resolve_body and
@@ -1127,6 +1165,19 @@ def _check_uncertain_transaction(
                   stages.index("retry-directory-close") < stages.index("ack-retry"),
                   "save.docs-host-order",
                   "forced post-rename uncertainty did not resolve by sync-before-ACK retry")
+    repeated = observations["uncertain_retry_after_repeated_failures"]
+    _docs_require(observations["uncertain_retry_failure_count"] == 8 and
+                  repeated["host_resolution"] == "retry" and
+                  repeated["host_outcome"] == "committed" and
+                  repeated["after_ack_dirty"] == 0 and
+                  repeated["stages"] == observed["stages"],
+                  "save.docs-host-order",
+                  "repeated failed retries did not reset trace and preserve final successful order")
+    _docs_require("failed retry attempts reset their stage suffix" in
+                  documents[path].lower() and
+                  "stage recording is best-effort" in documents[path].lower(),
+                  "save.docs-host-order",
+                  f"{path}: retry trace must be observational and reset per failed attempt")
     _docs_require(discarded["host_resolution"] == "discard" and
                   discarded["host_outcome"] == "outcome_uncertain" and
                   discarded["after_export_dirty"] == 1 and
@@ -1134,7 +1185,7 @@ def _check_uncertain_transaction(
                   "ack" not in discarded["stages"].split(","),
                   "save.docs-host-order",
                   "explicit discard must preserve unresolved status and never ACK")
-    return len(rows) + 10
+    return len(rows) + 12
 
 
 def check_save_docs(

@@ -162,6 +162,11 @@ close; discard never ACKs. Guest, slot, scope, and lifecycle transitions remain
 blocked until one of those choices resolves the transaction. These values live
 in process memory; process-interruption recovery remains pending for Plan 05-03.
 
+Retry stage recording is observational. Failed retry attempts reset their stage suffix.
+The host preserves the complete order for a later successful retry.
+Stage recording is best-effort and never gates directory sync, close, or ACK.
+Failed retries remain blocked; the host imposes no lifetime retry-attempt limit.
+
 The process target compiles a small unsupported stub on non-Darwin platforms,
 and CTest marks that host-protocol case skipped. This keeps POSIX file and
 process calls out of MSVC builds; it is not evidence that an MSVC build was
@@ -183,7 +188,7 @@ executed or that the Darwin commit protocol is supported elsewhere.
 
 | Action | Behavior | Allowed transition |
 |---|---|---|
-| `retry` | Retain the original slot, bytes, receipt, and owner; sync and close the containing directory again, then ACK that receipt; never ACK from readback | Unblocks only after the retry sync, close, and exact receipt ACK succeed; otherwise remains blocked |
+| `retry` | Retain the original slot, bytes, receipt, and owner; sync and close the containing directory again, then ACK that receipt; never ACK from readback; reset failed-attempt trace suffixes | Unblocks only after the retry sync, close, and exact receipt ACK succeed; otherwise remains blocked |
 | `discard` | Retain transaction state until the host explicitly chooses discard; do not ACK or claim the save committed | Allows deliberate shutdown after the host accepts unresolved data loss |
 
 The direct process witness verifies the table against its emitted host-stage

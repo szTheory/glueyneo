@@ -17,6 +17,7 @@ int main(int argc, char **argv) {
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -317,7 +318,7 @@ static host_commit_outcome host_commit_darwin(
 
 static int host_retry_uncertain_transaction(
     host_pending_transaction *transaction, char *stages,
-    size_t stages_capacity) {
+    size_t stages_capacity, unsigned *test_fsync_failures_remaining) {
 #if defined(__APPLE__)
     if (transaction == NULL || transaction->active == 0 ||
         transaction->unresolved == 0 || transaction->owner == NULL ||
@@ -342,31 +343,39 @@ static int host_retry_uncertain_transaction(
     if (basename[0] == '\0') return 0;
     const int directory_fd = open(directory, O_RDONLY);
     if (directory_fd < 0) return 0;
-    if (!append_stage(stages, stages_capacity, "retry-directory-open")) {
+    (void)append_stage(stages, stages_capacity, "retry-directory-open");
+    int fsync_status;
+    if (test_fsync_failures_remaining != NULL &&
+        *test_fsync_failures_remaining != 0u) {
+        --*test_fsync_failures_remaining;
+        errno = EIO;
+        fsync_status = -1;
+    } else {
+        fsync_status = fsync(directory_fd);
+    }
+    (void)append_stage(stages, stages_capacity, "retry-directory-fsync");
+    if (fsync_status != 0) {
         (void)close(directory_fd);
         return 0;
     }
-    if (fsync(directory_fd) != 0 ||
-        !append_stage(stages, stages_capacity, "retry-directory-fsync")) {
-        (void)close(directory_fd);
-        return 0;
-    }
-    if (close(directory_fd) != 0 ||
-        !append_stage(stages, stages_capacity, "retry-directory-close"))
-        return 0;
+    const int close_status = close(directory_fd);
+    (void)append_stage(stages, stages_capacity, "retry-directory-close");
+    if (close_status != 0) return 0;
 
     gn_mvs_save_detail_v1 detail;
     memset(&detail, 0, sizeof(detail));
-    if (gn_mvs_save_ack_v1(transaction->owner, &transaction->receipt,
-            sizeof(transaction->receipt), &detail, sizeof(detail)) != GN_STATUS_OK)
-        return 0;
+    const gn_status ack_status = gn_mvs_save_ack_v1(transaction->owner,
+        &transaction->receipt, sizeof(transaction->receipt), &detail,
+        sizeof(detail));
     (void)append_stage(stages, stages_capacity, "ack-retry");
+    if (ack_status != GN_STATUS_OK) return 0;
     transaction->unresolved = 0;
     return 1;
 #else
     (void)transaction;
     (void)stages;
     (void)stages_capacity;
+    (void)test_fsync_failures_remaining;
     return 0;
 #endif
 }
@@ -374,13 +383,14 @@ static int host_retry_uncertain_transaction(
 static host_commit_outcome host_resolve_uncertain_transaction(
     host_pending_transaction *transaction, const char *initial_action,
     char *stages, size_t stages_capacity, char *resolution,
-    size_t resolution_capacity) {
+    size_t resolution_capacity, unsigned *test_fsync_failures_remaining) {
     if (transaction == NULL || transaction->unresolved == 0 ||
         resolution == NULL || resolution_capacity < sizeof("discard"))
         return HOST_COMMIT_OUTCOME_UNCERTAIN;
     fputs("save.host-outcome=outcome_uncertain; type retry or discard to resolve\n",
           stderr);
     fflush(stderr);
+    const size_t retry_stage_base_length = strlen(stages);
     int use_initial_action = initial_action != NULL;
     while (transaction->unresolved != 0) {
         char action[32] = {0};
@@ -401,10 +411,11 @@ static host_commit_outcome host_resolve_uncertain_transaction(
         if (newline != NULL) *newline = '\0';
         if (strcmp(action, "retry") == 0) {
             if (host_retry_uncertain_transaction(transaction, stages,
-                    stages_capacity)) {
+                    stages_capacity, test_fsync_failures_remaining)) {
                 memcpy(resolution, "retry", sizeof("retry"));
                 return HOST_COMMIT_COMMITTED;
             }
+            stages[retry_stage_base_length] = '\0';
             fputs("save.host-retry=still_uncertain; type retry or discard\n", stderr);
             fflush(stderr);
         } else if (strcmp(action, "discard") == 0) {
@@ -684,7 +695,8 @@ static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
 
 static int run_process(const char *mode, int use_b, const char *save_path,
                        int skip_import, int fail_after_rename,
-                       const char *resolve_action) {
+                       const char *resolve_action,
+                       unsigned test_fsync_failures) {
     gn_instance *instance = NULL;
     const int writer = strcmp(mode, "write") == 0;
     if ((!writer && strcmp(mode, "read") != 0) || save_path == NULL ||
@@ -852,7 +864,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             pending_transaction.unresolved = 1;
             outcome = host_resolve_uncertain_transaction(&pending_transaction,
                 resolve_action, stages, sizeof(stages), host_resolution,
-                sizeof(host_resolution));
+                sizeof(host_resolution), &test_fsync_failures);
         }
         if (outcome == HOST_COMMIT_COMMITTED) {
             const gn_status duplicate_status = gn_mvs_save_ack_v1(
@@ -931,6 +943,7 @@ int main(int argc, char **argv) {
     int use_b = 0;
     int skip_import = 0;
     int fail_after_rename = 0;
+    unsigned test_fsync_failures = 0u;
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "--mode") == 0 && index + 1 < argc) {
             mode = argv[++index];
@@ -944,6 +957,14 @@ int main(int argc, char **argv) {
             skip_import = 1;
         } else if (strcmp(argv[index], "--test-fail-after-rename") == 0) {
             fail_after_rename = 1;
+        } else if (strcmp(argv[index], "--test-retry-fsync-failures") == 0 &&
+                   index + 1 < argc) {
+            char *end = NULL;
+            errno = 0;
+            const unsigned long parsed = strtoul(argv[++index], &end, 10);
+            if (errno != 0 || end == argv[index] || *end != '\0' ||
+                parsed > UINT_MAX) return 2;
+            test_fsync_failures = (unsigned)parsed;
         } else if (strcmp(argv[index], "--resolve-uncertain") == 0 &&
                    index + 1 < argc) {
             resolve_action = argv[++index];
@@ -952,13 +973,14 @@ int main(int argc, char **argv) {
         } else {
             fputs("usage: sdk_save_process --mode write|read --save-file PATH "
                   "[--value A|B] [--no-import] [--test-fail-after-rename] "
+                  "[--test-retry-fsync-failures N] "
                   "[--resolve-uncertain retry|discard]\n", stderr);
             return 2;
         }
     }
     if (mode == NULL || save_path == NULL) return 2;
     return run_process(mode, use_b, save_path, skip_import,
-                       fail_after_rename, resolve_action);
+                       fail_after_rename, resolve_action, test_fsync_failures);
 }
 
 #endif
