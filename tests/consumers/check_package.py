@@ -203,6 +203,15 @@ def inspect_exports(
         raise CheckError("Installed public header differs from the producer header")
 
 
+SAVE_API_EXPORTS = {
+    "gn_mvs_save_query_v1",
+    "gn_mvs_save_export_v1",
+    "gn_mvs_save_import_baseline_v1",
+    "gn_mvs_save_ack_v1",
+    "gn_mvs_save_scope_renew_v1",
+    "gn_mvs_save_reason_string",
+}
+
 EXPECTED_SHARED_EXPORTS = {
     "gn_create",
     "gn_load",
@@ -226,7 +235,51 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_state_restore_v1",
     "gn_state_compatibility_v1",
     "gn_state_reason_string",
+    *SAVE_API_EXPORTS,
 }
+
+SAVE_API_CONSUMER_SOURCE = r"""#include <glueyneo/glueyneo.h>
+
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    gn_instance *instance = NULL;
+    if (gn_create(&instance) != GN_STATUS_OK) return 1;
+
+    gn_mvs_save_info_v1 info;
+    gn_mvs_save_detail_v1 detail;
+    gn_mvs_save_receipt_v1 receipt;
+    gn_mvs_save_scope_v1 scope;
+    unsigned char envelope[GN_MVS_SAVE_ENVELOPE_V1_BYTES];
+    size_t written = 99u;
+    memset(&info, 0, sizeof(info));
+    memset(&detail, 0, sizeof(detail));
+    memset(&receipt, 0, sizeof(receipt));
+    memset(&scope, 0, sizeof(scope));
+    memset(envelope, 0, sizeof(envelope));
+    receipt.size = (uint32_t)sizeof(receipt);
+    scope.size = (uint32_t)sizeof(scope);
+    scope.scope[0] = 1u;
+
+    if (gn_mvs_save_query_v1(instance, &info, sizeof(info),
+            &detail, sizeof(detail)) != GN_STATUS_INVALID_STATE) return 2;
+    if (gn_mvs_save_export_v1(instance, envelope, sizeof(envelope), &written,
+            &receipt, sizeof(receipt), &detail, sizeof(detail)) !=
+            GN_STATUS_INVALID_STATE || written != 0u) return 3;
+    if (gn_mvs_save_import_baseline_v1(instance, envelope, sizeof(envelope),
+            &detail, sizeof(detail)) != GN_STATUS_INVALID_STATE) return 4;
+    if (gn_mvs_save_ack_v1(instance, &receipt, sizeof(receipt),
+            &detail, sizeof(detail)) != GN_STATUS_INVALID_STATE) return 5;
+    if (gn_mvs_save_scope_renew_v1(instance, &scope, sizeof(scope),
+            &detail, sizeof(detail)) != GN_STATUS_INVALID_STATE) return 6;
+    if (gn_mvs_save_reason_string(GN_MVS_SAVE_REASON_NONE) == NULL) return 7;
+
+    gn_destroy(instance);
+    puts("SDK_SAVE_API pass symbols=6");
+    return 0;
+}
+"""
 
 
 def check_export_contract(names: set[str] | list[str]) -> list[str]:
@@ -241,6 +294,15 @@ def check_export_contract(names: set[str] | list[str]) -> list[str]:
             f"extra={sorted(extra)}, private={private}"
         )
     return sorted(public)
+
+
+def parse_save_api_consumer(output: str) -> dict[str, object]:
+    marker = "SDK_SAVE_API "
+    records = [line[len(marker):] for line in output.splitlines()
+               if line.startswith(marker)]
+    if records != ["pass symbols=6"]:
+        raise CheckError(f"Installed native-save API consumer did not pass all six symbols: {records}")
+    return {"outcome": "pass", "symbols": 6}
 
 
 def parse_windows_exports(output: str) -> set[str]:
@@ -517,6 +579,8 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "examples" / "diagnostic.c", destination / "diagnostic.c")
     shutil.copy2(ROOT / "tests/consumers/sound_consumer.c", destination / "sound_consumer.c")
     shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
+    (destination / "save_api_consumer.c").write_text(
+        SAVE_API_CONSUMER_SOURCE, encoding="utf-8")
 
 
 def parse_consumer_record(output: str, marker: str) -> dict[str, object]:
@@ -834,6 +898,40 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
     control_results.append("wrong-fixture-digest")
     control_results.append("wrong-expected-output")
 
+    save_consumer_build = work / "save-api-consumer-build"
+    run(
+        [
+            cmake,
+            "-G", "Ninja",
+            "-S", str(staged_source),
+            "-B", str(save_consumer_build),
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            f"-DGlueyneo_DIR={layout['config'].parent}",
+            "-DGLUEYNEO_CONSUMER_C_SOURCE=save_api_consumer.c",
+        ]
+    )
+    run([cmake, "--build", str(save_consumer_build), "--parallel", str(MAX_WORKERS)])
+    save_compile_commands = json.loads(
+        (save_consumer_build / "compile_commands.json").read_text(encoding="utf-8"))
+    save_compile_text = "\n".join(
+        item.get("command", "") + "\n" + item.get("file", "")
+        for item in save_compile_commands)
+    for forbidden in (str(ROOT), str(build_dir), str(old_prefix),
+                      "experiments/owned_cpu", "third_party/unity"):
+        if forbidden in save_compile_text:
+            raise CheckError(f"Native-save consumer retained producer/private path: {forbidden}")
+    if str(relocated_prefix) not in save_compile_text:
+        raise CheckError("Native-save consumer did not compile against the moved installed header")
+    save_consumer = save_consumer_build / "glueyneo-installed-c"
+    if sys.platform == "win32":
+        save_consumer = save_consumer.with_suffix(".exe")
+    if variant == "shared":
+        save_consumer_output = run_with_loader_trace(save_consumer, [], layout)
+    else:
+        save_consumer_output = run([str(save_consumer)]).stdout
+    save_api_record = parse_save_api_consumer(save_consumer_output)
+
     result = {
         "schema_version": 1,
         "case_id": f"sdk.package.consumers-{variant}",
@@ -847,12 +945,14 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         "relocation": "pass; installed runner and C/C++ consumers used moved prefix; no producer include/build paths",
         "loader_resolution": "moved prefix" if variant == "shared" else "static archive",
         "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record},
+        "native_save_api_consumer": save_api_record,
         "runner_diagnostic": runner_record,
         "negative_controls": {"outcome": "pass", "checks": control_results},
         "assertions": (
             int(runner_record["assertions"])
             + int(c_record["assertions"])
             + int(cxx_record["assertions"])
+            + int(save_api_record["symbols"])
             + len(control_results)
         ),
         "runner_fixture_output": runner_output.splitlines()[-1] if runner_output.splitlines() else "pass",

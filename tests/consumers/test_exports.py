@@ -47,6 +47,12 @@ File Type: DLL
          20   19 00001130 gn_state_restore_v1
          21   20 00001140 gn_state_compatibility_v1
          22   21 00001150 gn_state_reason_string
+         23   22 00001160 gn_mvs_save_query_v1
+         24   23 00001170 gn_mvs_save_export_v1
+         25   24 00001180 gn_mvs_save_import_baseline_v1
+         26   25 00001190 gn_mvs_save_ack_v1
+         27   26 000011a0 gn_mvs_save_scope_renew_v1
+         28   27 000011b0 gn_mvs_save_reason_string
 """
 
 WINDOWS_SYMBOLS = """
@@ -196,6 +202,27 @@ class SharedExportTests(unittest.TestCase):
             parser(WINDOWS_EXPORTS),
             check_package.EXPECTED_SHARED_EXPORTS,
         )
+
+    def test_all_additive_save_symbols_are_required_and_public(self) -> None:
+        parser = check_package.parse_windows_exports
+        contract = check_package.check_export_contract
+        observed = parser(WINDOWS_EXPORTS)
+        self.assertEqual(6, len(check_package.SAVE_API_EXPORTS))
+        self.assertTrue(check_package.SAVE_API_EXPORTS <= observed)
+        self.assertTrue(check_package.SAVE_API_EXPORTS <= check_package.EXPECTED_SHARED_EXPORTS)
+        for symbol in sorted(check_package.SAVE_API_EXPORTS):
+            with self.subTest(symbol=symbol):
+                with self.assertRaises(check_package.CheckError) as raised:
+                    contract(observed - {symbol})
+                self.assertIn(symbol, str(raised.exception))
+
+    def test_installed_save_consumer_references_each_exported_function(self) -> None:
+        source = check_package.SAVE_API_CONSUMER_SOURCE
+        for symbol in sorted(check_package.SAVE_API_EXPORTS):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, source)
+        self.assertIn("GN_STATUS_INVALID_STATE", source)
+        self.assertIn("SDK_SAVE_API pass symbols=6", source)
 
     def test_export_contract_rejects_extra_missing_and_private_names(self) -> None:
         parser = getattr(check_package, "parse_windows_exports", None)
