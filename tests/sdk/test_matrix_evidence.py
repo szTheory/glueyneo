@@ -71,7 +71,7 @@ def sanitizer_failure_controls() -> None:
                 "compiler": {"id": "Clang", "version": "18.1.8"}}
     passing = {"lane": "asan-ubsan", "preset": "sdk-asan-ubsan", "status": "passed",
                "runtime_status": "passed", "startup_status": "passed",
-               "expected_tests": 8, "tests_passed": 8, "sdk_assertions": 80,
+               "expected_tests": 10, "tests_passed": 10, "sdk_assertions": 100,
                "compiler": {**identity["compiler"], "configuration": "Debug"}}
     native_path = "/" + "home/" + "private-account/runner.c"
     native_failure = (
@@ -104,7 +104,7 @@ def sanitizer_failure_controls() -> None:
          "", [], 0, 0, "startup"),
     ]
     for changes, runtime, failed_tests, attempts, failed_assertions, stage in variants:
-        failed = {"lane": "tsan", "preset": "sdk-tsan", "expected_tests": 2,
+        failed = {"lane": "tsan", "preset": "sdk-tsan", "expected_tests": 3,
                   "ctest_parallel_jobs": 1, **changes}
         wire = "\n".join("SANITIZER_LANE " + json.dumps(row) for row in (passing, failed))
         with tempfile.TemporaryDirectory() as directory:
@@ -118,8 +118,8 @@ def sanitizer_failure_controls() -> None:
                     mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess([], 1, wire)):
                 result, _ = verify_sdk.sanitizer_summary(identity)
         assert result["outcome"] == "fail"
-        assert result["cases"] == 8 and result["assertions"] == 80
-        assert result["attempted_tests"] == 8 + attempts
+        assert result["cases"] == 10 and result["assertions"] == 100
+        assert result["attempted_tests"] == 10 + attempts
         assert result["reported_failed_assertions"] == failed_assertions
         failure = result["failed"][0]
         assert failure["failed_tests"] == failed_tests and failure["stage"] == stage
@@ -141,10 +141,80 @@ def sanitizer_failure_controls() -> None:
             mock.patch.object(controls, "run_logged", side_effect=[
                 (0, 0.01, None, ""), (0, 0.01, None, ""),
                 (0, 0.01, None, startup), (8, 0.03, None, native_failure)]):
-        supervised = controls.sanitizer_lane("sdk-tsan", "tsan", "THREAD", "-fsanitize=thread", "^sdk_(isolation|cold)$")
+        supervised = controls.sanitizer_lane("sdk-tsan", "tsan", "THREAD", "-fsanitize=thread", "^sdk_(isolation|cold|state_isolation)$")
     assert supervised["status"] == "failed_runtime" and supervised["failure_stage"] == "runtime"
     assert supervised["tests_attempted"] == 2 and supervised["tests_passed"] == 1
     assert supervised["failed_tests"] == ["sdk_isolation"]
+
+    identity_record = {
+        "suite": "sdk-state", "outcome": "pass", "cases": 1,
+        "assertions": 67,
+        "identity": {"sanitizer": "THREAD"},
+    }
+    isolation_record = {
+        "suite": "isolation", "outcome": "pass", "cases": 1,
+        "assertions": 11,
+        "identity": {"sanitizer": "THREAD"},
+    }
+    cold_record = {
+        "suite": "cold", "outcome": "pass", "cases": 1,
+        "assertions": 19,
+        "identity": {"sanitizer": "THREAD"},
+    }
+    ctest_output = (
+        "Start 35: sdk_state_isolation\n"
+        "1/3 Test #35: sdk_state_isolation ............ Passed 0.01 sec\n"
+        "Start 51: sdk_isolation\n"
+        "2/3 Test #51: sdk_isolation ................. Passed 0.01 sec\n"
+        "Start 52: sdk_cold\n"
+        "3/3 Test #52: sdk_cold ...................... Passed 0.01 sec\n"
+        "100% tests passed, 0 tests failed out of 3\n"
+        "Total Test time (real) = 0.03 sec\n")
+    last_test_log = ("SDK_RESULT " + json.dumps(identity_record) + "\n" +
+                     "SDK_CONTROL_RESULT " + json.dumps(isolation_record) + "\n" +
+                     "SDK_CONTROL_RESULT " + json.dumps(cold_record) + "\n")
+    startup = "SANITIZER_STARTUP " + json.dumps({
+        "outcome": "pass", "lane": "tsan", "startup_checks": 18,
+        "sanitizer": "THREAD",
+        "compiler": "AppleClang 21.0.0.21000101"})
+    original_run_logged = controls.run_logged
+
+    def run_logged_with_positive_ctest(command, log_path, sample_rss=False,
+                                       timeout=600.0):
+        if command[0] == "cmake" and "--preset" in command:
+            output = ""
+        elif command[0] == "cmake" and "--build" in command:
+            output = ""
+        elif "--startup-probe" in command:
+            output = startup
+        else:
+            output = ctest_output
+            test_log = (Path(controls.__file__).resolve().parents[2] /
+                        "build/sdk-tsan/Testing/Temporary/LastTest.log")
+            test_log.parent.mkdir(parents=True, exist_ok=True)
+            test_log.write_text(last_test_log, encoding="utf-8")
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(output, encoding="utf-8")
+        return 0, 0.01, None, output
+
+    with tempfile.TemporaryDirectory() as directory, \
+            mock.patch.object(controls, "__file__", str(Path(directory) / "tests/sdk/controls.py")), \
+            mock.patch.object(controls, "cache_values", return_value={
+                "GLUEYNEO_SDK_SANITIZER": "THREAD",
+                "CMAKE_C_COMPILER_ID": "AppleClang",
+                "CMAKE_C_COMPILER_VERSION": "21.0.0.21000101",
+                "CMAKE_BUILD_TYPE": "Debug"}), \
+            mock.patch.object(controls, "verify_target_scoped_flags",
+                              return_value=(True, "verified")), \
+            mock.patch.object(controls, "run_logged",
+                              side_effect=run_logged_with_positive_ctest):
+        supervised = controls.sanitizer_lane(
+            "sdk-tsan", "tsan", "THREAD", "-fsanitize=thread",
+            "^sdk_(isolation|cold|state_isolation)$")
+    controls.run_logged = original_run_logged
+    assert supervised["status"] == "passed", supervised
+    assert supervised["tests_passed"] == 3
+    assert supervised["sdk_assertions"] == 97
 
 
 def mvs_lane_controls() -> None:

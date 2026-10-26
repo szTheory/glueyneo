@@ -84,6 +84,10 @@ def main() -> int:
             print(output, file=sys.stderr)
             return 1
     print("PASS: hostile matrix plus Z80/YM validator disabled controls")
+    print("STATE_HOSTILE_RESULT " + json.dumps({
+        "outcome": "pass", "cases": int(result["cases"]) + 2,
+        "assertions": int(result["assertions"]) + 2,
+    }, sort_keys=True))
     return 0
 
 

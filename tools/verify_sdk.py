@@ -44,7 +44,17 @@ SUITE_LABELS = {
     "package-docs": "sdk-package-docs",
     "package-capabilities": "sdk-package-capabilities",
     "mvs": "mvs",
+    "state": "sdk-state",
 }
+
+STATE_REQUIRED_CASES = {
+    "sdk_state_tracer", "sdk_state_identity", "sdk_state_ym",
+    "sdk_state_machine", "sdk_state_continuation", "sdk_state_controls",
+    "sdk_state_isolation", "sdk_state_repeat", "sdk_state_hostile",
+    "sdk_state_oom", "sdk_state_process", "sdk_state_registration",
+}
+STATE_OPTIONAL_CASES = {"sdk_state_exchange"}
+SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 10, "tsan": 3}
 
 CTEST_CASES = {
     "contract": {"sdk_diagnostic", "sdk_lifecycle", "sdk_media", "sdk_faults", "sdk_run"},
@@ -364,6 +374,73 @@ def marker_records(output: str, marker: str) -> list[dict[str, Any]]:
             raise VerificationError(f"{marker} emitted a non-object record")
         records.append(record)
     return records
+
+
+def validate_state_ctest_output(output: str) -> dict[str, Any]:
+    """Require the complete state CTest inventory and positive evidence per case."""
+    total = ctest_denominator(output)
+    observed = ctest_names(output)
+    if total is None or total <= 0:
+        raise VerificationError("state suite produced no positive all-passing CTest denominator")
+    if len(observed) != total or len(set(observed)) != total:
+        raise VerificationError("state suite CTest names are missing, duplicated, or inconsistent")
+    observed_set = set(observed)
+    expected = STATE_REQUIRED_CASES | (observed_set & STATE_OPTIONAL_CASES)
+    if observed_set != expected:
+        raise VerificationError(
+            f"state suite named CTest inventory mismatch: expected {sorted(expected)}, observed {observed}")
+
+    starts = list(re.finditer(r"(?m)^\s*Start\s+(\d+):\s*(\S+)\s*$", output))
+    if len(starts) != total:
+        raise VerificationError("state suite omitted a complete named CTest output block")
+    per_case: dict[str, int] = {}
+    for start in starts:
+        test_id, name = start.groups()
+        block = "\n".join(re.findall(
+            rf"(?m)^\s*{re.escape(test_id)}:\s?(.*)$", output))
+        records: list[dict[str, Any]] = []
+        for marker in ("SDK_RESULT", "SDK_CONTROL_RESULT", "STATE_EXCHANGE_RESULT",
+                       "STATE_HOSTILE_RESULT"):
+            records.extend(marker_records(block, marker))
+        assertions = re.findall(
+            r"(?m)^(?:\d+:\s*)?# ASSERT .+ expected=(\S+) observed=(\S+)\s*$",
+            block)
+        if assertions and any(expected_value != observed_value
+                              for expected_value, observed_value in assertions):
+            raise VerificationError(f"{name} emitted a failed assertion in a passing CTest block")
+        if records:
+            if any(row.get("outcome") != "pass" or
+                   not isinstance(row.get("cases", row.get("pair_cases")), int) or
+                   row.get("cases", row.get("pair_cases")) <= 0 or
+                   not isinstance(row.get("assertions"), int) or row["assertions"] <= 0
+                   for row in records):
+                raise VerificationError(f"{name} emitted a zero or non-passing assertion record")
+            count = sum(row["assertions"] for row in records)
+        elif assertions:
+            count = len(assertions)
+        elif name == "sdk_state_controls":
+            controls = re.findall(
+                r"(?m)^(?:\d+:\s*)?(?:cpu|memory|board|sound|ym2610): expected observation assertion failed$",
+                block)
+            if len(controls) != 5 or not re.search(
+                    r"(?m)^(?:\d+:\s*)?unknown selector: rejected$", block):
+                raise VerificationError("state omission controls omitted a named assertion")
+            count = len(controls) + 1
+        elif name == "sdk_state_registration":
+            match = re.search(r"(?m)^\s*(?:\d+:\s*)?Ran (\d+) tests? in [\d.]+s$", block)
+            if match is None or int(match.group(1)) <= 0 or not re.search(
+                    r"(?m)^\s*(?:\d+:\s*)?OK\s*$", block):
+                raise VerificationError("state registration test omitted positive unittest evidence")
+            count = int(match.group(1))
+        else:
+            raise VerificationError(f"{name} emitted no positive assertion evidence")
+        if count <= 0:
+            raise VerificationError(f"{name} emitted zero assertions")
+        per_case[name] = count
+    if set(per_case) != expected or any(value <= 0 for value in per_case.values()):
+        raise VerificationError("state suite per-case assertion inventory is incomplete")
+    return {"cases": total, "assertions": sum(per_case.values()),
+            "named_tests": sorted(observed_set), "per_case_assertions": per_case}
 
 
 def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
@@ -862,7 +939,7 @@ def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
             row["matrix_exit_code"] = result.returncode
             row["result_source_revision"] = identity["source_revision"]
             row["result_relevant_source_sha256"] = identity["relevant_source_sha256"]
-    expected = {"asan-ubsan": 8, "tsan": 2}
+    expected = SANITIZER_EXPECTED_TESTS
     if {row.get("lane") for row in rows} != set(expected) or len(rows) != len(expected):
         raise VerificationError("sanitizer matrix omitted or duplicated ASan+UBSan or TSan")
     unsupported = []
@@ -1010,6 +1087,7 @@ def suite_all() -> dict[str, Any]:
     focused = {}
     for name in ("contract", "diagnostic", "run", "controls", "isolation", "hostile", "capabilities"):
         focused[name], _ = collect_ctest_lane(name, identity)
+    focused["state"] = suite_state()
     focused["provenance"] = {
         "outcome": provenance_report["outcome"], "label": SUITE_LABELS["provenance"],
         "ctest_cases": 2, "cases": provenance_report["cases"],
@@ -1042,6 +1120,7 @@ def suite_all() -> dict[str, Any]:
                             release_recovery["assertion_count"] +
                             sanitizers["assertions"])
     required = ["evidence", "provenance", "baseline", *[f"ctest:{name}" for name in CTEST_CASES],
+                "ctest:state",
                 *[f"package:{name}" for name in PACKAGE_CASES], "release-recovery",
                 "sanitizers:asan-ubsan", "sanitizers:tsan"]
     unsupported = [
@@ -1163,6 +1242,30 @@ def suite_fuzz() -> dict[str, Any]:
             "lanes": {"fuzz": lane, "native_audio_calls": native_calls}, "cold_build_seconds": cold_build_seconds}
 
 
+def suite_state() -> dict[str, Any]:
+    """Run all named continuation, isolation, rejection, and process CTests."""
+    started = time.monotonic()
+    cold_build_seconds = ensure_debug_build()
+    identity = evidence.current_identity(ROOT)
+    result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
+                  "--no-tests=error", "--parallel", str(MAX_WORKERS),
+                  "-L", SUITE_LABELS["state"]], timeout=900)
+    observed = validate_state_ctest_output(result.stdout)
+    final_identity = evidence.current_identity(ROOT)
+    if any(identity.get(field) != final_identity.get(field) for field in
+           ("source_revision", "relevant_source_sha256", "working_tree_dirty")):
+        raise VerificationError("relevant source changed during the native state suite")
+    return {
+        "suite": "state", "outcome": "pass", "label": SUITE_LABELS["state"],
+        "ctest_cases": observed["cases"], "cases": observed["cases"],
+        "assertions": observed["assertions"], "named_tests": observed["named_tests"],
+        "per_case_assertions": observed["per_case_assertions"],
+        "identity": identity, "cold_build_seconds": cold_build_seconds,
+        "critical_path_seconds": round(time.monotonic() - started, 6),
+        "output_sha256": preserve_output("state", result.stdout),
+    }
+
+
 def suite_ci_policy() -> dict[str, Any]:
     results = []
     for test in ("tests/workflow/test_ci_policy.py", "tests/sdk/test_matrix_evidence.py"):
@@ -1216,7 +1319,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("evidence", "provenance", "baseline", "matrix",
                                              "release-consumer", "release-recovery", "ci-policy", "public-content",
-                                             "fuzz", "sanitizer", "all"), default="all")
+                                             "fuzz", "sanitizer", "state", "all"), default="all")
     parser.add_argument("--lane", choices=evidence.REQUIRED_MATRIX_LANES)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -1251,6 +1354,8 @@ def main() -> int:
                           "assertion_count": sanitizers["assertions"]}, "lanes": sanitizers,
                       "cold_build_seconds": cold_build_seconds}
             report["native_audio_calls"] = native_calls
+        elif args.suite == "state":
+            report = suite_state()
         else:
             report = suite_all()
         report["duration_seconds"] = round(time.monotonic() - start, 6)
