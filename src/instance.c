@@ -84,6 +84,22 @@ typedef struct {
     gn_mvs_region_role role;
 } gn_mvs_owned_region;
 
+typedef struct {
+    uint8_t scope[16];
+    uint64_t load_generation;
+    uint64_t restore_branch;
+    uint64_t mutation_sequence;
+    uint64_t export_sequence;
+    gn_mvs_save_receipt_v1 latest_receipt;
+    uint8_t scope_valid;
+    uint8_t dirty;
+    uint8_t baseline_known;
+    uint8_t startup_import_allowed;
+    uint8_t exhausted;
+    uint8_t receipt_valid;
+    uint8_t receipt_consumed;
+} gn_mvs_save_ownership;
+
 int gn_mvs_bus_read8(const gn_mvs_owned_region *regions, size_t count,
                      uint8_t *work_ram, size_t work_ram_size,
                      uint8_t *save_ram, size_t save_ram_size,
@@ -111,6 +127,7 @@ typedef struct {
     uint8_t mvs_media_identity[32];
     uint8_t mvs_media_identity_valid;
     size_t mvs_state_capacity;
+    gn_instance *save_owner;
     uint8_t diagnostic_guest_faulted;
     uint16_t frame_input;
     uint32_t mvs_inputs;
@@ -181,6 +198,7 @@ typedef struct {
 struct gn_instance {
     gn_allocator allocator;
     gn_image *image;
+    gn_mvs_save_ownership mvs_save;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
     gn_test_state_resources state_resources;
     uint8_t state_bypass_ym_irq_relation;
@@ -190,6 +208,60 @@ struct gn_instance {
     uint8_t state_failpoint_active;
 #endif
 };
+
+static void gn_mvs_save_load_committed(gn_instance *instance) {
+    if (instance == NULL) return;
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    memset(&save->latest_receipt, 0, sizeof(save->latest_receipt));
+    save->receipt_valid = 0u;
+    save->receipt_consumed = 0u;
+    save->dirty = 0u;
+    save->baseline_known = 0u;
+    save->startup_import_allowed = 1u;
+    save->restore_branch = 0u;
+    save->mutation_sequence = 0u;
+    save->export_sequence = 0u;
+    if (save->scope_valid != 0u) {
+        if (save->load_generation == UINT64_MAX) {
+            save->exhausted = 1u;
+        } else {
+            ++save->load_generation;
+        }
+    } else {
+        save->load_generation = 0u;
+        save->exhausted = 0u;
+    }
+}
+
+static void gn_mvs_save_guest_mutation(gn_image *image) {
+    if (image == NULL || image->save_owner == NULL) return;
+    gn_mvs_save_ownership *save = &image->save_owner->mvs_save;
+    save->dirty = 1u;
+    if (save->mutation_sequence == UINT64_MAX) {
+        save->exhausted = 1u;
+        return;
+    }
+    ++save->mutation_sequence;
+}
+
+static void gn_mvs_save_restore_committed(gn_image *image) {
+    if (image == NULL || image->save_owner == NULL) return;
+    gn_mvs_save_ownership *save = &image->save_owner->mvs_save;
+    save->dirty = 1u;
+    save->receipt_valid = 0u;
+    save->receipt_consumed = 0u;
+    memset(&save->latest_receipt, 0, sizeof(save->latest_receipt));
+    if (save->restore_branch == UINT64_MAX) {
+        save->exhausted = 1u;
+        return;
+    }
+    ++save->restore_branch;
+}
+
+static void gn_mvs_save_close_startup(gn_image *image) {
+    if (image != NULL && image->save_owner != NULL)
+        image->save_owner->mvs_save.startup_import_allowed = 0u;
+}
 
 static gn_status gn_mvs_native_state_capacity(gn_image *image,
                                                size_t *out_capacity);
@@ -1437,8 +1509,13 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
                 UINT32_C(0x0f0000)) {
             if (image->mvs_save_ram_unlocked != 0u) {
                 const size_t offset = (size_t)(address & UINT32_C(0xffff));
-                image->mvs_save_ram[offset] = (uint8_t)(value >> 8);
-                image->mvs_save_ram[offset + 1u] = (uint8_t)value;
+                const uint8_t high = (uint8_t)(value >> 8);
+                const uint8_t low = (uint8_t)value;
+                const int changed = image->mvs_save_ram[offset] != high ||
+                    image->mvs_save_ram[offset + 1u] != low;
+                image->mvs_save_ram[offset] = high;
+                image->mvs_save_ram[offset + 1u] = low;
+                if (changed) gn_mvs_save_guest_mutation(image);
             }
             return 1;
         }
@@ -1620,7 +1697,11 @@ static int gn_write8(void *userdata, uint32_t address, uint8_t value) {
         if (address >= UINT32_C(0xd00000) && address <= UINT32_C(0xd0ffff) +
                 UINT32_C(0x0f0000)) {
             if (image->mvs_save_ram_unlocked != 0u) {
-                image->mvs_save_ram[(size_t)(address & UINT32_C(0xffff))] = value;
+                const size_t offset = (size_t)(address & UINT32_C(0xffff));
+                if (image->mvs_save_ram[offset] != value) {
+                    image->mvs_save_ram[offset] = value;
+                    gn_mvs_save_guest_mutation(image);
+                }
             }
             return 1;
         }
@@ -2639,6 +2720,7 @@ GN_API gn_status gn_load(gn_instance *instance, const gn_manifest *manifest) {
 
     gn_image *previous = instance->image;
     instance->image = candidate;
+    gn_mvs_save_load_committed(instance);
     gn_free_image(previous);
     return GN_STATUS_OK;
 }
@@ -2808,7 +2890,9 @@ static gn_status gn_load_mvs_regions(gn_instance *instance, uint32_t version,
     gn_mvs_media_identity(candidate, candidate->mvs_media_identity);
     candidate->mvs_media_identity_valid = 1u;
     gn_image *previous = instance->image;
+    candidate->save_owner = instance;
     instance->image = candidate;
+    gn_mvs_save_load_committed(instance);
     gn_free_image(previous);
     return GN_STATUS_OK;
 }
@@ -2868,6 +2952,16 @@ _Static_assert(sizeof(gn_state_detail_v1) == 20u,
                "native state detail v1 layout must stay fixed width");
 _Static_assert(sizeof(gn_state_compatibility_info_v1) == 60u,
                "native state compatibility v1 layout must stay fixed width");
+_Static_assert(sizeof(gn_mvs_save_scope_v1) == 24u,
+               "MVS save scope v1 layout must stay fixed");
+_Static_assert(sizeof(gn_mvs_save_receipt_v1) == 56u,
+               "MVS save receipt v1 layout must stay fixed");
+_Static_assert(sizeof(gn_mvs_save_info_v1) == 60u,
+               "MVS save info v1 layout must stay fixed");
+_Static_assert(sizeof(gn_mvs_save_detail_v1) == 16u,
+               "MVS save detail v1 layout must stay fixed");
+_Static_assert(GN_MVS_SAVE_ENVELOPE_V1_BYTES == 65632u,
+               "MVS save envelope v1 must remain bounded");
 _Static_assert(GN_STATE_MAX_SIZE_V1 == 4336u,
                "diagnostic native state v1 maximum must be stable");
 
@@ -4171,6 +4265,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     image->mvs_bus_fault_valid = 0u;
     z80_candidate_destroy(old_z80);
     ym2610_candidate_destroy(old_ym);
+    gn_mvs_save_restore_committed(image);
     gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
     return GN_STATUS_OK;
 }
@@ -4312,7 +4407,8 @@ GN_API gn_status gn_state_compatibility_v1(
     info.size = (uint32_t)sizeof(info);
     info.format_id = GN_STATE_FORMAT_V1_ID;
     info.replay_id = GN_STATE_REPLAY_V1_ID;
-    info.durable_save_id = 0u;
+    info.durable_save_id = image->profile == GN_MVS_PROFILE_MSX
+        ? GN_MVS_SAVE_ID_V1 : 0u;
     info.public_abi_id = GN_STATE_PUBLIC_ABI_V1_ID;
     if (image->profile == GN_PROFILE_DIAGNOSTIC) {
         info.profile_id = GN_PROFILE_DIAGNOSTIC;
@@ -4326,6 +4422,432 @@ GN_API gn_status gn_state_compatibility_v1(
                sizeof(info.media_identity_sha256));
     }
     memcpy(out_info, &info, sizeof(info));
+    return GN_STATUS_OK;
+}
+
+enum {
+    GN_SAVE_FIELD_HEADER = 1u,
+    GN_SAVE_FIELD_VERSION = 2u,
+    GN_SAVE_FIELD_LENGTH = 3u,
+    GN_SAVE_FIELD_IDENTITY = 4u,
+    GN_SAVE_FIELD_DIGEST = 5u,
+    GN_SAVE_FIELD_SCOPE = 6u,
+    GN_SAVE_FIELD_RECEIPT = 7u,
+    GN_SAVE_FIELD_LIFECYCLE = 8u
+};
+
+static int gn_mvs_save_detail_args_valid(
+    const gn_instance *instance, const gn_mvs_save_detail_v1 *detail,
+    size_t detail_size) {
+    if (detail == NULL) return detail_size == 0u;
+    return detail_size == sizeof(*detail) &&
+        gn_state_pointer_aligned(detail, _Alignof(gn_mvs_save_detail_v1)) &&
+        gn_state_range_valid(detail, sizeof(*detail)) &&
+        !gn_state_overlaps_owned(instance, detail, sizeof(*detail));
+}
+
+static void gn_mvs_save_set_detail(gn_mvs_save_detail_v1 *detail,
+                                   gn_mvs_save_reason reason,
+                                   uint32_t field, uint32_t offset) {
+    if (detail == NULL) return;
+    detail->size = (uint32_t)sizeof(*detail);
+    detail->reason = reason;
+    detail->field = field;
+    detail->offset = offset;
+}
+
+static gn_status gn_mvs_save_fail(gn_mvs_save_detail_v1 *detail,
+                                  gn_mvs_save_reason reason,
+                                  uint32_t field, uint32_t offset,
+                                  gn_status status) {
+    gn_mvs_save_set_detail(detail, reason, field, offset);
+    return status;
+}
+
+static int gn_mvs_save_nonzero_scope(const uint8_t scope[16]) {
+    uint8_t combined = 0u;
+    for (size_t index = 0u; index < 16u; ++index) combined |= scope[index];
+    return combined != 0u;
+}
+
+static int gn_mvs_save_supported(const gn_instance *instance) {
+    return instance != NULL && instance->image != NULL &&
+        instance->image->profile == GN_MVS_PROFILE_MSX &&
+        instance->image->mvs_media_identity_valid != 0u &&
+        instance->image->mvs_save_ram != NULL &&
+        instance->image->mvs_save_ram_size == GN_MVS_SAVE_PAYLOAD_V1_BYTES;
+}
+
+static void gn_mvs_save_digest(const uint8_t *envelope, uint8_t out_digest[32]) {
+    static const uint8_t domain[] = "Glueyneo MVS save v1";
+    gn_sha256 sha;
+    gn_sha256_init(&sha);
+    gn_sha256_update(&sha, domain, sizeof(domain) - 1u);
+    gn_sha256_update(&sha, envelope, 64u);
+    gn_sha256_update(&sha, envelope + GN_MVS_SAVE_HEADER_V1_BYTES,
+                     GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    gn_sha256_finish(&sha, out_digest);
+}
+
+static void gn_mvs_save_write_u32(uint8_t *out, uint32_t value) {
+    out[0] = (uint8_t)(value >> 24);
+    out[1] = (uint8_t)(value >> 16);
+    out[2] = (uint8_t)(value >> 8);
+    out[3] = (uint8_t)value;
+}
+
+static gn_status gn_mvs_save_check_envelope(
+    const gn_instance *instance, const uint8_t *bytes, size_t length,
+    gn_mvs_save_detail_v1 *detail) {
+    if (length != GN_MVS_SAVE_ENVELOPE_V1_BYTES)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_CAPACITY,
+                                GN_SAVE_FIELD_LENGTH, (uint32_t)length,
+                                GN_STATUS_INVALID_MEDIA);
+    if (memcmp(bytes, "GNSV", 4u) != 0)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_FORMAT,
+                                GN_SAVE_FIELD_HEADER, 0u,
+                                GN_STATUS_INVALID_MEDIA);
+    if (gn_read32_be(bytes + 4u) != GN_MVS_SAVE_FORMAT_V1_VERSION)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_VERSION,
+                                GN_SAVE_FIELD_VERSION, 4u,
+                                GN_STATUS_UNSUPPORTED_PROFILE);
+    if (gn_read32_be(bytes + 8u) != GN_MVS_SAVE_HEADER_V1_BYTES ||
+        gn_read32_be(bytes + 12u) != GN_MVS_SAVE_ENVELOPE_V1_BYTES ||
+        gn_read32_be(bytes + 16u) != GN_MVS_SAVE_PAYLOAD_V1_BYTES)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_CAPACITY,
+                                GN_SAVE_FIELD_LENGTH, 8u,
+                                GN_STATUS_INVALID_MEDIA);
+    if (gn_read32_be(bytes + 20u) != GN_MVS_SAVE_ID_V1)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_DURABLE_ID,
+                                GN_SAVE_FIELD_IDENTITY, 20u,
+                                GN_STATUS_UNSUPPORTED_PROFILE);
+    if (gn_read32_be(bytes + 24u) != instance->image->profile)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_PROFILE,
+                                GN_SAVE_FIELD_IDENTITY, 24u,
+                                GN_STATUS_UNSUPPORTED_PROFILE);
+    if (gn_read32_be(bytes + 28u) != 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_RESERVED,
+                                GN_SAVE_FIELD_HEADER, 28u,
+                                GN_STATUS_INVALID_MEDIA);
+    if (memcmp(bytes + 32u, instance->image->mvs_media_identity, 32u) != 0)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_MEDIA_IDENTITY,
+                                GN_SAVE_FIELD_IDENTITY, 32u,
+                                GN_STATUS_INVALID_MEDIA);
+    uint8_t digest[32];
+    gn_mvs_save_digest(bytes, digest);
+    if (memcmp(bytes + 64u, digest, sizeof(digest)) != 0)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INTEGRITY,
+                                GN_SAVE_FIELD_DIGEST, 64u,
+                                GN_STATUS_INVALID_MEDIA);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_save_query_v1(
+    const gn_instance *instance, gn_mvs_save_info_v1 *out_info,
+    size_t info_size, gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (out_info == NULL || info_size != sizeof(*out_info) ||
+        !gn_state_pointer_aligned(out_info, _Alignof(gn_mvs_save_info_v1)) ||
+        !gn_state_range_valid(out_info, sizeof(*out_info)) ||
+        gn_state_overlaps_owned(instance, out_info, sizeof(*out_info)) ||
+        !gn_mvs_save_detail_args_valid(instance, detail, detail_size) ||
+        (detail != NULL && gn_state_ranges_overlap(out_info, sizeof(*out_info),
+                                                    detail, sizeof(*detail))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(out_info, 0, sizeof(*out_info));
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_STATE,
+                                0u, 0u, GN_STATUS_INVALID_STATE);
+    out_info->size = (uint32_t)sizeof(*out_info);
+    out_info->profile_id = instance->image->profile;
+    if (!gn_mvs_save_supported(instance)) {
+        gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+        return GN_STATUS_OK;
+    }
+    const gn_mvs_save_ownership *save = &instance->mvs_save;
+    out_info->supported = 1u;
+    out_info->save_id = GN_MVS_SAVE_ID_V1;
+    memcpy(out_info->media_identity_sha256,
+           instance->image->mvs_media_identity,
+           sizeof(out_info->media_identity_sha256));
+    out_info->envelope_bytes = (uint32_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES;
+    out_info->dirty = save->dirty;
+    out_info->baseline_known = save->baseline_known;
+    out_info->scope_valid = save->scope_valid;
+    out_info->exhausted = save->exhausted;
+    out_info->startup_import_allowed = save->startup_import_allowed;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_save_scope_renew_v1(
+    gn_instance *instance, const gn_mvs_save_scope_v1 *scope,
+    size_t scope_size, gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (!gn_mvs_save_detail_args_valid(instance, detail, detail_size) ||
+        scope == NULL || scope_size != sizeof(*scope) ||
+        !gn_state_pointer_aligned(scope, _Alignof(gn_mvs_save_scope_v1)) ||
+        !gn_state_range_valid(scope, sizeof(*scope)) ||
+        gn_state_overlaps_owned(instance, scope, sizeof(*scope)) ||
+        (detail != NULL && gn_state_ranges_overlap(scope, sizeof(*scope),
+                                                    detail, sizeof(*detail))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_STATE,
+                                0u, 0u, GN_STATUS_INVALID_STATE);
+    if (!gn_mvs_save_supported(instance))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE,
+                                0u, 0u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (scope->size != sizeof(*scope) || scope->reserved != 0u ||
+        !gn_mvs_save_nonzero_scope(scope->scope))
+        return gn_mvs_save_fail(detail,
+            scope->reserved != 0u ? GN_MVS_SAVE_REASON_RESERVED
+                                  : GN_MVS_SAVE_REASON_SCOPE,
+            GN_SAVE_FIELD_SCOPE, 0u, GN_STATUS_INVALID_ARGUMENT);
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    if (save->scope_valid != 0u &&
+        memcmp(save->scope, scope->scope, sizeof(save->scope)) == 0)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_SCOPE_REUSED,
+                                GN_SAVE_FIELD_SCOPE, 0u,
+                                GN_STATUS_INVALID_ARGUMENT);
+    memcpy(save->scope, scope->scope, sizeof(save->scope));
+    save->scope_valid = 1u;
+    save->load_generation = 1u;
+    save->restore_branch = 0u;
+    save->mutation_sequence = 0u;
+    save->export_sequence = 0u;
+    save->exhausted = 0u;
+    save->receipt_valid = 0u;
+    save->receipt_consumed = 0u;
+    memset(&save->latest_receipt, 0, sizeof(save->latest_receipt));
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_save_export_v1(
+    gn_instance *instance, void *buffer, size_t capacity, size_t *out_written,
+    gn_mvs_save_receipt_v1 *out_receipt, size_t receipt_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (out_written == NULL ||
+        !gn_state_pointer_aligned(out_written, _Alignof(size_t)) ||
+        !gn_state_range_valid(out_written, sizeof(*out_written)) ||
+        gn_state_overlaps_owned(instance, out_written, sizeof(*out_written)) ||
+        out_receipt == NULL || receipt_size != sizeof(*out_receipt) ||
+        !gn_state_pointer_aligned(out_receipt,
+                                  _Alignof(gn_mvs_save_receipt_v1)) ||
+        !gn_state_range_valid(out_receipt, sizeof(*out_receipt)) ||
+        gn_state_overlaps_owned(instance, out_receipt, sizeof(*out_receipt)) ||
+        !gn_mvs_save_detail_args_valid(instance, detail, detail_size))
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (gn_state_ranges_overlap(out_written, sizeof(*out_written),
+                                out_receipt, sizeof(*out_receipt)) ||
+        (detail != NULL &&
+         (gn_state_ranges_overlap(out_written, sizeof(*out_written),
+                                  detail, sizeof(*detail)) ||
+          gn_state_ranges_overlap(out_receipt, sizeof(*out_receipt),
+                                  detail, sizeof(*detail)))) ||
+        (buffer != NULL && capacity != 0u &&
+         gn_state_range_valid(buffer, capacity) &&
+         (gn_state_overlaps_owned(instance, buffer, capacity) ||
+          gn_state_ranges_overlap(buffer, capacity, out_written,
+                                  sizeof(*out_written)) ||
+          gn_state_ranges_overlap(buffer, capacity, out_receipt,
+                                  sizeof(*out_receipt)) ||
+          (detail != NULL && gn_state_ranges_overlap(
+              buffer, capacity, detail, sizeof(*detail))))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    *out_written = 0u;
+    if (buffer == NULL || capacity < GN_MVS_SAVE_ENVELOPE_V1_BYTES ||
+        !gn_state_range_valid(buffer, capacity))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_CAPACITY,
+                                GN_SAVE_FIELD_LENGTH, 0u,
+                                GN_STATUS_INVALID_ARGUMENT);
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_STATE,
+                                0u, 0u, GN_STATUS_INVALID_STATE);
+    if (!gn_mvs_save_supported(instance))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE,
+                                0u, 0u, GN_STATUS_UNSUPPORTED_PROFILE);
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    if (save->scope_valid == 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_SCOPE,
+                                GN_SAVE_FIELD_SCOPE, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->exhausted != 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->export_sequence == UINT64_MAX) {
+        save->exhausted = 1u;
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+    }
+
+    uint8_t *encoded = (uint8_t *)buffer;
+    memset(encoded, 0, GN_MVS_SAVE_HEADER_V1_BYTES);
+    memcpy(encoded, "GNSV", 4u);
+    gn_mvs_save_write_u32(encoded + 4u, GN_MVS_SAVE_FORMAT_V1_VERSION);
+    gn_mvs_save_write_u32(encoded + 8u,
+                          (uint32_t)GN_MVS_SAVE_HEADER_V1_BYTES);
+    gn_mvs_save_write_u32(encoded + 12u,
+                          (uint32_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    gn_mvs_save_write_u32(encoded + 16u,
+                          (uint32_t)GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    gn_mvs_save_write_u32(encoded + 20u, GN_MVS_SAVE_ID_V1);
+    gn_mvs_save_write_u32(encoded + 24u, instance->image->profile);
+    memcpy(encoded + 32u, instance->image->mvs_media_identity, 32u);
+    memcpy(encoded + GN_MVS_SAVE_HEADER_V1_BYTES,
+           instance->image->mvs_save_ram, GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    uint8_t digest[32];
+    gn_mvs_save_digest(encoded, digest);
+    memcpy(encoded + 64u, digest, sizeof(digest));
+
+    gn_mvs_save_receipt_v1 receipt;
+    memset(&receipt, 0, sizeof(receipt));
+    receipt.size = (uint32_t)sizeof(receipt);
+    memcpy(receipt.scope, save->scope, sizeof(receipt.scope));
+    receipt.load_generation = save->load_generation;
+    receipt.restore_branch = save->restore_branch;
+    receipt.mutation_sequence = save->mutation_sequence;
+    receipt.export_sequence = save->export_sequence + 1u;
+    save->export_sequence = receipt.export_sequence;
+    save->latest_receipt = receipt;
+    save->receipt_valid = 1u;
+    save->receipt_consumed = 0u;
+    memcpy(out_receipt, &receipt, sizeof(receipt));
+    *out_written = GN_MVS_SAVE_ENVELOPE_V1_BYTES;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_save_import_baseline_v1(
+    gn_instance *instance, const void *bytes, size_t length,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (!gn_mvs_save_detail_args_valid(instance, detail, detail_size) ||
+        (bytes != NULL && gn_state_range_valid(bytes, length) &&
+         (gn_state_overlaps_owned(instance, bytes, length) ||
+          (detail != NULL && gn_state_ranges_overlap(
+              bytes, length, detail, sizeof(*detail))))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (bytes == NULL || !gn_state_range_valid(bytes, length))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_STATE,
+                                0u, 0u, GN_STATUS_INVALID_STATE);
+    if (!gn_mvs_save_supported(instance))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE,
+                                0u, 0u, GN_STATUS_UNSUPPORTED_PROFILE);
+    gn_status status = gn_mvs_save_check_envelope(
+        instance, (const uint8_t *)bytes, length, detail);
+    if (status != GN_STATUS_OK) return status;
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    if (save->exhausted != 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->scope_valid == 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_SCOPE,
+                                GN_SAVE_FIELD_SCOPE, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->startup_import_allowed == 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_STARTUP_CLOSED,
+                                GN_SAVE_FIELD_LIFECYCLE, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->baseline_known != 0u || save->dirty != 0u ||
+        save->export_sequence != 0u || save->receipt_valid != 0u)
+        return gn_mvs_save_fail(detail,
+            GN_MVS_SAVE_REASON_HOST_WORK_PENDING, GN_SAVE_FIELD_LIFECYCLE,
+            0u, GN_STATUS_INVALID_STATE);
+    if (save->restore_branch == UINT64_MAX)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+
+    memcpy(instance->image->mvs_save_ram,
+           (const uint8_t *)bytes + GN_MVS_SAVE_HEADER_V1_BYTES,
+           GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    save->baseline_known = 1u;
+    save->dirty = 0u;
+    save->startup_import_allowed = 0u;
+    ++save->restore_branch;
+    save->receipt_valid = 0u;
+    save->receipt_consumed = 0u;
+    memset(&save->latest_receipt, 0, sizeof(save->latest_receipt));
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_mvs_save_ack_v1(
+    gn_instance *instance, const gn_mvs_save_receipt_v1 *receipt,
+    size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (!gn_mvs_save_detail_args_valid(instance, detail, detail_size) ||
+        receipt == NULL || receipt_size != sizeof(*receipt) ||
+        !gn_state_pointer_aligned(receipt,
+                                  _Alignof(gn_mvs_save_receipt_v1)) ||
+        !gn_state_range_valid(receipt, sizeof(*receipt)) ||
+        gn_state_overlaps_owned(instance, receipt, sizeof(*receipt)) ||
+        (detail != NULL && gn_state_ranges_overlap(receipt, sizeof(*receipt),
+                                                    detail, sizeof(*detail))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    if (instance == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+                                0u, 0u, GN_STATUS_INVALID_ARGUMENT);
+    if (instance->image == NULL)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_INVALID_STATE,
+                                0u, 0u, GN_STATUS_INVALID_STATE);
+    if (!gn_mvs_save_supported(instance))
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE,
+                                0u, 0u, GN_STATUS_UNSUPPORTED_PROFILE);
+    if (receipt->size != sizeof(*receipt) || receipt->reserved != 0u)
+        return gn_mvs_save_fail(detail,
+            receipt->reserved != 0u ? GN_MVS_SAVE_REASON_RESERVED
+                                    : GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
+            GN_SAVE_FIELD_RECEIPT, 0u, GN_STATUS_INVALID_ARGUMENT);
+    gn_mvs_save_ownership *save = &instance->mvs_save;
+    if (save->exhausted != 0u)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+    if (save->receipt_valid != 0u && save->receipt_consumed != 0u &&
+        receipt->export_sequence == save->latest_receipt.export_sequence &&
+        memcmp(receipt->scope, save->latest_receipt.scope,
+               sizeof(receipt->scope)) == 0)
+        return gn_mvs_save_fail(detail,
+            GN_MVS_SAVE_REASON_RECEIPT_CONSUMED, GN_SAVE_FIELD_RECEIPT, 0u,
+            GN_STATUS_INVALID_STATE);
+    const gn_mvs_save_receipt_v1 *latest = &save->latest_receipt;
+    if (save->receipt_valid == 0u || save->receipt_consumed != 0u ||
+        memcmp(receipt->scope, save->scope, sizeof(receipt->scope)) != 0 ||
+        memcmp(receipt->scope, latest->scope, sizeof(receipt->scope)) != 0 ||
+        receipt->load_generation != save->load_generation ||
+        receipt->load_generation != latest->load_generation ||
+        receipt->restore_branch != save->restore_branch ||
+        receipt->restore_branch != latest->restore_branch ||
+        receipt->mutation_sequence != save->mutation_sequence ||
+        receipt->mutation_sequence != latest->mutation_sequence ||
+        receipt->export_sequence != save->export_sequence ||
+        receipt->export_sequence != latest->export_sequence)
+        return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_STALE_RECEIPT,
+                                GN_SAVE_FIELD_RECEIPT, 0u,
+                                GN_STATUS_INVALID_STATE);
+    save->receipt_consumed = 1u;
+    save->dirty = 0u;
+    save->baseline_known = 1u;
+    gn_mvs_save_set_detail(detail, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
     return GN_STATUS_OK;
 }
 
@@ -4350,6 +4872,31 @@ GN_API const char *gn_state_reason_string(gn_state_reason reason) {
         case GN_STATE_REASON_MEDIA_IDENTITY: return "incompatible media identity";
         case GN_STATE_REASON_ALIAS: return "overlapping buffers";
         default: return "unknown state reason";
+    }
+}
+
+GN_API const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason) {
+    switch (reason) {
+        case GN_MVS_SAVE_REASON_NONE: return "ok";
+        case GN_MVS_SAVE_REASON_INVALID_ARGUMENT: return "invalid argument";
+        case GN_MVS_SAVE_REASON_INVALID_STATE: return "invalid state";
+        case GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE: return "unsupported profile";
+        case GN_MVS_SAVE_REASON_CAPACITY: return "invalid save length";
+        case GN_MVS_SAVE_REASON_FORMAT: return "invalid save format";
+        case GN_MVS_SAVE_REASON_VERSION: return "unsupported save version";
+        case GN_MVS_SAVE_REASON_RESERVED: return "nonzero reserved field";
+        case GN_MVS_SAVE_REASON_DURABLE_ID: return "unsupported save identity";
+        case GN_MVS_SAVE_REASON_PROFILE: return "incompatible save profile";
+        case GN_MVS_SAVE_REASON_MEDIA_IDENTITY: return "incompatible save media";
+        case GN_MVS_SAVE_REASON_INTEGRITY: return "save digest mismatch";
+        case GN_MVS_SAVE_REASON_SCOPE: return "save scope required";
+        case GN_MVS_SAVE_REASON_STALE_RECEIPT: return "stale save receipt";
+        case GN_MVS_SAVE_REASON_RECEIPT_CONSUMED: return "save receipt already consumed";
+        case GN_MVS_SAVE_REASON_STARTUP_CLOSED: return "startup import is closed";
+        case GN_MVS_SAVE_REASON_HOST_WORK_PENDING: return "host work is pending";
+        case GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED: return "save lineage exhausted";
+        case GN_MVS_SAVE_REASON_SCOPE_REUSED: return "save scope was reused";
+        default: return "unknown save reason";
     }
 }
 
@@ -4701,6 +5248,7 @@ GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
         } else
 #endif
         {
+            gn_mvs_save_close_startup(image);
             run_status = gn_run_cpu(instance, step_budget, &step, &cpu_status);
             cpu_status_valid = 1;
         }
@@ -5764,6 +6312,7 @@ GN_API gn_status gn_advance_frame(gn_instance *instance,
 
 GN_API gn_status gn_unload(gn_instance *instance) {
     if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image != NULL) gn_mvs_save_load_committed(instance);
     gn_free_image(instance->image);
     instance->image = NULL;
     return GN_STATUS_OK;

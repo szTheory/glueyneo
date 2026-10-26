@@ -109,8 +109,8 @@ typedef struct {
 } gn_state_detail_v1;
 
 /* Compatibility identifiers are semantic IDs, not source hashes or an
- * authenticity claim. durable_save_id is zero while no durable-save format is
- * implemented. The media digest identifies normalized immutable input bytes. */
+ * authenticity claim. The media digest identifies normalized immutable input
+ * bytes; durable-save identity is supported only by the bounded MVS save API. */
 typedef struct {
     uint32_t size;
     uint32_t format_id;
@@ -121,6 +121,73 @@ typedef struct {
     uint32_t configuration_id;
     uint8_t media_identity_sha256[32];
 } gn_state_compatibility_info_v1;
+
+#define GN_MVS_SAVE_FORMAT_V1_VERSION UINT32_C(1)
+#define GN_MVS_SAVE_ID_V1 UINT32_C(1)
+#define GN_MVS_SAVE_HEADER_V1_BYTES ((size_t)96u)
+#define GN_MVS_SAVE_PAYLOAD_V1_BYTES ((size_t)65536u)
+#define GN_MVS_SAVE_ENVELOPE_V1_BYTES \
+    (GN_MVS_SAVE_HEADER_V1_BYTES + GN_MVS_SAVE_PAYLOAD_V1_BYTES)
+
+typedef enum {
+    GN_MVS_SAVE_REASON_NONE = UINT32_C(0),
+    GN_MVS_SAVE_REASON_INVALID_ARGUMENT = UINT32_C(1),
+    GN_MVS_SAVE_REASON_INVALID_STATE = UINT32_C(2),
+    GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE = UINT32_C(3),
+    GN_MVS_SAVE_REASON_CAPACITY = UINT32_C(4),
+    GN_MVS_SAVE_REASON_FORMAT = UINT32_C(5),
+    GN_MVS_SAVE_REASON_VERSION = UINT32_C(6),
+    GN_MVS_SAVE_REASON_RESERVED = UINT32_C(7),
+    GN_MVS_SAVE_REASON_DURABLE_ID = UINT32_C(8),
+    GN_MVS_SAVE_REASON_PROFILE = UINT32_C(9),
+    GN_MVS_SAVE_REASON_MEDIA_IDENTITY = UINT32_C(10),
+    GN_MVS_SAVE_REASON_INTEGRITY = UINT32_C(11),
+    GN_MVS_SAVE_REASON_SCOPE = UINT32_C(12),
+    GN_MVS_SAVE_REASON_STALE_RECEIPT = UINT32_C(13),
+    GN_MVS_SAVE_REASON_RECEIPT_CONSUMED = UINT32_C(14),
+    GN_MVS_SAVE_REASON_STARTUP_CLOSED = UINT32_C(15),
+    GN_MVS_SAVE_REASON_HOST_WORK_PENDING = UINT32_C(16),
+    GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED = UINT32_C(17),
+    GN_MVS_SAVE_REASON_SCOPE_REUSED = UINT32_C(18)
+} gn_mvs_save_reason;
+
+typedef struct {
+    uint32_t size;
+    uint32_t reserved;
+    uint8_t scope[16];
+} gn_mvs_save_scope_v1;
+
+typedef struct {
+    uint32_t size;
+    uint32_t reserved;
+    uint8_t scope[16];
+    uint64_t load_generation;
+    uint64_t restore_branch;
+    uint64_t mutation_sequence;
+    uint64_t export_sequence;
+} gn_mvs_save_receipt_v1;
+
+typedef struct {
+    uint32_t size;
+    uint32_t supported;
+    uint32_t save_id;
+    uint32_t profile_id;
+    uint8_t media_identity_sha256[32];
+    uint32_t envelope_bytes;
+    uint8_t dirty;
+    uint8_t baseline_known;
+    uint8_t scope_valid;
+    uint8_t exhausted;
+    uint8_t startup_import_allowed;
+    uint8_t reserved[3];
+} gn_mvs_save_info_v1;
+
+typedef struct {
+    uint32_t size;
+    gn_mvs_save_reason reason;
+    uint32_t field;
+    uint32_t offset;
+} gn_mvs_save_detail_v1;
 
 typedef enum {
     GN_STATUS_OK = 0,
@@ -385,6 +452,30 @@ GN_API gn_status gn_state_compatibility_v1(
     const gn_instance *instance, gn_state_compatibility_info_v1 *out_info,
     size_t info_size);
 GN_API const char *gn_state_reason_string(gn_state_reason reason);
+/* Durable MVS backup-RAM transfer. The caller owns all buffers and the core
+ * performs no filesystem, device, network, or clock I/O. Scope values must be
+ * nonzero and never reused by the host for another instance lifetime. Export
+ * writes one exact GNSV v1 envelope and issues the latest receipt only after
+ * all validation succeeds. ACK only after the host's complete commit protocol.
+ * Baseline import is an authoritative startup operation and must happen before
+ * the first guest instruction and before any unresolved host transaction. */
+GN_API gn_status gn_mvs_save_query_v1(
+    const gn_instance *instance, gn_mvs_save_info_v1 *out_info,
+    size_t info_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_mvs_save_export_v1(
+    gn_instance *instance, void *buffer, size_t capacity, size_t *out_written,
+    gn_mvs_save_receipt_v1 *out_receipt, size_t receipt_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_mvs_save_import_baseline_v1(
+    gn_instance *instance, const void *bytes, size_t length,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_mvs_save_ack_v1(
+    gn_instance *instance, const gn_mvs_save_receipt_v1 *receipt,
+    size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API gn_status gn_mvs_save_scope_renew_v1(
+    gn_instance *instance, const gn_mvs_save_scope_v1 *scope,
+    size_t scope_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);
+GN_API const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason);
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
 /* MVS inputs belong to one instance, remain held until changed and clear on
