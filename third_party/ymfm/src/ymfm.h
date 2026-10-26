@@ -53,7 +53,7 @@ namespace ymfm
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 // Test-only hooks let the private C boundary deterministically fail every
 // construction and vector-growth allocation. Production builds omit calls.
-void ymfm_test_allocation_point();
+void ymfm_test_allocation_point(size_t bytes, uint32_t site);
 void ymfm_test_lifetime_delta(int64_t delta) noexcept;
 
 class ymfm_test_lifetime
@@ -440,6 +440,7 @@ public:
 	};
 
 	using growth_hook = void (*)(void *userdata);
+	using growth_observer = void (*)(void *userdata, size_t capacity);
 
 	// construction
 	ymfm_saved_state(std::vector<uint8_t> &buffer, bool saving) :
@@ -454,6 +455,8 @@ public:
 		m_limit(static_cast<size_t>(-1)),
 		m_growth_hook(nullptr),
 		m_growth_userdata(nullptr),
+		m_growth_observer(nullptr),
+		m_growth_observer_userdata(nullptr),
 		m_measurement(nullptr)
 	{
 		if (saving)
@@ -466,7 +469,9 @@ public:
 	// ymfm consumers keep their historical little-endian traversal behavior.
 	ymfm_saved_state(std::vector<uint8_t> &buffer, bool saving, format encoding,
 		size_t limit, growth_hook before_growth = nullptr,
-		void *growth_userdata = nullptr) :
+		void *growth_userdata = nullptr,
+		growth_observer after_growth = nullptr,
+		void *growth_observer_userdata = nullptr) :
 		m_buffer(&buffer),
 		m_read_data(nullptr),
 		m_read_size(0),
@@ -478,6 +483,8 @@ public:
 		m_limit(limit),
 		m_growth_hook(before_growth),
 		m_growth_userdata(growth_userdata),
+		m_growth_observer(after_growth),
+		m_growth_observer_userdata(growth_observer_userdata),
 		m_measurement(nullptr)
 	{
 		if (saving)
@@ -500,6 +507,8 @@ public:
 		m_limit(static_cast<size_t>(-1)),
 		m_growth_hook(nullptr),
 		m_growth_userdata(nullptr),
+		m_growth_observer(nullptr),
+		m_growth_observer_userdata(nullptr),
 		m_measurement(nullptr)
 	{
 		if (bytes == nullptr && length != 0)
@@ -519,6 +528,8 @@ public:
 		m_limit(static_cast<size_t>(-1)),
 		m_growth_hook(nullptr),
 		m_growth_userdata(nullptr),
+		m_growth_observer(nullptr),
+		m_growth_observer_userdata(nullptr),
 		m_measurement(measured_size)
 	{
 		if (measured_size == nullptr)
@@ -622,9 +633,13 @@ public:
 			fail(error::invalid_range);
 			return *this;
 		}
-		if (m_growth_hook != nullptr && m_buffer->size() == m_buffer->capacity())
+		const bool grew = m_buffer->size() == m_buffer->capacity();
+		if (grew && m_growth_hook != nullptr)
 			m_growth_hook(m_growth_userdata);
 		m_buffer->push_back(data);
+		if (grew && m_growth_observer != nullptr)
+			m_growth_observer(m_growth_observer_userdata,
+			                  m_buffer->capacity());
 		++m_offset;
 		return *this;
 	}
@@ -736,6 +751,8 @@ private:
 	size_t m_limit;
 	growth_hook m_growth_hook;
 	void *m_growth_userdata;
+	growth_observer m_growth_observer;
+	void *m_growth_observer_userdata;
 	size_t *m_measurement;
 };
 

@@ -18,11 +18,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "81aec25ccbb98f4873a255f7551ac4dadac59b4a"
 FILES = {
-    "src/ymfm.h": "94a7ffc0e2034a18bab58aaed80006bd715a7453e9e5eed735a205134e25f398",
-    "src/ymfm_adpcm.cpp": "5c4ac7688163e3d13808964ff34391528339434489a7b91b24327aedeae8aedf",
+    "src/ymfm.h": "cfee36f433c6ddb705e33448f58b4792634f99f3702c3b56618727e6c871dc9b",
+    "src/ymfm_adpcm.cpp": "c02fee503f12472e8450b24a4869dc1f4430575d9343cce7c3abdee2394b2a37",
     "src/ymfm_adpcm.h": "7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47",
     "src/ymfm_fm.h": "2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2",
-    "src/ymfm_fm.ipp": "ee34c061329ad0cdd9fea0acb6257a7283639fc2f1b437b112f2856041e81ff3",
+    "src/ymfm_fm.ipp": "46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c",
     "src/ymfm_opn.cpp": "35db4516a0eae17962d815dc35369bb179c8a242387203f2e58eda3252a09ffa",
     "src/ymfm_opn.h": "53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c",
     "src/ymfm_ssg.cpp": "bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196",

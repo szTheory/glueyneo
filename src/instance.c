@@ -181,6 +181,10 @@ typedef struct {
 struct gn_instance {
     gn_allocator allocator;
     gn_image *image;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint state_failpoint;
+    uint8_t state_failpoint_active;
+#endif
 };
 
 static gn_status gn_mvs_native_state_capacity(gn_image *image,
@@ -2172,6 +2176,51 @@ void gn_test_allocator_disarm(gn_test_allocator *allocator) {
     allocator->fail_at = 0u;
 }
 
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+gn_status gn_test_state_failpoint_arm(gn_instance *instance, size_t fail_at) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u)
+        return GN_STATUS_INVALID_STATE;
+    memset(&instance->state_failpoint, 0, sizeof(instance->state_failpoint));
+    instance->state_failpoint.fail_at = fail_at;
+    instance->state_failpoint_active = 1u;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_state_validation_bypass_arm(gn_instance *instance,
+                                               uint32_t validator) {
+    if (instance == NULL || instance->image == NULL ||
+        instance->image->mvs_region_count == 0u ||
+        validator != GN_TEST_STATE_BYPASS_Z80_VALIDATOR)
+        return GN_STATUS_INVALID_ARGUMENT;
+    memset(&instance->state_failpoint, 0, sizeof(instance->state_failpoint));
+    instance->state_failpoint.bypass_validation = 1u;
+    instance->state_failpoint_active = 1u;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_state_failpoint_disarm(gn_instance *instance) {
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    instance->state_failpoint_active = 0u;
+    return GN_STATUS_OK;
+}
+
+gn_status gn_test_state_failpoint_read(
+    const gn_instance *instance, gn_test_state_failpoint_info *out_failpoint) {
+    if (instance == NULL || out_failpoint == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    out_failpoint->fail_at = instance->state_failpoint.fail_at;
+    out_failpoint->attempts = instance->state_failpoint.attempts;
+    out_failpoint->allocations = instance->state_failpoint.allocations;
+    out_failpoint->frees = instance->state_failpoint.frees;
+    out_failpoint->live_bytes = instance->state_failpoint.live_bytes;
+    out_failpoint->high_water_bytes =
+        instance->state_failpoint.high_water_bytes;
+    out_failpoint->failed_site = instance->state_failpoint.failed_site;
+    return GN_STATUS_OK;
+}
+#endif
+
 static void *gn_test_allocate(void *userdata, size_t bytes) {
     gn_test_allocator *allocator = (gn_test_allocator *)userdata;
     if (allocator == NULL) return NULL;
@@ -3754,6 +3803,11 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                                       const uint8_t *input, size_t length,
                                       gn_state_detail_v1 *detail) {
     gn_image *image = instance->image;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *failpoint =
+        instance->state_failpoint_active != 0u
+            ? &instance->state_failpoint : NULL;
+#endif
     const size_t capacity = image->mvs_state_capacity;
     if (owned_cpu_is_active(image->cpu))
         return gn_state_fail(detail, GN_STATE_REASON_ACTIVE_CALL, 0u, 0u,
@@ -3862,13 +3916,21 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
                              GN_STATUS_INVALID_MEDIA);
 
     z80_candidate_state *staged_z80 = NULL;
-    const z80_candidate_status z80_status = z80_candidate_state_stage(
-        sections[3], z80_bytes, &staged_z80);
+    const z80_candidate_status z80_status =
+#if defined(GLUEYNEO_SDK_TEST_HOOKS) && defined(Z80_CANDIDATE_TEST_HOOKS)
+        failpoint != NULL
+            ? z80_candidate_state_test_stage(sections[3], z80_bytes,
+                                             failpoint, &staged_z80)
+            :
+#endif
+              z80_candidate_state_stage(sections[3], z80_bytes, &staged_z80);
     if (z80_status != Z80_CANDIDATE_OK)
         return gn_state_fail(detail, GN_STATE_REASON_CPU_STATE,
                              GN_STATE_SECTION_MVS_SOUND, 0u,
                              (uint32_t)(sections[3] - input),
-                             GN_STATUS_INVALID_MEDIA);
+                             z80_status == Z80_CANDIDATE_OUT_OF_MEMORY
+                                 ? GN_STATUS_OUT_OF_MEMORY
+                                 : GN_STATUS_INVALID_MEDIA);
     ym2610_candidate *staged_ym = NULL;
     ym2610_candidate_state_detail ym_detail;
     const ym2610_candidate_status ym_status =
@@ -3886,7 +3948,11 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     }
     z80_candidate *replacement_z80 = NULL;
     gn_status status = gn_mvs_sound_prepare_state_rebind(
-        &image->mvs_sound, staged_ym, &replacement_z80);
+        &image->mvs_sound, staged_ym,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+        failpoint,
+#endif
+        &replacement_z80);
     if (status != GN_STATUS_OK) {
         z80_candidate_state_discard(staged_z80);
         ym2610_candidate_destroy(staged_ym);

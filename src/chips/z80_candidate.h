@@ -18,7 +18,17 @@ typedef struct {
     size_t attempts;
     size_t allocations;
     size_t frees;
+    size_t live_bytes;
+    size_t high_water_bytes;
+    uint32_t failed_site;
+    uint8_t bypass_validation;
 } z80_candidate_test_failpoint;
+
+typedef enum {
+    Z80_CANDIDATE_TEST_SITE_NONE = 0,
+    Z80_CANDIDATE_TEST_SITE_STAGE_STATE = 1,
+    Z80_CANDIDATE_TEST_SITE_CREATE_REPLACEMENT = 2
+} z80_candidate_test_site;
 #endif
 
 typedef enum {

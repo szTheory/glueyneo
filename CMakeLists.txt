@@ -450,6 +450,7 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_compile_definitions(glueyneo_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
+    Z80_CANDIDATE_TEST_HOOKS
     OWNED_CPU_TEST_HOOKS
   )
   if(MSVC)
@@ -809,9 +810,12 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(sdk_state_test
     tests/sdk/test_state.c
+    tests/fuzz/state_mutation.c
     tests/fixture/public_sound_guest.c
   )
-  target_include_directories(sdk_state_test PRIVATE tests/sdk src tests/fixture)
+  target_include_directories(sdk_state_test PRIVATE
+    tests/sdk src tests/fixture third_party/chips
+  )
   target_compile_features(sdk_state_test PRIVATE c_std_17)
   set_target_properties(sdk_state_test PROPERTIES
     C_STANDARD 17
@@ -836,6 +840,39 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(sdk_state_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_state_test)
+
+  add_executable(sdk_state_mutation
+    tests/sdk/test_state.c
+    tests/fuzz/state_mutation.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(sdk_state_mutation PRIVATE
+    tests/sdk src tests/fixture third_party/chips
+  )
+  target_compile_features(sdk_state_mutation PRIVATE c_std_17)
+  set_target_properties(sdk_state_mutation PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(sdk_state_mutation PRIVATE glueyneo_test glueyneo_unity)
+  if(NOT WIN32)
+    target_link_libraries(sdk_state_mutation PRIVATE Threads::Threads)
+  endif()
+  target_compile_definitions(sdk_state_mutation PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(sdk_state_mutation PRIVATE /W4 /WX)
+  else()
+    target_compile_options(sdk_state_mutation PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(sdk_state_mutation)
 
   # Keep the candidate's direct conformance tests alongside its private runtime link.
   add_executable(z80_admission_test
@@ -949,6 +986,14 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME sdk_state_repeat COMMAND sdk_state_test repeat)
   set_tests_properties(sdk_state_repeat PROPERTIES
     LABELS "sdk-state"
+    TIMEOUT 60
+  )
+  add_test(NAME sdk_state_hostile
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/verify_state_controls.py
+            $<TARGET_FILE:sdk_state_mutation>)
+  set_tests_properties(sdk_state_hostile PROPERTIES
+    LABELS "sdk-state;hostile"
     TIMEOUT 60
   )
   add_test(NAME sdk_state_registration

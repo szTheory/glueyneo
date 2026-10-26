@@ -4,6 +4,9 @@
 
 #include "glueyneo/glueyneo.h"
 #include "../experiments/owned_cpu/cpu.h"
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+#include "chips/z80_candidate.h"
+#endif
 
 typedef struct z80_candidate z80_candidate;
 typedef struct ym2610_candidate ym2610_candidate;
@@ -471,6 +474,9 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
                               size_t program_size);
 gn_status gn_mvs_sound_prepare_state_rebind(
     gn_mvs_sound *sound, ym2610_candidate *staged_ym,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *failpoint,
+#endif
     z80_candidate **out_healthy_cpu);
 void gn_mvs_sound_destroy(gn_mvs_sound *sound);
 gn_status gn_mvs_sound_reset(gn_mvs_sound *sound);
@@ -551,6 +557,20 @@ typedef struct {
     size_t live_bytes;
 } gn_test_allocator;
 
+typedef struct {
+    size_t fail_at;
+    size_t attempts;
+    size_t allocations;
+    size_t frees;
+    size_t live_bytes;
+    size_t high_water_bytes;
+    uint32_t failed_site;
+} gn_test_state_failpoint_info;
+
+enum {
+    GN_TEST_STATE_BYPASS_Z80_VALIDATOR = 1u
+};
+
 #define GN_TEST_TRACE_CAPACITY 256u
 
 typedef enum {
@@ -591,6 +611,12 @@ typedef enum {
 void gn_test_allocator_init(gn_test_allocator *allocator);
 void gn_test_allocator_arm(gn_test_allocator *allocator, size_t fail_at);
 void gn_test_allocator_disarm(gn_test_allocator *allocator);
+gn_status gn_test_state_failpoint_arm(gn_instance *instance, size_t fail_at);
+gn_status gn_test_state_failpoint_disarm(gn_instance *instance);
+gn_status gn_test_state_failpoint_read(
+    const gn_instance *instance, gn_test_state_failpoint_info *out_failpoint);
+gn_status gn_test_state_validation_bypass_arm(gn_instance *instance,
+                                               uint32_t validator);
 gn_status gn_test_create(gn_test_allocator *allocator,
                          gn_instance **out_instance);
 gn_status gn_test_validate_region_layout(const gn_manifest *manifest);

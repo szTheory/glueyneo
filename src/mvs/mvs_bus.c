@@ -615,14 +615,23 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
 
 gn_status gn_mvs_sound_prepare_state_rebind(
     gn_mvs_sound *sound, ym2610_candidate *staged_ym,
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+    z80_candidate_test_failpoint *failpoint,
+#endif
     z80_candidate **out_healthy_cpu) {
     if (out_healthy_cpu == NULL) return GN_STATUS_INVALID_ARGUMENT;
     *out_healthy_cpu = NULL;
     if (sound == NULL || staged_ym == NULL || sound->program == NULL ||
         sound->samples == NULL) return GN_STATUS_INVALID_STATE;
     z80_candidate *candidate = NULL;
-    const z80_candidate_status cpu_status = z80_candidate_create(
-        gn_mvs_sound_bus, sound, &candidate);
+    const z80_candidate_status cpu_status =
+#if defined(Z80_CANDIDATE_TEST_HOOKS)
+        failpoint != NULL
+            ? z80_candidate_test_create(gn_mvs_sound_bus, sound, failpoint,
+                                        &candidate)
+            :
+#endif
+              z80_candidate_create(gn_mvs_sound_bus, sound, &candidate);
     if (cpu_status != Z80_CANDIDATE_OK)
         return cpu_status == Z80_CANDIDATE_OUT_OF_MEMORY
             ? GN_STATUS_OUT_OF_MEMORY : GN_STATUS_CPU_FAILURE;

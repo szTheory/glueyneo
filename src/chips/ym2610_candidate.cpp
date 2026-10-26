@@ -19,9 +19,13 @@ struct allocation_control {
     size_t fail_at;
     size_t allocation_points = 0u;
     int64_t lifetime_balance = 0;
+    size_t requested_bytes = 0u;
+    size_t high_water_bytes = 0u;
+    uint32_t failed_site = 0u;
 };
 
 thread_local allocation_control *active_allocation_control = nullptr;
+thread_local bool bypass_next_state_validation = false;
 
 class allocation_scope {
 public:
@@ -35,16 +39,30 @@ public:
 
     size_t points() const noexcept { return control_.allocation_points; }
     int64_t lifetime_balance() const noexcept { return control_.lifetime_balance; }
+    size_t requested_bytes() const noexcept { return control_.requested_bytes; }
+    size_t high_water_bytes() const noexcept { return control_.high_water_bytes; }
+    uint32_t failed_site() const noexcept { return control_.failed_site; }
 
 private:
     allocation_control control_{};
     allocation_control *previous_;
 };
 
-void allocation_point() {
+void allocation_point(size_t bytes = 0u, uint32_t site = 0u) {
     if (active_allocation_control == nullptr) return;
     const size_t current = active_allocation_control->allocation_points++;
-    if (current == active_allocation_control->fail_at) throw std::bad_alloc();
+    if (current == active_allocation_control->fail_at) {
+        active_allocation_control->failed_site = site;
+        throw std::bad_alloc();
+    }
+    if (bytes > std::numeric_limits<size_t>::max() -
+                    active_allocation_control->requested_bytes)
+        throw std::bad_alloc();
+    active_allocation_control->requested_bytes += bytes;
+    if (active_allocation_control->requested_bytes >
+        active_allocation_control->high_water_bytes)
+        active_allocation_control->high_water_bytes =
+            active_allocation_control->requested_bytes;
 }
 
 void lifetime_delta(int64_t delta) noexcept {
@@ -52,7 +70,7 @@ void lifetime_delta(int64_t delta) noexcept {
         active_allocation_control->lifetime_balance += delta;
 }
 #else
-void allocation_point() {}
+void allocation_point(size_t = 0u, uint32_t = 0u) {}
 void lifetime_delta(int64_t) noexcept {}
 #endif
 
@@ -283,7 +301,9 @@ private:
 
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
 namespace ymfm {
-void ymfm_test_allocation_point() { ::allocation_point(); }
+void ymfm_test_allocation_point(size_t bytes, uint32_t site) {
+    ::allocation_point(bytes, site);
+}
 void ymfm_test_lifetime_delta(int64_t delta) noexcept { ::lifetime_delta(delta); }
 } // namespace ymfm
 #endif
@@ -463,7 +483,12 @@ const ym2610_candidate_callbacks kStageCallbacks = {
 };
 
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
-void state_vector_growth(void *) { allocation_point(); }
+void state_vector_growth(void *) { allocation_point(0u, 5u); }
+void state_vector_growth_observe(void *, size_t capacity) {
+    if (active_allocation_control != nullptr &&
+        capacity > active_allocation_control->high_water_bytes)
+        active_allocation_control->high_water_bytes = capacity;
+}
 #endif
 
 ym2610_candidate_state_reason state_reason(ymfm::ymfm_saved_state::error error) {
@@ -626,7 +651,7 @@ extern "C" ym2610_candidate_status ym2610_candidate_create(
         return YM2610_CANDIDATE_INVALID_ARGUMENT;
     }
     return create_guarded(out_candidate, [callbacks, userdata] {
-        allocation_point();
+        allocation_point(sizeof(ym2610_candidate), 6u);
         return new (std::nothrow) ym2610_candidate(callbacks, userdata);
     });
 }
@@ -836,7 +861,8 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_capture(
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
         ymfm::ymfm_saved_state state(bytes, true,
             ymfm::ymfm_saved_state::format::canonical_big_endian, required,
-            state_vector_growth, nullptr);
+            state_vector_growth, nullptr,
+            state_vector_growth_observe, nullptr);
 #else
         ymfm::ymfm_saved_state state(bytes, true,
             ymfm::ymfm_saved_state::format::canonical_big_endian, required);
@@ -869,9 +895,16 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
 
     ym2610_candidate *candidate = nullptr;
     try {
-        allocation_point();
+        allocation_point(sizeof(ym2610_candidate), 7u);
         candidate = new (std::nothrow) ym2610_candidate(&kStageCallbacks, nullptr);
         if (candidate == nullptr) return YM2610_CANDIDATE_NO_MEMORY;
+#if defined(YM2610_CANDIDATE_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+        if (bypass_next_state_validation) {
+            bypass_next_state_validation = false;
+            *staged = candidate;
+            return YM2610_CANDIDATE_OK;
+        }
+#endif
         ymfm::ymfm_saved_state state(bytes, length,
             ymfm::ymfm_saved_state::format::canonical_big_endian);
         const ym2610_candidate_state_reason reason = traverse_state(candidate, state);
@@ -916,6 +949,10 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_rebind(
 #endif
 
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+extern "C" void ym2610_candidate_test_bypass_next_state_validation(void) {
+    bypass_next_state_validation = true;
+}
+
 extern "C" ym2610_candidate_status ym2610_candidate_test_create_oom(void) {
     ym2610_candidate *candidate = nullptr;
     return create_guarded(&candidate, []() -> ym2610_candidate * {
@@ -1006,5 +1043,32 @@ ym2610_candidate_test_state_rebind_failpoint(
     *allocation_points = scope.points();
     *lifetime_balance = scope.lifetime_balance();
     return status;
+}
+
+extern "C" ym2610_candidate_status
+ym2610_candidate_test_invoke_with_failpoint(
+    ym2610_candidate_test_operation operation, void *userdata,
+    size_t fail_at, int *operation_result, size_t *allocation_points,
+    int64_t *lifetime_balance, size_t *requested_bytes,
+    size_t *high_water_bytes, uint32_t *failed_site) {
+    if (operation == nullptr || operation_result == nullptr ||
+        allocation_points == nullptr || lifetime_balance == nullptr ||
+        requested_bytes == nullptr || high_water_bytes == nullptr ||
+        failed_site == nullptr)
+        return YM2610_CANDIDATE_INVALID_ARGUMENT;
+    allocation_scope scope(fail_at);
+    try {
+        *operation_result = operation(userdata);
+    } catch (const std::bad_alloc &) {
+        *operation_result = -1;
+    } catch (...) {
+        *operation_result = -2;
+    }
+    *allocation_points = scope.points();
+    *lifetime_balance = scope.lifetime_balance();
+    *requested_bytes = scope.requested_bytes();
+    *high_water_bytes = scope.high_water_bytes();
+    *failed_site = scope.failed_site();
+    return YM2610_CANDIDATE_OK;
 }
 #endif

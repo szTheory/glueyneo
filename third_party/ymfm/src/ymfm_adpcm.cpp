@@ -270,7 +270,7 @@ adpcm_a_engine::adpcm_a_engine(ymfm_interface &intf, uint32_t addrshift) :
 	for (int chnum = 0; chnum < CHANNELS; chnum++)
 	{
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
-		ymfm_test_allocation_point();
+		ymfm_test_allocation_point(sizeof(adpcm_a_channel), 1u);
 #endif
 		m_channel[chnum] = std::make_unique<adpcm_a_channel>(*this, chnum, addrshift);
 	}
@@ -753,7 +753,7 @@ adpcm_b_engine::adpcm_b_engine(ymfm_interface &intf, uint32_t addrshift) :
 {
 	// create the channel (only one supported for now, but leaving possibilities open)
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
-	ymfm_test_allocation_point();
+	ymfm_test_allocation_point(sizeof(adpcm_b_channel), 2u);
 #endif
 	m_channel = std::make_unique<adpcm_b_channel>(*this, addrshift);
 }

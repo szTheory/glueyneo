@@ -3,6 +3,14 @@
 
 #include <stdio.h>
 
+void state_mutation_ym_offset_test(void);
+void state_mutation_corpus_coverage_test(void);
+void state_mutation_hostile_matrix_test(void);
+void state_mutation_negative_control_z80_test(void);
+void state_mutation_negative_control_ym_test(void);
+void state_mutation_case_counts(uint64_t *out_cases,
+                                uint64_t *out_assertions);
+
 #ifndef GLUEYNEO_SOURCE_REVISION
 #define GLUEYNEO_SOURCE_REVISION "unknown"
 #endif
@@ -551,6 +559,15 @@ static void run_suite(const char *suite) {
         RUN_TEST(state_fixture_repeated_restore_is_idempotent);
     else if (strcmp(suite, "isolation") == 0)
         RUN_TEST(state_instances_are_isolated_when_interleaved_and_concurrent);
+    else if (strcmp(suite, "hostile") == 0) {
+        RUN_TEST(state_mutation_ym_offset_test);
+        RUN_TEST(state_mutation_corpus_coverage_test);
+        RUN_TEST(state_mutation_hostile_matrix_test);
+    }
+    else if (strcmp(suite, "negative-control-z80") == 0)
+        RUN_TEST(state_mutation_negative_control_z80_test);
+    else if (strcmp(suite, "negative-control-ym") == 0)
+        RUN_TEST(state_mutation_negative_control_ym_test);
     else if (strncmp(suite, "control-", 8u) == 0) {
         selected_control = suite + 8u;
         RUN_TEST(state_omission_control_case);
@@ -561,6 +578,11 @@ static void run_suite(const char *suite) {
         return;
     }
     const int failures = UnityEnd();
+    uint64_t mutation_cases = 0u;
+    uint64_t mutation_assertions = 0u;
+    state_mutation_case_counts(&mutation_cases, &mutation_assertions);
+    sdk_cases += mutation_cases;
+    sdk_assertions += mutation_assertions;
     sdk_test_result("sdk-state", failures, GLUEYNEO_SOURCE_REVISION,
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
                     GLUEYNEO_COMPILER_VERSION);

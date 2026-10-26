@@ -186,6 +186,9 @@ ym2610_candidate_state_rebind(ym2610_candidate *staged,
 #endif
 
 #if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+typedef int (*ym2610_candidate_test_operation)(void *userdata);
+YM2610_CANDIDATE_API void
+ym2610_candidate_test_bypass_next_state_validation(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_create_oom(void);
 YM2610_CANDIDATE_API ym2610_candidate_status ym2610_candidate_test_probe_read(
     ym2610_candidate *candidate, uint32_t access, uint32_t address);
@@ -209,6 +212,12 @@ ym2610_candidate_test_state_rebind_failpoint(
     ym2610_candidate *staged, const ym2610_candidate_callbacks *callbacks,
     void *userdata, size_t fail_at, size_t *allocation_points,
     int64_t *lifetime_balance);
+YM2610_CANDIDATE_API ym2610_candidate_status
+ym2610_candidate_test_invoke_with_failpoint(
+    ym2610_candidate_test_operation operation, void *userdata,
+    size_t fail_at, int *operation_result, size_t *allocation_points,
+    int64_t *lifetime_balance, size_t *requested_bytes,
+    size_t *high_water_bytes, uint32_t *failed_site);
 #endif
 
 #ifdef __cplusplus

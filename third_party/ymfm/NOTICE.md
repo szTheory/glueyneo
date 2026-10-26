@@ -1,6 +1,6 @@
 # ymfm YM2610 candidate notice and inventory
 
-Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). Glueyneo keeps two narrow local patches: the reset repair below and the checked private continuation traversal below. The current source hashes identify the exact included bytes.
+Glueyneo includes a selected source closure from `aaronsgiles/ymfm`, upstream revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a` (reviewed 2026-10-07). The upstream license is reproduced verbatim in [LICENSE](LICENSE). Glueyneo keeps narrow local patches for the reset repair, checked private continuation traversal, and test-only allocation instrumentation below. The current source hashes identify the exact included bytes.
 
 ## Included source closure
 
@@ -9,11 +9,11 @@ All paths below are copied from upstream `src/`; SHA-256 is over the exact track
 | Path | SHA-256 |
 |---|---|
 | `LICENSE` | `2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c` |
-| `src/ymfm.h` | `94a7ffc0e2034a18bab58aaed80006bd715a7453e9e5eed735a205134e25f398` |
-| `src/ymfm_adpcm.cpp` | `5c4ac7688163e3d13808964ff34391528339434489a7b91b24327aedeae8aedf` |
+| `src/ymfm.h` | `cfee36f433c6ddb705e33448f58b4792634f99f3702c3b56618727e6c871dc9b` |
+| `src/ymfm_adpcm.cpp` | `c02fee503f12472e8450b24a4869dc1f4430575d9343cce7c3abdee2394b2a37` |
 | `src/ymfm_adpcm.h` | `7f60f28e358265f878fa82381d61779f39a74392eea538e0a5d89ef50feb7f47` |
 | `src/ymfm_fm.h` | `2565ffbc5706801c95a26cc2c50e87b7ecc362880575deafe10e7df6113fe6f2` |
-| `src/ymfm_fm.ipp` | `ee34c061329ad0cdd9fea0acb6257a7283639fc2f1b437b112f2856041e81ff3` |
+| `src/ymfm_fm.ipp` | `46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c` |
 | `src/ymfm_opn.cpp` | `35db4516a0eae17962d815dc35369bb179c8a242387203f2e58eda3252a09ffa` |
 | `src/ymfm_opn.h` | `53c778a57e5b37a2e32ce7a8eac76eec229ab12a2f88f5f51b225daaad4c890c` |
 | `src/ymfm_ssg.cpp` | `bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196` |
@@ -84,6 +84,35 @@ lifetime hooks. No package is added. The source map derives from the upstream
 `save_restore` implementations and checked consumer operations; state v1 remains
 private and requires review and a version decision if the selected YMFM revision or
 candidate configuration changes.
+
+## Test-only allocation-site instrumentation (2026-10-26)
+
+Plan 04-06 adds allocation-site callbacks only when Glueyneo test-hook compile
+definitions are enabled. They run immediately before the actual ADPCM-A,
+ADPCM-B, FM-channel, FM-operator, and checked saved-state vector allocations;
+the private candidate wrapper also marks its own staged object creation. The
+callback throws `std::bad_alloc` at one selected point so the C ABI restore path
+can verify cleanup and status translation. Its thread-local measurement scope
+records point index, source site, requested object bytes, high-water object
+bytes, and object lifetime balance. The vector observer records its real
+capacity after growth. Production builds omit the hook calls and API. These
+hooks add no dependency, production mutable state, serialization change, or
+callback to the live chip.
+
+For the exact instrumentation patch from the supplied plan baseline
+`8e823e98902b3adc5398e93e98cafadf679783a2`, SHA-256 of
+`git diff 8e823e98 -- third_party/ymfm/src` is
+`3bf205f4948cb3e08ad2ec42660063648e49f233a28b2c27bb8d1819c0143c17`.
+Immediately before this patch, the three changed files had these SHA-256 values:
+
+| Path | SHA-256 before 04-06 |
+|---|---|
+| `src/ymfm.h` | `94a7ffc0e2034a18bab58aaed80006bd715a7453e9e5eed735a205134e25f398` |
+| `src/ymfm_adpcm.cpp` | `5c4ac7688163e3d13808964ff34391528339434489a7b91b24327aedeae8aedf` |
+| `src/ymfm_fm.ipp` | `ee34c061329ad0cdd9fea0acb6257a7283639fc2f1b437b112f2856041e81ff3` |
+
+The callback edits are Glueyneo-owned test instrumentation under the
+BSD-3-Clause license. Reported object-byte totals exclude allocator metadata.
 
 ## State, callback, timing, and failure inventory
 
