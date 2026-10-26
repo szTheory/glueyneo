@@ -36,7 +36,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 8/8 plans executed
+**Plans**: 8/11 plans executed (04-09..04-11 are gap closure for verification gap WR-02)
 
 Plans:
 **Wave 1**
@@ -60,6 +60,15 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [x] 04-08-PLAN.md — Public CI/sanitizers and separate selected private-scene evidence
+
+**Wave 8** *(gap closure; blocked on Wave 7 completion)*
+- [ ] 04-09-PLAN.md — YM IRQ cross-section relation tracer, WR-03 test-hook guard, ymfm accessor provenance and rights repair
+
+**Wave 9** *(gap closure; blocked on Wave 8 completion)*
+- [ ] 04-10-PLAN.md — YM timer and busy wrapper/chip relations with persistent negative controls
+
+**Wave 10** *(gap closure; blocked on Wave 9 completion)*
+- [ ] 04-11-PLAN.md — Relation enforcement map docs, record correction and final verification
 
 ### Phase 05: Durable MVS backup RAM
 
