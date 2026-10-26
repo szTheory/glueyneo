@@ -20,7 +20,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "CMakeLists.txt",
-      "sha256": "bf11b5be980570d2adb22fcff8c3a33fea062a5c0d7c10164595225dfbd14080",
+      "sha256": "a748759b41dec6ae2e3e7af530f7b71628b3053c4939bd21bf9ab773088a76b4",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -32,7 +32,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "CMakePresets.json",
-      "sha256": "669881ac16c66e87b481e87e31658c24e931254d50f03a69d1f10faded54814a",
+      "sha256": "ed2ecd6734c4cf1d8e22507dfb46ed4ebb5cfe51eed5629377d5005ecfc2f78a",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
