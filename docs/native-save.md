@@ -154,6 +154,14 @@ uncertain outcome and must retain the host's immutable pending transfer and
 block further transitions. The core never weakens a missing host sync primitive
 into a successful commit.
 
+The same-process host transaction retains the slot, immutable exported bytes,
+receipt, and owning instance while the outcome is uncertain. Its resolution loop
+permits only an explicit retry or discard: retry synchronizes the containing
+directory again and ACKs the retained receipt only after successful sync and
+close; discard never ACKs. Guest, slot, scope, and lifecycle transitions remain
+blocked until one of those choices resolves the transaction. These values live
+in process memory; process-interruption recovery remains pending for Plan 05-03.
+
 The process target compiles a small unsupported stub on non-Darwin platforms,
 and CTest marks that host-protocol case skipped. This keeps POSIX file and
 process calls out of MSVC builds; it is not evidence that an MSVC build was
@@ -170,6 +178,13 @@ executed or that the Darwin commit protocol is supported elsewhere.
 | 7 | `directory-fsync` | Synchronize the directory namespace | No |
 | 8 | `directory-close` | Directory descriptor closes successfully | No |
 | 9 | `ack` | Consume the receipt corresponding to these committed bytes | Yes, only after every prior stage succeeds |
+
+## Uncertain outcome resolution
+
+| Action | Behavior | Allowed transition |
+|---|---|---|
+| `retry` | Retain the original slot, bytes, receipt, and owner; sync and close the containing directory again, then ACK that receipt; never ACK from readback | Unblocks only after the retry sync, close, and exact receipt ACK succeed; otherwise remains blocked |
+| `discard` | Retain transaction state until the host explicitly chooses discard; do not ACK or claim the save committed | Allows deliberate shutdown after the host accepts unresolved data loss |
 
 The direct process witness verifies the table against its emitted host-stage
 trace, writer exit, fresh reader, shared media identity, and exact guest output.

@@ -52,12 +52,17 @@ class SaveProcessTests(unittest.TestCase):
             })
 
     def run_child(
-        self, mode: str, value: str, save_file: Path, *, no_import: bool = False
+        self, mode: str, value: str, save_file: Path, *, no_import: bool = False,
+        fail_after_rename: bool = False, resolve_action: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
         if no_import:
             command.append("--no-import")
+        if fail_after_rename:
+            command.append("--test-fail-after-rename")
+        if resolve_action is not None:
+            command.extend(("--resolve-uncertain", resolve_action))
         result = subprocess.run(
             command,
             check=False,
@@ -209,6 +214,45 @@ class SaveProcessTests(unittest.TestCase):
             self.assertEqual("missing", observation["stages"])
             self.assertFalse(save_file.exists())
             DOC_OBSERVATIONS["fresh_slot_observation"] = observation
+
+    def test_uncertain_rename_retains_transaction_until_explicit_retry(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-uncertain-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child("write", "A", save_file,
+                                   fail_after_rename=True, resolve_action="retry")
+            self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+            observation = self.observation(child)
+            self.assertEqual("retry", observation["host_resolution"])
+            self.assertEqual("committed", observation["host_outcome"])
+            self.assertEqual(0, observation["after_ack_dirty"])
+            self.assertEqual(1, observation["duplicate_ack_rejected"])
+            self.assertEqual(
+                "temp-created,write,file-fullfsync,file-close,rename,"
+                "retry-directory-open,retry-directory-fsync,retry-directory-close,ack-retry",
+                observation["stages"],
+            )
+            envelope = save_file.read_bytes()
+            self.assertEqual(65_632, len(envelope), "save.uncertain-retained-envelope")
+            self.assertEqual(EXPECTED["A"], bytes(
+                envelope[96 + offset] for offset in (0, 1, 0x1234, 0x1235,
+                                                     0xFFFE, 0xFFFF)
+            ).hex(), "save.uncertain-retained-payload")
+            DOC_OBSERVATIONS["uncertain_retry_observation"] = observation
+
+    def test_uncertain_rename_requires_explicit_discard_to_drop_pending_work(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-discard-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child("write", "B", save_file,
+                                   fail_after_rename=True, resolve_action="discard")
+            self.assertEqual(4, child.returncode, child.stdout + child.stderr)
+            observation = self.observation(child)
+            self.assertEqual("discard", observation["host_resolution"])
+            self.assertEqual("outcome_uncertain", observation["host_outcome"])
+            self.assertEqual(1, observation["after_export_dirty"])
+            self.assertEqual(1, observation["after_ack_dirty"])
+            self.assertNotIn("ack", observation["stages"].split(","))
+            self.assertTrue(save_file.exists())
+            DOC_OBSERVATIONS["uncertain_discard_observation"] = observation
 
 
 class SaveDocsError(AssertionError):
@@ -717,7 +761,8 @@ def _check_host_order_docs(
     _docs_require(observations["writer_exit_before_reader"] and
                   observations["writer_pids"][0] != observations["reader_pids"][0],
                   "save.docs-host-order", "observed reader did not follow an exited distinct writer")
-    return len(rows) + 2 + _check_startup_read_outcomes(documents, observations)
+    return (len(rows) + 2 + _check_startup_read_outcomes(documents, observations) +
+            _check_uncertain_transaction(documents, observations))
 
 
 def _check_measurements(
@@ -888,6 +933,82 @@ def _check_startup_read_outcomes(
     return len(rows) + 2
 
 
+def _check_uncertain_transaction(
+    documents: dict[str, str], observations: dict[str, object]
+) -> int:
+    path = "docs/native-save.md"
+    headers, rows = _read_table(documents[path], "Uncertain outcome resolution",
+                                path, "save.docs-host-order")
+    _docs_require(headers == ["Action", "Behavior", "Allowed transition"] and
+                  {_clean_cell(row["Action"]) for row in rows} == {"retry", "discard"} and
+                  len(rows) == 2, "save.docs-host-order",
+                  f"{path}: uncertain resolution actions are missing, duplicated, or extra")
+    by_action = {_clean_cell(row["Action"]): row for row in rows}
+    retry_text = " ".join(by_action["retry"].values()).lower()
+    discard_text = " ".join(by_action["discard"].values()).lower()
+    for needle in ("retain", "sync", "close", "ack", "readback", "remains blocked"):
+        _docs_require(needle in retry_text, "save.docs-host-order",
+                      f"{path} retry row: missing {needle!r}")
+    for needle in ("explicitly chooses", "do not ack", "unresolved data loss"):
+        _docs_require(needle in discard_text, "save.docs-host-order",
+                      f"{path} discard row: missing {needle!r}")
+    _docs_require("process-interruption recovery remains pending for plan 05-03" in
+                  documents[path].lower(), "save.docs-host-order",
+                  f"{path}: interruption recovery is not marked pending")
+
+    source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
+        encoding="utf-8")
+    transaction = re.search(
+        r"typedef struct\s*\{(?P<body>.*?)\}\s*host_pending_transaction\s*;",
+        source, re.DOTALL)
+    _docs_require(transaction is not None, "save.docs-host-order",
+                  "host pending transaction record is missing")
+    fields = transaction.group("body") if transaction is not None else ""
+    for field in ("char slot[", "const uint8_t *immutable_bytes;",
+                  "gn_mvs_save_receipt_v1 receipt;", "gn_instance *owner;",
+                  "int unresolved;"):
+        _docs_require(field in fields, "save.docs-host-order",
+                      f"host pending transaction record lacks {field!r}")
+    retry_body = _c_function_body(source, "host_retry_uncertain_transaction",
+                                  "save.docs-host-order")
+    resolve_body = _c_function_body(source, "host_resolve_uncertain_transaction",
+                                    "save.docs-host-order")
+    process_body = _c_function_body(source, "run_process", "save.docs-host-order")
+    _docs_require("fsync(directory_fd)" in retry_body and
+                  "gn_mvs_save_ack_v1" in retry_body and "read(" not in retry_body and
+                  "while (transaction->unresolved != 0)" in resolve_body and
+                  'strcmp(action, "retry")' in resolve_body and
+                  'strcmp(action, "discard")' in resolve_body and
+                  "gn_destroy" not in resolve_body and "free(" not in resolve_body and
+                  "if (pending_transaction.unresolved != 0)" in process_body,
+                  "save.docs-host-order",
+                  "uncertain resolution does not retain and gate the live transaction")
+    guard = process_body.find("if (pending_transaction.unresolved != 0)")
+    cleanup = process_body.find("free(save_bytes)", guard)
+    _docs_require(guard >= 0 and cleanup > guard,
+                  "save.docs-host-order",
+                  "transaction memory is released before the unresolved transition gate")
+
+    observed = observations["uncertain_retry_observation"]
+    discarded = observations["uncertain_discard_observation"]
+    stages = observed["stages"].split(",")
+    _docs_require(observed["host_resolution"] == "retry" and
+                  observed["host_outcome"] == "committed" and
+                  observed["after_ack_dirty"] == 0 and
+                  stages.index("rename") < stages.index("retry-directory-fsync") <
+                  stages.index("retry-directory-close") < stages.index("ack-retry"),
+                  "save.docs-host-order",
+                  "forced post-rename uncertainty did not resolve by sync-before-ACK retry")
+    _docs_require(discarded["host_resolution"] == "discard" and
+                  discarded["host_outcome"] == "outcome_uncertain" and
+                  discarded["after_export_dirty"] == 1 and
+                  discarded["after_ack_dirty"] == 1 and
+                  "ack" not in discarded["stages"].split(","),
+                  "save.docs-host-order",
+                  "explicit discard must preserve unresolved status and never ACK")
+    return len(rows) + 10
+
+
 def check_save_docs(
     root: Path, observations: dict[str, object], require_measured: bool = False,
     *, _document_overrides: dict[str, str] | None = None,
@@ -938,12 +1059,17 @@ def check_save_docs(
     startup_mutation = dict(documents)
     startup_mutation[native_path] = _remove_table_row(
         documents[native_path], "Startup authoritative-slot outcomes", "Outcome", "missing")
+    uncertain_mutation = dict(documents)
+    uncertain_mutation[native_path] = _remove_table_row(
+        documents[native_path], "Uncertain outcome resolution", "Action", "retry")
     controls = (
         ("api row removal", api_mutation, "save.docs-api", "missing"),
         ("envelope length alteration", envelope_mutation, "save.docs-envelope", "contradiction"),
         ("dirty/ACK reversal", ownership_mutation, "save.docs-ownership", "contradiction"),
         ("ACK before directory sync", order_mutation, "save.docs-host-order", "contradiction"),
         ("missing first-slot outcome removed", startup_mutation,
+         "save.docs-host-order", "missing"),
+        ("uncertain retry outcome removed", uncertain_mutation,
          "save.docs-host-order", "missing"),
     )
     control_counts = {"save.docs-missing": 0, "save.docs-contradiction": 0}
