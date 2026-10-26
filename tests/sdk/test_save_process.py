@@ -14,10 +14,33 @@ from pathlib import Path
 
 
 EXPECTED = {"A": "123456789abc", "B": "a1b2c3d4e5f6"}
+LEGACY_FIXTURE_BYTES = 67_108_976
+LEGACY_FIXTURE_SHA256 = "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690"
 
 
 class SaveProcessTests(unittest.TestCase):
     runner: Path
+
+    def test_write_fixture_is_stable_and_preserves_legacy_identity(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-fixture-") as directory:
+            hashes = []
+            for index in range(2):
+                fixture = Path(directory) / f"save-{index}.gnmv"
+                result = subprocess.run(
+                    [str(self.runner), "--write-fixture", str(fixture)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                self.assertEqual(0, result.returncode,
+                                 f"save.fixture-generation: {result.stdout}"
+                                 f"{result.stderr}")
+                self.assertEqual(LEGACY_FIXTURE_BYTES, fixture.stat().st_size,
+                                 "save.fixture-size")
+                hashes.append(hashlib.sha256(fixture.read_bytes()).hexdigest())
+            self.assertEqual([LEGACY_FIXTURE_SHA256] * 2, hashes,
+                             "save.fixture-identity")
 
     def run_child(
         self, mode: str, value: str, save_file: Path, *, no_import: bool = False
