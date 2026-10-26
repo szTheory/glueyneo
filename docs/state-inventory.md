@@ -99,25 +99,28 @@ until the later board and device schemas are integrated.
 
 ## YM2610 wrapper and pinned ymfm core
 
-No YM2610 codec is implemented in 04-01. The pinned `ym2610::save_restore`
-field traversal is useful ancestry, but the current `ymfm_saved_state` reader
-zero-fills exhausted input and is not a checked canonical importer. Plan 04-03
-must add checked staging/validation and a versioned field mapping before these
-values can enter a state envelope.
+Plan 04-03 implemented a private, versioned `GYM1` YM2610 continuation seam with
+checked canonical traversal, nested semantic validation, exact length checks,
+staging, and destination callback rebinding. The default `ymfm_saved_state`
+visitor remains the legacy zero-filling traversal for other consumers. The private
+chip codec is not a public MVS section: the public state parser still rejects MVS
+profiles until the integrated board/device continuation and atomic-apply witness
+are complete. See [`state-ym-inventory.md`](state-ym-inventory.md) for the wire and
+field-level contract.
 
 | Owner and fields | Class | Mapping / validation |
 | --- | --- | --- |
 | `ym2610_candidate_callbacks.read/write/irq`, `.adpcm_a_size`, `.adpcm_b_size`, `.io_size`; candidate userdata | Host + immutable extents | Callback pointers and userdata remain bound to destination; sizes must agree with loaded sample/I/O regions. Never serialize pointers. |
-| `candidate_interface.now_`, `busy_end_`, `timer_due_[2]`, `timer_active_[2]` | Guest | Emulated chip clock, busy endpoint, and timer deadlines; serialize as chip continuation and validate deadlines against `now_`, active flags, and checked arithmetic. |
+| `candidate_interface.now_`, `busy_end_`, `timer_due_[2]`, `timer_active_[2]` | Guest | Emulated chip clock, busy endpoint, and timer deadlines are in private `GYM1` v1; an active deadline must be after `now_`. |
 | `candidate_interface.failure_`, `callback_active_` | Lifecycle | A failed callback is not a live resumable chip; callback-active is an in-call reentrancy guard, so snapshots only occur at inactive call boundaries. |
 | `candidate_interface.timer_programs_`, `timer_expirations_`, `adpcm_a_sample_reads_`, `adpcm_b_sample_reads_`, `irq_assertions_`, `irq_deassertions_` | Observation | Qualification counters copied to observation; do not drive chip behavior. Saturating increment semantics; diagnostics clear independently from guest reset. |
-| `ym2610_candidate.clock_remainder`, `.total_clocks` | Guest | Wrapper-to-chip divider remainder and cumulative emulated input clock; retain exact values and validate remainder domain/total relation. |
-| `ym2610_candidate.chip` (`m_address`, `m_eos_status`, `m_flag_mask`; FM engine; SSG engine; SSG resampler; ADPCM-A and ADPCM-B engines) | Guest | The pinned `ym2610::save_restore` traverses the address/EOS/flag values and nested engines. Schema must identify nested decoder/register/timer/channel/phase state, never serialize the C++ object. Fidelity, channel mask and sample-rate setup are immutable configuration validated from the destination. |
-| YM FM engine/registers/channels/operators | Guest | Preserve `m_env_counter`, `m_status`, `m_clock_prescale`, `m_irq_mask`, `m_irq_state`, `m_timer_running[2]`, `m_total_clocks`; OPN `m_lfo_counter`, `m_lfo_am`, `m_regdata`; every channel's `m_feedback[2]` and `m_feedback_in`; every operator's `m_phase`, `m_env_attenuation`, `m_env_state`, `m_ssg_inverted`, `m_key_state`, `m_keyon_live`. Rebuild operator caches after apply. |
+| `ym2610_candidate.clock_remainder`, `.total_clocks` | Guest | Wrapper-to-chip divider remainder and cumulative emulated input clock are in `GYM1` v1; remainder is `< 16` and equals `total_clocks % 16`, and `total_clocks == now_`. |
+| `ym2610_candidate.chip` (`m_address`, `m_eos_status`, `m_flag_mask`; FM engine; SSG engine; SSG resampler; ADPCM-A and ADPCM-B engines) | Guest | The pinned traversal and Glueyneo held-output extension are encoded in exact order by private `GYM1` v1. Staging validates the actual nested fields; it never serializes the C++ object. Fidelity, channel mask and sample-rate setup are immutable candidate configuration. |
+| YM FM engine/registers/channels/operators | Guest | Preserve `m_env_counter`, `m_status`, `m_clock_prescale`, `m_irq_mask`, `m_irq_state`, `m_timer_running[2]`, `m_total_clocks`; OPN `m_lfo_counter`, `m_lfo_am`, `m_regdata`; every channel's `m_feedback[2]` and `m_feedback_in`; every operator's `m_phase`, `m_env_attenuation`, `m_env_state`, `m_ssg_inverted`, `m_key_state`, `m_keyon_live`. Checked restore rebuilds derived operator/channel caches before subsequent output. |
 | YM SSG registers/engine/resampler | Guest | Preserve SSG `m_regdata`, `m_tone_count[3]`, `m_tone_state[3]`, `m_envelope_count`, `m_envelope_state`, `m_noise_count`, `m_noise_state`; resampler `m_sampindex` and `m_last.data`. The SSG resampler's configured ratio/function pointer is reconstructed from immutable fidelity/clock configuration. |
-| YM ADPCM-A/B registers and channels | Guest | Preserve both register arrays `m_regdata`; ADPCM-A channel `m_playing`, `m_curnibble`, `m_curbyte`, `m_curaddress`, `m_accumulator`, `m_step_index`; ADPCM-B channel `m_status`, `m_curnibble`, `m_curbyte`, `m_dummy_read`, `m_position`, `m_curaddress`, `m_accumulator`, `m_prev_accum`, `m_adpcm_step`. Validate addresses against immutable loaded sample regions and chip register bounds. |
+| YM ADPCM-A/B registers and channels | Guest | Preserve both register arrays `m_regdata`; ADPCM-A channel `m_playing`, `m_curnibble`, `m_curbyte`, `m_curaddress`, `m_accumulator`, `m_step_index`; ADPCM-B channel `m_status`, `m_curnibble`, `m_curbyte`, `m_dummy_read`, `m_position`, `m_curaddress`, `m_accumulator`, `m_prev_accum`, `m_adpcm_step`. The staged chip validates source-derived address/decoder domains; the rebound callback wrapper checks each actual external access against the destination sample extent. |
 | YMFM interface `m_engine`; engine references, register/channel/operator references | Host/rebuild | The callback-owner pointer and the C++ reference/`unique_ptr` graph are rebound/reconstructed within a destination chip; never encoded. |
-| YM chip `m_fidelity`, `m_fm_mask`, `m_fm_samples_per_output`, `m_last_fm` | Immutable/rebuild + Guest | `m_fidelity` and `m_fm_mask` are constructor configuration; `m_fm_samples_per_output` is rebuilt by `update_prescale`. `m_last_fm.data` is held output consumed by later `generate` calls and is future-affecting guest state. The pinned `ym2610::save_restore` does not traverse `m_last_fm` (unlike sibling OPN implementations); 04-03 must audit/fix this omission in its canonical codec and add a continuation regression rather than treating upstream traversal as complete. |
+| YM chip `m_fidelity`, `m_fm_mask`, `m_fm_samples_per_output`, `m_last_fm` | Immutable/rebuild + Guest | `m_fidelity` and `m_fm_mask` are constructor configuration; `m_fm_samples_per_output` is rebuilt by `update_prescale`. `m_last_fm.data` is held output consumed by later `generate` calls and is persisted by the private traversal extension because upstream `ym2610::save_restore` omits it. |
 | `selected_register[2]` | Guest | Address latches select future data writes; encode and validate as two bytes. |
 | YM wrapper `diagnostic_clocks`, `event_count`, `event_dropped`, register-family/write/sample/timer/IRQ/native-frame counters, `native_peak`, `events[]` | Observation | Bounded write/output diagnostics only. Clear on observer clear; must not reset chip registers, timers, phases, or sample state. |
 | Test-only YM fault injection and probe hooks | Test-only | Compiled only for tests; not part of production schema. |
@@ -168,9 +171,9 @@ Glueyneo wrapper. YM2610 field names follow the selected vendored ymfm source
 closure at upstream revision
 `81aec25ccbb98f4873a255f7551ac4dadac59b4a`, reviewed 2026-10-07; see
 [`third_party/ymfm/NOTICE.md`](../third_party/ymfm/NOTICE.md) for local patch,
-license, and per-file byte identities. In particular, the selected upstream
-`ym2610::save_restore` traversal is not a completeness guarantee: its omission
-of held `m_last_fm` state is called out above for 04-03 to test and repair.
+license, and per-file byte identities. The selected upstream `ym2610::save_restore`
+traversal omits held `m_last_fm`; the private 04-03 traversal persists that
+future-affecting value.
 
 ## Current schema boundary and downstream obligations
 
@@ -185,7 +188,7 @@ MVS work is still required before whole-machine capture is valid:
 | Plan | Required continuation work |
 | --- | --- |
 | 04-02 | Checked canonical Z80 decoder/pin/cycle schema; validate before rebinding destination bus ownership. |
-| 04-03 | Checked canonical YM2610/ymfm nested state schema, timers, and derived-cache rebuild. |
+| 04-03 | Completed private checked YM2610/ymfm schema, timer continuation, and derived-cache rebuild; does not add an MVS public section. |
 | 04-04 | Board, calendar, raster/video, protection/input, sound scheduler, RAM regions, and PCM converter sections; atomic whole-image staging/apply and real MVS continuation witnesses. |
 
 These are implementation obligations, not implied codec support. Until the
