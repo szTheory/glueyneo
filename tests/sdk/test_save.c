@@ -421,10 +421,186 @@ cleanup:
     gn_destroy(instance);
 }
 
+static void save_api_entrypoint_arguments_and_aliases(void) {
+    SDK_CASE("save.api-entrypoint-arguments-aliases");
+    gn_instance *instance = NULL;
+    uint8_t *envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    gn_mvs_save_scope_v1 scope;
+    gn_mvs_save_receipt_v1 receipt;
+    gn_mvs_save_info_v1 info;
+    gn_mvs_save_detail_v1 detail;
+    size_t written = 0u;
+    _Alignas(max_align_t) uint8_t scratch[256];
+    _Alignas(max_align_t) uint8_t pair_storage[
+        sizeof(gn_mvs_save_receipt_v1) + sizeof(gn_mvs_save_detail_v1) + 16u];
+    SDK_CHECK_TRUE("save.args.load", save_fixture_load(&instance));
+    SDK_CHECK_TRUE("save.args-envelope-allocation", envelope != NULL);
+    if (instance == NULL || envelope == NULL) goto cleanup;
+    save_fixture_set_scope(&scope, 51u);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("save.args.scope-ready", GN_STATUS_OK,
+                     save_fixture_scope(instance, 52u, &detail));
+    SDK_CHECK_STATUS("save.args.export-ready", GN_STATUS_OK,
+                     save_fixture_export(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         &detail));
+    const uintptr_t owned = gn_test_mvs_save_ram_address(instance);
+
+    SDK_CHECK_STATUS("save.args.query-misaligned-info",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_query_v1(instance,
+                         (gn_mvs_save_info_v1 *)(void *)(scratch + 1u),
+                         sizeof(info), NULL, 0u));
+    SDK_CHECK_STATUS("save.args.query-detail-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_query_v1(instance, &info, sizeof(info),
+                         (gn_mvs_save_detail_v1 *)(void *)(scratch + 1u),
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.query-detail-owned-alias",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_query_v1(instance, &info, sizeof(info),
+                         (gn_mvs_save_detail_v1 *)(uintptr_t)owned,
+                         sizeof(detail)));
+
+    SDK_CHECK_STATUS("save.args.scope-null-instance",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(NULL, &scope, sizeof(scope),
+                                                &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.scope-null-record",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance, NULL, sizeof(scope),
+                                                &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.scope-wrong-size",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance, &scope,
+                         sizeof(scope) - 1u, &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.scope-misaligned-record",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance,
+                         (const gn_mvs_save_scope_v1 *)(void *)(scratch + 1u),
+                         sizeof(scope), &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.scope-detail-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance, &scope, sizeof(scope),
+                         (gn_mvs_save_detail_v1 *)(void *)(scratch + 1u),
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.scope-live-owned-alias",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance,
+                         (const gn_mvs_save_scope_v1 *)(uintptr_t)owned,
+                         sizeof(scope), NULL, 0u));
+    SDK_CHECK_STATUS("save.args.scope-pointer-overflow",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_scope_renew_v1(instance,
+                         (const gn_mvs_save_scope_v1 *)(uintptr_t)(UINTPTR_MAX - 7u),
+                         sizeof(scope), NULL, 0u));
+
+    SDK_CHECK_STATUS("save.args.export-null-instance",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(NULL, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         sizeof(receipt), &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.export-written-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         (size_t *)(void *)(scratch + 1u), &receipt,
+                         sizeof(receipt), NULL, 0u));
+    SDK_CHECK_STATUS("save.args.export-receipt-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written,
+                         (gn_mvs_save_receipt_v1 *)(void *)(scratch + 1u),
+                         sizeof(receipt), NULL, 0u));
+    SDK_CHECK_STATUS("save.args.export-detail-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         sizeof(receipt),
+                         (gn_mvs_save_detail_v1 *)(void *)(scratch + 1u),
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.export-buffer-detail-overlap",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, &detail,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         sizeof(receipt), &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.export-written-detail-overlap",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, (size_t *)&detail,
+                         &receipt, sizeof(receipt), &detail, sizeof(detail)));
+    gn_mvs_save_receipt_v1 *receipt_alias =
+        (gn_mvs_save_receipt_v1 *)(void *)pair_storage;
+    gn_mvs_save_detail_v1 *detail_alias =
+        (gn_mvs_save_detail_v1 *)(void *)(pair_storage + 8u);
+    SDK_CHECK_STATUS("save.args.export-receipt-detail-overlap",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written,
+                         receipt_alias, sizeof(*receipt_alias), detail_alias,
+                         sizeof(*detail_alias)));
+    SDK_CHECK_STATUS("save.args.export-null-detail-nonzero-size",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_export_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         sizeof(receipt), NULL, sizeof(detail)));
+
+    SDK_CHECK_STATUS("save.args.import-null-instance",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_import_baseline_v1(NULL, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.import-detail-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_import_baseline_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         (gn_mvs_save_detail_v1 *)(void *)(scratch + 1u),
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.import-null-detail-nonzero-size",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_import_baseline_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, NULL, sizeof(detail)));
+
+    SDK_CHECK_STATUS("save.args.ack-null-instance",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(NULL, &receipt, sizeof(receipt),
+                                        &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.ack-null-receipt",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(instance, NULL, sizeof(receipt),
+                                        &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.ack-wrong-size",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(instance, &receipt,
+                                        sizeof(receipt) - 1u, &detail,
+                                        sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.ack-receipt-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(instance,
+                         (const gn_mvs_save_receipt_v1 *)(void *)(scratch + 1u),
+                         sizeof(receipt), &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.ack-detail-misaligned",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(instance, &receipt, sizeof(receipt),
+                         (gn_mvs_save_detail_v1 *)(void *)(scratch + 1u),
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("save.args.ack-receipt-detail-overlap",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_mvs_save_ack_v1(instance,
+                         (const gn_mvs_save_receipt_v1 *)(void *)pair_storage,
+                         sizeof(receipt),
+                         (gn_mvs_save_detail_v1 *)(void *)(pair_storage + 8u),
+                         sizeof(detail)));
+cleanup:
+    free(envelope);
+    gn_destroy(instance);
+}
+
 typedef struct {
     size_t offset;
     uint8_t value;
     int rehash;
+    gn_status status;
     gn_mvs_save_reason reason;
     const char *id;
 } save_corruption;
@@ -432,63 +608,81 @@ typedef struct {
 static void save_api_import_rejects_envelopes_atomically(void) {
     SDK_CASE("save.api.import-envelope-matrix-atomic");
     gn_instance *instance = NULL;
+    gn_instance *source = NULL;
     uint8_t *envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES + 1u);
     uint8_t *bad = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES + 1u);
     uint8_t *state = NULL;
     size_t state_size = 0u;
     uint8_t sram_before[SAVE_FIXTURE_OUTPUT_COUNT];
     uint8_t sram_after[SAVE_FIXTURE_OUTPUT_COUNT];
-    gn_mvs_save_receipt_v1 receipt;
+    gn_mvs_save_receipt_v1 source_receipt;
     gn_mvs_save_info_v1 before_info;
     gn_mvs_save_info_v1 after_info;
     gn_mvs_save_detail_v1 detail;
     size_t written = 0u;
     SDK_CHECK_TRUE("save.fixture.load", save_fixture_load(&instance));
+    SDK_CHECK_TRUE("save.api.import-source-load", save_fixture_load(&source));
     SDK_CHECK_TRUE("save.api.import-envelope-allocation",
                    envelope != NULL && bad != NULL);
-    if (instance == NULL || envelope == NULL || bad == NULL) goto cleanup;
+    if (instance == NULL || source == NULL || envelope == NULL || bad == NULL)
+        goto cleanup;
+    SDK_CHECK_STATUS("save.api.import-source-scope", GN_STATUS_OK,
+                     save_fixture_scope(source, 12u, &detail));
+    SDK_CHECK_TRUE("save.api.import-source-guest-a",
+                   save_fixture_run_guest(source, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_TRUE("save.api.import-source-a-readback",
+                   save_fixture_read_sram(source, sram_after));
+    SDK_CHECK_TRUE("save.api.import-source-asymmetric-bytes",
+                   memcmp(sram_after, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_STATUS("save.api.import-source-export", GN_STATUS_OK,
+                     save_fixture_export(source, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written,
+                         &source_receipt,
+                         &detail));
+    SDK_CHECK_U64("save.api.import-source-export-length",
+                  GN_MVS_SAVE_ENVELOPE_V1_BYTES, written);
     SDK_CHECK_STATUS("save.api.import-scope", GN_STATUS_OK,
                      save_fixture_scope(instance, 11u, &detail));
-    SDK_CHECK_TRUE("save.api.import-guest-a", save_fixture_run_guest(
-                       instance, GN_MVS_INPUT_P1_A));
     SDK_CHECK_TRUE("save.api.import-a-readback", save_fixture_read_sram(
                        instance, sram_before));
-    SDK_CHECK_TRUE("save.api.import-a-asymmetric-bytes",
-                   memcmp(sram_before, saved_a, sizeof(saved_a)) == 0);
-    SDK_CHECK_STATUS("save.api.import-export", GN_STATUS_OK,
-                     save_fixture_export(instance, envelope,
-                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
-                         &detail));
-    SDK_CHECK_U64("save.api.import-export-length",
-                  GN_MVS_SAVE_ENVELOPE_V1_BYTES, written);
+    SDK_CHECK_TRUE("save.api.import-target-starts-zero",
+                   memcmp(sram_before, (uint8_t[6]){0}, sizeof(sram_before)) ==
+                       0);
     SDK_CHECK_STATUS("save.api.import-query-before", GN_STATUS_OK,
                      save_fixture_query(instance, &before_info, &detail));
     SDK_CHECK_TRUE("save.api.import-capture-before",
                    save_fixture_capture(instance, &state, &state_size));
     const uintptr_t owner = gn_test_mvs_save_ram_address(instance);
     const save_corruption corruptions[] = {
-        {0u, (uint8_t)'X', 0, GN_MVS_SAVE_REASON_FORMAT,
+        {0u, (uint8_t)'X', 0, GN_STATUS_INVALID_MEDIA,
+         GN_MVS_SAVE_REASON_FORMAT,
          "save.import.magic-reason"},
-        {7u, 2u, 1, GN_MVS_SAVE_REASON_VERSION,
+        {7u, 2u, 1, GN_STATUS_UNSUPPORTED_PROFILE,
+         GN_MVS_SAVE_REASON_VERSION,
          "save.import.version-reason"},
-        {11u, 1u, 1, GN_MVS_SAVE_REASON_CAPACITY,
+        {11u, 1u, 1, GN_STATUS_INVALID_MEDIA, GN_MVS_SAVE_REASON_CAPACITY,
          "save.import.header-length-reason"},
-        {15u, 0u, 1, GN_MVS_SAVE_REASON_CAPACITY,
+        {15u, 0u, 1, GN_STATUS_INVALID_MEDIA, GN_MVS_SAVE_REASON_CAPACITY,
          "save.import.total-length-reason"},
-        {19u, 0u, 1, GN_MVS_SAVE_REASON_CAPACITY,
+        {17u, (uint8_t)(envelope[17] ^ 1u), 1, GN_STATUS_INVALID_MEDIA,
+         GN_MVS_SAVE_REASON_CAPACITY,
          "save.import.payload-length-reason"},
-        {23u, 2u, 1, GN_MVS_SAVE_REASON_DURABLE_ID,
+        {23u, 2u, 1, GN_STATUS_UNSUPPORTED_PROFILE,
+         GN_MVS_SAVE_REASON_DURABLE_ID,
          "save.import.save-id-reason"},
-        {27u, 1u, 1, GN_MVS_SAVE_REASON_PROFILE,
+        {27u, (uint8_t)(envelope[27] ^ 1u), 1,
+         GN_STATUS_UNSUPPORTED_PROFILE,
+         GN_MVS_SAVE_REASON_PROFILE,
          "save.import.profile-reason"},
-        {31u, 1u, 1, GN_MVS_SAVE_REASON_RESERVED,
+        {31u, 1u, 1, GN_STATUS_INVALID_MEDIA, GN_MVS_SAVE_REASON_RESERVED,
          "save.import.reserved-reason"},
-        {32u, (uint8_t)(envelope[32] ^ 0x40u), 1,
+        {32u, (uint8_t)(envelope[32] ^ 0x40u), 1, GN_STATUS_INVALID_MEDIA,
          GN_MVS_SAVE_REASON_MEDIA_IDENTITY, "save.import.media-reason"},
-        {64u, (uint8_t)(envelope[64] ^ 1u), 0,
+        {64u, (uint8_t)(envelope[64] ^ 1u), 0, GN_STATUS_INVALID_MEDIA,
          GN_MVS_SAVE_REASON_INTEGRITY, "save.import.digest-reason"},
         {GN_MVS_SAVE_HEADER_V1_BYTES + GN_MVS_SAVE_PAYLOAD_V1_BYTES - 1u,
          (uint8_t)(envelope[GN_MVS_SAVE_ENVELOPE_V1_BYTES - 1u] ^ 1u), 0,
+         GN_STATUS_INVALID_MEDIA,
          GN_MVS_SAVE_REASON_INTEGRITY, "save.import.payload-digest-reason"}
     };
     for (size_t index = 0u;
@@ -498,7 +692,7 @@ static void save_api_import_rejects_envelopes_atomically(void) {
         if (corruptions[index].rehash != 0)
             SDK_CHECK_TRUE("save.import.rehash-metadata-mutation",
                            save_rehash_envelope(bad));
-        SDK_CHECK_STATUS(corruptions[index].id, GN_STATUS_INVALID_MEDIA,
+        SDK_CHECK_STATUS(corruptions[index].id, corruptions[index].status,
                          gn_mvs_save_import_baseline_v1(instance, bad,
                              GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail,
                              sizeof(detail)));
@@ -529,9 +723,11 @@ static void save_api_import_rejects_envelopes_atomically(void) {
     SDK_CHECK_STATUS("save.import.null-rejected", GN_STATUS_INVALID_ARGUMENT,
                      gn_mvs_save_import_baseline_v1(instance, NULL,
                          GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail, sizeof(detail)));
-    SDK_CHECK_STATUS("save.import.zero-length-rejected", GN_STATUS_INVALID_ARGUMENT,
+    SDK_CHECK_STATUS("save.import.zero-length-rejected", GN_STATUS_INVALID_MEDIA,
                      gn_mvs_save_import_baseline_v1(instance, envelope, 0u,
                          &detail, sizeof(detail)));
+    SDK_CHECK_U64("save.import.zero-length-reason",
+                  GN_MVS_SAVE_REASON_CAPACITY, detail.reason);
     SDK_CHECK_STATUS("save.import.pointer-overflow-rejected",
                      GN_STATUS_INVALID_ARGUMENT,
                      gn_mvs_save_import_baseline_v1(instance,
@@ -560,19 +756,25 @@ static void save_api_import_rejects_envelopes_atomically(void) {
                    before_info.startup_import_allowed ==
                        after_info.startup_import_allowed &&
                    before_info.exhausted == after_info.exhausted);
-    SDK_CHECK_STATUS("save.import-old-receipt-eligible", GN_STATUS_OK,
-                     gn_mvs_save_ack_v1(instance, &receipt, sizeof(receipt),
-                                        &detail, sizeof(detail)));
-    SDK_CHECK_STATUS("save.import-query-after-ack", GN_STATUS_OK,
+    SDK_CHECK_STATUS("save.import-after-rejections-still-valid",
+                     GN_STATUS_OK,
+                     gn_mvs_save_import_baseline_v1(instance, envelope,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_TRUE("save.import-valid-payload-applied",
+                   save_fixture_read_sram(instance, sram_after) &&
+                   memcmp(sram_after, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_STATUS("save.import-query-after-valid-import", GN_STATUS_OK,
                      save_fixture_query(instance, &after_info, &detail));
-    SDK_CHECK_U64("save.import-ack-clears-pending", 0u, after_info.dirty);
-    SDK_CHECK_U64("save.import-ack-establishes-baseline", 1u,
+    SDK_CHECK_U64("save.import-valid-is-clean", 0u, after_info.dirty);
+    SDK_CHECK_U64("save.import-valid-establishes-baseline", 1u,
                   after_info.baseline_known);
 cleanup:
     free(state);
     free(envelope);
     free(bad);
     gn_destroy(instance);
+    gn_destroy(source);
 }
 
 static void save_receipts_reject_stale_and_preserve_pending(void) {
@@ -924,6 +1126,7 @@ static void run_suite(const char *suite) {
     UnityBegin("tests/sdk/test_save.c");
     if (strcmp(suite, "api") == 0) {
         RUN_TEST(save_api_query_export_bounds_and_atomic_outputs);
+        RUN_TEST(save_api_entrypoint_arguments_and_aliases);
         RUN_TEST(save_api_import_rejects_envelopes_atomically);
     } else if (strcmp(suite, "receipts") == 0) {
         RUN_TEST(save_receipts_reject_stale_and_preserve_pending);

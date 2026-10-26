@@ -1170,9 +1170,11 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
     PROCESSORS 1
   )
-  # RED probe for the named stale-clean negative control. It is changed to the
-  # normal receipt suite once its exact failing assertion is captured.
-  add_test(NAME sdk_save_receipts COMMAND sdk_save_test stale-clean)
+  add_test(NAME sdk_save_receipts
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/save_controls.py
+            --mode receipts --runner $<TARGET_FILE:sdk_save_test>
+  )
   set_tests_properties(sdk_save_receipts PROPERTIES
     LABELS "sdk-save"
     TIMEOUT 60
