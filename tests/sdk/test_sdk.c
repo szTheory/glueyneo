@@ -260,7 +260,8 @@ static gn_status load_scenario(gn_instance *target, unsigned scenario) {
 void setUp(void) {
     instance = NULL;
     if (strcmp(selected_suite, "cold") == 0 ||
-        strcmp(selected_suite, "isolation") == 0) {
+        strcmp(selected_suite, "isolation") == 0 ||
+        strcmp(selected_suite, "state-machine") == 0) {
         return;
     }
     SDK_CHECK_STATUS("sdk.instance.create", GN_STATUS_OK, gn_create(&instance));
@@ -3033,6 +3034,25 @@ static int sdk_mvs_full_machine_isolation(void) {
     return passed;
 }
 
+static void mvs_native_state_api_accepts_the_public_machine_profile(void) {
+    SDK_CASE("sdk.state-machine.mvs-public-profile");
+    sdk_mvs_isolation_fixture fixture;
+    memset(&fixture, 0, sizeof(fixture));
+    SDK_CHECK_TRUE("sdk.state-machine.public-fixture-prepared",
+                   sdk_mvs_fixture_prepare(&fixture));
+    gn_instance *subject = NULL;
+    SDK_CHECK_TRUE("sdk.state-machine.public-fixture-loaded",
+                   sdk_mvs_instance_load(&fixture.owners[0], &subject));
+
+    size_t capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-machine.mvs-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(subject, &capacity));
+    SDK_CHECK_TRUE("sdk.state-machine.mvs-capacity-includes-device-state",
+                   capacity > GN_STATE_MAX_SIZE_V1);
+    gn_destroy(subject);
+    sdk_mvs_fixture_destroy(&fixture);
+}
+
 static void repeat_split_and_interleaved_instances_match_isolated_boundaries(void) {
     SDK_CASE("sdk.isolation.equal-boundary-determinism");
     sdk_isolation_baselines baselines;
@@ -3840,6 +3860,10 @@ static void sdk_state_ym_suite(void) {
     RUN_TEST(ym2610_state_allocation_failures_are_swept_and_atomic);
 }
 
+static void sdk_state_machine_suite(void) {
+    RUN_TEST(mvs_native_state_api_accepts_the_public_machine_profile);
+}
+
 static void sdk_run_suite(void) {
     RUN_TEST(bounded_run_reports_actual_progress_and_preserves_invalid_requests);
     RUN_TEST(stopped_guest_consumes_idle_budget_without_dispatches);
@@ -3876,7 +3900,7 @@ int main(int argc, char **argv) {
         (void)fprintf(stderr,
                       "usage: %s <diagnostic|lifecycle|media|faults|run|controls|"
                       "isolation|cold|state-tracer|state-identity|state-ym|"
-                      "control-...>\n",
+                      "state-machine|control-...>\n",
                       argv[0]);
         return 2;
     }
@@ -3905,6 +3929,8 @@ int main(int argc, char **argv) {
         sdk_state_identity_suite();
     } else if (strcmp(selected_suite, "state-ym") == 0) {
         sdk_state_ym_suite();
+    } else if (strcmp(selected_suite, "state-machine") == 0) {
+        sdk_state_machine_suite();
     } else if (suite_is_control()) {
         sdk_control_suite();
     } else {

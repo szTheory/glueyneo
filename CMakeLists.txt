@@ -893,6 +893,11 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state"
     TIMEOUT 60
   )
+  add_test(NAME sdk_state_machine COMMAND sdk_diagnostic state-machine)
+  set_tests_properties(sdk_state_machine PROPERTIES
+    LABELS "sdk-state"
+    TIMEOUT 60
+  )
   add_test(NAME sdk_state_registration
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_state_test_metadata.py)
