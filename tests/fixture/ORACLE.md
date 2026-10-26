@@ -258,3 +258,51 @@ restore one different instance; same-instance concurrent calls are outside the
 contract. Repeated successful restores, repeated rejection of the same invalid
 payload, and unload/reload are compared using future observations. Ordinary
 threaded success does not imply ThreadSanitizer coverage.
+
+### Native MVS save diagnostic guest
+
+`tests/fixture/public_save_guest.c` provides the tracked recipe used by both the
+process witness and its `--write-fixture` mode. It calls the original synthetic
+GNMV v3 public sound fixture builder, then replaces only that generated bundle's
+BIOS-role bytes in memory with an original Glueyneo diagnostic guest. It includes
+no production BIOS, game ROM, commercial asset, third-party guest, captured save
+or other private output. The rights manifest records the generator and assertion
+source sizes, SHA-256 identities, immutable Git revisions, and MIT provenance.
+
+The exact bundle is 67,108,976 bytes. Its emitted SHA-256 is
+`9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690`, matching
+the output captured from the original in-runner recipe before extraction. The
+bounded generation command is
+`sdk_save_process --write-fixture <build-dir>/save-mvs.bin`; it creates the
+caller-specified file exclusively, writes no more than the fixture's recorded
+size, and refuses to overwrite an existing path. Generated bundles remain
+ignored build output and are not committed.
+
+The guest's first pass copies six SRAM bytes to work RAM before it considers any
+write: offsets `0`, `1`, `0x1234`, `0x1235`, `0xfffe`, and `0xffff`. The native
+runner compares those guest-produced bytes to the expected saved value and
+reports the result as `save.guest-output`. On the writer path, MVS input A or B
+selects the asymmetric payload below; the input changes execution only, so
+both payloads use the same guest and media identity.
+
+| Input | Guest-produced SRAM bytes |
+|---|---|
+| P1 A | `123456789abc` |
+| P1 B | `a1b2c3d4e5f6` |
+
+After the initial reads, the writer attempts a byte store while SRAM is locked,
+unlocks SRAM through the MVS control register, then performs two byte stores and
+two word stores covering the six observed offsets. The A path repeats an
+already-effective byte and word value to check that same-value stores do not
+advance persistence lineage. The reader runs in a distinct process after the
+writer exits, imports only the authoritative durable envelope, and checks its
+guest output. Two causal controls omit import or supply the other valid saved
+value; each must fail specifically at `save.guest-output`. Snapshot transfer
+is not used.
+
+These expectations are authored from the fixture and public persistence API.
+They establish that this implementation transfers the specified SRAM bytes
+through the exercised process path. They are not a reference to physical MVS
+behavior, a claim about any private game's save feature, or evidence of hardware
+truth. The guest's instructions, input mapping, and output convention are
+fixture semantics; hardware compatibility remains unknown.

@@ -25,7 +25,7 @@
   },
   "oracle_document": {
     "path": "tests/fixture/ORACLE.md",
-    "sha256": "506b33bef7d665ebd156aeb6e7a05800c557e695526191dbf5753f4aa5531001"
+    "sha256": "d064f0e2e27af282e40b2091729db3d774d2276b44e9aed09c872709104bea26"
   },
   "artifact": {
     "path": "build/sdk-debug/public-playable.bin",
@@ -200,6 +200,90 @@
         "production_bios_bytes": false,
         "private_media_or_capture_bytes": false
       }
+    }
+  },
+  "mvs_save_fixture": {
+    "name": "GNMV v3 public synthetic MVS save diagnostic fixture",
+    "generator_source": {
+      "path": "tests/fixture/public_save_guest.c",
+      "sha256": "af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d",
+      "bytes": 6353,
+      "source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+      "license": "MIT",
+      "provenance": "Original Glueyneo MVS SRAM diagnostic guest extracted byte-for-byte from the runner recipe present at its recorded origin revision."
+    },
+    "base_source": {
+      "path": "tests/fixture/public_sound_guest.c",
+      "sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
+      "bytes": 10923,
+      "source_revision": "a0dd7db5ee217da35f167ba5df2ef24b1eaa0a08",
+      "license": "MIT",
+      "role": "Original synthetic GNMV regions; only its BIOS-role bytes are replaced in memory by the save diagnostic guest."
+    },
+    "recipe_origin": {
+      "path": "tests/sdk/save_process.c",
+      "source_revision": "988572fd4f4fd2b191d173cd4f9ba477b1e3366e",
+      "description": "Immutable pre-extraction revision containing the original in-runner guest recipe and media construction."
+    },
+    "assertion_sources": [
+      {
+        "path": "tests/sdk/save_process.c",
+        "sha256": "2b0a3a09b0629683eda24d26edce0de982d0a0209ceec170c7f0958e9052f538",
+        "bytes": 30512,
+        "source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+        "license": "MIT",
+        "role": "Native guest-output, SRAM write/readback, process-host and persistence assertions."
+      },
+      {
+        "path": "tests/sdk/test_save_process.py",
+        "sha256": "35c4b75de9adeefe48c42ce9063f9eb3d21e00071d53a0d597fdc906397a3acb",
+        "bytes": 8846,
+        "source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+        "license": "MIT",
+        "role": "Bounded writer-exit/fresh-reader orchestration, exact envelope checks, shared-media identity, and causal controls."
+      }
+    ],
+    "generator": {
+      "target": "sdk_save_process",
+      "command": "sdk_save_process --write-fixture <build-dir>/save-mvs.bin",
+      "build_language": "C17",
+      "output_rule": "exclusive file creation, complete bounded write, and no overwrite of an existing path",
+      "maximum_bytes": 67108976,
+      "external_generator_dependencies": [],
+      "artifact_committed": false
+    },
+    "recipe": {
+      "format": "GNMV manifest version 3; normalized MSX profile; eight inline descriptors followed by each region's data",
+      "header_bytes": 16,
+      "descriptor_bytes": 12,
+      "region_roles_in_order": ["BIOS", "PROGRAM", "FIXED", "AUDIO_PROGRAM", "SAMPLES", "SPRITES", "AUDIO_BIOS", "Y_ZOOM"],
+      "artifact_bytes": 67108976,
+      "launch_substitute": "Original first-party MVS save guest occupies the BIOS role in this synthetic fixture; it is not production firmware or evidence of BIOS compatibility."
+    },
+    "artifact": {
+      "path": "build/sdk-debug/save-mvs.bin",
+      "bytes": 67108976,
+      "sha256": "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690",
+      "status": "ignored build output; regenerated from tracked C source; not committed",
+      "identity_basis": "Exact pre-extraction output from recipe revision 988572fd4f4fd2b191d173cd4f9ba477b1e3366e; the extracted generator reproduced this byte count and SHA-256 twice."
+    },
+    "rights": {
+      "status": "affirmative",
+      "basis": "The save guest, generator, host witness and assertions are original Glueyneo work under MIT; the base fixture is also original Glueyneo source.",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "third_party_guest_bytes": false,
+      "game_rom_or_commercial_bytes": false,
+      "production_bios_bytes": false,
+      "private_media_or_derived_output": false
+    },
+    "oracle": {
+      "contract": "The fresh reader's exact save.guest-output bytes must equal the value committed by the exited writer and are read by the guest from imported SRAM before any new stores.",
+      "writer_values": {"A": "123456789abc", "B": "a1b2c3d4e5f6"},
+      "read_offsets": [0, 1, 4660, 4661, 65534, 65535],
+      "negative_controls": ["omit startup import", "import the other valid value"],
+      "ancestry": "Original source-authored guest plus Glueyneo API and process assertions; emulator implementation evidence only.",
+      "hardware_truth_established": false
     }
   }
 }
