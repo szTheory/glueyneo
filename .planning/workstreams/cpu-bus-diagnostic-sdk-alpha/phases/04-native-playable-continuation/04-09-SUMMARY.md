@@ -154,3 +154,20 @@ status: complete
 *Phase: 04-native-playable-continuation*
 *Plan: 09*
 *Completed: 2026-10-26*
+
+## Post-wave integration gate — 2026-10-26
+
+The orchestrator ran the configured owned-debug build and full CTest gate after
+plan completion. Initial outcome: **90/93 passed**, retained in the local wave
+log. Failures were `owned_cpu_inventory_check` (two stale current distribution
+hashes for CMakeLists.txt/CMakePresets.json), `sdk_state_exchange` (the external
+sdk-debug/sdk-release runners carried stale source identities), and
+`qualification_runner` (one receipt archive reported 38 missing members).
+
+The current-source manifest was regenerated with the existing inventory tool;
+only those two hashes changed in `efa6c84c`. The focused inventory CTest passed
+1/1. Both full SDK configurations were reconfigured/rebuilt, and exchange passed
+1/1. The receipt check passed in isolation and the complete qualification runner
+passed 1/1 (184 Python cases); the first archive failure is preserved as an
+intermittent observation, not retroactively relabeled a pass. No archive gate
+was weakened and no historical acceptance receipt was regenerated.
