@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -907,6 +908,10 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_capture(
 extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
     const uint8_t *bytes, size_t length, ym2610_candidate **staged,
     ym2610_candidate_state_detail *detail) {
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+    const bool bypass_validation =
+        std::exchange(bypass_next_state_validation, false);
+#endif
     if (staged != nullptr) *staged = nullptr;
     set_state_detail(detail, YM2610_CANDIDATE_STATE_REASON_NONE, 0u, 0u);
     if (staged == nullptr || (bytes == nullptr && length != 0u)) {
@@ -919,9 +924,8 @@ extern "C" ym2610_candidate_status ym2610_candidate_state_stage(
         allocation_point(sizeof(ym2610_candidate), 7u);
         candidate = new (std::nothrow) ym2610_candidate(&kStageCallbacks, nullptr);
         if (candidate == nullptr) return YM2610_CANDIDATE_NO_MEMORY;
-#if defined(YM2610_CANDIDATE_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
-        if (bypass_next_state_validation) {
-            bypass_next_state_validation = false;
+#if defined(GLUEYNEO_YM2610_TEST_HOOKS) || defined(GLUEYNEO_SDK_TEST_HOOKS)
+        if (bypass_validation) {
             *staged = candidate;
             return YM2610_CANDIDATE_OK;
         }

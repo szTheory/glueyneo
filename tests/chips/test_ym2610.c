@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "unity.h"
@@ -409,6 +410,56 @@ static void capacities_and_clock_limits_fail_before_mutation(void) {
     ym2610_candidate_destroy(b);
 }
 
+static void state_validation_bypass_hook_is_active_and_single_use(void) {
+    test_callbacks userdata = {0};
+    ym2610_candidate *candidate = NULL;
+    ym2610_candidate *staged = NULL;
+    ym2610_candidate_state_detail detail;
+    size_t length = 0u;
+    size_t written = 0u;
+    size_t allocation_points = 0u;
+    int64_t lifetime_balance = 0;
+    uint8_t *bytes = NULL;
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_create(&CALLBACKS, &userdata, &candidate));
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_size(candidate, &length));
+    TEST_ASSERT_TRUE(length > 0u);
+    bytes = malloc(length);
+    TEST_ASSERT_NOT_NULL(bytes);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_capture(candidate, bytes, length, &written));
+    TEST_ASSERT_EQUAL_UINT(length, written);
+    bytes[0] ^= 1u;
+
+    ym2610_candidate_test_bypass_next_state_validation();
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_stage(bytes, length, &staged, &detail));
+    TEST_ASSERT_NOT_NULL(staged);
+    ym2610_candidate_destroy(staged);
+    staged = NULL;
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_INVALID_ARGUMENT,
+        ym2610_candidate_state_stage(bytes, length, &staged, &detail));
+    TEST_ASSERT_NULL(staged);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_STATE_REASON_MAGIC, detail.reason);
+
+    ym2610_candidate_test_bypass_next_state_validation();
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_NO_MEMORY,
+        ym2610_candidate_test_state_stage_failpoint(bytes, length, 0u,
+                                                     &allocation_points,
+                                                     &lifetime_balance));
+    TEST_ASSERT_TRUE(allocation_points > 0u);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_INVALID_ARGUMENT,
+        ym2610_candidate_state_stage(bytes, length, &staged, &detail));
+    TEST_ASSERT_NULL(staged);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_STATE_REASON_MAGIC, detail.reason);
+
+    free(bytes);
+    ym2610_candidate_destroy(candidate);
+}
+
 static int run_red_create(void) {
     test_callbacks userdata = {0};
     ym2610_candidate *candidate = NULL;
@@ -434,5 +485,6 @@ int main(int argc, char **argv) {
     RUN_TEST(reset_and_chunked_continuation_reproduce_baseline);
     RUN_TEST(callback_failure_latches_until_reset_and_exceptions_are_contained);
     RUN_TEST(capacities_and_clock_limits_fail_before_mutation);
+    RUN_TEST(state_validation_bypass_hook_is_active_and_single_use);
     return UNITY_END();
 }
