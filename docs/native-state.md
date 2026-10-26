@@ -204,8 +204,9 @@ The current format, replay, and public ABI IDs are 1. Diagnostic profile and
 configuration IDs are 1; MVS uses `GN_MVS_PROFILE_MSX` and configuration ID 2.
 They occupy separate fields and have separate meanings; their values may be
 versioned independently. `durable_save_id` is 0 because no durable save is
-implemented. No durable save, process-restart portability, network security,
-or cross-build guarantee follows from these continuation codecs.
+implemented. No durable-save or network-security claim follows from these
+continuation codecs. The named full-SDK Debug/Release continuation evidence is
+limited to the exact executed pair below.
 
 The format, replay, profile, and configuration IDs are import gates. A
 reader rejects unsupported values before nested CPU or RAM state can be
@@ -248,6 +249,44 @@ code was copied and no new dependency was introduced. Empty, `abc`, the
 are checked against the RFC 6234 Section 8.5 SHA-256 test driver vectors.
 These vectors establish implementation correctness for those tested cases,
 not authenticity of a captured envelope.
+
+## Executed Debug/Release continuation matrix
+
+This matrix records the one full-SDK build pair actually exercised on 2026-10-26
+UTC. Each direction ran same-build controls first, then exchanged state between
+distinct Debug and Release executables. Fresh importers independently loaded the
+public diagnostic and authored MVS fixtures; every row compared complete future
+observations, including guest effects, emulated cycles, all raw pixels and exact
+PCM. A source hash is recorded as provenance and freshness evidence. It is not an
+import compatibility gate; the native import gates remain the versioned schema,
+profile, configuration and normalized media identities above.
+
+| Exporter to importer | Result | Diagnostic future | MVS future |
+| --- | --- | --- | --- |
+| Debug to Release | Pass, 22 assertions per profile | 12 observations, 132 cycles, trace SHA-256 `0a01ef3a09e0f520dd9b61b40db0da38d82438f084750aee19867bf0740449ee` | 4 observations, 811,010 cycles, 4 raw frames (1,146,880 bytes; 48 nonzero bytes), 3,244 delivered PCM frames (6,488 samples; 4,186 nonzero), trace SHA-256 `d159a5d2a3c3bbb8b9b78ac2249ee6daaa9ea80d6591f97fa7f71c1bfe09a194` |
+| Release to Debug | Pass, 22 assertions per profile | 12 observations, 132 cycles, trace SHA-256 `0a01ef3a09e0f520dd9b61b40db0da38d82438f084750aee19867bf0740449ee` | 4 observations, 811,010 cycles, 4 raw frames (1,146,880 bytes; 48 nonzero bytes), 3,244 delivered PCM frames (6,488 samples; 4,186 nonzero), trace SHA-256 `d159a5d2a3c3bbb8b9b78ac2249ee6daaa9ea80d6591f97fa7f71c1bfe09a194` |
+
+Both directions used source revision `1aee4c0369f1efb8f7e244eadb8522124c063909`, source-content SHA-256 `b3a375ddbbfeec24d099b2f6fa3ea6fa01d7e03d5eb81955f5c2e2b8f29d4325`, and future-input schedule SHA-256 `5ac7ae6c3d2ca4dcd09e834667ce6a829b663c36be0b04a21b6416d1d64bca1a`. Normalized media SHA-256 values were `a3c05bd4f292a31540bfaf704035256ba56cca71980185a6590979d905331654` for diagnostic and `fcd7dc20de2b48820bcf5b4db086902837655863362a5c444eb2f7941bca0463` for MVS. Their profile/configuration IDs are diagnostic `1/1` and MVS `1297307725/2`. MVS state payloads were 224,113 bytes; diagnostic payloads were 4,336 bytes.
+
+| Build identity | Debug | Release |
+| --- | --- | --- |
+| Platform | Darwin 25.6.0, arm64 | Darwin 25.6.0, arm64 |
+| Generator / CMake | Ninja / 4.4.3 | Ninja / 4.4.3 |
+| C and C++ compiler | AppleClang 21.0.0.21000101 | AppleClang 21.0.0.21000101 |
+| Compile-command set | 67 commands, SHA-256 `dc144d0b40c2828d78bf5097c89335d5cadcdc75f2f78794824be76aff996a49` | 67 commands, SHA-256 `4ceda37a3d5cb93ac3504618a18048371421f167514c4c4e344daf726ecf4d0f` |
+| Normalized SDK options | SHA-256 `d4912b17bce92af6e5e2d56215fdf3224e157438e50716b191b27c0ef0645e1d` | SHA-256 `b695c3a7ade783c28b5dce076592f063baf0d43303c2a0e2a27c08658fbfd166` |
+
+Dependency provenance for this run: floooh/chips Z80 revision
+`9e88298ce56319953ac7a43213a1120359f7a3a6`, source SHA-256
+`6ca70ffd91b1bdbaf00f7a41e7092b326145fd1c95dcdd7bb01183370de734f3`; ymfm
+revision `81aec25ccbb98f4873a255f7551ac4dadac59b4a`, with the local source
+closure SHA-256 `617bd146950c0c7684d7a7ee522a0bc3301784928b7975d99cd22e1bd0d59dac`
+and notice SHA-256 `9cade9b33dc8465552b41eb9fdd39b61d08c91b977e7c140e8cc2a533e86c929`.
+
+This is evidence for this macOS arm64 compiler/configuration pair and these
+source, dependency, media and input identities. It does not qualify other
+operating systems, architectures, compilers, SDK distributions or shipped
+packages.
 
 ## Validation and mutation boundary
 
