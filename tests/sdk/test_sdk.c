@@ -3448,7 +3448,7 @@ static void mvs_native_state_identity_is_normalized_and_fail_closed(void) {
                    source_info.profile_id);
     SDK_CHECK_U64("sdk.state-identity.configuration-id", 2u,
                    source_info.configuration_id);
-    SDK_CHECK_U64("sdk.state-identity.durable-id-disabled", 0u,
+    SDK_CHECK_U64("sdk.state-identity.durable-id-enabled", 1u,
                    source_info.durable_save_id);
     SDK_CHECK_TRUE("sdk.state-identity.role-order-equivalent",
         memcmp(source_info.media_identity_sha256,
