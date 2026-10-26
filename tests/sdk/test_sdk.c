@@ -3245,6 +3245,511 @@ cleanup:
     sdk_mvs_fixture_destroy(&fixture);
 }
 
+static int sdk_mvs_restore_rejects_atomically(
+    gn_instance *instance, const uint8_t *rejected_state, size_t rejected_length,
+    size_t capacity,
+    gn_status expected_status, gn_state_reason expected_reason) {
+    uint8_t *before = (uint8_t *)malloc(capacity);
+    uint8_t *after = (uint8_t *)malloc(capacity);
+    if (before == NULL || after == NULL) {
+        free(after);
+        free(before);
+        return 0;
+    }
+    gn_state_detail_v1 detail;
+    size_t before_written = 0u, after_written = 0u;
+    int passed = gn_state_capture_v1(instance, before, capacity,
+        &before_written, &detail, sizeof(detail)) == GN_STATUS_OK &&
+        before_written == capacity &&
+        gn_state_restore_v1(instance, rejected_state, rejected_length,
+            &detail, sizeof(detail)) == expected_status &&
+        detail.reason == expected_reason &&
+        gn_state_capture_v1(instance, after, capacity,
+            &after_written, &detail, sizeof(detail)) == GN_STATUS_OK &&
+        after_written == capacity && memcmp(before, after, capacity) == 0;
+    free(after);
+    free(before);
+    return passed;
+}
+
+static int sdk_mvs_state_section_payload_offset(const uint8_t *state,
+                                                 size_t capacity,
+                                                 uint32_t section_id,
+                                                 size_t *out_offset) {
+    if (state == NULL || out_offset == NULL || capacity < 72u) return 0;
+    size_t offset = 72u;
+    for (size_t index = 0u; index < 5u; ++index) {
+        if (offset > capacity || capacity - offset < 8u) return 0;
+        const uint32_t id = sdk_sound_read_u32_be(state + offset);
+        const uint32_t size = sdk_sound_read_u32_be(state + offset + 4u);
+        offset += 8u;
+        if ((size_t)size > capacity - offset) return 0;
+        if (id == section_id) {
+            *out_offset = offset;
+            return 1;
+        }
+        offset += size;
+    }
+    return 0;
+}
+
+static void mvs_native_state_identity_is_normalized_and_fail_closed(void) {
+    SDK_CASE("sdk.state-identity.mvs-normalized-media");
+    sdk_mvs_isolation_fixture fixture;
+    memset(&fixture, 0, sizeof(fixture));
+    SDK_CHECK_TRUE("sdk.state-identity.fixture-prepared",
+                   sdk_mvs_fixture_prepare(&fixture));
+    if (fixture.owners[0].bytes == NULL) return;
+
+    gn_mvs_manifest_v3 ordered;
+    SDK_CHECK_TRUE("sdk.state-identity.ordered-manifest",
+                   sdk_mvs_manifest_make(&fixture.owners[0], &ordered));
+    gn_mvs_manifest_v3 reordered = ordered;
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index)
+        reordered.regions[index] = ordered.regions[SDK_SOUND_REGION_COUNT - 1u - index];
+
+    sdk_sound_bundle swapped_bundle;
+    memset(&swapped_bundle, 0, sizeof(swapped_bundle));
+    swapped_bundle.size = fixture.owners[0].size;
+    swapped_bundle.bytes = (uint8_t *)malloc(swapped_bundle.size);
+    SDK_CHECK_TRUE("sdk.state-identity.word-swap-buffer",
+                   swapped_bundle.bytes != NULL);
+    if (swapped_bundle.bytes == NULL) goto cleanup;
+    memcpy(swapped_bundle.bytes, fixture.owners[0].bytes, swapped_bundle.size);
+    memcpy(swapped_bundle.offsets, fixture.owners[0].offsets,
+           sizeof(swapped_bundle.offsets));
+    memcpy(swapped_bundle.lengths, fixture.owners[0].lengths,
+           sizeof(swapped_bundle.lengths));
+    for (size_t role = 0u; role < SDK_SOUND_REGION_COUNT; ++role) {
+        uint8_t *region = swapped_bundle.bytes + swapped_bundle.offsets[role];
+        for (size_t byte = 0u; byte < swapped_bundle.lengths[role]; byte += 2u) {
+            const uint8_t first = region[byte];
+            region[byte] = region[byte + 1u];
+            region[byte + 1u] = first;
+        }
+    }
+    gn_mvs_manifest_v3 word_swapped;
+    SDK_CHECK_TRUE("sdk.state-identity.swapped-manifest",
+                   sdk_mvs_manifest_make(&swapped_bundle, &word_swapped));
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT / 2u; ++index) {
+        const size_t opposite = SDK_SOUND_REGION_COUNT - 1u - index;
+        const gn_mvs_region temporary = word_swapped.regions[index];
+        word_swapped.regions[index] = word_swapped.regions[opposite];
+        word_swapped.regions[opposite] = temporary;
+    }
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index)
+        word_swapped.regions[index].layout = GN_MVS_LAYOUT_WORD_SWAP;
+
+    gn_mvs_manifest_v3 swapped_roles = ordered;
+    const size_t fixed_index = (size_t)GN_MVS_REGION_FIXED - 1u;
+    const size_t audio_bios_index =
+        (size_t)GN_MVS_REGION_AUDIO_BIOS - 1u;
+    SDK_CHECK_TRUE("sdk.state-identity.swapped-role-fixture-distinct",
+        memcmp(ordered.regions[fixed_index].source,
+               ordered.regions[audio_bios_index].source,
+               ordered.regions[fixed_index].source_size) != 0);
+    const uint8_t *role_bytes = swapped_roles.regions[fixed_index].source;
+    swapped_roles.regions[fixed_index].source =
+        swapped_roles.regions[audio_bios_index].source;
+    swapped_roles.regions[audio_bios_index].source = role_bytes;
+
+    gn_instance *source = NULL, *role_peer = NULL, *layout_peer = NULL;
+    gn_instance *swapped_role_peer = NULL, *foreign = NULL, *optional_peer = NULL;
+    SDK_CHECK_STATUS("sdk.state-identity.source-create", GN_STATUS_OK,
+                     gn_create(&source));
+    SDK_CHECK_STATUS("sdk.state-identity.role-peer-create", GN_STATUS_OK,
+                     gn_create(&role_peer));
+    SDK_CHECK_STATUS("sdk.state-identity.layout-peer-create", GN_STATUS_OK,
+                     gn_create(&layout_peer));
+    SDK_CHECK_STATUS("sdk.state-identity.swapped-role-peer-create", GN_STATUS_OK,
+                     gn_create(&swapped_role_peer));
+    if (source == NULL || role_peer == NULL || layout_peer == NULL ||
+        swapped_role_peer == NULL) goto cleanup_instances;
+    SDK_CHECK_STATUS("sdk.state-identity.source-load", GN_STATUS_OK,
+                     gn_load_mvs_v3(source, &ordered));
+    SDK_CHECK_STATUS("sdk.state-identity.role-order-load", GN_STATUS_OK,
+                     gn_load_mvs_v3(role_peer, &reordered));
+    SDK_CHECK_STATUS("sdk.state-identity.layout-load", GN_STATUS_OK,
+                     gn_load_mvs_v3(layout_peer, &word_swapped));
+    SDK_CHECK_STATUS("sdk.state-identity.swapped-role-load", GN_STATUS_OK,
+                     gn_load_mvs_v3(swapped_role_peer, &swapped_roles));
+
+    gn_state_compatibility_info_v1 source_info, role_info, layout_info;
+    gn_state_compatibility_info_v1 swapped_role_info;
+    memset(&source_info, 0, sizeof(source_info));
+    memset(&role_info, 0, sizeof(role_info));
+    memset(&layout_info, 0, sizeof(layout_info));
+    memset(&swapped_role_info, 0, sizeof(swapped_role_info));
+    SDK_CHECK_STATUS("sdk.state-identity.source-compatibility", GN_STATUS_OK,
+        gn_state_compatibility_v1(source, &source_info, sizeof(source_info)));
+    SDK_CHECK_STATUS("sdk.state-identity.role-compatibility", GN_STATUS_OK,
+        gn_state_compatibility_v1(role_peer, &role_info, sizeof(role_info)));
+    SDK_CHECK_STATUS("sdk.state-identity.layout-compatibility", GN_STATUS_OK,
+        gn_state_compatibility_v1(layout_peer, &layout_info, sizeof(layout_info)));
+    SDK_CHECK_STATUS("sdk.state-identity.swapped-role-compatibility", GN_STATUS_OK,
+        gn_state_compatibility_v1(swapped_role_peer, &swapped_role_info,
+                                  sizeof(swapped_role_info)));
+    SDK_CHECK_U64("sdk.state-identity.profile-id", GN_MVS_PROFILE_MSX,
+                   source_info.profile_id);
+    SDK_CHECK_U64("sdk.state-identity.configuration-id", 2u,
+                   source_info.configuration_id);
+    SDK_CHECK_U64("sdk.state-identity.durable-id-disabled", 0u,
+                   source_info.durable_save_id);
+    SDK_CHECK_TRUE("sdk.state-identity.role-order-equivalent",
+        memcmp(source_info.media_identity_sha256,
+               role_info.media_identity_sha256, 32u) == 0);
+    SDK_CHECK_TRUE("sdk.state-identity.layout-equivalent",
+        memcmp(source_info.media_identity_sha256,
+               layout_info.media_identity_sha256, 32u) == 0);
+    SDK_CHECK_TRUE("sdk.state-identity.swapped-role-differs",
+        memcmp(source_info.media_identity_sha256,
+               swapped_role_info.media_identity_sha256, 32u) != 0);
+
+    size_t capacity = 0u, role_capacity = 0u, layout_capacity = 0u;
+    size_t swapped_role_capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.source-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(source, &capacity));
+    SDK_CHECK_STATUS("sdk.state-identity.role-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(role_peer, &role_capacity));
+    SDK_CHECK_STATUS("sdk.state-identity.layout-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(layout_peer, &layout_capacity));
+    SDK_CHECK_STATUS("sdk.state-identity.swapped-role-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(swapped_role_peer,
+                                          &swapped_role_capacity));
+    SDK_CHECK_U64("sdk.state-identity.role-capacity-stable", capacity,
+                   role_capacity);
+    SDK_CHECK_U64("sdk.state-identity.layout-capacity-stable", capacity,
+                   layout_capacity);
+    SDK_CHECK_U64("sdk.state-identity.swapped-role-capacity-stable", capacity,
+                   swapped_role_capacity);
+
+    sdk_mvs_snapshot boundary;
+    SDK_CHECK_TRUE("sdk.state-identity.source-frame",
+                   sdk_mvs_capture_frame(source, 0u, 0u, 0u, &boundary));
+    uint8_t *state = (uint8_t *)malloc(capacity);
+    uint8_t *verify = (uint8_t *)malloc(capacity + 1u);
+    uint8_t *mutated = (uint8_t *)malloc(capacity);
+    SDK_CHECK_TRUE("sdk.state-identity.state-buffers",
+                   state != NULL && verify != NULL && mutated != NULL);
+    if (state == NULL || verify == NULL || mutated == NULL) {
+        free(mutated); free(verify); free(state);
+        goto cleanup_instances;
+    }
+    gn_state_detail_v1 detail;
+    size_t written = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.capture", GN_STATUS_OK,
+        gn_state_capture_v1(source, state, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.capture-exact", capacity, written);
+    SDK_CHECK_TRUE("sdk.state-identity.swapped-role-reject-atomic",
+        sdk_mvs_restore_rejects_atomically(swapped_role_peer, state, capacity,
+            capacity, GN_STATUS_INVALID_MEDIA,
+            GN_STATE_REASON_MEDIA_IDENTITY));
+    SDK_CHECK_STATUS("sdk.state-identity.restore-reordered", GN_STATUS_OK,
+        gn_state_restore_v1(role_peer, state, capacity, &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-identity.restore-word-swapped", GN_STATUS_OK,
+        gn_state_restore_v1(layout_peer, state, capacity, &detail, sizeof(detail)));
+    size_t verify_written = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.recapture-reordered", GN_STATUS_OK,
+        gn_state_capture_v1(role_peer, verify, capacity, &verify_written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-identity.reordered-full-state-equal",
+                   verify_written == capacity && memcmp(state, verify, capacity) == 0);
+    SDK_CHECK_STATUS("sdk.state-identity.recapture-word-swapped", GN_STATUS_OK,
+        gn_state_capture_v1(layout_peer, verify, capacity, &verify_written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-identity.word-swapped-full-state-equal",
+                   verify_written == capacity && memcmp(state, verify, capacity) == 0);
+
+    size_t z80_payload_offset = 0u, ym_payload_offset = 0u;
+    SDK_CHECK_TRUE("sdk.state-identity.z80-section-located",
+        sdk_mvs_state_section_payload_offset(state, capacity, 4u,
+                                             &z80_payload_offset));
+    SDK_CHECK_TRUE("sdk.state-identity.ym-section-located",
+        sdk_mvs_state_section_payload_offset(state, capacity, 5u,
+                                             &ym_payload_offset));
+    memcpy(mutated, state, capacity);
+    mutated[z80_payload_offset + 4u] = 2u;
+    SDK_CHECK_TRUE("sdk.state-identity.z80-schema-reject-atomic",
+        sdk_mvs_restore_rejects_atomically(role_peer, mutated, capacity,
+            capacity, GN_STATUS_INVALID_MEDIA, GN_STATE_REASON_CPU_STATE));
+    memcpy(mutated, state, capacity);
+    sdk_state_write_u32(mutated + ym_payload_offset + 4u, 2u);
+    SDK_CHECK_TRUE("sdk.state-identity.ym-schema-reject-atomic",
+        sdk_mvs_restore_rejects_atomically(role_peer, mutated, capacity,
+            capacity, GN_STATUS_INVALID_MEDIA, GN_STATE_REASON_CPU_STATE));
+
+    static const struct {
+        size_t offset;
+        uint32_t value;
+        gn_status status;
+        gn_state_reason reason;
+        const char *label;
+    } header_mismatches[] = {
+        {16u, 2u, GN_STATUS_INVALID_ARGUMENT, GN_STATE_REASON_FORMAT,
+         "format"},
+        {20u, 2u, GN_STATUS_UNSUPPORTED_PROFILE, GN_STATE_REASON_REPLAY_IDENTITY,
+         "replay"},
+        {24u, GN_PROFILE_DIAGNOSTIC, GN_STATUS_UNSUPPORTED_PROFILE,
+         GN_STATE_REASON_PROFILE_IDENTITY, "profile"},
+        {28u, 3u, GN_STATUS_UNSUPPORTED_PROFILE,
+         GN_STATE_REASON_CONFIGURATION_IDENTITY, "configuration"},
+        {64u, 4u, GN_STATUS_INVALID_MEDIA, GN_STATE_REASON_SECTION, "section"},
+        {68u, 1u, GN_STATUS_INVALID_MEDIA, GN_STATE_REASON_RESERVED, "reserved"}
+    };
+    for (size_t index = 0u;
+         index < sizeof(header_mismatches) / sizeof(header_mismatches[0]);
+         ++index) {
+        memcpy(mutated, state, capacity);
+        sdk_state_write_u32(mutated + header_mismatches[index].offset,
+                            header_mismatches[index].value);
+        SDK_CHECK_TRUE(header_mismatches[index].label,
+            sdk_mvs_restore_rejects_atomically(role_peer, mutated, capacity,
+                capacity,
+                header_mismatches[index].status,
+                header_mismatches[index].reason));
+    }
+
+    uint8_t *trailing_state = (uint8_t *)malloc(capacity + 1u);
+    SDK_CHECK_TRUE("sdk.state-identity.trailing-state-buffer",
+                   trailing_state != NULL);
+    if (trailing_state != NULL) {
+        memcpy(trailing_state, state, capacity);
+        trailing_state[capacity] = 0x91u;
+        SDK_CHECK_TRUE("sdk.state-identity.trailing-restore-atomic",
+            sdk_mvs_restore_rejects_atomically(role_peer, trailing_state,
+                capacity + 1u, capacity, GN_STATUS_INVALID_ARGUMENT,
+                GN_STATE_REASON_TRAILING_BYTES));
+        free(trailing_state);
+    }
+
+    memset(verify, 0x6du, capacity);
+    written = 123u;
+    SDK_CHECK_STATUS("sdk.state-identity.short-capture-rejected",
+                     GN_STATUS_INVALID_ARGUMENT,
+        gn_state_capture_v1(source, verify, capacity - 1u, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.short-capture-zero-count", 0u, written);
+    SDK_CHECK_U64("sdk.state-identity.short-capture-reason",
+                   GN_STATE_REASON_CAPACITY, detail.reason);
+    SDK_CHECK_U64("sdk.state-identity.short-capture-buffer-untouched",
+                   0x6du, verify[0]);
+    SDK_CHECK_STATUS("sdk.state-identity.null-zero-capture-rejected",
+                     GN_STATUS_INVALID_ARGUMENT,
+        gn_state_capture_v1(source, NULL, 0u, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.null-zero-capture-invalid-argument",
+                   GN_STATE_REASON_INVALID_ARGUMENT, detail.reason);
+    SDK_CHECK_U64("sdk.state-identity.null-zero-capture-zero-count", 0u,
+                   written);
+    memset(verify, 0x6du, capacity);
+    gn_state_detail_v1 alias_detail;
+    memset(&alias_detail, 0xa5, sizeof(alias_detail));
+    SDK_CHECK_STATUS("sdk.state-identity.count-payload-alias-rejected",
+                     GN_STATUS_INVALID_ARGUMENT,
+        gn_state_capture_v1(source, verify, capacity,
+                            (size_t *)verify, &alias_detail,
+                            sizeof(alias_detail)));
+    SDK_CHECK_U64("sdk.state-identity.count-payload-alias-untouched",
+                   0x6du, verify[0]);
+    SDK_CHECK_U64("sdk.state-identity.alias-detail-untouched",
+                   UINT32_C(0xa5a5a5a5), alias_detail.reason);
+    memset(verify, 0x6du, capacity + 1u);
+    written = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.oversized-capture", GN_STATUS_OK,
+        gn_state_capture_v1(source, verify, capacity + 1u, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.oversized-capture-exact-count", capacity,
+                   written);
+    SDK_CHECK_TRUE("sdk.state-identity.oversized-capture-extra-untouched",
+                   verify[capacity] == 0x6du);
+    SDK_CHECK_TRUE("sdk.state-identity.capture-stable-after-rejected-calls",
+        gn_state_capture_v1(source, mutated, capacity, &verify_written,
+                            &detail, sizeof(detail)) == GN_STATUS_OK &&
+        verify_written == capacity && memcmp(state, mutated, capacity) == 0);
+
+    SDK_CHECK_STATUS("sdk.state-identity.reset-peer", GN_STATUS_OK,
+                     gn_reset(layout_peer));
+    size_t post_reset_capacity = 0u;
+    gn_state_compatibility_info_v1 post_reset_info;
+    SDK_CHECK_STATUS("sdk.state-identity.post-reset-capacity", GN_STATUS_OK,
+        gn_state_capacity_v1(layout_peer, &post_reset_capacity));
+    SDK_CHECK_U64("sdk.state-identity.capacity-survives-reset", capacity,
+                   post_reset_capacity);
+    SDK_CHECK_STATUS("sdk.state-identity.post-reset-compatibility", GN_STATUS_OK,
+        gn_state_compatibility_v1(layout_peer, &post_reset_info,
+                                  sizeof(post_reset_info)));
+    SDK_CHECK_TRUE("sdk.state-identity.digest-survives-reset",
+        memcmp(layout_info.media_identity_sha256,
+               post_reset_info.media_identity_sha256, 32u) == 0);
+
+    gn_mvs_manifest_v3 rejected_replacement = ordered;
+    rejected_replacement.region_count--;
+    SDK_CHECK_STATUS("sdk.state-identity.failed-replacement", GN_STATUS_INVALID_MEDIA,
+        gn_load_mvs_v3(source, &rejected_replacement));
+    gn_state_compatibility_info_v1 after_replacement;
+    size_t after_replacement_capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.replacement-identity", GN_STATUS_OK,
+        gn_state_compatibility_v1(source, &after_replacement,
+                                  sizeof(after_replacement)));
+    SDK_CHECK_TRUE("sdk.state-identity.failed-load-keeps-digest",
+        memcmp(source_info.media_identity_sha256,
+               after_replacement.media_identity_sha256, 32u) == 0);
+    SDK_CHECK_STATUS("sdk.state-identity.replacement-capacity", GN_STATUS_OK,
+        gn_state_capacity_v1(source, &after_replacement_capacity));
+    SDK_CHECK_U64("sdk.state-identity.failed-load-keeps-capacity", capacity,
+                   after_replacement_capacity);
+
+    SDK_CHECK_TRUE("sdk.state-identity.foreign-instance-load",
+                   sdk_mvs_instance_load(&fixture.owners[1], &foreign));
+    if (foreign != NULL) {
+        gn_state_compatibility_info_v1 foreign_info;
+        size_t foreign_capacity = 0u;
+        SDK_CHECK_STATUS("sdk.state-identity.foreign-info", GN_STATUS_OK,
+            gn_state_compatibility_v1(foreign, &foreign_info,
+                                      sizeof(foreign_info)));
+        SDK_CHECK_TRUE("sdk.state-identity.foreign-digest-differs",
+            memcmp(source_info.media_identity_sha256,
+                   foreign_info.media_identity_sha256, 32u) != 0);
+        SDK_CHECK_STATUS("sdk.state-identity.foreign-capacity", GN_STATUS_OK,
+            gn_state_capacity_v1(foreign, &foreign_capacity));
+        SDK_CHECK_U64("sdk.state-identity.foreign-capacity-compatible",
+                       capacity, foreign_capacity);
+        SDK_CHECK_TRUE("sdk.state-identity.foreign-restore-atomic",
+            sdk_mvs_restore_rejects_atomically(foreign, state, capacity,
+                capacity,
+                GN_STATUS_INVALID_MEDIA, GN_STATE_REASON_MEDIA_IDENTITY));
+    }
+
+    gn_mvs_manifest_v3 without_audio_bios = ordered;
+    without_audio_bios.region_count = 0u;
+    for (size_t index = 0u; index < SDK_SOUND_REGION_COUNT; ++index) {
+        if (ordered.regions[index].role == GN_MVS_REGION_AUDIO_BIOS) continue;
+        without_audio_bios.regions[without_audio_bios.region_count++] =
+            ordered.regions[index];
+    }
+    SDK_CHECK_STATUS("sdk.state-identity.optional-role-instance", GN_STATUS_OK,
+                     gn_create(&optional_peer));
+    if (optional_peer != NULL) {
+        SDK_CHECK_STATUS("sdk.state-identity.optional-role-load", GN_STATUS_OK,
+            gn_load_mvs_v3(optional_peer, &without_audio_bios));
+        gn_state_compatibility_info_v1 optional_info;
+        SDK_CHECK_STATUS("sdk.state-identity.optional-role-info", GN_STATUS_OK,
+            gn_state_compatibility_v1(optional_peer, &optional_info,
+                                      sizeof(optional_info)));
+        SDK_CHECK_TRUE("sdk.state-identity.optional-presence-changes-digest",
+            memcmp(source_info.media_identity_sha256,
+                   optional_info.media_identity_sha256, 32u) != 0);
+    }
+    free(mutated); free(verify); free(state);
+cleanup_instances:
+    gn_destroy(optional_peer);
+    gn_destroy(foreign);
+    gn_destroy(layout_peer);
+    gn_destroy(role_peer);
+    gn_destroy(source);
+cleanup:
+    free(swapped_bundle.bytes);
+    sdk_mvs_fixture_destroy(&fixture);
+}
+
+static void mvs_status_ok_raw_guest_fault_rejects_capture_and_recovers(void) {
+    SDK_CASE("sdk.state-identity.mvs-raw-fault-recovery");
+    sdk_mvs_isolation_fixture fixture;
+    memset(&fixture, 0, sizeof(fixture));
+    SDK_CHECK_TRUE("sdk.state-identity.fault-fixture-ready",
+                   sdk_mvs_fixture_prepare(&fixture));
+    if (fixture.owners[0].bytes == NULL) return;
+
+    uint8_t *main_bios = fixture.owners[0].bytes +
+        fixture.owners[0].offsets[GN_MVS_REGION_BIOS - 1u];
+    static const uint8_t input_poll[] = {
+        0x10u, 0x39u, 0x00u, 0x30u, 0x00u, 0x00u,
+        0x0cu, 0x00u, 0x00u, 0xefu
+    };
+    static const uint8_t guest_fault[] = {
+        0x4au, 0xfcu, 0x00u, 0x00u, 0x00u,
+        0x00u, 0x00u, 0x00u, 0x00u, 0x00u
+    };
+    size_t patches = 0u;
+    SDK_CHECK_TRUE("sdk.state-identity.fault-fixture-patch",
+        sdk_sound_patch_sequence(main_bios,
+            fixture.owners[0].lengths[GN_MVS_REGION_BIOS - 1u],
+            input_poll, sizeof(input_poll), guest_fault, sizeof(guest_fault),
+            &patches));
+    SDK_CHECK_U64("sdk.state-identity.fault-fixture-single-patch", 1u,
+                   patches);
+
+    gn_mvs_manifest_v3 manifest;
+    SDK_CHECK_TRUE("sdk.state-identity.fault-manifest",
+                   sdk_mvs_manifest_make(&fixture.owners[0], &manifest));
+    gn_instance *target = NULL;
+    SDK_CHECK_STATUS("sdk.state-identity.fault-instance-create", GN_STATUS_OK,
+                     gn_create(&target));
+    if (target == NULL) {
+        sdk_mvs_fixture_destroy(&fixture);
+        return;
+    }
+    SDK_CHECK_STATUS("sdk.state-identity.fault-instance-load", GN_STATUS_OK,
+                     gn_load_mvs_v3(target, &manifest));
+
+    size_t capacity = 0u, written = 0u;
+    gn_state_detail_v1 detail;
+    SDK_CHECK_STATUS("sdk.state-identity.fault-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(target, &capacity));
+    uint8_t *baseline = (uint8_t *)malloc(capacity);
+    uint8_t *after = (uint8_t *)malloc(capacity);
+    uint8_t *rejected = (uint8_t *)malloc(capacity);
+    SDK_CHECK_TRUE("sdk.state-identity.fault-state-buffers",
+                   baseline != NULL && after != NULL && rejected != NULL);
+    if (baseline == NULL || after == NULL || rejected == NULL) goto cleanup;
+    SDK_CHECK_STATUS("sdk.state-identity.fault-baseline-capture", GN_STATUS_OK,
+        gn_state_capture_v1(target, baseline, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.fault-baseline-exact", capacity, written);
+
+    gn_run_result run;
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-status-ok", GN_STATUS_OK,
+                     gn_run(target, 20000u, &run));
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-reason", GN_RUN_FAULT,
+                     run.reason);
+    memset(rejected, 0x6du, capacity);
+    written = 77u;
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-capture-rejected",
+                     GN_STATUS_INVALID_STATE,
+        gn_state_capture_v1(target, rejected, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.raw-fault-reason-detail",
+                   GN_STATE_REASON_GUEST_FAULT, detail.reason);
+    SDK_CHECK_U64("sdk.state-identity.raw-fault-count-zero", 0u, written);
+    SDK_CHECK_U64("sdk.state-identity.raw-fault-payload-untouched",
+                   0x6du, rejected[0]);
+
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-state-restore", GN_STATUS_OK,
+        gn_state_restore_v1(target, baseline, capacity, &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-recovered-capture", GN_STATUS_OK,
+        gn_state_capture_v1(target, after, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-identity.raw-fault-recovery-restores-bytes",
+                   written == capacity && memcmp(baseline, after, capacity) == 0);
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-repeat-status-ok", GN_STATUS_OK,
+                     gn_run(target, 20000u, &run));
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-repeat-reason", GN_RUN_FAULT,
+                     run.reason);
+    SDK_CHECK_STATUS("sdk.state-identity.raw-fault-repeat-capture-rejected",
+                     GN_STATUS_INVALID_STATE,
+        gn_state_capture_v1(target, rejected, capacity, &written,
+                            &detail, sizeof(detail)));
+    SDK_CHECK_U64("sdk.state-identity.raw-fault-repeat-latch",
+                   GN_STATE_REASON_GUEST_FAULT, detail.reason);
+cleanup:
+    free(rejected);
+    free(after);
+    free(baseline);
+    gn_destroy(target);
+    sdk_mvs_fixture_destroy(&fixture);
+}
+
 static void repeat_split_and_interleaved_instances_match_isolated_boundaries(void) {
     SDK_CASE("sdk.isolation.equal-boundary-determinism");
     sdk_isolation_baselines baselines;
@@ -4044,6 +4549,8 @@ static void sdk_state_tracer_suite(void) {
 
 static void sdk_state_identity_suite(void) {
     RUN_TEST(diagnostic_identity_exposes_ids_and_rejects_mismatch);
+    RUN_TEST(mvs_native_state_identity_is_normalized_and_fail_closed);
+    RUN_TEST(mvs_status_ok_raw_guest_fault_rejects_capture_and_recovers);
 }
 
 static void sdk_state_ym_suite(void) {
