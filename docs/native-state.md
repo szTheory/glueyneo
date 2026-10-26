@@ -308,13 +308,14 @@ identity hashes are copied here.
 
 ### Resource and work measurements
 
-For the measured public fixture restore, 0 outer-parser and 0 CPU-state heap
-allocation sites were observed; the 2 Z80 staging sites reached 208 requested
-bytes at high-water, and the 38 YM construction points reached 6,632 requested
-bytes at high-water. One restore used 91,000 ns of host process CPU time. These
-are requested-byte and single-observation measurements: they exclude allocator
-metadata and stack-resident staging, do not bound total staging peak or worst
-case import work, and do not change emulated guest time. The 224,113-byte
+The prior public-fixture restore instrumentation at Phase 04 Plan 04-06 source
+revision `cdbdc79c9f66` observed 0 outer-parser and 0 CPU-state heap allocation
+sites; the 2 Z80 staging sites reached 208 requested bytes at high-water, and
+the 38 YM construction points reached 6,632 requested bytes at high-water. One
+restore used 91,000 ns of host process CPU time. These are requested-byte and
+single-observation measurements: they exclude allocator metadata and
+stack-resident staging, do not bound total staging peak or worst-case import
+work, and do not change emulated guest time. The 224,113-byte
 serialized payload is not a staging-memory cap. Aggregate staging peak and a
 worst-case decode-work bound remain unmeasured and open.
 
