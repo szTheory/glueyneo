@@ -1161,15 +1161,17 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
     size_t state_bytes = 0u, written = 0u, second_written = 0u;
     ym2610_candidate_state_detail detail = {0};
     int boolean_found = 0, enum_found = 0, nested_range_found = 0;
+    int live_unchanged = 0;
     int32_t scalar_samples[18u * 3u] = {0};
     int setup_ok = sdk_ym_owner_init(&owner) &&
         ym2610_candidate_create(&SDK_YM_CALLBACKS, &owner, &candidate) ==
             YM2610_CANDIDATE_OK;
     int deterministic = 0, scalar_vector = 0, boundary_rejection = 0;
+    int all_truncations_rejected = 1, all_extensions_rejected = 1;
     int invalid_eos_status_rejected = 0;
     if (setup_ok && ym2610_candidate_reset(candidate) == YM2610_CANDIDATE_OK &&
         ym2610_candidate_state_size(candidate, &state_bytes) == YM2610_CANDIDATE_OK) {
-        valid = (uint8_t *)malloc(state_bytes + 1u);
+        valid = (uint8_t *)malloc((state_bytes * 2u) + 1u);
         mutated = (uint8_t *)malloc(state_bytes);
         if (valid != NULL && mutated != NULL &&
             ym2610_candidate_state_capture(candidate, valid, state_bytes,
@@ -1205,13 +1207,37 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
             const ym2610_candidate_status truncated_status =
                 ym2610_candidate_state_validate(valid, written - 1u, &detail);
             const ym2610_candidate_state_reason truncated_reason = detail.reason;
-            valid[written] = 0u;
+            const size_t truncated_offset = detail.offset;
+            const size_t truncated_consumed = detail.consumed;
+            valid[written] = 0xa5u;
             const ym2610_candidate_status extended_status =
                 ym2610_candidate_state_validate(valid, written + 1u, &detail);
             boundary_rejection = truncated_status != YM2610_CANDIDATE_OK &&
                 truncated_reason == YM2610_CANDIDATE_STATE_REASON_TRUNCATED &&
+                truncated_offset == written - 1u &&
+                truncated_consumed == written - 1u &&
                 extended_status != YM2610_CANDIDATE_OK &&
-                detail.reason == YM2610_CANDIDATE_STATE_REASON_TRAILING;
+                detail.reason == YM2610_CANDIDATE_STATE_REASON_TRAILING &&
+                detail.offset == written && detail.consumed == written;
+
+            for (size_t prefix = 0u; prefix < written; ++prefix) {
+                const ym2610_candidate_status status =
+                    ym2610_candidate_state_validate(valid, prefix, &detail);
+                all_truncations_rejected &=
+                    status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                    detail.reason == YM2610_CANDIDATE_STATE_REASON_TRUNCATED &&
+                    detail.offset == prefix && detail.consumed == prefix;
+            }
+            for (size_t extra = 1u; extra <= written; ++extra) {
+                memset(valid + written, 0xa5, extra);
+                const ym2610_candidate_status status =
+                    ym2610_candidate_state_validate(valid, written + extra,
+                                                    &detail);
+                all_extensions_rejected &=
+                    status == YM2610_CANDIDATE_INVALID_ARGUMENT &&
+                    detail.reason == YM2610_CANDIDATE_STATE_REASON_TRAILING &&
+                    detail.offset == written && detail.consumed == written;
+            }
 
             memcpy(mutated, valid, written);
             mutated[53u] = 0xffu;
@@ -1250,6 +1276,13 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
                     nested_range_found = 1;
                 if (boolean_found && enum_found && nested_range_found) break;
             }
+
+            if (ym2610_candidate_state_capture(candidate, mutated, state_bytes,
+                                               &second_written) ==
+                    YM2610_CANDIDATE_OK && second_written == written) {
+                live_unchanged = memcmp(valid, mutated, written) == 0 &&
+                    owner.irq_count == 0u && owner.sample_reads == 0u;
+            }
         }
     }
     ym2610_candidate_destroy(staged);
@@ -1262,11 +1295,17 @@ static void ym2610_state_uses_canonical_scalars_and_rejects_invalid_nested_input
     SDK_CHECK_TRUE("sdk.state-ym.canonical-bytes-repeat", deterministic);
     SDK_CHECK_TRUE("sdk.state-ym.big-endian-scalar-vector", scalar_vector);
     SDK_CHECK_TRUE("sdk.state-ym.exact-nested-boundaries", boundary_rejection);
+    SDK_CHECK_TRUE("sdk.state-ym.every-truncated-prefix-rejected",
+                   all_truncations_rejected);
+    SDK_CHECK_TRUE("sdk.state-ym.every-extension-length-rejected",
+                   all_extensions_rejected);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-eos-status",
                    invalid_eos_status_rejected);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-raw-boolean", boolean_found);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-invalid-enum", enum_found);
     SDK_CHECK_TRUE("sdk.state-ym.rejects-nested-index-range", nested_range_found);
+    SDK_CHECK_TRUE("sdk.state-ym.hostile-input-preserves-live-target",
+                   live_unchanged);
 }
 
 static void ym2610_state_allocation_failures_are_swept_and_atomic(void) {
