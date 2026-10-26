@@ -36,7 +36,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 3/8 plans executed
+**Plans**: 4/8 plans executed
 
 Plans:
 **Wave 1**
@@ -47,7 +47,7 @@ Plans:
 - [x] 04-03-PLAN.md — Exact YM2610 traversal and wrapper staging
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-04-PLAN.md — Complete atomic native playable restoration
+- [x] 04-04-PLAN.md — Complete atomic native playable restoration
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-05-PLAN.md — Observable continuation, omission controls and isolation
@@ -114,7 +114,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 3/8 | In Progress; ready to execute | - |
+| 04. Native playable continuation | v0.2 | 4/8 | In Progress; ready to execute | - |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |

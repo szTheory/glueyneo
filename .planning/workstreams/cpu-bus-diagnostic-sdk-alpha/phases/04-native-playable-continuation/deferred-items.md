@@ -1,3 +1,4 @@
 # Deferred items — Phase 04
 
 - Full `sdk-debug` configure reports `planning_security_register_consistency` as not registered because `.planning/workstreams/first-playable-game` is absent. This check was outside plan 04-01's diagnostic tracer scope and did not run in CTest; the same warning recurred in plan 04-03, and the shared config was preserved. Reconcile its workstream path in the workflow/configuration that owns it.
+- `mvs_synthetic_trace` timed out at its 60-second CTest limit in the full 65-test `sdk-debug` run (64 passed), and again in isolated runs both inside and outside the restricted sandbox. The sandboxed run reported `/bin/ps: Operation not permitted`; the elevated isolated run omitted that message but still timed out. This existing test is outside plan 04-04's native-state changes; investigate its runner/hang before relying on the full suite as green.
