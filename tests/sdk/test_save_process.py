@@ -70,6 +70,7 @@ class SaveProcessTests(unittest.TestCase):
 
     def test_guest_output_uses_value_from_previous_process(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-") as directory:
+            media_identities = []
             for value in ("A", "B"):
                 save_file = Path(directory) / f"slot-{value}.gnsave"
                 writer = self.run_child("write", value, save_file)
@@ -99,6 +100,7 @@ class SaveProcessTests(unittest.TestCase):
                     writer_observation["stages"],
                 )
                 envelope = save_file.read_bytes()
+                media_identities.append(envelope[32:64])
                 self.assertEqual(65_632, len(envelope), "save.envelope-length")
                 self.assertEqual(b"GNSV", envelope[:4], "save.envelope-magic")
                 self.assertEqual((1, 96, 65_632, 65_536, 1),
@@ -128,6 +130,8 @@ class SaveProcessTests(unittest.TestCase):
                 self.assertEqual(0, reader_observation["after_guest_startup_import_allowed"])
                 self.assertEqual(1, reader_observation["closed_import_rejected"])
                 self.assertEqual("read,import", reader_observation["stages"])
+            self.assertEqual(media_identities[0], media_identities[1],
+                             "save.shared-media-identity")
 
     def assert_guest_output_control_fails(
         self, child: subprocess.CompletedProcess[str]

@@ -953,6 +953,7 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(sdk_save_process
     tests/sdk/save_process.c
+    tests/fixture/public_save_guest.c
     tests/fixture/public_sound_guest.c
   )
   target_include_directories(sdk_save_process PRIVATE
