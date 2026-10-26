@@ -207,10 +207,21 @@ behavior, durable-save, public ABI, profile, and configuration compatibility.
 The current format, replay, and public ABI IDs are 1. Diagnostic profile and
 configuration IDs are 1; MVS uses `GN_MVS_PROFILE_MSX` and configuration ID 2.
 They occupy separate fields and have separate meanings; their values may be
-versioned independently. `durable_save_id` is 0 because no durable save is
-implemented. No durable-save or network-security claim follows from these
-continuation codecs. The named full-SDK Debug/Release continuation evidence is
-limited to the exact executed pair below.
+versioned independently. Durable backup-RAM bytes have a separate GNSV codec
+and ownership contract in [`native-save.md`](native-save.md); they are not part
+of this GNST continuation schema.
+
+### Durable save compatibility field
+
+| Loaded profile | `durable_save_id` | Meaning |
+|---|---:|---|
+| `GN_PROFILE_DIAGNOSTIC` | 0 | No durable-save transfer for the diagnostic profile |
+| `GN_MVS_PROFILE_MSX` | 1 | `GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available |
+| Unsupported profile | — | Compatibility query rejects the profile; no save identity is issued |
+
+No network-security claim follows from either continuation or save identity.
+The named full-SDK Debug/Release continuation evidence is limited to the exact
+executed pair below.
 
 The format, replay, profile, and configuration IDs are import gates. A
 reader rejects unsupported values before nested CPU or RAM state can be

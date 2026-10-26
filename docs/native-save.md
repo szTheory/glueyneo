@@ -1,0 +1,180 @@
+# Native MVS backup RAM
+
+## Scope
+
+The v1 durable-save surface transfers only the modeled 65,536-byte MVS MSX
+backup RAM allocation. It is independent of `gn_state_*_v1`: continuation
+snapshots can rewind historical SRAM bytes and therefore branch persistence
+lineage, while a durable save represents bytes the host has authoritatively
+committed. The core owns no file, slot, device, network, secret, or clock
+access. The host owns all input/output buffers and chooses the authoritative
+slot and trusted directory.
+
+Only the normalized MVS MSX profile is supported. The diagnostic profile
+reports `supported=0` and `save_id=0`; unsupported profiles are rejected and
+receive no save identity. MVS reports save identity 1.
+This semantic save identity is separate from state format, replay, profile,
+configuration, and public ABI identities. The normalized media digest
+associates bytes with the loaded image; it is not authentication or proof of
+rights.
+
+## Public records and operations
+
+Every record is sized, fixed-width, caller-owned, and initialized by the API
+before it reports a supported result. API details use their own numeric reason
+enum; `gn_status` retains its existing values. These are the declarations and
+field lists checked against `glueyneo.h` by the direct documentation test.
+
+| Kind | Name | Fields or declaration | Bytes / contract |
+|---|---|---|---|
+| record | `gn_mvs_save_scope_v1` | `size, reserved, scope[16]` | 24; nonzero host-issued scope, never reused across instance lifetimes |
+| record | `gn_mvs_save_receipt_v1` | `size, reserved, scope[16], load_generation, restore_branch, mutation_sequence, export_sequence` | 56; exact tuple for one successful export |
+| record | `gn_mvs_save_info_v1` | `size, supported, save_id, profile_id, media_identity_sha256[32], envelope_bytes, dirty, baseline_known, scope_valid, exhausted, startup_import_allowed, reserved[3]` | 60; current support and ownership state |
+| record | `gn_mvs_save_detail_v1` | `size, reason, field, offset` | 16; numeric diagnostics only |
+| api | `gn_mvs_save_query_v1` | `gn_status gn_mvs_save_query_v1(const gn_instance *instance, gn_mvs_save_info_v1 *out_info, size_t info_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Queries save support and lineage without running the guest or doing I/O |
+| api | `gn_mvs_save_export_v1` | `gn_status gn_mvs_save_export_v1(gn_instance *instance, void *buffer, size_t capacity, size_t *out_written, gn_mvs_save_receipt_v1 *out_receipt, size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Writes one canonical envelope and issues the latest receipt only after success; export does not clear dirty state |
+| api | `gn_mvs_save_import_baseline_v1` | `gn_status gn_mvs_save_import_baseline_v1(gn_instance *instance, const void *bytes, size_t length, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Validates the full envelope, then copies its payload as the authoritative startup baseline |
+| api | `gn_mvs_save_ack_v1` | `gn_status gn_mvs_save_ack_v1(gn_instance *instance, const gn_mvs_save_receipt_v1 *receipt, size_t receipt_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Consumes the exact latest unconsumed receipt after the host commit completes |
+| api | `gn_mvs_save_scope_renew_v1` | `gn_status gn_mvs_save_scope_renew_v1(gn_instance *instance, const gn_mvs_save_scope_v1 *scope, size_t scope_size, gn_mvs_save_detail_v1 *detail, size_t detail_size);` | Binds a caller-issued nonzero scope; the host promises lifetime nonreuse |
+| api | `gn_mvs_save_reason_string` | `const char *gn_mvs_save_reason_string(gn_mvs_save_reason reason);` | Static fixed text; unknown values return fixed generic text |
+| legacy | `gn_load` | `gn_status gn_load(gn_instance *instance, const gn_manifest *manifest);` | Successful image replacement discards the previous save lineage |
+| legacy | `gn_load_mvs` | `gn_status gn_load_mvs(gn_instance *instance, const gn_mvs_manifest *manifest);` | Successful image replacement discards the previous save lineage |
+| legacy | `gn_load_mvs_v3` | `gn_status gn_load_mvs_v3(gn_instance *instance, const gn_mvs_manifest_v3 *manifest);` | Successful image replacement discards the previous save lineage |
+| legacy | `gn_unload` | `gn_status gn_unload(gn_instance *instance);` | Unload ends the current image and save lineage |
+| legacy | `gn_destroy` | `void gn_destroy(gn_instance *instance);` | Destruction ends the instance and save lineage |
+| compatibility | `durable_save_id` | `gn_state_compatibility_info_v1.durable_save_id` | 1 for supported MVS MSX; 0 for diagnostic; unsupported profiles are rejected |
+
+All buffers must cover their advertised sizes for the complete call and must
+not overlap each other or known live instance storage. The core retains no
+caller pointer. Output records and counts are initialized deterministically;
+rejected export does not change payload or receipt bytes. The owner permits one
+caller at a time per instance. Renew the scope before relying on a new host
+lifetime, including after address reuse.
+
+### Numeric save reasons
+
+| Reason | Value |
+|---|---:|
+| `NONE` | 0 |
+| `INVALID_ARGUMENT` | 1 |
+| `INVALID_STATE` | 2 |
+| `UNSUPPORTED_PROFILE` | 3 |
+| `CAPACITY` | 4 |
+| `FORMAT` | 5 |
+| `VERSION` | 6 |
+| `RESERVED` | 7 |
+| `DURABLE_ID` | 8 |
+| `PROFILE` | 9 |
+| `MEDIA_IDENTITY` | 10 |
+| `INTEGRITY` | 11 |
+| `SCOPE` | 12 |
+| `STALE_RECEIPT` | 13 |
+| `RECEIPT_CONSUMED` | 14 |
+| `STARTUP_CLOSED` | 15 |
+| `HOST_WORK_PENDING` | 16 |
+| `COUNTER_EXHAUSTED` | 17 |
+| `SCOPE_REUSED` | 18 |
+
+## GNSV v1 envelope
+
+All integers are unsigned fixed-width big-endian. The 96-byte header and
+65,536-byte SRAM payload are caller-owned transfer bytes; the envelope contains
+no host path, scope, receipt, snapshot, work RAM, BIOS, ROM, or public C
+structure representation.
+
+| Offset | Length | Field | Value |
+|---:|---:|---|---|
+| 0 | 4 | Magic | ASCII `GNSV` |
+| 4 | 4 | Envelope version | `GN_MVS_SAVE_FORMAT_V1_VERSION` (1) |
+| 8 | 4 | Header length | `GN_MVS_SAVE_HEADER_V1_BYTES` (96) |
+| 12 | 4 | Total length | `GN_MVS_SAVE_ENVELOPE_V1_BYTES` (65,632) |
+| 16 | 4 | SRAM payload length | `GN_MVS_SAVE_PAYLOAD_V1_BYTES` (65,536) |
+| 20 | 4 | Durable save identity | `GN_MVS_SAVE_ID_V1` (1) |
+| 24 | 4 | Profile | `GN_MVS_PROFILE_MSX` |
+| 28 | 4 | Reserved | Zero |
+| 32 | 32 | Normalized media identity | SHA-256 identity cached for the loaded MVS image |
+| 64 | 32 | Envelope digest | SHA-256 of domain bytes, header bytes `[0,64)`, and payload bytes `[96,65632)` |
+| domain | 20 | Digest domain | ASCII `Glueyneo MVS save v1`; no terminating NUL |
+| 96 | 65,536 | MVS backup RAM | Exact canonical byte-addressed SRAM contents |
+
+The digest domain is the exact ASCII byte string `Glueyneo MVS save v1`, with
+no terminating NUL. The decoder validates length, magic, version, IDs, profile,
+reserved bytes, media identity, and digest before it copies SRAM. A valid digest
+binds bytes against accidental corruption; it is not a MAC or authenticity
+claim.
+
+## Ownership and lifecycle
+
+`dirty` means guest or restore work needs a later host commit. `baseline_known`
+means this core instance has an affirmative baseline from a validated import or
+an acknowledged current receipt. A core-clean state does not prove that a host
+slot is published or resolved; host unresolved work is maintained by the host
+and blocks further commits, scope changes, and lifecycle transitions.
+
+| Event | Core state effect | Required host/core rule |
+|---|---|---|
+| Successful MVS load | Resets per-load branch, mutation, export, dirty, baseline, and receipt state; opens startup import; advances `load_generation` when a scope is already bound | Bind or renew a never-reused scope before persistence work |
+| Effective changed unlocked byte or word store | Sets dirty and advances `mutation_sequence`; exhaustion latches conservatively without blocking the guest store | Locked and same-value stores do not advance the sequence |
+| MVS reset or watchdog reset | Preserves SRAM bytes and save lineage | Reset does not reopen startup import after it closes |
+| Valid startup baseline import | Copies SRAM only after full envelope validation; sets baseline known, clears dirty, branches lineage, and closes startup import | Import once before first execution and before unresolved host work |
+| First guest execution | Permanently closes startup import for that loaded image | Later clean state or reset cannot reopen the gate |
+| Successful full continuation restore | Restores historical SRAM, sets dirty, advances `restore_branch`, and invalidates the prior receipt | Snapshot restore is not a disk commit and may replace newer SRAM history |
+| Successful export | Advances `export_sequence`, returns an exact receipt, and leaves dirty set | Keep immutable exported bytes until host commit outcome is resolved |
+| Successful ACK | Consumes only the exact latest current receipt; clears dirty and establishes baseline | Call only after complete host publication and namespace synchronization |
+| Rejected import, restore, or ACK | Does not copy SRAM or clean pending state | Stale, foreign, reordered, and duplicate receipts cannot clear dirty state |
+| Successful load replacement, unload, or destroy | Ends the old image's save ownership lifetime | Legacy signatures remain unchanged; resolve host work before replacement or unload |
+
+The ownership record is per `gn_instance`, outside guest snapshots and durable
+files. The image-to-owner pointer is non-owned and bound only when a candidate
+image is committed. `state-inventory.md` lists the exact owner fields and
+snapshot exclusions. A successful restore triggers the core's restore-branch
+hook only after state validation and commit; rejected restores leave lineage
+unchanged.
+
+## Synchronous host commit order
+
+The process witness is a reference Darwin host path with one writer and a
+trusted directory. It reads only the authoritative save file at startup, with
+an exact 65,632-byte bound; temporary files are ignored. Before rename, failure
+is not committed. After rename, any directory-sync, close, or ACK failure has an
+uncertain outcome and must retain the host's immutable pending transfer and
+block further transitions. The core never weakens a missing host sync primitive
+into a successful commit.
+
+| Order | Stage | Requirement | ACK allowed |
+|---:|---|---|---|
+| 1 | `temp-created` | Exclusive same-directory temporary file | No |
+| 2 | `write` | Write the complete bounded envelope, retrying short writes and `EINTR` | No |
+| 3 | `file-fullfsync` | `F_FULLFSYNC` succeeds | No |
+| 4 | `file-close` | Temporary file descriptor closes successfully | No |
+| 5 | `rename` | Atomically replace the authoritative slot | No; later failures are outcome-uncertain |
+| 6 | `directory-open` | Open the containing directory | No |
+| 7 | `directory-fsync` | Synchronize the directory namespace | No |
+| 8 | `directory-close` | Directory descriptor closes successfully | No |
+| 9 | `ack` | Consume the receipt corresponding to these committed bytes | Yes, only after every prior stage succeeds |
+
+The direct process witness verifies the table against its emitted host-stage
+trace, writer exit, fresh reader, shared media identity, and exact guest output.
+It does not prove generic filesystem guarantees, universal power-loss survival,
+multi-writer conflict handling, or hardware behavior. See
+[`tests/fixture/ORACLE.md`](../tests/fixture/ORACLE.md#native-mvs-save-diagnostic-guest)
+for the original guest and its emulator-only assertion ancestry.
+
+## Measurements and pending evidence
+
+| Claim | Status | Value |
+|---|---|---|
+| `fixture_bytes` | measured | 67,108,976 |
+| `fixture_sha256` | measured | `9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690` |
+| `shared_media_identity_a_b` | measured | true |
+| `host_stage_trace` | measured | `temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack` |
+| `writer_reader_process_pairs` | measured | 2 |
+| `child_timeout_bound_seconds` | bound | 15 |
+| `peak_restore_staging_bytes` | pending | Not measured by this save-process witness |
+| `interrupted_commit_recovery` | pending | Broader boundary and recovery plans remain outstanding |
+| `physical_board_or_game_save_behavior` | pending | No physical or commercial-game evidence is included |
+
+The measurements above identify this exact original fixture and successful
+Darwin process path. Pending evidence remains unqualified; a future measured
+check must reject pending values rather than treating file identity as system
+support or cost evidence.

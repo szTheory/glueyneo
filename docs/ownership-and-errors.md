@@ -55,6 +55,32 @@ overlap; independent-handle sound continuation is covered separately. See the
 [installed C recipe](audio-contract.md#installed-c-sound-consumer) for the real
 create/load/query/frame/reset/destroy sequence and buffer release.
 
+## MVS durable save boundaries
+
+The saved-byte transfer and receipt rules are specified in
+[`native-save.md`](native-save.md). These lifecycle effects are part of the
+instance ownership contract. `dirty` describes core-side pending guest work;
+host publication uncertainty is a separate host-owned state.
+
+| Operation | Backup-RAM effect | Ownership or error effect |
+|---|---|---|
+| Successful MVS load | Creates the new image's SRAM | Resets per-load lineage and opens startup import; a failed replacement preserves the previous image |
+| MVS reset or watchdog reset | Preserves SRAM bytes | Does not clear dirty state; does not reopen a closed startup gate |
+| First guest execution | No direct SRAM change | Closes startup baseline import for that load |
+| Valid startup import | Copies the fully validated payload | Establishes baseline and closes startup import; malformed, foreign-media, or late input leaves SRAM unchanged |
+| Successful GNST continuation restore | Replaces SRAM with snapshot history | Marks save dirty, advances restore branch, and invalidates the previous receipt after validation and apply |
+| Rejected GNST restore | Preserves SRAM | Leaves save lineage unchanged |
+| GNSV export | Copies current SRAM to caller storage | Returns the latest receipt but does not clear dirty state |
+| Receipt ACK | No SRAM copy | Clears dirty only for the exact latest current receipt after the host has completed publication |
+| Successful load replacement, unload, or destroy | Ends the old image lifetime | Resolve host pending work before transition; legacy public signatures are unchanged |
+
+An export, snapshot restore, guest reset, or clean core status does not publish a
+host slot. After atomic rename, any later directory sync, close, or ACK failure
+leaves the host outcome uncertain; keep the immutable exported bytes and block
+further lifecycle transitions until that outcome is resolved. The core itself
+does no filesystem I/O. The reference Darwin order and its limits are in
+[`native-save.md`](native-save.md#synchronous-host-commit-order).
+
 ## Validated diagnostic manifest
 
 Version 1 accepts only profile `GN_PROFILE_DIAGNOSTIC` and exactly two
