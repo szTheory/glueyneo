@@ -103,16 +103,16 @@
   "effort": {
     "default": "medium",
     "routing_tier_defaults": {
-      "light": "medium",
-      "standard": "medium",
-      "heavy": "medium"
+      "light": "xhigh",
+      "standard": "high",
+      "heavy": "high"
     }
   },
   "granularity": "coarse",
   "runtime": "claude",
   "model_profile_overrides": {
     "codex": {
-      "opus": "gpt-6-sol",
+      "opus": "gpt-6.1-sol",
       "sonnet": "gpt-6-luna",
       "haiku": "gpt-6-luna"
     },
