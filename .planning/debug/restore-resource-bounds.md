@@ -1,5 +1,5 @@
 ---
-status: verifying
+status: resolved
 trigger: "Phase 04 STATE-03 aggregate staging and per-import work evidence gap"
 created: 2026-10-26
 updated: 2026-10-26
@@ -10,7 +10,7 @@ updated: 2026-10-26
 hypothesis: Fixed-shape restore already bounds resource use, but existing evidence counts only heap chip allocations and a latency sample.
 test: Trace every restore loop/allocation and expose private sizeof-derived budgets with per-call phase accounting.
 expecting: No guest-controlled allocation extent, recursion, or execution loop exists in restore.
-next_action: Commit the verified bounded repair and return it for independent Nyquist/security/code review; retain phase and requirement status.
+next_action: None for this gap; independent validation and Phase 04 goal verification passed. See the active Phase 04 UAT before reopening.
 bug_class: Bohrbug (deterministic evidence omission)
 reasoning_checkpoint:
   hypothesis: Missing aggregate and work accounting causes partial STATE-03 coverage because stack guest staging and fixed reconstruction passes were omitted.
@@ -68,3 +68,13 @@ verification:
   revert_and_reconfirm: { result: pass, bug_returned_on_revert: true, fixed_on_reapply: true, scope: "work accounting omission mutant returns the named 253099 versus238649 evidence failure; restored charge passes" }
   guardrail_verdict: accepted
 files_changed: [src/instance.c, src/sdk_private.h, src/chips/z80_candidate.c, src/chips/z80_candidate.h, src/chips/ym2610_candidate.cpp, src/chips/ym2610_candidate.h, tests/fuzz/state_mutation.c, tests/fuzz/state_oom.c, tests/sdk/test_sdk.c, tests/sdk/test_state.c, docs/native-state.md, docs/state-inventory.md, docs/rights-inventory.md]
+
+## Independent acceptance closeout — 2026-10-26
+
+The current Phase 04 goal report verifies STATE-03 after the bounded repair and
+subsequent YM relation fixes. Current source `66004aeb25a2` passes state 13/13
+(2,580 assertions), full Debug 74/74 and ASan+UBSan/TSan; automated UAT is 31/31.
+The original failures and measurements above remain historical. This evidence
+omission is resolved; only a changed supported schema/resource claim or a
+concrete regression reopens it. Allocator metadata, compiler frames and RSS
+remain excluded rather than silently counted as proven bounds.

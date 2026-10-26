@@ -98,7 +98,7 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
-**Standing user direction, reaffirmed 2026-10-25 (PROJECT-D-45):** Target zero
+**Standing user direction, reaffirmed 2026-10-26 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
 passing machine evidence, close verify-work from that evidence and report the
 result. Do not invent an approval test or ask for a ceremonial confirmation of
@@ -107,6 +107,12 @@ verify-work workflow's all-auto-covered confirmation prompt and transition's
 redundant mark-complete prompt for an already authorized verification step.
 It does not auto-start the next named GSD step or phase: retain the separate
 workflow/model pause and concrete next command.
+
+The 2026-10-26 Phase 04 verification request reaffirms this as the default for
+future work, without another policy interview. Reuse the existing automated
+entrypoints and CI coverage before adding infrastructure. Record the final
+claim-to-command disposition and its reopening trigger in the phase UAT and
+active STATE so later sessions resume from settled evidence.
 
 Use the installed coverage classifier before a handoff. Write verification refs
 as block mappings with supported kinds (`unit`, `integration`, `e2e`,

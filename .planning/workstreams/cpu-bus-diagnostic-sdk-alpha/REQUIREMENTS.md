@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07, implementation pending.
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phase 04 accepted on 2026-10-26 (5/16 requirements complete).
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -32,10 +32,10 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Native playable continuation
 
-- [ ] **STATE-01**: A native integrator can restore a supported-boundary snapshot into a fresh loaded instance and obtain the same subsequent guest effects, video, PCM and deterministic timing as uninterrupted execution for identical future inputs.
-- [ ] **STATE-02**: A maintainer can reproduce supported continuation in a fresh process and across distinguishable independent instances, without relying on surviving host pointers, callbacks or hidden process state.
-- [ ] **STATE-03**: A native integrator receives bounded, actionable rejection of malformed, truncated, oversized or semantically invalid snapshot data without changing the live machine's subsequent continuation or persistence ownership.
-- [ ] **STATE-04**: An integrator can identify snapshot-format, replay-behavior, durable-save and public-ABI compatibility separately, and incompatible media/profile/configuration or state identities are rejected before live-state mutation.
+- [x] **STATE-01**: A native integrator can restore a supported-boundary snapshot into a fresh loaded instance and obtain the same subsequent guest effects, video, PCM and deterministic timing as uninterrupted execution for identical future inputs.
+- [x] **STATE-02**: A maintainer can reproduce supported continuation in a fresh process and across distinguishable independent instances, without relying on surviving host pointers, callbacks or hidden process state.
+- [x] **STATE-03**: A native integrator receives bounded, actionable rejection of malformed, truncated, oversized or semantically invalid snapshot data without changing the live machine's subsequent continuation or persistence ownership.
+- [x] **STATE-04**: An integrator can identify snapshot-format, replay-behavior, durable-save and public-ABI compatibility separately, and incompatible media/profile/configuration or state identities are rejected before live-state mutation.
 
 ### Durable MVS backup RAM
 
@@ -52,7 +52,7 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Evidence and bounded repairs
 
-- [ ] **EVID-05**: A maintainer can run automated continuation, isolation and import-safety regressions whose negative controls detect meaningful omitted state and whose hostile-input coverage reaches nested chip payloads.
+- [x] **EVID-05**: A maintainer can run automated continuation, isolation and import-safety regressions whose negative controls detect meaningful omitted state and whose hostile-input coverage reaches nested chip payloads.
 - [ ] **EVID-06**: A maintainer gets the documented evidence-validation error for null and other non-object rows, covered by boundary regressions, while invalid evidence continues to fail closed (AUD-02).
 - [ ] **BUILD-05**: An integrator can install and link an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually repairing missing sanitizer-runtime link requirements; ordinary packages remain uninstrumented (AUD-03).
 
@@ -144,17 +144,18 @@ override, not a repair obligation or fresh-HEAD qualification.
 ## Traceability
 
 Requirements and roadmap confirmed; all 16 requirements map exactly
-once to approved phases. All requirements remain
-Pending and no implementation plan has been created or executed. Numbering
+once to approved phases. Phase 04 completed all 11 plans and accepted
+STATE-01..04/EVID-05 through 5/5 goal verification and 31/31 automated UAT;
+the other 11 requirements remain pending. Numbering
 continues after archived Phase 03 within this workstream; carry
 `--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| STATE-01 | Phase 04 | Pending |
-| STATE-02 | Phase 04 | Pending |
-| STATE-03 | Phase 04 | Pending |
-| STATE-04 | Phase 04 | Pending |
+| STATE-01 | Phase 04 | Complete |
+| STATE-02 | Phase 04 | Complete |
+| STATE-03 | Phase 04 | Complete |
+| STATE-04 | Phase 04 | Complete |
 | SAVE-01 | Phase 05 | Pending |
 | SAVE-02 | Phase 05 | Pending |
 | SAVE-03 | Phase 05 | Pending |
@@ -162,7 +163,7 @@ continues after archived Phase 03 within this workstream; carry
 | FRONT-01 | Phase 06 | Pending |
 | FRONT-02 | Phase 06 | Pending |
 | FRONT-03 | Phase 06 | Pending |
-| EVID-05 | Phase 04 | Pending |
+| EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Pending |
 | BUILD-05 | Phase 07 | Pending |
 | DOC-03 | Phase 07 | Pending |
@@ -176,4 +177,4 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-25 after explicit user roadmap approval; requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-26 after Phase 04 automated acceptance; requirement text and acceptance interpretation unchanged.*

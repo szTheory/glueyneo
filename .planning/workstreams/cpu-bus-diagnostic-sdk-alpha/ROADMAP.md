@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. All Phase 04 plans (04-01 through 04-11) are executed; Phase 04-level verification and its requirements remain pending. No v0.2 phase is complete.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. Phases 05–07 remain unstarted.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -17,7 +17,7 @@ For archived v0.1, all three phases are complete at their recorded acceptance id
 
 Phase numbering continues after this workstream's Phase 03. Archived sibling First Playable Game Phases 04–07 are separate. These integer phases are milestone work; decimal phases remain available for later urgent insertions.
 
-- [ ] **Phase 04: Native playable continuation** - Resume the complete supported machine safely in fresh instances and processes.
+- [x] **Phase 04: Native playable continuation** - Resume the complete supported machine safely in fresh instances and processes. (completed 2026-10-26)
 - [ ] **Phase 05: Durable MVS backup RAM** - Reopen guest-consumed saves with nonrewinding ownership and ordered host commits.
 - [ ] **Phase 06: RetroArch continuation and save policies** - Exercise actual frontend state/restart behavior and distinct SRAM policies.
 - [ ] **Phase 07: Usable source-bound SDK delivery** - Ship runnable examples and qualified packages with the two bounded audit repairs.
@@ -36,7 +36,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
   4. An integrator can distinguish snapshot-format, replay-behavior, durable-save and public-ABI identities. Canonical explicit-byte-order snapshots avoid host struct layout, padding and pointers; incompatible media/profile/configuration/state identities fail before live mutation, and exchange support names only tested build/toolchain/platform combinations.
   5. A maintainer runs automated continuation/isolation/import-safety regressions whose deliberate meaningful state omissions cause observable failures and whose proportionate hostile-input cases reach nested chip state. Rights-audited public fixtures support recurring CI; the existing private MVS scene extends local continuation evidence without publishing its inputs or outputs.
 
-**Plans**: 11/11 plans executed (04-09..04-11 are gap closure for verification gap WR-02)
+**Plans**: 11/11 plans complete (04-09..04-11 are gap closure for verification gap WR-02)
 
 Plans:
 **Wave 1**
@@ -123,22 +123,20 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 04. Native playable continuation | v0.2 | 11/11 | In Progress; awaiting verification | - |
+| 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 0/TBD | Not started | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** All plans 04-01 through 04-11 are execution-complete; Phase 04
-itself and all five of its requirements remain pending fresh phase verification.
-The three gap plans repair the YM IRQ/timer/busy relations and test hook, prove
-the validators with negative controls, reconcile rights/provenance, and correct
-the historical 04-08 rights claim additively. See 04-11-SUMMARY.md for the tested
-source identities and public checks. The private selected-scene rerun was
-unavailable in this session; full-history scanning remains deferred at
-`history-total-limit`. The named Debug/Release matrix remains limited to the
-recorded Darwin arm64/AppleClang pair, and wider memory/decode limits remain
-unmeasured. Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after this
-execute boundary; do not advance to Phase 05 until phase verification completes.
+**Next step:** `$gsd-discuss-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.
+Phase 04 is accepted by its current [goal report](phases/04-native-playable-continuation/04-VERIFICATION.md)
+and [automated UAT](phases/04-native-playable-continuation/04-UAT.md), with zero
+required human checks. The selected local scene passed in this runtime; old
+unavailability remains historical. Do not reopen settled checks without a
+relevant evidence/criteria change or regression. The tested exchange matrix
+remains one Darwin arm64/AppleClang Debug/Release pair. Full-history scanning,
+allocator metadata, compiler frames and RSS remain outside the accepted claim.
+Pause at this boundary; Phase 05 discussion has not begun.
 
 ## Next milestone outline
 
