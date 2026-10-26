@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -239,7 +240,7 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 16 and len(names) == 16 and lane["named_tests"] == names
+    assert lane["ctest_cases"] == 21 and len(names) == 21 and lane["named_tests"] == names
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
 
@@ -275,11 +276,67 @@ def mvs_lane_controls() -> None:
 
 
 class MvsLaneTests(unittest.TestCase):
+    def test_board_partitions_preserve_exact_subcheck_coverage(self) -> None:
+        # Structural harness oracle: retain the 30 pre-partition subchecks once.
+        # Their executable assertions, rather than this registration check,
+        # supply the board behavior evidence.
+        source = (ROOT / "tests/mvs/test_mvs.c").read_text()
+        cmake = (ROOT / "CMakeLists.txt").read_text()
+        expected = {
+            "check_mvs_pcm_public_api", "check_start_input", "check_irq_timing",
+            "check_logical_frame_budget", "check_failed_frame_prefix",
+            "check_io_status", "check_mvs_controls_guest", "check_calendar",
+            "check_calendar_timing", "check_calendar_interrupt_noops",
+            "check_calendar_resume_commands", "check_status_a",
+            "check_controller_select_without_host_input", "check_sound_command_reply",
+            "check_disabled_nmi_pending_then_enable", "check_sound_bus_boundary",
+            "check_sound_clock_and_sources", "check_sound_ym_board",
+            "check_sound_selector_reset", "check_status_b", "check_output3_latch",
+            "check_output2_latch", "check_single_cartridge_slot_selection",
+            "check_p2_banking_guest_write_and_instance_reset",
+            "check_p2_banking_guest_byte_lanes", "check_mslugx_protection_guest",
+            "check_mslugx_protection_instance_isolation", "check_mvs_fixed_renderer",
+            "check_mvs_sprite_renderer", "check_mvs_sprite_instance_isolation",
+        }
+        groups = ("core", "io", "calendar", "sound", "cartridge", "video")
+
+        def calls(text: str, group: str) -> list[str]:
+            body = re.search(
+                rf"static void check_board_{group}\([^{{]+\) \{{(.*?)\n\}}",
+                text, re.S)
+            self.assertIsNotNone(body, group)
+            return re.findall(r"\b(check_\w+)\(", body.group(1))
+
+        def require_coverage(text: str) -> None:
+            flattened = [name for group in groups for name in calls(text, group)]
+            self.assertEqual(set(flattened), expected)
+            self.assertEqual(len(flattened), len(expected))
+
+        require_coverage(source)
+        call = "    check_mvs_pcm_public_api(bundle, size);"
+        with self.assertRaises(AssertionError):
+            require_coverage(source.replace(call, "", 1))
+        with self.assertRaises(AssertionError):
+            require_coverage(source.replace(call, call + "\n" + call, 1))
+        self.assertCountEqual(calls(source, "behavior"),
+                              [f"check_board_{group}" for group in groups])
+        for group in groups:
+            case = "behavior" if group == "core" else group
+            self.assertIn(
+                f"add_test(NAME mvs_board_{case} COMMAND mvs_test --board-{group})",
+                cmake)
+            self.assertIn(f"mvs_board_{case}", verify_sdk.CTEST_CASES["mvs"])
+            self.assertIn(
+                f'strcmp(argv[1], "--board-{group}") == 0) {{\n'
+                f'        check_board_{group}(bundle, bundle_size);', source)
+
     def test_mvs_lane_registered_exact_inventory(self) -> None:
         expected = {
             "mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
+            "mvs_board_io", "mvs_board_calendar", "mvs_board_sound",
+            "mvs_board_cartridge", "mvs_board_video",
             "mvs_import_fuzz_corpus", "mvs_failure_diagnostics",
             "mvs_import_max_horizon", "mvs_input_observations", "public_sound_fixture",
             "sdk_sound_reference", "libretro_audio_contract", "mvs_audio_call_corpus",

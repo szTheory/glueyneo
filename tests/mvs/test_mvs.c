@@ -6592,37 +6592,64 @@ static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
     free(pixels);
 }
 
-static void check_board_behavior(const uint8_t *bundle, size_t size) {
+/* Each CTest partition retains the 180-second child bound. Full-media identity
+ * hashing makes the comprehensive Debug aggregate exceed that bound; retain
+ * every subcheck and the legacy comprehensive CLI for direct callers. */
+static void check_board_core(const uint8_t *bundle, size_t size) {
     check_mvs_pcm_public_api(bundle, size);
     check_start_input(bundle, size);
     check_irq_timing(bundle, size);
     check_logical_frame_budget(bundle, size);
     check_failed_frame_prefix(bundle, size);
+}
+
+static void check_board_io(const uint8_t *bundle, size_t size) {
     check_io_status(bundle, size);
     check_mvs_controls_guest(bundle, size);
+    check_status_a(bundle, size);
+    check_controller_select_without_host_input(bundle, size);
+    check_status_b(bundle, size);
+    check_output3_latch(bundle, size);
+    check_output2_latch(bundle, size);
+    check_single_cartridge_slot_selection(bundle, size);
+}
+
+static void check_board_calendar(const uint8_t *bundle, size_t size) {
     check_calendar(bundle, size);
     check_calendar_timing(bundle, size);
     check_calendar_interrupt_noops(bundle, size);
     check_calendar_resume_commands(bundle, size);
-    check_status_a(bundle, size);
-    check_controller_select_without_host_input(bundle, size);
+}
+
+static void check_board_sound(const uint8_t *bundle, size_t size) {
     check_sound_command_reply(bundle, size);
     check_disabled_nmi_pending_then_enable();
     check_sound_bus_boundary(bundle, size);
     check_sound_clock_and_sources();
     check_sound_ym_board(bundle, size);
     check_sound_selector_reset(bundle, size);
-    check_status_b(bundle, size);
-    check_output3_latch(bundle, size);
-    check_output2_latch(bundle, size);
-    check_single_cartridge_slot_selection(bundle, size);
+}
+
+static void check_board_cartridge(const uint8_t *bundle, size_t size) {
     check_p2_banking_guest_write_and_instance_reset(bundle, size);
     check_p2_banking_guest_byte_lanes(bundle, size);
     check_mslugx_protection_guest(bundle, size);
     check_mslugx_protection_instance_isolation(bundle, size);
+}
+
+static void check_board_video(const uint8_t *bundle, size_t size) {
     check_mvs_fixed_renderer(bundle, size);
     check_mvs_sprite_renderer(bundle, size);
     check_mvs_sprite_instance_isolation(bundle, size);
+}
+
+static void check_board_behavior(const uint8_t *bundle, size_t size) {
+    check_board_core(bundle, size);
+    check_board_io(bundle, size);
+    check_board_calendar(bundle, size);
+    check_board_sound(bundle, size);
+    check_board_cartridge(bundle, size);
+    check_board_video(bundle, size);
 }
 
 int main(int argc, char **argv) {
@@ -6668,6 +6695,18 @@ int main(int argc, char **argv) {
         check_failed_frame_prefix(bundle, bundle_size);
     } else if (strcmp(argv[1], "--frame-budget") == 0) {
         check_logical_frame_budget(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-core") == 0) {
+        check_board_core(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-io") == 0) {
+        check_board_io(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-calendar") == 0) {
+        check_board_calendar(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-sound") == 0) {
+        check_board_sound(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-cartridge") == 0) {
+        check_board_cartridge(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--board-video") == 0) {
+        check_board_video(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
@@ -6686,6 +6725,12 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--media-contract") == 0 ||
            strcmp(argv[1], "--boot-checkpoint") == 0 ||
            strcmp(argv[1], "--attract-predicate") == 0 ||
+           strcmp(argv[1], "--board-core") == 0 ||
+           strcmp(argv[1], "--board-io") == 0 ||
+           strcmp(argv[1], "--board-calendar") == 0 ||
+           strcmp(argv[1], "--board-sound") == 0 ||
+           strcmp(argv[1], "--board-cartridge") == 0 ||
+           strcmp(argv[1], "--board-video") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--frame-budget") == 0 ||
            strcmp(argv[1], "--frame-prefix") == 0 ||

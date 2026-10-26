@@ -68,6 +68,8 @@ CTEST_CASES = {
     "mvs": {"mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
+            "mvs_board_io", "mvs_board_calendar", "mvs_board_sound",
+            "mvs_board_cartridge", "mvs_board_video",
             "mvs_import_fuzz_corpus", "mvs_failure_diagnostics", "mvs_import_max_horizon",
             "mvs_input_observations", "public_sound_fixture", "sdk_sound_reference",
             "libretro_audio_contract", "mvs_audio_call_corpus"},

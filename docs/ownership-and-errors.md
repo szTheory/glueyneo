@@ -243,7 +243,7 @@ nor a missing result grants a free selected invocation. The state is written
 only to the ignored local qualification report.
 
 The source-mapped sound candidate presents a pending command to the Z80 only
-when guest I/O has enabled command NMI. The synthetic `mvs_board_behavior`
+when guest I/O has enabled command NMI. The synthetic `mvs_board_sound`
 control checks that a disabled interval leaves the pending latch, reply and
 handler RAM untouched, then enables through guest I/O and proves the retained
 command reaches the handler without a second write. Reset clears those sound

@@ -761,11 +761,19 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_callback_contract COMMAND mvs_test --callback-contract)
   add_test(NAME mvs_boot_checkpoint COMMAND mvs_test --boot-checkpoint)
   add_test(NAME mvs_attract_predicate COMMAND mvs_test --attract-predicate)
-  add_test(NAME mvs_board_behavior COMMAND mvs_test --board-behavior)
+  # Preserve every board assertion in bounded semantic partitions. The legacy
+  # --board-behavior CLI still executes all six groups for direct callers.
+  add_test(NAME mvs_board_behavior COMMAND mvs_test --board-core)
+  add_test(NAME mvs_board_io COMMAND mvs_test --board-io)
+  add_test(NAME mvs_board_calendar COMMAND mvs_test --board-calendar)
+  add_test(NAME mvs_board_sound COMMAND mvs_test --board-sound)
+  add_test(NAME mvs_board_cartridge COMMAND mvs_test --board-cartridge)
+  add_test(NAME mvs_board_video COMMAND mvs_test --board-video)
   set_tests_properties(mvs_media_contract mvs_import_contract mvs_failure_diagnostics
     mvs_import_mutation
     mvs_callback_contract mvs_boot_checkpoint mvs_attract_predicate
-    mvs_board_behavior
+    mvs_board_behavior mvs_board_io mvs_board_calendar mvs_board_sound
+    mvs_board_cartridge mvs_board_video
     PROPERTIES LABELS "mvs" TIMEOUT 180)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c)

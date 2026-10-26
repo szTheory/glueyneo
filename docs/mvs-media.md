@@ -866,11 +866,17 @@ the historical05-08 diagnosis (see [retired Phase05 validation](../.planning/mil
 inferred demand and was not confirmed; it is kept because the plan named it,
 sources pin it and regressions cover it, not because the selected run needed it.
 
-Regressions: `mvs_test --board-behavior` (CTest `mvs_board_behavior`), case group
+Regressions: `mvs_test --board-core` (CTest `mvs_board_behavior`), case group
 `irq-timing`: exact first-VBlank clock, four acknowledged entries in four
 frames, mask-7 control (zero entries), never-acknowledged and wrong-bit
 acknowledge controls (storm), reset restarts the frame phase, and three
 interleaved instances in different slice sizes keep independent counts.
+
+The board suite uses six bounded CTest partitions: `mvs_board_behavior`,
+`mvs_board_io`, `mvs_board_calendar`, `mvs_board_sound`, `mvs_board_cartridge`
+and `mvs_board_video`. Every original board subcheck remains required.
+`mvs_test --board-behavior` retains the comprehensive direct-run command;
+ordinary CTest runs the partitions with the existing per-case time bound.
 
 ## Owned 68000 encodings added for selected boot and active-scene diagnosis
 
@@ -1276,7 +1282,7 @@ Mapping in force:
   These are pinned-MAME differential semantics; physical-board behavior is
   not established.
 
-The `mvs_board_behavior` regression runs original synthetic 68000 guests that
+The `mvs_board_cartridge` regression runs original synthetic 68000 guests that
 select bank one with a word or odd-byte write, preserve bank zero with an
 even-byte write, read the first and last words of the P2 window, verify an
 out-of-range select falls back to bank zero, and check reset and per-instance
@@ -1819,7 +1825,7 @@ recognizable-title acceptance. Missing checkpoints and early exits fail boundedl
 
 ## Disabled command-NMI control
 
-The synthetic `mvs_board_behavior` fixture leaves audio NMI disabled while the
+The synthetic `mvs_board_sound` fixture leaves audio NMI disabled while the
 main-side command latch is pending. After a deterministic guest wait, the
 command remains pending, the reply stays at its initial value, and the Z80
 handler's sound-RAM sentinel is untouched. The guest then enables NMI through
