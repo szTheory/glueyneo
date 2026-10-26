@@ -2348,6 +2348,19 @@ gn_status gn_test_mvs_machine_state_read(
     memset(out_state, 0, sizeof(*out_state));
     if (instance->image == NULL || instance->image->mvs_region_count == 0u)
         return GN_STATUS_INVALID_STATE;
+    const gn_image *image = instance->image;
+    out_state->frame_count = image->mvs_frame_count;
+    out_state->frame_cycle = image->mvs_frame_cycle;
+    out_state->frame_cycle_carry = image->mvs_frame_cycle_carry;
+    out_state->watchdog_pet_count = image->mvs_watchdog_pet_count;
+    out_state->watchdog_reset_count = image->mvs_watchdog_reset_count;
+    out_state->watchdog_remaining_cycles = image->mvs_watchdog_remaining_cycles;
+    out_state->irq_pending_mask = image->mvs_irq_pending_mask;
+    out_state->animation_counter = image->mvs_video_auto_animation_counter;
+    out_state->animation_frame_counter =
+        image->mvs_video_auto_animation_frame_counter;
+    out_state->animation_speed = image->mvs_video_auto_animation_speed;
+    out_state->animation_disabled = image->mvs_video_auto_animation_disabled;
     return GN_STATUS_OK;
 }
 
