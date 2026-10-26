@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import re
 import struct
 import subprocess
 import sys
+import threading
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -19,7 +22,107 @@ EXPECTED = {"A": "123456789abc", "B": "a1b2c3d4e5f6"}
 LEGACY_FIXTURE_BYTES = 67_108_976
 LEGACY_FIXTURE_SHA256 = "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690"
 CHILD_TIMEOUT_SECONDS = 15
+CHILD_OUTPUT_LIMIT_BYTES = 1024 * 1024
 DOC_OBSERVATIONS: dict[str, object] = {}
+
+
+@dataclass(frozen=True)
+class BoundedChildResult:
+    returncode: int
+    stdout: str
+    stderr: str
+    timed_out: bool
+    output_limited: bool
+    reaped: bool
+
+
+def _run_bounded_child(
+    command: list[str], *, timeout_seconds: float = CHILD_TIMEOUT_SECONDS,
+    output_limit_bytes: int = CHILD_OUTPUT_LIMIT_BYTES,
+    input_bytes: bytes | None = None,
+) -> BoundedChildResult:
+    if timeout_seconds <= 0 or output_limit_bytes < 128:
+        raise ValueError("child timeout and output limit must be positive and bounded")
+    child = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+    streams = (child.stdout, child.stderr)
+    captured = [bytearray(), bytearray()]
+    observed = [0, 0]
+    output_overrun = threading.Event()
+
+    def drain(index: int) -> None:
+        stream = streams[index]
+        assert stream is not None
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                return
+            observed[index] += len(chunk)
+            remaining = output_limit_bytes - len(captured[index])
+            if remaining > 0:
+                captured[index].extend(chunk[:remaining])
+            if observed[index] > output_limit_bytes:
+                output_overrun.set()
+
+    readers = [threading.Thread(target=drain, args=(index,), daemon=True)
+               for index in range(2)]
+    for reader in readers:
+        reader.start()
+
+    if input_bytes is not None and child.stdin is not None:
+        try:
+            child.stdin.write(input_bytes)
+            child.stdin.flush()
+        except BrokenPipeError:
+            pass
+        finally:
+            child.stdin.close()
+
+    deadline = time.monotonic() + timeout_seconds
+    timed_out = False
+    while child.poll() is None:
+        if output_overrun.is_set():
+            break
+        if time.monotonic() >= deadline:
+            timed_out = True
+            break
+        time.sleep(0.005)
+
+    output_limited = output_overrun.is_set()
+    if child.poll() is None and (timed_out or output_limited):
+        try:
+            child.terminate()
+        except ProcessLookupError:
+            pass
+        try:
+            child.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+    returncode = child.wait()
+    for reader in readers:
+        reader.join(timeout=1.0)
+    output_limited = output_overrun.is_set()
+
+    reason = "output limit" if output_limited else "timeout" if timed_out else None
+    stderr_bytes = bytes(captured[1])
+    if reason is not None:
+        marker = f"\n[child terminated for {reason}; captured output is bounded]\n".encode()
+        marker = marker[:output_limit_bytes]
+        stderr_bytes = stderr_bytes[:output_limit_bytes - len(marker)] + marker
+    return BoundedChildResult(
+        returncode=returncode,
+        stdout=bytes(captured[0]).decode("utf-8", errors="replace"),
+        stderr=stderr_bytes.decode("utf-8", errors="replace"),
+        timed_out=timed_out,
+        output_limited=output_limited,
+        reaped=child.returncode is not None,
+    )
 
 
 class SaveProcessTests(unittest.TestCase):
@@ -30,13 +133,8 @@ class SaveProcessTests(unittest.TestCase):
             hashes = []
             for index in range(2):
                 fixture = Path(directory) / f"save-{index}.gnmv"
-                result = subprocess.run(
-                    [str(self.runner), "--write-fixture", str(fixture)],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=CHILD_TIMEOUT_SECONDS,
-                )
+                result = _run_bounded_child(
+                    [str(self.runner), "--write-fixture", str(fixture)])
                 self.assertEqual(0, result.returncode,
                                  f"save.fixture-generation: {result.stdout}"
                                  f"{result.stderr}")
@@ -49,12 +147,46 @@ class SaveProcessTests(unittest.TestCase):
                 "fixture_bytes": LEGACY_FIXTURE_BYTES,
                 "fixture_sha256": hashes[0],
                 "child_timeout_seconds": CHILD_TIMEOUT_SECONDS,
+                "child_output_bound_bytes": CHILD_OUTPUT_LIMIT_BYTES,
             })
+
+    def test_child_output_flood_is_terminated_and_reaped_with_bounded_capture(self) -> None:
+        flood = (
+            "import os\n"
+            "block = b'x' * 65536\n"
+            "while True:\n"
+            "    os.write(1, block)\n"
+            "    os.write(2, block)\n"
+        )
+        result = _run_bounded_child(
+            [sys.executable, "-c", flood], timeout_seconds=5,
+            output_limit_bytes=4096)
+        self.assertTrue(result.output_limited, "save.child-output-limit-enforced")
+        self.assertFalse(result.timed_out, "save.child-output-overrun-is-not-timeout")
+        self.assertTrue(result.reaped, "save.child-output-child-reaped")
+        self.assertNotEqual(0, result.returncode, "save.child-output-child-terminated")
+        self.assertLessEqual(len(result.stdout.encode("utf-8")), 4096,
+                             "save.child-output-capture-bound")
+        self.assertLessEqual(len(result.stderr.encode("utf-8")), 4096,
+                             "save.child-error-capture-bound")
+        self.assertIn("output limit", result.stderr, "save.child-output-limit-diagnostic")
+
+        timed_out = _run_bounded_child(
+            [sys.executable, "-c",
+             "import time; print('bounded-timeout-prefix', flush=True); time.sleep(5)"],
+            timeout_seconds=0.1, output_limit_bytes=128)
+        self.assertTrue(timed_out.timed_out, "save.child-timeout-enforced")
+        self.assertTrue(timed_out.reaped, "save.child-timeout-child-reaped")
+        self.assertLessEqual(len(timed_out.stdout.encode("utf-8")), 128,
+                             "save.child-timeout-output-bound")
+        self.assertLessEqual(len(timed_out.stderr.encode("utf-8")), 128,
+                             "save.child-timeout-error-bound")
+        self.assertIn("bounded-timeout-prefix", timed_out.stdout)
 
     def run_child(
         self, mode: str, value: str, save_file: Path, *, no_import: bool = False,
         fail_after_rename: bool = False, resolve_action: str | None = None,
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
         if no_import:
@@ -63,19 +195,13 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-fail-after-rename")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=CHILD_TIMEOUT_SECONDS,
-        )
-        self.assertLessEqual(len(result.stdout), 1024 * 1024, "save.child-output-bound")
-        self.assertLessEqual(len(result.stderr), 1024 * 1024, "save.child-error-bound")
+        result = _run_bounded_child(command)
+        self.assertFalse(result.timed_out, result.stderr or "save.child-timeout")
+        self.assertFalse(result.output_limited, result.stderr or "save.child-output-bound")
         return result
 
     @staticmethod
-    def observation(child: subprocess.CompletedProcess[str]) -> dict[str, object]:
+    def observation(child: BoundedChildResult) -> dict[str, object]:
         line = next((line for line in child.stdout.splitlines()
                      if line.startswith("SAVE_OBSERVATION ")), None)
         if line is None:
@@ -178,7 +304,7 @@ class SaveProcessTests(unittest.TestCase):
             })
 
     def assert_guest_output_control_fails(
-        self, child: subprocess.CompletedProcess[str]
+        self, child: BoundedChildResult
     ) -> None:
         self.assertEqual(1, child.returncode, child.stdout + child.stderr)
         self.assertIn("ASSERTION FAILED save.guest-output", child.stderr)
@@ -784,9 +910,11 @@ def _check_measurements(
         "host_stage_trace": str(observations["host_stage_trace"]),
         "writer_reader_process_pairs": str(len(observations["writers"])),
         "child_timeout_bound_seconds": str(observations["child_timeout_seconds"]),
+        "child_output_bound_bytes": str(observations["child_output_bound_bytes"]),
     }
     expected_status = {claim: "measured" for claim in expected}
     expected_status["child_timeout_bound_seconds"] = "bound"
+    expected_status["child_output_bound_bytes"] = "bound"
     pending = []
     for claim, value in expected.items():
         row = by_claim.get(claim)

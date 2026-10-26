@@ -188,6 +188,9 @@ executed or that the Darwin commit protocol is supported elsewhere.
 
 The direct process witness verifies the table against its emitted host-stage
 trace, writer exit, fresh reader, shared media identity, and exact guest output.
+Its Python supervisor drains stdout and stderr concurrently into fixed byte
+buffers, terminates and reaps a child when either output cap is exceeded, and
+also retains only bounded prefixes when a child times out.
 It does not prove generic filesystem guarantees, universal power-loss survival,
 multi-writer conflict handling, or hardware behavior. See
 [`tests/fixture/ORACLE.md`](../tests/fixture/ORACLE.md#native-mvs-save-diagnostic-guest)
@@ -203,6 +206,7 @@ for the original guest and its emulator-only assertion ancestry.
 | `host_stage_trace` | measured | `temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack` |
 | `writer_reader_process_pairs` | measured | 2 |
 | `child_timeout_bound_seconds` | bound | 15 |
+| `child_output_bound_bytes` | bound | 1,048,576 |
 | `peak_restore_staging_bytes` | pending | Not measured by this save-process witness |
 | `interrupted_commit_recovery` | pending | Broader boundary and recovery plans remain outstanding |
 | `physical_board_or_game_save_behavior` | pending | No physical or commercial-game evidence is included |
