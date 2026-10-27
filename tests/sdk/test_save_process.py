@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import select
 import struct
 import subprocess
 import sys
@@ -216,6 +217,88 @@ class SaveProcessTests(unittest.TestCase):
         self.assertFalse(result.timed_out, result.stderr or "save.child-timeout")
         self.assertFalse(result.output_limited, result.stderr or "save.child-output-bound")
         return result
+
+    def run_child_to_stage(
+        self, value: str, save_file: Path, stage_name: str, *, release: bool,
+        barrier_ordering: bool = False, obsolete_publication: bool = False,
+    ) -> tuple[str | None, BoundedChildResult]:
+        notify_read, notify_write = os.pipe()
+        release_read, release_write = os.pipe()
+        command = [str(self.runner), "--mode", "write", "--value", value,
+                   "--save-file", str(save_file), "--test-stage-name", stage_name,
+                   "--test-stage-notify-fd", str(notify_write),
+                   "--test-stage-release-fd", str(release_read)]
+        if stage_name == "partial-write":
+            command.extend(("--test-short-write-limit", "4096"))
+        if barrier_ordering:
+            command.append("--test-barrier-ordering")
+        if obsolete_publication:
+            command.append("--test-control-obsolete-publication")
+        child = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, bufsize=0,
+            pass_fds=(notify_write, release_read),
+        )
+        os.close(notify_write)
+        os.close(release_read)
+        streams = (child.stdout, child.stderr)
+        captured = [bytearray(), bytearray()]
+        overrun = threading.Event()
+
+        def drain(index: int) -> None:
+            stream = streams[index]
+            assert stream is not None
+            while True:
+                chunk = stream.read(64 * 1024)
+                if not chunk:
+                    return
+                remaining = CHILD_OUTPUT_LIMIT_BYTES - len(captured[index])
+                if remaining > 0:
+                    captured[index].extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    overrun.set()
+
+        readers = [threading.Thread(target=drain, args=(index,), daemon=True)
+                   for index in range(2)]
+        for reader in readers:
+            reader.start()
+        ready, _, _ = select.select([notify_read], [], [], CHILD_TIMEOUT_SECONDS)
+        notified_stage = None
+        timed_out = not ready and child.poll() is None
+        if ready:
+            stage_line = os.read(notify_read, 128).decode("ascii", errors="replace")
+            notified_stage = stage_line.rstrip("\n")
+            if release:
+                os.write(release_write, b"R")
+            else:
+                child.terminate()
+        elif child.poll() is None:
+            child.terminate()
+        os.close(notify_read)
+        os.close(release_write)
+        if child.poll() is None:
+            try:
+                child.wait(timeout=CHILD_TIMEOUT_SECONDS if release else 0.25)
+            except subprocess.TimeoutExpired:
+                timed_out = release
+                child.kill()
+                child.wait()
+        returncode = child.wait()
+        for reader in readers:
+            reader.join(timeout=1.0)
+        limited = overrun.is_set()
+        suffix = b"\n[child terminated at stage or bound; capture is bounded]\n"
+        stderr_bytes = bytes(captured[1])
+        if timed_out or limited:
+            stderr_bytes = stderr_bytes[:CHILD_OUTPUT_LIMIT_BYTES - len(suffix)] + suffix
+        return notified_stage, BoundedChildResult(
+            returncode=returncode,
+            stdout=bytes(captured[0]).decode("utf-8", errors="replace"),
+            stderr=stderr_bytes.decode("utf-8", errors="replace"),
+            timed_out=timed_out,
+            output_limited=limited,
+            reaped=child.returncode is not None,
+        )
 
     @staticmethod
     def observation(child: BoundedChildResult) -> dict[str, object]:
@@ -538,6 +621,132 @@ class SaveProcessTests(unittest.TestCase):
                 "returncode": child.returncode,
                 "assertion": "save.no-false-ack",
                 "readable_value": self._slot_value(save_file),
+            }
+
+    def test_stage_gate_notifies_after_real_file_close(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-stage-red-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            observed_stage, child = self.run_child_to_stage(
+                "A", save_file, "file-close", release=False)
+            self.assertEqual("file-close", observed_stage,
+                             "save.stage-gate-before-file-rename")
+            self.assertTrue(child.reaped, child.stderr)
+            self.assertNotEqual(0, child.returncode)
+
+    def test_killed_stage_writers_recover_only_authoritative_target(self) -> None:
+        before_rename = {"temp-created", "partial-write", "write",
+                         "file-fullfsync", "file-close"}
+        stages = ("temp-created", "partial-write", "write", "file-fullfsync",
+                  "file-close", "rename", "directory-fsync", "directory-close",
+                  "protocol-complete", "ack")
+        cases = []
+        for prior_a in (False, True):
+            for stage_name in stages:
+                with self.subTest(prior_a=prior_a, stage=stage_name), \
+                        tempfile.TemporaryDirectory(prefix="glueyneo-save-kill-stage-") as directory:
+                    save_file = Path(directory) / "slot.gnsave"
+                    if prior_a:
+                        baseline = self.run_child("write", "A", save_file)
+                        self.assertEqual(0, baseline.returncode,
+                                         baseline.stdout + baseline.stderr)
+                    observed_stage, killed = self.run_child_to_stage(
+                        "B", save_file, stage_name, release=False)
+                    self.assertEqual(stage_name, observed_stage,
+                                     f"save.recovery-stage-notified-{stage_name}")
+                    self.assertTrue(killed.reaped,
+                                    f"save.recovery-writer-reaped-{stage_name}")
+                    self.assertFalse(killed.timed_out,
+                                     f"save.recovery-stage-not-a-timeout-{stage_name}")
+                    self.assertFalse(killed.output_limited,
+                                     f"save.recovery-stage-output-bounded-{stage_name}")
+                    self.assertNotEqual(0, killed.returncode,
+                                        f"save.recovery-writer-terminated-{stage_name}")
+                    post_rename = stage_name not in before_rename
+                    expected_disk = "B" if post_rename else ("A" if prior_a else None)
+                    if expected_disk is None:
+                        self.assertFalse(save_file.exists(),
+                                         f"save.recovery-first-create-remains-absent-{stage_name}")
+                    else:
+                        self.assertEqual(expected_disk, self._slot_value(save_file),
+                                         f"save.recovery-authoritative-{stage_name}")
+                    orphans = sorted(save_file.parent.glob(save_file.name + ".tmp.*"))
+                    self.assertLessEqual(len(orphans), 1,
+                                         f"save.recovery-one-orphan-bound-{stage_name}")
+                    reader_value = expected_disk or "A"
+                    reader = self.run_child("read", reader_value, save_file)
+                    self.assertEqual(0, reader.returncode,
+                                     reader.stdout + reader.stderr)
+                    reader_observation = self.observation(reader)
+                    expected_startup = "readable" if expected_disk else "missing"
+                    self.assertEqual(expected_startup,
+                                     reader_observation["startup_read_result"],
+                                     f"save.recovery-fresh-reader-{stage_name}")
+                    expected_output = EXPECTED[expected_disk] if expected_disk else "000000000000"
+                    self.assertEqual(expected_output,
+                                     reader.stdout.split("save.guest-output=")[-1].splitlines()[0],
+                                     f"save.recovery-target-only-{stage_name}")
+                    cases.append({"prior_a": prior_a, "stage": stage_name,
+                                  "authoritative": expected_disk or "missing",
+                                  "orphan_count": len(orphans), "reader": "fresh"})
+        self.assertEqual(20, len(cases), "save.recovery-stage-case-denominator")
+        DOC_OBSERVATIONS["recovery_kill_cases"] = cases
+
+    def test_host_barriers_serialize_old_a_before_restored_branch_b(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-barrier-order-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            stage, writer = self.run_child_to_stage(
+                "A", save_file, "file-close", release=True,
+                barrier_ordering=True)
+            self.assertEqual("file-close", stage, "save.barrier-stage-handshake")
+            self.assertFalse(writer.timed_out, writer.stderr)
+            self.assertFalse(writer.output_limited, writer.stderr)
+            self.assertTrue(writer.reaped, writer.stderr)
+            self.assertEqual(0, writer.returncode, writer.stdout + writer.stderr)
+            observation = self.observation(writer)
+            self.assertEqual((1 << 6) - 1, observation["barrier_probe_mask"],
+                             "save.transition-six-barrier-denominator")
+            self.assertEqual("committed", observation["host_outcome"])
+            self.assertEqual("B", self._slot_value(save_file),
+                             "save.disk-latest-branch")
+            reader = self.run_child("read", "B", save_file)
+            self.assertEqual(0, reader.returncode, reader.stdout + reader.stderr)
+            self.assertEqual(EXPECTED["B"],
+                             reader.stdout.split("save.guest-output=")[-1].splitlines()[0],
+                             "save.disk-latest-branch")
+            DOC_OBSERVATIONS["barrier_ordering"] = {
+                "barrier_mask": observation["barrier_probe_mask"],
+                "latest_disk_value": self._slot_value(save_file),
+                "fresh_reader_value": EXPECTED["B"],
+            }
+
+    def test_obsolete_publication_control_fails_disk_latest_branch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-obsolete-control-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            stage, writer = self.run_child_to_stage(
+                "A", save_file, "file-close", release=True,
+                barrier_ordering=True, obsolete_publication=True)
+            self.assertEqual("file-close", stage, "save.obsolete-stage-handshake")
+            self.assertFalse(writer.timed_out, writer.stderr)
+            self.assertFalse(writer.output_limited, writer.stderr)
+            self.assertTrue(writer.reaped, writer.stderr)
+            self.assertEqual(0, writer.returncode, writer.stdout + writer.stderr)
+            observation = self.observation(writer)
+            self.assertEqual((1 << 6) - 1, observation["barrier_probe_mask"],
+                             "save.obsolete-control-barriers-were-probed")
+            self.assertEqual("outcome_uncertain",
+                             observation["obsolete_publication_outcome"])
+            self.assertEqual(1, observation["obsolete_stale_ack_rejected"],
+                             "save.obsolete-control-stale-ack-still-rejected")
+            self.assertEqual("A", self._slot_value(save_file),
+                             "save.obsolete-control-landed-old-a-last")
+            reader = self.run_child("read", "B", save_file,
+                                    disk_latest_branch_control=True)
+            self.assertEqual(1, reader.returncode, reader.stdout + reader.stderr)
+            self.assertIn("ASSERTION FAILED save.disk-latest-branch", reader.stderr)
+            DOC_OBSERVATIONS["obsolete_publication_control"] = {
+                "assertion": "save.disk-latest-branch",
+                "stale_ack_rejected": observation["obsolete_stale_ack_rejected"],
+                "final_disk_value": self._slot_value(save_file),
             }
 
     def test_uncertain_rename_requires_explicit_discard_to_drop_pending_work(self) -> None:
@@ -1274,9 +1483,13 @@ def _check_uncertain_transaction(
     for needle in ("explicitly chooses", "do not ack", "unresolved data loss"):
         _docs_require(needle in discard_text, "save.docs-host-order",
                       f"{path} discard row: missing {needle!r}")
-    _docs_require("process-interruption recovery remains pending for plan 05-03" in
-                  documents[path].lower(), "save.docs-host-order",
-                  f"{path}: interruption recovery is not marked pending")
+    recovery_docs = documents[path].lower()
+    for needle in ("process-interruption recovery is exercised", "pipe-gated live writer",
+                   "distinct fresh reader", "ignores every orphan temp",
+                   "six transition barriers", "save.disk-latest-branch",
+                   "do not prove power-loss survival"):
+        _docs_require(needle in recovery_docs, "save.docs-host-order",
+                      f"{path}: interruption evidence is missing {needle!r}")
 
     source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
         encoding="utf-8")
@@ -1304,6 +1517,41 @@ def _check_uncertain_transaction(
     resolve_body = _c_function_body(source, "host_resolve_uncertain_transaction",
                                     "save.docs-host-order")
     process_body = _c_function_body(source, "run_process", "save.docs-host-order")
+    transition_body = _c_function_body(host_source, "save_host_before_transition",
+                                       "save.docs-host-order")
+    for field in ("transaction->active == 0", "transaction->publication_in_flight == 0",
+                  "transaction->unresolved == 0"):
+        _docs_require(field in transition_body, "save.docs-host-order",
+                      f"host transition barrier omits {field!r}")
+    for name, call in {
+        "save_host_restore": "gn_state_restore_v1",
+        "save_host_renew_scope": "gn_mvs_save_scope_renew_v1",
+        "save_host_unload": "gn_unload_checked_v1",
+        "save_host_destroy": "gn_destroy_checked_v1",
+    }.items():
+        wrapper = _c_function_body(host_source, name, "save.docs-host-order")
+        _docs_require("save_host_before_transition(transaction)" in wrapper and
+                      call in wrapper,
+                      "save.docs-host-order",
+                      f"{name} must gate its checked core transition")
+    slot_wrapper = _c_function_body(host_source, "save_host_change_slot",
+                                    "save.docs-host-order")
+    replacement_wrapper = _c_function_body(host_source, "save_host_replace",
+                                            "save.docs-host-order")
+    _docs_require("save_host_before_transition(transaction)" in slot_wrapper and
+                  "save_host_before_transition(transaction)" in replacement_wrapper,
+                  "save.docs-host-order", "slot and content replacement bypass host barrier")
+    gate_callback = _c_function_body(source, "save_stage_gate_callback",
+                                     "save.docs-host-order")
+    python_source = (Path(__file__).resolve().read_text(encoding="utf-8"))
+    _docs_require("read(gate->release_fd" in gate_callback and
+                  "write(descriptor" in _c_function_body(source, "stage_write_all",
+                                                           "save.docs-host-order") and
+                  "select.select([notify_read]" in python_source and
+                  "pass_fds=(notify_write, release_read)" in python_source and
+                  "child.terminate()" in python_source,
+                  "save.docs-host-order",
+                  "recovery must use explicit parent-controlled pipes and terminate a live writer")
     _docs_require("save_host_publish(transaction, 1)" in retry_body and
                   "transaction->stages[stage_base] = '\\0';" in retry_body and
                   "F_FULLFSYNC" in publish_body and "write(" in write_body and
@@ -1357,7 +1605,19 @@ def _check_uncertain_transaction(
                   "ack" not in discarded["stages"].split(","),
                   "save.docs-host-order",
                   "explicit discard must preserve unresolved status and never ACK")
-    return len(rows) + 12
+    barrier = observations["barrier_ordering"]
+    _docs_require(barrier["barrier_mask"] == (1 << 6) - 1 and
+                  barrier["latest_disk_value"] == "B" and
+                  barrier["fresh_reader_value"] == EXPECTED["B"],
+                  "save.docs-host-order",
+                  "ordered restored branch B did not survive fresh-process recovery")
+    obsolete = observations["obsolete_publication_control"]
+    _docs_require(obsolete["assertion"] == "save.disk-latest-branch" and
+                  obsolete["stale_ack_rejected"] == 1 and
+                  obsolete["final_disk_value"] == "A",
+                  "save.docs-host-order",
+                  "obsolete publication control failed to isolate the disk oracle from stale ACK")
+    return len(rows) + 24
 
 
 def check_save_docs(
@@ -1469,6 +1729,15 @@ def main() -> int:
                 "test_short_writes_and_eintr_publish_exact_bytes",
                 "test_false_ack_control_fails_when_published_bytes_are_readable",
                 "test_uncertain_retry_survives_repeated_sync_failures",
+            )
+        )
+    elif args.mode == "recovery":
+        suite = unittest.TestSuite(
+            SaveProcessTests(name) for name in (
+                "test_stage_gate_notifies_after_real_file_close",
+                "test_killed_stage_writers_recover_only_authoritative_target",
+                "test_host_barriers_serialize_old_a_before_restored_branch_b",
+                "test_obsolete_publication_control_fails_disk_latest_branch",
             )
         )
     elif args.mode == "process":
