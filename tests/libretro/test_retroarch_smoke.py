@@ -653,6 +653,28 @@ class ActiveSceneObservationTests(unittest.TestCase):
         services.CGEventPost.assert_not_called()
         services.CFRelease.assert_called_once_with(123)
 
+    def test_owned_mouse_click_targets_process_and_releases_both_events(self):
+        self.assertTrue(callable(getattr(smoke, "post_owned_mouse_click", None)),
+                        "owned window dismissal needs a process-targeted mouse helper")
+        services = mock.Mock()
+        services.CGEventCreateMouseEvent.side_effect = [101, 102]
+        with mock.patch.object(smoke, "_keyboard_services", return_value=services):
+            smoke.post_owned_mouse_click(4321, 486, 620)
+
+        calls = services.CGEventCreateMouseEvent.call_args_list
+        self.assertEqual([call.args[1] for call in calls],
+                         [smoke.CG_LEFT_MOUSE_DOWN, smoke.CG_LEFT_MOUSE_UP])
+        for call in calls:
+            self.assertEqual(call.args[0], None)
+            self.assertEqual(call.args[2].x, 486)
+            self.assertEqual(call.args[2].y, 620)
+            self.assertEqual(call.args[3], smoke.CG_LEFT_MOUSE_BUTTON)
+        self.assertEqual(services.CGEventPostToPid.call_args_list,
+                         [mock.call(4321, 101), mock.call(4321, 102)])
+        services.CGEventPost.assert_not_called()
+        self.assertEqual(services.CFRelease.call_args_list,
+                         [mock.call(101), mock.call(102)])
+
     def test_owned_readback_error_is_not_treated_as_focus_loss(self):
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
              mock.patch.object(smoke, "frontmost_pid", side_effect=smoke.SmokeBlocked("input","readback unavailable")), \
