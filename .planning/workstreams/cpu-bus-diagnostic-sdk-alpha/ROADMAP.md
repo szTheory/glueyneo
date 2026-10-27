@@ -107,11 +107,11 @@ Plans:
   3. A user can exercise full historical-SRAM restoration and the named current-SRAM-preservation setting separately, including relevant load/undo behavior. Evidence identifies which policy permits exact historical continuation, how later frontend disk writes behave, and why the conventional SAVE_RAM interface supplies neither native ACK safety nor strict malformed-save-file/crash-atomic guarantees.
   4. A consumer can distinguish native state payloads from frontend file containers and exact emitted native output from already displayed frames or queued device audio. Actual frontend evidence names its tested configuration; public fixture tests and the existing private MVS scenario remain separate and establish no broader frontend/platform claim.
 
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 06-01-PLAN.md — Direct native GNST and retained SRAM callback contracts
+- [x] 06-01-PLAN.md — Direct native GNST and retained SRAM callback contracts
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-02-PLAN.md — Rejection, OOM, lifetime and isolation at the adapter seam
@@ -154,7 +154,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
-| 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
+| 06. RetroArch continuation and save policies | v0.2 | 1/5 | In Progress | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
 **Next step:** `$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. No Phase 06 work has started.
