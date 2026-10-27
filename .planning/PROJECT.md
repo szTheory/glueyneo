@@ -18,9 +18,9 @@ Planning milestone **v0.1 — CPU/bus diagnostic SDK alpha** was archived on 202
 [cpu-bus-diagnostic-sdk-alpha roadmap](workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md).
 Phase 04 native continuation is accepted at `66004aeb25a28aeb3a572865e7097f24cb4da5fc`:
 5/5 goal truths, 31/31 automated UAT checks and zero required human verification.
-Phase 05 execution is underway for durable MVS backup RAM: plans 05-01 through
-05-03 are executed, with native receipt/lifecycle, host fault/recovery and bounded
-integration evidence; plan 05-04 and phase acceptance remain pending. Actual RetroArch
+Phase 05 plans 05-01 through 05-04 are executed for durable MVS backup RAM,
+with native receipt/lifecycle, host fault/recovery, recurring verification and
+independent review evidence; phase acceptance remains pending. Actual RetroArch
 continuation/save policies follow in Phase 06, then source-bound SDK delivery
 with AUD-02/03 repairs in Phase 07. These phase-level capabilities remain unqualified.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
