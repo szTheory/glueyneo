@@ -186,6 +186,113 @@ class SaveRegistrationTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
                 VERIFY._portable_save_docs_counts({path: candidate})
 
+    def test_portable_host_binds_all_supporting_save_contract_tables(self) -> None:
+        def duplicate_row(document: str, heading: str, marker: str) -> str:
+            lines = document.splitlines()
+            heading_index = next(index for index, line in enumerate(lines)
+                                 if line.lstrip("# ").strip() == heading)
+            table_index = next(index for index in range(heading_index + 1, len(lines))
+                               if lines[index].lstrip().startswith("|"))
+            row_index = next(index for index in range(table_index, len(lines))
+                             if marker in lines[index])
+            lines.insert(row_index + 1, lines[row_index])
+            return "\n".join(lines) + "\n"
+
+        def extra_row(document: str, heading: str, row: str) -> str:
+            lines = document.splitlines()
+            heading_index = next(index for index, line in enumerate(lines)
+                                 if line.lstrip("# ").strip() == heading)
+            table_index = next(index for index in range(heading_index + 1, len(lines))
+                               if lines[index].lstrip().startswith("|"))
+            table_end = next(index for index in range(table_index, len(lines))
+                             if not lines[index].lstrip().startswith("|"))
+            lines.insert(table_end, row)
+            return "\n".join(lines) + "\n"
+
+        def replace_cell(document: str, heading: str, key_column: str,
+                         key_value: str, value_column: str, replacement: str) -> str:
+            lines = document.splitlines()
+            heading_index = next(index for index, line in enumerate(lines)
+                                 if line.lstrip("# ").strip() == heading)
+            table_index = next(index for index in range(heading_index + 1, len(lines))
+                               if lines[index].lstrip().startswith("|"))
+            headers = [cell.strip().strip("`") for cell in
+                       lines[table_index].strip().strip("|").split("|")]
+            key_index = headers.index(key_column)
+            value_index = headers.index(value_column)
+            row_index = next(index for index in range(table_index + 1, len(lines))
+                             if lines[index].lstrip().startswith("|") and
+                             lines[index].strip().strip("|").split("|")[key_index]
+                             .strip().strip("`") == key_value.strip("`"))
+            cells = [cell.strip() for cell in lines[row_index].strip().strip("|").split("|")]
+            cells[value_index] = replacement
+            lines[row_index] = "| " + " | ".join(cells) + " |"
+            return "\n".join(lines) + "\n"
+
+        def remove_row(document: str, heading: str, key_column: str,
+                       key_value: str) -> str:
+            lines = document.splitlines()
+            heading_index = next(index for index, line in enumerate(lines)
+                                 if line.lstrip("# ").strip() == heading)
+            table_index = next(index for index in range(heading_index + 1, len(lines))
+                               if lines[index].lstrip().startswith("|"))
+            headers = [cell.strip().strip("`") for cell in
+                       lines[table_index].strip().strip("|").split("|")]
+            key_index = headers.index(key_column)
+            row_index = next(index for index in range(table_index + 1, len(lines))
+                             if lines[index].lstrip().startswith("|") and
+                             lines[index].strip().strip("|").split("|")[key_index]
+                             .strip().strip("`") == key_value.strip("`"))
+            del lines[row_index]
+            return "\n".join(lines) + "\n"
+
+        cases = {
+            "docs/native-state.md": (
+                "Durable save compatibility field",
+                "Loaded profile", "GN_MVS_PROFILE_MSX",
+                "| `Another profile` | 9 | Unqualified transfer |",
+                replace_cell(
+                    (ROOT / "docs/native-state.md").read_text(encoding="utf-8"),
+                    "Durable save compatibility field", "Loaded profile",
+                    "GN_MVS_PROFILE_MSX", "Meaning", "No durable-save transfer"),
+            ),
+            "docs/state-inventory.md": (
+                "MVS save lineage and snapshot exclusion",
+                "Owner item", "`gn_image.save_owner`",
+                "| `unexpected_save_owner` | Host | No | No | Extra durable owner |",
+                replace_cell(
+                    (ROOT / "docs/state-inventory.md").read_text(encoding="utf-8"),
+                    "MVS save lineage and snapshot exclusion", "Owner item",
+                    "`gn_image.mvs_save_ram` contents", "GNSV durable bytes", "No"),
+            ),
+            "docs/ownership-and-errors.md": (
+                "MVS durable save boundaries",
+                "Operation", "Receipt ACK",
+                "| Unexpected operation | None | Not a durable save contract |",
+                replace_cell(
+                    (ROOT / "docs/ownership-and-errors.md").read_text(encoding="utf-8"),
+                    "MVS durable save boundaries", "Operation", "Receipt ACK",
+                    "Ownership or error effect", "Clears dirty for any receipt"),
+            ),
+        }
+        with mock.patch.object(VERIFY, "verify_save_fixture_rights", return_value=1), \
+                mock.patch.object(
+                    VERIFY, "save_source_identity",
+                    return_value="930b709e0cb1fed8f75acba8c44e9154145d034db0e9e15babc112e97dd82bb3"):
+            for path, (heading, key_column, row_marker, extra, contradiction) in cases.items():
+                document = (ROOT / path).read_text(encoding="utf-8")
+                missing = remove_row(document, heading, key_column, row_marker)
+                mutations = {
+                    "missing row": missing,
+                    "duplicate row": duplicate_row(document, heading, row_marker),
+                    "extra row": extra_row(document, heading, extra),
+                    "contradictory row": contradiction,
+                }
+                for name, candidate in mutations.items():
+                    with self.subTest(path=path, mutation=name), self.assertRaisesRegex(
+                            VERIFY.VerificationError, "save.docs-ownership"):
+                        VERIFY._portable_save_docs_counts({path: candidate})
+
     def test_save_host_posix_headers_are_inside_the_darwin_guard(self) -> None:
         source = (ROOT / "tests/sdk/save_host.c").read_text(encoding="utf-8")
         guard = source.index("#if defined(__APPLE__) && defined(F_FULLFSYNC)")
