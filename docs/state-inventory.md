@@ -7,7 +7,8 @@ profile-specific CPU, memory, board, sound, and YM2610 sections; the field map
 below identifies what is persisted, rebuilt, retained from the destination, or
 cleared at a successful restore. The separate MVS save owner is lifecycle
 metadata, not guest state; [`native-save.md`](native-save.md) defines its
-durable-transfer contract. The byte map, compatibility rules, exact
+durable-transfer contract, measured Darwin/APFS writer stages, and unqualified
+host/power-loss boundaries. The byte map, compatibility rules, exact
 fixture-size calculation, and derived staging/work bounds are in
 [`native-state.md`](native-state.md). This is implementation evidence for the
 bounded first-party fixture, not a broad hardware-fidelity claim.

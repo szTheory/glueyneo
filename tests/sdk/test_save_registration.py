@@ -137,6 +137,7 @@ class SaveRegistrationTests(unittest.TestCase):
             "writers": [{}, {}],
             "child_timeout_seconds": 15,
             "child_output_bound_bytes": 1_048_576,
+            "suite_critical_path_seconds": 12.0,
             "host_identity": "macOS 26.6.2 / Darwin 25.6.0 / APFS",
             "save_source_identity_sha256": "a" * 64,
             "guest_fixture_source_sha256": "b" * 64,
@@ -160,6 +161,7 @@ class SaveRegistrationTests(unittest.TestCase):
             "writer_reader_process_pairs": ("measured", "2"),
             "child_timeout_bound_seconds": ("bound", "15"),
             "child_output_bound_bytes": ("bound", "1048576"),
+            "save_suite_critical_path_bound_seconds": ("bound", "900"),
             "tested_host_identity": ("measured", str(observations["host_identity"])),
             "save_source_identity_sha256": ("measured", str(observations["save_source_identity_sha256"])),
             "guest_fixture_source_sha256": ("measured", str(observations["guest_fixture_source_sha256"])),
@@ -198,6 +200,17 @@ class SaveRegistrationTests(unittest.TestCase):
                 )
 
         check(document)
+        over_budget = dict(observations, suite_critical_path_seconds=900.01)
+        with self.assertRaises(DOCS.SaveDocsError) as captured:
+            with mock.patch.multiple(DOCS, **{name: mock.DEFAULT for name in patched_checks}):
+                for name in patched_checks:
+                    getattr(DOCS, name).return_value = 1
+                DOCS.check_save_docs(
+                    ROOT, over_budget, require_measured=True,
+                    _document_overrides={"docs/native-save.md": document},
+                    _run_mutations=False,
+                )
+        self.assertEqual(captured.exception.claim_id, "save.docs-measurements")
         mutations = {
             "omitted stage": DOCS._replace_table_row_cell(
                 document, "Measurements and pending evidence", "Claim", "host_stage_trace",

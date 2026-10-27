@@ -12,6 +12,11 @@ normalized media identity. These schemas are not durable saves or replay
 files. Their current tests do not establish cross-build compatibility or
 broad hardware fidelity.
 
+The separate MVS backup-RAM transfer uses `durable_save_id` and the GNSV v1
+contract in [`native-save.md`](native-save.md). It has its own owner, host
+publication protocol, and narrower measured host limits; GNST restore is not a
+disk commit.
+
 The caller owns capture storage and may overwrite or release it as soon as
 `gn_state_restore_v1` returns. The instance retains no caller buffer. Capture
 and restore do not run the guest, call external devices, read or write files,

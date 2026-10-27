@@ -1484,6 +1484,7 @@ def suite_save() -> dict[str, Any]:
             "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
             "unsupported_host_protocol": "Linux/Windows: native-only; host commit protocol unsupported",
             "host_qualification": "qualified",
+            "suite_critical_path_seconds": round(time.monotonic() - started, 6),
         })
         doc_counts = observation_module.check_save_docs(
             ROOT, observations, require_measured=True)

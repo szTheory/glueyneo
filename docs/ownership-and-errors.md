@@ -81,6 +81,8 @@ leaves the host outcome uncertain; keep the immutable exported bytes and block
 further lifecycle transitions until that outcome is resolved. The core itself
 does no filesystem I/O. The reference Darwin order and its limits are in
 [`native-save.md`](native-save.md#synchronous-host-commit-order).
+The measured Darwin/APFS syscall and process-interruption rows in that
+contract do not qualify other host filesystems or physical power-loss recovery.
 
 The checked `gn_load_mvs_v3_checked_v1`, `gn_unload_checked_v1`, and
 `gn_destroy_checked_v1` calls accept `GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED`

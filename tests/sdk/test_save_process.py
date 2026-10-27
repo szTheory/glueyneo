@@ -1437,6 +1437,7 @@ def _check_measurements(
         "writer_reader_process_pairs": str(len(observations["writers"])),
         "child_timeout_bound_seconds": str(observations["child_timeout_seconds"]),
         "child_output_bound_bytes": str(observations["child_output_bound_bytes"]),
+        "save_suite_critical_path_bound_seconds": "900",
     }
     for observation_key, claim in (
         ("host_identity", "tested_host_identity"),
@@ -1452,6 +1453,7 @@ def _check_measurements(
     expected_status = {claim: "measured" for claim in expected}
     expected_status["child_timeout_bound_seconds"] = "bound"
     expected_status["child_output_bound_bytes"] = "bound"
+    expected_status["save_suite_critical_path_bound_seconds"] = "bound"
     expected_status["unsupported_host_protocol"] = "bound"
     pending = []
     for claim, value in expected.items():
@@ -1481,6 +1483,13 @@ def _check_measurements(
                   "not qualified" in by_claim["physical_board_or_game_save_behavior"]["Value"].lower(),
                   "save.docs-measurements",
                   f"{path} row physical_board_or_game_save_behavior: physical power-loss scope must remain unqualified")
+    if "suite_critical_path_seconds" in observations:
+        try:
+            suite_seconds = float(observations["suite_critical_path_seconds"])
+        except (TypeError, ValueError):
+            suite_seconds = 0.0
+        _docs_require(0 < suite_seconds <= 900, "save.docs-measurements",
+                      f"{path}: observed save suite critical path {suite_seconds!r}s exceeds the 900s bound")
     intentionally_pending = {
         "peak_restore_staging_bytes", "interrupted_commit_recovery",
         "physical_board_or_game_save_behavior",

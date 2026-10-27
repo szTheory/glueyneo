@@ -289,11 +289,35 @@ for the original guest and its emulator-only assertion ancestry.
 | `writer_reader_process_pairs` | measured | 2 |
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
+| `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / apfs |
+| `save_source_identity_sha256` | measured | `b010108dd92392e6f988e1c63f941e6a17e5020155397bdc2216b634a2d06577` |
+| `guest_fixture_source_sha256` | measured | `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d` |
+| `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
+| `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync and close |
+| `host_fault_matrix_cases` | measured | 18 (9 syscall stages × first-create and A-to-B replacement) |
+| `unsupported_host_protocol` | bound | Linux/Windows: native-only; host commit protocol unsupported |
+| `save_suite_critical_path_bound_seconds` | bound | 900 |
 | `peak_restore_staging_bytes` | pending | Not measured by this save-process witness |
-| `interrupted_commit_recovery` | pending | Broader boundary and recovery plans remain outstanding |
-| `physical_board_or_game_save_behavior` | pending | No physical or commercial-game evidence is included |
+| `interrupted_commit_recovery` | pending | Process interruption is measured; physical power-loss recovery is not qualified |
+| `physical_board_or_game_save_behavior` | pending | Physical power loss and commercial board/game save behavior not qualified |
 
-The measurements above identify this exact original fixture and successful
-Darwin process path. Pending evidence remains unqualified; a future measured
-check must reject pending values rather than treating file identity as system
-support or cost evidence.
+The measured host row is macOS 26.6.2 on Darwin 25.6.0 using APFS. The save
+source identity binds the public API, instance owner, native host writer,
+receipt/lifecycle cases, and guest fixture; the separate guest-source hash and
+the immutable GNMV fixture size/hash bind the inputs. The build identity is
+AppleClang 21.0.0.21000101, Debug, with the SDK sanitizer disabled. On this
+host the observed writer order includes file `F_FULLFSYNC`, checked close,
+atomic rename, directory `fsync` and close, then receipt ACK. The suite records
+its current `critical_path_seconds` on every run and enforces the 900-second
+bound; it does not treat one elapsed-time sample as a permanent performance
+claim. Each child has a 15-second timeout and fixed 1,048,576-byte capture
+limit per output stream. Requested restore-staging memory remains unmeasured.
+
+The 18 syscall-fault cases cover first creation and A-to-B replacement; the
+20 process-kill cases cover ten publication stages across those same histories.
+They verify only local process interruption and fresh-process reopening on the
+measured Darwin/APFS path. Other hosts run the native save checks and retain
+this Darwin row as reference evidence, but their host commit protocol is
+unsupported. Physical power loss and commercial board/game save behavior are
+not qualified. Pending evidence stays unqualified; file identity is neither
+filesystem support nor a rights/authenticity claim.
