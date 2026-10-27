@@ -6311,6 +6311,28 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
     return GN_STATUS_OK;
 }
 
+gn_status gn_private_mvs_save_ram_view(gn_instance *instance,
+                                       uint8_t **out_bytes,
+                                       size_t *out_size) {
+    if (out_bytes != NULL) *out_bytes = NULL;
+    if (out_size != NULL) *out_size = 0u;
+    if (out_bytes == NULL || out_size == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (instance == NULL) return GN_STATUS_INVALID_ARGUMENT;
+    if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
+
+    gn_image *const image = instance->image;
+    if (image->profile != GN_MVS_PROFILE_MSX ||
+        image->mvs_region_count == 0u)
+        return GN_STATUS_UNSUPPORTED_PROFILE;
+    if (image->mvs_save_ram == NULL || image->mvs_save_ram_size == 0u)
+        return GN_STATUS_INVALID_STATE;
+
+    *out_bytes = image->mvs_save_ram;
+    *out_size = image->mvs_save_ram_size;
+    return GN_STATUS_OK;
+}
+
 static int gn_mvs_buffer_range(const void *buffer, size_t bytes,
                                uintptr_t *out_begin, uintptr_t *out_end) {
     if (buffer == NULL || bytes == 0u || out_begin == NULL || out_end == NULL)

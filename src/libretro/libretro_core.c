@@ -33,6 +33,7 @@ static retro_input_state_t input_state_cb;
 static gn_instance *instance;
 static bool instance_is_mvs;
 static bool av_timing_update_pending;
+static size_t mvs_state_capacity;
 static bool mvs_start_indication_logged;
 static bool mvs_runtime_failure_logged;
 static unsigned mvs_video_frames;
@@ -292,6 +293,7 @@ static void unload_instance(void) {
     mvs_runtime_failure_logged = false;
     mvs_video_frames = 0u;
     mvs_audio_capacity_frames = 0u;
+    mvs_state_capacity = 0u;
     reset_mvs_audio_delivery_state();
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
     reset_mvs_observations();
@@ -475,7 +477,24 @@ bool retro_load_game(const struct retro_game_info *game) {
             return reject_mvs(
                 "glueyneo: MVS bundle rejected: audio capacity unavailable");
         }
+        size_t state_capacity = 0u;
+        if (gn_state_capacity_v1(instance, &state_capacity) != GN_STATUS_OK ||
+            state_capacity == 0u) {
+            unload_instance();
+            return reject_mvs(
+                "glueyneo: MVS bundle rejected: state capacity unavailable");
+        }
+        uint8_t *save_ram = NULL;
+        size_t save_ram_size = 0u;
+        if (gn_private_mvs_save_ram_view(instance, &save_ram, &save_ram_size) !=
+                GN_STATUS_OK ||
+            save_ram == NULL || save_ram_size == 0u) {
+            unload_instance();
+            return reject_mvs(
+                "glueyneo: MVS bundle rejected: save RAM unavailable");
+        }
         mvs_audio_capacity_frames = audio_capacity_frames;
+        mvs_state_capacity = state_capacity;
         instance_is_mvs = true;
         av_timing_update_pending = true;
         (void)environment_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
@@ -514,6 +533,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         return false;
     }
     instance_is_mvs = false;
+    mvs_state_capacity = 0u;
     av_timing_update_pending = true;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
@@ -718,29 +738,48 @@ void retro_run(void) {
     }
 }
 
-size_t retro_serialize_size(void) { return 0u; }
+size_t retro_serialize_size(void) {
+    return instance != NULL && instance_is_mvs ? mvs_state_capacity : 0u;
+}
 
 bool retro_serialize(void *data, size_t len) {
-    (void)data;
-    (void)len;
-    return false;
+    const size_t capacity = retro_serialize_size();
+    if (capacity == 0u || data == NULL || len < capacity) return false;
+
+    size_t written = 0u;
+    return gn_state_capture_v1(instance, data, len, &written, NULL, 0u) ==
+            GN_STATUS_OK &&
+        written == capacity;
 }
 
 bool retro_unserialize(const void *data, size_t len) {
-    (void)data;
-    (void)len;
-    return false;
+    const size_t capacity = retro_serialize_size();
+    if (capacity == 0u || data == NULL || len != capacity) return false;
+    return gn_state_restore_v1(instance, data, len, NULL, 0u) == GN_STATUS_OK;
 }
 
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 
 void *retro_get_memory_data(unsigned id) {
-    (void)id;
+    if (id == RETRO_MEMORY_SAVE_RAM && instance != NULL && instance_is_mvs) {
+        uint8_t *bytes = NULL;
+        size_t size = 0u;
+        if (gn_private_mvs_save_ram_view(instance, &bytes, &size) ==
+                GN_STATUS_OK &&
+            bytes != NULL && size != 0u)
+            return bytes;
+    }
     return NULL;
 }
 
 size_t retro_get_memory_size(unsigned id) {
-    (void)id;
+    if (id == RETRO_MEMORY_SAVE_RAM && instance != NULL && instance_is_mvs) {
+        uint8_t *bytes = NULL;
+        size_t size = 0u;
+        if (gn_private_mvs_save_ram_view(instance, &bytes, &size) ==
+                GN_STATUS_OK)
+            return size;
+    }
     return 0u;
 }
 

@@ -26,6 +26,12 @@ gn_status gn_private_mvs_render_frame(const gn_instance *instance,
                                       size_t pixel_capacity_bytes,
                                       size_t *out_pixels_produced);
 
+/* Expose the retained mutable SRAM allocation only for a loaded MVS image.
+ * The view owns no storage and remains valid only until content unload. */
+gn_status gn_private_mvs_save_ram_view(gn_instance *instance,
+                                       uint8_t **out_bytes,
+                                       size_t *out_size);
+
 /* Read-only, private snapshot of guest-produced video activity for local
  * qualification diagnostics. Counts and modeled controls only; no guest bytes
  * are copied and emulated time is not advanced. */
