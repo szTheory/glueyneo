@@ -1151,8 +1151,12 @@ def _check_api_docs(
         documents[path], "Numeric save reasons", path, "save.docs-api")
     _docs_require(reason_headers == ["Reason", "Value"], "save.docs-api",
                   f"{path}: save reason table headings changed")
-    documented_reasons = {_clean_cell(row["Reason"]): int(row["Value"])
-                          for row in reason_rows}
+    try:
+        documented_reasons = {_clean_cell(row["Reason"]): int(row["Value"])
+                              for row in reason_rows}
+    except ValueError as error:
+        raise SaveDocsError("save.docs-api",
+                            f"{path}: numeric save reason is not an integer") from error
     actual_reasons = {
         name: int(value) for name, value in re.findall(
             r"GN_MVS_SAVE_REASON_(\w+)\s*=\s*UINT32_C\((\d+)\)", header)
@@ -1261,7 +1265,8 @@ def _c_function_body(source: str, name: str, claim_id: str) -> str:
 
 
 def _check_lifecycle_docs(
-    documents: dict[str, str], source: str, observations: dict[str, object]
+    documents: dict[str, str], source: str,
+    observations: dict[str, object] | None,
 ) -> int:
     path = "docs/native-save.md"
     headers, rows = _read_table(documents[path], "Ownership and lifecycle",
@@ -1352,22 +1357,23 @@ def _check_lifecycle_docs(
                   "gn_mvs_candidate_commit(instance, candidate)" in load_apply,
                   "save.docs-ownership", "export, ACK, or candidate owner binding differs")
 
-    writer = observations["writers"][0]
-    reader = observations["readers"][0]
-    _docs_require(writer["after_guest_dirty"] == 1 and
-                  writer["after_export_dirty"] == 1 and
-                  writer["after_ack_dirty"] == 0 and
-                  writer["after_ack_baseline_known"] == 1 and
-                  writer["receipt_mutation_sequence"] == 4 and
-                  writer["restore_branched"] == 1 and
-                  writer["reset_preserved_sram"] == 1 and
-                  writer["stale_ack_preserved_dirty"] == 1,
-                  "save.docs-ownership", "writer observation contradicts lifecycle table")
-    _docs_require(reader["after_import_baseline_known"] == 1 and
-                  reader["after_guest_dirty"] == 0 and
-                  reader["after_guest_startup_import_allowed"] == 0,
-                  "save.docs-ownership", "fresh-reader observation contradicts import gate table")
-    return len(expected_events) + len(expected_owner_operations) + 8
+    if observations is not None:
+        writer = observations["writers"][0]
+        reader = observations["readers"][0]
+        _docs_require(writer["after_guest_dirty"] == 1 and
+                      writer["after_export_dirty"] == 1 and
+                      writer["after_ack_dirty"] == 0 and
+                      writer["after_ack_baseline_known"] == 1 and
+                      writer["receipt_mutation_sequence"] == 4 and
+                      writer["restore_branched"] == 1 and
+                      writer["reset_preserved_sram"] == 1 and
+                      writer["stale_ack_preserved_dirty"] == 1,
+                      "save.docs-ownership", "writer observation contradicts lifecycle table")
+        _docs_require(reader["after_import_baseline_known"] == 1 and
+                      reader["after_guest_dirty"] == 0 and
+                      reader["after_guest_startup_import_allowed"] == 0,
+                      "save.docs-ownership", "fresh-reader observation contradicts import gate table")
+    return len(expected_events) + len(expected_owner_operations) + (8 if observations else 0)
 
 
 def _check_snapshot_docs(
@@ -1397,17 +1403,16 @@ def _check_snapshot_docs(
                       "save.docs-ownership", f"{path} row {item}: snapshot/durable boundary differs")
     effects = {
         "gn_instance.mvs_save and its listed fields":
-            ("remain on the instance", "successful restore branches lineage"),
+            "Dirty/baseline status and nonrewinding receipt lineage remain on the instance; successful restore branches lineage after apply",
         "gn_image.save_owner":
-            ("candidate commit binds the destination instance", "retains its destination link"),
+            "Candidate commit binds the destination instance; image restore retains its destination link",
         "gn_image.mvs_save_ram contents":
-            ("snapshot restore may restore historical sram", "neither restore nor export is a host disk commit"),
+            "Snapshot restore may restore historical SRAM and marks save state dirty; neither restore nor export is a host disk commit",
     }
-    for item, fragments in effects.items():
-        effect = by_item[item]["Restore or lifecycle effect"].lower()
-        for fragment in fragments:
-            _docs_require(fragment in effect, "save.docs-ownership",
-                          f"{path} row {item}: missing lifecycle statement {fragment!r}")
+    for item, expected_effect in effects.items():
+        actual_effect = " ".join(by_item[item]["Restore or lifecycle effect"].split())
+        _docs_require(actual_effect == expected_effect, "save.docs-ownership",
+                      f"{path} row {item}: lifecycle effect differs; expected={expected_effect!r} observed={actual_effect!r}")
     _, inventory_rows = _read_table(documents[path], "Image and instance ownership (`src/instance.c`)",
                                     path, "save.docs-ownership")
     owner_rows = [row for row in inventory_rows
@@ -1416,8 +1421,11 @@ def _check_snapshot_docs(
     hook_rows = [row for row in inventory_rows
                  if _clean_cell(row["Structure and fields"]) == "gn_image.save_owner"]
     owner_row = owner_rows[0] if owner_rows else None
+    save_ram_rows = [row for row in inventory_rows
+                     if _clean_cell(row["Structure and fields"]) ==
+                     "gn_image.mvs_work_ram, .mvs_work_ram_size; .mvs_save_ram, .mvs_save_ram_size; .mvs_palette_ram, .mvs_palette_ram_size; .mvs_video_ram, .mvs_video_ram_words"]
     _docs_require(len(owner_rows) == 1 and len(hook_rows) == 1 and
-                  owner_row is not None,
+                  len(save_ram_rows) == 1 and owner_row is not None,
                   "save.docs-ownership", f"{path}: detailed owner-field inventory is incomplete")
     owner_fields_match = re.search(
         r"gn_instance\.mvs_save\s*\(([^)]*)\)",
@@ -1430,6 +1438,29 @@ def _check_snapshot_docs(
     _docs_require(documented_fields == actual_fields,
                   "save.docs-ownership",
                   f"{path}: ownership fields differ; documented={documented_fields!r}, actual={actual_fields!r}")
+    detailed_rows = {
+        "gn_image.save_owner": (
+            "Host/non-owned ownership hook",
+            "Bound to the owning `gn_instance` only when the initialized image candidate is committed. It is not copied into snapshots or durable bytes; restore keeps the destination image link."),
+        "gn_instance.mvs_save": (
+            "Host lifecycle/ownership",
+            "Per-instance save lineage, startup gate, and receipt-consumption state. Explicitly absent from GNST snapshots and GNSV durable bytes. A successful continuation restore updates this owner only after validated apply; rejected restore leaves it unchanged."),
+    }
+    for row in hook_rows + owner_rows:
+        key = _clean_cell(row["Structure and fields"])
+        key = "gn_instance.mvs_save" if key.startswith("gn_instance.mvs_save (") else key
+        expected_class, expected_effect = detailed_rows[key]
+        _docs_require(_clean_cell(row["Class"]) == expected_class and
+                      " ".join(row["Current encoding, validation, or reconstruction"].split()) ==
+                      expected_effect, "save.docs-ownership",
+                      f"{path} row {key}: detailed ownership claim differs")
+    save_ram_row = save_ram_rows[0]
+    _docs_require(_clean_cell(save_ram_row["Class"]) == "Host + Guest" and
+                  " ".join(save_ram_row[
+                      "Current encoding, validation, or reconstruction"].split()) ==
+                  "Pointers and extents remain destination-owned. GNST memory section copies exact work/save/palette bytes and explicit big-endian video words into those same allocations. GNSV separately exports only the 65,536 backup-RAM bytes. Successful and rejected restore preserve the backup-RAM address.",
+                  "save.docs-ownership",
+                  f"{path}: detailed SRAM ownership claim differs")
     image_end = source.find("} gn_image;")
     image_start = source.rfind("typedef struct", 0, image_end) if image_end >= 0 else -1
     image_body = source[image_start:image_end] if image_start >= 0 else ""
@@ -1449,13 +1480,378 @@ def _check_snapshot_docs(
     _docs_require("candidate->save_owner = instance" in load_mvs and
                   "gn_mvs_save_restore_committed(image)" in restore_mvs,
                   "save.docs-ownership", "non-owned owner link or post-restore hook is missing")
-    return len(expected) + len(effects) * 2 + 2
+    return len(expected) + len(effects) + 2
+
+
+def _normalized_contract_cell(value: str) -> str:
+    return " ".join(_clean_cell(value).split())
+
+
+def _check_exact_doc_rows(
+    documents: dict[str, str], path: str, heading: str, headers: list[str],
+    key_columns: tuple[str, ...], expected_rows: list[dict[str, str]], claim_id: str,
+) -> int:
+    actual_headers, rows = _read_table(documents[path], heading, path, claim_id)
+    _docs_require(actual_headers == headers, claim_id,
+                  f"{path}: {heading} table headings changed")
+    actual_keys = [tuple(_clean_cell(row[column]) for column in key_columns) for row in rows]
+    expected_keys = [tuple(_clean_cell(row[column]) for column in key_columns)
+                     for row in expected_rows]
+    _docs_require(len(set(actual_keys)) == len(actual_keys), claim_id,
+                  f"{path}: {heading} contains duplicate keys")
+    _docs_require(actual_keys == expected_keys, claim_id,
+                  f"{path}: {heading} inventory is missing, duplicated, extra, or reordered")
+    for actual, expected in zip(rows, expected_rows, strict=True):
+        key = tuple(_clean_cell(expected[column]) for column in key_columns)
+        for column in headers:
+            expected_value = _normalized_contract_cell(expected[column])
+            actual_value = _normalized_contract_cell(actual[column])
+            _docs_require(actual_value == expected_value, claim_id,
+                          f"{path} {heading} row {key!r}, cell {column!r} differs: "
+                          f"expected={expected_value!r} observed={actual_value!r}")
+    return len(rows) * len(headers)
+
+
+def _save_record_sizes_from_source(source: str) -> dict[str, int]:
+    sizes = {}
+    for type_name in (
+        "gn_mvs_save_scope_v1", "gn_mvs_save_receipt_v1",
+        "gn_mvs_save_info_v1", "gn_mvs_save_detail_v1",
+    ):
+        match = re.search(
+            rf"_Static_assert\s*\(\s*sizeof\s*\(\s*{re.escape(type_name)}\s*\)\s*==\s*(\d+)u?",
+            source,
+        )
+        _docs_require(match is not None, "save.docs-api",
+                      f"implementation lacks the fixed ABI size assertion for {type_name}")
+        sizes[type_name] = int(match.group(1))
+    sizes["gn_mvs_save_lifecycle_result_v1"] = 8
+    return sizes
+
+
+def _portable_save_measurement_observations(
+    fixture: dict[str, object], source_identity: str
+) -> dict[str, object]:
+    oracle = fixture["oracle"]
+    artifact = fixture["artifact"]
+    recipe = fixture["recipe"]
+    generator = fixture["generator_source"]
+    stages = list(oracle["process_interruption_stages"])
+    histories = (False, True)
+    recovery = [{"stage": stage, "prior_a": prior_a}
+                for prior_a in histories for stage in stages]
+    return {
+        "fixture_bytes": int(recipe["artifact_bytes"]),
+        "fixture_sha256": str(artifact["sha256"]),
+        "shared_media_identity": bool(oracle["shared_media_identity_a_b"]),
+        "host_stage_trace": str(oracle["host_stage_trace"]),
+        "recovery_kill_cases": recovery,
+        "writers": [{} for _ in range(int(oracle["writer_reader_process_pairs"]))],
+        "child_timeout_seconds": int(oracle["child_timeout_bound_seconds"]),
+        "child_output_bound_bytes": int(oracle["child_output_bound_bytes"]),
+        "host_identity": str(oracle["measured_host"]),
+        "save_source_identity_sha256": source_identity,
+        "guest_fixture_source_sha256": str(generator["sha256"]),
+        "build_identity": str(oracle["build_identity"]),
+        "supported_sync_operations":
+            "F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close",
+        "host_fault_cases":
+            f"{int(oracle['host_fault_matrix_cases'])} (9 syscall stages × first-create and A-to-B replacement)",
+        "unsupported_host_protocol": str(oracle["unsupported_host_protocol"]),
+    }
+
+
+def _synthetic_envelope_observations(header: str, source: str) -> dict[str, object]:
+    version = _integer_macro(header, "GN_MVS_SAVE_FORMAT_V1_VERSION")
+    header_bytes = _integer_macro(header, "GN_MVS_SAVE_HEADER_V1_BYTES")
+    payload_bytes = _integer_macro(header, "GN_MVS_SAVE_PAYLOAD_V1_BYTES")
+    save_id = _integer_macro(header, "GN_MVS_SAVE_ID_V1")
+    total_bytes = header_bytes + payload_bytes
+    profile = _integer_macro(header, "GN_MVS_PROFILE_MSX")
+    _docs_require(total_bytes == header_bytes + payload_bytes,
+                  "save.docs-envelope", "header total length does not equal header plus payload")
+    envelope = bytearray(total_bytes)
+    envelope[:4] = b"GNSV"
+    struct.pack_into(">IIIIIII", envelope, 4, version, header_bytes, total_bytes,
+                     payload_bytes, save_id, profile, 0)
+    media_identity = bytes(32)
+    envelope[32:64] = media_identity
+    domain = b"Glueyneo MVS save v1"
+    _docs_require(domain.decode("ascii") in source, "save.docs-envelope",
+                  "implementation omitted the exact v1 digest domain")
+    envelope[64:96] = hashlib.sha256(domain + envelope[:64] + envelope[96:]).digest()
+    return {"envelopes": [bytes(envelope)], "media_identities": [media_identity],
+            "envelope_bytes": total_bytes, "payload_bytes": payload_bytes}
+
+
+def check_save_contract_docs(
+    documents: dict[str, str], header: str, source: str,
+    fixture_manifest: dict[str, object], source_identity: str,
+) -> dict[str, int]:
+    """Validate the exact four-document contract on portable and measured hosts."""
+    try:
+        fixture = fixture_manifest["mvs_save_fixture"]
+        oracle = fixture["oracle"]
+        recipe = fixture["recipe"]
+        artifact = fixture["artifact"]
+        generator = fixture["generator_source"]
+        host_trace = str(oracle["host_stage_trace"])
+        manifest_stages = list(oracle["process_interruption_stages"])
+    except (KeyError, TypeError) as error:
+        raise SaveDocsError("save.docs-measurements", "save rights manifest lacks contract evidence") from error
+
+    counts = check_portable_save_contract_docs(documents, source)
+    native = "docs/native-save.md"
+    identity = _public_signatures(header)
+    sizes = _save_record_sizes_from_source(source)
+    api_contracts = {
+        "gn_mvs_save_scope_v1": "nonzero host-issued scope, never reused across instance lifetimes",
+        "gn_mvs_save_receipt_v1": "exact tuple for one successful export",
+        "gn_mvs_save_info_v1": "current support and ownership state",
+        "gn_mvs_save_detail_v1": "numeric diagnostics only",
+        "gn_mvs_save_lifecycle_result_v1": "reports core SRAM discarded by a successful checked transition; never claims host durability",
+        "gn_mvs_save_query_v1": "Queries save support and lineage without running the guest or doing I/O",
+        "gn_mvs_save_export_v1": "Writes one canonical envelope and issues the latest receipt only after success; export does not clear dirty state",
+        "gn_mvs_save_import_baseline_v1": "Validates the full envelope, then copies its payload as the authoritative startup baseline",
+        "gn_mvs_save_ack_v1": "Consumes the exact latest unconsumed receipt after the host commit completes",
+        "gn_mvs_save_scope_renew_v1": "Binds a caller-issued nonzero scope; the host promises lifetime nonreuse",
+        "gn_mvs_save_reason_string": "Static fixed text; unknown values return fixed generic text",
+        "gn_load_mvs_v3_checked_v1": "Stages and validates a replacement image before applying the selected pending-save policy",
+        "gn_unload_checked_v1": "Unloads only after the selected pending-save policy succeeds",
+        "gn_destroy_checked_v1": "Destroys and clears the caller handle only after the selected policy succeeds",
+        "gn_load": "Successful image replacement discards the previous save lineage",
+        "gn_load_mvs": "Successful image replacement discards the previous save lineage",
+        "gn_load_mvs_v3": "Successful image replacement discards the previous save lineage",
+        "gn_unload": "Unload ends the current image and save lineage",
+        "gn_destroy": "Destruction ends the instance and save lineage",
+        "durable_save_id": "1 for supported MVS MSX; 0 for diagnostic; unsupported profiles are rejected",
+    }
+    api_headers, api_rows = _read_table(documents[native], "Public records and operations",
+                                       native, "save.docs-api")
+    _docs_require(api_headers == ["Kind", "Name", "Fields or declaration", "Bytes / contract"],
+                  "save.docs-api", f"{native}: public record/API table headings changed")
+    expected_api = []
+    for name in ("gn_mvs_save_scope_v1", "gn_mvs_save_receipt_v1",
+                 "gn_mvs_save_info_v1", "gn_mvs_save_detail_v1",
+                 "gn_mvs_save_lifecycle_result_v1"):
+        fields = ", ".join(_field_names(header, name))
+        expected_api.append({"Kind": "record", "Name": name,
+                             "Fields or declaration": fields,
+                             "Bytes / contract": f"{sizes[name]}; {api_contracts[name]}"})
+    for name in ("gn_mvs_save_query_v1", "gn_mvs_save_export_v1",
+                 "gn_mvs_save_import_baseline_v1", "gn_mvs_save_ack_v1",
+                 "gn_mvs_save_scope_renew_v1", "gn_mvs_save_reason_string",
+                 "gn_load_mvs_v3_checked_v1", "gn_unload_checked_v1",
+                 "gn_destroy_checked_v1"):
+        expected_api.append({"Kind": "api", "Name": name,
+                             "Fields or declaration": identity[name],
+                             "Bytes / contract": api_contracts[name]})
+    for name in ("gn_load", "gn_load_mvs", "gn_load_mvs_v3", "gn_unload", "gn_destroy"):
+        expected_api.append({"Kind": "legacy", "Name": name,
+                             "Fields or declaration": identity[name],
+                             "Bytes / contract": api_contracts[name]})
+    expected_api.append({"Kind": "compatibility", "Name": "durable_save_id",
+                         "Fields or declaration": "gn_state_compatibility_info_v1.durable_save_id",
+                         "Bytes / contract": api_contracts["durable_save_id"]})
+    counts[native] = _check_exact_doc_rows(
+        documents, native, "Public records and operations", api_headers,
+        ("Kind", "Name"), expected_api, "save.docs-api")
+    sizes_observation = {"scope_bytes": sizes["gn_mvs_save_scope_v1"],
+                         "receipt_bytes": sizes["gn_mvs_save_receipt_v1"],
+                         "info_bytes": sizes["gn_mvs_save_info_v1"],
+                         "detail_bytes": sizes["gn_mvs_save_detail_v1"]}
+    counts["save.docs-api"] = counts.get("save.docs-api", 0) + _check_api_docs(
+        documents, header, source, sizes_observation)
+
+    reason_values = [(name, int(value)) for name, value in re.findall(
+        r"GN_MVS_SAVE_REASON_(\w+)\s*=\s*UINT32_C\((\d+)\)", header)]
+    expected_reasons = [{"Reason": name, "Value": str(value)}
+                        for name, value in reason_values]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Numeric save reasons", ["Reason", "Value"],
+        ("Reason",), expected_reasons, "save.docs-api")
+
+    version = _integer_macro(header, "GN_MVS_SAVE_FORMAT_V1_VERSION")
+    header_bytes = _integer_macro(header, "GN_MVS_SAVE_HEADER_V1_BYTES")
+    payload_bytes = _integer_macro(header, "GN_MVS_SAVE_PAYLOAD_V1_BYTES")
+    total_bytes = header_bytes + payload_bytes
+    save_id = _integer_macro(header, "GN_MVS_SAVE_ID_V1")
+    envelope_rows = [
+        {"Offset": "0", "Length": "4", "Field": "Magic", "Value": "ASCII `GNSV`"},
+        {"Offset": "4", "Length": "4", "Field": "Envelope version", "Value": f"`GN_MVS_SAVE_FORMAT_V1_VERSION` ({version})"},
+        {"Offset": "8", "Length": "4", "Field": "Header length", "Value": f"`GN_MVS_SAVE_HEADER_V1_BYTES` ({header_bytes})"},
+        {"Offset": "12", "Length": "4", "Field": "Total length", "Value": f"`GN_MVS_SAVE_ENVELOPE_V1_BYTES` ({total_bytes:,})"},
+        {"Offset": "16", "Length": "4", "Field": "SRAM payload length", "Value": f"`GN_MVS_SAVE_PAYLOAD_V1_BYTES` ({payload_bytes:,})"},
+        {"Offset": "20", "Length": "4", "Field": "Durable save identity", "Value": f"`GN_MVS_SAVE_ID_V1` ({save_id})"},
+        {"Offset": "24", "Length": "4", "Field": "Profile", "Value": "`GN_MVS_PROFILE_MSX`"},
+        {"Offset": "28", "Length": "4", "Field": "Reserved", "Value": "Zero"},
+        {"Offset": "32", "Length": "32", "Field": "Normalized media identity", "Value": "SHA-256 identity cached for the loaded MVS image"},
+        {"Offset": "64", "Length": "32", "Field": "Envelope digest", "Value": "SHA-256 of domain bytes, header bytes `[0,64)`, and payload bytes `[96,65632)"},
+        {"Offset": "domain", "Length": "20", "Field": "Digest domain", "Value": "ASCII `Glueyneo MVS save v1`; no terminating NUL"},
+        {"Offset": "96", "Length": f"{payload_bytes:,}", "Field": "MVS backup RAM", "Value": "Exact canonical byte-addressed SRAM contents"},
+    ]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "GNSV v1 envelope",
+        ["Offset", "Length", "Field", "Value"], ("Field",), envelope_rows,
+        "save.docs-envelope")
+    counts["save.docs-envelope"] = _check_envelope_docs(
+        documents, header, source, _synthetic_envelope_observations(header, source))
+
+    lifecycle = [
+        ("Successful MVS load", "Resets per-load branch, mutation, export, dirty, baseline, and receipt state; opens startup import; advances `load_generation` when a scope is already bound", "Bind or renew a never-reused scope before persistence work"),
+        ("Effective changed unlocked byte or word store", "Sets dirty and advances `mutation_sequence`; exhaustion latches conservatively without blocking the guest store", "Locked and same-value stores do not advance the sequence"),
+        ("MVS reset or watchdog reset", "Preserves SRAM bytes and save lineage", "Reset does not reopen startup import after it closes"),
+        ("Valid startup baseline import", "Copies SRAM only after full envelope validation; sets baseline known, clears dirty, and branches lineage", "May repeat before first guest execution while no guest, export, receipt, or unresolved host work is pending"),
+        ("First guest execution", "Permanently closes startup import for that loaded image", "Later clean state or reset cannot reopen the gate"),
+        ("Successful full continuation restore", "Restores historical SRAM, sets dirty, advances `restore_branch`, and invalidates the prior receipt", "Snapshot restore is not a disk commit and may replace newer SRAM history"),
+        ("Successful export", "Advances `export_sequence`, returns an exact receipt, and leaves dirty set", "Keep immutable exported bytes until host commit outcome is resolved"),
+        ("Successful ACK", "Consumes only the exact latest current receipt; clears dirty and establishes baseline", "Call only after complete host publication and namespace synchronization"),
+        ("Rejected import, restore, or ACK", "Does not copy SRAM or clean pending state", "Stale, foreign, reordered, and duplicate receipts cannot clear dirty state"),
+        ("Successful load replacement, unload, or destroy", "Ends the old image's save ownership lifetime", "Legacy signatures remain unchanged; resolve host work before replacement or unload"),
+        ("Checked lifecycle transition", "Both policies refuse host attestation=false; `REQUIRE_RESOLVED` also refuses dirty core state; `ALLOW_DISCARD` reports pending core SRAM loss only after success", "Host supplies its unresolved-work attestation; a failed replacement leaves the existing image and receipt usable"),
+    ]
+    lifecycle_rows = [{"Event": event, "Core state effect": effect,
+                       "Required host/core rule": rule}
+                      for event, effect, rule in lifecycle]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Ownership and lifecycle",
+        ["Event", "Core state effect", "Required host/core rule"],
+        ("Event",), lifecycle_rows, "save.docs-ownership")
+    counts["save.docs-ownership"] = counts.get("save.docs-ownership", 0) + \
+        _check_lifecycle_docs(documents, source, None)
+
+    startup_rows = [
+        {"Outcome": "`missing`", "File condition": "Opening the selected slot returns `ENOENT`", "Startup behavior": "Keep zero-filled SRAM, leave the baseline unknown, and run the guest without import"},
+        {"Outcome": "`readable`", "File condition": "A regular slot has the exact-size envelope and a complete read/close", "Startup behavior": "Validate the envelope; malformed or incompatible bytes, including a bad digest or media identity, fail visibly before import"},
+        {"Outcome": "`invalid`", "File condition": "An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, or has a trailing byte", "Startup behavior": "Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline"},
+        {"Outcome": "`not_applicable`", "File condition": "A writer starts a new slot without reading a prior save", "Startup behavior": "Start from zero-filled SRAM and write a new transaction"},
+    ]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Startup authoritative-slot outcomes",
+        ["Outcome", "File condition", "Startup behavior"], ("Outcome",),
+        startup_rows, "save.docs-host-order")
+
+    host_order = [
+        ("temp-created", "Exclusive same-directory temporary file", "No"),
+        ("write", "Write the complete bounded envelope, retrying short writes and `EINTR`", "No"),
+        ("file-fullfsync", "`F_FULLFSYNC` succeeds", "No"),
+        ("file-close", "Temporary file descriptor closes successfully", "No"),
+        ("rename", "Atomically replace the authoritative slot", "No; later failures are outcome-uncertain"),
+        ("directory-open", "Open the containing directory", "No"),
+        ("directory-fsync", "Synchronize the directory namespace", "No"),
+        ("directory-close", "Directory descriptor closes successfully", "No"),
+        ("ack", "Consume the receipt corresponding to these committed bytes", "Yes, only after every prior stage succeeds"),
+    ]
+    trace_stages = host_trace.split(",")
+    expected_stages = [stage for stage, _, _ in host_order]
+    _docs_require(trace_stages == expected_stages, "save.docs-host-order",
+                  "rights evidence host stage trace differs from normative stage inventory")
+    host_rows = [{"Order": str(index), "Stage": f"`{stage}`",
+                  "Requirement": requirement, "ACK allowed": ack}
+                 for index, (stage, requirement, ack) in enumerate(host_order, start=1)]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Synchronous host commit order",
+        ["Order", "Stage", "Requirement", "ACK allowed"], ("Stage",),
+        host_rows, "save.docs-host-order")
+
+    uncertain_rows = [
+        {"Action": "`retry`", "Behavior": "Retain the original slot, bytes, receipt, and owner; republish those bytes through exclusive create, complete write, `F_FULLFSYNC`, checked file close, rename, directory sync and checked directory close; ACK that receipt last; never ACK from readback; reset failed-attempt trace suffixes", "Allowed transition": "Unblocks only after the full publication protocol and exact receipt ACK succeed; otherwise remains blocked"},
+        {"Action": "`discard`", "Behavior": "Retain transaction state until the host explicitly chooses discard; do not ACK or claim the save committed", "Allowed transition": "Allows deliberate shutdown after the host accepts unresolved data loss"},
+    ]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Uncertain outcome resolution",
+        ["Action", "Behavior", "Allowed transition"], ("Action",),
+        uncertain_rows, "save.docs-host-order")
+
+    malformed_rows = [
+        {"Case": "`truncated`", "Host read": "Invalid: wrong-size envelope", "Core import": "Not attempted", "Guest work": "No"},
+        {"Case": "`trailing-byte`", "Host read": "Invalid: oversized envelope", "Core import": "Not attempted", "Guest work": "No"},
+        {"Case": "`bad-digest`", "Host read": "Readable exact-size file", "Core import": "Reject digest", "Guest work": "No"},
+        {"Case": "`media-incompatible`", "Host read": "Readable exact-size file", "Core import": "Reject media identity", "Guest work": "No"},
+    ]
+    counts[native] += _check_exact_doc_rows(
+        documents, native, "Malformed authoritative target regressions",
+        ["Case", "Host read", "Core import", "Guest work"], ("Case",),
+        malformed_rows, "save.docs-host-order")
+    static_host_sources = {
+        "host_stage_trace": host_trace,
+        "writer_exit_before_reader": True,
+        "writer_pids": [1], "reader_pids": [2],
+        "invalid_authoritative_cases": [row["Case"].strip("`") for row in malformed_rows],
+    }
+    counts["save.docs-host-order"] = _check_host_order_docs(
+        documents, None, host_trace)
+
+    measurements = _portable_save_measurement_observations(fixture, source_identity)
+    counts["save.docs-measurements"] = _check_measurements(documents, measurements, True)
+    counts[native] += counts["save.docs-measurements"]
+
+    native_state_rows = [
+        {"Loaded profile": "`GN_PROFILE_DIAGNOSTIC`", "durable_save_id": "0", "Meaning": "No durable-save transfer for the diagnostic profile"},
+        {"Loaded profile": "`GN_MVS_PROFILE_MSX`", "durable_save_id": "1", "Meaning": "`GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available"},
+        {"Loaded profile": "Unsupported profile", "durable_save_id": "—", "Meaning": "Compatibility query rejects the profile; no save identity is issued"},
+    ]
+    counts["docs/native-state.md"] += _check_exact_doc_rows(
+        documents, "docs/native-state.md", "Durable save compatibility field",
+        ["Loaded profile", "durable_save_id", "Meaning"], ("Loaded profile",),
+        native_state_rows, "save.docs-ownership")
+
+    counts["docs/state-inventory.md"] += _check_snapshot_docs(documents, source)
+    detailed_path = "docs/state-inventory.md"
+    detailed_headers, detailed_rows = _read_table(
+        documents[detailed_path], "Image and instance ownership (`src/instance.c`)",
+        detailed_path, "save.docs-ownership")
+    _docs_require(detailed_headers == [
+        "Structure and fields", "Class", "Current encoding, validation, or reconstruction"
+    ], "save.docs-ownership", f"{detailed_path}: detailed owner table headings changed")
+    expected_detailed = {
+        "gn_image.save_owner": (
+            "Host/non-owned ownership hook",
+            "Bound to the owning `gn_instance` only when the initialized image candidate is committed. It is not copied into snapshots or durable bytes; restore keeps the destination image link."),
+        "gn_instance.mvs_save": (
+            "Host lifecycle/ownership",
+            "Per-instance save lineage, startup gate, and receipt-consumption state. Explicitly absent from GNST snapshots and GNSV durable bytes. A successful continuation restore updates this owner only after validated apply; rejected restore leaves it unchanged."),
+        "gn_image.mvs_work_ram, .mvs_work_ram_size; .mvs_save_ram, .mvs_save_ram_size; .mvs_palette_ram, .mvs_palette_ram_size; .mvs_video_ram, .mvs_video_ram_words": (
+            "Host + Guest",
+            "Pointers and extents remain destination-owned. GNST memory section copies exact work/save/palette bytes and explicit big-endian video words into those same allocations. GNSV separately exports only the 65,536 backup-RAM bytes. Successful and rejected restore preserve the backup-RAM address."),
+    }
+    for key, (expected_class, expected_effect) in expected_detailed.items():
+        matches = [row for row in detailed_rows
+                   if _clean_cell(row["Structure and fields"]).startswith(key)]
+        _docs_require(len(matches) == 1, "save.docs-ownership",
+                      f"{detailed_path}: expected exactly one detailed save-owner row {key!r}")
+        row = matches[0]
+        _docs_require(_clean_cell(row["Class"]) == expected_class and
+                      _normalized_contract_cell(row[
+                          "Current encoding, validation, or reconstruction"]) ==
+                      _normalized_contract_cell(expected_effect),
+                      "save.docs-ownership",
+                      f"{detailed_path} row {key!r}: exact owner claim differs")
+    save_related_rows = []
+    for row in detailed_rows:
+        key = _clean_cell(row["Structure and fields"])
+        if (key.startswith("gn_instance.mvs_save") or
+                (key.startswith("gn_image.") and
+                 ("save_owner" in key or "save_ram" in key))):
+            save_related_rows.append(row)
+    _docs_require(len(save_related_rows) == len(expected_detailed) and
+                  {"gn_image.save_owner" if _clean_cell(row["Structure and fields"]) ==
+                   "gn_image.save_owner" else
+                   "gn_instance.mvs_save" if _clean_cell(row["Structure and fields"]).startswith(
+                       "gn_instance.mvs_save") else
+                   "gn_image.mvs_work_ram, .mvs_work_ram_size; .mvs_save_ram, .mvs_save_ram_size; .mvs_palette_ram, .mvs_palette_ram_size; .mvs_video_ram, .mvs_video_ram_words"
+                   for row in save_related_rows} == set(expected_detailed),
+                  "save.docs-ownership",
+                  f"{detailed_path}: save-owner inventory has duplicate or extra rows")
+    counts["docs/state-inventory.md"] += len(expected_detailed) * 2
+
+    return counts
 
 
 def check_portable_save_contract_docs(
     documents: dict[str, str], source: str
 ) -> dict[str, int]:
-    """Validate the non-measurement save contract tables on every host."""
+    """Compatibility wrapper kept for focused supporting-document tests."""
     native_state = "docs/native-state.md"
     scope = " ".join(documents[native_state].lower().split())
     for claim in (
@@ -1476,21 +1872,18 @@ def check_portable_save_contract_docs(
                   "save.docs-ownership",
                   f"{native_state}: compatibility row inventory is missing, duplicate, or extra")
     compatibility = {
-        "GN_PROFILE_DIAGNOSTIC": ("0", ("no durable-save transfer",)),
-        "GN_MVS_PROFILE_MSX": ("1", ("GN_MVS_SAVE_ID_V1",
-                                           "bounded MVS backup-RAM transfer is available")),
-        "Unsupported profile": ("—", ("compatibility query rejects the profile",
-                                         "no save identity is issued")),
+        "GN_PROFILE_DIAGNOSTIC": ("0", "No durable-save transfer for the diagnostic profile"),
+        "GN_MVS_PROFILE_MSX": ("1", "GN_MVS_SAVE_ID_V1; the bounded MVS backup-RAM transfer is available"),
+        "Unsupported profile": ("—", "Compatibility query rejects the profile; no save identity is issued"),
     }
-    for profile, (save_id, fragments) in compatibility.items():
+    for profile, (save_id, expected_meaning) in compatibility.items():
         row = by_profile[profile]
-        meaning = row["Meaning"].lower()
         _docs_require(_clean_cell(row["durable_save_id"]) == save_id,
                       "save.docs-ownership",
                       f"{native_state} row {profile}: durable_save_id differs")
-        for fragment in fragments:
-            _docs_require(fragment.lower() in meaning, "save.docs-ownership",
-                          f"{native_state} row {profile}: missing {fragment!r}")
+        _docs_require(" ".join(_clean_cell(row["Meaning"]).split()) == expected_meaning,
+                      "save.docs-ownership",
+                      f"{native_state} row {profile}: compatibility meaning differs")
 
     inventory_count = _check_snapshot_docs(documents, source)
 
@@ -1510,29 +1903,36 @@ def check_portable_save_contract_docs(
                   "save.docs-ownership",
                   f"{owner_path}: lifecycle row inventory is missing, duplicate, or extra")
     owner_claims = {
-        "Successful MVS load": ("resets per-load lineage", "opens startup import",
-                                 "failed replacement preserves the previous image"),
-        "MVS reset or watchdog reset": ("preserves sram bytes", "does not clear dirty state",
-                                        "does not reopen a closed startup gate"),
-        "First guest execution": ("closes startup baseline import",),
-        "Valid startup import": ("establishes baseline", "can repeat before first guest execution",
-                                 "late input leaves sram unchanged"),
-        "Successful GNST continuation restore": ("marks save dirty", "advances restore branch",
-                                                 "invalidates the previous receipt"),
-        "Rejected GNST restore": ("preserves sram", "leaves save lineage unchanged"),
-        "GNSV export": ("latest receipt", "does not clear dirty state"),
-        "Receipt ACK": ("clears dirty only for the exact latest current receipt",
-                        "host has completed publication"),
+        "Successful MVS load": ("Creates the new image's SRAM",
+                                 "Resets per-load lineage and opens startup import; a failed replacement preserves the previous image"),
+        "MVS reset or watchdog reset": ("Preserves SRAM bytes",
+                                        "Does not clear dirty state; does not reopen a closed startup gate"),
+        "First guest execution": ("No direct SRAM change",
+                                  "Closes startup baseline import for that load"),
+        "Valid startup import": ("Copies the fully validated payload",
+                                 "Establishes baseline and can repeat before first guest execution; malformed, foreign-media, or late input leaves SRAM unchanged"),
+        "Successful GNST continuation restore": ("Replaces SRAM with snapshot history",
+                                                 "Marks save dirty, advances restore branch, and invalidates the previous receipt after validation and apply"),
+        "Rejected GNST restore": ("Preserves SRAM", "Leaves save lineage unchanged"),
+        "GNSV export": ("Copies current SRAM to caller storage",
+                        "Returns the latest receipt but does not clear dirty state"),
+        "Receipt ACK": ("No SRAM copy",
+                        "Clears dirty only for the exact latest current receipt after the host has completed publication"),
         "Successful load replacement, unload, or destroy":
-            ("resolve host pending work before transition", "legacy public signatures are unchanged"),
-        "Checked lifecycle transition": ("allow_discard", "require_resolved",
-                                         "failed replacement preserves the current image and receipt"),
+            ("Ends the old image lifetime",
+             "Resolve host pending work before transition; legacy public signatures are unchanged"),
+        "Checked lifecycle transition": (
+            "`ALLOW_DISCARD` may discard pending core SRAM after successful staging",
+            "`REQUIRE_RESOLVED` requires host attestation and clean core state; failed replacement preserves the current image and receipt"),
     }
-    for operation, fragments in owner_claims.items():
-        content = " ".join(operations[operation].values()).lower()
-        for fragment in fragments:
-            _docs_require(fragment.lower() in content, "save.docs-ownership",
-                          f"{owner_path} row {operation}: missing {fragment!r}")
+    for operation, (expected_sram, expected_effect) in owner_claims.items():
+        row = operations[operation]
+        _docs_require(" ".join(_clean_cell(row["Backup-RAM effect"]).split()) ==
+                      _clean_cell(expected_sram), "save.docs-ownership",
+                      f"{owner_path} row {operation}: backup-RAM effect differs")
+        _docs_require(" ".join(_clean_cell(row["Ownership or error effect"]).split()) ==
+                      _clean_cell(expected_effect), "save.docs-ownership",
+                      f"{owner_path} row {operation}: lifecycle effect differs")
     return {
         native_state: len(compatibility) + sum(len(item[1]) for item in compatibility.values()) + 2,
         "docs/state-inventory.md": inventory_count,
@@ -1541,14 +1941,16 @@ def check_portable_save_contract_docs(
 
 
 def _check_host_order_docs(
-    documents: dict[str, str], observations: dict[str, object]
+    documents: dict[str, str], observations: dict[str, object] | None,
+    host_stage_trace: str,
 ) -> int:
     path = "docs/native-save.md"
     headers, rows = _read_table(documents[path], "Synchronous host commit order",
                                 path, "save.docs-host-order")
     _docs_require(headers == ["Order", "Stage", "Requirement", "ACK allowed"],
                   "save.docs-host-order", f"{path}: host order table headings changed")
-    expected = observations["host_stage_trace"].split(",")
+    expected = (str(observations["host_stage_trace"]) if observations is not None
+                else host_stage_trace).split(",")
     stages = [_clean_cell(row["Stage"]) for row in rows]
     order = [int(row["Order"]) for row in rows]
     _docs_require(stages == expected and order == list(range(1, len(expected) + 1)),
@@ -1571,9 +1973,10 @@ def _check_host_order_docs(
             _docs_require(needle.lower() in content,
                           "save.docs-host-order",
                           f"{path} row {stage}: missing {needle!r}")
-    _docs_require(observations["writer_exit_before_reader"] and
-                  observations["writer_pids"][0] != observations["reader_pids"][0],
-                  "save.docs-host-order", "observed reader did not follow an exited distinct writer")
+    if observations is not None:
+        _docs_require(observations["writer_exit_before_reader"] and
+                      observations["writer_pids"][0] != observations["reader_pids"][0],
+                      "save.docs-host-order", "observed reader did not follow an exited distinct writer")
     return (len(rows) + 2 + _check_startup_read_outcomes(documents, observations) +
             _check_uncertain_transaction(documents, observations))
 
@@ -1811,7 +2214,8 @@ def _check_startup_read_outcomes(
     malformed = {_clean_cell(row["Case"]): row for row in malformed_rows}
     expected_cases = ["truncated", "trailing-byte", "bad-digest", "media-incompatible"]
     _docs_require(list(malformed) == expected_cases and
-                  observations["invalid_authoritative_cases"] == expected_cases,
+                  (observations is None or
+                   observations["invalid_authoritative_cases"] == expected_cases),
                   "save.docs-host-order",
                   f"{path}: malformed target cases differ from fresh-reader observations")
     _docs_require(all("no" in malformed[case]["Guest work"].lower()
@@ -1826,6 +2230,9 @@ def _check_startup_read_outcomes(
                       for case in expected_cases[2:]),
                   "save.docs-host-order",
                   f"{path}: malformed target rejection order differs from observed behavior")
+
+    if observations is None:
+        return len(rows) + len(malformed_rows)
 
     writer = observations["writers"][0]
     reader = observations["readers"][0]
@@ -1848,7 +2255,7 @@ def _check_startup_read_outcomes(
 
 
 def _check_uncertain_transaction(
-    documents: dict[str, str], observations: dict[str, object]
+    documents: dict[str, str], observations: dict[str, object] | None
 ) -> int:
     path = "docs/native-save.md"
     normalized_recovery_docs = " ".join(
@@ -1975,6 +2382,9 @@ def _check_uncertain_transaction(
                   "save.docs-host-order",
                   "transaction memory is released before the unresolved transition gate")
 
+    if observations is None:
+        return len(rows) + 27
+
     observed = observations["uncertain_retry_observation"]
     discarded = observations["uncertain_discard_observation"]
     stages = observed["stages"].split(",")
@@ -2061,6 +2471,39 @@ def _check_uncertain_transaction(
     return len(rows) + 27
 
 
+def _save_manifest_source_identity(
+    root: Path, manifest: dict[str, object]
+) -> str:
+    try:
+        fixture = manifest["mvs_save_fixture"]
+        sources = [fixture["generator_source"], fixture["base_source"],
+                   *fixture["assertion_sources"]]
+    except (KeyError, TypeError) as error:
+        raise SaveDocsError("save.docs-measurements",
+                            "save rights manifest lacks the save source closure") from error
+    entries = []
+    for record in sources:
+        if not isinstance(record, dict):
+            raise SaveDocsError("save.docs-measurements",
+                                "save rights manifest source entry is malformed")
+        relative = record.get("path")
+        if not isinstance(relative, str):
+            raise SaveDocsError("save.docs-measurements",
+                                "save rights manifest source path is malformed")
+        path = root / relative
+        try:
+            content = path.read_bytes()
+        except OSError as error:
+            raise SaveDocsError("save.docs-measurements",
+                                f"save source is unavailable: {relative}") from error
+        digest = hashlib.sha256(content).hexdigest()
+        entries.append((relative, digest))
+    material = b"".join(
+        relative.encode("utf-8") + b"\0" + digest.encode("ascii") + b"\n"
+        for relative, digest in sorted(entries))
+    return hashlib.sha256(material).hexdigest()
+
+
 def check_save_docs(
     root: Path, observations: dict[str, object], require_measured: bool = False,
     *, _document_overrides: dict[str, str] | None = None,
@@ -2076,19 +2519,33 @@ def check_save_docs(
         documents.update(_document_overrides)
     header = (root / "include/glueyneo/glueyneo.h").read_text(encoding="utf-8")
     source = (root / "src/instance.c").read_text(encoding="utf-8")
+    try:
+        fixture_manifest = json.loads(
+            (root / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SaveDocsError("save.docs-measurements",
+                            "save rights manifest is unavailable") from error
+    source_identity = _save_manifest_source_identity(root, fixture_manifest)
+    if "save_source_identity_sha256" in observations:
+        _docs_require(observations["save_source_identity_sha256"] == source_identity,
+                      "save.docs-measurements",
+                      "measured source identity differs from the current source closure")
 
-    counts = {
+    counts = check_save_contract_docs(
+        documents, header, source, fixture_manifest, source_identity)
+    measured_counts = {
         "save.docs-api": _check_api_docs(documents, header, source, observations),
         "save.docs-envelope": _check_envelope_docs(documents, header, source, observations),
-        "save.docs-ownership": 0,
-        "save.docs-host-order": _check_host_order_docs(documents, observations),
+        "save.docs-host-order": _check_host_order_docs(
+            documents, observations,
+            str(fixture_manifest["mvs_save_fixture"]["oracle"]["host_stage_trace"])),
         "save.docs-measurements": _check_measurements(
             documents, observations, require_measured),
+        "save.docs-ownership": _check_lifecycle_docs(
+            documents, source, observations),
     }
-    counts["save.docs-ownership"] = (
-        _check_lifecycle_docs(documents, source, observations) +
-        _check_snapshot_docs(documents, source)
-    )
+    for key, value in measured_counts.items():
+        counts[key] = counts.get(key, 0) + value
     if not _run_mutations:
         return counts
 

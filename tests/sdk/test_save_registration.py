@@ -154,8 +154,10 @@ class SaveRegistrationTests(unittest.TestCase):
     def test_portable_host_preserves_measured_darwin_rows_and_loss_limits(self) -> None:
         path = "docs/native-save.md"
         document = (ROOT / path).read_text(encoding="utf-8")
-        self.assertGreater(sum(VERIFY._portable_save_docs_counts(
-            {path: document}).values()), 0)
+        source_identity = VERIFY.save_source_identity(ROOT)
+        document = DOCS._replace_table_row_cell(
+            document, "Measurements and pending evidence", "Claim",
+            "save_source_identity_sha256", "Value", source_identity)
         mutations = {
             "omitted stage": DOCS._replace_table_row_cell(
                 document, "Measurements and pending evidence", "Claim",
@@ -182,9 +184,13 @@ class SaveRegistrationTests(unittest.TestCase):
         extra_row.insert(pending_index + 1,
                          "| `unexecuted_host_claim` | measured | Linux host protocol qualified |")
         mutations["extra host qualification row"] = "\n".join(extra_row) + "\n"
-        for name, candidate in mutations.items():
-            with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
-                VERIFY._portable_save_docs_counts({path: candidate})
+        with mock.patch.object(VERIFY, "verify_save_fixture_rights", return_value=1), \
+                mock.patch.object(VERIFY, "save_source_identity", return_value=source_identity):
+            self.assertGreater(sum(VERIFY._portable_save_docs_counts(
+                {path: document}).values()), 0)
+            for name, candidate in mutations.items():
+                with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
+                    VERIFY._portable_save_docs_counts({path: candidate})
 
     def test_portable_host_binds_all_supporting_save_contract_tables(self) -> None:
         def duplicate_row(document: str, heading: str, marker: str) -> str:
@@ -300,6 +306,106 @@ class SaveRegistrationTests(unittest.TestCase):
                             VERIFY.VerificationError, "save.docs-ownership"):
                         VERIFY._portable_save_docs_counts({path: candidate})
 
+    def test_portable_contract_mutations_cover_every_table_family(self) -> None:
+        table_families = (
+            ("docs/native-save.md", "Public records and operations",
+             ("Kind", "Name"), ("record", "gn_mvs_save_scope_v1")),
+            ("docs/native-save.md", "Numeric save reasons",
+             ("Reason",), ("NONE",)),
+            ("docs/native-save.md", "GNSV v1 envelope",
+             ("Field",), ("Magic",)),
+            ("docs/native-save.md", "Ownership and lifecycle",
+             ("Event",), ("Successful ACK",)),
+            ("docs/native-save.md", "Startup authoritative-slot outcomes",
+             ("Outcome",), ("missing",)),
+            ("docs/native-save.md", "Synchronous host commit order",
+             ("Stage",), ("ack",)),
+            ("docs/native-save.md", "Uncertain outcome resolution",
+             ("Action",), ("retry",)),
+            ("docs/native-save.md", "Malformed authoritative target regressions",
+             ("Case",), ("truncated",)),
+            ("docs/native-save.md", "Measurements and pending evidence",
+             ("Claim",), ("fixture_bytes",)),
+            ("docs/native-state.md", "Durable save compatibility field",
+             ("Loaded profile",), ("GN_MVS_PROFILE_MSX",)),
+            ("docs/state-inventory.md", "MVS save lineage and snapshot exclusion",
+             ("Owner item",), ("gn_instance.mvs_save and its listed fields",)),
+            ("docs/state-inventory.md", "Image and instance ownership (`src/instance.c`)",
+             ("Structure and fields",), ("gn_image.save_owner",)),
+            ("docs/ownership-and-errors.md", "MVS durable save boundaries",
+             ("Operation",), ("Receipt ACK",)),
+        )
+
+        def table_parts(document: str, heading: str):
+            lines = document.splitlines()
+            heading_index = next(index for index, line in enumerate(lines)
+                                 if line.lstrip("# ").strip() == heading)
+            table_start = next(index for index in range(heading_index + 1, len(lines))
+                               if lines[index].lstrip().startswith("|"))
+            table_end = next((index for index in range(table_start + 1, len(lines))
+                              if not lines[index].lstrip().startswith("|")), len(lines))
+            headers = [cell.strip().strip("`") for cell in
+                       lines[table_start].strip().strip("|").split("|")]
+            return lines, table_start, table_end, headers
+
+        def mutate(document: str, heading: str, key_columns: tuple[str, ...],
+                   key_values: tuple[str, ...], kind: str) -> str:
+            lines, table_start, table_end, headers = table_parts(document, heading)
+            key_indexes = [headers.index(column) for column in key_columns]
+            row_indexes = []
+            for index in range(table_start + 2, table_end):
+                cells = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+                if len(cells) == len(headers) and tuple(
+                        cell.strip().replace("`", "") for cell in
+                        (cells[key_index] for key_index in key_indexes)) == key_values:
+                    row_indexes.append(index)
+            if not row_indexes:
+                raise AssertionError(f"could not find {key_values!r} in {heading!r}")
+            target_index = row_indexes[0]
+            if kind == "missing":
+                del lines[target_index]
+            elif kind in {"duplicate", "extra"}:
+                cells = [cell.strip() for cell in
+                         lines[target_index].strip().strip("|").split("|")]
+                if kind == "duplicate":
+                    insert = target_index + 1
+                else:
+                    if "Structure and fields" in key_columns:
+                        cells[key_indexes[0]] = "gn_image.unexpected_save_owner"
+                    else:
+                        for offset, key_index in enumerate(key_indexes):
+                            cells[key_index] = f"unexpected-contract-row-{offset}"
+                    insert = table_end
+                lines.insert(insert, "| " + " | ".join(cells) + " |")
+            elif kind == "contradiction":
+                cells = [cell.strip() for cell in
+                         lines[target_index].strip().strip("|").split("|")]
+                cells[-1] += "; appended contradictory contract claim"
+                lines[target_index] = "| " + " | ".join(cells) + " |"
+            else:
+                raise AssertionError(f"unknown mutation {kind}")
+            return "\n".join(lines) + "\n"
+
+        source_identity = VERIFY.save_source_identity(ROOT)
+        native_path = "docs/native-save.md"
+        base_native = (ROOT / native_path).read_text(encoding="utf-8")
+        base_native = DOCS._replace_table_row_cell(
+            base_native, "Measurements and pending evidence", "Claim",
+            "save_source_identity_sha256", "Value", source_identity)
+        with mock.patch.object(VERIFY, "verify_save_fixture_rights", return_value=1), \
+                mock.patch.object(VERIFY, "save_source_identity", return_value=source_identity):
+            self.assertGreater(sum(VERIFY._portable_save_docs_counts(
+                {native_path: base_native}).values()), 0)
+            for path, heading, key_columns, key_values in table_families:
+                original = base_native if path == native_path else (
+                    ROOT / path).read_text(encoding="utf-8")
+                for mutation in ("missing", "duplicate", "extra", "contradiction"):
+                    candidate = mutate(original, heading, key_columns, key_values, mutation)
+                    overrides = {native_path: base_native, path: candidate}
+                    with self.subTest(path=path, table=heading, mutation=mutation), \
+                            self.assertRaises(VERIFY.VerificationError):
+                        VERIFY._portable_save_docs_counts(overrides)
+
     def test_save_host_posix_headers_are_inside_the_darwin_guard(self) -> None:
         source = (ROOT / "tests/sdk/save_host.c").read_text(encoding="utf-8")
         guard = source.index("#if defined(__APPLE__) && defined(F_FULLFSYNC)")
@@ -391,8 +497,24 @@ class SaveRegistrationTests(unittest.TestCase):
 
     def test_actual_docs_helper_rejects_unobserved_measurement_mutations(self) -> None:
         observations = self.measurement_observations()
-        document = self.measurement_document()
-        overrides = {"docs/native-save.md": document}
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text())
+        oracle = manifest["mvs_save_fixture"]["oracle"]
+        source_identity = DOCS._save_manifest_source_identity(ROOT, manifest)
+        observations.update({
+            "host_identity": oracle["measured_host"],
+            "save_source_identity_sha256": source_identity,
+            "guest_fixture_source_sha256": VERIFY.evidence.sha256_file(
+                ROOT / "tests/fixture/public_save_guest.c"),
+            "build_identity": oracle["build_identity"],
+            "supported_sync_operations":
+                "F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close",
+            "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
+            "unsupported_host_protocol": oracle["unsupported_host_protocol"],
+        })
+        document = (ROOT / "docs/native-save.md").read_text(encoding="utf-8")
+        document = DOCS._replace_table_row_cell(
+            document, "Measurements and pending evidence", "Claim",
+            "save_source_identity_sha256", "Value", source_identity)
         patched_checks = (
             "_check_api_docs", "_check_envelope_docs", "_check_host_order_docs",
             "_check_lifecycle_docs", "_check_snapshot_docs",

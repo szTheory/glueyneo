@@ -924,6 +924,7 @@ def verify_save_fixture_rights(root: Path = ROOT, document: Any | None = None) -
     ], "tested host sync operations changed")
     for key, expected in {
         "host_fault_matrix_cases": 18, "process_interruption_cases": 20,
+        "shared_media_identity_a_b": True, "writer_reader_process_pairs": 2,
         "measured_host": "macOS 26.6.2 / Darwin 25.6.0 / APFS",
         "host_stage_trace": "temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack",
         "build_identity": "AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE",
@@ -1578,7 +1579,7 @@ def save_source_identity(root: Path = ROOT) -> str:
 def _portable_save_docs_counts(
     document_overrides: dict[str, str] | None = None,
 ) -> dict[str, int]:
-    """Keep the separately measured Darwin row intact on native-only hosts."""
+    """Run the shared exact save-contract inventory without Darwin measurements."""
     paths = ("docs/native-save.md", "docs/native-state.md",
              "docs/state-inventory.md", "docs/ownership-and-errors.md")
     documents = {
@@ -1586,94 +1587,11 @@ def _portable_save_docs_counts(
                else (ROOT / path).read_text(encoding="utf-8"))
         for path in paths
     }
-    counts: dict[str, int] = {path: 0 for path in paths}
-
-    path = "docs/native-save.md"
-    document = documents[path]
-    section_marker = "## Measurements and pending evidence"
-    if section_marker not in document:
-        raise VerificationError(f"{path} omitted the measured Darwin support table")
-    section = document.split(section_marker, 1)[1].split("\n## ", 1)[0]
-    table_rows: dict[str, tuple[str, str]] = {}
-    for line in section.splitlines():
-        if not line.lstrip().startswith("|") or set(line.strip()) <= {"|", "-", " ", ":"}:
-            continue
-        cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
-        if len(cells) == 3 and cells[0] != "Claim":
-            if cells[0] in table_rows:
-                raise VerificationError(
-                    f"{path} row {cells[0]!r} is duplicated in the measured support table")
-            table_rows[cells[0]] = (cells[1].lower(), cells[2].strip().strip("`"))
-
     try:
         manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
-        fixture = manifest["mvs_save_fixture"]
-        oracle = fixture["oracle"]
-        artifact = fixture["artifact"]
-        recipe = fixture["recipe"]
     except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
         raise VerificationError("save rights evidence cannot anchor the portable Darwin rows") from error
-    measured_host = str(oracle.get("measured_host", ""))
-    unsupported_protocol = str(oracle.get("unsupported_host_protocol", ""))
-    sync_operations = oracle.get("sync_operations")
-    if not isinstance(sync_operations, list) or len(sync_operations) < 2:
-        raise VerificationError("save rights evidence omitted supported sync operations")
-    sync_text = "F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close"
-    interruption_stages = oracle.get("process_interruption_stages")
-    interruption_cases = oracle.get("process_interruption_cases")
-    if (not isinstance(interruption_stages, list) or len(interruption_stages) != 10 or
-            interruption_cases != 20):
-        raise VerificationError("save rights evidence omitted the ten-stage/twenty-case interruption matrix")
-    expected_rows = {
-        "fixture_bytes": ("measured", str(recipe["artifact_bytes"])),
-        "fixture_sha256": ("measured", str(artifact["sha256"])),
-        "shared_media_identity_a_b": ("measured", "true"),
-        "host_stage_trace": ("measured", str(oracle.get("host_stage_trace", ""))),
-        "process_interruption_stage_cases": (
-            "measured", f"{interruption_cases} ({len(interruption_stages)} publication stages × "
-                        "first-create and A-to-B replacement)"),
-        "writer_reader_process_pairs": ("measured", "2"),
-        "child_timeout_bound_seconds": ("bound", "15"),
-        "child_output_bound_bytes": ("bound", "1,048,576"),
-        "tested_host_identity": ("measured", measured_host),
-        "save_source_identity_sha256": ("measured", save_source_identity(ROOT)),
-        "guest_fixture_source_sha256": ("measured", evidence.sha256_file(
-            ROOT / "tests/fixture/public_save_guest.c")),
-        "build_identity": ("measured", str(oracle.get("build_identity", ""))),
-        "supported_sync_operations": ("measured", sync_text),
-        "host_fault_matrix_cases": (
-            "measured", "18 (9 syscall stages × first-create and A-to-B replacement)"),
-        "unsupported_host_protocol": ("bound", unsupported_protocol),
-        "save_suite_critical_path_bound_seconds": ("bound", "900"),
-        "peak_restore_staging_bytes": ("pending", "Not measured by this save-process witness"),
-        "interrupted_commit_recovery": (
-            "pending", "Process interruption is measured; physical power-loss recovery is not qualified"),
-        "physical_board_or_game_save_behavior": (
-            "pending", "Physical power loss and commercial board/game save behavior not qualified"),
-    }
-    if set(table_rows) != set(expected_rows):
-        missing = sorted(set(expected_rows) - set(table_rows))
-        extra = sorted(set(table_rows) - set(expected_rows))
-        raise VerificationError(
-            f"{path} measured support table claim inventory differs: "
-            f"missing={missing!r} extra={extra!r}")
-    if not measured_host or not unsupported_protocol or not expected_rows["host_stage_trace"][1]:
-        raise VerificationError("save rights evidence omitted measured host, trace, or unsupported protocol")
     rights_assertions = verify_save_fixture_rights(ROOT)
-    for claim, expected in expected_rows.items():
-        actual = table_rows.get(claim)
-        if (actual is None or actual[0] != expected[0] or
-                actual[1].replace(",", "") != expected[1].replace(",", "")):
-            raise VerificationError(
-                f"{path} row {claim!r} differs from source-bound Darwin evidence: "
-                f"expected={expected!r} observed={actual!r}")
-        counts[path] += 1
-    if "qualified" in unsupported_protocol.lower():
-        raise VerificationError("unsupported host protocol row overclaims qualification")
-    if "physical power loss" not in table_rows["physical_board_or_game_save_behavior"][1].lower():
-        raise VerificationError("physical power-loss boundary is missing from the pending row")
-    if "commercial board/game save behavior" not in table_rows["physical_board_or_game_save_behavior"][1].lower():
-        raise VerificationError("commercial board/game boundary is missing from the pending row")
     import importlib.util
     docs_path = ROOT / "tests/sdk/test_save_process.py"
     spec = importlib.util.spec_from_file_location("glueyneo_portable_save_docs", docs_path)
@@ -1683,13 +1601,14 @@ def _portable_save_docs_counts(
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     source = (ROOT / "src/instance.c").read_text(encoding="utf-8")
+    header = (ROOT / "include/glueyneo/glueyneo.h").read_text(encoding="utf-8")
     try:
-        contract_counts = module.check_portable_save_contract_docs(documents, source)
+        contract_counts = module.check_save_contract_docs(
+            documents, header, source, manifest, save_source_identity(ROOT))
     except module.SaveDocsError as error:
         raise VerificationError(str(error)) from error
-    counts.update(contract_counts)
-    counts["docs/native-save.md"] += rights_assertions
-    return counts
+    contract_counts["docs/native-save.md"] += rights_assertions
+    return contract_counts
 
 
 def darwin_filesystem_type(path: Path) -> str:
