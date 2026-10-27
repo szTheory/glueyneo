@@ -113,7 +113,7 @@ Plans:
 **Wave 1**
 - [x] 06-01-PLAN.md — Direct native GNST and retained SRAM callback contracts
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2** *(ready after Wave 1 completion)*
 - [ ] 06-02-PLAN.md — Rejection, OOM, lifetime and isolation at the adapter seam
 
 **Wave 3** *(blocked on Wave 2 completion)*
