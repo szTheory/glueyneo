@@ -49,6 +49,17 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertEqual(smoke.sha256(first),digest)
             self.assertTrue(producer.exists())
 
+
+class RetroArchStateContainerTests(unittest.TestCase):
+    def test_extracts_the_exact_aligned_mem_payload(self):
+        extract = getattr(smoke, "extract_rastate_mem", None)
+        self.assertTrue(callable(extract), "public-state evidence needs a bounded RASTATE MEM extractor")
+        native = b"GNST" + bytes(range(13))
+        padding = bytes((-len(native)) % 8)
+        container = (b"RASTATE\x01" + b"MEM " + struct.pack("<I", len(native)) + native +
+                     padding + b"END " + bytes(4))
+        self.assertEqual(extract(container), native)
+
     def test_active_snapshot_rejects_partial_bad_crc_and_trailing_png_bytes(self):
         valid=active_png_fixture()
         idat=valid.index(b"IDAT")
