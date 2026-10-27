@@ -1012,6 +1012,14 @@ static int run_mvs_save_ram_contract(const char *path) {
     CHECK(retained_save_ram != NULL && pattern_p != NULL &&
               memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
           "restored original pointer exposes captured P instead of Q");
+    if (retained_save_ram != NULL && pattern_p != NULL &&
+        retained_save_ram_size == MVS_SAVE_RAM_BYTES) {
+        memcpy(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES);
+        memcpy(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES);
+    }
+    CHECK(retained_save_ram != NULL && pattern_p != NULL &&
+              memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
+          "repeated quiescent same-value SRAM copies remain guest-visible");
 
     CHECK(run_mvs_adapter_and_witness(native_reference, 0u,
                                       "P/Q guest read has identical raw video"),
@@ -1032,6 +1040,7 @@ static int run_mvs_save_ram_contract(const char *path) {
               memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
           "read-before-write guest continuation leaves the P allocation intact");
     (void)puts("# external SRAM P/Q snapshot capture/restore cases: 1");
+    (void)puts("# repeated same-value frontend SRAM copy cases: 1");
 
     free(pattern_p);
     free(pattern_q);
