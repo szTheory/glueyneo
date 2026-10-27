@@ -93,7 +93,7 @@ status: complete
 - Added a shared `OwnedContinuationFrontend` for identity-checked launch, pinned `VERSION` handshake, one-command stdin writes, common startup readiness, normal `QUIT`/reap, and bounded cleanup. Configuration uses `stdin_cmd_enable=true` and `network_cmd_enable=false`; no network listener is enabled. `GET_STATUS` remains unused because the pinned 1.22.2 process exited `-11` after that query in a preserved diagnostic.
 - The shared readiness gate waits for two distinct completed neutral MVS frames before reset or guest operations. Pinned source explains the boundary: content load sends `CMD_EVENT_RESUME`, which calls `retroarch_menu_running_finished(false)` and sets `input_driver_flushing_input=2`; the runloop consumes neutral polls and suppresses hotkeys while flushing. This fixed the fresh-reader reset being consumed before input became ready.
 - State capture waits past the observer's `S` marker for a new, fully parsed RASTATE file identity. Identity includes SHA-256, mtime, size, device and inode; a repeated capture with identical bytes is allowed when the file generation changes. The chosen A capture is bound to its file's MEM chunk and the exact R1 payload, rather than to an earlier slot-zero file or an S event alone.
-- The final deterministic suite passes: `python3 -m py_compile tests/libretro/retroarch_smoke.py tests/libretro/test_retroarch_smoke.py` and `python3 -m unittest discover -s tests/libretro -p test_retroarch_smoke.py` (225 tests, one pre-existing skip).
+- The final deterministic suite passes: python3 -m py_compile tests/libretro/retroarch_smoke.py tests/libretro/test_retroarch_smoke.py and python3 -m unittest discover -s tests/libretro -p test_retroarch_smoke.py (225 tests, one pre-existing skip).
 
 ## Actual frontend evidence
 
@@ -204,7 +204,7 @@ The persisted `gsd-plan-head-before-06-04` ledger was stale from an earlier work
 
 - Implementation files and all four path-sanitized RED JSON files exist.
 - RED commits `edf0890d`, `8674c174`, `5beffa18`, `705774f0` and GREEN commit `d4a8d72f` are ancestors of the recorded plan head.
-- Current-source Python suite passed 225 tests with one existing skip; `py_compile` passed.
+- Current-source Python suite passed 225 tests with one existing skip; bytecode compilation passed.
 - Both actual SRAM policy routes and the separate periodic-save route passed with the identities and outcomes recorded above.
 
 ## Next Phase Readiness
