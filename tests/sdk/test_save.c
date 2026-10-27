@@ -1,5 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 #include "save_fixture.h"
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define GLUEYNEO_SAVE_ADDRESS_REUSE_UNSUPPORTED 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define GLUEYNEO_SAVE_ADDRESS_REUSE_UNSUPPORTED 1
+#endif
 #include "test_support.h"
 
 #include <inttypes.h>
@@ -784,7 +793,9 @@ static void save_receipt_scope_survives_allocator_address_reuse(void) {
                    save_fixture_load_with_allocator(&allocator, &first));
     SDK_CHECK_TRUE("save.receipts-address.buffer", buffer != NULL);
     if (first == NULL || buffer == NULL) goto cleanup;
+#if !defined(GLUEYNEO_SAVE_ADDRESS_REUSE_UNSUPPORTED)
     const uintptr_t old_address = (uintptr_t)first;
+#endif
     SDK_CHECK_STATUS("save.receipts-address.old-scope", GN_STATUS_OK,
                      save_fixture_scope(first, 31u, &detail));
     SDK_CHECK_TRUE("save.receipts-address.old-guest-a",
@@ -798,8 +809,10 @@ static void save_receipt_scope_survives_allocator_address_reuse(void) {
     SDK_CHECK_TRUE("save.receipts-address.load-second",
                    save_fixture_load_with_allocator(&allocator, &second));
     if (second == NULL) goto cleanup;
+#if !defined(GLUEYNEO_SAVE_ADDRESS_REUSE_UNSUPPORTED)
     SDK_CHECK_TRUE("save.receipts-address-instance-memory-reused",
                    (uintptr_t)second == old_address);
+#endif
     SDK_CHECK_STATUS("save.receipts-address.new-scope", GN_STATUS_OK,
                      save_fixture_scope(second, 32u, &detail));
     SDK_CHECK_TRUE("save.receipts-address.new-guest-a",
