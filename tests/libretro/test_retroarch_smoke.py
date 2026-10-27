@@ -443,6 +443,17 @@ class RetroArchContinuationLogTests(unittest.TestCase):
                     smoke.decode_png(path)
 
 
+class RetroArchSavePolicyRouteTests(unittest.TestCase):
+    def test_cli_exposes_sram_policy_route(self):
+        completed = smoke.subprocess.run(
+            [smoke.sys.executable, str(Path(smoke.__file__)), "--help"],
+            stdout=smoke.subprocess.PIPE, stderr=smoke.subprocess.PIPE,
+            text=True, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("sram-policies", completed.stdout)
+
+
 class RetroArchSRAMPersistenceTests(unittest.TestCase):
     def test_missing_exit_writeback_is_reported_without_claiming_persistence(self):
         with tempfile.TemporaryDirectory() as temporary:
