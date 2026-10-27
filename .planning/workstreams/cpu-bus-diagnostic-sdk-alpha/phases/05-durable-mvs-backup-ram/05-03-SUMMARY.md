@@ -166,7 +166,7 @@ The 20 recovery cases are: `temp-created`, `partial-write`, `write`, `file-fullf
 
 ## Platform and Limits
 
-The run used macOS 26.6.2 (build 25G83), Darwin 25.6.0, on `/dev/disk3s5`, the local journaled APFS Data volume mounted at `/System/Volumes/Data`. The temporary-directory path resolved to that volume. The active macOS SDK declares `F_FULLFSYNC` as command 51, and the real writer reached and passed that stage. The supervisor permits one child, a 15-second stage deadline, and 1 MiB captured output per stream.
+The run used macOS 26.6.2 (build 25G83) and Darwin 25.6.0 with a local journaled APFS filesystem. The active macOS SDK declares `F_FULLFSYNC` as command 51, and the real writer reached and passed that stage. The supervisor permits one child, a 15-second stage deadline, and 1 MiB captured output per stream.
 
 These results cover process termination on this local Darwin/APFS path. They do not establish power-loss survival, device failure behavior, hostile-directory safety, multi-writer conflict handling, other filesystem behavior, MSVC execution, or hardware/game-save truth. Phase 05 and SAVE-01 through SAVE-04 remain pending phase acceptance; this summary records plan-scoped evidence only. No requirement was marked complete.
 
@@ -202,6 +202,10 @@ These results cover process termination on this local Darwin/APFS path. They do 
 - The first process CTest selection timed out at 60.01 seconds; after isolating recovery tests, the required three-target CTest command passed. The initial output and later pass are retained under `build/sdk-debug/05-03-plan-verification*.log` where available.
 - The docs-contract run exposed three checker/document mismatches: the required six-barrier phrase was absent, a prose assertion crossed a newline, and the checker expected only the count rather than the descriptive measurement. Each run is retained in `build/sdk-debug/05-03-save-docs-contract*.log`; the final 17-test run passes.
 - Earlier Task 1/2 development logs retain the initial retry-stage, syscall-alias, and restored-state-oracle failures and their repairs. No golden, assertion threshold, or failure outcome was discarded.
+
+## Post-Review Repair
+
+The independent review findings and their repair commits/evidence are recorded in [05-03-REVIEW-FIX.md](05-03-REVIEW-FIX.md). The machine-specific device and mount paths have been removed; Phase 05 acceptance remains pending.
 
 ## Self-Check: PASSED
 
