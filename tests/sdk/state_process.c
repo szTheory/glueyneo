@@ -43,6 +43,8 @@
 #define STATE_LOCAL_MAX_ATTRACT_CHUNKS 256u
 #define STATE_LOCAL_SAVE_RAM_BYTES ((size_t)0x10000u)
 #define DIAGNOSTIC_WARMUP_CYCLES UINT64_C(40)
+#define STATE_FRONTEND_WINDOW_FRAMES 4u
+#define STATE_FRONTEND_MAX_TRACE_BYTES ((size_t)8u * 1024u * 1024u)
 
 static uint64_t process_assertions;
 static uint64_t process_failures;
@@ -1021,6 +1023,146 @@ static int state_local_trace_future(gn_instance *instance,
     return ok && *out_frames == schedule->future_frames;
 }
 
+static int state_frontend_read_inputs(const char *path, uint32_t inputs[STATE_FRONTEND_WINDOW_FRAMES],
+                                      uint64_t cycles[STATE_FRONTEND_WINDOW_FRAMES]) {
+    uint8_t *bytes = NULL;
+    size_t size = 0u;
+    if (!state_local_read_file(path, 12u + STATE_FRONTEND_WINDOW_FRAMES * 12u,
+                               &bytes, &size) || size < 12u ||
+        memcmp(bytes, "GNFI", 4u) != 0 ||
+        state_fixture_read_u32be(bytes + 4u) != 1u ||
+        state_fixture_read_u32be(bytes + 8u) != STATE_FRONTEND_WINDOW_FRAMES ||
+        size != 12u + STATE_FRONTEND_WINDOW_FRAMES * 12u) {
+        if (bytes != NULL) { memset(bytes, 0xa5, size); free(bytes); }
+        return 0;
+    }
+    uint64_t prior_cycles = 0u;
+    int ok = 1;
+    for (size_t index = 0u; index < STATE_FRONTEND_WINDOW_FRAMES; ++index) {
+        const size_t cursor = 12u + index * 12u;
+        inputs[index] = state_fixture_read_u32be(bytes + cursor);
+        cycles[index] = state_local_read_u64be(bytes + cursor + 4u);
+        if ((inputs[index] & ~UINT32_C(0x3ff)) != 0u ||
+            cycles[index] <= prior_cycles) {
+            ok = 0;
+            break;
+        }
+        prior_cycles = cycles[index];
+    }
+    memset(bytes, 0xa5, size);
+    free(bytes);
+    return ok;
+}
+
+static int state_frontend_write_trace(FILE *trace,
+                                      const state_local_observation *observation,
+                                      uint32_t input) {
+    const size_t video_bytes = sizeof(observation->pixels);
+    const size_t audio_bytes = observation->audio_frames * 2u * sizeof(int16_t);
+    return write_u32be(trace, input) &&
+           write_u64be(trace, observation->result.elapsed_cycles) &&
+           write_u32be(trace, (uint32_t)observation->audio_frames) &&
+           write_u32be(trace, (uint32_t)video_bytes) &&
+           write_u32be(trace, (uint32_t)audio_bytes) &&
+           write_bytes(trace, observation->pixels, video_bytes) &&
+           write_bytes(trace, observation->audio, audio_bytes);
+}
+
+static int state_frontend_import(const char *bundle_path, const char *state_path,
+                                 const char *input_path, const char *trace_path,
+                                 uint64_t *out_cycles, uint64_t *out_nonzero_audio,
+                                 uint64_t *out_nonzero_video, uint64_t *out_payload) {
+    uint32_t inputs[STATE_FRONTEND_WINDOW_FRAMES] = {0u};
+    uint64_t expected_cycles[STATE_FRONTEND_WINDOW_FRAMES] = {0u};
+    gn_instance *instance = NULL;
+    uint8_t *state = NULL, *roundtrip = NULL;
+    size_t state_size = 0u, capacity = 0u, captured = 0u;
+    int ok = state_frontend_read_inputs(input_path, inputs, expected_cycles) &&
+             state_local_load_bundle(bundle_path, &instance) &&
+             state_local_read_file(state_path, STATE_PROCESS_MAX_PAYLOAD,
+                                   &state, &state_size) &&
+             state_size >= 72u && state_size <= STATE_PROCESS_MAX_PAYLOAD &&
+             gn_state_capacity_v1(instance, &capacity) == GN_STATUS_OK &&
+             capacity == state_size;
+    ok = process_check("sdk.state.frontend.independent-process-loads-matching-content-and-payload",
+                       ok) && ok;
+    gn_state_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    detail.size = (uint32_t)sizeof(detail);
+    if (ok) {
+        const gn_status restored = gn_state_restore_v1(
+            instance, state, state_size, &detail, sizeof(detail));
+        ok = process_check("sdk.state.frontend.accepts-actual-frontend-mem-payload",
+                           restored == GN_STATUS_OK);
+    }
+    if (ok) {
+        roundtrip = (uint8_t *)malloc(state_size);
+        ok = roundtrip != NULL &&
+             gn_state_capture_v1(instance, roundtrip, state_size, &captured,
+                                 NULL, 0u) == GN_STATUS_OK &&
+             captured == state_size && memcmp(roundtrip, state, state_size) == 0;
+        ok = process_check("sdk.state.frontend-restored-payload-is-exactly-capturable",
+                           ok) && ok;
+    }
+    FILE *trace = NULL;
+    if (ok) {
+        const size_t maximum_trace = 12u + STATE_FRONTEND_WINDOW_FRAMES *
+            (24u + STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT * 4u +
+             GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u * sizeof(int16_t));
+        ok = maximum_trace <= STATE_FRONTEND_MAX_TRACE_BYTES;
+        if (ok) trace = fopen(trace_path, "wb");
+        ok = ok && trace != NULL && write_trace_header(
+            trace, "GNFO", STATE_FRONTEND_WINDOW_FRAMES);
+        ok = process_check("sdk.state.frontend.trace-output-is-bounded", ok) && ok;
+    }
+    uint64_t cycle_sum = 0u;
+    for (size_t index = 0u; ok && index < STATE_FRONTEND_WINDOW_FRAMES; ++index) {
+        state_local_observation observation;
+        ok = state_local_advance(instance, inputs[index], &observation) &&
+             observation.bus.valid == 0u &&
+             UINT64_MAX - cycle_sum >= observation.result.elapsed_cycles;
+        if (ok) cycle_sum += observation.result.elapsed_cycles;
+        const int cycles_match = ok && cycle_sum == expected_cycles[index];
+        ok = process_check("sdk.state.frontend-observed-input-order-and-cycle-boundary-match",
+                           cycles_match) && ok;
+        if (ok) ok = state_frontend_write_trace(trace, &observation, inputs[index]);
+        if (ok) {
+            *out_nonzero_audio += observation.nonzero_audio_samples;
+            *out_nonzero_video += observation.nonzero_video_bytes;
+        }
+    }
+    if (trace != NULL && fclose(trace) != 0) ok = 0;
+    ok = process_check("sdk.state.frontend-four-fresh-native-observations-complete",
+                       ok && cycle_sum == expected_cycles[STATE_FRONTEND_WINDOW_FRAMES - 1u]) && ok;
+    *out_cycles = cycle_sum;
+    *out_payload = state_size;
+    if (state != NULL) { memset(state, 0xa5, state_size); free(state); }
+    if (roundtrip != NULL) { memset(roundtrip, 0xa5, state_size); free(roundtrip); }
+    gn_destroy(instance);
+    return ok;
+}
+
+static void print_frontend_result(int passed, uint64_t cycles,
+                                  uint64_t nonzero_audio,
+                                  uint64_t nonzero_video,
+                                  uint64_t payload_bytes) {
+    (void)printf(
+        "STATE_FRONTEND_RESULT {\"schema_version\":1,\"mode\":\"frontend-import\","
+        "\"outcome\":\"%s\",\"assertions\":%" PRIu64
+        ",\"frames\":%u,\"elapsed_cycles\":%" PRIu64
+        ",\"nonzero_audio_samples\":%" PRIu64
+        ",\"nonzero_video_bytes\":%" PRIu64
+        ",\"state_bytes\":%" PRIu64
+        ",\"source_revision\":\"%s\",\"source_content_sha256\":\"%s\","
+        "\"configuration\":\"%s\",\"compiler\":\"%s %s\","
+        "\"sanitizer\":\"%s\"}\n",
+        passed ? "pass" : "fail", process_assertions,
+        STATE_FRONTEND_WINDOW_FRAMES, cycles, nonzero_audio, nonzero_video,
+        payload_bytes, GLUEYNEO_SOURCE_REVISION, GLUEYNEO_SOURCE_CONTENT_ID,
+        GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
+        GLUEYNEO_COMPILER_VERSION, GLUEYNEO_SANITIZER);
+}
+
 static int state_local_export(const char *bundle_path,
                               const char *schedule_path,
                               const char *state_path,
@@ -1233,6 +1375,21 @@ static void print_local_result(const char *mode, int passed,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 6 && strcmp(argv[1], "frontend-import") == 0) {
+        process_assertions = 0u;
+        process_failures = 0u;
+        uint64_t cycles = 0u, nonzero_audio = 0u, nonzero_video = 0u,
+                 payload_bytes = 0u;
+        const int ok = state_frontend_import(
+            argv[2], argv[3], argv[4], argv[5], &cycles,
+            &nonzero_audio, &nonzero_video, &payload_bytes);
+        const int passed = process_check(
+            "sdk.state.frontend-child-completes-observations", ok) &&
+            process_failures == 0u;
+        print_frontend_result(passed, cycles, nonzero_audio,
+                              nonzero_video, payload_bytes);
+        return passed ? 0 : 1;
+    }
     if (argc == 7 &&
         (strcmp(argv[1], "local-export") == 0 ||
          strcmp(argv[1], "local-import") == 0)) {
@@ -1261,7 +1418,8 @@ int main(int argc, char **argv) {
         (strcmp(argv[2], "diagnostic") != 0 && strcmp(argv[2], "mvs") != 0)) {
         (void)fprintf(stderr,
                       "usage: sdk_state_process <export|import> "
-                      "<diagnostic|mvs> <payload-path> <trace-path>\n");
+                      "<diagnostic|mvs> <payload-path> <trace-path> or "
+                      "frontend-import <bundle> <GNST> <inputs> <trace>\n");
         return 2;
     }
     const clock_t cpu_started = clock();

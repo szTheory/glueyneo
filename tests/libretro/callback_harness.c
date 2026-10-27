@@ -64,8 +64,11 @@ static char log_lines[32][192];
 static size_t log_line_count;
 static unsigned failures;
 static gn_instance *native_reference;
+static uint64_t last_witness_elapsed_cycles;
+static size_t last_witness_audio_frames;
 static bool tap_output;
 static unsigned tap_assertions;
+static bool continuation_observer_output;
 
 #define CHECK(condition, label) do { \
     const bool check_passed = (condition) ? true : false; \
@@ -94,6 +97,18 @@ static bool environment_callback(unsigned command, void *data) {
 
 static void capture_log(enum retro_log_level level, const char *format, ...) {
     (void)level;
+    if (continuation_observer_output) {
+        char line[640];
+        va_list arguments;
+        va_start(arguments, format);
+        const int length = vsnprintf(line, sizeof(line), format, arguments);
+        va_end(arguments);
+        static const char prefix[] = "glueyneo: continuation ";
+        if (length > 0 && (size_t)length < sizeof(line) &&
+            strncmp(line, prefix, sizeof(prefix) - 1u) == 0)
+            (void)fputs(line, stdout);
+        return;
+    }
     if (log_line_count >= sizeof(log_lines) / sizeof(log_lines[0])) return;
     va_list arguments;
     va_start(arguments, format);
@@ -757,6 +772,8 @@ static bool run_mvs_adapter_and_witness(gn_instance *witness,
         witness, &request, sizeof(request), &result, sizeof(result));
     CHECK(status == GN_STATUS_OK, "independent native witness advances one frame");
     if (status != GN_STATUS_OK) return false;
+    last_witness_elapsed_cycles = result.elapsed_cycles;
+    last_witness_audio_frames = result.audio_frames_delivered;
     CHECK(result.reason == GN_RUN_BUDGET && result.elapsed_cycles > 0u,
           "native witness reaches the requested frame budget with guest cycles");
     CHECK(result.audio_frames_generated == result.audio_frames_delivered,
@@ -1292,6 +1309,174 @@ static int run_sound_contract(const char *path) {
     return failures == 0u ? 0 : 1;
 }
 
+static int run_continuation_observer_contract(const char *content_path,
+                                              const char *state_path) {
+    static const uint32_t future_inputs[] = {
+        0u, GN_MVS_INPUT_P1_A, GN_MVS_INPUT_P1_B, GN_MVS_INPUT_P1_RIGHT};
+    continuation_observer_output = true;
+    sound_mode = true;
+    sound_batch_return_mode = SOUND_BATCH_FULL;
+    CHECK(load_mvs_callback_fixture(content_path),
+          "instrumented adapter loads the public sound fixture");
+    CHECK(create_native_sound_reference(),
+          "native reference loads the same public sound fixture");
+    if (native_reference == NULL || retro_serialize_size() == 0u) goto done;
+
+    CHECK(run_mvs_adapter_and_witness(native_reference, GN_MVS_INPUT_P1_A,
+              "pre-capture adapter video and PCM match native output"),
+          "pre-capture witness frame completes");
+    CHECK(run_mvs_adapter_and_witness(native_reference, 0u,
+              "second pre-capture adapter video and PCM match native output"),
+          "second pre-capture witness frame completes");
+
+    const size_t capacity = retro_serialize_size();
+    uint8_t *const state = capture_adapter_state(
+        capacity, "observer checkpoint captures the exact GNST state");
+    if (state == NULL) goto done;
+    FILE *const output = fopen(state_path, "wb");
+    bool wrote_state = false;
+    if (output != NULL) {
+        wrote_state = fwrite(state, 1u, capacity, output) == capacity;
+        if (fclose(output) != 0) wrote_state = false;
+    }
+    CHECK(wrote_state, "observer checkpoint is available to fresh process");
+    if (!wrote_state) {
+        free(state);
+        goto done;
+    }
+
+    CHECK(run_mvs_adapter_and_witness(native_reference, GN_MVS_INPUT_P1_B,
+              "distinguishing branch video and PCM match native output"),
+          "branch advances beyond the saved boundary");
+    const bool adapter_restored = retro_unserialize(state, capacity);
+    CHECK(adapter_restored, "adapter restores its saved GNST checkpoint");
+    const gn_status native_restored = gn_state_restore_v1(
+        native_reference, state, capacity, NULL, 0u);
+    CHECK(native_restored == GN_STATUS_OK,
+          "native witness restores the same GNST checkpoint");
+    for (size_t index = 0u; index < sizeof(future_inputs) / sizeof(future_inputs[0]);
+         ++index) {
+        CHECK(run_mvs_adapter_and_witness(native_reference,
+                  future_inputs[index],
+                  "post-restore callback video and PCM match native output"),
+              "post-restore adapter and witness frame complete");
+    }
+    free(state);
+
+done:
+    retro_unload_game();
+    if (native_reference != NULL) {
+        gn_destroy(native_reference);
+        native_reference = NULL;
+    }
+    retro_deinit();
+    free(sound_content);
+    sound_content = NULL;
+    return failures == 0u ? 0 : 1;
+}
+
+static bool harness_write_u32be(FILE *file, uint32_t value) {
+    const uint8_t bytes[4] = {(uint8_t)(value >> 24),
+        (uint8_t)(value >> 16), (uint8_t)(value >> 8), (uint8_t)value};
+    return fwrite(bytes, 1u, sizeof(bytes), file) == sizeof(bytes);
+}
+
+static bool harness_write_u64be(FILE *file, uint64_t value) {
+    return harness_write_u32be(file, (uint32_t)(value >> 32)) &&
+           harness_write_u32be(file, (uint32_t)value);
+}
+
+static bool harness_read_state(const char *path, uint8_t **out_state,
+                               size_t *out_size) {
+    *out_state = NULL;
+    *out_size = 0u;
+    FILE *const file = fopen(path, "rb");
+    if (file == NULL) return false;
+    bool ok = fseek(file, 0L, SEEK_END) == 0;
+    const long measured = ok ? ftell(file) : -1L;
+    if (!ok || measured < 72L || measured > 1024L * 1024L ||
+        fseek(file, 0L, SEEK_SET) != 0) {
+        (void)fclose(file);
+        return false;
+    }
+    const size_t size = (size_t)measured;
+    uint8_t *const state = (uint8_t *)malloc(size);
+    bool valid = state != NULL;
+    if (valid) valid = fread(state, 1u, size, file) == size;
+    if (valid) valid = fgetc(file) == EOF;
+    if (fclose(file) != 0) valid = false;
+    if (valid) valid = memcmp(state, "GNST", 4u) == 0;
+    if (!valid) {
+        if (state != NULL) { memset(state, 0xa5, size); free(state); }
+        return false;
+    }
+    *out_state = state;
+    *out_size = size;
+    return true;
+}
+
+static int run_continuation_production_contract(const char *content_path,
+                                                const char *state_path,
+                                                const char *trace_path) {
+    static const uint32_t future_inputs[] = {
+        0u, GN_MVS_INPUT_P1_A, GN_MVS_INPUT_P1_B, GN_MVS_INPUT_P1_RIGHT};
+    sound_mode = true;
+    sound_batch_return_mode = SOUND_BATCH_FULL;
+    CHECK(load_mvs_callback_fixture(content_path),
+          "production adapter loads the public sound fixture");
+    CHECK(create_native_sound_reference(),
+          "production native reference loads the same public sound fixture");
+    uint8_t *state = NULL;
+    size_t state_size = 0u;
+    CHECK(harness_read_state(state_path, &state, &state_size),
+          "production adapter receives a bounded GNST checkpoint");
+    if (state != NULL && native_reference != NULL) {
+        CHECK(state_size == retro_serialize_size(),
+              "production adapter checkpoint size matches the loaded content");
+        CHECK(retro_unserialize(state, state_size),
+              "production adapter restores the instrumented run checkpoint");
+        CHECK(gn_state_restore_v1(native_reference, state, state_size,
+                  NULL, 0u) == GN_STATUS_OK,
+              "production native reference restores the same checkpoint");
+    }
+    FILE *const trace = state != NULL && native_reference != NULL
+        ? fopen(trace_path, "wb") : NULL;
+    static const uint8_t header[12] = {
+        'G', 'N', 'F', 'O', 0u, 0u, 0u, 1u, 0u, 0u, 0u, 4u};
+    CHECK(trace != NULL && fwrite(header, 1u, sizeof(header), trace) == sizeof(header),
+          "production callback trace opens with a bounded frame header");
+    for (size_t index = 0u; trace != NULL && native_reference != NULL &&
+         index < sizeof(future_inputs) / sizeof(future_inputs[0]); ++index) {
+        CHECK(run_mvs_adapter_and_witness(native_reference, future_inputs[index],
+                  "production callback video and PCM match native output"),
+              "production continuation frame completes");
+        const size_t video_bytes = sizeof(observed_pixels);
+        const size_t audio_bytes = last_witness_audio_frames * 2u * sizeof(int16_t);
+        const bool wrote = observed_audio_frames == last_witness_audio_frames &&
+            harness_write_u32be(trace, future_inputs[index]) &&
+            harness_write_u64be(trace, last_witness_elapsed_cycles) &&
+            harness_write_u32be(trace, (uint32_t)last_witness_audio_frames) &&
+            harness_write_u32be(trace, (uint32_t)video_bytes) &&
+            harness_write_u32be(trace, (uint32_t)audio_bytes) &&
+            fwrite(observed_pixels, 1u, video_bytes, trace) == video_bytes &&
+            fwrite(observed_audio, 1u, audio_bytes, trace) == audio_bytes;
+        CHECK(wrote, "production raw callback trace records exact bounded bytes");
+    }
+    bool trace_closed = true;
+    if (trace != NULL && fclose(trace) != 0) trace_closed = false;
+    CHECK(trace_closed, "production raw callback trace closes successfully");
+    if (state != NULL) { memset(state, 0xa5, state_size); free(state); }
+    retro_unload_game();
+    if (native_reference != NULL) {
+        gn_destroy(native_reference);
+        native_reference = NULL;
+    }
+    retro_deinit();
+    free(sound_content);
+    sound_content = NULL;
+    return failures == 0u ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-save-fixture") == 0)
         return write_save_fixture(argv[2]);
@@ -1301,6 +1486,10 @@ int main(int argc, char **argv) {
         return run_mvs_save_ram_contract(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--sound") == 0)
         return run_sound_contract(argv[2]);
+    if (argc == 4 && strcmp(argv[1], "--continuation-observations") == 0)
+        return run_continuation_observer_contract(argv[2], argv[3]);
+    if (argc == 5 && strcmp(argv[1], "--continuation-production") == 0)
+        return run_continuation_production_contract(argv[2], argv[3], argv[4]);
     if (argc != 2 || !read_content(argv[1])) {
         fprintf(stderr, "usage: libretro_callback_test <generated-content>\n");
         return 2;

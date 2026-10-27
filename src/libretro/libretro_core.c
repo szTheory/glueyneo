@@ -4,6 +4,7 @@
 #include "../sdk_private.h"
 
 #include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
 
 #define GNFX_HEADER_SIZE 16u
@@ -48,6 +49,159 @@ static uint64_t mvs_audio_frames_discarded;
 static uint64_t mvs_audio_overreported_callbacks;
 static bool mvs_audio_drop_warning_logged;
 static bool mvs_audio_overreport_warning_logged;
+
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+#define GN_CONTINUATION_WINDOW_FRAMES 4u
+#define GN_CONTINUATION_RAW_CHUNK_BYTES 192u
+#define GN_CONTINUATION_LOG_BUDGET ((size_t)8u * 1024u * 1024u)
+
+static struct {
+    uint64_t executed_cycles;
+    uint64_t restore_cycles;
+    uint64_t completed_frames;
+    size_t emitted_bytes;
+    unsigned frames_in_window;
+    bool active;
+    bool incomplete_emitted;
+} continuation_observation;
+static bool continuation_save_ram_data_logged;
+static bool continuation_save_ram_size_logged;
+
+static void continuation_log_line(const char *line) {
+    const size_t length = strlen(line);
+    if (log_cb == NULL) {
+        continuation_observation.active = false;
+        continuation_observation.incomplete_emitted = true;
+        return;
+    }
+    if (length > GN_CONTINUATION_LOG_BUDGET -
+                     continuation_observation.emitted_bytes) {
+        if (!continuation_observation.incomplete_emitted) {
+            log_cb(RETRO_LOG_ERROR, "glueyneo: continuation X %u\n",
+                   continuation_observation.frames_in_window);
+            continuation_observation.incomplete_emitted = true;
+        }
+        continuation_observation.active = false;
+        return;
+    }
+    continuation_observation.emitted_bytes += length;
+    log_cb(RETRO_LOG_INFO, "%s", line);
+}
+
+static void continuation_incomplete(void) {
+    char line[96];
+    if (!continuation_observation.active ||
+        continuation_observation.incomplete_emitted) return;
+    const int length = snprintf(line, sizeof(line),
+        "glueyneo: continuation X %u\n",
+        continuation_observation.frames_in_window);
+    continuation_observation.active = false;
+    continuation_observation.incomplete_emitted = true;
+    if (length > 0 && (size_t)length < sizeof(line))
+        continuation_log_line(line);
+}
+
+static void continuation_note_capture(size_t size) {
+    char line[128];
+    const int length = snprintf(line, sizeof(line),
+        "glueyneo: continuation S %zu %" PRIu64 " %" PRIu64 "\n",
+        size, continuation_observation.completed_frames,
+        continuation_observation.executed_cycles);
+    if (length > 0 && (size_t)length < sizeof(line))
+        continuation_log_line(line);
+}
+
+static void continuation_note_raw(char kind, uint64_t frame,
+                                  const uint8_t *bytes, size_t size);
+
+static void continuation_note_restore(size_t size, const uint8_t *state) {
+    if (continuation_observation.active) continuation_incomplete();
+    continuation_observation.active = false;
+    continuation_observation.incomplete_emitted = false;
+    continuation_observation.emitted_bytes = 0u;
+    continuation_observation.frames_in_window = 0u;
+    continuation_observation.restore_cycles =
+        continuation_observation.executed_cycles;
+    char line[128];
+    const int length = snprintf(line, sizeof(line),
+        "glueyneo: continuation R %zu %" PRIu64 " %" PRIu64 "\n",
+        size, continuation_observation.completed_frames,
+        continuation_observation.executed_cycles);
+    if (length <= 0 || (size_t)length >= sizeof(line)) return;
+    continuation_observation.active = true;
+    continuation_log_line(line);
+    continuation_note_raw('M', 0u, state, size);
+}
+
+static void continuation_note_raw(char kind, uint64_t frame,
+                                  const uint8_t *bytes, size_t size) {
+    static const char digits[] = "0123456789abcdef";
+    for (size_t offset = 0u; continuation_observation.active && offset < size;) {
+        const size_t chunk = size - offset < GN_CONTINUATION_RAW_CHUNK_BYTES
+            ? size - offset : GN_CONTINUATION_RAW_CHUNK_BYTES;
+        char line[600];
+        const int prefix = snprintf(line, sizeof(line),
+            "glueyneo: continuation %c %" PRIu64 " %zu ",
+            kind, frame, offset);
+        if (prefix <= 0 || (size_t)prefix + chunk * 2u + 2u > sizeof(line)) {
+            continuation_incomplete();
+            return;
+        }
+        size_t cursor = (size_t)prefix;
+        for (size_t index = 0u; index < chunk; ++index) {
+            const uint8_t value = bytes[offset + index];
+            line[cursor++] = digits[value >> 4];
+            line[cursor++] = digits[value & 15u];
+        }
+        line[cursor++] = '\n';
+        line[cursor] = '\0';
+        continuation_log_line(line);
+        offset += chunk;
+    }
+}
+
+static void continuation_note_frame(uint32_t input_mask,
+                                    const uint8_t *pixels,
+                                    size_t pixel_bytes,
+                                    const int16_t *audio,
+                                    size_t audio_frames) {
+    if (!continuation_observation.active) return;
+    if (continuation_observation.executed_cycles <=
+            continuation_observation.restore_cycles ||
+        continuation_observation.frames_in_window >=
+            GN_CONTINUATION_WINDOW_FRAMES ||
+        input_mask > UINT32_C(0x3ff)) {
+        continuation_incomplete();
+        return;
+    }
+    const uint64_t frame = continuation_observation.frames_in_window;
+    const uint64_t cycle_delta = continuation_observation.executed_cycles -
+        continuation_observation.restore_cycles;
+    char line[160];
+    const int length = snprintf(line, sizeof(line),
+        "glueyneo: continuation F %" PRIu64 " %" PRIu32 " %" PRIu64
+        " %zu\n", frame, input_mask, cycle_delta, audio_frames);
+    if (length <= 0 || (size_t)length >= sizeof(line)) {
+        continuation_incomplete();
+        return;
+    }
+    continuation_log_line(line);
+    continuation_note_raw('V', frame, pixels, pixel_bytes);
+    continuation_note_raw('A', frame, (const uint8_t *)audio,
+                          audio_frames * 2u * sizeof(int16_t));
+    if (!continuation_observation.active) return;
+    ++continuation_observation.frames_in_window;
+    if (continuation_observation.frames_in_window ==
+            GN_CONTINUATION_WINDOW_FRAMES) {
+        const int complete_length = snprintf(line, sizeof(line),
+            "glueyneo: continuation E %u\n",
+            continuation_observation.frames_in_window);
+        if (complete_length > 0 && (size_t)complete_length < sizeof(line))
+            continuation_log_line(line);
+        continuation_observation.active = false;
+    }
+}
+#endif
 
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 /* Local frontend evidence only. The host owns the invocation/log binding.
@@ -278,6 +432,11 @@ static bool reject_mvs(const char *message) {
 }
 
 static void unload_instance(void) {
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+    continuation_incomplete();
+    continuation_save_ram_data_logged = false;
+    continuation_save_ram_size_logged = false;
+#endif
     if (instance != NULL) {
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         if (instance_is_mvs)
@@ -382,6 +541,9 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
 
 void retro_reset(void) {
     if (instance != NULL && gn_reset(instance) == GN_STATUS_OK) {
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+        continuation_incomplete();
+#endif
         mvs_video_frames = 0u;
         if (instance_is_mvs) reset_mvs_audio_delivery_state();
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
@@ -647,10 +809,23 @@ void retro_run(void) {
                         : frame_status != GN_STATUS_OK
                             ? "glueyneo: MVS frame advance failed"
                             : "glueyneo: MVS frame result exceeded its capacity";
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+            continuation_incomplete();
+#endif
             log_mvs_runtime_failure(failure_message);
             submit_blank_video_frame();
             return;
         }
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+        if (UINT64_MAX - continuation_observation.executed_cycles <
+                result.elapsed_cycles ||
+            continuation_observation.completed_frames == UINT64_MAX) {
+            continuation_incomplete();
+        } else {
+            continuation_observation.executed_cycles += result.elapsed_cycles;
+            ++continuation_observation.completed_frames;
+        }
+#endif
         video_cb(pixels, GN_FRAME_WIDTH, GN_FRAME_HEIGHT, GN_FRAME_PITCH);
         if (result.audio_frames_delivered > 0u) {
             mvs_audio_frames_generated = add_bounded_audio_count(
@@ -682,6 +857,11 @@ void retro_run(void) {
         log_mvs_audio_frame(&result, &audio_chip_before,
                             audio_bus_before.mame_watchdog_reset_count, audio_chip_before_valid);
         note_mvs_successful_video(observation_burst_requested);
+#endif
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+        continuation_note_frame(input_mask, (const uint8_t *)pixels,
+                                sizeof(pixels), mvs_audio_samples,
+                                result.audio_frames_delivered);
 #endif
         /* A bounded diagnostic checkpoint, not a title/compatibility claim.
          * The frontend smoke uses this lower bound instead of host sleeps. */
@@ -747,15 +927,24 @@ bool retro_serialize(void *data, size_t len) {
     if (capacity == 0u || data == NULL || len < capacity) return false;
 
     size_t written = 0u;
-    return gn_state_capture_v1(instance, data, len, &written, NULL, 0u) ==
-            GN_STATUS_OK &&
-        written == capacity;
+    const bool captured =
+        gn_state_capture_v1(instance, data, len, &written, NULL, 0u) ==
+            GN_STATUS_OK && written == capacity;
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+    if (captured) continuation_note_capture(capacity);
+#endif
+    return captured;
 }
 
 bool retro_unserialize(const void *data, size_t len) {
     const size_t capacity = retro_serialize_size();
     if (capacity == 0u || data == NULL || len != capacity) return false;
-    return gn_state_restore_v1(instance, data, len, NULL, 0u) == GN_STATUS_OK;
+    const bool restored =
+        gn_state_restore_v1(instance, data, len, NULL, 0u) == GN_STATUS_OK;
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+    if (restored) continuation_note_restore(capacity, (const uint8_t *)data);
+#endif
+    return restored;
 }
 
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
@@ -766,8 +955,16 @@ void *retro_get_memory_data(unsigned id) {
         size_t size = 0u;
         if (gn_private_mvs_save_ram_view(instance, &bytes, &size) ==
                 GN_STATUS_OK &&
-            bytes != NULL && size != 0u)
+            bytes != NULL && size != 0u) {
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+            if (!continuation_save_ram_data_logged && log_cb != NULL) {
+                log_cb(RETRO_LOG_INFO,
+                       "glueyneo: frontend queried MVS SAVE_RAM data\n");
+                continuation_save_ram_data_logged = true;
+            }
+#endif
             return bytes;
+        }
     }
     return NULL;
 }
@@ -777,8 +974,17 @@ size_t retro_get_memory_size(unsigned id) {
         uint8_t *bytes = NULL;
         size_t size = 0u;
         if (gn_private_mvs_save_ram_view(instance, &bytes, &size) ==
-                GN_STATUS_OK)
+                GN_STATUS_OK) {
+#ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+            if (!continuation_save_ram_size_logged && log_cb != NULL) {
+                log_cb(RETRO_LOG_INFO,
+                       "glueyneo: frontend queried MVS SAVE_RAM size: %zu bytes\n",
+                       size);
+                continuation_save_ram_size_logged = true;
+            }
+#endif
             return size;
+        }
     }
     return 0u;
 }

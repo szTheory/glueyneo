@@ -48,6 +48,8 @@ set_target_properties(glueyneo_mvs_zlib PROPERTIES C_STANDARD 17
 option(GLUEYNEO_BUILD_TESTS "Build SDK tests and the headless diagnostic" ${BUILD_TESTING})
 option(GLUEYNEO_YM2610_ADMISSION "Build the separate private ymfm YM2610 admission tests" ${GLUEYNEO_BUILD_TESTS})
 option(GLUEYNEO_MVS_INPUT_OBSERVATIONS "Enable bounded local libretro input/video observations" OFF)
+option(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+  "Build a separate Libretro core with bounded continuation observations" OFF)
 option(GLUEYNEO_CPU_EXPERIMENT "Build the private CPU acceptance experiment" OFF)
 option(GLUEYNEO_OWNED_CPU_EXPERIMENT "Build the private owned MC68000 experiment" OFF)
 option(GLUEYNEO_PRE_SHIP_HISTORY_CHECK "Register the pre-ship history allowlist CTest (needs full branch history)" OFF)
@@ -260,6 +262,35 @@ else()
   target_compile_options(glueyneo_libretro PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 glueyneo_apply_sdk_sanitizer(glueyneo_libretro)
+
+# A private opt-in core exposes bounded save/load continuation observations for
+# the pinned frontend smoke. The installed production core above stays clean.
+if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
+  add_library(glueyneo_libretro_observed SHARED src/libretro/libretro_core.c)
+  target_compile_features(glueyneo_libretro_observed PRIVATE c_std_17)
+  target_compile_definitions(glueyneo_libretro_observed PRIVATE
+    GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+    GLUEYNEO_MVS_INPUT_OBSERVATIONS)
+  set_target_properties(glueyneo_libretro_observed PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+    C_VISIBILITY_PRESET hidden
+    OUTPUT_NAME glueyneo_libretro_observed
+    PREFIX ""
+  )
+  target_include_directories(glueyneo_libretro_observed PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
+  )
+  target_link_libraries(glueyneo_libretro_observed PRIVATE glueyneo_runtime_static)
+  if(MSVC)
+    target_compile_options(glueyneo_libretro_observed PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_libretro_observed PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(glueyneo_libretro_observed)
+endif()
 
 # Source identity belongs to the checkout, independently of the C compiler.
 # An offline source archive without Git retains the explicit unknown identity.
@@ -669,6 +700,55 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libretro_audio_contract PROPERTIES
     LABELS "libretro;mvs-audio-contract" TIMEOUT 180)
 
+  add_executable(libretro_frontend_observer_test
+    tests/libretro/callback_harness.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libretro/libretro_core.c
+  )
+  target_include_directories(libretro_frontend_observer_test PRIVATE
+    src tests/sdk tests/fixture third_party/libretro third_party/chips
+  )
+  target_compile_features(libretro_frontend_observer_test PRIVATE c_std_17)
+  target_compile_definitions(libretro_frontend_observer_test PRIVATE
+    GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
+  )
+  set_target_properties(libretro_frontend_observer_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(libretro_frontend_observer_test PRIVATE
+    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(libretro_frontend_observer_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libretro_frontend_observer_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libretro_frontend_observer_test)
+  add_dependencies(libretro_frontend_observer_test glueyneo-public-sound-fixture)
+
+  add_executable(libretro_frontend_production_test
+    tests/libretro/callback_harness.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libretro/libretro_core.c
+  )
+  target_include_directories(libretro_frontend_production_test PRIVATE
+    src tests/sdk tests/fixture third_party/libretro third_party/chips
+  )
+  target_compile_features(libretro_frontend_production_test PRIVATE c_std_17)
+  set_target_properties(libretro_frontend_production_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(libretro_frontend_production_test PRIVATE
+    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(libretro_frontend_production_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libretro_frontend_production_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libretro_frontend_production_test)
+  add_dependencies(libretro_frontend_production_test glueyneo-public-sound-fixture)
+
   set(GLUEYNEO_PUBLIC_SAVE_FIXTURE
       "${CMAKE_CURRENT_BINARY_DIR}/public-save.gnmv")
   add_custom_command(
@@ -1024,6 +1104,15 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(sdk_state_process PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_state_process)
+  add_test(NAME libretro_frontend_observer
+    COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/frontend_observer_test.py
+      --harness $<TARGET_FILE:libretro_frontend_observer_test>
+      --production $<TARGET_FILE:libretro_frontend_production_test>
+      --witness $<TARGET_FILE:sdk_state_process>
+      --bundle ${GLUEYNEO_PUBLIC_SOUND_FIXTURE})
+  set_tests_properties(libretro_frontend_observer PROPERTIES
+    LABELS "libretro;continuation;state" TIMEOUT 180)
 
   add_executable(sdk_save_process
     tests/sdk/save_process.c

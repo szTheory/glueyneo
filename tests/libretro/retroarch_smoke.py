@@ -34,7 +34,19 @@ EXPECTED_EXECUTABLE_SHA256 = (
 )
 EXPECTED_FIXTURE_SHA256 = "59ed3645b156db15e20599ab71f40d416f870472078e8f6751d2174afe7a5cf0"
 EXPECTED_BUNDLE_IDENTIFIER = "com.libretro.dist.RetroArch"
+RASTATE_MAX_BYTES = 8 * 1024 * 1024
+RASTATE_MAX_BLOCK_BYTES = 1024 * 1024
+RASTATE_MAX_BLOCKS = 8
+RASTATE_BLOCK_ALIGNMENT = 8
+CONTINUATION_LOG_MAX_BYTES = 16 * 1024 * 1024
+CONTINUATION_RAW_MAX_BYTES = 8 * 1024 * 1024
+CONTINUATION_WINDOW_FRAMES = 4
+CONTINUATION_CHUNK_BYTES = 192
+CONTINUATION_AUDIO_MAX_FRAMES = 812
 GNMV_PROFILE_MSX = 0x4D53584D
+MVS_GNST_MEMORY_BYTES = 217_088
+MVS_GNST_BACKUP_RAM_OFFSET = 0x10000
+MVS_GNST_BACKUP_RAM_BYTES = 0x10000
 GNMV_REGION_LENGTHS = {
     1: 0x80000,
     2: 0x500000,
@@ -51,6 +63,7 @@ GNMV_MAX_REGIONS = 8
 GNMV_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
 WIDTH = 320
 HEIGHT = 224
+CONTINUATION_VIDEO_BYTES = WIDTH * HEIGHT * 4
 RIGHT_KEY_CODE = 124
 DIAGNOSTIC_OUTPUT_LIMIT = 12 * 1024
 DIAGNOSTIC_PROBE_SECONDS = 1.0
@@ -66,6 +79,14 @@ ARROW_HOLD_SECONDS = 0.25
 KEY_GAP_SECONDS = 0.05
 FOCUS_SETTLE_SECONDS = 0.2
 SCREENSHOT_KEY_CODE = 100
+SAVE_STATE_KEY_CODE = 120
+LOAD_STATE_KEY_CODE = 118
+STATE_SLOT_DECREASE_KEY_CODE = 97
+STATE_SLOT_INCREASE_KEY_CODE = 98
+RESET_KEY_CODE = 4
+PAUSE_KEY_CODE = 35
+FRAME_ADVANCE_KEY_CODE = 40
+FRAME_ADVANCE_RELEASE_SECONDS = 0.1
 SCREENSHOT_RETRY_SECONDS = 1.0
 LEFT_KEY_CODE = 123
 TITLE_OCR_TIMEOUT_SECONDS = 10.0
@@ -116,6 +137,763 @@ class SmokeBlocked(RuntimeError):
         self.availability = (
             "unavailable" if stage == "input" and "could not inject" in detail else None
         )
+
+
+def extract_rastate_mem(container: bytes) -> bytes:
+    """Return the single uncompressed core payload from a bounded RASTATE1 file.
+
+    Framing follows RetroArch 1.22.2 at pinned commit
+    69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576: an 8-byte file header,
+    little-endian 8-byte block headers, 8-byte padded payloads, and a final
+    zero-size END block. The core receives only the unaligned MEM payload.
+    """
+    if not isinstance(container, bytes) or len(container) > RASTATE_MAX_BYTES:
+        raise SmokeBlocked("state-container", "RASTATE file exceeds its byte bound")
+    if len(container) < 24 or container[:8] != b"RASTATE\x01":
+        raise SmokeBlocked("state-container", "unsupported RASTATE header or compression")
+
+    cursor = 8
+    seen: set[bytes] = set()
+    order = {b"RPLY": 0, b"MEM ": 1, b"ACHV": 2}
+    last_order = -1
+    mem_payload: bytes | None = None
+    ended = False
+    for _ in range(RASTATE_MAX_BLOCKS):
+        if cursor > len(container) or len(container) - cursor < 8:
+            raise SmokeBlocked("state-container", "truncated RASTATE block header")
+        marker = container[cursor:cursor + 4]
+        block_size = int.from_bytes(container[cursor + 4:cursor + 8], "little")
+        cursor += 8
+        if marker == b"END ":
+            if block_size != 0 or cursor != len(container):
+                raise SmokeBlocked("state-container", "invalid RASTATE end block or trailing bytes")
+            ended = True
+            break
+        if marker not in order or marker in seen or order[marker] <= last_order:
+            raise SmokeBlocked("state-container", "duplicate, unknown, or misordered RASTATE block")
+        if block_size == 0 or block_size > RASTATE_MAX_BLOCK_BYTES:
+            raise SmokeBlocked("state-container", "RASTATE block size is outside its bound")
+        padded_size = (block_size + RASTATE_BLOCK_ALIGNMENT - 1) & ~(RASTATE_BLOCK_ALIGNMENT - 1)
+        if padded_size < block_size or padded_size > len(container) - cursor:
+            raise SmokeBlocked("state-container", "truncated or overflowing RASTATE block")
+        block_end = cursor + block_size
+        padded_end = cursor + padded_size
+        if any(container[block_end:padded_end]):
+            raise SmokeBlocked("state-container", "RASTATE alignment padding is not zero")
+        seen.add(marker)
+        last_order = order[marker]
+        if marker == b"MEM ":
+            mem_payload = container[cursor:block_end]
+        cursor = padded_end
+    if not ended or mem_payload is None or b"MEM " not in seen:
+        raise SmokeBlocked("state-container", "RASTATE requires one complete MEM block and END")
+    if not mem_payload.startswith(b"GNST"):
+        raise SmokeBlocked("state-container", "RASTATE MEM payload is not a native GNST state")
+    return mem_payload
+
+
+def parse_continuation_observations(log: bytes) -> dict[str, object]:
+    """Parse one bounded successful capture/restore and four raw future frames."""
+    prefix = b"glueyneo: continuation "
+    if not isinstance(log, bytes) or len(log) > CONTINUATION_LOG_MAX_BYTES:
+        raise SmokeBlocked("continuation-observations", "continuation log exceeds its byte bound")
+    selected: list[bytes] = []
+    for line in log.splitlines(keepends=True):
+        if prefix not in line:
+            continue
+        if not line.endswith(b"\n") or len(line) > 600 or line.count(prefix) != 1:
+            raise SmokeBlocked("continuation-observations", "truncated continuation log record")
+        selected.append(line[line.index(prefix):-1])
+    selected_bytes = sum(len(line) + 1 for line in selected)
+    if selected_bytes > CONTINUATION_RAW_MAX_BYTES or len(selected) > 10_000:
+        raise SmokeBlocked("continuation-observations", "continuation records exceed their bound")
+    if not selected:
+        raise SmokeBlocked("continuation-observations", "continuation records are missing")
+
+    def integer(value: str, maximum: int) -> int:
+        if not value or not value.isascii() or not value.isdecimal():
+            raise ValueError("invalid integer")
+        number = int(value)
+        if number > maximum:
+            raise ValueError("integer exceeds bound")
+        return number
+
+    state = "capture"
+    captures: list[dict[str, int]] = []
+    capture: dict[str, int] | None = None
+    restore: dict[str, int] | None = None
+    restore_state: bytearray | None = None
+    frames: list[dict[str, object]] = []
+    current: dict[str, object] | None = None
+    raw_kind: str | None = None
+    raw_buffer: bytearray | None = None
+    raw_expected = 0
+    last_cycle = 0
+    try:
+        for raw_line in selected:
+            if len(raw_line) > 600:
+                raise ValueError("oversized record")
+            text = raw_line[len(prefix):].decode("ascii")
+            fields = text.split(" ")
+            kind = fields[0]
+            if kind == "S" and state in {"capture", "restore"} and len(fields) == 4:
+                candidate = {
+                    "state_bytes": integer(fields[1], 1024 * 1024),
+                    "completed_frames": integer(fields[2], (1 << 64) - 1),
+                    "executed_cycles": integer(fields[3], (1 << 64) - 1),
+                }
+                if (candidate["state_bytes"] < 72 or candidate["completed_frames"] == 0 or
+                        (captures and (
+                            candidate["state_bytes"] != captures[0]["state_bytes"] or
+                            candidate["completed_frames"] <= captures[-1]["completed_frames"] or
+                            candidate["executed_cycles"] <= captures[-1]["executed_cycles"]))):
+                    raise ValueError("invalid capture boundary")
+                captures.append(candidate)
+                capture = captures[0]
+                state = "restore"
+            elif kind == "R" and state == "restore" and len(fields) == 4 and captures:
+                restore = {
+                    "state_bytes": integer(fields[1], 1024 * 1024),
+                    "completed_frames": integer(fields[2], (1 << 64) - 1),
+                    "executed_cycles": integer(fields[3], (1 << 64) - 1),
+                }
+                last_capture = captures[-1]
+                same_boundary = (
+                    restore["completed_frames"] == last_capture["completed_frames"] and
+                    restore["executed_cycles"] == last_capture["executed_cycles"])
+                later_boundary = (
+                    restore["completed_frames"] > last_capture["completed_frames"] and
+                    restore["executed_cycles"] > last_capture["executed_cycles"])
+                if (restore["state_bytes"] != captures[0]["state_bytes"] or
+                        not (same_boundary or later_boundary)):
+                    raise ValueError("restore boundary does not follow the latest capture")
+                restore_state = bytearray()
+                state = "restore-payload"
+            elif kind == "M" and state == "restore-payload" and len(fields) == 4 and restore and restore_state is not None:
+                frame = integer(fields[1], 0)
+                offset = integer(fields[2], 1024 * 1024)
+                encoded = fields[3]
+                if (frame != 0 or not encoded or len(encoded) > CONTINUATION_CHUNK_BYTES * 2 or
+                        len(encoded) % 2 or offset != len(restore_state)):
+                    raise ValueError("invalid restored state chunk")
+                chunk = bytes.fromhex(encoded)
+                if len(chunk) > int(restore["state_bytes"]) - len(restore_state):
+                    raise ValueError("restored state exceeds its exact extent")
+                restore_state.extend(chunk)
+                if len(restore_state) == int(restore["state_bytes"]):
+                    restore["state"] = bytes(restore_state)
+                    state = "frames"
+            elif kind == "F" and state == "frames" and len(fields) == 5:
+                frame = integer(fields[1], CONTINUATION_WINDOW_FRAMES)
+                input_mask = integer(fields[2], 0x3ff)
+                cycle_delta = integer(fields[3], (1 << 64) - 1)
+                audio_frames = integer(fields[4], CONTINUATION_AUDIO_MAX_FRAMES)
+                if (frame != len(frames) or frame >= CONTINUATION_WINDOW_FRAMES or
+                        cycle_delta <= last_cycle or audio_frames == 0):
+                    raise ValueError("invalid post-restore frame boundary")
+                current = {"frame": frame, "input_mask": input_mask,
+                           "cycle_delta": cycle_delta,
+                           "audio_frames": audio_frames}
+                raw_kind = "V"
+                raw_buffer = bytearray()
+                raw_expected = CONTINUATION_VIDEO_BYTES
+                state = "video"
+                last_cycle = cycle_delta
+            elif kind in {"V", "A"} and len(fields) == 4 and current and raw_buffer is not None:
+                frame = integer(fields[1], CONTINUATION_WINDOW_FRAMES)
+                offset = integer(fields[2], CONTINUATION_VIDEO_BYTES +
+                                 CONTINUATION_AUDIO_MAX_FRAMES * 4)
+                encoded = fields[3]
+                if (kind != raw_kind or frame != current["frame"] or
+                        not encoded or len(encoded) > CONTINUATION_CHUNK_BYTES * 2 or
+                        len(encoded) % 2 or offset != len(raw_buffer)):
+                    raise ValueError("invalid raw callback chunk")
+                chunk = bytes.fromhex(encoded)
+                if len(chunk) > raw_expected - len(raw_buffer):
+                    raise ValueError("raw callback exceeds its exact frame extent")
+                raw_buffer.extend(chunk)
+                if len(raw_buffer) == raw_expected:
+                    if raw_kind == "V":
+                        current["video"] = bytes(raw_buffer)
+                        raw_kind = "A"
+                        raw_buffer = bytearray()
+                        raw_expected = int(current["audio_frames"]) * 4
+                        state = "audio"
+                    else:
+                        current["audio"] = bytes(raw_buffer)
+                        frames.append(current)
+                        current = None
+                        raw_buffer = None
+                        raw_kind = None
+                        state = "frames"
+            elif kind == "E" and state == "frames" and len(fields) == 2:
+                completed = integer(fields[1], CONTINUATION_WINDOW_FRAMES)
+                if completed != CONTINUATION_WINDOW_FRAMES or len(frames) != completed:
+                    raise ValueError("continuation ended before all frames completed")
+                state = "complete"
+            else:
+                raise ValueError("unexpected, duplicate, or incomplete continuation event")
+    except (UnicodeDecodeError, ValueError, OverflowError) as error:
+        raise SmokeBlocked("continuation-observations", "continuation records are malformed") from error
+    if state != "complete" or capture is None or not captures or restore is None or len(frames) != CONTINUATION_WINDOW_FRAMES:
+        raise SmokeBlocked("continuation-observations", "continuation window is incomplete")
+    return {"capture": capture, "captures": captures, "restore": restore, "frames": frames,
+            "record_bytes": selected_bytes}
+
+
+def read_private_regular_file(path: Path, maximum: int) -> bytes:
+    """Read one stable, bounded, no-follow file owned by the private invocation."""
+    descriptor = -1
+    try:
+        before_path = path.lstat()
+        if (not stat_module.S_ISREG(before_path.st_mode) or before_path.st_size > maximum):
+            raise SmokeBlocked("state-container", "private evidence file is not a bounded regular file")
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        before_fd = os.fstat(descriptor)
+        identity = lambda item: (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns)
+        if not stat_module.S_ISREG(before_fd.st_mode) or identity(before_fd) != identity(before_path):
+            raise SmokeBlocked("state-container", "private evidence file changed before read")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= maximum:
+            chunk = os.read(descriptor, min(1024 * 1024, maximum + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = path.lstat()
+        if (total > maximum or identity(before_fd) != identity(after_fd) or
+                identity(after_fd) != identity(after_path) or total != after_fd.st_size):
+            raise SmokeBlocked("state-container", "private evidence file changed during read")
+        return b"".join(chunks)
+    except OSError as error:
+        raise SmokeBlocked("state-container", "private evidence file is unavailable") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def preserve_private_unclassified_state(directory: Path, native_state: bytes) -> str:
+    """Keep an unknown guest state only inside the mode-0700 attempt workspace."""
+    root = directory.parent.parent
+    digest = hashlib.sha256(native_state).hexdigest()
+    target = root / f"unclassified-state-{digest[:24]}.gnst"
+    try:
+        root_info = root.lstat()
+    except OSError as error:
+        raise SmokeBlocked("state-container", "private state evidence workspace is unavailable") from error
+    effective_uid = getattr(os, "geteuid", None)
+    current_uid = effective_uid() if effective_uid is not None else None
+    if (stat_module.S_ISLNK(root_info.st_mode) or not stat_module.S_ISDIR(root_info.st_mode) or
+            root_info.st_mode & 0o077 or
+            (current_uid is not None and root_info.st_uid != current_uid)):
+        raise SmokeBlocked("state-container", "private state evidence workspace is not owner-only")
+    descriptor = -1
+    try:
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except FileExistsError:
+        if read_private_regular_file(target, len(native_state)) != native_state:
+            raise SmokeBlocked("state-container", "private state evidence name collision")
+        return digest
+    except OSError as error:
+        raise SmokeBlocked("state-container", "private state evidence could not be retained") from error
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(native_state)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError as error:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise SmokeBlocked("state-container", "private state evidence could not be retained") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    return digest
+
+
+def extract_mvs_save_ram(state: bytes) -> bytes:
+    """Extract exactly the fixed SAVE_RAM section from a validated native GNST."""
+    if (not isinstance(state, bytes) or not 72 <= len(state) <= 1024 * 1024 or
+            state[:4] != b"GNST" or int.from_bytes(state[8:12], "big") != 72 or
+            int.from_bytes(state[12:16], "big") != len(state) or
+            int.from_bytes(state[24:28], "big") != GNMV_PROFILE_MSX or
+            int.from_bytes(state[64:68], "big") != 5):
+        raise SmokeBlocked("state-container", "native MVS state header is invalid")
+    cursor = 72
+    save_ram: bytes | None = None
+    for expected_id in range(1, 6):
+        if len(state) - cursor < 8:
+            raise SmokeBlocked("state-container", "native MVS state section header is truncated")
+        section_id = int.from_bytes(state[cursor:cursor + 4], "big")
+        section_size = int.from_bytes(state[cursor + 4:cursor + 8], "big")
+        cursor += 8
+        if section_id != expected_id or section_size > len(state) - cursor:
+            raise SmokeBlocked("state-container", "native MVS state sections are invalid")
+        if section_id == 2:
+            # The public fixture's memory section contains work RAM, backup
+            # RAM, palette RAM, and video RAM in this exact order.
+            if section_size != MVS_GNST_MEMORY_BYTES:
+                raise SmokeBlocked("state-container", "native MVS memory section has an invalid extent")
+            save_start = cursor + MVS_GNST_BACKUP_RAM_OFFSET
+            save_ram = state[save_start:save_start + MVS_GNST_BACKUP_RAM_BYTES]
+        cursor += section_size
+    if cursor != len(state) or save_ram is None:
+        raise SmokeBlocked("state-container", "native MVS state is incomplete")
+    return save_ram
+
+
+def public_save_guest_sram_outcome(state: bytes) -> str | None:
+    """Classify the public A/B fixture's six independently checked SRAM bytes."""
+    save_ram = extract_mvs_save_ram(state)
+    offsets = (0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF)
+    actual = bytes(save_ram[offset] for offset in offsets)
+    if actual == bytes((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)):
+        return "A"
+    if actual == bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)):
+        return "B"
+    return None
+
+
+def compare_frontend_trace(trace: bytes, observations: dict[str, object]) -> dict[str, int]:
+    """Compare each exact raw frontend callback and cycle with native GNFO bytes."""
+    frames = observations.get("frames")
+    if (not isinstance(frames, list) or len(frames) != CONTINUATION_WINDOW_FRAMES or
+            not isinstance(trace, bytes) or len(trace) > 8 * 1024 * 1024 or
+            len(trace) < 12 or trace[:12] != b"GNFO" + struct.pack(">II", 1, 4)):
+        raise SmokeBlocked("continuation-witness", "fresh native witness trace is malformed")
+    cursor = 12
+    prior_cycles = 0
+    nonzero_audio = nonzero_video = 0
+    for frame in frames:
+        if len(trace) - cursor < 24:
+            raise SmokeBlocked("continuation-witness", "fresh native witness frame is truncated")
+        input_mask, = struct.unpack_from(">I", trace, cursor)
+        elapsed_cycles, = struct.unpack_from(">Q", trace, cursor + 4)
+        audio_frames, video_bytes, audio_bytes = struct.unpack_from(">III", trace, cursor + 12)
+        cursor += 24
+        if (input_mask != frame["input_mask"] or
+                elapsed_cycles != frame["cycle_delta"] - prior_cycles or
+                audio_frames != frame["audio_frames"] or
+                video_bytes != CONTINUATION_VIDEO_BYTES or audio_bytes != audio_frames * 4 or
+                video_bytes + audio_bytes > len(trace) - cursor):
+            raise SmokeBlocked("continuation-witness", "native input, cycle, or callback extent differs")
+        native_video = trace[cursor:cursor + video_bytes]
+        cursor += video_bytes
+        native_audio = trace[cursor:cursor + audio_bytes]
+        cursor += audio_bytes
+        if native_video != frame["video"] or native_audio != frame["audio"]:
+            raise SmokeBlocked("continuation-witness", "raw callback video or core PCM differs")
+        nonzero_video += sum(value != 0 for value in native_video)
+        nonzero_audio += sum(sample != 0 for sample, in struct.iter_unpack("<h", native_audio))
+        prior_cycles = frame["cycle_delta"]
+    if cursor != len(trace):
+        raise SmokeBlocked("continuation-witness", "native continuation trace has trailing bytes")
+    return {"elapsed_cycles": prior_cycles, "nonzero_audio_samples": nonzero_audio,
+            "nonzero_video_bytes": nonzero_video, "trace_bytes": len(trace)}
+
+
+def require_matching_frontend_mem(observed_mem: object, extracted_mem: object) -> None:
+    """Require the actual frontend restore payload to equal its saved RASTATE MEM."""
+    if (not isinstance(observed_mem, bytes) or not isinstance(extracted_mem, bytes) or
+            observed_mem != extracted_mem):
+        raise SmokeBlocked("continuation-observations",
+                           "actual loaded MEM differs from slot-zero state")
+
+
+def parse_frontend_save_ram_queries(log: bytes) -> dict[str, object]:
+    """Summarize the observer-only SAVE_RAM API queries made by RetroArch."""
+    if not isinstance(log, bytes) or len(log) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("continuation-observations", "frontend log exceeds its byte bound")
+    text = log.decode("utf-8", errors="replace")
+    sizes = re.findall(
+        r"glueyneo: frontend queried MVS SAVE_RAM size: ([0-9]+) bytes", text)
+    data_queries = text.count("glueyneo: frontend queried MVS SAVE_RAM data")
+    size_bytes = int(sizes[-1]) if sizes else None
+    if data_queries < 1 or size_bytes != MVS_GNST_BACKUP_RAM_BYTES:
+        raise SmokeBlocked(
+            "continuation-observations",
+            "RetroArch did not query the expected MVS SAVE_RAM interface",
+            diagnostic={"data_query_count": data_queries, "size_query_count": len(sizes),
+                        "size_bytes": size_bytes},
+        )
+    return {"data_query_count": data_queries, "size_query_count": len(sizes),
+            "size_bytes": size_bytes}
+
+
+def private_public_state_workspace(report_value: Path | None) -> tuple[Path, Path]:
+    raw_root = os.environ.get("GLUEYNEO_FRONTEND_WORK")
+    if not raw_root or report_value is None:
+        raise SmokeBlocked("preflight", "private frontend workspace or report is unavailable")
+    root_candidate = Path(raw_root)
+    try:
+        root_stat = root_candidate.lstat()
+        root = root_candidate.resolve(strict=True)
+    except OSError as error:
+        raise SmokeBlocked("preflight", "private frontend workspace is unavailable") from error
+    repository = Path(__file__).resolve().parents[2]
+    if (stat_module.S_ISLNK(root_stat.st_mode) or not root.is_dir() or
+            root == repository or root.is_relative_to(repository) or
+            root_stat.st_mode & 0o077 or not os.access(root, os.W_OK)):
+        raise SmokeBlocked("preflight", "private frontend workspace is not isolated outside Git")
+    report = report_value if report_value.is_absolute() else (Path.cwd() / report_value)
+    try:
+        parent = report.parent.resolve(strict=True)
+        report_stat = report.lstat() if report.exists() or report.is_symlink() else None
+    except OSError as error:
+        raise SmokeBlocked("preflight", "private result report location is unavailable") from error
+    if (not parent.is_relative_to(root) or report_stat is not None or
+            report.suffix.lower() != ".json"):
+        raise SmokeBlocked("preflight", "private result report must be a new JSON file inside the workspace")
+    return root, parent / report.name
+
+
+def write_private_public_state_report(path: Path, report: dict[str, object]) -> None:
+    encoded = (json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(encoded) > 64 * 1024:
+        raise SmokeBlocked("report", "private result report exceeds its size bound")
+    descriptor = -1
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            if stream.write(encoded) != len(encoded):
+                raise OSError("short report write")
+    except OSError as error:
+        raise SmokeBlocked("report", "private result report could not be retained") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def read_frontend_log(path: Path) -> bytes:
+    descriptor = -1
+    try:
+        before_path = path.lstat()
+    except FileNotFoundError:
+        return b""
+    try:
+        if (not stat_module.S_ISREG(before_path.st_mode) or
+                before_path.st_size > MVS_FRONTEND_LOG_LIMIT):
+            raise SmokeBlocked("observations", "frontend log is not a bounded regular file")
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+                             getattr(os, "O_NONBLOCK", 0))
+        before_fd = os.fstat(descriptor)
+        identity = lambda item: (item.st_dev, item.st_ino)
+        if not stat_module.S_ISREG(before_fd.st_mode) or identity(before_fd) != identity(before_path):
+            raise SmokeBlocked("observations", "frontend log changed before read")
+        chunks: list[bytes] = []
+        remaining = before_fd.st_size
+        while remaining:
+            chunk = os.read(descriptor, min(1024 * 1024, remaining))
+            if not chunk:
+                raise SmokeBlocked("observations", "frontend log was truncated during read")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = path.lstat()
+        if (identity(before_fd) != identity(after_fd) or
+                identity(after_fd) != identity(after_path) or
+                after_fd.st_size < before_fd.st_size or
+                after_fd.st_size > MVS_FRONTEND_LOG_LIMIT):
+            raise SmokeBlocked("observations", "frontend log changed during read")
+        return b"".join(chunks)
+    except OSError as error:
+        raise SmokeBlocked("observations", "frontend log could not be read safely") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def continuation_marker_records(log: bytes) -> list[tuple[str, tuple[int, ...]]]:
+    prefix = b"glueyneo: continuation "
+    records: list[tuple[str, tuple[int, ...]]] = []
+    for line in log.splitlines(keepends=True):
+        if prefix not in line:
+            continue
+        if not line.endswith(b"\n") or len(line) > 600:
+            raise SmokeBlocked("continuation-observations", "truncated continuation log record")
+        try:
+            fields = line[line.index(prefix) + len(prefix):-1].decode("ascii").split(" ")
+            kind = fields[0]
+            if kind in {"S", "R"} and len(fields) == 4:
+                values = tuple(int(value) for value in fields[1:])
+            elif kind == "F" and len(fields) == 5:
+                values = tuple(int(value) for value in fields[1:])
+            elif kind in {"E", "X"} and len(fields) == 2:
+                values = (int(fields[1]),)
+            elif kind in {"M", "V", "A"} and len(fields) == 4:
+                continue
+            else:
+                raise ValueError("record shape")
+            if any(value < 0 for value in values):
+                raise ValueError("negative value")
+            records.append((kind, values))
+        except (UnicodeDecodeError, ValueError) as error:
+            raise SmokeBlocked("continuation-observations", "malformed continuation marker") from error
+    return records
+
+
+def public_state_files(directory: Path, expected_count: int, *,
+                       started_ns: int) -> list[dict[str, object]]:
+    files = list(directory.iterdir())
+    if len(files) > 4:
+        raise SmokeBlocked("state-container", "frontend created too many state files")
+    result: list[dict[str, object]] = []
+    total = 0
+    for path in files:
+        try:
+            info = path.lstat()
+        except OSError as error:
+            raise SmokeBlocked("state-container", "frontend state file changed during enumeration") from error
+        entry_name = "".join(
+            char if char.isascii() and (char.isalnum() or char in "._-") else "_"
+            for char in path.name)[:80] or "<empty>"
+        if stat_module.S_ISLNK(info.st_mode):
+            raise SmokeBlocked("state-container", f"frontend state directory contains a symbolic link entry: {entry_name}")
+        if not stat_module.S_ISREG(info.st_mode):
+            entry_kind = "directory" if stat_module.S_ISDIR(info.st_mode) else "special"
+            raise SmokeBlocked("state-container", f"frontend state directory contains a {entry_kind} entry: {entry_name}")
+        if info.st_mtime_ns < started_ns or info.st_size > RASTATE_MAX_BYTES:
+            raise SmokeBlocked("state-container", "frontend state file is stale or oversized")
+        total += info.st_size
+        if total > 2 * RASTATE_MAX_BYTES:
+            raise SmokeBlocked("state-container", "frontend state files exceed their aggregate bound")
+        container = read_private_regular_file(path, RASTATE_MAX_BYTES)
+        if not container.startswith(b"RASTATE"):
+            raise SmokeBlocked("state-container", "frontend state directory contains an unexpected file")
+        try:
+            mem = extract_rastate_mem(container)
+        except SmokeBlocked:
+            continue  # The pinned frontend writes its bounded state asynchronously.
+        outcome = public_save_guest_sram_outcome(mem)
+        if outcome is None:
+            digest = preserve_private_unclassified_state(directory, mem)
+            raise SmokeBlocked(
+                "state-container",
+                "actual frontend state has no expected public save-guest effects "
+                f"(private GNST sha256 {digest})")
+        result.append({"name": path.name, "container": container, "mem": mem,
+                       "sram_outcome": outcome,
+                       "container_sha256": hashlib.sha256(container).hexdigest(),
+                       "mem_sha256": hashlib.sha256(mem).hexdigest()})
+    if len(result) != expected_count:
+        return []
+    if len({item["sram_outcome"] for item in result}) != expected_count:
+        raise SmokeBlocked("state-container", "saved A/B branches are not distinguishable")
+    return result
+
+
+def wait_for_public_state_files(directory: Path, expected_count: int,
+                                started_ns: int, deadline: float) -> list[dict[str, object]]:
+    while time.monotonic() < deadline:
+        candidates = public_state_files(directory, expected_count, started_ns=started_ns)
+        if candidates:
+            return candidates
+        time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("state-container", "frontend did not produce the expected complete A/B state files")
+
+
+def wait_for_mvs_completed_mask(log: Path, mask: int, baseline_video: int,
+                                process, invocation_id: str, deadline: float) -> dict[str, object]:
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("observations", "RetroArch exited before the requested input frame")
+        text = read_frontend_log(log).decode("utf-8", errors="replace")
+        records = parse_latest_mvs_input_epoch(text, invocation_id=invocation_id)
+        videos = [record for record in records if record["event_kind"] == "V" and
+                  record["sampled_mask"] == mask and
+                  record["successful_video_sequence"] > baseline_video]
+        if videos:
+            return videos[-1]
+        time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("observations", "requested guest input did not reach a completed frame")
+
+
+def mvs_observation_epoch_count(log: bytes) -> int:
+    """Count complete core-emitted observer begins in a bounded frontend log."""
+    if not isinstance(log, bytes) or len(log) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("observations", "frontend log exceeds its byte bound")
+    prefix = b"glueyneo: mvs "
+    begins = 0
+    for line in log.splitlines(keepends=True):
+        if prefix not in line or not line.endswith(b"\n") or line.count(prefix) != 1:
+            continue
+        marker_offset = line.index(prefix)
+        if line[:marker_offset] not in (b"", b"[INFO] ", b"[libretro INFO] "):
+            continue
+        if re.search(rb"glueyneo: mvs B 0 0 0 0\n$", line[marker_offset:]):
+            begins += 1
+    return begins
+
+
+def wait_for_new_mvs_observation_epoch(log: Path, previous_count: int, process,
+                                       deadline: float) -> int:
+    """Wait for an owned frontend reset to restart the core observation epoch."""
+    if type(previous_count) is not int or previous_count < 0:
+        raise SmokeBlocked("observations", "invalid prior MVS observation epoch count")
+    last_log = b""
+    current_count = previous_count
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("observations", "RetroArch exited before the reset epoch")
+        last_log = read_frontend_log(log)
+        current_count = mvs_observation_epoch_count(last_log)
+        if current_count > previous_count:
+            return current_count
+        time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
+    diagnostic: dict[str, object] = {
+        "previous_epoch_count": previous_count,
+        "final_epoch_count": current_count,
+        "frontend_log_sha256": hashlib.sha256(last_log).hexdigest(),
+    }
+    try:
+        write_private_bytes(log.parent.parent / "reset-failure.log",
+                            last_log, MVS_FRONTEND_LOG_LIMIT)
+        diagnostic["private_log_retained"] = True
+    except SmokeBlocked:
+        diagnostic["private_log_retained"] = False
+    raise SmokeBlocked("observations", "owned reset did not start a new MVS observation epoch",
+                       diagnostic=diagnostic)
+
+
+def reset_guest_under_mask(keys: "HeldMVSKeys", mask: int, log: Path,
+                           process, invocation_id: str,
+                           deadline: float) -> dict[str, object]:
+    """Prove reset was delivered while the fixture selector remained held."""
+    keys.set_mask(mask)
+    previous_epochs = mvs_observation_epoch_count(read_frontend_log(log))
+    keys.post_key(RESET_KEY_CODE, True)
+    try:
+        wait_for_new_mvs_observation_epoch(log, previous_epochs, process, deadline)
+    finally:
+        keys.post_key(RESET_KEY_CODE, False)
+    return wait_for_mvs_completed_mask(log, mask, -1, process,
+                                       invocation_id, deadline)
+
+
+def parse_latest_mvs_input_epoch(log_text: str, *, invocation_id: str) -> list[dict[str, object]]:
+    lines = log_text.splitlines(keepends=True)
+    starts = [index for index, line in enumerate(lines)
+              if re.search(r"glueyneo: mvs B 0 0 0 0\n$", line)]
+    if not starts:
+        return []
+    return parse_mvs_input_observations("".join(lines[starts[-1]:]),
+                                        invocation_id=invocation_id, complete=False)
+
+
+def wait_for_continuation_frame(log: Path, frame_count: int, process,
+                                deadline: float) -> None:
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("continuation-observations", "RetroArch exited before the observer frame")
+        records = continuation_marker_records(read_frontend_log(log))
+        if sum(kind == "F" for kind, _ in records) >= frame_count:
+            return
+        time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("continuation-observations", "post-restore observer frame timed out")
+
+
+def preserve_continuation_failure_log(base: Path, log: Path) -> None:
+    """Retain a bounded frontend trace privately when a live route fails."""
+    try:
+        write_private_bytes(base / "continuation-failure.log",
+                            read_frontend_log(log), MVS_FRONTEND_LOG_LIMIT)
+    except SmokeBlocked:
+        pass
+
+
+def press_owned_key(keys: "HeldMVSKeys", key_code: int, hold: float = 0.06) -> None:
+    keys.post_key(key_code, True)
+    try:
+        time.sleep(hold)
+    finally:
+        keys.post_key(key_code, False)
+
+
+def write_private_bytes(path: Path, data: bytes, maximum: int) -> None:
+    if not isinstance(data, bytes) or len(data) > maximum:
+        raise SmokeBlocked("continuation-witness", "private witness input exceeds its byte bound")
+    descriptor = -1
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            if stream.write(data) != len(data):
+                raise OSError("short private input write")
+    except OSError as error:
+        raise SmokeBlocked("continuation-witness", "private witness input could not be retained") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def invoke_frontend_native_witness(witness: Path, bundle: Path, mem: bytes,
+                                   observations: dict[str, object], work: Path,
+                                   stem: str) -> dict[str, object]:
+    frames = observations.get("frames")
+    if not isinstance(frames, list) or len(frames) != CONTINUATION_WINDOW_FRAMES:
+        raise SmokeBlocked("continuation-witness", "observed future input window is incomplete")
+    state_path = work / f"{stem}.gnst"
+    inputs_path = work / f"{stem}.gnfi"
+    trace_path = work / f"{stem}.gnfo"
+    write_private_bytes(state_path, mem, 1024 * 1024)
+    inputs = bytearray(b"GNFI" + struct.pack(">II", 1, len(frames)))
+    for frame in frames:
+        inputs.extend(struct.pack(">IQ", frame["input_mask"], frame["cycle_delta"]))
+    write_private_bytes(inputs_path, bytes(inputs), 1024)
+    try:
+        child = subprocess.run(
+            [str(witness), "frontend-import", str(bundle), str(state_path),
+             str(inputs_path), str(trace_path)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("continuation-witness", "fresh native witness process could not complete") from error
+    if child.returncode != 0 or len(child.stdout) > 256 * 1024:
+        raise SmokeBlocked("continuation-witness", "fresh native witness rejected the actual frontend state",
+                           diagnostic={"return_code": child.returncode,
+                                       "stdout_sha256": hashlib.sha256(child.stdout).hexdigest(),
+                                       "stderr_sha256": hashlib.sha256(child.stderr).hexdigest()})
+    result_lines = [line for line in child.stdout.splitlines()
+                    if line.startswith(b"STATE_FRONTEND_RESULT ")]
+    if len(result_lines) != 1:
+        raise SmokeBlocked("continuation-witness", "fresh native witness result is missing or duplicated")
+    try:
+        result = json.loads(result_lines[0].split(b" ", 1)[1])
+    except (json.JSONDecodeError, IndexError) as error:
+        raise SmokeBlocked("continuation-witness", "fresh native witness result is malformed") from error
+    if (result.get("outcome") != "pass" or result.get("frames") != 4 or
+            result.get("state_bytes") != len(mem)):
+        retained = {
+            "actual-frontend.gnst": (state_path, 1024 * 1024),
+            "actual-frontend.gnfi": (inputs_path, 1024),
+            "actual-frontend.gnfo": (trace_path, 8 * 1024 * 1024),
+        }
+        for name, (source, maximum) in retained.items():
+            try:
+                payload = read_private_regular_file(source, maximum)
+            except SmokeBlocked:
+                continue
+            write_private_bytes(work.parent.parent / name, payload, maximum)
+        raise SmokeBlocked(
+            "continuation-witness",
+            "fresh native witness did not prove known-signal continuation",
+            diagnostic={key: result.get(key) for key in (
+                "outcome", "assertions", "frames", "elapsed_cycles",
+                "nonzero_audio_samples", "nonzero_video_bytes", "state_bytes")},
+        )
+    trace = read_private_regular_file(trace_path, 8 * 1024 * 1024)
+    stats = compare_frontend_trace(trace, observations)
+    return {"result": result, "trace_sha256": hashlib.sha256(trace).hexdigest(),
+            "comparison": stats}
 
 
 def sha256(path: Path) -> str:
@@ -1861,7 +2639,10 @@ def screenshot_snapshot(directory: Path) -> dict[Path, int]:
     return {path: path.stat().st_mtime_ns for path in directory.glob("*.png")}
 
 
-def validate_active_config_destinations(text: str, work: Path, captures: Path) -> bool:
+def validate_active_config_destinations(
+    text: str, work: Path, captures: Path, *, savefiles: Path | None = None,
+    savestates: Path | None = None, public_state: bool = False,
+) -> bool:
     """Validate requested destinations before any cross-run path projection.
 
     This validates the owned launch contract, not an unobserved frontend runtime
@@ -1878,7 +2659,9 @@ def validate_active_config_destinations(text: str, work: Path, captures: Path) -
     expected = {key: work for key in (
         "playlist_directory", "content_history_directory", "content_favorites_directory",
         "content_image_history_directory", "content_music_history_directory", "content_video_directory",
-        "savefile_directory", "savestate_directory", "system_directory", "cache_directory", "log_dir")}
+        "system_directory", "cache_directory", "log_dir")}
+    expected.update(savefile_directory=work if savefiles is None else savefiles,
+                    savestate_directory=work if savestates is None else savestates)
     expected.update(content_history_path=work / "content_history.lpl", screenshot_directory=captures)
     if settings.get("record_driver") == "wav":
         expected.update(recording_output_directory=captures / "recordings",
@@ -1887,15 +2670,44 @@ def validate_active_config_destinations(text: str, work: Path, captures: Path) -
         value = settings.get(key)
         if not value or not Path(value).is_absolute() or Path(value).resolve() != path.resolve():
             return False
-    return (settings.get("bundle_assets_extract_enable") == "false"
-            and settings.get("config_save_on_exit") == "false")
+    if (settings.get("bundle_assets_extract_enable") != "false" or
+            settings.get("config_save_on_exit") != "false"):
+        return False
+    if public_state:
+        required = {
+            "sort_savestates_enable": "false",
+            "sort_savefiles_enable": "false",
+            "sort_savestates_by_content_enable": "false",
+            "sort_savefiles_by_content_enable": "false",
+            "input_enable_hotkey": "nul",
+            "input_save_state": "f2",
+            "input_load_state": "f4",
+            "quit_press_twice": "false",
+            "input_pause_toggle": "p",
+            "input_frame_advance": "k",
+            "input_state_slot_decrease": "f6",
+            "input_state_slot_increase": "f7",
+            "input_reset": "h",
+            "state_slot": "0",
+            "savestate_file_compression": "false",
+            "savestate_thumbnail_enable": "false",
+            "savestate_auto_save": "false",
+            "savestate_auto_load": "false",
+            "savestate_auto_index": "false",
+            "block_sram_overwrite": "false",
+            "autosave_interval": "0",
+        }
+        return all(settings.get(key) == value for key, value in required.items())
+    return True
 
 
-def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = False) -> Path:
+def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = False,
+                          savefiles: Path | None = None,
+                          savestates: Path | None = None,
+                          public_state: bool = False,
+                          null_audio: bool = False) -> Path:
     config = work / "retroarch.cfg"
-    config.write_text(
-        "\n".join(
-            [
+    settings = [
                 'video_driver = "gl"',
                 'video_fullscreen = "false"',
                 'video_windowed_fullscreen = "false"',
@@ -1929,17 +2741,48 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 f'content_image_history_directory = "{work}"',
                 f'content_music_history_directory = "{work}"',
                 f'content_video_directory = "{work}"',
-                f'savefile_directory = "{work}"',
-                f'savestate_directory = "{work}"',
+                f'savefile_directory = "{work if savefiles is None else savefiles}"',
+                f'savestate_directory = "{work if savestates is None else savestates}"',
                 f'system_directory = "{work}"',
                 f'cache_directory = "{work}"',
                 f'screenshot_directory = "{screenshots}"',
                 'log_to_file = "false"' if direct_log else 'log_to_file = "true"',
                 f'log_dir = "{work}"',
             ]
-        ) + "\n",
+    if null_audio:
+        # The core observer captures raw PCM before the frontend sink. A null
+        # sink keeps this evidence lane independent of host audio backpressure.
+        settings.insert(0, 'audio_driver = "null"')
+    config.write_text(
+        "\n".join(settings) + "\n",
         encoding="utf-8",
     )
+    if public_state:
+        with config.open("a", encoding="utf-8") as stream:
+            stream.write("\n".join((
+                'config_save_on_exit = "false"',
+                'sort_savestates_enable = "false"',
+                'sort_savefiles_enable = "false"',
+                'sort_savestates_by_content_enable = "false"',
+                'sort_savefiles_by_content_enable = "false"',
+                'input_enable_hotkey = "nul"',
+                'input_save_state = "f2"',
+                'input_load_state = "f4"',
+                'quit_press_twice = "false"',
+                'input_pause_toggle = "p"',
+                'input_frame_advance = "k"',
+                'input_state_slot_decrease = "f6"',
+                'input_state_slot_increase = "f7"',
+                'input_reset = "h"',
+                'state_slot = "0"',
+                'savestate_file_compression = "false"',
+                'savestate_thumbnail_enable = "false"',
+                'savestate_auto_save = "false"',
+                'savestate_auto_load = "false"',
+                'savestate_auto_index = "false"',
+                'block_sram_overwrite = "false"',
+                'autosave_interval = "0"',
+            )) + "\n")
     return config
 
 
@@ -2153,7 +2996,7 @@ def run_launch_probe(
         work = Path(temporary)
         screenshots = work / "screenshots"
         screenshots.mkdir()
-        config = write_frontend_config(work, screenshots)
+        config = write_frontend_config(work, screenshots, null_audio=True)
         log = work / "retroarch.log"
         process_log = work / "process-output.log"
         prior_crash_reports = crash_report_snapshot()
@@ -2839,7 +3682,7 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
         else:
             screenshots = Path(capture_value).resolve()
             screenshots.mkdir(parents=True, exist_ok=False)
-        config = write_frontend_config(work, screenshots)
+        config = write_frontend_config(work, screenshots, null_audio=True)
         log = work / "retroarch.log"
         process_log = work / "process-output.log"
         prior_crash_reports = crash_report_snapshot()
@@ -3066,6 +3909,364 @@ def run_smoke(args: argparse.Namespace) -> dict[str, object]:
             return result
 
 
+def _wait_frontend_log_marker(log: Path, marker: bytes, process,
+                              deadline: float, stage: str) -> bytes:
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked(stage, "RetroArch exited before the requested frontend event")
+        current = read_frontend_log(log)
+        if marker in current:
+            return current
+        time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked(stage, "requested frontend event timed out")
+
+
+def _wait_continuation_event_count(log: Path, event: str, count: int,
+                                   process, deadline: float) -> list[tuple[str, tuple[int, ...]]]:
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("continuation-observations", "RetroArch exited before the state operation")
+        records = continuation_marker_records(read_frontend_log(log))
+        if sum(kind == event for kind, _ in records) >= count:
+            return records
+        time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("continuation-observations", "frontend state operation was not observed")
+
+
+def _regular_save_ram_outcome(save_ram: bytes) -> str | None:
+    if len(save_ram) != 0x10000:
+        return None
+    offsets = (0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF)
+    actual = bytes(save_ram[offset] for offset in offsets)
+    if actual == bytes((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)):
+        return "A"
+    if actual == bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)):
+        return "B"
+    return None
+
+
+def _clean_exit_sram(savefiles: Path) -> dict[str, object]:
+    entries = list(savefiles.iterdir())
+    if not entries:
+        return {"status": "not_written", "entry_count": 0}
+    if len(entries) != 1:
+        raise SmokeBlocked(
+            "sram-persistence",
+            "frontend did not retain one isolated SRAM file on clean exit",
+            diagnostic={"entry_count": len(entries)},
+        )
+    path = entries[0]
+    data = read_private_regular_file(path, 0x10000)
+    outcome = _regular_save_ram_outcome(data)
+    if outcome != "A":
+        return {"status": "unexpected_bytes", "entry_count": 1,
+                "sram_outcome": outcome or "unclassified", "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest()}
+    return {"status": "persisted", "entry_count": 1,
+            "bytes": len(data), "sram_outcome": outcome,
+            "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def _run_public_state_transaction(args: argparse.Namespace, base: Path,
+                                  attempt: dict[str, object]) -> dict[str, object]:
+    executable, core, content, identity = validate_inputs(args)
+    if identity.get("content_kind") != "selected-mvs":
+        raise SmokeBlocked("input", "public-state continuation requires the original normalized save guest")
+    observed_core = args.observed_core.resolve()
+    witness = args.witness.resolve()
+    if (not observed_core.is_file() or not witness.is_file() or
+            observed_core == core or observed_core.stat().st_size == 0 or
+            witness.stat().st_size == 0):
+        raise SmokeBlocked("identity", "observed core or fresh native witness is missing or mismatched")
+    observed_digest = sha256(observed_core)
+    witness_digest = sha256(witness)
+    if observed_digest == identity["core_sha256"]:
+        raise SmokeBlocked("identity", "observed and production core artifacts are identical")
+    content_digest = sha256(content)
+    identity.update(observed_core_sha256=observed_digest,
+                    witness_sha256=witness_digest, content_sha256=content_digest)
+    attempt["identity"] = identity
+
+    # Establish the production-core frontend control in its own invocation.
+    refuse_stacked_launch()
+    preflight_keyboard_posting()
+    production = run_smoke(args)
+    if (production.get("frontend_unloaded") is not True or
+            not isinstance(production.get("identity"), dict) or
+            production["identity"].get("core_sha256") != identity["core_sha256"]):
+        raise SmokeBlocked("production-control", "separate production-core frontend smoke did not unload cleanly")
+    attempt["production_control"] = {
+        "status": production.get("status"),
+        "frontend_unloaded": production.get("frontend_unloaded"),
+        "core_sha256": production["identity"].get("core_sha256"),
+        "content_sha256": content_digest,
+    }
+
+    invocation = hashlib.sha256(os.urandom(24)).hexdigest()[:24]
+    with tempfile.TemporaryDirectory(prefix="glueyneo-public-state-", dir=base) as temporary:
+        work = Path(temporary)
+        os.chmod(work, 0o700)
+        captures = work / "captures"
+        savefiles = work / "savefiles"
+        savestates = work / "savestates"
+        system = work / "system"
+        for directory in (captures, savefiles, savestates, system):
+            directory.mkdir(mode=0o700)
+        config = write_frontend_config(work, captures, savefiles=savefiles,
+                                       savestates=savestates, public_state=True,
+                                       null_audio=True)
+        config_bytes = config.read_bytes()
+        config_sha = hashlib.sha256(config_bytes).hexdigest()
+        if not validate_active_config_destinations(
+                config_bytes.decode("utf-8"), work, captures,
+                savefiles=savefiles, savestates=savestates, public_state=True):
+            raise SmokeBlocked("identity", "isolated public-state configuration failed its contract")
+        log = work / "retroarch.log"
+        process_log = work / "process-output.log"
+        deadline = time.monotonic() + args.timeout
+        process = None
+        frontend_exit_code: int | None = None
+        final_log = b""
+        with process_log.open("wb") as process_output:
+            try:
+                refuse_stacked_launch()
+                preflight_keyboard_posting()
+                # Rebind app, input, core, content and witness after creating the
+                # fresh isolated config and immediately before the owned launch.
+                executable_now, core_now, content_now, identity_now = validate_inputs(args)
+                if (executable_now != executable or core_now != core or content_now != content or
+                        identity_now["retroarch_executable_sha256"] != identity["retroarch_executable_sha256"] or
+                        sha256(observed_core) != observed_digest or sha256(witness) != witness_digest or
+                        sha256(content) != content_digest or sha256(core) != identity["core_sha256"]):
+                    raise SmokeBlocked("identity", "frontend inputs changed after their initial binding")
+                command = [str(executable), "--verbose", "--config", str(config),
+                           "-L", str(observed_core), str(content)]
+                with launch_window():
+                    process = subprocess.Popen(command, stdout=process_output,
+                                               stderr=subprocess.STDOUT,
+                                               start_new_session=True)
+                    record_child_pid(getattr(args, "child_pid_file", None), process)
+                _wait_frontend_log_marker(log, b"glueyneo: MVS bundle loaded",
+                                          process, deadline, "launch")
+                if running_retroarch_pids() != {process.pid}:
+                    raise SmokeBlocked("pre-launch", "owned RetroArch process set changed after launch")
+                preflight_keyboard_posting(process=process)
+                focus_owned_frontend(process)
+
+                with HeldMVSKeys(process) as keys:
+                    # The public save guest reads its A/B selector once. Reset
+                    # while holding each key so each state captures that branch.
+                    branch_a_video = reset_guest_under_mask(
+                        keys, 64, log, process, invocation, deadline)
+                    keys.set_mask(0)
+
+                    save_a_started_ns = time.time_ns()
+                    press_owned_key(keys, SAVE_STATE_KEY_CODE)
+                    save_records = _wait_continuation_event_count(
+                        log, "S", 1, process, deadline)
+                    if save_records[0][1][1] == 0:
+                        raise SmokeBlocked("continuation-observations", "initial save lacked a completed-frame boundary")
+                    state_a_candidates = wait_for_public_state_files(
+                        savestates, 1, save_a_started_ns, deadline)
+                    state_a_file = state_a_candidates[0]
+                    if state_a_file["sram_outcome"] != "A":
+                        raise SmokeBlocked("state-container", "slot-zero state does not contain the A guest branch")
+
+                    # The guest samples its A/B selector only at reset. Keep B
+                    # held until the core proves reset began a new epoch.
+                    branch_b_video = reset_guest_under_mask(
+                        keys, 128, log, process, invocation, deadline)
+                    keys.set_mask(0)
+                    press_owned_key(keys, STATE_SLOT_INCREASE_KEY_CODE)
+                    save_b_started_ns = time.time_ns()
+                    press_owned_key(keys, SAVE_STATE_KEY_CODE)
+                    save_records = _wait_continuation_event_count(
+                        log, "S", 2, process, deadline)
+                    if save_records[1][1][1] <= save_records[0][1][1]:
+                        raise SmokeBlocked("continuation-observations", "A/B saves lack distinct frame boundaries")
+                    state_candidates = wait_for_public_state_files(
+                        savestates, 2, save_a_started_ns, deadline)
+                    state_a = next((item for item in state_candidates
+                                    if item["sram_outcome"] == "A"), None)
+                    state_b = next((item for item in state_candidates
+                                    if item["sram_outcome"] == "B"), None)
+                    if (state_a is None or state_b is None or
+                            state_a["container_sha256"] == state_b["container_sha256"]):
+                        raise SmokeBlocked("state-container", "actual A/B state files are not distinct")
+
+                    # Slot 1 contains the distinguishable B branch; explicitly
+                    # return to slot 0 and load its real RASTATE file. Pause the
+                    # frontend so host key posting cannot race the four measured
+                    # post-load frames; each requested mask gets one UI step.
+                    press_owned_key(keys, PAUSE_KEY_CODE)
+                    press_owned_key(keys, STATE_SLOT_DECREASE_KEY_CODE)
+                    press_owned_key(keys, LOAD_STATE_KEY_CODE)
+                    restore_records = _wait_continuation_event_count(
+                        log, "R", 1, process, deadline)
+                    if not restore_records:
+                        raise SmokeBlocked("continuation-observations", "actual UI load did not restore the core")
+
+                    keys.set_mask(0)
+                    requested_future_masks = (0, 64, 128, 32)
+                    try:
+                        for index, mask in enumerate(requested_future_masks):
+                            keys.set_mask(mask)
+                            press_owned_key(keys, FRAME_ADVANCE_KEY_CODE)
+                            wait_for_continuation_frame(log, index + 1, process, deadline)
+                            # The pinned frontend edge-detects frame advance;
+                            # let its paused runloop observe key-up before the
+                            # next key-down can request another measured frame.
+                            time.sleep(FRAME_ADVANCE_RELEASE_SECONDS)
+                    except SmokeBlocked:
+                        preserve_continuation_failure_log(base, log)
+                        raise
+                    keys.set_mask(0)
+                    press_owned_key(keys, PAUSE_KEY_CODE)
+
+                final_log = read_frontend_log(log)
+                try:
+                    observations = parse_continuation_observations(final_log)
+                except SmokeBlocked:
+                    try:
+                        write_private_bytes(base / "continuation-failure.log",
+                                            final_log, MVS_FRONTEND_LOG_LIMIT)
+                    except SmokeBlocked:
+                        pass
+                    raise
+                if (len(observations["captures"]) not in (2, 3) or
+                        [frame["input_mask"] for frame in observations["frames"]] !=
+                        list(requested_future_masks)):
+                    try:
+                        write_private_bytes(base / "continuation-failure.log",
+                                            final_log, MVS_FRONTEND_LOG_LIMIT)
+                    except SmokeBlocked:
+                        pass
+                    raise SmokeBlocked("continuation-observations", "actual post-load input sequence differs")
+                restored_mem = observations["restore"].get("state")
+                require_matching_frontend_mem(restored_mem, state_a["mem"])
+                if state_b["mem"] == restored_mem:
+                    raise SmokeBlocked("continuation-observations", "loaded state is not distinguishable from branch B")
+                try:
+                    witness_result = invoke_frontend_native_witness(
+                        witness, content, restored_mem, observations, work, "actual-frontend")
+                except SmokeBlocked:
+                    preserve_continuation_failure_log(base, log)
+                    raise
+                if (sha256(config) != config_sha or sha256(content) != content_digest or
+                        sha256(observed_core) != observed_digest or sha256(witness) != witness_digest):
+                    raise SmokeBlocked("identity", "frontend evidence inputs changed during execution")
+                if not request_frontend_quit(identity["bundle_id"], process, args.timeout):
+                    raise SmokeBlocked("unload", "actual observed-core RetroArch did not exit cleanly")
+                frontend_exit_code = frontend_returncode(process)
+                if frontend_exit_code != 0:
+                    raise SmokeBlocked("unload", "actual observed-core RetroArch returned a failure code")
+                final_log = read_frontend_log(log)
+            finally:
+                if process is not None:
+                    try:
+                        if getattr(process, "returncode", None) is None:
+                            request_frontend_quit(identity["bundle_id"], process, 2.0)
+                    finally:
+                        kill_launched_group(process)
+                if process is not None and frontend_exit_code is None:
+                    frontend_exit_code = frontend_returncode(process)
+
+        if frontend_exit_code != 0:
+            raise SmokeBlocked("unload", "actual observed-core RetroArch cleanup did not exit cleanly")
+        if sha256(config) != config_sha:
+            raise SmokeBlocked("identity", "frontend changed the isolated configuration")
+        try:
+            sram_exit = _clean_exit_sram(savefiles)
+        except SmokeBlocked:
+            preserve_continuation_failure_log(base, log)
+            raise
+        try:
+            observations = parse_continuation_observations(final_log)
+        except SmokeBlocked:
+            try:
+                write_private_bytes(base / "continuation-failure.log",
+                                    final_log, MVS_FRONTEND_LOG_LIMIT)
+            except SmokeBlocked:
+                pass
+            raise
+        frames = [{"input_mask": frame["input_mask"],
+                   "cycle_delta": frame["cycle_delta"],
+                   "audio_frames": frame["audio_frames"],
+                   "video_sha256": hashlib.sha256(frame["video"]).hexdigest(),
+                   "audio_sha256": hashlib.sha256(frame["audio"]).hexdigest()}
+                  for frame in observations["frames"]]
+        save_ram_interface = parse_frontend_save_ram_queries(final_log)
+        return {
+            "status": "pass",
+            "mode": "public-state",
+            "identity": identity,
+            "production_control": attempt["production_control"],
+            "observer_window": {
+                "capture_count": len(observations["captures"]),
+                "restore_state_bytes": len(restored_mem),
+                "restore_state_sha256": hashlib.sha256(restored_mem).hexdigest(),
+                "restored_slot": "A",
+                "branch_state_sha256": state_b["mem_sha256"],
+                "slot_zero_container_sha256": state_a["container_sha256"],
+                "slot_one_container_sha256": state_b["container_sha256"],
+                "frames": frames,
+                "raw_record_bytes": observations["record_bytes"],
+            },
+            "native_witness": witness_result,
+            "save_ram_interface": save_ram_interface,
+            "sram_exit": sram_exit,
+            "frontend_exit_code": frontend_exit_code,
+            "configuration_sha256": config_sha,
+            "capture_boundaries": [
+                {"completed_frames": capture["completed_frames"],
+                 "executed_cycles": capture["executed_cycles"]}
+                for capture in observations["captures"]],
+            "restore_boundary": {"completed_frames": observations["restore"]["completed_frames"],
+                                 "executed_cycles": observations["restore"]["executed_cycles"]},
+            "input_probes": {
+                "save_a": {"mask": 64, "completed_video": branch_a_video["successful_video_sequence"],
+                           "cycles": branch_a_video["executed_cycles"]},
+                "branch_b": {"mask": 128, "completed_video": branch_b_video["successful_video_sequence"],
+                             "cycles": branch_b_video["executed_cycles"]},
+            },
+        }
+
+
+def run_public_state(args: argparse.Namespace) -> dict[str, object]:
+    base, report_path = private_public_state_workspace(getattr(args, "report", None))
+    attempt: dict[str, object] = {
+        "schema_version": 1,
+        "mode": "public-state",
+        "status": "running",
+        "invocation_id": hashlib.sha256(os.urandom(24)).hexdigest()[:24],
+    }
+    try:
+        result = _run_public_state_transaction(args, base, attempt)
+        attempt.update(status="pass", result=result)
+        write_private_public_state_report(report_path, attempt)
+        return result
+    except SmokeBlocked as error:
+        status = "blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"
+        attempt.update(status=status, stage=error.stage,
+                       reason=sanitize_diagnostic_text(str(error)),
+                       identity=attempt.get("identity", {}))
+        if error.stage == "sram-persistence" and isinstance(error.diagnostic, dict):
+            attempt["diagnostic"] = {
+                key: error.diagnostic[key]
+                for key in ("entry_count", "sram_outcome", "bytes", "sha256")
+                if key in error.diagnostic
+            }
+        write_private_public_state_report(report_path, attempt)
+        raise
+    except Exception as error:
+        attempt.update(status="fail", stage="internal",
+                       reason=f"execution failed ({type(error).__name__})",
+                       identity=attempt.get("identity", {}))
+        write_private_public_state_report(report_path, attempt)
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--retroarch", type=Path, required=True, help="RetroArch .app bundle")
@@ -3077,14 +4278,26 @@ def main() -> int:
         help="compare fresh no-content and core/content launches; this is not acceptance",
     )
     parser.add_argument("--timeout", type=float, default=20.0)
+    parser.add_argument("--continuation-route", choices=("public-state",), default=None)
+    parser.add_argument("--observed-core", type=Path, default=None)
+    parser.add_argument("--witness", type=Path, default=None)
+    parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--child-pid-file", type=Path, default=None,
                         help="record the launched frontend PID here for the runner's scoped cleanup")
     args = parser.parse_args()
+    continuation_arguments = (args.observed_core, args.witness, args.report)
+    if args.continuation_route is None and any(value is not None for value in continuation_arguments):
+        parser.error("--observed-core, --witness, and --report require --continuation-route public-state")
+    if args.continuation_route is not None and any(value is None for value in continuation_arguments):
+        parser.error("--continuation-route public-state requires --observed-core, --witness, and --report")
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than 0 and at most 120 seconds")
     install_signal_cleanup()
     try:
-        result = run_diagnostics(args) if args.diagnose else run_smoke(args)
+        if args.continuation_route == "public-state":
+            result = run_public_state(args)
+        else:
+            result = run_diagnostics(args) if args.diagnose else run_smoke(args)
         print(public_json(result))
         return 0 if result.get("status") == "pass" else 1
     except SmokeBlocked as error:
