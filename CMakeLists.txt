@@ -691,6 +691,46 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libretro_mvs_save_ram_contract PROPERTIES
     LABELS "libretro;mvs-save-ram-contract;public-fixture" TIMEOUT 180)
 
+  # Compile the production adapter against the test runtime so state and SRAM
+  # failure hooks exercise the real callback boundary without adding a
+  # production failpoint ABI.
+  add_executable(libretro_mvs_state_safety_test
+    tests/libretro/state_safety.c
+    tests/sdk/save_fixture.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libretro/libretro_core.c
+  )
+  target_include_directories(libretro_mvs_state_safety_test PRIVATE
+    src tests/sdk tests/fixture third_party/libretro third_party/chips
+  )
+  target_compile_features(libretro_mvs_state_safety_test PRIVATE c_std_17)
+  target_compile_definitions(libretro_mvs_state_safety_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+  )
+  set_target_properties(libretro_mvs_state_safety_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(libretro_mvs_state_safety_test PRIVATE
+    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS}
+  )
+  if(MSVC)
+    target_compile_options(libretro_mvs_state_safety_test PRIVATE /W4 /WX /UNDEBUG)
+  else()
+    target_compile_options(libretro_mvs_state_safety_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG
+    )
+  endif()
+  glueyneo_apply_sdk_sanitizer(libretro_mvs_state_safety_test)
+  add_test(NAME libretro_mvs_state_rejection
+    COMMAND libretro_mvs_state_safety_test --state-rejection)
+  add_test(NAME libretro_mvs_retention
+    COMMAND libretro_mvs_state_safety_test --retention)
+  set_tests_properties(libretro_mvs_state_rejection libretro_mvs_retention
+    PROPERTIES LABELS "libretro;mvs-state-safety" TIMEOUT 180)
+
   add_library(mvs_import_lib STATIC tools/mvs/mvs_import.c)
   target_compile_definitions(mvs_import_lib PRIVATE MVS_IMPORT_NO_MAIN)
   target_compile_features(mvs_import_lib PRIVATE c_std_17)
