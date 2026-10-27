@@ -20,6 +20,13 @@
 #define FRAME_BYTES (FRAME_PITCH * FRAME_HEIGHT)
 #define SOUND_AUDIO_CAPACITY GN_MVS_AUDIO_CAPACITY_FRAMES_V1
 #define SOUND_CONTENT_LIMIT (GN_MVS_MAX_MEDIA_BYTES + 16u + 8u * 12u)
+#define MVS_SAVE_RAM_BYTES ((size_t)0x10000u)
+#define MVS_WORK_RAM_BYTES ((size_t)0x10000u)
+#define MVS_STATE_HEADER_BYTES 72u
+#define MVS_STATE_MEMORY_SECTION 2u
+
+size_t public_save_guest_size(void);
+int public_save_guest_build(uint8_t *bundle, size_t capacity);
 
 static uint8_t content[CONTENT_BYTES];
 static uint32_t observed_pixels[FRAME_WIDTH * FRAME_HEIGHT];
@@ -57,12 +64,19 @@ static char log_lines[32][192];
 static size_t log_line_count;
 static unsigned failures;
 static gn_instance *native_reference;
+static bool tap_output;
+static unsigned tap_assertions;
 
 #define CHECK(condition, label) do { \
-    if (!(condition)) { \
+    const bool check_passed = (condition) ? true : false; \
+    if (tap_output) { \
+        ++tap_assertions; \
+        fprintf(stdout, "%s %u - %s\n", check_passed ? "ok" : "not ok", \
+                tap_assertions, label); \
+    } else if (!check_passed) { \
         fprintf(stderr, "FAIL: %s\n", label); \
-        ++failures; \
     } \
+    if (!check_passed) ++failures; \
 } while (0)
 
 static void capture_log(enum retro_log_level level, const char *format, ...);
@@ -148,7 +162,8 @@ static int16_t input_state_callback(unsigned port, unsigned device,
     if (sound_mode) {
         CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
               "sound input query uses player 1 RetroPad");
-        if (id == RETRO_DEVICE_ID_JOYPAD_B)
+        if (id == RETRO_DEVICE_ID_JOYPAD_B ||
+            id == RETRO_DEVICE_ID_JOYPAD_A)
             return (sound_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
         if (id == RETRO_DEVICE_ID_JOYPAD_RIGHT)
             return right_state != 0u;
@@ -339,6 +354,509 @@ static size_t count_log_lines_containing(const char *needle) {
     for (size_t index = 0u; index < log_line_count; ++index)
         if (strstr(log_lines[index], needle) != NULL) ++matches;
     return matches;
+}
+
+static int write_save_fixture(const char *path) {
+    const size_t size = public_save_guest_size();
+    if (path == NULL || size == 0u || size > SOUND_CONTENT_LIMIT) return 2;
+    uint8_t *bundle = (uint8_t *)malloc(size);
+    if (bundle == NULL || !public_save_guest_build(bundle, size)) {
+        free(bundle);
+        return 2;
+    }
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) {
+        free(bundle);
+        return 2;
+    }
+    const bool wrote_all = fwrite(bundle, 1u, size, file) == size;
+    const int close_status = fclose(file);
+    free(bundle);
+    return wrote_all && close_status == 0 ? 0 : 2;
+}
+
+static bool create_native_mvs_reference(void) {
+    if (sound_content == NULL || sound_content_size < 16u ||
+        memcmp(sound_content, "GNMV", 4u) != 0 ||
+        sound_read_u32_be(sound_content + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
+        sound_read_u32_be(sound_content + 8u) != GN_MVS_PROFILE_MSX ||
+        sound_read_u32_be(sound_content + 12u) != GN_MVS_V3_MAX_REGIONS)
+        return false;
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (size_t index = 0u; index < manifest.region_count; ++index) {
+        if (cursor > sound_content_size || sound_content_size - cursor < 12u)
+            return false;
+        const uint32_t role = sound_read_u32_be(sound_content + cursor);
+        const uint32_t reserved = sound_read_u32_be(sound_content + cursor + 4u);
+        const uint32_t extent = sound_read_u32_be(sound_content + cursor + 8u);
+        cursor += 12u;
+        if (reserved != 0u || extent == 0u ||
+            (size_t)extent > sound_content_size - cursor) return false;
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, sound_content + cursor, (size_t)extent,
+            (size_t)extent, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)extent;
+    }
+    if (cursor != sound_content_size || gn_create(&native_reference) != GN_STATUS_OK)
+        return false;
+    if (gn_load_mvs_v3(native_reference, &manifest) != GN_STATUS_OK) {
+        gn_destroy(native_reference);
+        native_reference = NULL;
+        return false;
+    }
+    return true;
+}
+
+static bool load_mvs_callback_fixture(const char *path) {
+    if (!read_sound_content(path)) return false;
+    sound_mode = true;
+    sound_batch_return_mode = SOUND_BATCH_FULL;
+    poll_calls = 0u;
+    video_calls = 0u;
+    audio_calls = 0u;
+    audio_batch_calls = 0u;
+    observed_audio_frames = 0u;
+    sound_buttons = 0u;
+    right_state = 0u;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    struct retro_game_info game = {
+        NULL, sound_content, sound_content_size, NULL};
+    return retro_load_game(&game);
+}
+
+static bool mvs_state_memory(const uint8_t *bytes, size_t length,
+                             const uint8_t **out_work_ram,
+                             const uint8_t **out_save_ram) {
+    if (out_work_ram != NULL) *out_work_ram = NULL;
+    if (out_save_ram != NULL) *out_save_ram = NULL;
+    if (bytes == NULL || out_work_ram == NULL || out_save_ram == NULL ||
+        length < MVS_STATE_HEADER_BYTES || memcmp(bytes, "GNST", 4u) != 0 ||
+        sound_read_u32_be(bytes + 8u) != MVS_STATE_HEADER_BYTES ||
+        sound_read_u32_be(bytes + 12u) != length ||
+        sound_read_u32_be(bytes + 24u) != GN_MVS_PROFILE_MSX ||
+        sound_read_u32_be(bytes + 64u) != 5u) return false;
+    size_t cursor = MVS_STATE_HEADER_BYTES;
+    for (uint32_t section = 1u; section <= 5u; ++section) {
+        if (cursor > length || length - cursor < 8u) return false;
+        const uint32_t id = sound_read_u32_be(bytes + cursor);
+        const size_t payload_size = (size_t)sound_read_u32_be(bytes + cursor + 4u);
+        cursor += 8u;
+        if (id != section || payload_size > length - cursor) return false;
+        if (id == MVS_STATE_MEMORY_SECTION) {
+            if (payload_size < MVS_WORK_RAM_BYTES + MVS_SAVE_RAM_BYTES)
+                return false;
+            *out_work_ram = bytes + cursor;
+            *out_save_ram = bytes + cursor + MVS_WORK_RAM_BYTES;
+            return true;
+        }
+        cursor += payload_size;
+    }
+    return false;
+}
+
+static uint8_t *capture_adapter_state(size_t expected_size,
+                                      const char *label) {
+    const size_t size = retro_serialize_size();
+    CHECK(size > 0u && size == expected_size, label);
+    if (size == 0u || size != expected_size) return NULL;
+    uint8_t *state = (uint8_t *)malloc(size);
+    CHECK(state != NULL, "adapter state buffer allocation succeeds");
+    if (state == NULL) return NULL;
+    if (!retro_serialize(state, size)) {
+        CHECK(false, "adapter captures exact native GNST bytes");
+        free(state);
+        return NULL;
+    }
+    CHECK(true, "adapter captures exact native GNST bytes");
+    return state;
+}
+
+static uint8_t *capture_native_state(gn_instance *owner, size_t expected_size,
+                                    const char *label) {
+    size_t size = 0u;
+    const gn_status capacity_status = gn_state_capacity_v1(owner, &size);
+    CHECK(capacity_status == GN_STATUS_OK && size == expected_size, label);
+    if (capacity_status != GN_STATUS_OK || size == 0u ||
+        size != expected_size) return NULL;
+    uint8_t *state = (uint8_t *)malloc(size);
+    CHECK(state != NULL, "native witness state buffer allocation succeeds");
+    if (state == NULL) return NULL;
+    size_t written = 0u;
+    const gn_status capture_status = gn_state_capture_v1(
+        owner, state, size, &written, NULL, 0u);
+    if (capture_status != GN_STATUS_OK || written != size) {
+        CHECK(false, "native witness captures its exact state");
+        free(state);
+        return NULL;
+    }
+    CHECK(true, "native witness captures its exact state");
+    return state;
+}
+
+static void compare_state_bytes(const uint8_t *adapter_state,
+                                const uint8_t *native_state, size_t size,
+                                const char *label) {
+    CHECK(adapter_state != NULL && native_state != NULL && size > 0u &&
+              memcmp(adapter_state, native_state, size) == 0,
+          label);
+}
+
+static const size_t save_guest_offsets[6] = {
+    0u, 1u, 0x1234u, 0x1235u, 0xfffeu, 0xffffu};
+static const uint8_t save_guest_a[6] = {
+    0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu};
+static const uint8_t save_guest_b[6] = {
+    0xa1u, 0xb2u, 0xc3u, 0xd4u, 0xe5u, 0xf6u};
+
+static void check_sram_values(const uint8_t *save_ram,
+                             const uint8_t values[6], const char *prefix) {
+    CHECK(save_ram != NULL, "MVS state exposes parsed SRAM bytes");
+    if (save_ram == NULL) return;
+    for (size_t index = 0u; index < 6u; ++index) {
+        const bool matches = save_ram[save_guest_offsets[index]] == values[index];
+        if (tap_output) {
+            ++tap_assertions;
+            fprintf(stdout, "%s %u - %s SRAM byte %zu\n",
+                    matches ? "ok" : "not ok", tap_assertions, prefix, index);
+        } else if (!matches) {
+            fprintf(stderr, "FAIL: %s SRAM byte %zu\n", prefix, index);
+        }
+        if (!matches) ++failures;
+    }
+}
+
+static void check_guest_read_values(const uint8_t *work_ram,
+                                   const uint8_t *save_ram,
+                                   const uint8_t *expected_save_ram,
+                                   const char *prefix) {
+    CHECK(work_ram != NULL && save_ram != NULL && expected_save_ram != NULL,
+          "MVS GNST exposes work RAM and backup RAM payloads");
+    if (work_ram == NULL || save_ram == NULL || expected_save_ram == NULL) return;
+    for (size_t index = 0u; index < 6u; ++index) {
+        const bool matches =
+            work_ram[index] == expected_save_ram[save_guest_offsets[index]] &&
+            save_ram[save_guest_offsets[index]] ==
+                expected_save_ram[save_guest_offsets[index]];
+        if (tap_output) {
+            ++tap_assertions;
+            fprintf(stdout, "%s %u - %s guest-read byte %zu\n",
+                    matches ? "ok" : "not ok", tap_assertions, prefix, index);
+        } else if (!matches) {
+            fprintf(stderr, "FAIL: %s guest-read byte %zu\n", prefix, index);
+        }
+        if (!matches) ++failures;
+    }
+}
+
+static bool run_mvs_adapter_and_witness(gn_instance *witness,
+                                       uint32_t input_mask,
+                                       const char *label) {
+    const unsigned old_polls = poll_calls;
+    const unsigned old_videos = video_calls;
+    const unsigned old_batches = audio_batch_calls;
+    const unsigned old_samples = audio_calls;
+    sound_buttons = 0u;
+    if ((input_mask & GN_MVS_INPUT_P1_A) != 0u)
+        sound_buttons |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B);
+    if ((input_mask & GN_MVS_INPUT_P1_B) != 0u)
+        sound_buttons |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_A);
+    right_state = (input_mask & GN_MVS_INPUT_P1_RIGHT) != 0u ? 1u : 0u;
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    memset(observed_audio, 0, sizeof(observed_audio));
+    retro_run();
+    CHECK(poll_calls == old_polls + 1u,
+          "one MVS input poll occurs for each retro_run");
+    CHECK(video_calls == old_videos + 1u && callback_frame_valid,
+          "one valid raw MVS frame is submitted for each retro_run");
+
+    const gn_mvs_frame_request_v1 request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, input_mask, GN_PIXEL_XRGB8888,
+        FRAME_WIDTH, FRAME_HEIGHT, FRAME_PITCH,
+        (uint8_t *)native_sound_pixels, FRAME_BYTES, native_sound_audio,
+        SOUND_AUDIO_CAPACITY};
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    const gn_status status = gn_mvs_advance_frame_v1(
+        witness, &request, sizeof(request), &result, sizeof(result));
+    CHECK(status == GN_STATUS_OK, "independent native witness advances one frame");
+    if (status != GN_STATUS_OK) return false;
+    CHECK(result.reason == GN_RUN_BUDGET && result.elapsed_cycles > 0u,
+          "native witness reaches the requested frame budget with guest cycles");
+    CHECK(result.audio_frames_generated == result.audio_frames_delivered,
+          "native witness delivers its complete exact core PCM block");
+    const unsigned expected_batches = result.audio_frames_delivered > 0u ? 1u : 0u;
+    CHECK(audio_batch_calls == old_batches + expected_batches,
+          "libretro submits exactly the native PCM block");
+    CHECK(audio_calls == old_samples,
+          "MVS PCM uses the registered batch callback only");
+    CHECK(observed_audio_frames == result.audio_frames_delivered,
+          "raw PCM callback count matches the independent native witness");
+    if (callback_frame_valid) {
+        CHECK(memcmp(observed_pixels, native_sound_pixels, FRAME_BYTES) == 0,
+              label);
+    }
+    if (observed_audio_frames == result.audio_frames_delivered &&
+        observed_audio_frames > 0u) {
+        CHECK(memcmp(observed_audio, native_sound_audio,
+                     observed_audio_frames * 2u * sizeof(int16_t)) == 0,
+              "exact submitted PCM matches the independent native witness");
+    }
+    return result.reason == GN_RUN_BUDGET;
+}
+
+static int finish_mvs_tap(void) {
+    printf("1..%u\n", tap_assertions);
+    printf("# assertions: %u; failures: %u\n", tap_assertions, failures);
+    return failures == 0u ? 0 : 1;
+}
+
+static int run_mvs_state_contract(const char *path) {
+    tap_output = true;
+    sound_mode = true;
+    (void)puts("TAP version 13");
+    CHECK(load_mvs_callback_fixture(path),
+          "original MVS save guest loads through libretro");
+    CHECK(create_native_mvs_reference(),
+          "separately loaded native MVS witness accepts the same fixture");
+    const size_t capacity = retro_serialize_size();
+    CHECK(capacity > 0u,
+          "MVS state capacity is positive before the first guest run");
+    size_t native_capacity = 0u;
+    const gn_status capacity_status =
+        gn_state_capacity_v1(native_reference, &native_capacity);
+    CHECK(capacity_status == GN_STATUS_OK && native_capacity == capacity,
+          "libretro reports the exact loaded native GNST capacity");
+    void *const retained_save_ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t retained_save_ram_size =
+        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    CHECK(retained_save_ram != NULL && retained_save_ram_size == MVS_SAVE_RAM_BYTES,
+          "loaded MVS SAVE_RAM exposes its retained 65,536-byte allocation");
+
+    uint8_t *initial_adapter = capture_adapter_state(
+        capacity, "initial loaded state has its cached capacity");
+    uint8_t *initial_native = capture_native_state(
+        native_reference, capacity, "initial native capacity matches libretro");
+    compare_state_bytes(initial_adapter, initial_native, capacity,
+                        "load-bound GNST capture matches an independent native witness");
+    free(initial_adapter);
+    free(initial_native);
+
+    CHECK(run_mvs_adapter_and_witness(native_reference, GN_MVS_INPUT_P1_A,
+                                      "guest A continuation has identical raw video"),
+          "original save guest executes its SRAM-A path");
+    uint8_t *state_a = capture_adapter_state(
+        capacity, "state A capture succeeds with the content-bound size");
+    uint8_t *native_a = capture_native_state(
+        native_reference, capacity, "native state A capture keeps exact capacity");
+    compare_state_bytes(state_a, native_a, capacity,
+                        "guest-written SRAM-A state matches native capture");
+    const uint8_t *work_ram = NULL;
+    const uint8_t *state_save_ram = NULL;
+    CHECK(mvs_state_memory(state_a, capacity, &work_ram, &state_save_ram),
+          "state A has the bounded MVS memory section");
+    check_sram_values(state_save_ram, save_guest_a,
+                      "guest A writes the original expected values");
+
+    retro_reset();
+    const gn_status reset_status = gn_reset(native_reference);
+    CHECK(reset_status == GN_STATUS_OK, "native witness resets with libretro");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state capacity remains fixed through reset");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_save_ram &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == retained_save_ram_size,
+          "retained SRAM pointer and extent remain fixed through reset");
+    CHECK(run_mvs_adapter_and_witness(native_reference, GN_MVS_INPUT_P1_B,
+                                      "guest B continuation has identical raw video"),
+          "original save guest executes its SRAM-B path after reset");
+    uint8_t *state_b = capture_adapter_state(
+        capacity, "state B capture succeeds with unchanged capacity");
+    const uint8_t *work_b = NULL;
+    const uint8_t *save_b = NULL;
+    CHECK(mvs_state_memory(state_b, capacity, &work_b, &save_b),
+          "state B has the bounded MVS memory section");
+    check_sram_values(save_b, save_guest_b,
+                      "guest B replaces the six known SRAM values");
+
+    const bool adapter_restored = state_a != NULL &&
+        retro_unserialize(state_a, capacity);
+    CHECK(adapter_restored,
+          "direct native GNST restore reinstates historical SRAM-A state");
+    const gn_status witness_restore = state_a == NULL
+        ? GN_STATUS_INVALID_ARGUMENT
+        : gn_state_restore_v1(native_reference, state_a, capacity, NULL, 0u);
+    CHECK(witness_restore == GN_STATUS_OK,
+          "native witness restores the exact adapter-captured GNST payload");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state capacity remains fixed through restore");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_save_ram &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == retained_save_ram_size,
+          "successful restore preserves the retained SRAM pointer and extent");
+    if (retained_save_ram != NULL) {
+        for (size_t index = 0u; index < 6u; ++index) {
+            const bool matches =
+                ((const uint8_t *)retained_save_ram)[save_guest_offsets[index]] ==
+                    save_guest_a[index];
+            if (tap_output) {
+                ++tap_assertions;
+                fprintf(stdout, "%s %u - restore restores SRAM-A byte %zu\n",
+                        matches ? "ok" : "not ok", tap_assertions, index);
+            } else if (!matches) {
+                fprintf(stderr, "FAIL: restore restores SRAM-A byte %zu\n", index);
+            }
+            if (!matches) ++failures;
+        }
+    }
+    CHECK(run_mvs_adapter_and_witness(native_reference, 0u,
+                                      "restored continuation has identical raw video"),
+          "restored adapter and fresh native state continue at the same guest boundary");
+    uint8_t *continued_adapter = capture_adapter_state(
+        capacity, "post-restore state capture keeps the loaded size");
+    uint8_t *continued_native = capture_native_state(
+        native_reference, capacity, "post-restore native witness keeps the loaded size");
+    compare_state_bytes(continued_adapter, continued_native, capacity,
+                        "restored guest effects and deterministic cycles match the native witness");
+
+    free(state_a);
+    free(native_a);
+    free(state_b);
+    free(continued_adapter);
+    free(continued_native);
+    retro_unload_game();
+    gn_destroy(native_reference);
+    native_reference = NULL;
+    CHECK(retro_serialize_size() == 0u,
+          "state capacity clears when the loaded MVS content unloads");
+    retro_deinit();
+    free(sound_content);
+    sound_content = NULL;
+    sound_content_size = 0u;
+    return finish_mvs_tap();
+}
+
+static int run_mvs_save_ram_contract(const char *path) {
+    tap_output = true;
+    sound_mode = true;
+    (void)puts("TAP version 13");
+    CHECK(load_mvs_callback_fixture(path),
+          "original MVS save guest loads for external SRAM copy capture");
+    const size_t capacity = retro_serialize_size();
+    CHECK(capacity > 0u,
+          "MVS state capacity is available before the first guest call");
+    uint8_t *const retained_save_ram =
+        (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t retained_save_ram_size =
+        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    CHECK(retained_save_ram != NULL &&
+              retained_save_ram_size == MVS_SAVE_RAM_BYTES,
+          "SAVE_RAM exposes exactly the retained 65,536-byte MVS allocation");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0u,
+          "unsupported system RAM ID remains unavailable");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_RTC) == 0u,
+          "unsupported RTC ID remains unavailable");
+
+    uint8_t *pattern_p = (uint8_t *)malloc(MVS_SAVE_RAM_BYTES);
+    uint8_t *pattern_q = (uint8_t *)malloc(MVS_SAVE_RAM_BYTES);
+    CHECK(pattern_p != NULL && pattern_q != NULL,
+          "external P/Q patterns allocate within the fixed SRAM bound");
+    if (pattern_p != NULL && pattern_q != NULL) {
+        for (size_t index = 0u; index < MVS_SAVE_RAM_BYTES; ++index) {
+            pattern_p[index] = (uint8_t)(index * 37u + 0x2du);
+            pattern_q[index] = (uint8_t)(pattern_p[index] ^ UINT8_C(0xa5));
+        }
+        if (retained_save_ram != NULL &&
+            retained_save_ram_size == MVS_SAVE_RAM_BYTES) {
+            memcpy(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES);
+            CHECK(memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
+                  "external P copy reaches the retained frontend pointer");
+        }
+    }
+
+    uint8_t *captured_p = capture_adapter_state(
+        capacity, "external P snapshot captures before any guest call");
+    const uint8_t *initial_work = NULL;
+    const uint8_t *initial_save = NULL;
+    CHECK(mvs_state_memory(captured_p, capacity, &initial_work, &initial_save),
+          "external P snapshot contains the loaded MVS memory section");
+    CHECK(initial_save != NULL && pattern_p != NULL &&
+              memcmp(initial_save, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
+          "external P bytes are included in GNST before guest execution");
+
+    CHECK(create_native_mvs_reference(),
+          "fresh independently loaded native witness accepts the save guest");
+    const gn_status witness_restore = captured_p == NULL
+        ? GN_STATUS_INVALID_ARGUMENT
+        : gn_state_restore_v1(native_reference, captured_p, capacity, NULL, 0u);
+    CHECK(witness_restore == GN_STATUS_OK,
+          "fresh native witness restores the exact external-P capture");
+    if (retained_save_ram != NULL && pattern_q != NULL &&
+        retained_save_ram_size == MVS_SAVE_RAM_BYTES) {
+        memcpy(retained_save_ram, pattern_q, MVS_SAVE_RAM_BYTES);
+        CHECK(memcmp(retained_save_ram, pattern_q, MVS_SAVE_RAM_BYTES) == 0,
+              "external Q copy is established before adapter restore");
+    }
+    const bool restored_p = captured_p != NULL &&
+        retro_unserialize(captured_p, capacity);
+    CHECK(restored_p,
+          "adapter restores captured P through the native GNST API");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_save_ram &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == retained_save_ram_size,
+          "P/Q restore preserves the original SAVE_RAM pointer and extent");
+    CHECK(retained_save_ram != NULL && pattern_p != NULL &&
+              memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
+          "restored original pointer exposes captured P instead of Q");
+
+    CHECK(run_mvs_adapter_and_witness(native_reference, 0u,
+                                      "P/Q guest read has identical raw video"),
+          "guest reads restored P before either A/B store path");
+    uint8_t *after_p_adapter = capture_adapter_state(
+        capacity, "post-P-read adapter state remains capturable");
+    uint8_t *after_p_native = capture_native_state(
+        native_reference, capacity, "post-P-read native state remains capturable");
+    compare_state_bytes(after_p_adapter, after_p_native, capacity,
+                        "P guest effects and deterministic cycles match a fresh native witness");
+    const uint8_t *read_work = NULL;
+    const uint8_t *read_save = NULL;
+    CHECK(mvs_state_memory(after_p_adapter, capacity, &read_work, &read_save),
+          "post-read state retains the MVS work and save memory sections");
+    check_guest_read_values(read_work, read_save, pattern_p,
+                            "separately counted external P/Q snapshot case");
+    CHECK(retained_save_ram != NULL && pattern_p != NULL &&
+              memcmp(retained_save_ram, pattern_p, MVS_SAVE_RAM_BYTES) == 0,
+          "read-before-write guest continuation leaves the P allocation intact");
+    (void)puts("# external SRAM P/Q snapshot capture/restore cases: 1");
+
+    free(pattern_p);
+    free(pattern_q);
+    free(captured_p);
+    free(after_p_adapter);
+    free(after_p_native);
+    retro_unload_game();
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+          "SAVE_RAM pointer and extent clear after content unload");
+    CHECK(retro_serialize_size() == 0u,
+          "state capacity clears after SAVE_RAM content unload");
+    gn_destroy(native_reference);
+    native_reference = NULL;
+    retro_deinit();
+    free(sound_content);
+    sound_content = NULL;
+    sound_content_size = 0u;
+    return finish_mvs_tap();
 }
 
 static void run_sound_delivery_case(bool fire_pressed,
@@ -543,6 +1061,12 @@ static int run_sound_contract(const char *path) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--write-save-fixture") == 0)
+        return write_save_fixture(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--mvs-state") == 0)
+        return run_mvs_state_contract(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--mvs-save-ram") == 0)
+        return run_mvs_save_ram_contract(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--sound") == 0)
         return run_sound_contract(argv[2]);
     if (argc != 2 || !read_content(argv[1])) {

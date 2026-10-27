@@ -634,7 +634,11 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(sdk_sound_reference PROPERTIES
     FIXTURES_SETUP sdk_sound_reference LABELS "public-fixture;mvs-audio-contract" TIMEOUT 30)
 
-  add_executable(libretro_callback_test tests/libretro/callback_harness.c)
+  add_executable(libretro_callback_test
+    tests/libretro/callback_harness.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
   )
@@ -664,6 +668,28 @@ if(GLUEYNEO_BUILD_TESTS)
     COMMAND libretro_callback_test --sound "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
   set_tests_properties(libretro_audio_contract PROPERTIES
     LABELS "libretro;mvs-audio-contract" TIMEOUT 180)
+
+  set(GLUEYNEO_PUBLIC_SAVE_FIXTURE
+      "${CMAKE_CURRENT_BINARY_DIR}/public-save.gnmv")
+  add_custom_command(
+    OUTPUT "${GLUEYNEO_PUBLIC_SAVE_FIXTURE}"
+    COMMAND $<TARGET_FILE:libretro_callback_test> --write-save-fixture
+            "${GLUEYNEO_PUBLIC_SAVE_FIXTURE}"
+    DEPENDS libretro_callback_test tests/fixture/public_save_guest.c
+            tests/fixture/public_sound_guest.c
+    VERBATIM
+  )
+  add_custom_target(glueyneo-public-save-fixture ALL
+    DEPENDS "${GLUEYNEO_PUBLIC_SAVE_FIXTURE}")
+  add_test(NAME libretro_mvs_state_contract
+    COMMAND libretro_callback_test --mvs-state "${GLUEYNEO_PUBLIC_SAVE_FIXTURE}")
+  set_tests_properties(libretro_mvs_state_contract PROPERTIES
+    LABELS "libretro;mvs-state-contract;public-fixture" TIMEOUT 180)
+  add_test(NAME libretro_mvs_save_ram_contract
+    COMMAND libretro_callback_test --mvs-save-ram
+            "${GLUEYNEO_PUBLIC_SAVE_FIXTURE}")
+  set_tests_properties(libretro_mvs_save_ram_contract PROPERTIES
+    LABELS "libretro;mvs-save-ram-contract;public-fixture" TIMEOUT 180)
 
   add_library(mvs_import_lib STATIC tools/mvs/mvs_import.c)
   target_compile_definitions(mvs_import_lib PRIVATE MVS_IMPORT_NO_MAIN)
