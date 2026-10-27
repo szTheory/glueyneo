@@ -381,7 +381,7 @@ class SaveProcessTests(unittest.TestCase):
                 "timeout_seconds": timeout_seconds,
             }
 
-    def test_uncertain_rename_retains_transaction_until_explicit_retry(self) -> None:
+    def test_uncertain_retry_republishes_retained_transaction_through_full_protocol(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-uncertain-") as directory:
             save_file = Path(directory) / "slot.gnsave"
             child = self.run_child("write", "A", save_file,
@@ -394,8 +394,10 @@ class SaveProcessTests(unittest.TestCase):
             self.assertEqual(1, observation["duplicate_ack_rejected"])
             self.assertEqual(
                 "temp-created,write,file-fullfsync,file-close,rename,"
-                "retry-directory-open,retry-directory-fsync,retry-directory-close,ack-retry",
+                "temp-created,write,file-fullfsync,file-close,rename,"
+                "directory-open,directory-fsync,directory-close,ack",
                 observation["stages"],
+                "save.retry-complete-protocol",
             )
             envelope = save_file.read_bytes()
             self.assertEqual(65_632, len(envelope), "save.uncertain-retained-envelope")
