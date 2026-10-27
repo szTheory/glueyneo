@@ -3032,6 +3032,8 @@ _Static_assert(sizeof(gn_mvs_save_info_v1) == 60u,
                "MVS save info v1 layout must stay fixed");
 _Static_assert(sizeof(gn_mvs_save_detail_v1) == 16u,
                "MVS save detail v1 layout must stay fixed");
+_Static_assert(sizeof(gn_mvs_save_lifecycle_result_v1) == 8u,
+               "MVS save lifecycle result v1 layout must stay fixed");
 _Static_assert(GN_MVS_SAVE_ENVELOPE_V1_BYTES == 65632u,
                "MVS save envelope v1 must remain bounded");
 _Static_assert(GN_STATE_MAX_SIZE_V1 == 4336u,

@@ -128,7 +128,7 @@ class SaveRegistrationTests(unittest.TestCase):
 
         missing_assertion = source.replace(
             '_Static_assert(sizeof(gn_mvs_save_lifecycle_result_v1) == 8u,\n'
-            '               "save lifecycle result v1 ABI");\n',
+            '               "MVS save lifecycle result v1 layout must stay fixed");\n',
             "",
         )
         with self.assertRaises(DOCS.SaveDocsError):

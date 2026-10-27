@@ -1076,7 +1076,8 @@ def _check_api_docs(
         "gn_mvs_save_receipt_v1": int(observations["receipt_bytes"]),
         "gn_mvs_save_info_v1": int(observations["info_bytes"]),
         "gn_mvs_save_detail_v1": int(observations["detail_bytes"]),
-        "gn_mvs_save_lifecycle_result_v1": 8,
+        "gn_mvs_save_lifecycle_result_v1":
+            _save_record_sizes_from_source(source)["gn_mvs_save_lifecycle_result_v1"],
     }
     record_count = 0
     for type_name, size in record_sizes.items():
@@ -1517,6 +1518,7 @@ def _save_record_sizes_from_source(source: str) -> dict[str, int]:
     for type_name in (
         "gn_mvs_save_scope_v1", "gn_mvs_save_receipt_v1",
         "gn_mvs_save_info_v1", "gn_mvs_save_detail_v1",
+        "gn_mvs_save_lifecycle_result_v1",
     ):
         match = re.search(
             rf"_Static_assert\s*\(\s*sizeof\s*\(\s*{re.escape(type_name)}\s*\)\s*==\s*(\d+)u?",
@@ -1525,7 +1527,6 @@ def _save_record_sizes_from_source(source: str) -> dict[str, int]:
         _docs_require(match is not None, "save.docs-api",
                       f"implementation lacks the fixed ABI size assertion for {type_name}")
         sizes[type_name] = int(match.group(1))
-    sizes["gn_mvs_save_lifecycle_result_v1"] = 8
     return sizes
 
 
