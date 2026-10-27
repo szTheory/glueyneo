@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 06
 current_phase_name: RetroArch continuation and save policies
 status: planning
-stopped_at: Phase 05 complete, ready to discuss Phase 06
-last_updated: "2026-10-27T12:14:30.253Z"
+stopped_at: "Phase 06 discussion complete; next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha"
+last_updated: "2026-10-27T12:41:22.100Z"
 last_activity: 2026-10-27
-last_activity_desc: Phase 05 complete, transitioned to Phase 06
-state_head: 56c639f2e2fa4165809f8844df72f6fa68fe3a7f
+last_activity_desc: Phase 06 context gathered; ready for planning
+state_head: 08c210924f757e35df2c7e77efe90660da1b231c
 progress:
   total_phases: 4
   completed_phases: 2
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 ## Current Position
 
 Phase: 06 — RetroArch continuation and save policies
-Plan: Not started
-Status: Ready for discussion; Phase 06 not started
-Last activity: 2026-10-27 — Phase 05 complete, transitioned to Phase 06
+Plan: Not started; Phase 06 discussion complete
+Status: Ready to plan
+Last activity: 2026-10-27 — Phase 06 context gathered; ready for planning
 
 Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
@@ -115,6 +115,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 05]: Scope interruption evidence to the tested local Darwin/APFS syscall stages; process kills do not establish power-loss survival.
 - [Phase 05]: Use one shared exact row/cell inventory for portable and measured save documentation routes; measured host observations remain additive.
 - [Phase 05]: Bind the lifecycle-result ABI v1 size to a compile-time assertion and derive the documentation size check from source.
+- [Phase 06]: Discussion complete: D6-01–16 in 06-CONTEXT.md govern direct GNST, stable raw SRAM, distinct historical/current policies, explicit autosave operation matrix and causal automated frontend evidence. Phase 06 implementation/plans are not started; Phase 04/05 acceptance stays closed. Next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha. — User delegated all-area primary-source and adversarial synthesis; pinned frontend lacks shared autosave locking around restore/undo. No runtime qualification or automatic advancement occurred.
 
 ### Pending Todos
 
@@ -145,9 +146,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T12:16:02.431898Z
-Stopped at: Phase 05 complete, ready to discuss Phase 06
-Resume file: None
+Last session: 2026-10-27T12:41:21.708Z
+Stopped at: Phase 06 discussion complete; next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-CONTEXT.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
