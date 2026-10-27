@@ -224,6 +224,7 @@ class SaveProcessTests(unittest.TestCase):
     def run_child_to_stage(
         self, value: str, save_file: Path, stage_name: str, *, release: bool,
         barrier_ordering: bool = False, obsolete_publication: bool = False,
+        fail_after_rename: bool = False,
     ) -> tuple[str | None, BoundedChildResult]:
         notify_read, notify_write = os.pipe()
         release_read, release_write = os.pipe()
@@ -237,6 +238,8 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-barrier-ordering")
         if obsolete_publication:
             command.append("--test-control-obsolete-publication")
+        if fail_after_rename:
+            command.append("--test-fail-after-rename")
         child = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=0,
@@ -725,6 +728,37 @@ class SaveProcessTests(unittest.TestCase):
                 "latest_disk_value": self._slot_value(save_file),
                 "fresh_reader_value": EXPECTED["B"],
             }
+
+    def test_unresolved_post_rename_transaction_blocks_all_transitions(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-unresolved-barrier-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            stage, child = self.run_child_to_stage(
+                "A", save_file, "unresolved", release=False,
+                barrier_ordering=True, fail_after_rename=True)
+            self.assertEqual("unresolved", stage,
+                             "save.unresolved-barrier-stage-handshake")
+            self.assertFalse(child.timed_out, child.stderr)
+            self.assertFalse(child.output_limited, child.stderr)
+            self.assertTrue(child.reaped, child.stderr)
+            self.assertNotEqual(0, child.returncode,
+                                "save.unresolved-writer-terminated-at-gate")
+            state_line = next((line for line in child.stdout.splitlines()
+                               if line.startswith("SAVE_BARRIER_STATE ")), None)
+            self.assertIsNotNone(state_line,
+                                 "save.unresolved-barrier-state-observed")
+            state = json.loads(state_line.removeprefix("SAVE_BARRIER_STATE "))
+            self.assertEqual(0, state["active"], "save.unresolved-not-active")
+            self.assertEqual(0, state["publication_in_flight"],
+                             "save.unresolved-not-in-flight")
+            self.assertEqual(1, state["unresolved"],
+                             "save.unresolved-state-retained")
+            self.assertEqual((1 << 6) - 1, state["barrier_mask"],
+                             "save.unresolved-six-transition-barriers")
+            self.assertEqual(1, state["destroy_owner_preserved"],
+                             "save.unresolved-destroy-preserves-owner")
+            self.assertEqual("A", self._slot_value(save_file),
+                             "save.unresolved-post-rename-bytes-visible")
+            DOC_OBSERVATIONS["unresolved_barrier"] = state
 
     def test_obsolete_publication_control_fails_disk_latest_branch(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-obsolete-control-") as directory:
@@ -1738,7 +1772,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runner", required=True, type=Path)
     parser.add_argument("--mode", choices=("process", "host-faults", "recovery",
-                                             "docs"), default="process")
+                                             "barriers", "docs"), default="process")
     args = parser.parse_args()
     SaveProcessTests.runner = args.runner.resolve()
     if args.mode == "host-faults":
@@ -1759,6 +1793,12 @@ def main() -> int:
                 "test_obsolete_publication_control_fails_disk_latest_branch",
             )
         )
+    elif args.mode == "barriers":
+        suite = unittest.TestSuite(
+            SaveProcessTests(name) for name in (
+                "test_unresolved_post_rename_transaction_blocks_all_transitions",
+            )
+        )
     elif args.mode == "process":
         excluded = {
             "test_syscall_fault_matrix_preserves_authoritative_history",
@@ -1767,6 +1807,7 @@ def main() -> int:
             "test_stage_gate_notifies_after_real_file_close",
             "test_killed_stage_writers_recover_only_authoritative_target",
             "test_host_barriers_serialize_old_a_before_restored_branch_b",
+            "test_unresolved_post_rename_transaction_blocks_all_transitions",
             "test_obsolete_publication_control_fails_disk_latest_branch",
         }
         suite = unittest.TestSuite(
