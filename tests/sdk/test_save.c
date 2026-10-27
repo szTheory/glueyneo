@@ -899,6 +899,13 @@ static void save_lineage_counters_do_not_wrap_or_block_guest(void) {
     SDK_CHECK_U64("save.counter-export-overflow-reason",
                   GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED, detail.reason);
     SDK_CHECK_U64("save.counter-export-failure-length-zero", 0u, written);
+    SDK_CHECK_STATUS("save.counter-overflow-preserves-latest-ack",
+                     GN_STATUS_OK,
+                     gn_mvs_save_ack_v1(instance, &receipt, sizeof(receipt),
+                                        &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("save.counter-overflow-ack-query", GN_STATUS_OK,
+                     save_fixture_query(instance, &info, &detail));
+    SDK_CHECK_U64("save.counter-overflow-ack-clears-pending", 0u, info.dirty);
     SDK_CHECK_STATUS("save.counter.scope-renew-export", GN_STATUS_OK,
                      save_fixture_scope(instance, 43u, &detail));
     SDK_CHECK_TRUE("save.counter-export-renew-preserves-sram",
