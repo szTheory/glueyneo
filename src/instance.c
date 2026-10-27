@@ -240,6 +240,9 @@ static void gn_mvs_save_guest_mutation(gn_image *image) {
     save->dirty = 1u;
     if (save->mutation_sequence == UINT64_MAX) {
         save->exhausted = 1u;
+        save->receipt_valid = 0u;
+        save->receipt_consumed = 0u;
+        memset(&save->latest_receipt, 0, sizeof(save->latest_receipt));
         return;
     }
     ++save->mutation_sequence;
@@ -4893,7 +4896,8 @@ GN_API gn_status gn_mvs_save_ack_v1(
                                     : GN_MVS_SAVE_REASON_INVALID_ARGUMENT,
             GN_SAVE_FIELD_RECEIPT, 0u, GN_STATUS_INVALID_ARGUMENT);
     gn_mvs_save_ownership *save = &instance->mvs_save;
-    if (save->exhausted != 0u)
+    if (save->exhausted != 0u &&
+        !(save->export_sequence == UINT64_MAX && save->receipt_valid != 0u))
         return gn_mvs_save_fail(detail, GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED,
                                 GN_SAVE_FIELD_RECEIPT, 0u,
                                 GN_STATUS_INVALID_STATE);

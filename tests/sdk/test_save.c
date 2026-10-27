@@ -911,6 +911,37 @@ static void save_lineage_counters_do_not_wrap_or_block_guest(void) {
     SDK_CHECK_TRUE("save.counter-export-renew-preserves-sram",
                    save_fixture_read_sram(instance, saved) &&
                    memcmp(saved, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_STATUS("save.counter.seed-mutation-overflow-with-receipt",
+                     GN_STATUS_OK,
+                     gn_test_save_seed_lineage(instance, 1u, 0u, UINT64_MAX,
+                                               0u));
+    SDK_CHECK_STATUS("save.counter.export-at-mutation-maximum", GN_STATUS_OK,
+                     save_fixture_export(instance, buffer,
+                         GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, &receipt,
+                         &detail));
+    SDK_CHECK_STATUS("save.counter.mutation-overflow-write",
+                     GN_STATUS_OK,
+                     gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000),
+                                            UINT8_C(0x77)));
+    SDK_CHECK_STATUS("save.counter.observe-mutation-overflow-with-receipt",
+                     GN_STATUS_OK, gn_test_save_observe(instance, &observed));
+    SDK_CHECK_U64("save.counter.mutation-overflow-invalidates-receipt", 0u,
+                  observed.receipt_valid);
+    SDK_CHECK_STATUS("save.counter.mutation-overflow-old-ack-rejected",
+                     GN_STATUS_INVALID_STATE,
+                     gn_mvs_save_ack_v1(instance, &receipt, sizeof(receipt),
+                                        &detail, sizeof(detail)));
+    SDK_CHECK_U64("save.counter.mutation-overflow-old-ack-reason",
+                  GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED, detail.reason);
+    SDK_CHECK_STATUS("save.counter.mutation-overflow-remains-dirty", GN_STATUS_OK,
+                     save_fixture_query(instance, &info, &detail));
+    SDK_CHECK_U64("save.counter.mutation-overflow-keeps-pending", 1u, info.dirty);
+    SDK_CHECK_STATUS("save.counter.scope-renew-mutation-overflow", GN_STATUS_OK,
+                     save_fixture_scope(instance, 46u, &detail));
+    SDK_CHECK_STATUS("save.counter.restore-a-byte-for-next-boundary",
+                     GN_STATUS_OK,
+                     gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000),
+                                            saved_a[0]));
 
     SDK_CHECK_TRUE("save.counter-capture-for-restore",
                    save_fixture_capture(instance, &state, &state_size));
