@@ -81,7 +81,7 @@ Plans:
   3. A native host can retain backup RAM on reset, recover the prior usable machine and pending ownership after failed import/replacement, and finish saving or explicitly discard pending work before successful replacement, unload or destruction. No lifecycle call silently claims durable completion or performs hidden core filesystem I/O.
   4. A user of the reference host has one ordered writer per authoritative save slot, with pending writes resolved before branch/slot changes. Controlled write, flush, replacement and process-interruption failures preserve the prior committed save or report a detectable incomplete commit, never acknowledge uncommitted bytes, and prevent obsolete allowed writes from landing last. Evidence names exercised stages, OS/filesystem assumptions, recovery and remaining loss windows without a universal power-loss claim.
 
-**Plans**: 2/4 plans executed
+**Plans**: 3/4 plans executed
 
 Plans:
 **Wave 1**
@@ -91,7 +91,7 @@ Plans:
 - [x] 05-02-PLAN.md — Native receipts, bounded import rejection and checked lifecycle failure atomicity (Wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 05-03-PLAN.md — Ordered host faults, explicit reconciliation and stage-interrupted writer recovery (Wave 3)
+- [x] 05-03-PLAN.md — Ordered host faults, explicit reconciliation and stage-interrupted writer recovery (Wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 05-04-PLAN.md — Recurring SDK/CI coverage, measured limits, rights and independent review (Wave 4)
@@ -137,7 +137,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
-| 05. Durable MVS backup RAM | v0.2 | 2/4 | In Progress | - |
+| 05. Durable MVS backup RAM | v0.2 | 3/4 | In Progress | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 

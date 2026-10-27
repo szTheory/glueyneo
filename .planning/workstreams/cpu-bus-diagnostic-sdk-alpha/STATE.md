@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
-stopped_at: Wave 2 / plan 05-02 executed and source review repaired; ready-wave boundary before 05-03
-last_updated: "2026-10-27T00:01:15.101Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-10-27T00:57:16.583Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 05 plan 05-02 and wave repairs complete; 2/4 plans executed; 05-03 next
-state_head: 508c3de61ec098240243324dd71116d068ed8a5f
+last_activity_desc: Phase 05 plan 05-03 execution complete; 3/4 plans executed; 05-04 next
+state_head: d881f668852173205696ff09245a75bdc8032998
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 13
+  completed_plans: 14
   percent: 25
 ---
 
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-10-26)
 ## Current Position
 
 Phase: 05 (Durable MVS backup RAM) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
-Last activity: 2026-10-26 — Phase 05 execution started
+Last activity: 2026-10-26 — Phase 05 plan 05-03 execution complete
 
 Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 
@@ -60,6 +60,7 @@ Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 | Phase 04 P11 | 28m | 2 tasks | 6 files |
 | Phase 05 P01 | 43min | 3 tasks | 12 files |
 | Phase 05 P02 | 44min | 2 tasks | 12 files |
+| Phase 05 P03 | 45min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -108,12 +109,15 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 05]: Keep test-only lineage seeding and stale-clean bypass hooks private to SDK test builds.
 - [Phase 05]: Perform every fallible candidate initialization step before replacing the current machine.
 - [Phase 05]: Require explicit host resolution for destructive transitions unless the caller selects the explicit discard policy.
+- [Phase 05]: Keep filesystem operations and host transaction ownership in the private SDK witness; the native core remains filesystem-independent.
+- [Phase 05]: Retry uncertain work only by republishing the retained immutable export through the complete sync/close/rename protocol before ACK.
+- [Phase 05]: Scope interruption evidence to the tested local Darwin/APFS syscall stages; process kills do not establish power-loss survival.
 
 ### Pending Todos
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Next named step: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects the remaining plan 05-03 after the user continues. Plans 05-01 and 05-02 passed their process/docs checks; Phase 05 and SAVE-01–04 remain unaccepted. Plans 05-03–04 cover host recovery and recurring verification. AUD-02/03 remain Phase 07; full-history scanning remains deferred at `history-total-limit`.
+Next named step: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects the remaining plan 05-04 after the user continues. Plans 05-01 through 05-03 have execution summaries; Phase 05 and SAVE-01–04 remain unaccepted pending phase verification. Plan 05-04 covers recurring verification, measured limits, rights and independent review. AUD-02/03 remain Phase 07; full-history scanning remains deferred at `history-total-limit`.
 
 ### Blockers/Concerns
 
@@ -138,17 +142,17 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T00:01:14.700Z
-Stopped at: Wave 2 / plan 05-02 executed and source review repaired; ready-wave boundary before 05-03
-Resume file: phases/05-durable-mvs-backup-ram/05-03-PLAN.md
+Last session: 2026-10-27T00:57:16.433Z
+Stopped at: Completed 05-03-PLAN.md
+Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects plan 05-03 after continuation.
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` selects plan 05-04 after continuation.
 
-Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plans 05-01 (**3/3 tasks**) and 05-02 (**2/2 tasks**) are complete; plans 05-03–04 remain. Phase 05 itself is **incomplete**, SAVE-01–04 remain pending phase acceptance, and its validation strategy is draft. The disposable filesystem probe covers ordinary reopen only, not crash recovery. Plan 05-03 depends on 05-02, and 05-04 depends on 05-03. Resume with the command above after the user continues. Measured support/loss windows remain to be established.
+Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plans 05-01 (**3/3 tasks**), 05-02 (**2/2 tasks**), and 05-03 (**2/2 tasks**) are complete; plan 05-04 remains. Phase 05 itself is **incomplete**, SAVE-01–04 remain pending phase acceptance, and its validation strategy is draft. The 05-03 process kill matrix measures only local Darwin/APFS behavior and does not establish power-loss survival. Plan 05-03 depends on 05-02, and 05-04 depends on 05-03. Resume with the command above after the user continues. Broader support/loss windows remain to be established.
 
 ## Wave 1 Repair Evidence
 
@@ -176,6 +180,10 @@ sampled hash cost and limits. No runtime identity or acceptance assertion was
 changed. Package export/compiled-consumer parity was pulled forward from 05-04
 for the three checked APIs; remaining 05-04 qualification work stays pending.
 
-Ready-wave gate at discovery selected only 05-02. Phase 05 remains **incomplete**,
-2/4 plans executed, SAVE-01–04 pending. Next command after user continuation:
-`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` (plan 05-03).
+Plan 05-03 is execution-complete (2/2 tasks). Required CTest host/process/recovery
+targets pass 3/3; the recovery matrix covers 20 stage/history cases and docs
+contracts pass 17/17. See [05-03-SUMMARY.md](phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md)
+for exact commits, failed runs, local APFS capabilities and limits. Phase 05
+remains **incomplete**, 3/4 plans executed, and SAVE-01–04 remain pending phase
+acceptance. Next command after user continuation:
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` (plan 05-04).
