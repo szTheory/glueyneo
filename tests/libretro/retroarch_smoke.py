@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import ctypes
 import hashlib
+import importlib
 import io
 import json
 import math
@@ -23,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import zlib
 from pathlib import Path
 
@@ -1020,11 +1022,11 @@ def validate_continuation_operation_matrix(
     external_sram_write: bool = False,
 ) -> str:
     """Enforce the pinned frontend's separate state and threaded-autosave routes."""
-    if (route not in {"sram-policies", "periodic-save", "focused-undo-control"} or
+    if (route not in {"sram-policies", "periodic-save", "focused-undo-control", "private-state"} or
             type(state_operations) is not bool or type(autosave_interval) is not int or
             autosave_interval < 0 or type(external_sram_write) is not bool):
         raise SmokeBlocked("operation-matrix", "invalid SRAM continuation operation profile")
-    if route in {"sram-policies", "focused-undo-control"}:
+    if route in {"sram-policies", "focused-undo-control", "private-state"}:
         if not state_operations or autosave_interval != 0 or external_sram_write:
             raise SmokeBlocked(
                 "operation-matrix",
@@ -1963,13 +1965,37 @@ def sanitize_diagnostic_text(text: str, *, temporary_root: Path | None = None) -
 
 def public_json(result: dict[str, object]) -> str:
     """Serialize a result for stdout, failing closed if a private root survives."""
-    text = json.dumps(result, sort_keys=True)
+    try:
+        text = json.dumps(result, sort_keys=True)
+    except (TypeError, ValueError, OverflowError):
+        return json.dumps({"status": "fail", "reason": "private-report-serialization-failed"},
+                          sort_keys=True)
     try:
         private_paths.scan_public_value(result, (Path(__file__).resolve().parents[2],))
     except private_paths.PrivatePathError:
         result["status"] = "fail"
         text = json.dumps({"status": "fail", "reason": "private-path-survived"}, sort_keys=True)
     return text
+
+
+PRIVATE_STATE_IDENTITY_FIELDS = frozenset({
+    "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
+    "media_identity_sha256", "importer_sha256", "content_sha256",
+    "production_core_sha256", "observed_core_sha256", "witness_sha256",
+    "retroarch_sha256",
+})
+
+
+def validate_private_state_identity(expected: object, actual: object) -> bool:
+    """Require complete, current source and artifact identities for local state evidence."""
+    if (not isinstance(expected, dict) or not isinstance(actual, dict) or
+            set(expected) != PRIVATE_STATE_IDENTITY_FIELDS or
+            set(actual) != PRIVATE_STATE_IDENTITY_FIELDS):
+        return False
+    if any(not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+           for value in (*expected.values(), *actual.values())):
+        return False
+    return expected == actual
 
 
 def extract_crash_reason(report: str) -> str:
@@ -4816,14 +4842,17 @@ def _wait_mvs_audio_frame_after(log: Path, previous_size: int, process,
 
 
 def _wait_continuation_event_count(log: Path, event: str, count: int,
-                                   process, deadline: float) -> list[tuple[str, tuple[int, ...]]]:
+                                   process, deadline: float,
+                                   poll_interval: float = 0.02) -> list[tuple[str, tuple[int, ...]]]:
+    if not isinstance(poll_interval, (int, float)) or not 0 < poll_interval <= 0.1:
+        raise SmokeBlocked("continuation-observations", "invalid frontend event polling interval")
     while time.monotonic() < deadline:
         if frontend_exited(process):
             raise SmokeBlocked("continuation-observations", "RetroArch exited before the state operation")
         records = continuation_marker_records(read_frontend_log(log))
         if sum(kind == event for kind, _ in records) >= count:
             return records
-        time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+        time.sleep(min(poll_interval, max(0.0, deadline - time.monotonic())))
     raise SmokeBlocked("continuation-observations", "frontend state operation was not observed")
 
 
@@ -6935,6 +6964,419 @@ def _run_public_state_transaction(args: argparse.Namespace, base: Path,
         }
 
 
+def _private_state_scene(args: argparse.Namespace, base: Path) -> dict[str, object]:
+    """Bind the local scene, frozen sound schedule, selected media, and importer."""
+    contract_path = getattr(args, "private_contract", None)
+    if not isinstance(contract_path, Path):
+        raise SmokeBlocked("preflight", "private continuation requires its selected scene contract")
+    contract_path = contract_path.resolve()
+    try:
+        local_state = importlib.import_module("mvs.qualify_local_state")
+        boot = local_state.load_module(
+            "_glueyneo_private_state_boot",
+            Path(__file__).resolve().parents[2] / "tools/mvs/qualify_local_boot.py")
+        scene, sound, media_pair, scene_digest = local_state.read_scene(contract_path, boot)
+        capture_frame, masks, schedule_identity = local_state.selected_schedule(scene, sound)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+        raise SmokeBlocked("preflight", "selected private scene, sound contract, or media is unavailable") from error
+    importer = boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer"))
+    if importer is None or len(media_pair) != 2:
+        raise SmokeBlocked("identity", "selected scene importer or media identity is unavailable")
+    importer_path = Path(importer)
+    imported_content = base / "selected-source-bound.gnmv"
+    if imported_content.exists() or imported_content.is_symlink():
+        raise SmokeBlocked("preflight", "private source-bound content destination is not fresh")
+    try:
+        imported = subprocess.run(
+            [importer, "--selected", *map(str, media_pair), str(imported_content)],
+            cwd=Path(__file__).resolve().parents[2], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, check=False, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("preflight", "selected MVS media could not be normalized") from error
+    if (imported.returncode != 0 or not imported_content.is_file() or
+            imported_content.is_symlink() or imported_content.stat().st_size > GNMV_MAX_BYTES or
+            not is_normalized_mvs_bundle(read_private_regular_file(imported_content, GNMV_MAX_BYTES))):
+        raise SmokeBlocked("input", "selected source import is missing or outside the bounded MVS profile")
+    supplied = getattr(args, "content", None)
+    if not isinstance(supplied, Path):
+        raise SmokeBlocked("input", "private continuation requires its normalized selected content")
+    supplied = supplied.resolve()
+    try:
+        info = supplied.lstat()
+    except OSError as error:
+        raise SmokeBlocked("input", "normalized selected content is unavailable") from error
+    if (not stat_module.S_ISREG(info.st_mode) or info.st_size > GNMV_MAX_BYTES or
+            sha256(supplied) != sha256(imported_content)):
+        raise SmokeBlocked("identity", "normalized content does not match the current selected media import")
+    return {
+        "local_state": local_state, "boot": boot, "scene": scene, "sound": sound,
+        "contract_path": contract_path,
+        "media_pair": media_pair, "scene_digest": scene_digest,
+        "sound_digest": sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
+        "capture_frame": capture_frame, "masks": masks,
+        "schedule_identity": schedule_identity, "importer_path": importer_path,
+        "importer_digest": sha256(importer_path), "content": supplied,
+        "content_digest": sha256(supplied),
+    }
+
+
+def _private_state_identity(context: dict[str, object], identity: dict[str, str],
+                            observed_digest: str, witness_digest: str) -> dict[str, str]:
+    media_identity = context["scene"].get("media_identity")
+    media_bytes = json.dumps(media_identity, sort_keys=True, separators=(",", ":")).encode()
+    return {
+        "scene_contract_sha256": context["scene_digest"],
+        "sound_contract_sha256": context["sound_digest"],
+        "schedule_identity": context["schedule_identity"],
+        "media_identity_sha256": hashlib.sha256(media_bytes).hexdigest(),
+        "importer_sha256": context["importer_digest"],
+        "content_sha256": context["content_digest"],
+        "production_core_sha256": identity["core_sha256"],
+        "observed_core_sha256": observed_digest,
+        "witness_sha256": witness_digest,
+        "retroarch_sha256": identity["retroarch_executable_sha256"],
+    }
+
+
+def _wait_mvs_event(collector: "MVSObservationCollector", kind: str,
+                    deadline: float) -> dict[str, object]:
+    if kind not in {"R", "P"}:
+        raise SmokeBlocked("observations", "unsupported active-scene event")
+    while time.monotonic() < deadline:
+        records = collector.drain()
+        found = [record for record in records if record["event_kind"] == kind]
+        if found:
+            return found[0]
+        time.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("observations", "selected scene did not reach its observed input boundary")
+
+
+def _latest_mvs_video(records: list[dict[str, object]]) -> dict[str, object]:
+    videos = [record for record in records if record.get("event_kind") == "V"]
+    if not videos:
+        raise SmokeBlocked("observations", "selected scene has no completed input video")
+    return videos[-1]
+
+
+def _wait_for_private_rastate(path: Path, process, started_ns: int,
+                              deadline: float) -> dict[str, object]:
+    """Read one complete, stable private RASTATE file after a save callback."""
+    if type(started_ns) is not int or started_ns <= 0:
+        raise SmokeBlocked("state-container", "invalid private state file start boundary")
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("state-container", "frontend exited before its private RASTATE save")
+        try:
+            first_stat = path.lstat()
+            if (not stat_module.S_ISREG(first_stat.st_mode) or first_stat.st_size > RASTATE_MAX_BYTES or
+                    first_stat.st_mtime_ns < started_ns):
+                time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+                continue
+            first = read_private_regular_file(path, RASTATE_MAX_BYTES)
+            time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+            second_stat = path.lstat()
+            second = read_private_regular_file(path, RASTATE_MAX_BYTES)
+        except (OSError, SmokeBlocked):
+            time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+            continue
+        first_identity = (first_stat.st_dev, first_stat.st_ino, first_stat.st_size, first_stat.st_mtime_ns)
+        second_identity = (second_stat.st_dev, second_stat.st_ino, second_stat.st_size, second_stat.st_mtime_ns)
+        if first_identity != second_identity or first != second:
+            continue
+        mem = extract_rastate_mem(second)
+        return {"container": second, "mem": mem,
+                "container_sha256": hashlib.sha256(second).hexdigest(),
+                "mem_sha256": hashlib.sha256(mem).hexdigest()}
+    raise SmokeBlocked("state-container", "frontend did not produce one stable private RASTATE file")
+
+
+def _wait_for_paused_mvs_frontend(collector: "MVSObservationCollector",
+                                  process, deadline: float) -> int:
+    """Confirm host callback progress stopped after the pinned pause command."""
+    stable_since = time.monotonic()
+    last_video = _latest_mvs_video(collector.drain())["successful_video_sequence"]
+    while time.monotonic() < deadline:
+        time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+        current = collector.drain()
+        sequence = _latest_mvs_video(current)["successful_video_sequence"]
+        if sequence != last_video:
+            last_video = sequence
+            stable_since = time.monotonic()
+        if time.monotonic() - stable_since >= 0.25:
+            return last_video
+        if frontend_exited(process):
+            raise SmokeBlocked("input", "frontend exited while entering its paused runloop")
+    raise SmokeBlocked("input", "frontend did not hold a stable paused runloop")
+
+
+def _run_private_state_transaction(args: argparse.Namespace, base: Path,
+                                   attempt: dict[str, object]) -> dict[str, object]:
+    context = _private_state_scene(args, base)
+    executable, core, content, observed_core, identity, observed_digest, \
+        witness_digest, content_digest = _continuation_identity(args, attempt)
+    if content != context["content"] or content_digest != context["content_digest"]:
+        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+    capture_frame = context["capture_frame"]
+    masks = context["masks"]
+    future_masks = masks[capture_frame + 1:capture_frame + 5]
+    if (type(capture_frame) is not int or capture_frame < 1 or
+            len(future_masks) != CONTINUATION_WINDOW_FRAMES or masks[0] != 0):
+        raise SmokeBlocked("input", "selected scene continuation window is outside its approved schedule")
+    operation = validate_continuation_operation_matrix(
+        "private-state", state_operations=True, autosave_interval=0,
+        external_sram_write=False)
+    if operation != "private-state":
+        raise SmokeBlocked("operation-matrix", "private state operation profile was not selected")
+
+    refuse_stacked_launch()
+    preflight_keyboard_posting()
+    production = run_smoke(args)
+    if (production.get("frontend_unloaded") is not True or
+            not isinstance(production.get("identity"), dict) or
+            production["identity"].get("core_sha256") != identity["core_sha256"]):
+        raise SmokeBlocked("production-control", "separate production-core frontend smoke failed to unload")
+    work = base / f"private-state-{attempt['invocation_id']}"
+    work.mkdir(mode=0o700)
+    savefiles = work / "savefiles"
+    savefiles.mkdir(mode=0o700)
+    config, _ = _continuation_work_tree(
+        work, savefiles, state_route=True, block_sram_overwrite=False,
+        autosave_interval=0)
+    config_bytes = read_private_regular_file(config, 12 * 1024)
+    if not validate_active_config_destinations(
+            config_bytes.decode("utf-8"), work, work / "captures",
+            savefiles=savefiles, savestates=work / "savestates", public_state=True,
+            stdin_commands=True, block_sram_overwrite=False, autosave_interval=0):
+        raise SmokeBlocked("operation-matrix", "private state configuration failed its bounded route contract")
+    config_digest = hashlib.sha256(config_bytes).hexdigest()
+    log, process_log = work / "retroarch.log", work / "process-output.log"
+    invocation = hashlib.sha256(os.urandom(24)).hexdigest()[:24]
+    failure_log: Path | None = log
+    owner = OwnedContinuationFrontend(
+        args, executable=executable, content=content, observed_core=observed_core,
+        identity=identity, config=config, log=log, process_log=process_log,
+        observed_digest=observed_digest, witness=args.witness.resolve(),
+        witness_digest=witness_digest, content_digest=content_digest, core=core,
+        failure_root=base)
+    collector = MVSObservationCollector(None, log, invocation)
+    collector.expect_mask(0)
+    exit_code: int | None = None
+    saved_mem: bytes | None = None
+    restored_mem: bytes | None = None
+    witness: dict[str, object] | None = None
+    alignment: dict[str, object] | None = None
+    capture_boundary: dict[str, object] | None = None
+    branch_video: dict[str, object] | None = None
+    try:
+        owner.start()
+        process = owner.process
+        if process is None or owner.config_digest != config_digest:
+            raise SmokeBlocked("launch", "private observed-core frontend failed its launch identity")
+        startup = owner.ready(invocation)
+        collector.process = process
+        deadline = owner.deadline
+
+        def remaining() -> float:
+            value = deadline - time.monotonic()
+            if value <= 0:
+                raise SmokeBlocked("observations", "private continuation exceeded its invocation deadline")
+            return value
+
+        def transition(mask: int) -> None:
+            collector.drain()
+            collector.expect_mask(mask)
+            keys.set_mask(mask)
+
+        with HeldMVSKeys(process) as keys:
+            ready = _wait_mvs_event(collector, "R", deadline)
+            transition(1)
+            coin = _latest_mvs_video(collector.wait_for_video(
+                int(ready["successful_video_sequence"]) + 1, 1, remaining()))
+            collector.wait_for_video(int(coin["successful_video_sequence"]) + 8, 1, remaining())
+            transition(0)
+            collector.wait_for_video(int(ready["successful_video_sequence"]) + 600, 0, remaining())
+            transition(2)
+            start = _wait_mvs_event(collector, "P", deadline)
+            if start["sampled_mask"] != 2:
+                raise SmokeBlocked("observations", "private scene start event lacks its sampled input")
+            transition(0)
+            origin_records = collector.wait_for_video(
+                int(start["successful_video_sequence"]) + 1, 0, remaining())
+            origin = int(_latest_mvs_video(origin_records)["successful_video_sequence"])
+            current_mask = 0
+            for frame_index in range(1, capture_frame + 1):
+                desired = masks[frame_index]
+                if desired != current_mask:
+                    transition(desired)
+                    current_mask = desired
+                collector.wait_for_video(origin + frame_index, desired, remaining())
+            capture_records = collector.drain()
+            capture_boundary = _latest_mvs_video(capture_records)
+            started_ns = time.time_ns()
+            owner.send("SAVE_STATE")
+            _wait_continuation_event_count(log, "S", 1, process, deadline)
+            savestate_path = work / "savestates" / f"{content.stem}.state"
+            captured = _wait_for_private_rastate(savestate_path, process, started_ns, deadline)
+            saved_mem = captured["mem"]
+            if not isinstance(saved_mem, bytes):
+                raise SmokeBlocked("state-container", "private saved state has no complete GNST payload")
+
+            branch_mask = future_masks[0] ^ 1
+            transition(branch_mask)
+            branch_baseline = int(_latest_mvs_video(collector.drain())["successful_video_sequence"])
+            branch_records = collector.wait_for_video(branch_baseline + 1, branch_mask, remaining())
+            branch_video = _latest_mvs_video(branch_records)
+            transition(future_masks[0])
+            owner.send("LOAD_STATE")
+            # Wait for RetroArch's early restore marker before pausing. Sending
+            # both commands in one poll can coalesce them before Load State is
+            # applied; every callback that runs while waiting remains part of
+            # the measured continuation and is checked below.
+            _wait_continuation_event_count(
+                log, "R", 1, process, deadline, poll_interval=0.001)
+            owner.send("PAUSE_TOGGLE")
+            restored_states = wait_for_continuation_restore_states(log, 1, process, deadline)
+            restored_mem = restored_states[0]
+            require_matching_frontend_mem(restored_mem, saved_mem)
+            _wait_for_paused_mvs_frontend(collector, process, deadline)
+            already_completed = completed_continuation_frame_count(read_frontend_log(log))
+            if already_completed > CONTINUATION_WINDOW_FRAMES:
+                raise SmokeBlocked("continuation-observations",
+                                   "state load advanced beyond its measured continuation window")
+            restore_boundary = branch_video
+            for index in range(already_completed, CONTINUATION_WINDOW_FRAMES):
+                expected_mask = future_masks[index]
+                if index:
+                    transition(expected_mask)
+                    time.sleep(KEY_HOLD_SECONDS)
+                owner.send("FRAMEADVANCE")
+                wait_for_continuation_frame(log, index + 1, process, deadline)
+                collector.drain()
+            final_records = collector.drain()
+            observed = parse_continuation_observations(read_frontend_log(log))
+            if ([frame["input_mask"] for frame in observed["frames"]] != future_masks or
+                    observed["restore"].get("state") != saved_mem):
+                raise SmokeBlocked("continuation-observations", "restored scene inputs or RASTATE payload diverged")
+            replay_module = importlib.import_module("mvs.frontend_replay")
+            alignment = replay_module.continuation_alignment(
+                final_records, observed["frames"], invocation_id=invocation,
+                after_video_sequence=int(restore_boundary["successful_video_sequence"]))
+            witness = invoke_frontend_native_witness(
+                args.witness.resolve(), content, restored_mem, observed, work,
+                "private-scene-continuation")
+            comparison = witness.get("comparison")
+            if (not isinstance(comparison, dict) or
+                    comparison.get("nonzero_audio_samples", 0) <= 0 or
+                    comparison.get("nonzero_video_bytes", 0) <= 0):
+                raise SmokeBlocked("continuation-witness", "private continuation did not emit meaningful raw core outputs")
+        if (sha256(config) != config_digest or sha256(content) != content_digest or
+                sha256(observed_core) != observed_digest or
+                sha256(args.witness.resolve()) != witness_digest or
+                sha256(core) != identity["core_sha256"]):
+            raise SmokeBlocked("identity", "private continuation artifact changed while the frontend was running")
+        local_state = context["local_state"]
+        boot = context["boot"]
+        scene, sound, media_pair, scene_digest = local_state.read_scene(context["contract_path"], boot)
+        capture_now, masks_now, schedule_now = local_state.selected_schedule(scene, sound)
+        current_context = dict(context, scene=scene, sound=sound, media_pair=media_pair,
+                               scene_digest=scene_digest,
+                               sound_digest=sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
+                               capture_frame=capture_now, masks=masks_now,
+                               schedule_identity=schedule_now,
+                               importer_digest=sha256(context["importer_path"]))
+        if (not validate_private_state_identity(
+                _private_state_identity(context, identity, observed_digest, witness_digest),
+                _private_state_identity(current_context, identity, observed_digest, witness_digest)) or
+                capture_now != capture_frame or masks_now != masks or
+                boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer")) !=
+                str(context["importer_path"])):
+            raise SmokeBlocked("identity", "private scene, source, schedule, or frontend identity changed")
+        exit_code = owner.quit(args.timeout)
+    except SmokeBlocked:
+        if failure_log is not None:
+            preserve_continuation_failure_log(base, failure_log)
+        raise
+    finally:
+        owner.cleanup()
+        if owner.process is not None and exit_code is None:
+            exit_code = owner.exit_code
+    if exit_code != 0 or saved_mem is None or restored_mem is None or witness is None or alignment is None:
+        raise SmokeBlocked("unload", "private observed-core continuation did not exit with complete evidence")
+    observed = parse_continuation_observations(read_frontend_log(log))
+    frame_evidence = [{"input_mask": frame["input_mask"],
+                       "cycle_delta": frame["cycle_delta"],
+                       "audio_frames": frame["audio_frames"],
+                       "video_sha256": hashlib.sha256(frame["video"]).hexdigest(),
+                       "audio_sha256": hashlib.sha256(frame["audio"]).hexdigest()}
+                      for frame in observed["frames"]]
+    production_identity = production["identity"]
+    private_identity = _private_state_identity(context, identity, observed_digest, witness_digest)
+    attempt["identity"] = {**identity,
+                           "production_control_core_sha256": production_identity["core_sha256"],
+                           "observed_core_sha256": observed_digest,
+                           "witness_sha256": witness_digest,
+                           "content_sha256": content_digest}
+    return {"status": "pass", "mode": "private-state", "identity": private_identity,
+            "production_control": {"status": production.get("status"),
+                                   "frontend_unloaded": production.get("frontend_unloaded"),
+                                   "core_sha256": production_identity["core_sha256"]},
+            "private_continuation": {"saved_mem_sha256": hashlib.sha256(saved_mem).hexdigest(),
+                                     "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
+                                     "saved_and_restored_mem_equal": saved_mem == restored_mem,
+                                     "branch_mask": future_masks[0] ^ 1,
+                                     "branch_video_sequence": (branch_video or {}).get("successful_video_sequence"),
+                                     "capture_video_sequence": (capture_boundary or {}).get("successful_video_sequence"),
+                                     "future_masks": future_masks,
+                                     "alignment": alignment,
+                                     "frames": frame_evidence,
+                                     "native_witness": witness,
+                                     "frontend_exit_code": exit_code,
+                                     "configuration_sha256": config_digest,
+                                     "autosave_interval_seconds": 0,
+                                     "block_sram_overwrite": False,
+                                     "sram_claim": "not evaluated"}}
+
+
+def run_private_state(args: argparse.Namespace) -> dict[str, object]:
+    validate_continuation_operation_matrix(
+        "private-state", state_operations=True, autosave_interval=0,
+        external_sram_write=False)
+    base, report_path = private_public_state_workspace(getattr(args, "report", None))
+    attempt: dict[str, object] = {
+        "schema_version": 1, "mode": "private-state", "status": "running",
+        "invocation_id": hashlib.sha256(os.urandom(24)).hexdigest()[:24],
+    }
+    try:
+        result = _run_private_state_transaction(args, base, attempt)
+        attempt.update(status="pass", result=result)
+        write_private_public_state_report(report_path, attempt)
+        return result
+    except SmokeBlocked as error:
+        status = "blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"
+        trace = traceback.extract_tb(error.__traceback__)
+        attempt.update(status=status, stage=error.stage,
+                       reason=sanitize_diagnostic_text(str(error)),
+                       failure_frames=[{"function": frame.name, "line": frame.lineno}
+                                       for frame in trace[-6:]],
+                       identity=attempt.get("identity", {}))
+        write_private_public_state_report(report_path, attempt)
+        raise
+    except Exception as error:
+        trace = traceback.extract_tb(error.__traceback__)
+        attempt.update(status="fail", stage="internal",
+                       reason=f"execution failed ({type(error).__name__})",
+                       internal_error=type(error).__name__,
+                       internal_frames=[{"function": frame.name, "line": frame.lineno}
+                                        for frame in trace[-6:]],
+                       identity=attempt.get("identity", {}))
+        symbol = getattr(error, "name", None)
+        if isinstance(symbol, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", symbol):
+            attempt["internal_symbol"] = symbol
+        write_private_public_state_report(report_path, attempt)
+        raise
+
+
 def run_public_state(args: argparse.Namespace) -> dict[str, object]:
     base, report_path = private_public_state_workspace(getattr(args, "report", None))
     attempt: dict[str, object] = {
@@ -6983,8 +7425,11 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--continuation-route",
                         choices=("public-state", "sram-policies", "periodic-save",
-                                 "focused-reset-control", "focused-undo-control"),
+                                 "focused-reset-control", "focused-undo-control",
+                                 "private-state"),
                         default=None)
+    parser.add_argument("--private-contract", type=Path, default=None,
+                        help="ignored current selected-scene contract for private-state continuation")
     parser.add_argument("--observed-core", type=Path, default=None)
     parser.add_argument("--witness", type=Path, default=None)
     parser.add_argument("--report", type=Path, default=None)
@@ -6996,12 +7441,18 @@ def main() -> int:
         parser.error("--observed-core, --witness, and --report require a continuation route")
     if args.continuation_route is not None and any(value is None for value in continuation_arguments):
         parser.error("--continuation-route requires --observed-core, --witness, and --report")
+    if args.continuation_route == "private-state" and args.private_contract is None:
+        parser.error("--continuation-route private-state requires --private-contract")
+    if args.continuation_route != "private-state" and args.private_contract is not None:
+        parser.error("--private-contract requires --continuation-route private-state")
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than 0 and at most 120 seconds")
     install_signal_cleanup()
     try:
         if args.continuation_route == "public-state":
             result = run_public_state(args)
+        elif args.continuation_route == "private-state":
+            result = run_private_state(args)
         elif args.continuation_route == "sram-policies":
             result = run_sram_policies(args)
         elif args.continuation_route == "periodic-save":

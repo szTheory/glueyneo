@@ -227,6 +227,43 @@ def validate_retained_receipt(receipt, core_sha256, bundle_sha256, invocation,
                              configuration_identity, _recorded_identity=recorded_identity)
 
 
+def continuation_alignment(observations, frames, *, invocation_id, after_video_sequence):
+    """Bind continuation masks to the first four observed guest videos after load.
+
+    Initial-load replay has its own receipt. This check starts at the measured
+    post-load video boundary so pre-state samples cannot satisfy restoration.
+    """
+    if (not isinstance(invocation_id, str) or not invocation_id or
+            type(after_video_sequence) is not int or after_video_sequence < 0 or
+            not isinstance(frames, list) or len(frames) != smoke.CONTINUATION_WINDOW_FRAMES):
+        raise ReplayError("invalid restored input boundary")
+    expected = [frame.get("input_mask") if isinstance(frame, dict) else None
+                for frame in frames]
+    if any(type(mask) is not int or not 0 <= mask <= 1023 for mask in expected):
+        raise ReplayError("invalid restored input masks")
+    try:
+        records = smoke._validated_observation_records(observations, invocation_id)
+    except (smoke.SmokeBlocked, TypeError, KeyError):
+        raise ReplayError("invalid restored observation chain") from None
+    videos = [record for record in records
+              if record["event_kind"] == "V" and
+              record["successful_video_sequence"] > after_video_sequence]
+    sequences = [record["successful_video_sequence"] for record in videos]
+    observed_masks = [record["sampled_mask"] for record in videos]
+    expected_changes = [mask for index, mask in enumerate(expected)
+                        if index == 0 or mask != expected[index - 1]]
+    observed_changes = [mask for index, mask in enumerate(observed_masks)
+                        if index == 0 or mask != observed_masks[index - 1]]
+    if (not videos or len(sequences) != len(set(sequences)) or
+            sequences != sorted(sequences) or observed_changes != expected_changes):
+        raise ReplayError("restored inputs diverge from post-load frames")
+    return {"policy": "post_restore_sample_alignment_v1",
+            "restore_after_video_sequence": after_video_sequence,
+            "video_interval": [sequences[0], sequences[-1]],
+            "sampled_masks": expected,
+            "observed_input_transitions": observed_changes}
+
+
 def _read(path, limit):
     with Path(path).open("rb") as stream:
         data = stream.read(limit + 1)

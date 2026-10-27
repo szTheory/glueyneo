@@ -401,5 +401,49 @@ void retro_deinit(void) { }
             self.assertEqual(result.returncode, 0, "input-only producer must drive multiple actual C callbacks")
 
 
+class ContinuationReplayAlignmentTests(unittest.TestCase):
+    def test_restore_alignment_uses_only_samples_after_the_load_boundary(self):
+        align = getattr(replay, "continuation_alignment", None)
+        self.assertTrue(callable(align), "saved-state replay needs a distinct post-load alignment check")
+        records = [dict(event_kind="B", sample_sequence=0, sampled_mask=0,
+                        successful_video_sequence=0, executed_cycles=0,
+                        invocation_id="restored")]
+        records.append(dict(event_kind="S", sample_sequence=1, sampled_mask=0,
+                            successful_video_sequence=0, executed_cycles=0,
+                            invocation_id="restored"))
+        sample = 1
+        for video in range(1, 11):
+            sample += 1
+            records.append(dict(event_kind="V", sample_sequence=sample, sampled_mask=0,
+                                successful_video_sequence=video, executed_cycles=video * 100,
+                                invocation_id="restored"))
+        masks = [64, 0, 0, 0]
+        current_mask = 0
+        video = 10
+        cycles = 1000
+        for mask, next_video in ((64, 11), (0, 14), (0, 16)):
+            if mask != current_mask:
+                sample += 1
+                records.append(dict(event_kind="S", sample_sequence=sample, sampled_mask=mask,
+                                    successful_video_sequence=video, executed_cycles=cycles,
+                                    invocation_id="restored"))
+                current_mask = mask
+            else:
+                sample += 1
+            video = next_video
+            cycles = video * 100
+            records.append(dict(event_kind="V", sample_sequence=sample, sampled_mask=mask,
+                                successful_video_sequence=video, executed_cycles=cycles,
+                                invocation_id="restored"))
+        frames = [dict(input_mask=mask) for mask in masks]
+        evidence = align(records, frames, invocation_id="restored", after_video_sequence=10)
+        self.assertEqual(evidence["sampled_masks"], masks)
+        self.assertEqual(evidence["video_interval"], [11, 16])
+        self.assertEqual(evidence["observed_input_transitions"], [64, 0])
+        with self.assertRaises(replay.ReplayError):
+            align(records, [dict(input_mask=1), *frames[1:]],
+                  invocation_id="restored", after_video_sequence=10)
+
+
 if __name__ == "__main__":
     unittest.main()

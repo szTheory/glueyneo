@@ -116,20 +116,6 @@ class RetroArchStateContainerTests(unittest.TestCase):
         self.assertEqual(raised.exception.diagnostic["disk_sram_outcome"], "A")
 
 
-class PrivateStateContinuationTests(unittest.TestCase):
-    def test_source_bound_private_state_validator_is_exposed(self):
-        validator = getattr(smoke, "validate_private_state_identity", None)
-        self.assertTrue(callable(validator),
-                        "private continuation must bind current source, scene, and content identities")
-
-    def test_public_json_rejects_raw_private_bytes(self):
-        try:
-            encoded = smoke.public_json({"status": "pass", "payload": b"private-state-bytes"})
-        except (TypeError, ValueError):
-            encoded = None
-        self.assertEqual(json.loads(encoded) if encoded is not None else None,
-                         {"status": "fail", "reason": "private-report-serialization-failed"})
-
     def test_unclassified_frontend_mem_is_retained_only_in_private_workspace(self):
         native = self._mvs_state((0, 0, 0, 0, 0, 0))
         with tempfile.TemporaryDirectory() as temporary:
@@ -224,6 +210,38 @@ class PrivateStateContinuationTests(unittest.TestCase):
             with self.subTest(size=len(mutation)):
                 with self.assertRaises(smoke.SmokeBlocked):
                     smoke.extract_rastate_mem(mutation)
+
+
+class PrivateStateContinuationTests(unittest.TestCase):
+    def test_source_bound_private_state_validator_is_exposed(self):
+        validator = getattr(smoke, "validate_private_state_identity", None)
+        self.assertTrue(callable(validator),
+                        "private continuation must bind current source, scene, and content identities")
+        expected = {key: "a" * 64 for key in (
+            "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
+            "media_identity_sha256", "importer_sha256", "content_sha256",
+            "production_core_sha256", "observed_core_sha256", "witness_sha256",
+            "retroarch_sha256")}
+        self.assertTrue(validator(expected, dict(expected)))
+        stale_scene = dict(expected, scene_contract_sha256="b" * 64)
+        self.assertFalse(validator(expected, stale_scene), "a different selected scene must fail closed")
+        missing_media = dict(expected)
+        del missing_media["media_identity_sha256"]
+        self.assertFalse(validator(expected, missing_media), "missing selected media identity must fail closed")
+
+    def test_public_json_rejects_raw_private_bytes(self):
+        try:
+            encoded = smoke.public_json({"status": "pass", "payload": b"private-state-bytes"})
+        except (TypeError, ValueError):
+            encoded = None
+        self.assertEqual(json.loads(encoded) if encoded is not None else None,
+                         {"status": "fail", "reason": "private-report-serialization-failed"})
+
+    def test_public_json_redacts_private_capture_paths(self):
+        encoded = smoke.public_json({"status": "pass",
+                                     "capture": "/private/tmp/owned-session/private-frame.png"})
+        self.assertEqual(json.loads(encoded),
+                         {"status": "fail", "reason": "private-path-survived"})
 
 
 class MVSObserverEpochTests(unittest.TestCase):
