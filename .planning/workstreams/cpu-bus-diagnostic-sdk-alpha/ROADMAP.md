@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. Phase 05 has 3/4 plans executed; Phases 06–07 remain unstarted.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries; separate goal verification remains pending. Phases 06–07 remain unstarted.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -81,7 +81,7 @@ Plans:
   3. A native host can retain backup RAM on reset, recover the prior usable machine and pending ownership after failed import/replacement, and finish saving or explicitly discard pending work before successful replacement, unload or destruction. No lifecycle call silently claims durable completion or performs hidden core filesystem I/O.
   4. A user of the reference host has one ordered writer per authoritative save slot, with pending writes resolved before branch/slot changes. Controlled write, flush, replacement and process-interruption failures preserve the prior committed save or report a detectable incomplete commit, never acknowledge uncommitted bytes, and prevent obsolete allowed writes from landing last. Evidence names exercised stages, OS/filesystem assumptions, recovery and remaining loss windows without a universal power-loss claim.
 
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -94,7 +94,7 @@ Plans:
 - [x] 05-03-PLAN.md — Ordered host faults, explicit reconciliation and stage-interrupted writer recovery (Wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 05-04-PLAN.md — Recurring SDK/CI coverage, measured limits, rights and independent review (Wave 4)
+- [x] 05-04-PLAN.md — Recurring SDK/CI coverage, measured limits, rights and independent review (Wave 4)
 
 ### Phase 06: RetroArch continuation and save policies
 
@@ -137,11 +137,11 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
-| 05. Durable MVS backup RAM | v0.2 | 3/4 | In Progress | - |
+| 05. Durable MVS backup RAM | v0.2 | 4/4 | In Progress | - |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.
+**Next step:** `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues.
 Phase 04 is accepted by its current [goal report](phases/04-native-playable-continuation/04-VERIFICATION.md)
 and [automated UAT](phases/04-native-playable-continuation/04-UAT.md), with zero
 required human checks. The selected local scene passed in this runtime; old
@@ -152,10 +152,11 @@ allocator metadata, compiler frames and RSS remain outside the accepted claim.
 Phase 05 discussion, research and planning are complete: plans 05-01 through
 05-04, ten tasks, four serial waves. The revised independent plan check passed;
 all four SAVE requirements and 19 decisions are covered. Two file-scope
-advisories are accepted with bounded per-task ownership. Plans 05-01 through 05-03
-are complete; plan 05-04 remains, and SAVE-01–04 are pending phase
-acceptance. Plan 05-03 review repairs and affected checks are closed; pause at
-the installed ready-wave boundary before dispatching 05-04 on the next invocation.
+advisories are accepted with bounded per-task ownership. All four plans have
+execution summaries; SAVE-01–04 remain pending phase acceptance. Plan 05-03
+review repairs and affected checks are closed. Plan 05-04's final save route,
+source/rights evidence, CI parity, and clean independent review are recorded.
+Phase goal verification remains a separate step.
 
 ## Next milestone outline
 
