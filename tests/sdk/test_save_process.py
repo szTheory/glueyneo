@@ -483,6 +483,51 @@ class SaveProcessTests(unittest.TestCase):
                 "timeout_seconds": timeout_seconds,
             }
 
+    def test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-invalid-authoritative-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            baseline = self.run_child("write", "A", save_file)
+            self.assertEqual(0, baseline.returncode,
+                             baseline.stdout + baseline.stderr)
+            valid = save_file.read_bytes()
+            bad_digest = bytearray(valid)
+            bad_digest[64] ^= 1
+            incompatible_media = bytearray(valid)
+            incompatible_media[32] ^= 1
+            incompatible_media[64:96] = hashlib.sha256(
+                b"Glueyneo MVS save v1" + incompatible_media[:64] +
+                incompatible_media[96:]
+            ).digest()
+            cases = (
+                ("truncated", valid[:-1],
+                 "save.authoritative-read failed outcome=invalid"),
+                ("trailing-byte", valid + b"\x00",
+                 "save.authoritative-read failed outcome=invalid"),
+                ("bad-digest", bytes(bad_digest),
+                 "save.baseline-import failed host-read=readable outcome=invalid"),
+                ("media-incompatible", bytes(incompatible_media),
+                 "save.baseline-import failed host-read=readable outcome=invalid"),
+            )
+            observed = []
+            for label, malformed, expected_diagnostic in cases:
+                with self.subTest(case=label):
+                    save_file.write_bytes(malformed)
+                    reader = self.run_child("read", "A", save_file)
+                    self.assertEqual(2, reader.returncode,
+                                     reader.stdout + reader.stderr)
+                    self.assertIn(expected_diagnostic, reader.stderr,
+                                  f"save.authoritative-{label}-explicit-invalid")
+                    self.assertNotIn("missing", reader.stderr,
+                                     f"save.authoritative-{label}-never-missing")
+                    self.assertNotIn("save.guest-output=", reader.stdout,
+                                     f"save.authoritative-{label}-no-guest-work")
+                    self.assertNotIn("SAVE_OBSERVATION ", reader.stdout,
+                                     f"save.authoritative-{label}-no-zero-baseline")
+                    observed.append(label)
+            self.assertEqual([case[0] for case in cases], observed,
+                             "save.authoritative-invalid-case-denominator")
+            DOC_OBSERVATIONS["invalid_authoritative_cases"] = observed
+
     def test_uncertain_retry_republishes_retained_transaction_through_full_protocol(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-uncertain-") as directory:
             save_file = Path(directory) / "slot.gnsave"
