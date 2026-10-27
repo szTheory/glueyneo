@@ -375,6 +375,64 @@ static int write_save_fixture(const char *path) {
     return wrote_all && close_status == 0 ? 0 : 2;
 }
 
+static bool make_mvs_without_audio_bios(const uint8_t *content,
+                                        size_t content_size,
+                                        uint8_t **out_content,
+                                        size_t *out_content_size) {
+    if (out_content != NULL) *out_content = NULL;
+    if (out_content_size != NULL) *out_content_size = 0u;
+    if (content == NULL || out_content == NULL || out_content_size == NULL ||
+        content_size < 16u || memcmp(content, "GNMV", 4u) != 0 ||
+        sound_read_u32_be(content + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
+        sound_read_u32_be(content + 8u) != GN_MVS_PROFILE_MSX ||
+        sound_read_u32_be(content + 12u) != GN_MVS_V3_MAX_REGIONS)
+        return false;
+
+    size_t cursor = 16u;
+    size_t audio_descriptor = 0u;
+    size_t audio_extent = 0u;
+    bool found_audio_bios = false;
+    bool found_y_zoom = false;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        if (cursor > content_size || content_size - cursor < 12u)
+            return false;
+        const size_t descriptor = cursor;
+        const uint32_t role = sound_read_u32_be(content + cursor);
+        const uint32_t extent = sound_read_u32_be(content + cursor + 8u);
+        cursor += 12u;
+        if (extent == 0u || (size_t)extent > content_size - cursor)
+            return false;
+        if (role == (uint32_t)GN_MVS_REGION_AUDIO_BIOS) {
+            audio_descriptor = descriptor;
+            audio_extent = (size_t)extent;
+            found_audio_bios = true;
+        }
+        if (role == (uint32_t)GN_MVS_REGION_Y_ZOOM) found_y_zoom = true;
+        cursor += (size_t)extent;
+    }
+    if (cursor != content_size || !found_audio_bios || !found_y_zoom ||
+        audio_descriptor == 0u ||
+        audio_extent > SIZE_MAX - audio_descriptor - 12u ||
+        audio_descriptor + 12u + audio_extent > content_size)
+        return false;
+
+    const size_t after_audio = audio_descriptor + 12u + audio_extent;
+    const size_t removed_size = 12u + audio_extent;
+    const size_t variant_size = content_size - removed_size;
+    uint8_t *variant = (uint8_t *)malloc(variant_size);
+    if (variant == NULL) return false;
+    memcpy(variant, content, audio_descriptor);
+    memcpy(variant + audio_descriptor, content + after_audio,
+           content_size - after_audio);
+    variant[12] = 0u;
+    variant[13] = 0u;
+    variant[14] = 0u;
+    variant[15] = (uint8_t)(GN_MVS_V3_MAX_REGIONS - 1u);
+    *out_content = variant;
+    *out_content_size = variant_size;
+    return true;
+}
+
 static bool create_native_mvs_reference(void) {
     if (sound_content == NULL || sound_content_size < 16u ||
         memcmp(sound_content, "GNMV", 4u) != 0 ||
@@ -510,6 +568,113 @@ static void compare_state_bytes(const uint8_t *adapter_state,
     CHECK(adapter_state != NULL && native_state != NULL && size > 0u &&
               memcmp(adapter_state, native_state, size) == 0,
           label);
+}
+
+static void check_mvs_callback_boundaries(size_t capacity,
+                                          const uint8_t *initial_state) {
+    enum { CANARY_BYTES = 16 };
+    CHECK(capacity > 0u && initial_state != NULL,
+          "boundary checks receive a loaded MVS state and exact baseline");
+    if (capacity == 0u || initial_state == NULL ||
+        capacity > SIZE_MAX - CANARY_BYTES) return;
+
+    uint8_t *short_buffer = (uint8_t *)malloc(capacity);
+    uint8_t *exact_buffer = (uint8_t *)malloc(capacity);
+    uint8_t *large_buffer = (uint8_t *)malloc(capacity + CANARY_BYTES);
+    CHECK(short_buffer != NULL && exact_buffer != NULL && large_buffer != NULL,
+          "callback boundary buffers allocate within the content bound");
+    if (short_buffer == NULL || exact_buffer == NULL || large_buffer == NULL) {
+        free(short_buffer);
+        free(exact_buffer);
+        free(large_buffer);
+        return;
+    }
+
+    const unsigned polls_before = poll_calls;
+    const unsigned videos_before = video_calls;
+    const unsigned samples_before = audio_calls;
+    const unsigned batches_before = audio_batch_calls;
+    void *const retained_save_ram =
+        retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t retained_save_ram_size =
+        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    memset(short_buffer, 0x5au, capacity);
+    memset(exact_buffer, 0x6bu, capacity);
+    memset(large_buffer, 0xa5u, capacity + CANARY_BYTES);
+
+    CHECK(!retro_serialize(NULL, capacity),
+          "capture rejects a null destination at the exact size");
+    CHECK(!retro_serialize(short_buffer, 0u),
+          "capture rejects a nonnull zero-size destination");
+    CHECK(!retro_serialize(short_buffer, capacity - 1u),
+          "capture rejects a destination one byte below exact capacity");
+    bool short_buffer_untouched = true;
+    for (size_t index = 0u; index < capacity; ++index)
+        if (short_buffer[index] != 0x5au) short_buffer_untouched = false;
+    CHECK(short_buffer_untouched,
+          "rejected short captures leave the entire destination untouched");
+
+    CHECK(retro_serialize(exact_buffer, capacity),
+          "capture accepts the exact loaded GNST capacity");
+    CHECK(retro_serialize(large_buffer, capacity + CANARY_BYTES),
+          "capture accepts a larger frontend buffer");
+    CHECK(memcmp(exact_buffer, initial_state, capacity) == 0 &&
+              memcmp(large_buffer, initial_state, capacity) == 0,
+          "exact and oversized captures contain identical loaded GNST bytes");
+    bool suffix_untouched = true;
+    for (size_t index = capacity; index < capacity + CANARY_BYTES; ++index)
+        if (large_buffer[index] != 0xa5u) suffix_untouched = false;
+    CHECK(suffix_untouched,
+          "oversized capture leaves every byte beyond logical state untouched");
+
+    CHECK(!retro_unserialize(NULL, capacity),
+          "restore rejects a null source with exact logical length");
+    CHECK(!retro_unserialize(initial_state, 0u),
+          "restore rejects zero logical length");
+    CHECK(!retro_unserialize(initial_state, capacity - 1u),
+          "restore rejects a truncated logical input");
+    CHECK(!retro_unserialize(large_buffer, capacity + CANARY_BYTES),
+          "restore rejects a valid state with trailing bytes");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state size stays fixed after rejected boundary calls");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_save_ram &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) ==
+                  retained_save_ram_size,
+          "rejected restores retain the original SAVE_RAM view");
+
+    uint8_t *after_rejections = (uint8_t *)malloc(capacity);
+    CHECK(after_rejections != NULL,
+          "post-rejection GNST comparison buffer allocates");
+    if (after_rejections != NULL) {
+        CHECK(retro_serialize(after_rejections, capacity),
+              "state remains capturable after rejected boundary calls");
+        CHECK(memcmp(after_rejections, initial_state, capacity) == 0,
+              "rejected callback operations preserve guest counters and cycles");
+    }
+
+    CHECK(retro_unserialize(initial_state, capacity),
+          "restore accepts the exact loaded GNST length");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state size stays fixed after exact restore");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_save_ram &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) ==
+                  retained_save_ram_size,
+          "successful exact restore retains the original SAVE_RAM view");
+    if (after_rejections != NULL) {
+        CHECK(retro_serialize(after_rejections, capacity),
+              "state remains capturable after exact restore");
+        CHECK(memcmp(after_rejections, initial_state, capacity) == 0,
+              "repeated exact capture and restore are byte-identical");
+    }
+    CHECK(poll_calls == polls_before && video_calls == videos_before &&
+              audio_calls == samples_before &&
+              audio_batch_calls == batches_before,
+          "capture and restore invoke no input, video, or audio callbacks");
+
+    free(short_buffer);
+    free(exact_buffer);
+    free(large_buffer);
+    free(after_rejections);
 }
 
 static const size_t save_guest_offsets[6] = {
@@ -650,12 +815,15 @@ static int run_mvs_state_contract(const char *path) {
         native_reference, capacity, "initial native capacity matches libretro");
     compare_state_bytes(initial_adapter, initial_native, capacity,
                         "load-bound GNST capture matches an independent native witness");
+    check_mvs_callback_boundaries(capacity, initial_adapter);
     free(initial_adapter);
     free(initial_native);
 
     CHECK(run_mvs_adapter_and_witness(native_reference, GN_MVS_INPUT_P1_A,
                                       "guest A continuation has identical raw video"),
           "original save guest executes its SRAM-A path");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state size stays fixed after the first guest run");
     uint8_t *state_a = capture_adapter_state(
         capacity, "state A capture succeeds with the content-bound size");
     uint8_t *native_a = capture_native_state(
@@ -727,12 +895,35 @@ static int run_mvs_state_contract(const char *path) {
         native_reference, capacity, "post-restore native witness keeps the loaded size");
     compare_state_bytes(continued_adapter, continued_native, capacity,
                         "restored guest effects and deterministic cycles match the native witness");
+    const bool repeated_adapter_restore = state_a != NULL &&
+        retro_unserialize(state_a, capacity);
+    CHECK(repeated_adapter_restore,
+          "a repeated restore accepts the same exact historical state");
+    const gn_status repeated_native_restore = state_a == NULL
+        ? GN_STATUS_INVALID_ARGUMENT
+        : gn_state_restore_v1(native_reference, state_a, capacity, NULL, 0u);
+    CHECK(repeated_native_restore == GN_STATUS_OK,
+          "native witness replays the exact state for repeated continuation");
+    CHECK(retro_serialize_size() == capacity,
+          "loaded state size stays fixed after repeated restore");
+    CHECK(run_mvs_adapter_and_witness(native_reference, 0u,
+                                      "replayed continuation has identical raw video"),
+          "repeated restore reproduces future guest, video, PCM, and cycles");
+    uint8_t *repeated_adapter = capture_adapter_state(
+        capacity, "repeated continuation keeps the exact loaded capacity");
+    uint8_t *repeated_native = capture_native_state(
+        native_reference, capacity,
+        "replayed native witness keeps the exact loaded capacity");
+    compare_state_bytes(repeated_adapter, repeated_native, capacity,
+                        "repeated restore matches future guest state and cycles");
 
     free(state_a);
     free(native_a);
     free(state_b);
     free(continued_adapter);
     free(continued_native);
+    free(repeated_adapter);
+    free(repeated_native);
     retro_unload_game();
     gn_destroy(native_reference);
     native_reference = NULL;
@@ -767,6 +958,9 @@ static int run_mvs_save_ram_contract(const char *path) {
     CHECK(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL &&
               retro_get_memory_size(RETRO_MEMORY_RTC) == 0u,
           "unsupported RTC ID remains unavailable");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM) == 0u,
+          "unsupported video RAM ID remains unavailable");
 
     uint8_t *pattern_p = (uint8_t *)malloc(MVS_SAVE_RAM_BYTES);
     uint8_t *pattern_q = (uint8_t *)malloc(MVS_SAVE_RAM_BYTES);
@@ -852,6 +1046,35 @@ static int run_mvs_save_ram_contract(const char *path) {
           "state capacity clears after SAVE_RAM content unload");
     gn_destroy(native_reference);
     native_reference = NULL;
+
+    uint8_t *replacement_content = NULL;
+    size_t replacement_content_size = 0u;
+    const bool replacement_built = make_mvs_without_audio_bios(
+        sound_content, sound_content_size, &replacement_content,
+        &replacement_content_size);
+    CHECK(replacement_built && replacement_content_size < sound_content_size,
+          "replacement fixture has a smaller admitted seven-region manifest");
+    if (replacement_built) {
+        const struct retro_game_info replacement = {
+            NULL, replacement_content, replacement_content_size, NULL};
+        CHECK(retro_load_game(&replacement),
+              "different-sized MVS content loads after unload");
+        const size_t replacement_capacity = retro_serialize_size();
+        CHECK(replacement_capacity > 0u,
+              "replacement MVS load establishes a fresh positive state size");
+        CHECK(retro_serialize_size() == replacement_capacity,
+              "replacement state size remains fixed before its first run");
+        CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) != NULL &&
+                  retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) ==
+                      MVS_SAVE_RAM_BYTES,
+              "replacement content exposes its own retained SAVE_RAM allocation");
+        retro_unload_game();
+        CHECK(retro_serialize_size() == 0u &&
+                  retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+                  retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+              "replacement unload clears state size and SAVE_RAM view");
+    }
+    free(replacement_content);
     retro_deinit();
     free(sound_content);
     sound_content = NULL;
@@ -1125,10 +1348,21 @@ int main(int argc, char **argv) {
     CHECK(retro_serialize_size() == 0u, "serialization size is zero");
     CHECK(!retro_serialize(NULL, 0u), "serialization is opted out");
     CHECK(!retro_unserialize(NULL, 0u), "unserialization is opted out");
-    CHECK(retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL,
-          "raw memory data is unavailable");
-    CHECK(retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0u,
-          "raw memory size is zero");
+    CHECK(!retro_serialize(content, sizeof(content)) &&
+              !retro_unserialize(content, sizeof(content)),
+          "GNFX serialization and restore remain opted out");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+          "GNFX SAVE_RAM remains unavailable");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0u,
+          "GNFX system RAM remains unavailable");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_RTC) == 0u,
+          "GNFX RTC remains unavailable");
+    CHECK(retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM) == 0u,
+          "GNFX video RAM remains unavailable");
     retro_cheat_reset();
     retro_cheat_set(0u, true, "fixture-no-op");
 
@@ -1145,6 +1379,10 @@ int main(int argc, char **argv) {
     retro_unload_game();
     gn_destroy(native_reference);
     native_reference = NULL;
+    CHECK(retro_serialize_size() == 0u &&
+              retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+          "unloaded GNFX state and memory callbacks remain empty");
     const unsigned old_polls = poll_calls;
     const unsigned old_videos = video_calls;
     retro_run();
@@ -1152,6 +1390,10 @@ int main(int argc, char **argv) {
           "run after unload does not access the destroyed instance");
 
     CHECK(retro_load_game(&game), "same content reloads after unload");
+    CHECK(retro_serialize_size() == 0u &&
+              retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+              retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u,
+          "reloaded GNFX profile still has no state or SAVE_RAM view");
     gn_destroy(native_reference);
     native_reference = NULL;
     CHECK(create_native_reference(), "native control instance reloads content");
