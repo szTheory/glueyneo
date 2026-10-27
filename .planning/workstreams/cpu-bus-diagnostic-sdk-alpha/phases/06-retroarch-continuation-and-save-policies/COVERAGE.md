@@ -19,4 +19,3 @@ The deterministic detector returned detected:true (SDK wiring signal). This phas
 | Threaded autosave concurrent with restore/undo or arbitrary external writes | OPT-OUT | D6-09 source-reviewed operation limit for this pin; no shared restore lock proven and separate passes cannot qualify the combination. |
 
 No alternate frontend, public mutable native ABI, serializer, framework or dependency is added. Source audit is in 06-05-PLAN.md; every opt-out derives from existing locked scope, not a new deferral.
-
