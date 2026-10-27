@@ -58,8 +58,10 @@ class RetroArchStateContainerTests(unittest.TestCase):
                 mem + padding + b"END " + bytes(4))
 
     @staticmethod
-    def _mvs_state(save_bytes):
+    def _mvs_state(save_bytes, guest_readback=None):
         memory = bytearray(0x35000)
+        if guest_readback is not None:
+            memory[:len(guest_readback)] = bytes(guest_readback)
         for offset, value in zip((0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF), save_bytes):
             memory[0x10000 + offset] = value
         sections = ((1, bytes(152)), (2, bytes(memory)), (3, bytes(2794)),
@@ -91,6 +93,28 @@ class RetroArchStateContainerTests(unittest.TestCase):
         with self.assertRaisesRegex(smoke.SmokeBlocked, "memory section"):
             smoke.extract_mvs_save_ram(bytes(malformed))
 
+    def test_final_policy_sram_compares_actual_state_mem_with_raw_save(self):
+        state_a = self._mvs_state((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        state_b = self._mvs_state((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6),
+                                  (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+        raw_b = smoke.extract_mvs_save_ram(state_b)
+        snapshot_b = {"bytes": len(raw_b), "sha256": hashlib.sha256(raw_b).hexdigest(),
+                      "sram_outcome": "B"}
+
+        evidence = smoke.validate_final_policy_sram(state_b, snapshot_b, "B")
+        self.assertEqual(evidence["live_guest_readback"], "B")
+        self.assertEqual(evidence["live_sram_outcome"], "B")
+        self.assertTrue(evidence["live_disk_bytes_match"])
+
+        raw_a = smoke.extract_mvs_save_ram(state_a)
+        snapshot_a = {"bytes": len(raw_a), "sha256": hashlib.sha256(raw_a).hexdigest(),
+                      "sram_outcome": "A"}
+        with self.assertRaises(smoke.SmokeBlocked) as raised:
+            smoke.validate_final_policy_sram(state_b, snapshot_a, "B")
+        self.assertEqual(raised.exception.stage, "sram-persistence")
+        self.assertEqual(raised.exception.diagnostic["live_sram_outcome"], "B")
+        self.assertEqual(raised.exception.diagnostic["disk_sram_outcome"], "A")
+
     def test_unclassified_frontend_mem_is_retained_only_in_private_workspace(self):
         native = self._mvs_state((0, 0, 0, 0, 0, 0))
         with tempfile.TemporaryDirectory() as temporary:
@@ -119,6 +143,43 @@ class RetroArchStateContainerTests(unittest.TestCase):
             (directory / "linked").symlink_to(target)
             with self.assertRaisesRegex(smoke.SmokeBlocked, "symbolic link entry: linked"):
                 smoke.public_state_files(directory, 0, started_ns=0)
+
+    def test_state_save_waits_for_one_changed_complete_container(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "states"
+            directory.mkdir()
+            path = directory / "public-save.state"
+            mem_a = self._mvs_state((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+            mem_b = self._mvs_state((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6),
+                                    (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+            path.write_bytes(self._rastate(mem_a))
+            previous = smoke.public_state_file_identity_snapshot(directory)
+
+            path.write_bytes(self._rastate(mem_b))
+            states, changed = smoke.wait_for_changed_public_state_files(
+                directory, 1, 0, previous, time.monotonic() + 1)
+
+            self.assertEqual(changed, ["public-save.state"])
+            self.assertEqual(states[0]["mem"], mem_b)
+            self.assertNotEqual(states[0]["container_sha256"],
+                                previous["public-save.state"]["sha256"])
+
+    def test_state_save_does_not_accept_the_unchanged_existing_container(self):
+        unchanged = [{"name": "public-save.state", "container": b"old",
+                      "container_sha256": "a" * 64}]
+        identity = {"public-save.state": {"sha256": "a" * 64,
+                                           "mtime_ns": 10, "size": 3,
+                                           "device": 1, "inode": 2}}
+        with mock.patch.object(smoke, "public_state_files", return_value=unchanged), \
+             mock.patch.object(smoke, "public_state_file_identity_snapshot",
+                               return_value=identity), \
+             mock.patch.object(smoke.time, "monotonic",
+                               side_effect=[0.0, 0.0, 2.0]), \
+             mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                        "without one changed complete RASTATE"):
+                smoke.wait_for_changed_public_state_files(
+                    Path("states"), 1, 0, identity, 1.0)
 
     def test_extracts_the_exact_aligned_mem_payload(self):
         extract = getattr(smoke, "extract_rastate_mem", None)
@@ -151,6 +212,68 @@ class RetroArchStateContainerTests(unittest.TestCase):
 
 
 class MVSObserverEpochTests(unittest.TestCase):
+    def test_reset_records_new_epoch_with_selector_sampled_frame(self):
+        keys = mock.Mock()
+        process = mock.Mock()
+        log = Path("retroarch.log")
+        reset_frame = {"sampled_mask": 64, "successful_video_sequence": 1}
+        release_frame = {"sampled_mask": 64, "successful_video_sequence": 2}
+        with mock.patch.object(smoke, "read_frontend_log", return_value=b"startup"), \
+             mock.patch.object(smoke, "mvs_observation_epoch_count", return_value=1), \
+             mock.patch.object(smoke, "wait_for_new_mvs_observation_epoch",
+                               return_value=2) as wait_epoch, \
+             mock.patch.object(smoke, "wait_for_mvs_completed_mask",
+                               side_effect=[reset_frame, release_frame]) as wait_frame:
+            result = smoke.reset_guest_under_mask(
+                keys, 64, log, process, "fresh", 10)
+        keys.set_mask.assert_called_once_with(64)
+        keys.post_key.assert_has_calls([mock.call(smoke.RESET_KEY_CODE, True),
+                                        mock.call(smoke.RESET_KEY_CODE, False)])
+        wait_epoch.assert_called_once_with(log, 1, process, 10)
+        self.assertEqual(wait_frame.call_args_list, [
+            mock.call(log, 64, -1, process, "fresh", 10),
+            mock.call(log, 64, 1, process, "fresh", 10),
+        ])
+        self.assertEqual(result, {**release_frame, "observation_epoch": 2,
+                                  "reset_trigger_video_sequence": 1,
+                                  "reset_action": "configured reset key"})
+
+    def test_reset_can_use_native_command_action_and_still_requires_new_epoch(self):
+        keys = mock.Mock()
+        process = mock.Mock()
+        log = Path("retroarch.log")
+        reset_frame = {"sampled_mask": 64, "successful_video_sequence": 1}
+        release_frame = {"sampled_mask": 64, "successful_video_sequence": 2}
+        with mock.patch.object(smoke, "read_frontend_log", return_value=b"startup"), \
+             mock.patch.object(smoke, "mvs_observation_epoch_count", return_value=1), \
+             mock.patch.object(smoke, "invoke_native_reset_menu",
+                               return_value={"menu_bar_item": "Command",
+                                             "item": "Reset",
+                                             "activation": "accessible menu-item click returned"}) as reset_menu, \
+             mock.patch.object(smoke, "sample_owned_process_if_reset_pending",
+                               return_value={"status": "reset-epoch-arrived-before-sample"}) as sample_pending, \
+             mock.patch.object(smoke, "wait_for_new_mvs_observation_epoch",
+                               return_value=2) as wait_epoch, \
+             mock.patch.object(smoke, "wait_for_mvs_completed_mask",
+                               side_effect=[reset_frame, release_frame]) as wait_frame:
+            result = smoke.reset_guest_under_mask(
+                keys, 64, log, process, "fresh", 10, via_native_menu=True)
+        keys.set_mask.assert_called_once_with(64)
+        keys.post_key.assert_not_called()
+        reset_menu.assert_called_once_with(process, log=log)
+        sample_pending.assert_called_once_with(log, 1, process, 10)
+        wait_epoch.assert_called_once_with(log, 1, process, 10)
+        self.assertEqual(wait_frame.call_args_list, [
+            mock.call(log, 64, -1, process, "fresh", 10),
+            mock.call(log, 64, 1, process, "fresh", 10),
+        ])
+        self.assertEqual(result["reset_action"], "RetroArch Command > Reset")
+        self.assertEqual(result["observation_epoch"], 2)
+        self.assertEqual(result["reset_menu_probe"]["activation"],
+                         "accessible menu-item click returned")
+        self.assertEqual(result["reset_pending_sample"]["status"],
+                         "reset-epoch-arrived-before-sample")
+
     def test_counts_only_complete_frontend_prefixed_begin_records(self):
         count = getattr(smoke, "mvs_observation_epoch_count", None)
         self.assertTrue(callable(count), "reset-driven guest input needs an observable new MVS epoch")
@@ -218,6 +341,37 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(len(parsed["frames"]), 4)
         self.assertEqual(len(parsed["frames"][0]["video"]), smoke.CONTINUATION_VIDEO_BYTES)
         self.assertEqual(parsed["frames"][3]["input_mask"], 3)
+
+    def test_frame_barrier_waits_for_synchronous_video_and_audio_trace(self):
+        records = self.records()
+        first_frame = records.index(next(record for record in records
+                                          if record.startswith(b"glueyneo: continuation F 0 ")))
+        second_frame = records.index(next(record for record in records
+                                           if record.startswith(b"glueyneo: continuation F 1 ")))
+        f_only = b"\n".join(records[:first_frame + 1]) + b"\n"
+        first_complete = b"\n".join(records[:second_frame]) + b"\n"
+        partial_audio = first_complete[:-2]
+        self.assertEqual(smoke.completed_continuation_frame_count(f_only), 0)
+        self.assertEqual(smoke.completed_continuation_frame_count(partial_audio), 0)
+        self.assertEqual(smoke.completed_continuation_frame_count(first_complete), 1)
+        self.assertEqual(smoke.completed_continuation_frame_count(
+            b"\n".join(records) + b"\n"), 4)
+
+    def test_load_undo_snapshot_is_not_counted_as_the_post_restore_save(self):
+        prefix = b"glueyneo: continuation "
+        before_restore = b"\n".join((
+            prefix + b"S 224113 15 300",
+            prefix + b"S 224113 35 700",
+            prefix + b"S 224113 37 750",  # load's undo-buffer serialization
+            prefix + b"R 224113 37 750",
+        )) + b"\n"
+        baseline = smoke.continuation_event_count(before_restore, "S")
+        self.assertEqual(baseline, 3)
+        after_restore = before_restore + prefix + b"S 224113 37 760\n"
+        self.assertEqual(smoke.continuation_event_count(after_restore, "S"), baseline + 1)
+        self.assertEqual(smoke.continuation_event_count(after_restore, "R"), 1)
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.continuation_event_count(after_restore, "F")
 
     def test_failed_live_continuation_trace_is_retained_with_private_permissions(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -452,6 +606,8 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("sram-policies", completed.stdout)
+        self.assertIn("periodic-save", completed.stdout)
+        self.assertIn("focused-undo-control", completed.stdout)
 
     def test_fresh_guest_readback_is_decodable_from_native_state(self):
         readback = getattr(smoke, "public_save_guest_readback", None)
@@ -459,9 +615,9 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
                         "fresh save-file consumption needs a native guest readback extractor")
         state_a = bytearray(RetroArchStateContainerTests._mvs_state(
             (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)))
-        state_a[244:250] = bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+        state_a[240:246] = bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
         self.assertEqual(readback(bytes(state_a)), "B")
-        state_a[244:250] = bytes(6)
+        state_a[240:246] = bytes(6)
         self.assertIsNone(readback(bytes(state_a)))
 
     def test_restore_history_parser_keeps_load_and_undo_payloads_distinct(self):
@@ -484,12 +640,94 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
         parsed = parser(b"\n".join(records(state_a) + records(state_b)) + b"\n")
         self.assertEqual(parsed, [state_a, state_b])
 
+    def test_restore_payload_wait_handles_marker_before_final_chunk(self):
+        state_a = RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        state_b = RetroArchStateContainerTests._mvs_state(
+            (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+
+        def records(state):
+            prefix = b"glueyneo: continuation "
+            lines = [prefix + f"R {len(state)} 2 200".encode()]
+            for offset in range(0, len(state), smoke.CONTINUATION_CHUNK_BYTES):
+                chunk = state[offset:offset + smoke.CONTINUATION_CHUNK_BYTES]
+                lines.append(prefix + f"M 0 {offset} ".encode() + chunk.hex().encode())
+            return lines
+
+        partial_tail = (b"\n".join(records(state_a) + records(state_b)[:-1]) +
+                        b"\n" + records(state_b)[-1][:100])
+        parser = smoke.parse_continuation_restore_states
+        with self.assertRaises(smoke.SmokeBlocked):
+            parser(partial_tail)
+        self.assertEqual(parser(partial_tail, allow_partial_tail=True), [state_a])
+        complete = b"\n".join(records(state_a) + records(state_b)) + b"\n"
+        process = mock.Mock(returncode=None)
+        process.poll.return_value = None
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial_tail, complete]), \
+             mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke.time, "sleep"):
+            restored = smoke.wait_for_continuation_restore_states(
+                Path("private.log"), 2, process, time.monotonic() + 1)
+        self.assertEqual(restored, [state_a, state_b])
+
+    def test_undo_load_accepts_preload_b_history_after_it_advanced_past_saved_b_file(self):
+        validate = getattr(smoke, "validate_undo_load_restore_history", None)
+        self.assertTrue(callable(validate),
+                        "undo-load must validate its real pre-load B snapshot")
+        def state(save_bytes, guest_bytes):
+            value = bytearray(RetroArchStateContainerTests._mvs_state(save_bytes))
+            memory_start, _ = smoke._mvs_state_memory_bounds(bytes(value))
+            value[memory_start:memory_start + 6] = guest_bytes
+            return bytes(value), memory_start
+
+        state_a, _ = state((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC),
+                           (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        saved_b, memory_start = state((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6),
+                                      (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+        undo_b = bytearray(saved_b)
+        undo_b[memory_start + 6] ^= 1  # B continued before the later load captured undo.
+        result = validate([state_a, bytes(undo_b)], state_a)
+        self.assertEqual(result["undo_guest_readback"], "B")
+        self.assertEqual(result["undo_sram_outcome"], "B")
+        self.assertTrue(result["distinct_non_sram_machine_state"])
+        undo_a = bytearray(state_a)
+        undo_a[memory_start + 6] ^= 1
+        invalid = (("duplicate load", [state_a, state_a]),
+                   ("wrong guest branch", [state_a, bytes(undo_a)]))
+        for label, bad_restores in invalid:
+            with self.subTest(label=label), self.assertRaises(smoke.SmokeBlocked):
+                validate(bad_restores, state_a)
+
+    def test_focused_undo_requires_b_sram_but_allows_empty_initial_readback(self):
+        validate = getattr(smoke, "validate_focused_undo_load_history", None)
+        self.assertTrue(callable(validate),
+                        "focused undo must still prove B SRAM without requiring a seeded file")
+        state_a = RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        undo_b = bytearray(RetroArchStateContainerTests._mvs_state(
+            (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)))
+        memory_start, _ = smoke._mvs_state_memory_bounds(bytes(undo_b))
+        undo_b[memory_start + 6] = 1  # Distinct non-SRAM live history.
+        result = validate([state_a, bytes(undo_b)], state_a)
+        self.assertIsNone(result["undo_guest_readback"])
+        self.assertEqual(result["undo_sram_outcome"], "B")
+        self.assertTrue(result["distinct_non_sram_machine_state"])
+        wrong_sram = bytearray(undo_b)
+        for offset, value in zip((0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF),
+                                 (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)):
+            wrong_sram[memory_start + 0x10000 + offset] = value
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate([state_a, bytes(wrong_sram)], state_a)
+
     def test_operation_matrix_fails_closed_for_autosave_restore_and_external_writes(self):
         validator = getattr(smoke, "validate_continuation_operation_matrix", None)
         self.assertTrue(callable(validator),
                         "frontend route selection needs a fail-closed operation matrix")
         self.assertEqual(validator("sram-policies", state_operations=True,
                                    autosave_interval=0), "sram-policies")
+        self.assertEqual(validator("focused-undo-control", state_operations=True,
+                                   autosave_interval=0), "focused-undo-control")
         self.assertEqual(validator("periodic-save", state_operations=False,
                                    autosave_interval=1), "periodic-save")
         invalid = (
@@ -503,6 +741,515 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
         for options in invalid:
             with self.subTest(options=options), self.assertRaises(smoke.SmokeBlocked):
                 validator(**options)
+
+    def test_periodic_config_is_separate_and_pins_normal_sram_policy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            savefiles, savestates = root / "savefiles", root / "savestates"
+            for directory in (work, captures, savefiles, savestates):
+                directory.mkdir()
+            path = smoke.write_frontend_config(
+                work, captures, savefiles=savefiles, savestates=savestates,
+                periodic_save=True, autosave_interval=1, null_audio=True)
+            config = path.read_text()
+            self.assertIn('autosave_interval = "1"', config)
+            self.assertIn('block_sram_overwrite = "false"', config)
+            self.assertIn('input_save_state = "nul"', config)
+            self.assertIn('input_load_state = "nul"', config)
+            self.assertIn('input_menu_toggle = "nul"', config)
+            self.assertIn('input_exit_emulator = "escape"', config)
+            self.assertIn('save_file_compression = "false"', config)
+            self.assertTrue(smoke.validate_active_config_destinations(
+                config, work, captures, savefiles=savefiles, savestates=savestates,
+                periodic_save=True, autosave_interval=1))
+            for invalid in (
+                    config.replace('autosave_interval = "1"', 'autosave_interval = "0"'),
+                    config.replace('input_load_state = "nul"', 'input_load_state = "f4"'),
+                    config.replace('block_sram_overwrite = "false"',
+                                   'block_sram_overwrite = "true"'),
+                    config.replace('input_exit_emulator = "escape"',
+                                   'input_exit_emulator = "nul"'),
+                    config.replace('save_file_compression = "false"',
+                                   'save_file_compression = "true"')):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    invalid, work, captures, savefiles=savefiles, savestates=savestates,
+                    periodic_save=True, autosave_interval=1))
+
+    def test_periodic_save_transaction_observes_live_a_then_b_before_clean_exit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            process = mock.Mock(pid=4321, returncode=0)
+            keys = mock.Mock()
+            identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            executable, core = Path("RetroArch"), Path("core")
+            content, observed, witness = Path("content"), Path("observed"), Path("witness")
+            digest = hashlib.sha256(b"config").hexdigest()
+            config = root / "writer" / "retroarch.cfg"
+            captures = root / "writer" / "captures"
+            events = []
+            route_options = {}
+            reset_a = {"successful_video_sequence": 2, "sampled_mask": 64,
+                       "observation_epoch": 2, "reset_trigger_video_sequence": 1,
+                       "reset_action": "RetroArch Command > Reset"}
+            reset_b = {"successful_video_sequence": 2, "sampled_mask": 128,
+                       "observation_epoch": 3, "reset_trigger_video_sequence": 1,
+                       "reset_action": "RetroArch Command > Reset"}
+            seed = {"status": "persisted", "bytes": 65536, "sha256": "a" * 64,
+                    "sram_outcome": "A", "frontend_pid": 1111}
+            initial_snapshot = {"name": "public-save.srm", "size": 65536,
+                                "mtime_ns": 100, "sha256": "a" * 64,
+                                "sram_outcome": "A"}
+            seed_identity = {"status": "frontend-seed-verified", "sha256": "a" * 64,
+                             "bytes": 65536, "sram_outcome": "A",
+                             "seed_frontend_pid": 1111, "savefile_name": "public-save.srm"}
+            seed_reader = {"status": "consumed-before-write", "pid": 1001,
+                           "guest_readback": "A"}
+            startup = {"status": "seed-loaded-before-write-input",
+                       "first_video_sequence": 1, "first_input_mask": 0,
+                       "observation_epoch": 1}
+            update = {"status": "updated-before-exit", "before_sha256": "a" * 64,
+                      "after_sha256": "b" * 64, "before_mtime_ns": 100,
+                      "after_mtime_ns": 200, "bytes": 65536,
+                      "sram_outcome": "B", "owned_process_alive": True}
+            clean_b = {"status": "persisted", "sha256": "b" * 64,
+                       "bytes": 65536, "sram_outcome": "B"}
+            reader = {"status": "consumed-before-write", "pid": 8765,
+                      "guest_readback": "B"}
+            owner = mock.Mock(process=process, deadline=100,
+                              config_digest=digest, exit_code=0)
+            owner.start.return_value = owner
+            owner.quit.side_effect = lambda _timeout: events.append("clean-exit") or 0
+
+            def work_tree(work, save_root, **options):
+                route_options.update(options)
+                return config, captures
+
+            def reset(keys_arg, mask, *_args, **_kwargs):
+                events.append(f"reset-{mask}")
+                return reset_a if mask == 64 else reset_b
+
+            def ready(*_args):
+                events.append("startup-neutral-frame")
+                return startup
+
+            owner.ready.side_effect = ready
+
+            def wait_update(save_root, before, owned, outcome, _deadline):
+                events.append("update-b-live")
+                self.assertIs(before, initial_snapshot)
+                self.assertIs(owned, process)
+                self.assertEqual(outcome, "B")
+                return update
+
+            def stop(owned, bundle_id, timeout):
+                events.append("clean-exit")
+                self.assertIs(owned, process)
+                self.assertEqual(bundle_id, identity["bundle_id"])
+                self.assertEqual(timeout, 45)
+                return 0
+
+            with mock.patch.object(smoke, "_continuation_identity", return_value=(
+                    executable, core, content, observed, identity, digest,
+                    digest, digest)), \
+                 mock.patch.object(smoke, "validate_continuation_operation_matrix",
+                                   return_value="periodic-save"), \
+                 mock.patch.object(smoke, "_run_sram_seed_frontend",
+                                   return_value=seed) as make_seed, \
+                 mock.patch.object(smoke, "validate_periodic_seed_file",
+                                   return_value=seed_identity) as check_seed, \
+                 mock.patch.object(smoke, "_run_fresh_sram_reader",
+                                   side_effect=[seed_reader, reader]) as readers, \
+                 mock.patch.object(smoke, "frontend_sram_snapshot",
+                                   side_effect=[initial_snapshot] * 4), \
+                 mock.patch.object(smoke, "_continuation_work_tree", side_effect=work_tree), \
+                 mock.patch.object(smoke, "read_private_regular_file", return_value=b"config"), \
+                 mock.patch.object(smoke, "OwnedContinuationFrontend",
+                                   return_value=owner) as owner_type, \
+                 mock.patch.object(smoke, "_start_continuation_frontend",
+                                   return_value=(process, 100, digest)), \
+                 mock.patch.object(smoke, "sha256", return_value=digest), \
+                 mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
+                 mock.patch.object(smoke, "reset_guest_under_mask", side_effect=reset), \
+                 mock.patch.object(smoke, "wait_for_periodic_save_update",
+                                   side_effect=wait_update), \
+                 mock.patch.object(smoke, "running_retroarch_pids", return_value={process.pid}), \
+                 mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                 mock.patch.object(smoke, "_clean_exit_sram", return_value=clean_b):
+                keys_type.return_value.__enter__.return_value = keys
+                result = smoke._run_periodic_save_transaction(
+                    mock.Mock(timeout=45, witness=witness), root, {})
+
+            self.assertEqual(route_options, {
+                "state_route": False, "periodic_save": True,
+                "autosave_interval": 1,
+            })
+            make_seed.assert_called_once()
+            owner_type.assert_called_once()
+            owner.start.assert_called_once_with()
+            owner.ready.assert_called_once()
+            owner.quit.assert_called_once_with(45)
+            owner.cleanup.assert_called_once_with()
+            check_seed.assert_called_once_with(seed, initial_snapshot)
+            self.assertEqual(readers.call_args_list[0].kwargs["expected"], "A")
+            self.assertEqual(readers.call_args_list[1].kwargs["expected"], "B")
+            self.assertEqual(events, ["startup-neutral-frame", "reset-64",
+                                      "reset-128", "update-b-live", "clean-exit"])
+            self.assertEqual(result["seed"], seed)
+            self.assertEqual(result["seed_identity"], seed_identity)
+            self.assertEqual(result["seed_reader"], seed_reader)
+            self.assertEqual(result["startup"], startup)
+            self.assertEqual(result["periodic_update"], update)
+            self.assertEqual(result["writer"]["guest_branches"], ["A", "B"])
+            self.assertEqual(result["writer"]["initial_reset_epoch"], 2)
+            self.assertEqual(result["writer"]["reset_epoch"], 3)
+            self.assertEqual(result["fresh_reader"], reader)
+
+    def test_sram_seed_requires_live_a_witness_then_uses_policy_exit_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            savefiles = root / "savefiles"
+            savefiles.mkdir()
+            work = root / "sram-seed-seed"
+            writer = work / "writer"
+            config = writer / "retroarch.cfg"
+            process = mock.Mock(pid=4321, returncode=0)
+            owner = mock.Mock(process=process, deadline=100,
+                              config_digest=hashlib.sha256(b"config").hexdigest(),
+                              exit_code=0)
+            owner.start.return_value = owner
+            identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            keys = mock.Mock()
+            digest = hashlib.sha256(b"config").hexdigest()
+            options = {}
+            events = []
+            menu_calls = []
+            owner.quit.side_effect = lambda _timeout: events.append("quit") or 0
+            startup = {"first_video_sequence": 1, "observation_epoch": 1}
+            owner.ready.side_effect = lambda _invocation: events.append("startup") or startup
+            state = {"sram_outcome": "A", "container_sha256": "a" * 64}
+            persisted = {"status": "persisted", "bytes": 65536,
+                         "sha256": "b" * 64, "sram_outcome": "A"}
+
+            def work_tree(work_dir, save_root, **kwargs):
+                options.update(kwargs)
+                self.assertEqual(save_root, savefiles)
+                return config, work_dir / "captures"
+
+            def reset(*_args, **_kwargs):
+                events.append("reset")
+                return {"successful_video_sequence": 2,
+                        "sampled_mask": 64, "observation_epoch": 2,
+                        "reset_trigger_video_sequence": 1,
+                        "reset_action": "RetroArch Command > Reset"}
+
+            def save(*_args, **_kwargs):
+                events.append("save")
+                return [state]
+
+            with mock.patch.object(smoke, "_continuation_work_tree", side_effect=work_tree), \
+                 mock.patch.object(smoke, "OwnedContinuationFrontend",
+                                   return_value=owner) as owner_type, \
+                 mock.patch.object(smoke, "_start_continuation_frontend",
+                                   return_value=(process, 100, digest)), \
+                 mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
+                 mock.patch.object(smoke, "reset_guest_under_mask",
+                                   side_effect=reset) as reset_guest, \
+                 mock.patch.object(smoke, "_save_state_file", side_effect=save) as save_state, \
+                 mock.patch.object(smoke, "press_owned_menu_key",
+                                   side_effect=lambda _keys, code: menu_calls.append(code)), \
+                 mock.patch.object(smoke.time, "sleep"), \
+                 mock.patch.object(smoke, "sha256", return_value=digest), \
+                 mock.patch.object(smoke, "_clean_exit_sram", return_value=persisted):
+                keys_type.return_value.__enter__.return_value = keys
+                result = smoke._run_sram_seed_frontend(
+                    mock.Mock(timeout=45), base=root, run_id="seed",
+                    executable=Path("RetroArch"), core=Path("core"),
+                    content=Path("content"), observed_core=Path("observed"),
+                    identity=identity, observed_digest="c" * 64,
+                    witness=Path("witness"), witness_digest="d" * 64,
+                    content_digest="e" * 64, savefiles=savefiles)
+
+            self.assertEqual(options, {
+                "state_route": True, "periodic_save": False,
+                "autosave_interval": 0,
+            })
+            owner.ready.assert_called_once()
+            self.assertEqual(reset_guest.call_args.args[:4],
+                             (keys, 64, writer / "retroarch.log", process))
+            self.assertEqual(reset_guest.call_args.args[4],
+                             owner.ready.call_args.args[0])
+            self.assertEqual(reset_guest.call_args.args[5], 100)
+            self.assertEqual(reset_guest.call_args.kwargs,
+                             {"via_native_menu": True})
+            self.assertEqual(events, ["startup", "reset", "save", "quit"])
+            save_state.assert_called_once_with(
+                keys, writer / "retroarch.log", writer / "savestates", 1,
+                mock.ANY, process, 100, via_native_menu=True)
+            self.assertEqual(menu_calls, [])
+            owner_type.assert_called_once()
+            owner.start.assert_called_once_with()
+            owner.quit.assert_called_once_with(45)
+            owner.cleanup.assert_called_once_with()
+            self.assertEqual(result["pre_exit_sram_outcome"], "A")
+            self.assertEqual(result["pre_exit_state_sha256"], "a" * 64)
+            self.assertEqual(result["reset_trigger_video_sequence"], 1)
+            self.assertEqual(result["reset_action"], "RetroArch Command > Reset")
+            self.assertEqual(result["sha256"], persisted["sha256"])
+
+            owner.ready.side_effect = None
+            owner.ready.return_value = {"first_video_sequence": 1,
+                                        "observation_epoch": 1}
+            with mock.patch.object(smoke, "_continuation_work_tree", side_effect=work_tree), \
+                 mock.patch.object(smoke, "_start_continuation_frontend",
+                                   return_value=(process, 100, digest)), \
+                 mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
+                 mock.patch.object(smoke, "reset_guest_under_mask",
+                                   return_value={"successful_video_sequence": 2,
+                                                 "sampled_mask": 64,
+                                                 "observation_epoch": 2,
+                                                 "reset_trigger_video_sequence": 1,
+                                                 "reset_action": "RetroArch Command > Reset"}), \
+                 mock.patch.object(smoke, "_save_state_file",
+                                   return_value=[{**state, "sram_outcome": "B"}]), \
+                 mock.patch.object(smoke, "sha256", return_value=digest), \
+                 mock.patch.object(smoke, "_stop_continuation_frontend") as rejected_exit, \
+                 mock.patch.object(smoke, "frontend_returncode", return_value=0):
+                keys_type.return_value.__enter__.return_value = keys
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke._run_sram_seed_frontend(
+                        mock.Mock(timeout=45), base=root, run_id="wrong-seed",
+                        executable=Path("RetroArch"), core=Path("core"),
+                        content=Path("content"), observed_core=Path("observed"),
+                        identity=identity, observed_digest="c" * 64,
+                        witness=Path("witness"), witness_digest="d" * 64,
+                        content_digest="e" * 64, savefiles=savefiles)
+                rejected_exit.assert_not_called()
+
+    def test_continuation_exit_uses_configured_escape_command(self):
+        process = mock.Mock(pid=4321)
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
+             mock.patch.object(smoke, "press_owned_key") as press, \
+             mock.patch.object(smoke.time, "sleep") as sleep, \
+             mock.patch.object(smoke, "reap_frontend", return_value=0), \
+             mock.patch.object(smoke, "frontend_returncode", return_value=0), \
+             mock.patch.object(smoke, "running_retroarch_pids", return_value=set()), \
+             mock.patch.object(smoke, "request_frontend_quit") as app_quit:
+            keys_type.return_value.__enter__.return_value = "owned-keys"
+            result = smoke._stop_continuation_frontend(
+                process, smoke.EXPECTED_BUNDLE_IDENTIFIER, 5)
+        self.assertEqual(result, 0)
+        press.assert_called_once_with(
+            "owned-keys", smoke.QUIT_KEY_CODE, smoke.KEY_HOLD_SECONDS)
+        sleep.assert_called_once_with(smoke.KEY_GAP_SECONDS)
+        app_quit.assert_not_called()
+
+    def test_read_only_continuation_quit_uses_the_owned_application_identity(self):
+        process = mock.Mock(pid=4321)
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "request_frontend_quit", return_value=True) as app_quit, \
+             mock.patch.object(smoke, "frontend_returncode", return_value=0), \
+             mock.patch.object(smoke, "running_retroarch_pids", return_value=set()):
+            result = smoke._quit_continuation_application(
+                process, smoke.EXPECTED_BUNDLE_IDENTIFIER, 5)
+        self.assertEqual(result, 0)
+        app_quit.assert_called_once_with(
+            smoke.EXPECTED_BUNDLE_IDENTIFIER, process, 5)
+
+    def test_menu_key_pulses_leave_a_release_interval(self):
+        keys = object()
+        with mock.patch.object(smoke, "press_owned_key") as press, \
+             mock.patch.object(smoke.time, "sleep") as sleep:
+            smoke.press_owned_menu_key(keys, smoke.MENU_DOWN_KEY_CODE)
+        press.assert_called_once_with(
+            keys, smoke.MENU_DOWN_KEY_CODE, smoke.KEY_HOLD_SECONDS)
+        sleep.assert_called_once_with(smoke.KEY_GAP_SECONDS)
+
+    def test_quick_menu_undo_action_uses_the_pinned_direct_state_row_order(self):
+        keys = object()
+        with mock.patch.object(smoke, "press_owned_menu_key") as press, \
+             mock.patch.object(smoke.time, "sleep") as sleep:
+            smoke.activate_owned_menu_item(keys, smoke.UNDO_LOAD_MENU_DOWN_PRESSES)
+        press.assert_has_calls([
+            mock.call(keys, smoke.MENU_TOGGLE_KEY_CODE),
+            *[mock.call(keys, smoke.MENU_DOWN_KEY_CODE)
+              for _ in range(smoke.UNDO_LOAD_MENU_DOWN_PRESSES)],
+            mock.call(keys, smoke.MENU_CONFIRM_KEY_CODE),
+        ])
+        self.assertEqual(press.call_count, smoke.UNDO_LOAD_MENU_DOWN_PRESSES + 2)
+        sleep.assert_called_once_with(smoke.FOCUS_SETTLE_SECONDS)
+
+    def test_native_save_state_script_targets_the_owned_pid_and_pinned_menu_item(self):
+        script = smoke.native_save_state_menu_script(1234)
+        self.assertIn("unix id is 1234", script)
+        self.assertIn('menu bar item "Command" of menu bar 1', script)
+        self.assertIn('menu item "Save State" of menu 1 of menu item "Save State Options"', script)
+        self.assertIn("set dismissWindow to window 1", script)
+        self.assertIn("set dismissPosition to position of dismissWindow", script)
+        self.assertIn("set dismissSize to size of dismissWindow", script)
+        self.assertIn("click at {dismissX, dismissY}", script)
+        self.assertLess(script.index("set dismissPosition to position of dismissWindow"),
+                        script.index('click menu bar item "Command"'))
+        self.assertGreater(script.index("click at {dismissX, dismissY}"),
+                           script.index('menu item "Save State"'))
+        self.assertTrue(script.endswith("end tell"))
+        load_script = smoke.native_state_menu_script(1234, "Load State")
+        self.assertIn('menu item "Load State" of menu 1 of menu item "Save State Options"',
+                      load_script)
+        self.assertIn("click at {dismissX, dismissY}", load_script)
+        reset_script = smoke.native_reset_menu_script(1234)
+        self.assertIn('click commandMenuBarItem', reset_script)
+        self.assertIn('click menu item "Reset" of menu 1 of menu bar item "Command"',
+                      reset_script)
+        self.assertLess(reset_script.index("set dismissPosition to position of dismissWindow"),
+                        reset_script.index("click commandMenuBarItem"))
+        self.assertIn('"MENU_WINDOW_GEOMETRY="', reset_script)
+        self.assertIn('"RESET_MENU_CONFIRMED"', reset_script)
+        self.assertNotIn("click at {dismissX, dismissY}", reset_script)
+        self.assertGreater(reset_script.index("MENU_WINDOW_GEOMETRY="),
+                           reset_script.index('menu item "Reset"'))
+        self.assertTrue(reset_script.endswith("end tell"))
+        for invalid_pid in (0, -1, True, "1234"):
+            with self.subTest(pid=invalid_pid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.native_save_state_menu_script(invalid_pid)
+            with self.subTest(reset_pid=invalid_pid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.native_reset_menu_script(invalid_pid)
+        for invalid_action in ("Undo Load State", "", None, []):
+            with self.subTest(action=invalid_action), self.assertRaises(smoke.SmokeBlocked):
+                smoke.native_state_menu_script(1234, invalid_action)
+
+    def test_native_reset_samples_owned_process_while_menu_action_is_pending(self):
+        process = mock.Mock(pid=1234)
+        action = mock.Mock(returncode=0)
+        mouse_probe = {
+            "event_locations_global": [[486.0, 620.0], [486.0, 620.0]],
+            "pointer_readback": {"status": "read", "quartz_global": [486.0, 620.0]},
+            "owned_frontmost_after_click": True,
+        }
+        action.communicate.side_effect = [
+            subprocess.TimeoutExpired(["osascript"], 0.75),
+            (b"MENU_WINDOW_GEOMETRY=86,20,800,1200\nRESET_MENU_CONFIRMED\n", b""),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                 mock.patch.object(smoke, "frontmost_pid", return_value=1234), \
+                 mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=action) as popen, \
+             mock.patch.object(smoke, "post_owned_mouse_click") as dismiss, \
+                 mock.patch.object(smoke, "take_owned_process_sample",
+                                   return_value={"status": "sampled", "bytes": 100,
+                                                 "sha256": "a" * 64}) as sample, \
+                 mock.patch.object(smoke.time, "monotonic", side_effect=[1.0, 1.75]):
+                dismiss.return_value = mouse_probe
+                result = smoke.invoke_native_reset_menu(process, log=log)
+        self.assertEqual(result["activation"], "accessible menu-item click returned")
+        self.assertEqual(result["dismissal"], "frontmost-owned global HID click posted")
+        self.assertEqual(result["pending_sample"]["status"], "sampled")
+        self.assertEqual(result["mouse_event_probe"], mouse_probe)
+        focus.assert_called_once_with(process)
+        dismiss.assert_called_once_with(1234, 486, 620)
+        sample.assert_called_once_with(process, log.parent)
+        self.assertEqual(popen.call_args.args[0][:2], ["/usr/bin/osascript", "-e"])
+        action.communicate.assert_has_calls([
+            mock.call(timeout=smoke.RESET_PENDING_SAMPLE_DELAY_SECONDS),
+            mock.call(timeout=smoke.NATIVE_MENU_ACTION_TIMEOUT_SECONDS -
+                      smoke.RESET_PENDING_SAMPLE_DELAY_SECONDS),
+        ])
+
+    def test_native_reset_failure_keeps_a_path_redacted_apple_event_summary(self):
+        process = mock.Mock(pid=1234)
+        with tempfile.TemporaryDirectory() as temporary:
+            private_dir = Path(temporary) / "private-output"
+            private_dir.mkdir()
+            log = private_dir / "retroarch.log"
+            action = mock.Mock(returncode=1)
+            action.communicate.return_value = (
+                b"", f"System Events: missing menu {private_dir}/Command".encode())
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                 mock.patch.object(smoke, "frontmost_pid", return_value=1234), \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=action):
+                with self.assertRaises(smoke.SmokeBlocked) as raised:
+                    smoke.invoke_native_reset_menu(process, log=log)
+        summary = raised.exception.diagnostic["stderr_summary"]
+        self.assertIn("System Events: missing menu", summary)
+        self.assertNotIn(temporary, summary)
+
+    def test_pending_native_reset_takes_one_bounded_owned_process_sample(self):
+        process = mock.Mock(pid=1234)
+        log = Path("/private/tmp/writer/retroarch.log")
+        sampled_bytes = b"Process: RetroArch [1234]\nThread 0: runloop sample\n"
+
+        def sample_process(command, **kwargs):
+            Path(command[-1]).write_bytes(sampled_bytes)
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                 mock.patch.object(smoke, "read_frontend_log", return_value=b"running"), \
+                 mock.patch.object(smoke, "mvs_observation_epoch_count", return_value=1), \
+                 mock.patch.object(smoke.time, "monotonic",
+                                   side_effect=[0.0, 0.0, 0.1, 0.8]), \
+                 mock.patch.object(smoke.time, "sleep"), \
+                 mock.patch.object(smoke.subprocess, "run", side_effect=sample_process) as run:
+                result = smoke.sample_owned_process_if_reset_pending(
+                    log, 1, process, 5.0)
+        self.assertEqual(result["status"], "sampled")
+        self.assertEqual(result["bytes"], len(sampled_bytes))
+        self.assertEqual(result["sha256"], hashlib.sha256(sampled_bytes).hexdigest())
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][:4],
+                         ["/usr/bin/sample", "1234",
+                          str(smoke.RESET_PENDING_SAMPLE_SECONDS), "10"])
+        self.assertEqual(run.call_args.kwargs["timeout"],
+                         smoke.RESET_PENDING_SAMPLE_TIMEOUT_SECONDS)
+
+    def test_fresh_reader_state_capture_can_use_the_frontend_menu_action(self):
+        keys, process = object(), object()
+        saved_state = [{"name": "public-save.state", "mem_sha256": "b" * 64}]
+        with mock.patch.object(smoke, "invoke_native_save_state_menu") as save_menu, \
+             mock.patch.object(smoke, "press_owned_key") as hotkey, \
+             mock.patch.object(smoke, "_wait_continuation_event_count",
+                               return_value=[("S", (224113, 1, 2)),
+                                             ("R", (224113, 1, 2)),
+                                             ("F", (0, 0, 1, 1)),
+                                             ("S", (224113, 10, 20))]), \
+             mock.patch.object(smoke, "public_state_file_identity_snapshot",
+                               return_value={}) as snapshot, \
+             mock.patch.object(smoke, "wait_for_changed_public_state_files",
+                               return_value=(saved_state, ["public-save.state"])) as changed:
+            result = smoke._save_state_file(
+                keys, Path("retroarch.log"), Path("savestates"), 1, 0,
+                process, 10, via_native_menu=True, event_count=2)
+        self.assertEqual(result, saved_state)
+        save_menu.assert_called_once_with(process)
+        hotkey.assert_not_called()
+        self.assertTrue(saved_state[0]["save_file_changed"])
+        snapshot.assert_called_once_with(Path("savestates"))
+        self.assertEqual(changed.call_args.args[:4],
+                         (Path("savestates"), 1, 0, {}))
+
+    def test_periodic_save_requires_matching_pre_exit_file_mutation(self):
+        validate = smoke.validate_periodic_save_update
+        before = {"name": "public-save.srm", "size": 65536,
+                  "mtime_ns": 100, "sha256": "a" * 64, "sram_outcome": "A"}
+        after = {"name": "public-save.srm", "size": 65536,
+                 "mtime_ns": 200, "sha256": "b" * 64, "sram_outcome": "B"}
+        result = validate(before, after, owned_process_alive=True)
+        self.assertEqual(result["status"], "updated-before-exit")
+        controls = (
+            (before, after, False),  # exit-only change
+            (before, None, True),    # missing save file
+            (before, {**after, "sram_outcome": "A"}, True),  # wrong guest branch
+            (before, {**after, "sha256": before["sha256"]}, True),  # no byte change
+            (before, {**after, "name": "other.srm"}, True),  # different save identity
+            (before, {**after, "mtime_ns": before["mtime_ns"]}, True),
+        )
+        for original, current, alive in controls:
+            with self.subTest(current=current, alive=alive), self.assertRaises(smoke.SmokeBlocked):
+                validate(original, current, owned_process_alive=alive)
 
 
 class RetroArchSRAMPersistenceTests(unittest.TestCase):
@@ -521,6 +1268,82 @@ class RetroArchSRAMPersistenceTests(unittest.TestCase):
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.parse_frontend_save_ram_queries(
                 b"glueyneo: frontend queried MVS SAVE_RAM data\n")
+
+    def test_periodic_seed_identity_requires_actual_a_writeback_and_same_file(self):
+        validate = smoke.validate_periodic_seed_file
+        seed = {"status": "persisted", "bytes": 65536,
+                "sha256": "a" * 64, "sram_outcome": "A", "frontend_pid": 1234}
+        snapshot = {"name": "public-save.srm", "size": 65536,
+                    "mtime_ns": 100, "sha256": "a" * 64, "sram_outcome": "A"}
+        result = validate(seed, snapshot)
+        self.assertEqual(result["status"], "frontend-seed-verified")
+        self.assertEqual(result["seed_frontend_pid"], 1234)
+        controls = (
+            (None, snapshot),
+            ({**seed, "status": "not_written"}, snapshot),
+            ({**seed, "sram_outcome": "B"}, snapshot),
+            (seed, {**snapshot, "sram_outcome": "B"}),
+            (seed, {**snapshot, "sha256": "c" * 64}),
+            (seed, {**snapshot, "size": 1}),
+        )
+        for source, current in controls:
+            with self.subTest(source=source, current=current), self.assertRaises(smoke.SmokeBlocked):
+                validate(source, current)
+
+    def test_periodic_startup_neutral_frame_precedes_guest_write_input(self):
+        validate = smoke.validate_initial_neutral_guest_frame
+        records = [{"event_kind": "B", "sampled_mask": 0,
+                    "successful_video_sequence": 0},
+                   {"event_kind": "S", "sampled_mask": 0,
+                    "successful_video_sequence": 0},
+                   {"event_kind": "V", "sampled_mask": 0,
+                    "successful_video_sequence": 1},
+                   {"event_kind": "S", "sampled_mask": 0,
+                    "successful_video_sequence": 1},
+                   {"event_kind": "V", "sampled_mask": 0,
+                    "successful_video_sequence": 2}]
+        startup = validate(records)
+        self.assertEqual(startup["first_video_sequence"], 1)
+        self.assertEqual(startup["neutral_video_sequences"], [1, 2])
+        self.assertEqual(startup["neutral_completed_frames"], 2)
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate(records[:3])
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate([{**records[2], "sampled_mask": 64}])
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate([{**record, "sampled_mask": 64} if index == 1 else record
+                      for index, record in enumerate(records)])
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate([])
+
+    def test_shared_startup_wait_drains_two_distinct_neutral_video_polls(self):
+        first_poll = [
+            {"event_kind": "B", "sampled_mask": 0,
+             "successful_video_sequence": 0},
+            {"event_kind": "S", "sampled_mask": 0,
+             "successful_video_sequence": 0},
+            {"event_kind": "V", "sampled_mask": 0,
+             "successful_video_sequence": 1},
+        ]
+        second_poll = first_poll + [
+            {"event_kind": "S", "sampled_mask": 0,
+             "successful_video_sequence": 1},
+            {"event_kind": "V", "sampled_mask": 0,
+             "successful_video_sequence": 2},
+        ]
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "read_frontend_log", return_value=b"trace"), \
+             mock.patch.object(smoke, "parse_latest_mvs_input_epoch",
+                               side_effect=[first_poll, second_poll]) as parse, \
+             mock.patch.object(smoke, "mvs_observation_epoch_count", return_value=1), \
+             mock.patch.object(smoke.time, "monotonic",
+                               side_effect=[0.0, 0.0, 0.1]), \
+             mock.patch.object(smoke.time, "sleep"):
+            startup = smoke.wait_for_initial_neutral_guest_frame(
+                Path("retroarch.log"), object(), "invocation", 1.0)
+        self.assertEqual(parse.call_count, 2)
+        self.assertEqual(startup["neutral_video_sequences"], [1, 2])
+        self.assertEqual(startup["observation_epoch"], 1)
 
 
 class ActiveSceneObservationTests(unittest.TestCase):
@@ -644,6 +1467,32 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 mock.call(12,True,pid=4321), mock.call(124,False,pid=4321),
                 mock.call(124,True,pid=4321), mock.call(6,True,pid=4321)])
 
+    def test_appkit_pointer_readback_converts_to_quartz_global_coordinates(self):
+        result = subprocess.CompletedProcess(
+            args=["osascript"], returncode=0,
+            stdout="", stderr="GLUEYNEO_MOUSE_LOCATION=36.5,375.5,982\n")
+        with mock.patch.object(smoke.subprocess, "run", return_value=result) as run:
+            location = smoke.current_global_mouse_location()
+        self.assertEqual(location, {
+            "status": "read",
+            "appkit_lower_left": [36.5, 375.5],
+            "main_display_height": 982.0,
+            "quartz_global": [36.5, 606.5],
+        })
+        self.assertEqual(run.call_args.args[0][:3],
+                         ["/usr/bin/osascript", "-l", "JavaScript"])
+        self.assertEqual(run.call_args.kwargs["timeout"],
+                         smoke.POINTER_READBACK_TIMEOUT_SECONDS)
+
+    def test_appkit_pointer_readback_preserves_unavailable_status(self):
+        result = subprocess.CompletedProcess(
+            args=["osascript"], returncode=0, stdout="", stderr="connection denied")
+        with mock.patch.object(smoke.subprocess, "run", return_value=result):
+            location = smoke.current_global_mouse_location()
+        self.assertEqual(location["status"], "unavailable")
+        self.assertEqual(location["return_code"], 0)
+        self.assertEqual(len(location["stderr_sha256"]), 64)
+
     def test_owned_event_uses_pid_delivery_and_releases_native_event(self):
         services = mock.Mock()
         services.CGEventCreateKeyboardEvent.return_value = 123
@@ -655,12 +1504,15 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_owned_mouse_click_posts_globally_only_while_owned_process_is_frontmost(self):
         self.assertTrue(callable(getattr(smoke, "post_owned_mouse_click", None)),
-                        "owned window dismissal needs a process-targeted mouse helper")
+                        "owned window dismissal needs a frontmost-guarded click helper")
         services = mock.Mock()
         services.CGEventCreateMouseEvent.side_effect = [101, 102]
+        services.CGEventGetLocation.return_value = smoke._CGPoint(486.0, 620.0)
+        pointer = {"status": "read", "quartz_global": [486.0, 620.0]}
         with mock.patch.object(smoke, "_mouse_services", return_value=services), \
-             mock.patch.object(smoke, "frontmost_pid", return_value=4321) as frontmost:
-            smoke.post_owned_mouse_click(4321, 486, 620)
+             mock.patch.object(smoke, "frontmost_pid", return_value=4321) as frontmost, \
+             mock.patch.object(smoke, "current_global_mouse_location", return_value=pointer):
+            result = smoke.post_owned_mouse_click(4321, 486, 620)
 
         calls = services.CGEventCreateMouseEvent.call_args_list
         self.assertEqual([call.args[1] for call in calls],
@@ -674,9 +1526,67 @@ class ActiveSceneObservationTests(unittest.TestCase):
                          [mock.call(smoke.CG_HID_EVENT_TAP, 101),
                           mock.call(smoke.CG_HID_EVENT_TAP, 102)])
         services.CGEventPostToPid.assert_not_called()
-        frontmost.assert_called_once_with()
+        services.CGEventGetLocation.assert_has_calls([mock.call(101), mock.call(102)])
+        frontmost.assert_has_calls([mock.call(), mock.call()])
+        self.assertEqual(result, {
+            "event_locations_global": [[486.0, 620.0], [486.0, 620.0]],
+            "pointer_readback": pointer,
+            "owned_frontmost_after_click": True,
+            "pointer_matches_requested_global": True,
+        })
         self.assertEqual(services.CFRelease.call_args_list,
                          [mock.call(101), mock.call(102)])
+        with mock.patch.object(smoke, "_mouse_services") as unused_services, \
+             mock.patch.object(smoke, "frontmost_pid", return_value=999):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "not frontmost"):
+                smoke.post_owned_mouse_click(4321, 486, 620)
+        unused_services.assert_not_called()
+
+    def test_owned_mouse_click_rejects_focus_loss_after_posting(self):
+        services = mock.Mock()
+        services.CGEventCreateMouseEvent.side_effect = [101, 102]
+        services.CGEventGetLocation.return_value = smoke._CGPoint(486.0, 620.0)
+        with mock.patch.object(smoke, "_mouse_services", return_value=services), \
+             mock.patch.object(smoke, "frontmost_pid", side_effect=[4321, 9876]), \
+             mock.patch.object(smoke, "current_global_mouse_location",
+                               return_value={"status": "read", "quartz_global": [486.0, 620.0]}):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "lost foreground"):
+                smoke.post_owned_mouse_click(4321, 486, 620)
+
+    def test_owned_mouse_click_requires_matching_system_pointer_readback(self):
+        for pointer in (
+                {"status": "unavailable"},
+                {"status": "read", "quartz_global": [700.0, 220.0]}):
+            services = mock.Mock()
+            services.CGEventCreateMouseEvent.side_effect = [101, 102]
+            services.CGEventGetLocation.return_value = smoke._CGPoint(486.0, 620.0)
+            with self.subTest(pointer=pointer), \
+                 mock.patch.object(smoke, "_mouse_services", return_value=services), \
+                 mock.patch.object(smoke, "frontmost_pid", return_value=4321), \
+                 mock.patch.object(smoke, "current_global_mouse_location",
+                                   return_value=pointer):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "pointer did not confirm"):
+                    smoke.post_owned_mouse_click(4321, 486, 620)
+
+    def test_window_relative_point_maps_through_moved_window_geometry(self):
+        map_point = getattr(smoke, "window_relative_point_to_global", None)
+        self.assertTrue(callable(map_point),
+                        "window-relative clicks need an explicit global coordinate conversion")
+        self.assertEqual(
+            map_point((400, 120), (300, 100), (800, 600)),
+            (700, 220),
+        )
+        self.assertEqual(
+            map_point((400, 120), (500, 250), (800, 600)),
+            (900, 370),
+        )
+        for invalid in (
+                ((800, 120), (300, 100), (800, 600)),
+                ((400, 120), (300, 100), (0, 600)),
+                ((True, 120), (300, 100), (800, 600)),
+                ([400, 120], (300, 100), (800, 600))):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                map_point(*invalid)
 
     def test_owned_readback_error_is_not_treated_as_focus_loss(self):
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
@@ -813,6 +1723,17 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertIn('quit_press_twice = "false"', config)
             self.assertIn('input_pause_toggle = "p"', config)
             self.assertIn('input_frame_advance = "k"', config)
+            self.assertIn('input_exit_emulator = "escape"', config)
+            self.assertIn('save_file_compression = "false"', config)
+            for setting in (
+                    'quick_menu_show_resume_content = "false"',
+                    'quick_menu_show_restart_content = "false"',
+                    'quick_menu_show_close_content = "false"',
+                    'quick_menu_show_savestate_submenu = "false"',
+                    'quick_menu_show_save_load_state = "true"',
+                    'quick_menu_show_undo_save_load_state = "true"',
+                    'quick_menu_show_take_screenshot = "false"'):
+                self.assertIn(setting, config)
             for key in ("sort_savestates_enable", "sort_savefiles_enable",
                         "sort_savestates_by_content_enable", "sort_savefiles_by_content_enable"):
                 self.assertIn(f'{key} = "false"', config)
@@ -829,6 +1750,199 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertFalse(smoke.validate_active_config_destinations(
                 continuous, work, captures, savefiles=savefiles,
                 savestates=savestates, public_state=True))
+            for altered in (
+                    config.replace('input_exit_emulator = "escape"',
+                                   'input_exit_emulator = "nul"'),
+                    config.replace('save_file_compression = "false"',
+                                   'save_file_compression = "true"'),
+                    config.replace('quick_menu_show_savestate_submenu = "false"',
+                                   'quick_menu_show_savestate_submenu = "true"'),
+                    config.replace('quick_menu_show_undo_save_load_state = "true"',
+                                   'quick_menu_show_undo_save_load_state = "false"')):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    altered, work, captures, savefiles=savefiles,
+                    savestates=savestates, public_state=True))
+
+    def test_continuation_configs_enable_stdin_commands_without_network_listener(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            savefiles, savestates = root / "savefiles", root / "savestates"
+            for directory in (work, captures, savefiles, savestates):
+                directory.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True, stdin_commands=True, null_audio=True).read_text()
+            self.assertIn('stdin_cmd_enable = "true"', config)
+            self.assertIn('network_cmd_enable = "false"', config)
+            self.assertTrue(smoke.validate_active_config_destinations(
+                config, work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True, stdin_commands=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                config.replace('network_cmd_enable = "false"',
+                               'network_cmd_enable = "true"'),
+                work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True, stdin_commands=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                config.replace('stdin_cmd_enable = "true"',
+                               'stdin_cmd_enable = "false"'),
+                work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True, stdin_commands=True))
+
+    def test_frontend_stdin_command_sends_one_whitelisted_line_and_flushes(self):
+        stream = io.BytesIO()
+        process = mock.Mock(returncode=None, stdin=stream)
+        process.poll.return_value = None
+        result = smoke.send_frontend_stdin_command(process, "RESET")
+        self.assertEqual(stream.getvalue(), b"RESET\n")
+        self.assertEqual(result, {"command": "RESET", "bytes_written": 6})
+
+    def test_frontend_stdin_command_rejects_batching_and_closed_process(self):
+        process = mock.Mock(returncode=None, stdin=io.BytesIO())
+        process.poll.return_value = None
+        for invalid in ("RESET\nSAVE_STATE", "QUIT;RESET", "GET_STATUS path"):
+            with self.subTest(command=invalid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.send_frontend_stdin_command(process, invalid)
+        process.returncode = 0
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.send_frontend_stdin_command(process, "QUIT")
+
+    def test_owned_frontend_guest_commands_wait_for_shared_startup_readiness(self):
+        process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4321)
+        process.poll.return_value = None
+        process._glueyneo_require_guest_ready = True
+        process._glueyneo_guest_ready = False
+        process._glueyneo_cleanup_command_allowed = False
+        process._glueyneo_command_trace = []
+        owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.process = process
+        owner.startup = None
+        owner.log = Path("private.log")
+        owner.deadline = 10.0
+        startup = {"observation_epoch": 1}
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "startup readiness"):
+            smoke.send_frontend_stdin_command(process, "RESET")
+        with mock.patch.object(smoke, "wait_for_initial_neutral_guest_frame",
+                               return_value=startup) as wait_startup:
+            self.assertEqual(owner.ready("invocation"), startup)
+            self.assertEqual(owner.ready("invocation"), startup)
+        wait_startup.assert_called_once_with(
+            owner.log, process, "invocation", owner.deadline)
+        self.assertTrue(process._glueyneo_guest_ready)
+        smoke.send_frontend_stdin_command(process, "RESET")
+        self.assertEqual(process.stdin.getvalue(), b"RESET\n")
+
+    def test_owned_frontend_can_send_bounded_quit_when_startup_readiness_fails(self):
+        process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4322)
+        process.poll.return_value = None
+        process._glueyneo_require_guest_ready = True
+        process._glueyneo_guest_ready = False
+        process._glueyneo_cleanup_command_allowed = False
+        process._glueyneo_command_trace = []
+        owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.process = process
+        owner.identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+        owner.args = mock.Mock(timeout=45)
+        owner.exit_code = None
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "reap_frontend", return_value=0), \
+             mock.patch.object(smoke, "running_retroarch_pids", return_value=[]), \
+             mock.patch.object(owner, "close_stdin"):
+            owner.cleanup(preserve=False)
+        self.assertEqual(process.stdin.getvalue(), b"QUIT\n")
+        self.assertEqual(owner.exit_code, 0)
+        self.assertFalse(process._glueyneo_cleanup_command_allowed)
+
+    def test_owned_keyboard_input_is_blocked_before_startup_readiness(self):
+        process = mock.Mock(pid=4323)
+        process._glueyneo_require_guest_ready = True
+        process._glueyneo_guest_ready = False
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "preflight_keyboard_posting") as preflight:
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "startup readiness"):
+                smoke.HeldMVSKeys(process).__enter__()
+        preflight.assert_not_called()
+
+    def test_neutral_guest_audio_wait_requires_distinct_appended_records(self):
+        process = mock.Mock(returncode=None)
+        process.poll.return_value = None
+        frames = [
+            b"[libretro INFO] glueyneo: MVS audio frame: 21 128 202750 811 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+            b"[libretro INFO] glueyneo: MVS audio frame: 22 0 202750 811 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+            b"[libretro INFO] glueyneo: MVS audio frame: 23 0 202750 811 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+            b"[libretro INFO] glueyneo: MVS audio frame: 24 0 202750 811 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+        ]
+        baseline = b"prior log\n"
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[baseline] +
+                               [baseline + b"".join(frames[:index])
+                                for index in (1, 2, 3, 4)]), \
+             mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke.time, "sleep"):
+            result = smoke.wait_for_neutral_mvs_guest_frames(
+                Path("private.log"), process, len(baseline), 3,
+                time.monotonic() + 1)
+        self.assertEqual(result, [
+            {"frame": 22, "sampled_mask": 0},
+            {"frame": 23, "sampled_mask": 0},
+            {"frame": 24, "sampled_mask": 0},
+        ])
+
+    def test_undo_resume_release_waits_neutral_frames_without_retoggling_menu(self):
+        process = mock.Mock()
+        frames = [{"frame": sequence, "sampled_mask": 0}
+                  for sequence in (4, 6, 8)]
+        deadline = time.monotonic() + 1
+        baseline_size = 10
+        with mock.patch.object(smoke, "wait_for_neutral_mvs_guest_frames",
+                               return_value=frames) as wait_neutral:
+            result = smoke.wait_for_owned_quick_menu_release(
+                process, Path("private.log"), baseline_size, deadline)
+        self.assertEqual(result["closure"],
+                         "Undo Load State -> CMD_EVENT_RESUME -> retroarch_menu_running_finished(false)")
+        self.assertEqual(result["input_release_frames"], frames)
+        wait_neutral.assert_called_once_with(
+            Path("private.log"), process, baseline_size, 3, deadline)
+
+    def test_stdin_reply_failure_retains_bounded_exit_and_protocol_evidence(self):
+        output = b'startup\n[Command] Command "GET_STATUS" failed.\n'
+        with mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+             mock.patch.object(smoke, "frontend_returncode", return_value=1), \
+             mock.patch.object(smoke, "read_frontend_log", return_value=output), \
+             mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaises(smoke.SmokeBlocked) as captured:
+                smoke.wait_for_frontend_stdin_reply(
+                    Path("private-process.log"), command="GET_STATUS",
+                    previous_size=len(b"startup\n"), process=object(),
+                    deadline=time.monotonic() + 1)
+        self.assertEqual(captured.exception.stage, "input")
+        self.assertEqual(captured.exception.diagnostic["exit_code"], 1)
+        self.assertEqual(captured.exception.diagnostic["protocol_lines"],
+                         ['[Command] Command "GET_STATUS" failed.'])
+        self.assertEqual(captured.exception.diagnostic["stdout_bytes_after_request"],
+                         len(b'[Command] Command "GET_STATUS" failed.\n'))
+
+    def test_stdin_status_query_accepts_pinned_contentless_reply_without_newline(self):
+        output = b"prefix\nGET_STATUS CONTENTLESS"
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "read_frontend_log", return_value=output):
+            result = smoke.wait_for_frontend_stdin_reply(
+                Path("private-process.log"), command="GET_STATUS",
+                previous_size=len(b"prefix\n"), process=object(),
+                deadline=time.monotonic() + 1)
+        self.assertEqual(result, "GET_STATUS CONTENTLESS")
+
+    def test_focused_reset_state_requires_a_sram_but_allows_no_prior_save_read(self):
+        validate = getattr(smoke, "validate_focused_reset_state", None)
+        self.assertTrue(callable(validate),
+                        "focused control must distinguish startup readback from selected SRAM write")
+        result = validate({"sram_outcome": "A", "guest_readback": None,
+                          "container_sha256": "a" * 64})
+        self.assertEqual(result["sram_outcome"], "A")
+        self.assertIsNone(result["guest_readback"])
+        with self.assertRaises(smoke.SmokeBlocked):
+            validate({"sram_outcome": "B", "guest_readback": None,
+                      "container_sha256": "b" * 64})
 
     def test_fresh_config_has_explicit_classic_full_mask_mapping(self):
         with tempfile.TemporaryDirectory() as temporary:
