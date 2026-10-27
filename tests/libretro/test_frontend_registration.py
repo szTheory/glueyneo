@@ -45,6 +45,13 @@ EXPECTED_COMMANDS = {
     ),
 }
 REQUIRED_CASES = frozenset(EXPECTED_COMMANDS)
+FRONTEND_DOC_PATHS = {
+    "frontend": "docs/frontend-continuation.md",
+    "first_playable": "docs/first-playable-build.md",
+    "native_state": "docs/native-state.md",
+    "native_save": "docs/native-save.md",
+    "testing": "docs/testing.md",
+}
 
 
 def _fixture_registration() -> dict[str, object]:
@@ -229,6 +236,77 @@ class FrontendRegistrationTests(unittest.TestCase):
                                     stderr=subprocess.STDOUT, check=False, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn(required, result.stdout)
+
+    def test_current_frontend_contract_is_complete_and_mislabels_fail(self) -> None:
+        self.assertTrue(callable(getattr(VERIFY, "validate_frontend_documentation", None)),
+                        "frontend continuation documentation checker is required")
+        documents = {key: ((ROOT / path).read_text(encoding="utf-8")
+                           if (ROOT / path).is_file() else "")
+                     for key, path in FRONTEND_DOC_PATHS.items()}
+        self.assertGreater(VERIFY.validate_frontend_documentation(documents), 0)
+        mutations = (
+            ("frontend", "`RASTATE`", "`UNRELATED-CONTAINER`"),
+            ("frontend", "`GNSV`", "`GNST`"),
+            ("frontend", "block_sram_overwrite=false", "block_sram_overwrite=true"),
+            ("frontend", "Undo Load State", "Undo Save State"),
+            ("frontend", "65,536-byte", "64-byte"),
+            ("frontend", "emitted core callbacks", "displayed device output"),
+            ("native_state", "frontend-continuation.md", "removed-contract.md"),
+            ("native_save", "frontend-continuation.md", "removed-contract.md"),
+            ("first_playable", "frontend-continuation.md", "removed-contract.md"),
+        )
+        for key, expected, replacement in mutations:
+            candidate = dict(documents)
+            candidate[key] = candidate[key].replace(expected, replacement)
+            with self.subTest(document=key, mutation=expected), self.assertRaises(VERIFY.VerificationError):
+                VERIFY.validate_frontend_documentation(candidate)
+
+    def test_phase_provenance_and_private_content_mutations_fail_closed(self) -> None:
+        self.assertTrue(callable(getattr(VERIFY, "validate_frontend_phase_provenance", None)),
+                        "phase-specific frontend provenance checker is required")
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        self.assertGreater(VERIFY.validate_frontend_phase_provenance(manifest, ROOT), 0)
+        section = manifest["frontend_continuation"]
+        mutations = []
+        missing_source = copy.deepcopy(manifest)
+        missing_source["frontend_continuation"]["source_files"].pop()
+        mutations.append(missing_source)
+        stale_source = copy.deepcopy(manifest)
+        stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
+        mutations.append(stale_source)
+        private_bytes = copy.deepcopy(manifest)
+        private_bytes["frontend_continuation"]["selected_private_scene"]["content_bytes_committed"] = True
+        mutations.append(private_bytes)
+        private_hash = copy.deepcopy(manifest)
+        private_hash["frontend_continuation"]["selected_private_scene"]["media_sha256"] = "a" * 64
+        mutations.append(private_hash)
+        closed_global_debt = copy.deepcopy(manifest)
+        closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
+        mutations.append(closed_global_debt)
+        bad_ancestry = copy.deepcopy(manifest)
+        bad_ancestry["frontend_continuation"]["public_fixture_ancestry"]["recipe_origin_revision"] = "unknown"
+        mutations.append(bad_ancestry)
+        mislabelled_history = copy.deepcopy(manifest)
+        mislabelled_history["frontend_continuation"]["historical_results"]["phase05_original_regression"] = "passed"
+        mutations.append(mislabelled_history)
+        for candidate in mutations:
+            with self.subTest(section=candidate.get("frontend_continuation")), \
+                    self.assertRaises(VERIFY.VerificationError):
+                VERIFY.validate_frontend_phase_provenance(candidate, ROOT)
+        self.assertIn("source_files", section)
+
+    def test_documentation_and_provenance_modes_have_redacted_pass_receipts(self) -> None:
+        for mode, marker in (("docs", "FRONTEND_DOCS_RESULT"),
+                             ("provenance", "FRONTEND_PROVENANCE_RESULT")):
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "tests/libretro/test_frontend_registration.py"),
+                 "--build-dir", str(self.build_dir), "--mode", mode],
+                cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                check=False, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn(marker, result.stdout)
+            self.assertNotIn("/private/", result.stdout)
 
 
 def _run_registration(build_dir: Path) -> int:
