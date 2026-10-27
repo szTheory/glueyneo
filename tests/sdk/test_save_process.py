@@ -1554,15 +1554,20 @@ def _check_startup_read_outcomes(
                 for name, row in by_outcome.items()}
     for outcome, needles in {
         "missing": ("enoent", "zero-filled", "baseline unknown", "without import"),
-        "readable": ("regular", "exact-size", "validate the envelope", "import"),
+        "readable": ("regular", "exact-size", "validate the envelope", "import",
+                     "bad digest", "media identity"),
         "invalid": ("unreadable", "fifo", "nonblocking", "before reading",
-                    "wrong-size", "truncated", "trailing byte", "bad digest",
-                    "media-incompatible", "fail visibly", "fresh zero baseline"),
+                    "wrong-size", "truncated", "trailing byte",
+                    "fail visibly", "fresh zero baseline"),
         "not_applicable": ("writer",),
     }.items():
         for needle in needles:
             _docs_require(needle in row_text[outcome], "save.docs-host-order",
                           f"{path} row {outcome}: missing {needle!r}")
+    _docs_require("bad digest" not in row_text["invalid"] and
+                  "media-incompatible" not in row_text["invalid"],
+                  "save.docs-host-order",
+                  f"{path}: host-invalid row must not include core validation failures")
 
     source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_host.c").read_text(
         encoding="utf-8")

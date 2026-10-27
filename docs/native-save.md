@@ -164,7 +164,7 @@ format, integrity, profile, and media validation before any SRAM import.
 |---|---|---|
 | `missing` | Opening the selected slot returns `ENOENT` | Keep zero-filled SRAM, leave the baseline unknown, and run the guest without import |
 | `readable` | A regular slot has the exact-size envelope and a complete read/close | Validate the envelope; malformed or incompatible bytes, including a bad digest or media identity, fail visibly before import |
-| `invalid` | An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, has a trailing byte, has a bad digest, or is media-incompatible | Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline |
+| `invalid` | An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, or has a trailing byte | Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline |
 | `not_applicable` | A writer starts a new slot without reading a prior save | Start from zero-filled SRAM and write a new transaction |
 
 The reference reader assumes the selected save directory is trusted. It opens
