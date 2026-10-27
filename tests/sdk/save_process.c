@@ -603,6 +603,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                        int barrier_ordering, int obsolete_publication_control,
                        int disk_latest_branch_control,
                        int print_immutable_export,
+                       int expect_invalid_authoritative,
                        const char *stage_name, int stage_notify_fd,
                        int stage_release_fd,
                        const char *resolve_action,
@@ -618,6 +619,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         (obsolete_publication_control != 0 && writer == 0) ||
         (disk_latest_branch_control != 0 && writer != 0) ||
         (print_immutable_export != 0 && writer == 0) ||
+        (expect_invalid_authoritative != 0 &&
+         (writer != 0 || skip_import != 0)) ||
         (false_ack_control != 0 && barrier_ordering != 0) ||
         !load_guest(&instance)) {
         fputs("save.runner-setup failed\n", stderr);
@@ -703,7 +706,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         }
         (void)append_stage(stages, sizeof(stages),
                            startup_read == HOST_READ_MISSING ? "missing" : "read");
-        if (startup_read == HOST_READ_READY) {
+        if (startup_read == HOST_READ_READY &&
+            expect_invalid_authoritative == 0) {
             if (!corrupt_import_is_atomic(instance, save_bytes)) {
                 free(save_bytes);
                 gn_destroy(instance);
@@ -715,7 +719,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             if (gn_mvs_save_import_baseline_v1(instance, save_bytes,
                     GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail,
                     sizeof(detail)) != GN_STATUS_OK) {
-                fprintf(stderr, "save.baseline-import failed reason=%u (%s)\n",
+                fprintf(stderr, "save.baseline-import failed host-read=readable "
+                    "outcome=invalid reason=%u (%s)\n",
                     (unsigned)detail.reason,
                     gn_mvs_save_reason_string(detail.reason));
                 free(save_bytes);
@@ -1108,6 +1113,7 @@ int main(int argc, char **argv) {
     int obsolete_publication_control = 0;
     int disk_latest_branch_control = 0;
     int print_immutable_export = 0;
+    int expect_invalid_authoritative = 0;
     int stage_notify_fd = -1;
     int stage_release_fd = -1;
     save_host_faults faults;
@@ -1172,6 +1178,8 @@ int main(int argc, char **argv) {
             disk_latest_branch_control = 1;
         } else if (strcmp(argv[index], "--test-print-immutable-export") == 0) {
             print_immutable_export = 1;
+        } else if (strcmp(argv[index], "--test-control-invalid-authoritative") == 0) {
+            expect_invalid_authoritative = 1;
         } else if (strcmp(argv[index], "--resolve-uncertain") == 0 &&
                    index + 1 < argc) {
             resolve_action = argv[++index];
@@ -1194,7 +1202,7 @@ int main(int argc, char **argv) {
     return run_process(mode, use_b, save_path, skip_import, false_ack_control,
                        barrier_ordering, obsolete_publication_control,
                        disk_latest_branch_control, print_immutable_export,
-                       stage_name,
+                       expect_invalid_authoritative, stage_name,
                        stage_notify_fd, stage_release_fd, resolve_action,
                        &faults);
 }

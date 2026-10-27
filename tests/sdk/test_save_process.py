@@ -193,6 +193,7 @@ class SaveProcessTests(unittest.TestCase):
         false_ack_control: bool = False,
         disk_latest_branch_control: bool = False,
         print_immutable_export: bool = False,
+        expect_invalid_authoritative: bool = False,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -217,6 +218,8 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-control-disk-latest-branch")
         if print_immutable_export:
             command.append("--test-print-immutable-export")
+        if expect_invalid_authoritative:
+            command.append("--test-control-invalid-authoritative")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -512,7 +515,9 @@ class SaveProcessTests(unittest.TestCase):
             for label, malformed, expected_diagnostic in cases:
                 with self.subTest(case=label):
                     save_file.write_bytes(malformed)
-                    reader = self.run_child("read", "A", save_file)
+                    reader = self.run_child(
+                        "read", "A", save_file,
+                        expect_invalid_authoritative=True)
                     self.assertEqual(2, reader.returncode,
                                      reader.stdout + reader.stderr)
                     self.assertIn(expected_diagnostic, reader.stderr,
@@ -1551,7 +1556,8 @@ def _check_startup_read_outcomes(
         "missing": ("enoent", "zero-filled", "baseline unknown", "without import"),
         "readable": ("regular", "exact-size", "validate the envelope", "import"),
         "invalid": ("unreadable", "fifo", "nonblocking", "before reading",
-                    "wrong-size", "truncated", "fail visibly", "fresh zero baseline"),
+                    "wrong-size", "truncated", "trailing byte", "bad digest",
+                    "media-incompatible", "fail visibly", "fresh zero baseline"),
         "not_applicable": ("writer",),
     }.items():
         for needle in needles:
@@ -1573,6 +1579,31 @@ def _check_startup_read_outcomes(
                   "save.docs-host-order",
                   "host startup reader must reject nonregular files after nonblocking open")
 
+    malformed_headers, malformed_rows = _read_table(
+        documents[path], "Malformed authoritative target regressions", path,
+        "save.docs-host-order")
+    _docs_require(malformed_headers == ["Case", "Host read", "Core import", "Guest work"],
+                  "save.docs-host-order",
+                  f"{path}: malformed authoritative-target table headings changed")
+    malformed = {_clean_cell(row["Case"]): row for row in malformed_rows}
+    expected_cases = ["truncated", "trailing-byte", "bad-digest", "media-incompatible"]
+    _docs_require(list(malformed) == expected_cases and
+                  observations["invalid_authoritative_cases"] == expected_cases,
+                  "save.docs-host-order",
+                  f"{path}: malformed target cases differ from fresh-reader observations")
+    _docs_require(all("no" in malformed[case]["Guest work"].lower()
+                      for case in expected_cases) and
+                  all("not attempted" in malformed[case]["Core import"].lower()
+                      for case in expected_cases[:2]) and
+                  all("reject" in malformed[case]["Core import"].lower()
+                      for case in expected_cases[2:]) and
+                  all("invalid" in malformed[case]["Host read"].lower()
+                      for case in expected_cases[:2]) and
+                  all("readable" in malformed[case]["Host read"].lower()
+                      for case in expected_cases[2:]),
+                  "save.docs-host-order",
+                  f"{path}: malformed target rejection order differs from observed behavior")
+
     writer = observations["writers"][0]
     reader = observations["readers"][0]
     fresh = observations["fresh_slot_observation"]
@@ -1590,7 +1621,7 @@ def _check_startup_read_outcomes(
                   "save.authoritative-read failed outcome=invalid" in fifo["stderr"],
                   "save.docs-host-order",
                   "FIFO without a writer did not return the explicit invalid outcome before timeout")
-    return len(rows) + 3
+    return len(rows) + len(malformed_rows) + 3
 
 
 def _check_uncertain_transaction(
@@ -1616,7 +1647,7 @@ def _check_uncertain_transaction(
     for needle in ("process-interruption recovery is exercised", "pipe-gated live writer",
                    "distinct fresh reader", "ignores every orphan temp",
                    "six transition barriers", "save.disk-latest-branch",
-                   "do not prove power-loss survival"):
+                   "post-rename unresolved state", "do not prove power-loss survival"):
         _docs_require(needle in recovery_docs, "save.docs-host-order",
                       f"{path}: interruption evidence is missing {needle!r}")
 
@@ -1714,6 +1745,15 @@ def _check_uncertain_transaction(
                   stages[5:] == full_protocol,
                   "save.docs-host-order",
                   "forced post-rename uncertainty did not republish through the full protocol before ACK")
+    normalized_recovery_docs = " ".join(documents[path].lower().split())
+    retry_envelope = observations["uncertain_retry_envelope"]
+    _docs_require(retry_envelope["bytes"] == 65_632 and
+                  retry_envelope["exact_after_retry"] is True and
+                  retry_envelope["fresh_reader_value"] == EXPECTED["A"] and
+                  "entire immutable envelope" in normalized_recovery_docs and
+                  "fresh reader" in normalized_recovery_docs,
+                  "save.docs-host-order",
+                  "retry must compare the entire immutable envelope and validate it in a fresh reader")
     repeated = observations["uncertain_retry_after_repeated_failures"]
     _docs_require(observations["uncertain_retry_failure_count"] == 8 and
                   repeated["host_resolution"] == "retry" and
@@ -1722,7 +1762,6 @@ def _check_uncertain_transaction(
                   repeated["stages"] == observed["stages"],
                   "save.docs-host-order",
                   "repeated failed retries did not reset trace and preserve final successful order")
-    normalized_recovery_docs = " ".join(documents[path].lower().split())
     _docs_require("failed retry attempts reset their stage suffix" in
                   normalized_recovery_docs and
                   "stage recording is best-effort" in normalized_recovery_docs,
@@ -1741,6 +1780,14 @@ def _check_uncertain_transaction(
                   barrier["fresh_reader_value"] == EXPECTED["B"],
                   "save.docs-host-order",
                   "ordered restored branch B did not survive fresh-process recovery")
+    unresolved = observations["unresolved_barrier"]
+    _docs_require(unresolved["active"] == 0 and
+                  unresolved["publication_in_flight"] == 0 and
+                  unresolved["unresolved"] == 1 and
+                  unresolved["barrier_mask"] == (1 << 6) - 1 and
+                  unresolved["destroy_owner_preserved"] == 1,
+                  "save.docs-host-order",
+                  "post-rename unresolved state did not independently block all six transitions")
     obsolete = observations["obsolete_publication_control"]
     _docs_require(obsolete["assertion"] == "save.disk-latest-branch" and
                   obsolete["stale_ack_rejected"] == 1 and
@@ -1864,16 +1911,16 @@ def main() -> int:
     elif args.mode == "recovery":
         suite = unittest.TestSuite(
             SaveProcessTests(name) for name in (
-                "test_stage_gate_notifies_after_real_file_close",
                 "test_killed_stage_writers_recover_only_authoritative_target",
-                "test_host_barriers_serialize_old_a_before_restored_branch_b",
-                "test_obsolete_publication_control_fails_disk_latest_branch",
             )
         )
     elif args.mode == "barriers":
         suite = unittest.TestSuite(
             SaveProcessTests(name) for name in (
+                "test_stage_gate_notifies_after_real_file_close",
+                "test_host_barriers_serialize_old_a_before_restored_branch_b",
                 "test_unresolved_post_rename_transaction_blocks_all_transitions",
+                "test_obsolete_publication_control_fails_disk_latest_branch",
             )
         )
     elif args.mode == "process":

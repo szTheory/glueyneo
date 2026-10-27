@@ -1242,6 +1242,22 @@ if(GLUEYNEO_BUILD_TESTS)
     PROCESSORS 1
     RESOURCE_LOCK sdk_save_single_process
   )
+  if(APPLE)
+    add_test(NAME sdk_save_barriers
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_process.py
+              --mode barriers --runner $<TARGET_FILE:sdk_save_process>)
+  else()
+    add_test(NAME sdk_save_barriers COMMAND $<TARGET_FILE:sdk_save_process>
+             --mode barriers)
+    set_tests_properties(sdk_save_barriers PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+  set_tests_properties(sdk_save_barriers PROPERTIES
+    LABELS "sdk-save;barriers"
+    TIMEOUT 60
+    PROCESSORS 1
+    RESOURCE_LOCK sdk_save_single_process
+  )
   add_test(NAME sdk_save_api COMMAND sdk_save_test api)
   set_tests_properties(sdk_save_api PROPERTIES
     LABELS "sdk-save"

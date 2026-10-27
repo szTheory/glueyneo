@@ -163,8 +163,8 @@ format, integrity, profile, and media validation before any SRAM import.
 | Outcome | File condition | Startup behavior |
 |---|---|---|
 | `missing` | Opening the selected slot returns `ENOENT` | Keep zero-filled SRAM, leave the baseline unknown, and run the guest without import |
-| `readable` | A regular slot has the exact-size envelope and a complete read/close | Validate the envelope; malformed or incompatible bytes fail visibly before import |
-| `invalid` | An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, or has trailing bytes | Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline |
+| `readable` | A regular slot has the exact-size envelope and a complete read/close | Validate the envelope; malformed or incompatible bytes, including a bad digest or media identity, fail visibly before import |
+| `invalid` | An existing slot is unreadable, nonregular (including a FIFO), wrong-size, truncated, has a trailing byte, has a bad digest, or is media-incompatible | Open the selected path nonblocking and reject nonregular files before reading; fail visibly and never treat invalid data as a fresh zero baseline |
 | `not_applicable` | A writer starts a new slot without reading a prior save | Start from zero-filled SRAM and write a new transaction |
 
 The reference reader assumes the selected save directory is trusted. It opens
@@ -214,6 +214,14 @@ captured state, publishes branch B, and reads B in a new process. Its obsolete-p
 control bypasses the barrier and lands A after B; the disk assertion fails at
 `save.disk-latest-branch` even though the stale ACK remains rejected.
 
+The post-rename unresolved state has a separate failure gate, paused with
+`active=0` and `publication_in_flight=0`. All six transitions
+are probed again in that state, and destroy must return without clearing the
+owner handle. The retry control captures the entire immutable envelope
+(65,632 bytes) before failure, compares every byte and its SHA-256 digest after
+republication, checks the envelope digest, and imports the result in a distinct
+fresh reader.
+
 The stage supervisor allows at most one child, waits at most 15 seconds for a
 stage event or child completion, captures at most 1 MiB from each output stream,
 and reaps every child. These process results qualify only the observed local
@@ -244,6 +252,20 @@ executed or that the Darwin commit protocol is supported elsewhere.
 |---|---|---|
 | `retry` | Retain the original slot, bytes, receipt, and owner; republish those bytes through exclusive create, complete write, `F_FULLFSYNC`, checked file close, rename, directory sync and checked directory close; ACK that receipt last; never ACK from readback; reset failed-attempt trace suffixes | Unblocks only after the full publication protocol and exact receipt ACK succeed; otherwise remains blocked |
 | `discard` | Retain transaction state until the host explicitly chooses discard; do not ACK or claim the save committed | Allows deliberate shutdown after the host accepts unresolved data loss |
+
+## Malformed authoritative target regressions
+
+Fresh-reader processes test each existing malformed authoritative target. Wrong
+sizes are rejected by the host reader; exact-size bad-digest and incompatible
+media envelopes reach the core import validator. Every case exits visibly
+before guest output and is never treated as a missing slot or zero baseline.
+
+| Case | Host read | Core import | Guest work |
+|---|---|---|---|
+| `truncated` | Invalid: wrong-size envelope | Not attempted | No |
+| `trailing-byte` | Invalid: oversized envelope | Not attempted | No |
+| `bad-digest` | Readable exact-size file | Reject digest | No |
+| `media-incompatible` | Readable exact-size file | Reject media identity | No |
 
 The direct process witness verifies the table against its emitted host-stage
 trace, writer exit, fresh reader, shared media identity, and exact guest output.
