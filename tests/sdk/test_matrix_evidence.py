@@ -72,7 +72,7 @@ def sanitizer_failure_controls() -> None:
                 "compiler": {"id": "Clang", "version": "18.1.8"}}
     passing = {"lane": "asan-ubsan", "preset": "sdk-asan-ubsan", "status": "passed",
                "runtime_status": "passed", "startup_status": "passed",
-               "expected_tests": 10, "tests_passed": 10, "sdk_assertions": 100,
+               "expected_tests": 13, "tests_passed": 13, "sdk_assertions": 100,
                "compiler": {**identity["compiler"], "configuration": "Debug"}}
     native_path = "/" + "home/" + "private-account/runner.c"
     native_failure = (
@@ -119,8 +119,8 @@ def sanitizer_failure_controls() -> None:
                     mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess([], 1, wire)):
                 result, _ = verify_sdk.sanitizer_summary(identity)
         assert result["outcome"] == "fail"
-        assert result["cases"] == 10 and result["assertions"] == 100
-        assert result["attempted_tests"] == 10 + attempts
+        assert result["cases"] == 13 and result["assertions"] == 100
+        assert result["attempted_tests"] == 13 + attempts
         assert result["reported_failed_assertions"] == failed_assertions
         failure = result["failed"][0]
         assert failure["failed_tests"] == failed_tests and failure["stage"] == stage
