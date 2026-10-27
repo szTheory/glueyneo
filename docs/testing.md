@@ -94,6 +94,48 @@ video and PCM, guest results, and emulated time, with invalid-import atomicity
 and historical save-RAM address checks. Private inputs and their identities
 are not CI fixtures or public evidence.
 
+## Frontend continuation and recurring public coverage
+
+Run the public frontend boundary suite with:
+
+```sh
+python3 tools/verify_sdk.py --suite frontend
+```
+
+This entrypoint configures and builds `owned-debug`, checks the live CTest JSON
+for the nine required callback, state, save-RAM, observer, frontend-smoke, and
+registration tests, runs the named registration mutations, selects only those
+nine CTests, and verifies the installed public exports. It rejects an empty,
+partial, skipped, widened, or failed selection and binds the result to the
+current source/build identity. It does not run the broader native campaigns.
+The suite runs in the existing `linux-clang` matrix lane and uses its fail-safe
+changed-path classifier; it adds no frontend app,
+private scene, local qualification input, or GUI action to public CI.
+
+The selected private MVS continuation route is a separate local macOS check.
+It requires the already-authorized local content and scene contract and keeps
+state, captures, and the full report in ignored local storage. For example:
+
+```sh
+python3 tests/libretro/retroarch_smoke.py \
+  --retroarch "$GLUEYNEO_RETROARCH_APP" \
+  --core build/owned-debug/glueyneo_libretro.dylib \
+  --observed-core build/owned-debug/glueyneo_libretro_observed.dylib \
+  --content "$GLUEYNEO_PRIVATE_MVS_BUNDLE" \
+  --private-contract "$GLUEYNEO_PRIVATE_SCENE_CONTRACT" \
+  --witness build/owned-debug/sdk_state_process \
+  --continuation-route private-state \
+  --report "$GLUEYNEO_FRONTEND_WORK/private-state.json" \
+  --timeout 120
+```
+
+The route has a per-invocation timeout capped at 120 seconds. It does not keep
+a background watcher or lifetime observation counter. Run it sequentially with
+other work that rebuilds or uses the same adapter artifacts. A missing local
+input or unsupported host is reported as a narrow blocked/unknown outcome; it
+does not substitute a public fixture or turn the private route into CI
+coverage.
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:

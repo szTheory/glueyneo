@@ -138,14 +138,15 @@ class FrontendRegistrationTests(unittest.TestCase):
                 VERIFY.validate_frontend_ctest_registration(candidate)
 
     def test_zero_or_partial_ctest_output_cannot_pass(self) -> None:
-        positive = "".join(f"Start {i}: {name}\n{i}/9 Test #{i}: {name} Passed 0.01 sec\n"
+        positive = "".join(f"Start {i + 12}: {name}\n{i}/9 Test #{i + 12}: {name} Passed 0.01 sec\n"
                            for i, name in enumerate(sorted(REQUIRED_CASES), 1))
         positive += "100% tests passed out of 9\n"
         self.assertEqual(VERIFY.validate_frontend_ctest_output(positive)["cases"], 9)
         mutations = (
             "100% tests passed out of 0\n",
+            positive.replace("100% tests passed out of 9", "0% tests passed out of 9"),
             positive.replace("100% tests passed out of 9", "100% tests passed out of 8"),
-            positive.replace("Start 9:", "Start 8:", 1),
+            positive.replace("Start 21:", "Start 20:", 1),
             positive.replace(" Passed 0.01 sec", " ***Failed 0.01 sec", 1),
         )
         for candidate in mutations:
@@ -173,7 +174,8 @@ class FrontendRegistrationTests(unittest.TestCase):
         with self.assertRaises(VERIFY.VerificationError):
             VERIFY.validate_frontend_source_contract(cmake, smoke.replace("def run_private_state(", "def removed_private_state(", 1), observer, exports)
         with self.assertRaises(VERIFY.VerificationError):
-            VERIFY.validate_frontend_source_contract(cmake, smoke, observer.replace("mutated_state", "removed_control", 1), exports)
+            VERIFY.validate_frontend_source_contract(
+                cmake, smoke, observer.replace("accepts-actual-frontend-mem-payload", "removed_control", 1), exports)
         with self.assertRaisesRegex(SMOKE.SmokeBlocked, "requires state operations"):
             SMOKE.validate_continuation_operation_matrix(
                 "private-state", state_operations=True, autosave_interval=1)

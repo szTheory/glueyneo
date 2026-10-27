@@ -74,6 +74,61 @@ SAVE_SOURCE_PATHS = (
     "tests/sdk/test_save_registration.py", "tests/fixture/ORACLE.md",
     "tools/verify_sdk.py",
 )
+FRONTEND_REQUIRED_CASES = frozenset({
+    "libretro_callback", "libretro_audio_contract", "libretro_mvs_state_contract",
+    "libretro_mvs_save_ram_contract", "libretro_mvs_state_rejection",
+    "libretro_mvs_retention", "libretro_frontend_observer",
+    "qualification_frontend_smoke", "libretro_frontend_registration",
+})
+FRONTEND_REQUIRED_COMMANDS = {
+    "libretro_callback": ("libretro_callback_test", "public-playable.bin"),
+    "libretro_audio_contract": ("libretro_callback_test", "--sound", "public-sound-mvs.bin"),
+    "libretro_mvs_state_contract": ("libretro_callback_test", "--mvs-state", "public-save.gnmv"),
+    "libretro_mvs_save_ram_contract": ("libretro_callback_test", "--mvs-save-ram", "public-save.gnmv"),
+    "libretro_mvs_state_rejection": ("libretro_mvs_state_safety_test", "--state-rejection"),
+    "libretro_mvs_retention": ("libretro_mvs_state_safety_test", "--retention"),
+    "libretro_frontend_observer": (
+        "frontend_observer_test.py", "--harness", "libretro_frontend_observer_test",
+        "--production", "libretro_frontend_production_test", "--witness", "sdk_state_process",
+        "--bundle", "public-sound-mvs.bin",
+    ),
+    "qualification_frontend_smoke": (
+        "-m", "unittest", "discover", "-s", "tests/libretro", "-p", "test_retroarch_smoke.py",
+    ),
+    "libretro_frontend_registration": (
+        "test_frontend_registration.py", "--build-dir", "build/owned-debug",
+        "--mode", "registration",
+    ),
+}
+FRONTEND_CTEST_REGEX = (
+    r"^libretro_(callback|audio_contract|mvs_state_contract|mvs_save_ram_contract|"
+    r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration)$|"
+    r"^qualification_frontend_smoke$"
+)
+FRONTEND_SOURCE_PATHS = (
+    "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
+    "docs/testing.md", "src/libretro/libretro_core.c",
+    "tests/consumers/check_package.py", "tests/consumers/test_exports.py",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
+    "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
+    "tests/libretro/test_frontend_replay.py", "tests/libretro/test_retroarch_smoke.py",
+    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+)
+FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
+FRONTEND_CMAKE_LINK_SURFACE = frozenset({
+    '"$<$<LINK_LANGUAGE:C>:c++>"', '"$<$<LINK_LANGUAGE:C>:stdc++>"',
+    "${CMAKE_DL_LIBS}", "${target}", "Glueyneo::glueyneo", "Threads::Threads",
+    "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro", "glueyneo_libretro_observed",
+    "glueyneo_mvs_zlib", "glueyneo_runtime_static", "glueyneo_test", "glueyneo_unity",
+    "glueyneo_ym2610_candidate", "libretro_callback_test", "libretro_frontend_observer_test",
+    "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
+    "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
+    "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
+    "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
+    "sdk_state_mutation", "sdk_state_process", "sdk_state_test", "sound_consumer_reference",
+    "ym2610_admission_test", "z80_admission_test",
+})
 SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 13, "tsan": 3}
 
 CTEST_CASES = {
@@ -383,6 +438,170 @@ def run_generated_evidence_controls() -> tuple[int, int, list[dict[str, Any]], s
 
 def ctest_names(output: str) -> list[str]:
     return re.findall(r"(?m)^\s*Start\s+\d+:\s*(\S+)\s*$", output)
+
+
+def validate_frontend_ctest_registration(document: Any) -> dict[str, Any]:
+    """Require each source-backed frontend case exactly once with its intended command."""
+    tests = document.get("tests") if isinstance(document, dict) else None
+    if not isinstance(tests, list) or not tests:
+        raise VerificationError("frontend CTest registration is empty or malformed")
+    names: list[str] = []
+    rows: dict[str, dict[str, Any]] = {}
+    for row in tests:
+        if not isinstance(row, dict):
+            raise VerificationError("frontend CTest inventory contains a malformed test")
+        name = row.get("name")
+        if not isinstance(name, str) or not name.strip() or name in rows:
+            raise VerificationError("frontend CTest names are empty or duplicated")
+        names.append(name)
+        rows[name] = row
+    missing = FRONTEND_REQUIRED_CASES - set(names)
+    if missing:
+        raise VerificationError(f"frontend CTest inventory omitted required cases: {sorted(missing)}")
+    for name, expected in FRONTEND_REQUIRED_COMMANDS.items():
+        command = rows[name].get("command")
+        if (not isinstance(command, list) or not command or
+                any(not isinstance(token, str) or not token.strip() for token in command)):
+            raise VerificationError(f"frontend CTest command is empty or malformed: {name}")
+        normalized = set()
+        for token in command:
+            normalized.add(token)
+            normalized.add(token.replace("\\", "/").rsplit("/", 1)[-1])
+        if any(token not in normalized and
+               token.replace("\\", "/").rsplit("/", 1)[-1] not in normalized
+               for token in expected):
+            raise VerificationError(f"frontend CTest command is not source-backed: {name}")
+        if any(token in " ".join(command) for token in
+               ("--private-contract", "--continuation-route", "GLUEYNEO_FRONTEND_WORK",
+                "local/qualification/", "commercial")):
+            raise VerificationError(f"private frontend inputs reached public CTest: {name}")
+    return {"required_cases": sorted(FRONTEND_REQUIRED_CASES),
+            "inventory_count": len(names), "unique_names": len(set(names))}
+
+
+def validate_frontend_ctest_output(output: str) -> dict[str, Any]:
+    """Reject empty, skipped, duplicate, failed, or widened frontend CTest selections."""
+    total = ctest_denominator(output)
+    if total is None:
+        raise VerificationError("frontend CTest summary is missing or reports failures")
+    names = ctest_names(output)
+    start_rows = re.findall(r"(?m)^\s*Start\s+(\d+):\s*(\S+)\s*$", output)
+    result_rows = re.findall(
+        r"(?mi)^\s*(\d+)/(\d+)\s+Test\s+#(\d+):\s+(\S+)\s+.*?\b(Passed|Failed|Skipped|Timeout|Not Run)\b",
+        output,
+    )
+    parsed_results = [(int(position), int(denominator), int(test_id), name, status)
+                      for position, denominator, test_id, name, status in result_rows]
+    expected_positions = [(position, total) for position in range(1, total + 1)]
+    start_bindings = [(int(test_id), name) for test_id, name in start_rows]
+    result_bindings = [(test_id, name) for _, _, test_id, name, _ in parsed_results]
+    if (total != len(FRONTEND_REQUIRED_CASES) or len(names) != total or
+            len(set(names)) != total or set(names) != FRONTEND_REQUIRED_CASES or
+            len(start_rows) != total or len(set(start_bindings)) != total or
+            {name for _, name in start_bindings} != FRONTEND_REQUIRED_CASES or
+            len(parsed_results) != total or
+            [(position, denominator) for position, denominator, _, _, _ in parsed_results] != expected_positions or
+            len(set(result_bindings)) != total or set(result_bindings) != set(start_bindings) or
+            {name for _, _, _, name, _ in parsed_results} != FRONTEND_REQUIRED_CASES or
+            any(status != "Passed" for _, _, _, _, status in parsed_results)):
+        raise VerificationError("frontend CTest selection was empty, skipped, failed, or mismatched")
+    return {"cases": total, "named_tests": sorted(names),
+            "statuses": {name: status for _, _, _, name, status in parsed_results}}
+
+
+def validate_frontend_dependency_surface(cmake_source: str) -> int:
+    """Pin the complete CMake package and target-link surface against new dependencies."""
+    packages = set(re.findall(r"(?mi)^\s*find_package\(\s*([A-Za-z0-9_+.-]+)", cmake_source))
+    links: set[str] = set()
+    for block in re.findall(r"target_link_libraries\((.*?)\)", cmake_source, flags=re.S):
+        links.update(token for token in re.split(r"\s+", block.strip())
+                     if token and token not in {"PRIVATE", "PUBLIC", "INTERFACE"})
+    if packages != FRONTEND_CMAKE_PACKAGES:
+        raise VerificationError("frontend CMake package dependency surface changed")
+    if links != FRONTEND_CMAKE_LINK_SURFACE:
+        raise VerificationError("frontend CMake target/link dependency surface changed")
+    if re.search(r"(?i)FetchContent|ExternalProject_Add|CPMAddPackage|add_subdirectory\s*\(\s*third_party", cmake_source):
+        raise VerificationError("frontend CMake introduced an external package acquisition surface")
+    return 3
+
+
+def validate_frontend_source_contract(cmake_source: str, smoke_source: str,
+                                      observer_source: str, exports_source: str) -> None:
+    """Require named source-backed enforcement for continuation and public API claims."""
+    verifier_source = (ROOT / "tools/verify_sdk.py").read_text(encoding="utf-8")
+    cmake_anchor = re.search(
+        r"add_test\(NAME libretro_frontend_registration(?P<body>.*?)(?=\n\s*add_test\(|\Z)",
+        cmake_source, flags=re.S,
+    )
+    if (cmake_anchor is None or "test_frontend_registration.py" not in cmake_anchor.group("body") or
+            "--mode" not in cmake_anchor.group("body") or "registration" not in cmake_anchor.group("body") or
+            re.search(r"(?i)--private-contract|--continuation-route|GLUEYNEO_FRONTEND_WORK", cmake_anchor.group("body"))):
+        raise VerificationError("frontend registration test is missing or carries private route inputs")
+    required_smoke = (
+        "def run_private_state(args:", "PRIVATE_STATE_IDENTITY_FIELDS", "validate_private_state_identity",
+        "require_matching_frontend_mem(restored_mem, saved_mem)", "continuation_alignment(",
+        "nonzero_audio_samples", "nonzero_video_bytes", "private_paths.scan_public_value",
+        "failure_frames", "--private-contract", "args.timeout > 120",
+        "validate_continuation_operation_matrix(",
+    )
+    required_observer = (
+        'observations["restore"].get("state") == state', "mutated_state",
+        "accepts-actual-frontend-mem-payload", 'native_video == frame["video"] and native_audio == frame["audio"]',
+    )
+    required_exports = (
+        "test_rejects_private_test_symbols", "test_export_contract_rejects_extra_missing_and_private_names",
+        "test_installed_save_consumer_references_each_exported_function",
+    )
+    for source, required, label in ((smoke_source, required_smoke, "private continuation"),
+                                    (observer_source, required_observer, "observer negative controls"),
+                                    (exports_source, required_exports, "public export checks")):
+        missing = [token for token in required if token not in source]
+        if missing:
+            raise VerificationError(f"frontend {label} enforcement is missing: {missing}")
+    if ("def suite_frontend()" not in verifier_source or
+            'elif args.suite == "frontend"' not in verifier_source or
+            '"--preset", "owned-debug"' not in verifier_source or
+            "--show-only=json-v1" not in verifier_source or
+            "validate_frontend_ctest_output" not in verifier_source):
+        raise VerificationError("frontend suite omits its bounded build, membership, or focused CTest gates")
+    return None
+
+
+def validate_frontend_ci_contract(workflow_source: str) -> None:
+    """Require the public frontend suite only in the existing Linux clang job."""
+    occurrences = list(re.finditer(r"python3 tools/verify_sdk\.py --suite frontend", workflow_source))
+    if len(occurrences) != 1:
+        raise VerificationError("CI must invoke the frontend suite exactly once")
+    start = workflow_source.rfind("- name:", 0, occurrences[0].start())
+    end = workflow_source.find("\n      - ", occurrences[0].end())
+    block = workflow_source[start:end if end >= 0 else None]
+    required = ("if: matrix.lane == 'linux-clang'", "shell: bash", "python3 tools/verify_sdk.py --suite frontend")
+    if any(token not in block for token in required):
+        raise VerificationError("CI frontend suite is not attached to the existing Linux clang matrix lane")
+    if any(token in block for token in
+           ("GLUEYNEO_FRONTEND_WORK", "--private-contract", "--continuation-route", "local/qualification/")):
+        raise VerificationError("private scene, media, or GUI inputs reached public CI")
+    return None
+
+
+def frontend_source_identity(root: Path = ROOT) -> str:
+    """Hash the frontend implementation, public harness, build wiring, and verifier sources."""
+    rows = []
+    for relative in sorted(FRONTEND_SOURCE_PATHS):
+        path = root / relative
+        if not path.is_file():
+            raise VerificationError(f"frontend source identity input is missing: {relative}")
+        rows.append(relative.encode("utf-8") + b"\0" + evidence.sha256_file(path).encode("ascii") + b"\n")
+    return evidence.sha256_bytes(b"".join(rows))
+
+
+def require_frontend_evidence_identity_stable(source_before: str, source_after: str) -> None:
+    if (not isinstance(source_before, str) or not isinstance(source_after, str) or
+            re.fullmatch(r"[0-9a-f]{64}", source_before) is None or
+            re.fullmatch(r"[0-9a-f]{64}", source_after) is None):
+        raise VerificationError("frontend source identity is malformed")
+    if source_before != source_after:
+        raise VerificationError("frontend implementation or assertion sources changed during the suite")
 
 
 def marker_records(output: str, marker: str) -> list[dict[str, Any]]:
@@ -1739,6 +1958,85 @@ def suite_save() -> dict[str, Any]:
     }
 
 
+def suite_frontend() -> dict[str, Any]:
+    """Build the owned-debug adapter and run only the recurring public frontend boundary."""
+    started = time.monotonic()
+    source_identity = frontend_source_identity(ROOT)
+    configure_started = time.monotonic()
+    configure = run(["cmake", "--preset", "owned-debug"], timeout=300)
+    configure_seconds = round(time.monotonic() - configure_started, 6)
+    build_started = time.monotonic()
+    build = run(["cmake", "--build", "--preset", "owned-debug"], timeout=900)
+    build_seconds = round(time.monotonic() - build_started, 6)
+    build_dir = ROOT / "build/owned-debug"
+    inventory_result = run(["ctest", "--test-dir", str(build_dir), "--show-only=json-v1"], timeout=30)
+    try:
+        inventory = json.loads(inventory_result.stdout)
+    except json.JSONDecodeError as error:
+        raise VerificationError("frontend CTest membership output is malformed JSON") from error
+    registration = validate_frontend_ctest_registration(inventory)
+    require_frontend_evidence_identity_stable(source_identity, frontend_source_identity(ROOT))
+
+    registration_started = time.monotonic()
+    registration_result = run([
+        sys.executable, "tests/libretro/test_frontend_registration.py",
+        "--build-dir", str(build_dir), "--mode", "registration",
+    ], timeout=180)
+    registration_seconds = round(time.monotonic() - registration_started, 6)
+    registration_rows = re.findall(r"(?m)^FRONTEND_REGISTRATION_RESULT (\{.*\})$",
+                                   registration_result.stdout)
+    if len(registration_rows) != 1:
+        raise VerificationError("frontend registration controls omitted their positive result receipt")
+    try:
+        registration_counts = json.loads(registration_rows[0])
+    except json.JSONDecodeError as error:
+        raise VerificationError("frontend registration result receipt is malformed") from error
+    if (not isinstance(registration_counts, dict) or
+            not isinstance(registration_counts.get("tests"), int) or registration_counts["tests"] <= 0 or
+            not isinstance(registration_counts.get("assertions"), int) or registration_counts["assertions"] <= 0):
+        raise VerificationError("frontend registration controls emitted no positive denominator")
+
+    ctest_started = time.monotonic()
+    ctest = run([
+        "ctest", "--preset", "owned-debug", "--verbose", "--output-on-failure",
+        "--no-tests=error", "-R", FRONTEND_CTEST_REGEX,
+    ], timeout=900)
+    ctest_seconds = round(time.monotonic() - ctest_started, 6)
+    observed = validate_frontend_ctest_output(ctest.stdout)
+
+    exports_started = time.monotonic()
+    exports = run([sys.executable, "tests/consumers/test_exports.py"], timeout=120)
+    exports_seconds = round(time.monotonic() - exports_started, 6)
+    export_match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", exports.stdout)
+    if (export_match is None or int(export_match.group(1)) <= 0 or
+            not re.search(r"(?m)^OK(?: \(.*\))?$", exports.stdout)):
+        raise VerificationError("frontend public export controls omitted a passing positive denominator")
+    export_tests = int(export_match.group(1))
+
+    identity = evidence.current_identity(ROOT, "build/owned-debug")
+    require_frontend_evidence_identity_stable(source_identity, frontend_source_identity(ROOT))
+    return {
+        "suite": "frontend", "outcome": "pass", "identity": identity,
+        "frontend_source_identity_sha256": source_identity,
+        "ctest_cases": observed["cases"], "named_tests": observed["named_tests"],
+        "registration_inventory": registration,
+        "registration_tests": registration_counts["tests"],
+        "registration_assertions": registration_counts["assertions"],
+        "public_export_tests": export_tests,
+        "cases": observed["cases"] + export_tests,
+        "assertions": registration_counts["assertions"] + export_tests,
+        "critical_path_seconds": round(time.monotonic() - started, 6),
+        "stage_seconds": {"configure": configure_seconds, "build": build_seconds,
+                          "registration": registration_seconds, "ctest": ctest_seconds,
+                          "public_exports": exports_seconds},
+        "output_sha256": preserve_output("frontend-ctest", ctest.stdout),
+        "registration_output_sha256": evidence.sha256_bytes(registration_result.stdout.encode("utf-8")),
+        "exports_output_sha256": evidence.sha256_bytes(exports.stdout.encode("utf-8")),
+        "configure_output_sha256": evidence.sha256_bytes(configure.stdout.encode("utf-8")),
+        "build_output_sha256": evidence.sha256_bytes(build.stdout.encode("utf-8")),
+    }
+
+
 def suite_ci_policy() -> dict[str, Any]:
     results = []
     for test in ("tests/workflow/test_ci_policy.py", "tests/sdk/test_matrix_evidence.py"):
@@ -1790,7 +2088,7 @@ def suite_release_recovery() -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("evidence", "provenance", "baseline", "matrix",
+    parser.add_argument("--suite", choices=("evidence", "provenance", "baseline", "matrix", "frontend",
                                              "release-consumer", "release-recovery", "ci-policy", "public-content",
                                              "fuzz", "sanitizer", "state", "save", "all"), default="all")
     parser.add_argument("--lane", choices=evidence.REQUIRED_MATRIX_LANES)
@@ -1831,6 +2129,8 @@ def main() -> int:
             report = suite_state()
         elif args.suite == "save":
             report = suite_save()
+        elif args.suite == "frontend":
+            report = suite_frontend()
         else:
             report = suite_all()
         report["duration_seconds"] = round(time.monotonic() - start, 6)
