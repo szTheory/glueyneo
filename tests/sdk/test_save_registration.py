@@ -119,6 +119,16 @@ class SaveRegistrationTests(unittest.TestCase):
         with self.assertRaises(VERIFY.VerificationError):
             VERIFY.verify_save_fixture_rights(ROOT, overclaimed_oracle)
 
+    def test_suite_identity_guard_rejects_source_and_rights_drift(self) -> None:
+        self.assertIsNone(VERIFY.require_save_evidence_identity_stable(
+            "source-a", "source-a", "rights-a", "rights-a"))
+        with self.assertRaisesRegex(VERIFY.VerificationError, "sources changed"):
+            VERIFY.require_save_evidence_identity_stable(
+                "source-a", "source-b", "rights-a", "rights-a")
+        with self.assertRaisesRegex(VERIFY.VerificationError, "rights manifest changed"):
+            VERIFY.require_save_evidence_identity_stable(
+                "source-a", "source-a", "rights-a", "rights-b")
+
     def test_exact_case_and_positive_assertion_inventory(self) -> None:
         output, identity = self.ctest_output()
         observed = VERIFY.validate_save_ctest_output(

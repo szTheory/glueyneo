@@ -1695,11 +1695,23 @@ def darwin_filesystem_type(path: Path) -> str:
     raise VerificationError("Darwin filesystem observation could not resolve the mounted volume type")
 
 
+def require_save_evidence_identity_stable(
+    source_before: str, source_after: str,
+    rights_before: str, rights_after: str,
+) -> None:
+    if source_before != source_after:
+        raise VerificationError("save implementation or assertion sources changed during the suite")
+    if rights_before != rights_after:
+        raise VerificationError("save rights manifest changed during the suite")
+
+
 def suite_save() -> dict[str, Any]:
     """Run exact native save coverage and qualify the reference host only on Darwin."""
     started = time.monotonic()
     cold_build_seconds = ensure_debug_build()
     identity = evidence.current_identity(ROOT)
+    source_identity = save_source_identity(ROOT)
+    rights_identity = evidence.sha256_file(ROOT / "tests/fixture/rights-manifest.json")
     host_supported = sys.platform == "darwin"
     result = run([
         "ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
@@ -1731,7 +1743,7 @@ def suite_save() -> dict[str, Any]:
             raise VerificationError("save host observation omitted the 18-case fault matrix")
         observations.update({
             "host_identity": f"macOS {platform.mac_ver()[0]} / Darwin {platform.release()} / {filesystem}",
-            "save_source_identity_sha256": save_source_identity(ROOT),
+            "save_source_identity_sha256": source_identity,
             "guest_fixture_source_sha256": evidence.sha256_file(
                 ROOT / "tests/fixture/public_save_guest.c"),
             "build_identity": f"{compiler['id']} {compiler['version']}; Debug; SDK sanitizer NONE",
@@ -1768,6 +1780,9 @@ def suite_save() -> dict[str, Any]:
     if any(identity.get(field) != final_identity.get(field) for field in
            ("source_revision", "relevant_source_sha256", "working_tree_dirty")):
         raise VerificationError("relevant source changed during the save suite")
+    require_save_evidence_identity_stable(
+        source_identity, save_source_identity(ROOT),
+        rights_identity, evidence.sha256_file(ROOT / "tests/fixture/rights-manifest.json"))
     return {
         "suite": "save", "outcome": "pass", "label": SUITE_LABELS["save"],
         "ctest_cases": observed["cases"], "cases": observed["cases"],
@@ -1776,9 +1791,8 @@ def suite_save() -> dict[str, Any]:
         "host_qualification": observed["host_qualification"],
         "unsupported_host_cases": observed["unsupported_host_cases"],
         "host_measurements": host_measurements,
-        "save_source_identity_sha256": save_source_identity(ROOT),
-        "save_rights_manifest_sha256": evidence.sha256_file(
-            ROOT / "tests/fixture/rights-manifest.json"),
+        "save_source_identity_sha256": source_identity,
+        "save_rights_manifest_sha256": rights_identity,
         "save_source_files": list(SAVE_SOURCE_PATHS),
         "docs_assertions": doc_counts,
         "docs_assertion_count": sum(doc_counts.values()),
