@@ -282,9 +282,9 @@
       },
       {
         "path": "src/instance.c",
-        "sha256": "bfdd8090a9655917386decd408cf35bb3ab4ed4227c7b0ed6cbadd9f1f3a59b7",
-        "bytes": 310464,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314",
+        "sha256": "74621ba9f692e1c804b5ada63b5aecd603e046b695369073d568b137c3094cbe",
+        "bytes": 310597,
+        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
         "license": "MIT",
         "role": "Owned save implementation and lifecycle semantics."
       },
@@ -370,17 +370,17 @@
       },
       {
         "path": "tests/sdk/test_save_process.py",
-        "sha256": "2629c7aa84f0774761707fcd5b4dc4501d44861de68f79c4ae8d3e8fb6404581",
-        "bytes": 157524,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314",
+        "sha256": "caa7a94322275aee1335dda6ddbaac65903b7749135d85a50eff9cbcea493023",
+        "bytes": 157602,
+        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
         "license": "MIT",
         "role": "Process, fault, interruption and direct documentation assertion harness."
       },
       {
         "path": "tests/sdk/test_save_registration.py",
-        "sha256": "fe98059bab0793146f872ed7627ef4e12a4fa121655cc32690d084c5d347c3e7",
-        "bytes": 33644,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314",
+        "sha256": "e3fe6bcd293cf2fa110407487866b63b08c72a83276b328408a1f869d3662a75",
+        "bytes": 34269,
+        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
       },

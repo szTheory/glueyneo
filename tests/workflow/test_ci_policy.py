@@ -226,7 +226,7 @@ def main() -> int:
         "release App", "passed the archive checks and all three downloaded consumers before publishing",
         "PROJECT-D-50", "First-time fork approval and execution remain deferred and unverified",
         "python3 tools/verify_sdk.py --suite save", "7/7 named tests",
-        "2,180 reported", "881 direct documentation assertions", "226.956 seconds",
+        "2,182 reported", "881 direct documentation assertions", "235.110 seconds",
         "1,308", "Python assertion calls",
         "macOS 26.6.2 / Darwin", "25.6.0 / APFS",
     ):

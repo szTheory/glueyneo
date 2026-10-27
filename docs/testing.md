@@ -114,13 +114,13 @@ families; registration exercises missing, duplicate, extra, and appended
 contradiction mutations for each family (52 negative controls). It requires
 no human UAT.
 
-On this host the route passed 7/7 named tests (CTests) with 2,180 reported
+On this host the route passed 7/7 named tests (CTests) with 2,182 reported
 assertions and 881 direct documentation assertions; its measured critical
-path was 226.956 seconds, including a 19-test observation replay with 1,308
+path was 235.110 seconds, including a 19-test observation replay with 1,308
 Python assertion calls. The executed identity was macOS 26.6.2 / Darwin
 25.6.0 / APFS, AppleClang 21.0.0.21000101, Debug, with
 the SDK sanitizer disabled. The save source identity was
-`eda6ace7fea8dd6ccb5d45347d20c0252deadddbbf5e303f00c9a162238d3ab8`; the
+`ce644f7208a34527d22075858b31b0f13a8b5f64187225de7c5a8be5c1458ccd`; the
 separate guest source identity was
 `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d`. The
 measured host results cover 18 syscall-fault cases and 20 process-kill cases.
