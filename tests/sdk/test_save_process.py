@@ -191,6 +191,7 @@ class SaveProcessTests(unittest.TestCase):
         test_retry_fsync_failures: int = 0, fail_stage: str | None = None,
         short_write_limit: int = 0, interrupted_writes: int = 0,
         false_ack_control: bool = False,
+        disk_latest_branch_control: bool = False,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -211,6 +212,8 @@ class SaveProcessTests(unittest.TestCase):
             command.extend(("--test-interrupted-writes", str(interrupted_writes)))
         if false_ack_control:
             command.append("--test-control-false-ack")
+        if disk_latest_branch_control:
+            command.append("--test-control-disk-latest-branch")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -670,8 +673,12 @@ class SaveProcessTests(unittest.TestCase):
                         self.assertEqual(expected_disk, self._slot_value(save_file),
                                          f"save.recovery-authoritative-{stage_name}")
                     orphans = sorted(save_file.parent.glob(save_file.name + ".tmp.*"))
-                    self.assertLessEqual(len(orphans), 1,
-                                         f"save.recovery-one-orphan-bound-{stage_name}")
+                    expected_orphans = 0 if post_rename else 1
+                    self.assertEqual(expected_orphans, len(orphans),
+                                     f"save.recovery-orphan-count-{stage_name}")
+                    if stage_name in {"write", "file-fullfsync", "file-close"}:
+                        self.assertEqual("B", self._slot_value(orphans[0]),
+                                         f"save.recovery-valid-orphan-{stage_name}")
                     reader_value = expected_disk or "A"
                     reader = self.run_child("read", reader_value, save_file)
                     self.assertEqual(0, reader.returncode,
@@ -1295,11 +1302,22 @@ def _check_measurements(
     by_claim = {_clean_cell(row["Claim"]): row for row in rows}
     _docs_require(len(by_claim) == len(rows), "save.docs-measurements",
                   f"{path}: duplicate measurement rows")
+    recovery_cases = observations["recovery_kill_cases"]
+    recovery_stage_count = len({str(case["stage"]) for case in recovery_cases})
+    recovery_histories = {bool(case["prior_a"]) for case in recovery_cases}
+    recovery_scenarios = (
+        "first-create and A-to-B replacement"
+        if recovery_histories == {False, True}
+        else "incomplete first-create/replacement coverage"
+    )
     expected = {
         "fixture_bytes": str(observations["fixture_bytes"]),
         "fixture_sha256": str(observations["fixture_sha256"]),
         "shared_media_identity_a_b": "true" if observations["shared_media_identity"] else "false",
         "host_stage_trace": str(observations["host_stage_trace"]),
+        "process_interruption_stage_cases": str(
+            f"{len(recovery_cases)} ({recovery_stage_count} publication stages × "
+            f"{recovery_scenarios})"),
         "writer_reader_process_pairs": str(len(observations["writers"])),
         "child_timeout_bound_seconds": str(observations["child_timeout_seconds"]),
         "child_output_bound_bytes": str(observations["child_output_bound_bytes"]),
@@ -1593,9 +1611,10 @@ def _check_uncertain_transaction(
                   repeated["stages"] == observed["stages"],
                   "save.docs-host-order",
                   "repeated failed retries did not reset trace and preserve final successful order")
+    normalized_recovery_docs = " ".join(documents[path].lower().split())
     _docs_require("failed retry attempts reset their stage suffix" in
-                  documents[path].lower() and
-                  "stage recording is best-effort" in documents[path].lower(),
+                  normalized_recovery_docs and
+                  "stage recording is best-effort" in normalized_recovery_docs,
                   "save.docs-host-order",
                   f"{path}: retry trace must be observational and reset per failed attempt")
     _docs_require(discarded["host_resolution"] == "discard" and
@@ -1745,6 +1764,10 @@ def main() -> int:
             "test_syscall_fault_matrix_preserves_authoritative_history",
             "test_short_writes_and_eintr_publish_exact_bytes",
             "test_false_ack_control_fails_when_published_bytes_are_readable",
+            "test_stage_gate_notifies_after_real_file_close",
+            "test_killed_stage_writers_recover_only_authoritative_target",
+            "test_host_barriers_serialize_old_a_before_restored_branch_b",
+            "test_obsolete_publication_control_fails_disk_latest_branch",
         }
         suite = unittest.TestSuite(
             SaveProcessTests(name) for name in

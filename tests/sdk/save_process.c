@@ -433,6 +433,9 @@ static void print_observation(const char *mode,
                               const char *host_outcome,
                               const char *host_resolution,
                               const char *host_failed_stage,
+                              uint32_t barrier_probe_mask,
+                              int obsolete_stale_ack_rejected,
+                              const char *obsolete_publication_outcome,
                               const char *stages) {
     printf("SAVE_OBSERVATION {\"mode\":\"%s\",\"scope_bytes\":%zu,"
            "\"receipt_bytes\":%zu,\"info_bytes\":%zu,\"detail_bytes\":%zu,"
@@ -453,7 +456,9 @@ static void print_observation(const char *mode,
            "\"duplicate_ack_rejected\":%d,"
            "\"closed_import_rejected\":%d,\"startup_read_result\":\"%s\","
            "\"host_outcome\":\"%s\",\"host_resolution\":\"%s\","
-           "\"failed_stage\":\"%s\",\"stages\":\"%s\"}\n",
+           "\"failed_stage\":\"%s\",\"barrier_probe_mask\":%u,"
+           "\"obsolete_stale_ack_rejected\":%d,"
+           "\"obsolete_publication_outcome\":\"%s\",\"stages\":\"%s\"}\n",
         mode, sizeof(gn_mvs_save_scope_v1), sizeof(gn_mvs_save_receipt_v1),
         sizeof(gn_mvs_save_info_v1), sizeof(gn_mvs_save_detail_v1),
         GN_MVS_SAVE_ENVELOPE_V1_BYTES, GN_MVS_SAVE_HEADER_V1_BYTES,
@@ -469,7 +474,8 @@ static void print_observation(const char *mode,
         reset_preserved_sram, restore_branched, stale_ack_preserved_dirty,
         duplicate_ack_rejected, closed_import_rejected,
         host_read_outcome_name(startup_read), host_outcome, host_resolution,
-        host_failed_stage, stages);
+        host_failed_stage, barrier_probe_mask, obsolete_stale_ack_rejected,
+        obsolete_publication_outcome, stages);
 }
 
 static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
@@ -479,14 +485,119 @@ static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
     return 1;
 }
 
+typedef struct {
+    const char *target_stage;
+    int notify_fd;
+    int release_fd;
+    int failed;
+    int probe_barriers;
+    uint32_t barrier_mask;
+    save_host_context *transaction;
+    const uint8_t *state_bytes;
+    size_t state_length;
+} save_stage_gate;
+
+static uint32_t probe_host_transition_barriers(save_stage_gate *gate) {
+    if (gate == NULL || gate->transaction == NULL || gate->state_bytes == NULL ||
+        gate->state_length == 0u) return 0u;
+    uint32_t mask = 0u;
+    gn_state_detail_v1 state_detail;
+    memset(&state_detail, 0, sizeof(state_detail));
+    if (save_host_restore(gate->transaction, gate->state_bytes,
+            gate->state_length, &state_detail, sizeof(state_detail)) ==
+            GN_STATUS_INVALID_STATE) mask |= UINT32_C(1) << 0;
+
+    gn_mvs_save_scope_v1 scope;
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    if (new_scope(&scope) && save_host_renew_scope(gate->transaction, &scope,
+            sizeof(scope), &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE)
+        mask |= UINT32_C(1) << 1;
+
+    if (!save_host_change_slot(gate->transaction,
+                               "blocked-transition-slot.gnsave"))
+        mask |= UINT32_C(1) << 2;
+    if (!save_host_replace(gate->transaction,
+            gate->transaction->immutable_bytes,
+            gate->transaction->bytes_length, &gate->transaction->receipt,
+            gate->transaction->owner)) mask |= UINT32_C(1) << 3;
+
+    gn_mvs_save_lifecycle_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    memset(&detail, 0, sizeof(detail));
+    if (save_host_unload(gate->transaction,
+            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &result, sizeof(result),
+            &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE)
+        mask |= UINT32_C(1) << 4;
+
+    gn_instance *const original_owner = gate->transaction->owner;
+    memset(&result, 0, sizeof(result));
+    memset(&detail, 0, sizeof(detail));
+    if (save_host_destroy(gate->transaction,
+            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &result, sizeof(result),
+            &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE &&
+        gate->transaction->owner == original_owner)
+        mask |= UINT32_C(1) << 5;
+    return mask;
+}
+
+static int stage_write_all(int descriptor, const char *bytes, size_t length) {
+    size_t written = 0u;
+    unsigned attempts = 0u;
+    while (written < length && attempts < 8u) {
+        const ssize_t count = write(descriptor, bytes + written, length - written);
+        ++attempts;
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return 0;
+        written += (size_t)count;
+    }
+    return written == length;
+}
+
+static void save_stage_gate_callback(void *opaque, const char *stage) {
+    save_stage_gate *gate = (save_stage_gate *)opaque;
+    if (gate == NULL || gate->target_stage == NULL || stage == NULL ||
+        strcmp(stage, gate->target_stage) != 0) return;
+    if (gate->probe_barriers != 0)
+        gate->barrier_mask = probe_host_transition_barriers(gate);
+    const size_t stage_length = strlen(stage);
+    char message[64];
+    if (stage_length + 1u >= sizeof(message)) {
+        gate->failed = 1;
+        return;
+    }
+    memcpy(message, stage, stage_length);
+    message[stage_length] = '\n';
+    if (!stage_write_all(gate->notify_fd, message, stage_length + 1u)) {
+        gate->failed = 1;
+        return;
+    }
+    char release = '\0';
+    ssize_t count;
+    do {
+        count = read(gate->release_fd, &release, 1u);
+    } while (count < 0 && errno == EINTR);
+    if (count != 1 || release != 'R') gate->failed = 1;
+}
+
 static int run_process(const char *mode, int use_b, const char *save_path,
                        int skip_import, int false_ack_control,
+                       int barrier_ordering, int obsolete_publication_control,
+                       int disk_latest_branch_control,
+                       const char *stage_name, int stage_notify_fd,
+                       int stage_release_fd,
                        const char *resolve_action,
                        const save_host_faults *faults) {
     gn_instance *instance = NULL;
     const int writer = strcmp(mode, "write") == 0;
     if ((!writer && strcmp(mode, "read") != 0) || save_path == NULL ||
         strlen(save_path) >= 4096u ||
+        (stage_name != NULL && writer == 0) ||
+        (barrier_ordering != 0 && (writer == 0 ||
+                                   strcmp(stage_name, "file-close") != 0)) ||
+        (obsolete_publication_control != 0 && writer == 0) ||
+        (disk_latest_branch_control != 0 && writer != 0) ||
+        (false_ack_control != 0 && barrier_ordering != 0) ||
         !load_guest(&instance)) {
         fputs("save.runner-setup failed\n", stderr);
         return 2;
@@ -528,6 +639,18 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     memset(&receipt, 0, sizeof(receipt));
     host_pending_transaction pending_transaction;
     memset(&pending_transaction, 0, sizeof(pending_transaction));
+    save_stage_gate stage_gate;
+    memset(&stage_gate, 0, sizeof(stage_gate));
+    stage_gate.target_stage = stage_name;
+    stage_gate.notify_fd = stage_notify_fd;
+    stage_gate.release_fd = stage_release_fd;
+    stage_gate.probe_barriers = barrier_ordering;
+    stage_gate.transaction = &pending_transaction;
+    uint8_t *barrier_state = NULL;
+    size_t barrier_state_length = 0u;
+    uint32_t barrier_probe_mask = 0u;
+    int obsolete_stale_ack_rejected = 0;
+    host_commit_outcome obsolete_publication_outcome = HOST_COMMIT_NOT_COMMITTED;
     char host_resolution[16] = "none";
     int reset_preserved_sram = 0;
     int restore_branched = 0;
@@ -588,9 +711,34 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         }
     }
 
+    if (writer != 0 && barrier_ordering != 0) {
+        if (gn_state_capacity_v1(instance, &barrier_state_length) !=
+                GN_STATUS_OK || barrier_state_length == 0u) {
+            free(save_bytes);
+            gn_destroy(instance);
+            fputs("save.barrier-state-capacity failed\n", stderr);
+            return 4;
+        }
+        barrier_state = (uint8_t *)malloc(barrier_state_length);
+        size_t barrier_state_written = 0u;
+        if (barrier_state == NULL || gn_state_capture_v1(instance,
+                barrier_state, barrier_state_length,
+                &barrier_state_written, NULL, 0u) != GN_STATUS_OK ||
+            barrier_state_written != barrier_state_length) {
+            free(barrier_state);
+            free(save_bytes);
+            gn_destroy(instance);
+            fputs("save.barrier-state-capture failed\n", stderr);
+            return 4;
+        }
+        stage_gate.state_bytes = barrier_state;
+        stage_gate.state_length = barrier_state_length;
+    }
+
     uint8_t output[SAVE_OUTPUT_COUNT] = {0};
     int ok = guest_output(instance, output);
     if (!ok) {
+        free(barrier_state);
         free(save_bytes);
         gn_destroy(instance);
         fputs("save.runner-execution failed\n", stderr);
@@ -609,6 +757,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         if (ok) print_hex("save.writer-readback", written, sizeof(written));
     }
     if (!ok || !query_save(instance, &after_guest)) {
+        free(barrier_state);
         free(save_bytes);
         gn_destroy(instance);
         fputs("save.guest-write failed\n", stderr);
@@ -619,6 +768,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         if (!prepare_latest_export(instance, save_bytes, &receipt,
                 &after_export, &reset_preserved_sram, &restore_branched,
                 &stale_ack_preserved_dirty)) {
+            free(barrier_state);
             free(save_bytes);
             gn_destroy(instance);
             fputs("save.ownership-lineage failed\n", stderr);
@@ -626,12 +776,24 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         }
         if (!save_host_context_init(&pending_transaction, save_path, save_bytes,
                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &receipt, instance, faults)) {
+            free(barrier_state);
             free(save_bytes);
             gn_destroy(instance);
             fputs("save.transaction-setup failed\n", stderr);
             return 4;
         }
+        if (stage_name != NULL)
+            save_host_set_stage_callback(&pending_transaction,
+                save_stage_gate_callback, &stage_gate);
         outcome = save_host_commit(&pending_transaction);
+        barrier_probe_mask = stage_gate.barrier_mask;
+        if (stage_gate.failed != 0) {
+            free(barrier_state);
+            free(save_bytes);
+            gn_destroy(instance);
+            fputs("save.stage-gate failed\n", stderr);
+            return 5;
+        }
         if (false_ack_control != 0 && outcome != HOST_COMMIT_COMMITTED) {
             uint8_t readable[GN_MVS_SAVE_ENVELOPE_V1_BYTES];
             const save_host_read_outcome read_outcome =
@@ -641,6 +803,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                     sizeof(pending_transaction.receipt), &detail,
                     sizeof(detail)) == GN_STATUS_OK) {
                 fputs("ASSERTION FAILED save.no-false-ack\n", stderr);
+                free(barrier_state);
                 free(save_bytes);
                 gn_destroy(instance);
                 return 1;
@@ -660,6 +823,134 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             (void)query_save(instance, &after_ack);
         } else {
             after_ack = after_export;
+        }
+        if (barrier_ordering != 0 && outcome == HOST_COMMIT_COMMITTED) {
+            const uint32_t all_barriers = (UINT32_C(1) << 6) - 1u;
+            if (barrier_probe_mask != all_barriers) {
+                free(barrier_state);
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("save.transition-barrier-probe failed\n", stderr);
+                return 4;
+            }
+            gn_state_detail_v1 state_detail;
+            memset(&state_detail, 0, sizeof(state_detail));
+            if (save_host_restore(&pending_transaction, barrier_state,
+                    barrier_state_length, &state_detail,
+                    sizeof(state_detail)) != GN_STATUS_OK ||
+                gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_B) != GN_STATUS_OK) {
+                free(barrier_state);
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("save.restored-branch-b-setup failed\n", stderr);
+                return 4;
+            }
+            uint8_t branch_output[SAVE_OUTPUT_COUNT] = {0};
+            uint8_t expected_b[SAVE_OUTPUT_COUNT];
+            (void)expected_guest_output(1, expected_b);
+            if (!guest_output(instance, output) ||
+                !guest_save_readback(instance, branch_output) ||
+                memcmp(branch_output, expected_b, sizeof(branch_output)) != 0) {
+                free(barrier_state);
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("ASSERTION FAILED save.disk-latest-branch restored B guest output\n",
+                      stderr);
+                return 1;
+            }
+            gn_mvs_save_receipt_v1 branch_receipt;
+            memset(&branch_receipt, 0, sizeof(branch_receipt));
+            size_t branch_written = 0u;
+            if (gn_mvs_save_export_v1(instance, save_bytes,
+                    GN_MVS_SAVE_ENVELOPE_V1_BYTES, &branch_written,
+                    &branch_receipt, sizeof(branch_receipt), NULL, 0u) !=
+                    GN_STATUS_OK || branch_written !=
+                        GN_MVS_SAVE_ENVELOPE_V1_BYTES ||
+                !query_save(instance, &after_export)) {
+                free(barrier_state);
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("save.restored-branch-b-export failed\n", stderr);
+                return 4;
+            }
+            host_pending_transaction branch_transaction;
+            memset(&branch_transaction, 0, sizeof(branch_transaction));
+            if (!save_host_context_init(&branch_transaction, save_path,
+                    save_bytes, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                    &branch_receipt, instance, NULL) ||
+                save_host_commit(&branch_transaction) != HOST_COMMIT_COMMITTED ||
+                !query_save(instance, &after_ack)) {
+                free(barrier_state);
+                free(save_bytes);
+                gn_destroy(instance);
+                fputs("save.restored-branch-b-commit failed\n", stderr);
+                return 4;
+            }
+            outcome = HOST_COMMIT_COMMITTED;
+            if (obsolete_publication_control != 0) {
+                memset(&state_detail, 0, sizeof(state_detail));
+                if (save_host_restore(&branch_transaction, barrier_state,
+                        barrier_state_length, &state_detail,
+                        sizeof(state_detail)) != GN_STATUS_OK ||
+                    gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_A) != GN_STATUS_OK) {
+                    free(barrier_state);
+                    free(save_bytes);
+                    gn_destroy(instance);
+                    fputs("save.obsolete-control-branch-a-setup failed\n", stderr);
+                    return 4;
+                }
+                uint8_t old_output[SAVE_OUTPUT_COUNT] = {0};
+                uint8_t expected_a[SAVE_OUTPUT_COUNT];
+                (void)expected_guest_output(0, expected_a);
+                gn_mvs_save_receipt_v1 current_a_receipt;
+                memset(&current_a_receipt, 0, sizeof(current_a_receipt));
+                size_t current_a_written = 0u;
+                if (!guest_output(instance, output) ||
+                    !guest_save_readback(instance, old_output) ||
+                    memcmp(old_output, expected_a, sizeof(old_output)) != 0 ||
+                    gn_mvs_save_export_v1(instance, save_bytes,
+                        GN_MVS_SAVE_ENVELOPE_V1_BYTES, &current_a_written,
+                        &current_a_receipt, sizeof(current_a_receipt), NULL,
+                        0u) != GN_STATUS_OK || current_a_written !=
+                            GN_MVS_SAVE_ENVELOPE_V1_BYTES) {
+                    free(barrier_state);
+                    free(save_bytes);
+                    gn_destroy(instance);
+                    fputs("save.obsolete-control-branch-a-export failed\n", stderr);
+                    return 4;
+                }
+                host_pending_transaction obsolete_transaction;
+                memset(&obsolete_transaction, 0, sizeof(obsolete_transaction));
+                if (!save_host_context_init(&obsolete_transaction, save_path,
+                        save_bytes, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                        &receipt, instance, NULL)) {
+                    free(barrier_state);
+                    free(save_bytes);
+                    gn_destroy(instance);
+                    fputs("save.obsolete-control-transaction failed\n", stderr);
+                    return 4;
+                }
+                obsolete_publication_outcome =
+                    save_host_commit(&obsolete_transaction);
+                gn_mvs_save_detail_v1 stale_detail;
+                memset(&stale_detail, 0, sizeof(stale_detail));
+                const gn_status stale_status = gn_mvs_save_ack_v1(instance,
+                    &receipt, sizeof(receipt), &stale_detail,
+                    sizeof(stale_detail));
+                obsolete_stale_ack_rejected =
+                    stale_status == GN_STATUS_INVALID_STATE &&
+                    (stale_detail.reason == GN_MVS_SAVE_REASON_STALE_RECEIPT ||
+                     stale_detail.reason == GN_MVS_SAVE_REASON_RECEIPT_CONSUMED);
+                if (obsolete_publication_outcome !=
+                        HOST_COMMIT_OUTCOME_UNCERTAIN ||
+                    !obsolete_stale_ack_rejected) {
+                    free(barrier_state);
+                    free(save_bytes);
+                    gn_destroy(instance);
+                    fputs("save.obsolete-control-stale-ack failed\n", stderr);
+                    return 4;
+                }
+            }
         }
     } else {
         if (skip_import == 0 && startup_read == HOST_READ_READY) {
@@ -687,13 +978,20 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                       stale_ack_preserved_dirty, duplicate_ack_rejected,
                       closed_import_rejected,
                       writer != 0 ? host_outcome_name(outcome) : "not_applicable",
-        host_resolution,
-        writer != 0 ? pending_transaction.failed_stage : "",
-                      stages);
+                      host_resolution,
+                      writer != 0 ? pending_transaction.failed_stage : "",
+                      barrier_probe_mask, obsolete_stale_ack_rejected,
+                      host_outcome_name(obsolete_publication_outcome), stages);
+    if (obsolete_publication_control != 0 &&
+        obsolete_publication_outcome == HOST_COMMIT_OUTCOME_UNCERTAIN) {
+        fflush(stdout);
+        return 0;
+    }
     if (pending_transaction.unresolved != 0) {
         fputs("save.lifecycle-blocked: unresolved host transaction\n", stderr);
         for (;;) (void)sleep(1u);
     }
+    free(barrier_state);
     free(save_bytes);
     gn_destroy(instance);
 
@@ -703,7 +1001,9 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         if (startup_read == HOST_READ_MISSING)
             memset(expected, 0, sizeof(expected));
         if (memcmp(output, expected, sizeof(output)) != 0) {
-            fputs("ASSERTION FAILED save.guest-output expected=", stderr);
+            fputs(disk_latest_branch_control != 0
+                    ? "ASSERTION FAILED save.disk-latest-branch expected="
+                    : "ASSERTION FAILED save.guest-output expected=", stderr);
             for (size_t index = 0u; index < sizeof(expected); ++index)
                 fprintf(stderr, "%02x", expected[index]);
             fputs(" actual=", stderr);
@@ -745,15 +1045,43 @@ static int parse_fault_stage(const char *text, save_host_fault_stage *stage) {
     return 0;
 }
 
+static int parse_stage_name(const char *text) {
+    static const char *const names[] = {
+        "temp-created", "partial-write", "write", "file-fullfsync",
+        "file-close", "rename", "directory-open", "directory-fsync",
+        "directory-close", "protocol-complete", "ack"
+    };
+    for (size_t index = 0u; index < sizeof(names) / sizeof(names[0]); ++index)
+        if (text != NULL && strcmp(text, names[index]) == 0) return 1;
+    return 0;
+}
+
+static int parse_fd(const char *text, int *descriptor) {
+    if (text == NULL || descriptor == NULL) return 0;
+    char *end = NULL;
+    errno = 0;
+    const long parsed = strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || parsed < 0 ||
+        parsed > INT_MAX) return 0;
+    *descriptor = (int)parsed;
+    return 1;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-fixture") == 0)
         return write_fixture_file(argv[2]);
     const char *mode = NULL;
     const char *save_path = NULL;
     const char *resolve_action = NULL;
+    const char *stage_name = NULL;
     int use_b = 0;
     int skip_import = 0;
     int false_ack_control = 0;
+    int barrier_ordering = 0;
+    int obsolete_publication_control = 0;
+    int disk_latest_branch_control = 0;
+    int stage_notify_fd = -1;
+    int stage_release_fd = -1;
     save_host_faults faults;
     memset(&faults, 0, sizeof(faults));
     for (int index = 1; index < argc; ++index) {
@@ -798,6 +1126,22 @@ int main(int argc, char **argv) {
             faults.interrupted_writes = (unsigned)parsed;
         } else if (strcmp(argv[index], "--test-control-false-ack") == 0) {
             false_ack_control = 1;
+        } else if (strcmp(argv[index], "--test-stage-name") == 0 &&
+                   index + 1 < argc) {
+            stage_name = argv[++index];
+            if (!parse_stage_name(stage_name)) return 2;
+        } else if (strcmp(argv[index], "--test-stage-notify-fd") == 0 &&
+                   index + 1 < argc) {
+            if (!parse_fd(argv[++index], &stage_notify_fd)) return 2;
+        } else if (strcmp(argv[index], "--test-stage-release-fd") == 0 &&
+                   index + 1 < argc) {
+            if (!parse_fd(argv[++index], &stage_release_fd)) return 2;
+        } else if (strcmp(argv[index], "--test-barrier-ordering") == 0) {
+            barrier_ordering = 1;
+        } else if (strcmp(argv[index], "--test-control-obsolete-publication") == 0) {
+            obsolete_publication_control = 1;
+        } else if (strcmp(argv[index], "--test-control-disk-latest-branch") == 0) {
+            disk_latest_branch_control = 1;
         } else if (strcmp(argv[index], "--resolve-uncertain") == 0 &&
                    index + 1 < argc) {
             resolve_action = argv[++index];
@@ -813,8 +1157,14 @@ int main(int argc, char **argv) {
         }
     }
     if (mode == NULL || save_path == NULL) return 2;
+    if ((stage_name == NULL && (stage_notify_fd >= 0 || stage_release_fd >= 0)) ||
+        (stage_name != NULL && (stage_notify_fd < 0 || stage_release_fd < 0)) ||
+        (barrier_ordering != 0 && stage_name == NULL) ||
+        (obsolete_publication_control != 0 && barrier_ordering == 0)) return 2;
     return run_process(mode, use_b, save_path, skip_import, false_ack_control,
-                       resolve_action,
+                       barrier_ordering, obsolete_publication_control,
+                       disk_latest_branch_control, stage_name,
+                       stage_notify_fd, stage_release_fd, resolve_action,
                        &faults);
 }
 

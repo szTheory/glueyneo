@@ -68,6 +68,7 @@ typedef struct {
     unsigned temp_sequence;
     int active;
     int unresolved;
+    int publication_in_flight;
     int initial_fault_consumed;
 } save_host_context;
 
@@ -85,5 +86,22 @@ void save_host_set_stage_callback(save_host_context *transaction,
 save_host_outcome save_host_commit(save_host_context *transaction);
 save_host_outcome save_host_reconcile(save_host_context *transaction);
 int save_host_before_transition(const save_host_context *transaction);
+gn_status save_host_restore(save_host_context *transaction, const void *state,
+    size_t state_length, gn_state_detail_v1 *detail, size_t detail_size);
+gn_status save_host_renew_scope(save_host_context *transaction,
+    const gn_mvs_save_scope_v1 *scope, size_t scope_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+int save_host_change_slot(save_host_context *transaction, const char *slot);
+int save_host_replace(save_host_context *transaction,
+    const uint8_t *immutable_bytes, size_t bytes_length,
+    const gn_mvs_save_receipt_v1 *receipt, gn_instance *owner);
+gn_status save_host_unload(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
+gn_status save_host_destroy(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size);
 
 #endif

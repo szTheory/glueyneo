@@ -29,6 +29,13 @@ static int save_host_append_stage(save_host_context *transaction,
     return fits;
 }
 
+static void save_host_notify_stage(save_host_context *transaction,
+                                   const char *stage) {
+    if (transaction->stage_callback != NULL)
+        transaction->stage_callback(transaction->stage_callback_context,
+                                     stage);
+}
+
 static void save_host_failure(save_host_context *transaction,
                               const char *stage) {
     const size_t length = strlen(stage);
@@ -58,6 +65,7 @@ static int save_host_write_all(save_host_context *transaction,
     unsigned calls = 0u;
     unsigned interruptions = transaction->faults.interrupted_writes;
     int injected_zero_progress = zero_progress_once;
+    int partial_notified = 0;
     while (written < length && calls < SAVE_HOST_MAX_ATTEMPTS) {
         if (interruptions != 0u) {
             --interruptions;
@@ -76,6 +84,10 @@ static int save_host_write_all(save_host_context *transaction,
         if (count < 0 && errno == EINTR) continue;
         if (count <= 0) return 0;
         written += (size_t)count;
+        if (partial_notified == 0 && written < length) {
+            save_host_notify_stage(transaction, "partial-write");
+            partial_notified = 1;
+        }
     }
     return written == length;
 }
@@ -106,12 +118,8 @@ static int save_host_parent_path(const char *slot, char *directory,
 
 static save_host_outcome save_host_publish(save_host_context *transaction,
                                            int reconciliation) {
-    if (transaction->publish_attempts >= SAVE_HOST_MAX_ATTEMPTS) {
-        save_host_failure(transaction, "attempt-bound");
-        return reconciliation != 0 ? SAVE_HOST_OUTCOME_UNCERTAIN
-                                   : SAVE_HOST_NOT_COMMITTED;
-    }
-    ++transaction->publish_attempts;
+    if (transaction->publish_attempts != UINT_MAX)
+        ++transaction->publish_attempts;
     char directory[SAVE_HOST_SLOT_CAPACITY];
     char temporary[SAVE_HOST_SLOT_CAPACITY + 80u];
     if (!save_host_parent_path(transaction->slot, directory,
@@ -242,6 +250,8 @@ static save_host_outcome save_host_publish(save_host_context *transaction,
     }
     (void)save_host_append_stage(transaction, "directory-close");
 
+    save_host_notify_stage(transaction, "protocol-complete");
+
     if (save_host_injected_fault(transaction, SAVE_HOST_FAULT_ACK, "ack"))
         return SAVE_HOST_OUTCOME_UNCERTAIN;
     gn_mvs_save_detail_v1 detail;
@@ -323,7 +333,9 @@ save_host_outcome save_host_commit(save_host_context *transaction) {
         transaction->immutable_bytes == NULL || transaction->bytes_length !=
             GN_MVS_SAVE_ENVELOPE_V1_BYTES) return SAVE_HOST_NOT_COMMITTED;
     transaction->failed_stage[0] = '\0';
+    transaction->publication_in_flight = 1;
     transaction->outcome = save_host_publish(transaction, 0);
+    transaction->publication_in_flight = 0;
     transaction->unresolved =
         transaction->outcome == SAVE_HOST_OUTCOME_UNCERTAIN;
     if (transaction->outcome == SAVE_HOST_COMMITTED)
@@ -338,14 +350,13 @@ save_host_outcome save_host_reconcile(save_host_context *transaction) {
         transaction->unresolved == 0 || transaction->owner == NULL ||
         transaction->immutable_bytes == NULL || transaction->bytes_length !=
             GN_MVS_SAVE_ENVELOPE_V1_BYTES) return SAVE_HOST_OUTCOME_UNCERTAIN;
-    if (transaction->retry_attempts >= SAVE_HOST_MAX_ATTEMPTS) {
-        save_host_failure(transaction, "retry-bound");
-        return SAVE_HOST_OUTCOME_UNCERTAIN;
-    }
-    ++transaction->retry_attempts;
+    if (transaction->retry_attempts != UINT_MAX)
+        ++transaction->retry_attempts;
     const size_t stage_base = strlen(transaction->stages);
     transaction->failed_stage[0] = '\0';
+    transaction->publication_in_flight = 1;
     save_host_outcome outcome = save_host_publish(transaction, 1);
+    transaction->publication_in_flight = 0;
     if (outcome == SAVE_HOST_COMMITTED) {
         transaction->active = 0;
         transaction->unresolved = 0;
@@ -359,7 +370,74 @@ save_host_outcome save_host_reconcile(save_host_context *transaction) {
 }
 
 int save_host_before_transition(const save_host_context *transaction) {
-    return transaction == NULL || transaction->unresolved == 0;
+    return transaction == NULL || (transaction->active == 0 &&
+        transaction->publication_in_flight == 0 && transaction->unresolved == 0);
+}
+
+gn_status save_host_restore(save_host_context *transaction, const void *state,
+    size_t state_length, gn_state_detail_v1 *detail, size_t detail_size) {
+    if (transaction == NULL || transaction->owner == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
+    return gn_state_restore_v1(transaction->owner, state, state_length,
+                               detail, detail_size);
+}
+
+gn_status save_host_renew_scope(save_host_context *transaction,
+    const gn_mvs_save_scope_v1 *scope, size_t scope_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (transaction == NULL || transaction->owner == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
+    return gn_mvs_save_scope_renew_v1(transaction->owner, scope, scope_size,
+                                      detail, detail_size);
+}
+
+int save_host_change_slot(save_host_context *transaction, const char *slot) {
+    if (transaction == NULL || !save_host_before_transition(transaction) || slot == NULL ||
+        slot[0] == '\0' || strlen(slot) >= sizeof(transaction->slot))
+        return 0;
+    memcpy(transaction->slot, slot, strlen(slot) + 1u);
+    return 1;
+}
+
+int save_host_replace(save_host_context *transaction,
+    const uint8_t *immutable_bytes, size_t bytes_length,
+    const gn_mvs_save_receipt_v1 *receipt, gn_instance *owner) {
+    if (transaction == NULL || !save_host_before_transition(transaction) ||
+        immutable_bytes == NULL ||
+        bytes_length != GN_MVS_SAVE_ENVELOPE_V1_BYTES || receipt == NULL ||
+        owner == NULL) return 0;
+    transaction->immutable_bytes = immutable_bytes;
+    transaction->bytes_length = bytes_length;
+    transaction->receipt = *receipt;
+    transaction->owner = owner;
+    transaction->active = 1;
+    return 1;
+}
+
+gn_status save_host_unload(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (transaction == NULL || transaction->owner == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
+    return gn_unload_checked_v1(transaction->owner, policy, 1u, result,
+                                result_size, detail, detail_size);
+}
+
+gn_status save_host_destroy(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    if (transaction == NULL || transaction->owner == NULL)
+        return GN_STATUS_INVALID_ARGUMENT;
+    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
+    const gn_status status = gn_destroy_checked_v1(&transaction->owner,
+        policy, 1u, result, result_size, detail, detail_size);
+    if (status == GN_STATUS_OK) transaction->active = 0;
+    return status;
 }
 
 #else
@@ -406,6 +484,70 @@ save_host_outcome save_host_reconcile(save_host_context *transaction) {
 int save_host_before_transition(const save_host_context *transaction) {
     (void)transaction;
     return 1;
+}
+
+gn_status save_host_restore(save_host_context *transaction, const void *state,
+    size_t state_length, gn_state_detail_v1 *detail, size_t detail_size) {
+    (void)transaction;
+    (void)state;
+    (void)state_length;
+    (void)detail;
+    (void)detail_size;
+    return GN_STATUS_UNSUPPORTED_PROFILE;
+}
+
+gn_status save_host_renew_scope(save_host_context *transaction,
+    const gn_mvs_save_scope_v1 *scope, size_t scope_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    (void)transaction;
+    (void)scope;
+    (void)scope_size;
+    (void)detail;
+    (void)detail_size;
+    return GN_STATUS_UNSUPPORTED_PROFILE;
+}
+
+int save_host_change_slot(save_host_context *transaction, const char *slot) {
+    (void)transaction;
+    (void)slot;
+    return 0;
+}
+
+int save_host_replace(save_host_context *transaction,
+    const uint8_t *immutable_bytes, size_t bytes_length,
+    const gn_mvs_save_receipt_v1 *receipt, gn_instance *owner) {
+    (void)transaction;
+    (void)immutable_bytes;
+    (void)bytes_length;
+    (void)receipt;
+    (void)owner;
+    return 0;
+}
+
+gn_status save_host_unload(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    (void)transaction;
+    (void)policy;
+    (void)result;
+    (void)result_size;
+    (void)detail;
+    (void)detail_size;
+    return GN_STATUS_UNSUPPORTED_PROFILE;
+}
+
+gn_status save_host_destroy(save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy,
+    gn_mvs_save_lifecycle_result_v1 *result, size_t result_size,
+    gn_mvs_save_detail_v1 *detail, size_t detail_size) {
+    (void)transaction;
+    (void)policy;
+    (void)result;
+    (void)result_size;
+    (void)detail;
+    (void)detail_size;
+    return GN_STATUS_UNSUPPORTED_PROFILE;
 }
 
 #endif

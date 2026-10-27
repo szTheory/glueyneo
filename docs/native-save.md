@@ -194,12 +194,32 @@ remain blocked until one of those choices resolves the transaction. Failed
 retry attempts reset their stage suffix; stage recording is best-effort and
 cannot gate filesystem operations. A single resolution call is limited to 32
 actions, and a single publication is limited to 32 write and temporary-name
-attempts. These values live in process memory. Process-interruption recovery remains pending for Plan 05-03.
+attempts. A later explicit resolution call may try again. These values live in
+process memory.
 
-Retry stage recording is observational. Failed retry attempts reset their stage suffix.
-The host preserves the complete order for a later successful retry.
-Stage recording is best-effort and never gates directory sync, close, or ACK.
-Failed retries remain blocked; the host imposes no lifetime retry-attempt limit.
+Process-interruption recovery is exercised by a pipe-gated live writer and a
+distinct fresh reader. The parent terminates the writer after exclusive temp
+creation, partial and full writes, `F_FULLFSYNC`, checked temp close, rename,
+directory sync, checked directory close, protocol completion before ACK, and
+ACK. First-create and A-to-B replacement are checked at every stage. Before
+rename, the authoritative path remains absent or retains A; at and after rename,
+the tested APFS run exposes the complete B envelope. Fresh startup reads only
+the authoritative path and ignores every orphan temp, including a complete B
+envelope staged before rename.
+
+While a real writer is paused before rename, all six transition barriers reject
+state restore, save-scope renewal, slot change, transaction replacement,
+unload, and destroy. After the writer completes, the witness restores the
+captured state, publishes branch B, and reads B in a new process. Its obsolete-publication
+control bypasses the barrier and lands A after B; the disk assertion fails at
+`save.disk-latest-branch` even though the stale ACK remains rejected.
+
+The stage supervisor allows at most one child, waits at most 15 seconds for a
+stage event or child completion, captures at most 1 MiB from each output stream,
+and reaps every child. These process results qualify only the observed local
+Darwin filesystem and syscall stages. They do not prove power-loss survival,
+device failure behavior, hostile directory safety, or multi-writer conflict
+handling.
 
 The process target compiles a small unsupported stub on non-Darwin platforms,
 and CTest marks that host-protocol case skipped. This keeps POSIX file and
@@ -243,6 +263,7 @@ for the original guest and its emulator-only assertion ancestry.
 | `fixture_sha256` | measured | `9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690` |
 | `shared_media_identity_a_b` | measured | true |
 | `host_stage_trace` | measured | `temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack` |
+| `process_interruption_stage_cases` | measured | 20 (10 publication stages × first-create and A-to-B replacement) |
 | `writer_reader_process_pairs` | measured | 2 |
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
