@@ -51,6 +51,75 @@ class ActivePNGSnapshotTests(unittest.TestCase):
 
 
 class RetroArchStateContainerTests(unittest.TestCase):
+    @staticmethod
+    def _rastate(mem):
+        padding = bytes((-len(mem)) % 8)
+        return (b"RASTATE\x01" + b"MEM " + len(mem).to_bytes(4, "little") +
+                mem + padding + b"END " + bytes(4))
+
+    @staticmethod
+    def _mvs_state(save_bytes):
+        memory = bytearray(0x35000)
+        for offset, value in zip((0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF), save_bytes):
+            memory[0x10000 + offset] = value
+        sections = ((1, bytes(152)), (2, bytes(memory)), (3, bytes(2794)),
+                    (4, bytes(2781)), (5, bytes(1186)))
+        state = bytearray(72)
+        state[:4] = b"GNST"
+        state[4:8] = (1).to_bytes(4, "big")
+        state[8:12] = (72).to_bytes(4, "big")
+        state[16:20] = (1).to_bytes(4, "big")
+        state[20:24] = (1).to_bytes(4, "big")
+        state[24:28] = smoke.GNMV_PROFILE_MSX.to_bytes(4, "big")
+        state[28:32] = (2).to_bytes(4, "big")
+        state[64:68] = (5).to_bytes(4, "big")
+        for section_id, payload in sections:
+            state.extend(section_id.to_bytes(4, "big"))
+            state.extend(len(payload).to_bytes(4, "big"))
+            state.extend(payload)
+        state[12:16] = len(state).to_bytes(4, "big")
+        return bytes(state)
+
+    def test_save_guest_classifier_uses_measured_mvs_backup_ram_extent(self):
+        state_a = self._mvs_state((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        state_b = self._mvs_state((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+        self.assertEqual(len(state_a), 224113)
+        self.assertEqual(smoke.public_save_guest_sram_outcome(state_a), "A")
+        self.assertEqual(smoke.public_save_guest_sram_outcome(state_b), "B")
+        malformed = bytearray(state_a)
+        malformed[236:240] = (0x20000).to_bytes(4, "big")
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "memory section"):
+            smoke.extract_mvs_save_ram(bytes(malformed))
+
+    def test_unclassified_frontend_mem_is_retained_only_in_private_workspace(self):
+        native = self._mvs_state((0, 0, 0, 0, 0, 0))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            transaction = root / "transaction"
+            directory = transaction / "savestates"
+            directory.mkdir(parents=True, mode=0o700)
+            (directory / "public-save.state").write_bytes(self._rastate(native))
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "no expected public save-guest effects"):
+                smoke.public_state_files(directory, 1, started_ns=0)
+            retained = list(root.glob("unclassified-state-*.gnst"))
+            self.assertEqual(len(retained), 1)
+            self.assertEqual(smoke.read_private_regular_file(retained[0], len(native)), native)
+            self.assertEqual(retained[0].stat().st_mode & 0o777, 0o600)
+
+    def test_state_directory_reports_and_rejects_non_regular_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "states"
+            directory.mkdir()
+            (directory / "unexpected").mkdir()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "directory entry: unexpected"):
+                smoke.public_state_files(directory, 0, started_ns=0)
+            (directory / "unexpected").rmdir()
+            target = Path(temporary) / "outside-state"
+            target.write_bytes(b"private")
+            (directory / "linked").symlink_to(target)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "symbolic link entry: linked"):
+                smoke.public_state_files(directory, 0, started_ns=0)
+
     def test_extracts_the_exact_aligned_mem_payload(self):
         extract = getattr(smoke, "extract_rastate_mem", None)
         self.assertTrue(callable(extract), "public-state evidence needs a bounded RASTATE MEM extractor")
@@ -59,6 +128,224 @@ class RetroArchStateContainerTests(unittest.TestCase):
         container = (b"RASTATE\x01" + b"MEM " + struct.pack("<I", len(native)) + native +
                      padding + b"END " + bytes(4))
         self.assertEqual(extract(container), native)
+
+    def test_rastate_mem_rejects_duplicate_unknown_compressed_and_bad_padding(self):
+        native = b"GNST" + bytes(range(13))
+        padding = bytes((-len(native)) % 8)
+        mem = b"MEM " + struct.pack("<I", len(native)) + native + padding
+        valid = b"RASTATE\x01" + mem + b"END " + bytes(4)
+        mutations = (
+            valid[:-12] + mem + valid[-12:],
+            b"RASTATE\x01" + b"NOPE" + struct.pack("<I", 1) + b"x" * 8 + mem +
+            b"END " + bytes(4),
+            valid[:-12],
+            valid + b"extra",
+            valid[:8] + b"MEM " + struct.pack("<I", len(native)) + native +
+            b"\x01" + padding[1:] + b"END " + bytes(4),
+            b"RASTATE\x00" + valid[8:],
+        )
+        for mutation in mutations:
+            with self.subTest(size=len(mutation)):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.extract_rastate_mem(mutation)
+
+
+class MVSObserverEpochTests(unittest.TestCase):
+    def test_counts_only_complete_frontend_prefixed_begin_records(self):
+        count = getattr(smoke, "mvs_observation_epoch_count", None)
+        self.assertTrue(callable(count), "reset-driven guest input needs an observable new MVS epoch")
+        log = (
+            b"[INFO] glueyneo: mvs B 0 0 0 0\n"
+            b"[INFO] glueyneo: mvs S 1 64 0 0\n"
+            b"[libretro INFO] glueyneo: mvs B 0 0 0 0\n"
+            b"noise glueyneo: mvs B 0 0 0 0\n"
+            b"[INFO] glueyneo: mvs B 0 0 0 0"
+        )
+        self.assertEqual(count(log), 2)
+
+    def test_epoch_counter_rejects_unbounded_or_nonbyte_logs(self):
+        count = getattr(smoke, "mvs_observation_epoch_count", None)
+        self.assertTrue(callable(count), "reset-driven guest input needs an observable new MVS epoch")
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "log exceeds"):
+            count(b"x" * (smoke.MVS_FRONTEND_LOG_LIMIT + 1))
+        with self.assertRaises(smoke.SmokeBlocked):
+            count("not bytes")
+
+
+class RetroArchContinuationLogTests(unittest.TestCase):
+    @staticmethod
+    def records():
+        prefix = b"glueyneo: continuation "
+        restored_state = RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        lines = [prefix + f"S {len(restored_state)} 2 200".encode(),
+                 prefix + f"R {len(restored_state)} 3 300".encode()]
+        for offset in range(0, len(restored_state), smoke.CONTINUATION_CHUNK_BYTES):
+            chunk = restored_state[offset:offset + smoke.CONTINUATION_CHUNK_BYTES]
+            lines.append(prefix + f"M 0 {offset} ".encode() + chunk.hex().encode())
+        for frame in range(4):
+            lines.append(prefix + f"F {frame} {frame} {(frame + 1) * 100} 2".encode())
+            for kind, data in (("V", bytes(smoke.CONTINUATION_VIDEO_BYTES)),
+                               ("A", bytes(8))):
+                for offset in range(0, len(data), smoke.CONTINUATION_CHUNK_BYTES):
+                    chunk = data[offset:offset + smoke.CONTINUATION_CHUNK_BYTES]
+                    lines.append(prefix + f"{kind} {frame} {offset} ".encode() +
+                                 chunk.hex().encode())
+        lines.append(prefix + b"E 4")
+        return lines
+
+    @staticmethod
+    def witness_trace(frames):
+        trace = bytearray(b"GNFO" + struct.pack(">II", 1, 4))
+        prior_cycles = 0
+        for frame in frames:
+            audio_bytes = len(frame["audio"])
+            trace.extend(struct.pack(">IQIII", frame["input_mask"],
+                                     frame["cycle_delta"] - prior_cycles,
+                                     frame["audio_frames"],
+                                     len(frame["video"]), audio_bytes))
+            trace.extend(frame["video"])
+            trace.extend(frame["audio"])
+            prior_cycles = frame["cycle_delta"]
+        return bytes(trace)
+
+    def test_raw_observer_window_parses_exactly_four_frames(self):
+        parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
+        self.assertEqual(parsed["capture"]["completed_frames"], 2)
+        self.assertEqual(parsed["restore"]["completed_frames"], 3)
+        self.assertEqual(parsed["restore"]["state"], RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        self.assertEqual(len(parsed["frames"]), 4)
+        self.assertEqual(len(parsed["frames"][0]["video"]), smoke.CONTINUATION_VIDEO_BYTES)
+        self.assertEqual(parsed["frames"][3]["input_mask"], 3)
+
+    def test_failed_live_continuation_trace_is_retained_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "transaction").mkdir(mode=0o700)
+            log = root / "transaction" / "retroarch.log"
+            log.write_bytes(b"[libretro INFO] glueyneo: continuation F 0 1 2 0\n")
+            smoke.preserve_continuation_failure_log(root, log)
+            retained = root / "continuation-failure.log"
+            self.assertEqual(retained.read_bytes(), log.read_bytes())
+            self.assertEqual(retained.stat().st_mode & 0o777, 0o600)
+
+
+    def test_raw_observer_window_accepts_pinned_frontend_log_prefixes(self):
+        log = b"\n".join(b"[INFO] " + line for line in self.records()) + b"\n"
+        parsed = smoke.parse_continuation_observations(log)
+        self.assertEqual(parsed["restore"]["state"], RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        self.assertEqual([frame["input_mask"] for frame in parsed["frames"]], [0, 1, 2, 3])
+
+    def test_frontend_load_undo_capture_may_share_the_restore_boundary(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 3 300".encode())
+        records[2] = prefix + f"R {size} 3 300".encode()
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(len(parsed["captures"]), 2)
+        self.assertEqual(parsed["captures"][-1]["completed_frames"],
+                         parsed["restore"]["completed_frames"])
+
+    def test_public_save_route_compares_exact_silent_output(self):
+        parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
+        comparison = smoke.compare_frontend_trace(self.witness_trace(parsed["frames"]), parsed)
+        self.assertEqual(comparison["nonzero_audio_samples"], 0)
+        self.assertEqual(comparison["nonzero_video_bytes"], 0)
+
+    def test_raw_video_and_pcm_byte_mutations_fail_the_exact_callback_comparison(self):
+        parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
+        baseline = self.witness_trace(parsed["frames"])
+        first_frame = 12
+        video_offset = first_frame + 24
+        audio_offset = video_offset + smoke.CONTINUATION_VIDEO_BYTES
+        for name, offset in (("video", video_offset), ("PCM", audio_offset)):
+            mutated = bytearray(baseline)
+            mutated[offset] ^= 0x01
+            with self.subTest(callback=name), self.assertRaisesRegex(
+                    smoke.SmokeBlocked, "raw callback video or core PCM differs"):
+                smoke.compare_frontend_trace(bytes(mutated), parsed)
+
+    def test_input_mask_order_and_replay_cursor_mutations_fail_alignment(self):
+        parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
+        baseline = self.witness_trace(parsed["frames"])
+        first_mask = bytearray(baseline)
+        first_mask[12] ^= 0x40
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "native input, cycle, or callback extent differs"):
+            smoke.compare_frontend_trace(bytes(first_mask), parsed)
+
+        second_frame_offset = 12 + 24 + smoke.CONTINUATION_VIDEO_BYTES + 8
+        reordered = bytearray(baseline)
+        reordered[12:16], reordered[second_frame_offset:second_frame_offset + 4] = (
+            reordered[second_frame_offset:second_frame_offset + 4], reordered[12:16])
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "native input, cycle, or callback extent differs"):
+            smoke.compare_frontend_trace(bytes(reordered), parsed)
+
+        replay_cancelled = [dict(frame) for frame in parsed["frames"]]
+        replay_cancelled[1]["input_mask"] = replay_cancelled[0]["input_mask"]
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "native input, cycle, or callback extent differs"):
+            smoke.compare_frontend_trace(baseline, {**parsed, "frames": replay_cancelled})
+
+    def test_cycle_mutation_fails_the_emulated_time_alignment_assertion(self):
+        parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
+        mutated = bytearray(self.witness_trace(parsed["frames"]))
+        mutated[16] ^= 0x01  # First frame's big-endian elapsed-cycle field.
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "native input, cycle, or callback extent differs"):
+            smoke.compare_frontend_trace(bytes(mutated), parsed)
+
+    def test_mutated_restore_boundary_and_omitted_load_fail_before_native_import(self):
+        prefix = b"glueyneo: continuation "
+        valid = self.records()
+        restore_index = next(index for index, line in enumerate(valid)
+                             if line.startswith(prefix + b"R "))
+        boundary_mutation = list(valid)
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        boundary_mutation[restore_index] = prefix + f"R {size} 2 300".encode()
+        for name, records in (
+                ("restore boundary", boundary_mutation),
+                ("swallowed load", [line for line in valid
+                                    if not line.startswith((prefix + b"R ", prefix + b"M "))])):
+            with self.subTest(mutation=name), self.assertRaises(smoke.SmokeBlocked):
+                smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
+    def test_mutated_extracted_mem_differs_from_the_observed_restore_payload(self):
+        state = RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        padding = bytes((-len(state)) % 8)
+        container = bytearray(b"RASTATE\x01" + b"MEM " + struct.pack("<I", len(state)) +
+                              state + padding + b"END " + bytes(4))
+        container[16 + len(state) - 1] ^= 0x01
+        extracted = smoke.extract_rastate_mem(bytes(container))
+        self.assertNotEqual(extracted, state,
+                            "one changed extracted MEM byte must break the observed restore identity")
+        with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                    "actual loaded MEM differs from slot-zero state"):
+            smoke.require_matching_frontend_mem(state, extracted)
+
+    def test_raw_observer_window_rejects_missing_duplicate_mutated_and_incomplete_records(self):
+        base = self.records()
+        prefix = b"glueyneo: continuation "
+        video_line = next(index for index, line in enumerate(base)
+                          if line.startswith(prefix + b"V "))
+        mutations = []
+        mutations.append(base[1:])
+        mutations.append(base[:1] + [base[0]] + base[1:])
+        mutations.append(base[:video_line] + [base[video_line].replace(b"V 0 0 ", b"V 0 1 ", 1)] +
+                         base[video_line + 1:])
+        mutations.append(base[:video_line] + [prefix + b"X 0"] + base[video_line:])
+        mutations.append(base[:-1])
+        oversized = base[:video_line] + [base[video_line] + b"00"] + base[video_line + 1:]
+        mutations.append(oversized)
+        for records in mutations:
+            with self.subTest(record_count=len(records)):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(bytes(smoke.CONTINUATION_LOG_MAX_BYTES + 1))
 
     def test_active_snapshot_rejects_partial_bad_crc_and_trailing_png_bytes(self):
         valid=active_png_fixture()
@@ -154,6 +441,24 @@ class RetroArchStateContainerTests(unittest.TestCase):
                 path.write_bytes(active_png_fixture(compressed=bad))
                 with self.assertRaises(smoke.SmokeBlocked):
                     smoke.decode_png(path)
+
+
+class RetroArchSRAMPersistenceTests(unittest.TestCase):
+    def test_missing_exit_writeback_is_reported_without_claiming_persistence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            savefiles = Path(temporary) / "savefiles"
+            savefiles.mkdir(mode=0o700)
+            self.assertEqual(smoke._clean_exit_sram(savefiles),
+                             {"status": "not_written", "entry_count": 0})
+
+    def test_frontend_memory_api_requires_size_and_data_queries(self):
+        log = (b"[libretro INFO] glueyneo: frontend queried MVS SAVE_RAM size: 65536 bytes\n"
+               b"[libretro INFO] glueyneo: frontend queried MVS SAVE_RAM data\n")
+        self.assertEqual(smoke.parse_frontend_save_ram_queries(log), {
+            "data_query_count": 1, "size_query_count": 1, "size_bytes": 65536})
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_frontend_save_ram_queries(
+                b"glueyneo: frontend queried MVS SAVE_RAM data\n")
 
 
 class ActiveSceneObservationTests(unittest.TestCase):
@@ -399,6 +704,44 @@ class ActiveSceneObservationTests(unittest.TestCase):
             for key in ("playlist_directory", "content_history_directory", "content_favorites_directory",
                         "content_image_history_directory", "content_music_history_directory", "content_video_directory"):
                 self.assertIn(f'{key} = "{work}"',config)
+
+    def test_fresh_config_uses_null_audio_sink_without_disabling_core_audio_callbacks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            config = smoke.write_frontend_config(work, work, null_audio=True).read_text()
+        self.assertIn('audio_driver = "null"', config)
+        self.assertNotIn('audio_enable = "false"', config)
+
+    def test_public_state_config_satisfies_isolated_frontend_contract(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            savefiles, savestates = root / "savefiles", root / "savestates"
+            for directory in (work, captures, savefiles, savestates):
+                directory.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True, null_audio=True).read_text()
+            self.assertIn('config_save_on_exit = "false"', config)
+            self.assertIn('quit_press_twice = "false"', config)
+            self.assertIn('input_pause_toggle = "p"', config)
+            self.assertIn('input_frame_advance = "k"', config)
+            for key in ("sort_savestates_enable", "sort_savefiles_enable",
+                        "sort_savestates_by_content_enable", "sort_savefiles_by_content_enable"):
+                self.assertIn(f'{key} = "false"', config)
+            self.assertTrue(smoke.validate_active_config_destinations(
+                config, work, captures, savefiles=savefiles, savestates=savestates,
+                public_state=True))
+            confirmed_reset = config.replace(
+                'quit_press_twice = "false"', 'quit_press_twice = "true"')
+            self.assertFalse(smoke.validate_active_config_destinations(
+                confirmed_reset, work, captures, savefiles=savefiles,
+                savestates=savestates, public_state=True))
+            continuous = config.replace(
+                'input_frame_advance = "k"', 'input_frame_advance = "nul"')
+            self.assertFalse(smoke.validate_active_config_destinations(
+                continuous, work, captures, savefiles=savefiles,
+                savestates=savestates, public_state=True))
 
     def test_fresh_config_has_explicit_classic_full_mask_mapping(self):
         with tempfile.TemporaryDirectory() as temporary:
