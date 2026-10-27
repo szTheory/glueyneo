@@ -1,15 +1,15 @@
 ---
 phase: "05"
 slug: "durable-mvs-backup-ram"
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-26"
 ---
 
 # Phase 05 — Validation Strategy
 
-This records the validation contract and plan-level execution evidence. All four plans and ten tasks have executed; Phase 05 and SAVE-01–04 remain pending separate phase acceptance. The file remains `status: draft` until the installed validation workflow promotes it. No whole-phase verification or UAT was run during plan execution.
+This records the validation contract, preserved plan-level evidence and the formal 2026-10-27 validation audit. All four plans and ten tasks have automated behavioral coverage. The installed validate-phase workflow promotes this file to `status: validated` and `nyquist_compliant: true` after fresh save/state/provenance/CI checks. Validation is distinct from the goal-verification and UAT verdicts that own phase acceptance.
 
 ## Test Infrastructure
 
@@ -74,9 +74,9 @@ None required for SAVE-01–04's machine-observable scope. Hardware accuracy, ph
 - [x] All missing test targets are created by named owning tasks.
 - [x] No watch-mode flags; bounded time/output/files/emulated work.
 - [x] Measured feedback cost recorded.
-- [ ] `nyquist_compliant: true` only after required validation evidence.
+- [x] `nyquist_compliant: true` after the formal validation audit below.
 
-**Approval:** Plan-level evidence is recorded; formal validation and Phase 05 acceptance remain pending. See the Wave 4 execution evidence below and the plan summaries for preserved earlier failures and exact identities.
+**Approval:** Formal test-coverage validation passed 2026-10-27. See the audit below for fresh evidence; the Wave 4 section and summaries preserve earlier results. Canonical goal verification and UAT separately determine Phase 05 acceptance.
 
 ## Wave 4 execution evidence
 
@@ -88,4 +88,68 @@ None required for SAVE-01–04's machine-observable scope. Hardware accuracy, ph
 - The initial CI-policy receipt check failed because it expected a stale 2,102 / 185 / 209.435-second documentation receipt; constants were refreshed and the final policy check passed. Earlier RED artifacts and the interrupted sanitizer run remain preserved and are not relabeled as passes.
 - Independent static review reports no critical/high findings. WR-02 is closed by shared four-document exact validation; the lifecycle-result size warning was fixed by a source `_Static_assert` and a mutation regression. The terminal re-review disposition is recorded in [05-04-REVIEW.md](05-04-REVIEW.md).
 
-Phase 05 remains **unaccepted**. Phase goal verification and UAT are separate workflow work and were not run during plan execution.
+Historical execution boundary: Phase 05 was unaccepted at the end of plan execution. Phase goal verification and UAT were not run during plan execution; the current acceptance verdicts are in `05-VERIFICATION.md` and `05-UAT.md` when present.
+
+
+## Formal Validation Evidence — 2026-10-27
+
+State A audit using the installed `validate-phase` workflow. All four plans,
+ten task verify/fails-when contracts, summaries and existing tests were
+cross-referenced. SAVE-01, SAVE-02, SAVE-03 and SAVE-04 are **COVERED**; no
+missing or partial test coverage was found, so no test-generation agent or
+manual-only fallback is required. The 20 summary coverage entries classify
+`all_auto_covered: true`, with zero classifier errors or human checkpoints.
+
+Fresh checks at `56c639f2e2fa4165809f8844df72f6fa68fe3a7f`:
+
+- Save: 7/7 named CTests, 2,182 assertions; 881 direct documentation assertions;
+  observation replay 19/19 with 1,308 assertions. 164.003864-second critical path.
+- State regression: 13/13, 2,580 assertions; 44.611479 seconds.
+- Provenance: 4/4, 143 assertions; CI policy sequential rerun: 2/2.
+- Public export-contract regressions: 14/14. Registration is included in the
+  save suite: 13 methods and 168 assertions, including 52 table mutations.
+
+The seven-case save suite covers all task commands, including API/receipt
+rejection, lifecycle/OOM, guest causality, host barriers, 18 syscall faults,
+20 process interruptions and four-document exact checks. The existing local
+entrypoint and bounded CI lane already run recurring public coverage. Broader
+platform/physical-loss claims are excluded; no new CI lane or dependency is
+needed. Do not rerun unchanged campaigns solely for planning edits.
+
+The initial CI-policy attempt failed because the orchestrator ran it while
+other suites rebuilt the shared SDK tree and temporarily removed the importer.
+Its failure receipt remains in `build/phase05-verify-ci-policy.json` and logs;
+the sequential rerun passed. The CLI's `--output` writes successful lane files
+only for matrix/fuzz/sanitizer, so save/state/provenance results are taken from
+actual `SDK_VERIFY` output and preserved raw logs, not nonexistent output files.
+No failed test was relabeled and no assertion or acceptance limit was weakened.
+
+## Validation Audit 2026-10-27
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+
+## Regression Gate Repair — 2026-10-27
+
+The configured full owned-debug gate ran 106 tests: 105 passed, with only
+`owned_cpu_inventory_check` failing on a stale root CMake source hash. The
+current CMake changes are the already-reviewed Phase 05 registrations/timeouts.
+Refreshing the source manifest changes exactly that SHA-256; affected inventory
+checks then pass 2/2. No behavioral tests or criteria changed. The original
+370.12-second failed aggregate remains in `build/phase05-owned-regression.log`.
+This is a resolved provenance defect, not a fresh 106/106 aggregate claim.
+
+## Prohibition Coverage Reconciliation — 2026-10-27
+
+Initial independent goal verification passed 7/7 positive truths but identified
+two untyped plan prohibitions and overly broad UAT regression wording. The
+initial report is preserved unchanged in phase history. The two prohibitions
+now name their implemented test tier and existing mutation/rights/scanner
+enforcement in 05-01-PLAN.md. Fresh registration passes 13/13 / 168 assertions;
+four targeted public-content/release controls pass 4/4, with the plan privacy
+control rerun after the plan edit. No criteria or release gate is waived.
+UAT now records 23 automated checks, zero human checks; the failed release-wide
+rights inventory and original 105/106 regression remain explicitly preserved.

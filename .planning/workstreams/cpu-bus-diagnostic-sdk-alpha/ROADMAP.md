@@ -18,7 +18,7 @@ For archived v0.1, all three phases are complete at their recorded acceptance id
 Phase numbering continues after this workstream's Phase 03. Archived sibling First Playable Game Phases 04–07 are separate. These integer phases are milestone work; decimal phases remain available for later urgent insertions.
 
 - [x] **Phase 04: Native playable continuation** - Resume the complete supported machine safely in fresh instances and processes. (completed 2026-10-26)
-- [ ] **Phase 05: Durable MVS backup RAM** - Reopen guest-consumed saves with nonrewinding ownership and ordered host commits.
+- [x] **Phase 05: Durable MVS backup RAM** - Reopen guest-consumed saves with nonrewinding ownership and ordered host commits. (completed 2026-10-27)
 - [ ] **Phase 06: RetroArch continuation and save policies** - Exercise actual frontend state/restart behavior and distinct SRAM policies.
 - [ ] **Phase 07: Usable source-bound SDK delivery** - Ship runnable examples and qualified packages with the two bounded audit repairs.
 
@@ -81,7 +81,7 @@ Plans:
   3. A native host can retain backup RAM on reset, recover the prior usable machine and pending ownership after failed import/replacement, and finish saving or explicitly discard pending work before successful replacement, unload or destruction. No lifecycle call silently claims durable completion or performs hidden core filesystem I/O.
   4. A user of the reference host has one ordered writer per authoritative save slot, with pending writes resolved before branch/slot changes. Controlled write, flush, replacement and process-interruption failures preserve the prior committed save or report a detectable incomplete commit, never acknowledge uncommitted bytes, and prevent obsolete allowed writes from landing last. Evidence names exercised stages, OS/filesystem assumptions, recovery and remaining loss windows without a universal power-loss claim.
 
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
@@ -137,26 +137,15 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
-| 05. Durable MVS backup RAM | v0.2 | 4/4 | In Progress | - |
+| 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
 | 06. RetroArch continuation and save policies | v0.2 | 0/TBD | Not started | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues.
-Phase 04 is accepted by its current [goal report](phases/04-native-playable-continuation/04-VERIFICATION.md)
-and [automated UAT](phases/04-native-playable-continuation/04-UAT.md), with zero
-required human checks. The selected local scene passed in this runtime; old
-unavailability remains historical. Do not reopen settled checks without a
-relevant evidence/criteria change or regression. The tested exchange matrix
-remains one Darwin arm64/AppleClang Debug/Release pair. Full-history scanning,
-allocator metadata, compiler frames and RSS remain outside the accepted claim.
-Phase 05 discussion, research and planning are complete: plans 05-01 through
-05-04, ten tasks, four serial waves. The revised independent plan check passed;
-all four SAVE requirements and 19 decisions are covered. Two file-scope
-advisories are accepted with bounded per-task ownership. All four plans have
-execution summaries; SAVE-01–04 remain pending phase acceptance. Plan 05-03
-review repairs and affected checks are closed. Plan 05-04's final save route,
-source/rights evidence, CI parity, and clean independent review are recorded.
-Phase goal verification remains a separate step.
+**Next step:** `$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. No Phase 06 work has started.
+
+Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. The phase-specific rights closure passes; the older release-wide inventory still omits eleven new source paths and must be reconciled in Phase 07 / DEL-06 before publication.
+
+Do not reopen settled checks without relevant evidence/criteria changes or a regression. Native save ownership and the measured Darwin/APFS process protocol do not qualify actual frontend behavior, other host protocols or physical power loss. Full-history scanning, allocator metadata, compiler frames and RSS retain their recorded limitations.
 
 ## Next milestone outline
 

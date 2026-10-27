@@ -98,7 +98,7 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
-**Standing user direction, reaffirmed 2026-10-26 (PROJECT-D-45):** Target zero
+**Standing user direction, reaffirmed 2026-10-27 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
 passing machine evidence, close verify-work from that evidence and report the
 result. Do not invent an approval test or ask for a ceremonial confirmation of
@@ -113,6 +113,13 @@ future work, without another policy interview. Reuse the existing automated
 entrypoints and CI coverage before adding infrastructure. Record the final
 claim-to-command disposition and its reopening trigger in the phase UAT and
 active STATE so later sessions resume from settled evidence.
+
+The 2026-10-27 Phase 05 verification request reaffirms this direction. Run
+verification routes sequentially when they rebuild the same output tree: the
+SDK preparation removes/rebuilds the importer, so a concurrent identity collector
+can observe its temporary absence. Parallelize only independent read-only checks
+or commands with separate build outputs; retain and diagnose such orchestration
+failures instead of weakening freshness checks.
 
 Use the installed coverage classifier before a handoff. Write verification refs
 as block mappings with supported kinds (`unit`, `integration`, `e2e`,
@@ -165,7 +172,13 @@ Describe automated acceptance in plans before implementation and in SUMMARY
 `coverage` entries after execution. Keep coverage YAML in the installed
 classifier's supported form and run `gsd_run query uat.classify-coverage` before
 phase verification; normalize formatting errors without changing historical
-evidence. Keep current-revision machine evidence separate from historical
+evidence. For machine-checkable plan prohibitions, record the explicit
+`verification: test` tier and the named existing test/enforcement evidence when
+the check is wired. Do not leave untyped planning placeholders to become an
+artificial human disposition at verification. If enforcement is missing, add
+or repair the smallest useful check; a typed label alone is not pass evidence.
+Preserve the prior verdict and request focused re-verification after repair,
+without repeating unchanged positive campaigns. Keep current-revision machine evidence separate from historical
 receipts and from hardware truth. An unavailable
 oracle, physical measurement, private credential/account, legal right, external
 approval or genuinely subjective judgment remains `unknown`, `blocked` or

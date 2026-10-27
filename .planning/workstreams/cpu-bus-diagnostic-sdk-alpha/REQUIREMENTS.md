@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phase 04 accepted on 2026-10-26 (5/16 requirements complete).
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–05 accepted on 2026-10-26/27 (9/16 requirements complete).
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -39,10 +39,10 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Durable MVS backup RAM
 
-- [ ] **SAVE-01**: A user can reopen supported MVS backup RAM in a fresh process and a guest demonstrably consumes prior guest writes; this claim is separate from restoring a game position with a snapshot.
-- [ ] **SAVE-02**: A native host can distinguish current dirty data from stale, duplicate, reordered or foreign-instance/load/restore-branch acknowledgments, so old work cannot mark newer pending data clean.
-- [ ] **SAVE-03**: A native host has explicit save ownership across reset, failed import/replacement, successful replacement, unload and destruction; reset retains backup RAM and no lifecycle call silently claims a disk commit.
-- [ ] **SAVE-04**: A user of a small reference host persistence path gets ordered commits to one authoritative save slot; tested write/flush/replacement failures and process interruptions preserve the prior committed save or report a detectable incomplete commit, and never acknowledge uncommitted data as durable.
+- [x] **SAVE-01**: A user can reopen supported MVS backup RAM in a fresh process and a guest demonstrably consumes prior guest writes; this claim is separate from restoring a game position with a snapshot.
+- [x] **SAVE-02**: A native host can distinguish current dirty data from stale, duplicate, reordered or foreign-instance/load/restore-branch acknowledgments, so old work cannot mark newer pending data clean.
+- [x] **SAVE-03**: A native host has explicit save ownership across reset, failed import/replacement, successful replacement, unload and destruction; reset retains backup RAM and no lifecycle call silently claims a disk commit.
+- [x] **SAVE-04**: A user of a small reference host persistence path gets ordered commits to one authoritative save slot; tested write/flush/replacement failures and process interruptions preserve the prior committed save or report a detectable incomplete commit, and never acknowledge uncommitted data as durable.
 
 ### RetroArch consumer
 
@@ -156,10 +156,10 @@ continues after archived Phase 03 within this workstream; carry
 | STATE-02 | Phase 04 | Complete |
 | STATE-03 | Phase 04 | Complete |
 | STATE-04 | Phase 04 | Complete |
-| SAVE-01 | Phase 05 | Pending |
-| SAVE-02 | Phase 05 | Pending |
-| SAVE-03 | Phase 05 | Pending |
-| SAVE-04 | Phase 05 | Pending |
+| SAVE-01 | Phase 05 | Complete |
+| SAVE-02 | Phase 05 | Complete |
+| SAVE-03 | Phase 05 | Complete |
+| SAVE-04 | Phase 05 | Complete |
 | FRONT-01 | Phase 06 | Pending |
 | FRONT-02 | Phase 06 | Pending |
 | FRONT-03 | Phase 06 | Pending |
@@ -177,4 +177,4 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-26 after Phase 04 automated acceptance; requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-27 after Phase 05 automated acceptance; requirement text and acceptance interpretation unchanged.*

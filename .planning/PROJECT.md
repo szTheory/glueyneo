@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; this capability is not yet delivered in a new public release. The unsigned diagnostic SDK v0.2.1 is published at public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`, with Linux x86_64, macOS arm64 and Windows x86_64 release-consumer evidence. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
+Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. These capabilities are not yet delivered in a new public release. The unsigned diagnostic SDK v0.2.1 is published at public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`, with Linux x86_64, macOS arm64 and Windows x86_64 release-consumer evidence. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
 
 ## Core Value
 
@@ -18,11 +18,12 @@ Planning milestone **v0.1 — CPU/bus diagnostic SDK alpha** was archived on 202
 [cpu-bus-diagnostic-sdk-alpha roadmap](workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md).
 Phase 04 native continuation is accepted at `66004aeb25a28aeb3a572865e7097f24cb4da5fc`:
 5/5 goal truths, 31/31 automated UAT checks and zero required human verification.
-Phase 05 plans 05-01 through 05-04 are executed for durable MVS backup RAM,
-with native receipt/lifecycle, host fault/recovery, recurring verification and
-independent review evidence; phase acceptance remains pending. Actual RetroArch
+Phase 05 is accepted on 2026-10-27 for durable MVS backup RAM: 4/4 plans,
+7/7 goal truths and 23/23 automated UAT checks, with zero required human
+verification. Native receipt/lifecycle, host fault/recovery and recurring
+verification qualify the tested local Darwin/APFS process protocol only. Actual RetroArch
 continuation/save policies follow in Phase 06, then source-bound SDK delivery
-with AUD-02/03 repairs in Phase 07. These phase-level capabilities remain unqualified.
+with AUD-02/03 repairs in Phase 07. Actual frontend policies and new SDK delivery remain unqualified.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or
@@ -33,6 +34,8 @@ do not recreate them as pending work.
 ## Requirements
 
 ### Validated
+
+- ✓ v0.2 SAVE-01..04: original public guest consumption of reopened SRAM, nonrewinding receipt ownership, checked lifecycle and one ordered native host history. Phase 05 accepted 2026-10-27 at source `56c639f2e2fa4165809f8844df72f6fa68fe3a7f` plus a single-entry provenance-manifest repair; the [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) fingerprints covered bytes and passes 7/7, and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md) passes 23/23. Tested host scope is local Darwin/APFS process recovery, not physical power loss, other host protocols or frontend SAVE_RAM policies. New source/package publication remains gated on Phase 07 delivery and global rights inventory reconciliation.
 
 - ✓ v0.2 STATE-01..04 and EVID-05: native fresh-instance/process continuation, separate compatibility identities, bounded hostile-import/atomic rejection and meaningful negative controls for the existing diagnostic/public-fixture/selected-MVS scope. Phase 04 accepted 2026-10-26 at `66004aeb25a28aeb3a572865e7097f24cb4da5fc`; [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-VERIFICATION.md) passes 5/5 and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT.md) passes 31/31 with zero human checks. One Darwin arm64 AppleClang Debug/Release exchange pair is tested; durable saves, actual frontend state policies, broad compatibility and hardware fidelity remain unqualified.
 
@@ -52,7 +55,7 @@ do not recreate them as pending work.
 
 ### Active
 
-The approved v0.2 milestone has 16 requirements: Phase 04 accepted five; eleven remain pending across durable MVS backup RAM (Phase 05), RetroArch state/save policies (Phase 06), evidence/sanitizer-package repairs and usable delivery (Phase 07). The active workstream requirements and roadmap own this scope. v0.1 remains archived with its explicit identity/debt override; its 27 obligations retain their recorded acceptance identities.
+The approved v0.2 milestone has 16 requirements: Phases 04–05 accepted nine; seven remain pending across RetroArch state/save policies (Phase 06), evidence/sanitizer-package repairs and usable delivery (Phase 07). The active workstream requirements and roadmap own this scope. v0.1 remains archived with its explicit identity/debt override; its 27 obligations retain their recorded acceptance identities.
 
 The completed **First Playable Game** workstream qualified one private Metal Slug X MVS scenario in pinned macOS RetroArch, with movement, firing, scrolling and representative sound plus an original public fixture. Its [requirements](milestones/ws-first-playable-game-2026-10-24/REQUIREMENTS.md) and [state](milestones/ws-first-playable-game-2026-10-24/STATE.md) own that separate scope. It superseded the old interactive-only next outline; the diagnostic release does not publish or qualify later local gameplay/audio source. RetroArch remains the frontend until a separate shared host is ready.
 
@@ -115,7 +118,7 @@ Development-process lessons and transfer limits are discoverable through the
 | PROJECT-D-27–33: Source-qualified diagnostics and measurement before optimization | Prevents correlated oracle errors and unsupported performance claims | ✓ Diagnostic and CI baselines recorded at exact identities; gameplay performance remains unqualified |
 | PROJECT-D-34–40: Small CI, reviewed PRs, release-please and complete draft publication | Makes frequent delivery repeatable while binding artifacts to tested commits | — Qualified for the bounded SDK at public sourcefdc241e; actual hosted/release evidence retained |
 | PROJECT-D-41–44: One current contract and rolling milestones | Preserves provenance without freezing speculative designs | ✓ Applied to v0.1 archival with explicit source-identity override and fresh next-milestone boundary |
-| PROJECT-D-45: Shift-left automated acceptance; human handoff only for irreducibly human or external evidence | Removes repeat UAT toil while keeping unknowns honest and CI proportional | — Reaffirmed 2026-10-26 during native continuation verification: target zero required human UAT through unit/seam/integration/e2e/smoke evidence; add recurring coverage to existing CI entrypoints when its fault value justifies cost. Close fully machine-covered UAT without summary approval; retain durable dispositions and reopen only affected evidence/criteria or actual regressions. Optional play is feedback; named workflow/model pauses remain. See [METHODOLOGY.md](METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff) |
+| PROJECT-D-45: Shift-left automated acceptance; human handoff only for irreducibly human or external evidence | Removes repeat UAT toil while keeping unknowns honest and CI proportional | — Reaffirmed 2026-10-27 during durable-save verification: target zero required human UAT through unit/seam/integration/e2e/smoke evidence; add recurring coverage to existing CI entrypoints when its fault value justifies cost. Close fully machine-covered UAT without summary approval; retain durable dispositions and reopen only affected evidence/criteria or actual regressions. Optional play is feedback; named workflow/model pauses remain. See [METHODOLOGY.md](METHODOLOGY.md#shift-left-verification-and-minimal-human-handoff) |
 | PROJECT-D-46: Reconcile current evidence before planning more gap work | Prevents stale reports and status routing from generating unchanged plans; ordinary in-scope debugging does not require another whole-phase audit | — Phase 01 routing workaround remains specific to the demonstrated runtime defect in [preparation evidence](preparation/2026-10-04-gsd-verification-loop.md); refreshed phase verdicts remain required for phase acceptance |
 | PROJECT-D-47: Keep candidate receipt disposition separate from phase admission | A frozen experiment receipt can remain unqualified while a fresh whole-phase verifier admits the bounded scope; status routing follows the verifier and canonical planning docs | — Phase 01 passed 10/10; candidate receipt remains unchanged and original-silicon saved PC remains unknown |
 | PROJECT-D-48: Permit a bounded C++14 ymfm exception for first-playable-game | The user prioritizes reaching playable sound efficiently and accepts this isolated dependency; retain a private C interface so later replacement can proceed incrementally | — User approved 2026-10-07; admitted 2026-10-12 with Phase 04 for the bounded synthetic YM2610 workload behind the private C interface (source/state, isolation, deterministic timing and static/shared consumer evidence). Representative game sound was accepted separately in archived Phase 07; broader audio remains unqualified. C remains the default, and no C rewrite is promised |
@@ -143,4 +146,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-26 after Phase 04 native continuation acceptance and automated UAT; v0.1 archive identities remain unchanged.*
+*Last updated: 2026-10-27 after Phase 05 durable-save acceptance and automated UAT; v0.1 archive and public release identities remain unchanged.*

@@ -2,45 +2,45 @@
 gsd_state_version: "1.0"
 milestone: v0.2
 milestone_name: Playable continuation and durable saves
-current_phase: 05
-current_phase_name: Durable MVS backup RAM
-status: verifying
-stopped_at: Completed 05-04-PLAN.md; ready for phase verification
-last_updated: "2026-10-27T04:01:22.560Z"
+current_phase: 06
+current_phase_name: RetroArch continuation and save policies
+status: planning
+stopped_at: Phase 05 complete, ready to discuss Phase 06
+last_updated: "2026-10-27T12:14:30.253Z"
 last_activity: 2026-10-27
-last_activity_desc: Plan 05-04 execution completed; Phase 05 verification pending
-state_head: 7ab1d59e6d1117435098a3c61a6f56b5c23f6e32
+last_activity_desc: Phase 05 complete, transitioned to Phase 06
+state_head: 56c639f2e2fa4165809f8844df72f6fa68fe3a7f
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 15
   completed_plans: 15
-  percent: 25
+  percent: 50
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-26)
+See: .planning/PROJECT.md (updated 2026-10-27)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 — Durable MVS backup RAM
+**Current focus:** Phase 06 — RetroArch continuation and save policies
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 05 (Durable MVS backup RAM) — READY FOR VERIFICATION
-Plan: 4 of 4
-Status: Plan execution complete; Phase 05 acceptance pending
-Last activity: 2026-10-27 — Plan 05-04 execution completed
+Phase: 06 — RetroArch continuation and save policies
+Plan: Not started
+Status: Ready for discussion; Phase 06 not started
+Last activity: 2026-10-27 — Phase 05 complete, transitioned to Phase 06
 
-Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
+Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
 ## Performance Metrics
 
 - v0.2 plans executed: 15; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P04 execution completed. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 acceptance remains pending. Phases 06–07 plan counts remain TBD.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phases 06–07 plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -76,7 +76,7 @@ Planning v0.2 is distinct from public package v0.2.1. The user explicitly confir
 PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on 2026-10-26. Phase 04 closes all 31 UAT rows automatically, including nonzero audio/timer/filter state, fresh-process/isolation, nested hostile-input/atomic rejection and the selected local scene. The current [UAT](phases/04-native-playable-continuation/04-UAT.md) records commands, covered identity and reopening triggers. Do not request confirmation or repeat unchanged campaigns; rerun only affected checks after relevant implementation/input/environment/criteria changes or a concrete regression. Guest SRAM rolls back in full snapshots; native ACK ownership does not. Ordered host disk commits and retained frontend SAVE_RAM pointers need their own evidence; frontend preserve-current-SRAM policy and device queues cannot inherit exact native continuation guarantees.
 - [Phase 04]: Native continuation discussion complete; follow P04-C-01-20 in phases/04-native-playable-continuation/04-CONTEXT.md: healthy raw/frame capture including STOP, caller buffers, independent compatibility identities, bounded nested validation and atomic retained-memory commit. The bounded native scope is now accepted; wider machine support is not claimed.
 - [Phase 04 planning baseline, superseded by plan 04-04]: Diagnostic v1 began with only diagnostic CPU and mapped RAM. Plan 04-04 integrates bounded MVS MSX state; the current schema, implementation limits, and outstanding qualification are described in the native-state contract.
-- [Phase 04 historical baseline, superseded by 05-01]: Snapshot/replay/ABI identities remain independent; Phase 05 implements durable save ID 1 only for bounded MVS MSX SRAM, with phase acceptance pending.
+- [Phase 04 historical baseline, superseded by 05-01]: Snapshot/replay/ABI identities remain independent; Phase 05 implements durable save ID 1 only for bounded MVS MSX SRAM, accepted in Phase 05 for its bounded native scope.
 - [Phase 04]: State application preserves destination host bindings and clears only observation history whose observer contract permits it.
 - [Phase 04]: The pinned Z80 step labels are contiguous 0..1708; reject out-of-domain steps and source-derived cross-field violations.
 - [Phase 04]: Keep callbacks and userdata out of canonical bytes; rebind only a healthy destination before allocation-free apply.
@@ -102,7 +102,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 04]: Keep the A5 active-timer repair isolated to a dedicated state fixture variant.
 - [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
 - [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
-- [Phase 05]: D5-01–19 in 05-CONTEXT govern the save medium, host-scope ACK provenance, lifecycle and ordered commits with uncertain-outcome barriers. Research, plan check and plans 05-01–04 are complete; two scope advisories remain bounded by task. Planning covers 4/4 requirements and 19/19 decisions; spec-less assumptions and descriptorless prohibitions remain flagged. Plans 05-01 and 05-02 have executed; Phase 05 acceptance remains pending.
+- [Phase 05]: D5-01–19 in 05-CONTEXT govern the save medium, host-scope ACK provenance, lifecycle and ordered commits with uncertain-outcome barriers. Research, plan check and plans 05-01–04 are complete; two scope advisories remain bounded by task. All four plans and ten tasks are complete; verification covers 4/4 requirements and 19/19 decisions. Both initially untyped prohibitions now have explicit test-tier enforcement; the initial report is preserved. Phase 05 is accepted at the recorded source plus its one-entry inventory repair.
 - [Phase 05]: Durable save ID 1 identifies only MVS MSX SRAM; diagnostic and unsupported profiles remain ID 0, independent from snapshot, replay, media and ABI identities.
 - [Phase 05]: Save lineage is nonserialized instance state; callers provide fresh nonzero 16-byte scopes, and only the latest unconsumed receipt can be ACKed.
 - [Phase 05]: On Darwin, host ACK follows checked temp write, file sync/close, rename and directory sync/close; post-rename errors remain unresolved and block transitions.
@@ -120,13 +120,13 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Next named step: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` starts separate Phase 05 goal verification after the user continues. Plans 05-01 through 05-04 have execution summaries; Phase 05 and SAVE-01–04 remain unaccepted pending that step. AUD-02/03 remain Phase 07; full-history scanning remains deferred at `history-total-limit`.
+Next named step: `$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Phase 05 is complete: 4/4 plans, SAVE-01–04 accepted, goal verification 7/7, UAT 23/23 automated, zero required human checks. Phase 06 has not started. AUD-02/03 and the eleven-path release-wide rights inventory reconciliation remain Phase 07 delivery work; full-history scanning remains deferred at `history-total-limit`.
 
 ### Blockers/Concerns
 
 - The released unsigned SDK is v0.2.1 at `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; the local v0.1 planning tag and later private gameplay/audio tree are distinct identities.
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
-- Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Phase 04 native state is accepted at its recorded identity; persistence, broad compatibility and gameplay performance remain unqualified.
+- Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Phase 04 native state is accepted at its recorded identity; Phase 05 native persistence is accepted only for the tested local Darwin/APFS protocol. Actual frontend policy, broader host protocols, physical power loss, broad compatibility and gameplay performance remain unqualified.
 - Complete native chip restoration and safe nested import pass the bounded Phase 04 checks; actual frontend retained-buffer lifetime still needs Phase 06 evidence. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Reconcile old PR #2 against intended public source during shipping rather than carrying private history forward.
 - Guest staging-object/work-charge bounds cover the fixed diagnostic and MVS schemas. Allocator metadata, compiler-generated frames and RSS remain outside the claim. The selected local scene passed current continuation; wider profiles remain unqualified.
 
@@ -145,17 +145,27 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T04:01:22.298Z
-Stopped at: Completed 05-04-PLAN.md; ready for phase verification
+Last session: 2026-10-27T12:16:02.431898Z
+Stopped at: Phase 05 complete, ready to discuss Phase 06
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` is next after continuation.
+`$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after continuation. Pause here for the user's workflow/model checkpoint.
 
-Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 05 planning and independent plan verification are complete. Plans 05-01 (**3/3 tasks**), 05-02 (**2/2 tasks**), 05-03 (**2/2 tasks**), and 05-04 (**3/3 tasks**) are execution-complete. Phase 05 itself is **unaccepted**; SAVE-01–04 remain pending separate goal verification. The final save suite qualifies only the measured local Darwin/APFS process path; physical power-loss survival and other host protocols remain unqualified. Its validation strategy remains `draft` until the installed validation workflow promotes it. Resume with the command above after the user continues.
+Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
+
+## Phase 05 acceptance and automation disposition — 2026-10-27
+
+Evidence source is `56c639f2e2fa4165809f8844df72f6fa68fe3a7f` plus the single CMake-hash repair in the owned source manifest; the canonical report fingerprints the covered bytes. Fresh save 7/7 / 2,182 assertions, 881 docs checks and replay 19/19 / 1,308 assertions; state 13/13 / 2,580; provenance 4/4 / 143; CI policy sequential rerun 2/2; exports 14/14. The full configured owned-debug gate remains historically 105/106 (370.12 seconds), with its sole stale-manifest failure repaired and affected inventory checks passing 2/2. No fresh 106/106 aggregate or new sanitizer run is claimed. Independent review still matches its 31 reviewed source files; the goal verifier reviewed the provenance repair and both focused prohibition dispositions.
+
+PROJECT-D-45 is reaffirmed: zero human UAT; use existing local/CI seams, guest-process and smoke checks. Two plan-time untyped prohibitions were resolved through existing wired mutation/scanner tests (registration 13/13 / 168 assertions and four selected publication/content controls), rather than handing the user an authoring chore. Preserve the initial `human_needed` report and all failed runs. Record enforcement during planning so this does not recur. Serialize suites that rebuild shared outputs. Do not replay unchanged campaigns for administrative edits; reopen only affected source/input/environment/criteria changes or concrete regressions.
+
+The measured host claim is macOS 26.6.2 / Darwin 25.6.0 / APFS, AppleClang 21.0.0.21000101, Debug, with 18 syscall faults and 20 process interruptions. Physical loss, other host protocols and actual RetroArch retained-buffer/save policies remain outside that claim. Phase 06 requires its own evidence. The release-wide scanner remains failed (`rights-path-set`, eleven new source files absent from the old global inventory); the phase-specific 20-source fixture rights closure passes. Phase 07 / DEL-06 must reconcile the global inventory before any new source/package publication. No release occurred here.
+
+The sections below preserve dated execution-boundary history. Their pending-acceptance and next-command wording is superseded by this acceptance record and the current operator command above.
 
 ## Wave 1 Repair Evidence
 
