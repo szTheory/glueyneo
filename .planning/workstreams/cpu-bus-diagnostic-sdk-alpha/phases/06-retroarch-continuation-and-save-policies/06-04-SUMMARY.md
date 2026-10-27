@@ -200,13 +200,13 @@ The persisted `gsd-plan-head-before-06-04` ledger was stale from an earlier work
 - The state-route native witness's future video and audio output is black/silent for this fixture; this run makes no nonzero audiovisual output claim.
 - No actual HID-delivery claim relies on the coordinate helper. The frontend acceptance commands use the pinned stdin path with network commands disabled.
 
+## Next Phase Readiness
+
+Plan 06-04 is complete. Phase 06 remains incomplete: Plan 06-05 and whole-phase verification have not started, and no Phase 06 or release acceptance is claimed.
+
 ## Self-Check: PASSED
 
 - Implementation files and all four path-sanitized RED JSON files exist.
 - RED commits `edf0890d`, `8674c174`, `5beffa18`, `705774f0` and GREEN commit `d4a8d72f` are ancestors of the recorded plan head.
 - Current-source Python suite passed 225 tests with one existing skip; bytecode compilation passed.
 - Both actual SRAM policy routes and the separate periodic-save route passed with the identities and outcomes recorded above.
-
-## Next Phase Readiness
-
-Plan 06-04 is complete. Phase 06 remains incomplete: Plan 06-05 and whole-phase verification have not started, and no Phase 06 or release acceptance is claimed.
