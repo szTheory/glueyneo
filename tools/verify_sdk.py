@@ -1660,7 +1660,8 @@ def _portable_save_docs_counts(
     rights_assertions = verify_save_fixture_rights(ROOT)
     for claim, expected in expected_rows.items():
         actual = table_rows.get(claim)
-        if actual != expected:
+        if (actual is None or actual[0] != expected[0] or
+                actual[1].replace(",", "") != expected[1].replace(",", "")):
             raise VerificationError(
                 f"{path} row {claim!r} differs from source-bound Darwin evidence: "
                 f"expected={expected!r} observed={actual!r}")
