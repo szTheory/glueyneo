@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 06
 current_phase_name: RetroArch continuation and save policies
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-10-27T14:43:29.866Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-10-27T15:26:12.951Z"
 last_activity: 2026-10-27
-last_activity_desc: Phase 06 execution started
-state_head: ee014ed2298fe2117e276b5223277b278e369228
+last_activity_desc: Plan 06-02 completed; Plan 06-03 ready to execute
+state_head: 06d310bd6989905e7a0f3152e30530cb1855966f
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 ---
 
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 ## Current Position
 
 Phase: 06 (RetroArch continuation and save policies) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
-Last activity: 2026-10-27 — Plan 06-01 completed; Plan 06-02 ready to execute
+Last activity: 2026-10-27 — Plan 06-02 completed; Plan 06-03 ready to execute
 
 Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
@@ -63,6 +63,7 @@ Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 | Phase 05 P03 | 45min | 2 tasks | 6 files |
 | Phase 05 P04 | 140min | 3 tasks | 24 files |
 | Phase 06 P01 | 24m38s | 2 tasks | 5 files |
+| Phase 06 P02 | 32m24s | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -119,6 +120,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 06]: Discussion complete: D6-01–16 in 06-CONTEXT.md govern direct GNST, stable raw SRAM, distinct historical/current policies, explicit autosave operation matrix and causal automated frontend evidence. Phase 06 implementation/plans are not started; Phase 04/05 acceptance stays closed. Next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha. — User delegated all-area primary-source and adversarial synthesis; pinned frontend lacks shared autosave locking around restore/undo. No runtime qualification or automatic advancement occurred.
 - [Phase 06]: Plans 06-01–06-05 are ready to execute: five serial waves, eleven tasks, FRONT-01–03 and D6-01–16 covered. Independent plan review passed after one targeted revision; no runtime implementation or qualification occurred. — External SRAM copy-to-GNST coverage and explicit research execution dispositions were added. Actual frontend host/binary/observer/lifetime checks remain UNKNOWN/BLOCKED until execution; no prior native acceptance or Phase 07 scope reopened. Pause before $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha.
 - [Phase 06]: Keep FRONT-01/02 pending until the pinned actual RetroArch continuation and retention behavior is exercised; Plan 06-01 proves the adapter seam only.
+- [Phase 06]: Expose the adapter instance only under GLUEYNEO_SDK_TEST_HOOKS to exercise per-instance failpoints through real callbacks.
+- [Phase 06]: Treat policy-copy cases as quiescent seam simulations; they do not establish threaded autosave/restore safety or actual RetroArch behavior.
+- [Phase 06]: Leave FRONT-01, FRONT-02 and FRONT-03 incomplete until later plans exercise the pinned frontend.
 
 ### Pending Todos
 
@@ -149,8 +153,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T14:43:29.542Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-10-27T15:25:15.601Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
