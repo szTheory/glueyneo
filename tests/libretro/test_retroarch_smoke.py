@@ -653,12 +653,13 @@ class ActiveSceneObservationTests(unittest.TestCase):
         services.CGEventPost.assert_not_called()
         services.CFRelease.assert_called_once_with(123)
 
-    def test_owned_mouse_click_targets_process_and_releases_both_events(self):
+    def test_owned_mouse_click_posts_globally_only_while_owned_process_is_frontmost(self):
         self.assertTrue(callable(getattr(smoke, "post_owned_mouse_click", None)),
                         "owned window dismissal needs a process-targeted mouse helper")
         services = mock.Mock()
         services.CGEventCreateMouseEvent.side_effect = [101, 102]
-        with mock.patch.object(smoke, "_keyboard_services", return_value=services):
+        with mock.patch.object(smoke, "_mouse_services", return_value=services), \
+             mock.patch.object(smoke, "frontmost_pid", return_value=4321) as frontmost:
             smoke.post_owned_mouse_click(4321, 486, 620)
 
         calls = services.CGEventCreateMouseEvent.call_args_list
@@ -669,9 +670,11 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertEqual(call.args[2].x, 486)
             self.assertEqual(call.args[2].y, 620)
             self.assertEqual(call.args[3], smoke.CG_LEFT_MOUSE_BUTTON)
-        self.assertEqual(services.CGEventPostToPid.call_args_list,
-                         [mock.call(4321, 101), mock.call(4321, 102)])
-        services.CGEventPost.assert_not_called()
+        self.assertEqual(services.CGEventPost.call_args_list,
+                         [mock.call(smoke.CG_HID_EVENT_TAP, 101),
+                          mock.call(smoke.CG_HID_EVENT_TAP, 102)])
+        services.CGEventPostToPid.assert_not_called()
+        frontmost.assert_called_once_with()
         self.assertEqual(services.CFRelease.call_args_list,
                          [mock.call(101), mock.call(102)])
 
