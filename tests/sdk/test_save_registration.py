@@ -121,6 +121,19 @@ class SaveRegistrationTests(unittest.TestCase):
         with self.assertRaises(VERIFY.VerificationError):
             VERIFY.verify_save_fixture_rights(ROOT, overclaimed_oracle)
 
+    def test_lifecycle_result_abi_size_is_bound_to_source_assertion(self) -> None:
+        source = (ROOT / "src/instance.c").read_text()
+        sizes = DOCS._save_record_sizes_from_source(source)
+        self.assertEqual(8, sizes["gn_mvs_save_lifecycle_result_v1"])
+
+        missing_assertion = source.replace(
+            '_Static_assert(sizeof(gn_mvs_save_lifecycle_result_v1) == 8u,\n'
+            '               "save lifecycle result v1 ABI");\n',
+            "",
+        )
+        with self.assertRaises(DOCS.SaveDocsError):
+            DOCS._save_record_sizes_from_source(missing_assertion)
+
     def test_suite_identity_guard_rejects_source_and_rights_drift(self) -> None:
         self.assertIsNone(VERIFY.require_save_evidence_identity_stable(
             "source-a", "source-a", "rights-a", "rights-a"))
