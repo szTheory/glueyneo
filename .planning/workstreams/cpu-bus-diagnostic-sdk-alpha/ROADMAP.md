@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries; separate goal verification remains pending. Phases 06–07 remain unstarted.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is in progress: Plans 06-01 through 06-03 are execution-complete, with actual pinned state-continuation evidence recorded; Plans 06-04 and 06-05 remain. Phase 07 is not started.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -107,7 +107,7 @@ Plans:
   3. A user can exercise full historical-SRAM restoration and the named current-SRAM-preservation setting separately, including relevant load/undo behavior. Evidence identifies which policy permits exact historical continuation, how later frontend disk writes behave, and why the conventional SAVE_RAM interface supplies neither native ACK safety nor strict malformed-save-file/crash-atomic guarantees.
   4. A consumer can distinguish native state payloads from frontend file containers and exact emitted native output from already displayed frames or queued device audio. Actual frontend evidence names its tested configuration; public fixture tests and the existing private MVS scenario remain separate and establish no broader frontend/platform claim.
 
-**Plans**: 2/5 plans executed
+**Plans**: 3/5 plans executed
 
 Plans:
 **Wave 1**
@@ -117,7 +117,7 @@ Plans:
 - [x] 06-02-PLAN.md — Rejection, OOM, lifetime and isolation at the adapter seam
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 06-03-PLAN.md — Actual frontend save/load with transparent observation and fresh native witness
+- [x] 06-03-PLAN.md — Actual frontend save/load with transparent observation and fresh native witness
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 06-04-PLAN.md — Historical/preserve-current SRAM, undo, fresh restart and separate periodic save
@@ -154,10 +154,10 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
-| 06. RetroArch continuation and save policies | v0.2 | 2/5 | In Progress | - |
+| 06. RetroArch continuation and save policies | v0.2 | 3/5 | In Progress | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** `$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. No Phase 06 work has started.
+**Next step:** `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Plan 06-03 completed its actual state-continuation route; Phase 06 remains incomplete, 06-04 writeback/restart and SRAM-policy evidence is still required, and FRONT-01/02/03 remain open.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. The phase-specific rights closure passes; the older release-wide inventory still omits eleven new source paths and must be reconciled in Phase 07 / DEL-06 before publication.
 

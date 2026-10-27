@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 06
 current_phase_name: RetroArch continuation and save policies
 status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-10-27T15:26:12.951Z"
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-10-27T17:24:32.060Z"
 last_activity: 2026-10-27
-last_activity_desc: Plan 06-02 completed; Plan 06-03 ready to execute
-state_head: 06d310bd6989905e7a0f3152e30530cb1855966f
+last_activity_desc: Plan 06-03 execution-complete; actual state continuation and mutation checks passed; plan 06-04 ready
+state_head: a452e880031d625531cf4dbd1b26cc8dda816386
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
   percent: 50
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 ## Current Position
 
 Phase: 06 (RetroArch continuation and save policies) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
-Last activity: 2026-10-27 — Plan 06-02 completed; Plan 06-03 ready to execute
+Last activity: 2026-10-27 — Plan 06-03 execution-complete; plan 06-04 is next
 
 Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans executed: 15; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P04 execution completed. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five verified plans / eleven tasks in five serial waves; Plan 06-01 is execution-complete and four plans remain. Phase 07 plan count remains TBD.
+- v0.2 plans executed: 18; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P04 execution completed. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; Plans 06-01 through 06-03 are execution-complete and two plans remain. Phase 07 plan count remains TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -64,6 +64,7 @@ Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 | Phase 05 P04 | 140min | 3 tasks | 24 files |
 | Phase 06 P01 | 24m38s | 2 tasks | 5 files |
 | Phase 06 P02 | 32m24s | 2 tasks | 4 files |
+| Phase 06 P03 | 117m | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -123,6 +124,8 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 06]: Expose the adapter instance only under GLUEYNEO_SDK_TEST_HOOKS to exercise per-instance failpoints through real callbacks.
 - [Phase 06]: Treat policy-copy cases as quiescent seam simulations; they do not establish threaded autosave/restore safety or actual RetroArch behavior.
 - [Phase 06]: Leave FRONT-01, FRONT-02 and FRONT-03 incomplete until later plans exercise the pinned frontend.
+- [Phase 06]: Use the original save guest for actual state/SRAM semantics and the supplementary sound fixture for required nonzero raw-output transparency evidence.
+- [Phase 06]: Treat clean-exit SRAM writeback as not_written and keep the frontend writeback/restart requirements open for plan 06-04.
 
 ### Pending Todos
 
@@ -153,15 +156,15 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T15:25:15.601Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-10-27T17:24:31.795Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after continuation. Plans 06-01–06-05 contain eleven tasks in five serial waves. Research and independent plan review are complete; the review's two blockers were repaired in one targeted revision and the final checker reported no blockers, warnings or advisories. Structure checks pass 5/5, failure-direction checks 11/11, requirement coverage 3/3 and decision coverage 16/16. The command-path probe returned not-applicable for all eleven forms and supplies no positive path proof; new tests/CLI modes have explicit creation/registration tasks. No runtime implementation, frontend transaction or new acceptance pass occurred. Host process/UI access, binary behavior, output observation and teardown ordering remain assigned execution checks, with unknown/blocked outcomes preserved. Phase 06 remains incomplete. Pause here for the user's workflow/model checkpoint.
+`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after the user continues. Plans 06-01 through 06-03 have execution summaries; 06-04 and 06-05 remain in two serial waves. The actual pinned RetroArch 1.22.2 state route passed its fresh native witness and raw-output comparisons. Clean-exit SRAM writeback remains `not_written` and belongs to 06-04; production smoke input classification is still unknown. FRONT-01, FRONT-02, and FRONT-03 remain open, and Phase 06 remains incomplete. Do not advance to Phase 07 until the remaining plans and phase gates finish.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 
