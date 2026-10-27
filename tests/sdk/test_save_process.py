@@ -660,6 +660,27 @@ class SaveProcessTests(unittest.TestCase):
                         self.assertEqual("not_committed", observation["host_outcome"],
                                          f"save.fault-pre-rename-not-committed-{stage}")
                         self.assertEqual("none", observation["host_resolution"])
+                        if not prior_a and stage == "rename":
+                            state_line = next((line for line in child.stdout.splitlines()
+                                               if line.startswith("SAVE_FAILED_BARRIER_STATE ")),
+                                              None)
+                            self.assertIsNotNone(state_line,
+                                "save.failed-commit-barrier-state-observed")
+                            state = json.loads(state_line.removeprefix(
+                                "SAVE_FAILED_BARRIER_STATE "))
+                            self.assertEqual(1, state["active"],
+                                "save.failed-commit-retains-pending-barrier")
+                            self.assertEqual(1, state["commit_failed"],
+                                "save.failed-commit-is-distinct-from-uncertain")
+                            self.assertEqual(0, state["unresolved"],
+                                "save.pre-rename-failure-is-not-uncertain")
+                            self.assertEqual((1 << 6) - 1, state["barrier_mask"],
+                                "save.failed-commit-blocks-nondiscard-transitions")
+                            self.assertEqual("ok", state["explicit_discard"],
+                                "save.failed-commit-allows-only-explicit-discard")
+                            self.assertEqual(0, state["after_discard_dirty"],
+                                "save.explicit-discard-clears-pending-dirty-state")
+                            DOC_OBSERVATIONS["pre_rename_failure_barrier"] = state
                         if prior_a:
                             self.assertEqual("A", self._slot_value(save_file),
                                              f"save.fault-preserves-A-{stage}")
