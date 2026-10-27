@@ -178,10 +178,11 @@ an attacker-controlled directory hierarchy.
 The process witness is a reference Darwin host path with one writer and a
 trusted directory. It reads only the authoritative save file at startup, with
 an exact 65,632-byte bound; temporary files are ignored. Before rename, failure
-is not committed. After rename, any directory-sync, close, or ACK failure has an
-uncertain outcome and must retain the host's immutable pending transfer and
-block further transitions. The core never weakens a missing host sync primitive
-into a successful commit.
+is not committed. A known pre-rename failure keeps the pending receipt and dirty
+SRAM blocked until retry succeeds or an explicit discard. After rename, any
+directory-sync, close, or ACK failure has an uncertain outcome and must retain
+the host's immutable pending transfer and block further transitions. The core
+never weakens a missing host sync primitive into a successful commit.
 
 The same-process host transaction retains the slot, immutable exported bytes,
 receipt, and owning instance while the outcome is uncertain. Its bounded
@@ -221,6 +222,14 @@ owner handle. The retry control captures the entire immutable envelope
 (65,632 bytes) before failure, compares every byte and its SHA-256 digest after
 republication, checks the envelope digest, and imports the result in a distinct
 fresh reader.
+
+The distinct `commit_failed` state covers known pre-rename failures. Restore,
+scope renewal, slot change, transaction replacement, unload, and destroy stay
+blocked while the original receipt and immutable bytes remain pending. The
+caller can retry the same transaction; only a successful checked lifecycle
+call with explicit `ALLOW_DISCARD` may clear it without a commit. Tests verify
+that a successful retry ACKs the retained receipt and that an explicit discard
+reports the pending bytes it drops.
 
 The stage supervisor allows at most one child, waits at most 15 seconds for a
 stage event or child completion, captures at most 1 MiB from each output stream,
@@ -289,13 +298,13 @@ for the original guest and its emulator-only assertion ancestry.
 | `writer_reader_process_pairs` | measured | 2 |
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
-| `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / apfs |
-| `save_source_identity_sha256` | measured | `b010108dd92392e6f988e1c63f941e6a17e5020155397bdc2216b634a2d06577` |
+| `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / APFS |
+| `save_source_identity_sha256` | measured | `b84195bcc9f419d8e22457b628b0b510ba2ad63d4c360c3636f0a5f90a64d633` |
 | `guest_fixture_source_sha256` | measured | `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d` |
 | `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
 | `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync and close |
 | `host_fault_matrix_cases` | measured | 18 (9 syscall stages × first-create and A-to-B replacement) |
-| `unsupported_host_protocol` | bound | Linux/Windows: native-only; host commit protocol unsupported |
+| `unsupported_host_protocol` | bound | Linux/Windows native save subset only; host commit protocol unsupported |
 | `save_suite_critical_path_bound_seconds` | bound | 900 |
 | `peak_restore_staging_bytes` | pending | Not measured by this save-process witness |
 | `interrupted_commit_recovery` | pending | Process interruption is measured; physical power-loss recovery is not qualified |

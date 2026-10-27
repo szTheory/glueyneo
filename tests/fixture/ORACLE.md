@@ -300,6 +300,20 @@ guest output. Two causal controls omit import or supply the other valid saved
 value; each must fail specifically at `save.guest-output`. Snapshot transfer
 is not used.
 
+The guest-output oracle is separate from the host disk-history oracle. Named
+host controls reject invalid authoritative targets before guest execution,
+reject a false ACK even when the published bytes can be read, preserve the
+latest B branch against an obsolete publication, and cover 18 syscall-fault
+cases across first-create and A-to-B replacement. A separate 20-case process
+kill matrix crosses ten publication stages with both disk histories, then
+opens a fresh reader and checks only the authoritative target; temporary
+orphans are not promoted. These host observations were run on macOS 26.6.2 /
+Darwin 25.6.0 / APFS with F_FULLFSYNC, checked file close, atomic rename,
+directory fsync and close. Other host commit protocols and physical power-loss
+recovery remain unqualified. The rights manifest binds these cases, their
+source files and revisions, the generated input identity, and the distinct
+guest-output expectations.
+
 These expectations are authored from the fixture and public persistence API.
 They establish that this implementation transfers the specified SRAM bytes
 through the exercised process path. They are not a reference to physical MVS

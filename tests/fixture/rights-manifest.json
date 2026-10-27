@@ -227,20 +227,108 @@
     },
     "assertion_sources": [
       {
-        "path": "tests/sdk/save_process.c",
-        "sha256": "2b0a3a09b0629683eda24d26edce0de982d0a0209ceec170c7f0958e9052f538",
-        "bytes": 30512,
-        "source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+        "path": "CMakeLists.txt",
+        "sha256": "a24c647420304fa191335b7462f39c9ea453ac15533af97ed51bc15f4485077e",
+        "bytes": 74523,
+        "source_revision": "18a57d7e7a7eb1794c9ab80cb4fd7defb8111010",
         "license": "MIT",
-        "role": "Native guest-output, SRAM write/readback, process-host and persistence assertions."
+        "role": "CMake target and platform registration for the focused save witness."
+      },
+      {
+        "path": "CMakePresets.json",
+        "sha256": "ed2ecd6734c4cf1d8e22507dfb46ed4ebb5cfe51eed5629377d5005ecfc2f78a",
+        "bytes": 3682,
+        "source_revision": "1aee4c0369f1efb8f7e244eadb8522124c063909",
+        "license": "MIT",
+        "role": "Pinned SDK build configuration used by save verification."
+      },
+      {
+        "path": "include/glueyneo/glueyneo.h",
+        "sha256": "4aa23e9f02ee81adfdf8341c2c817d90d2b8b9e08fc9d31270473aa61481a58d",
+        "bytes": 23967,
+        "source_revision": "971028a1f8550b486489a696ca0a13cecbecfb5e",
+        "license": "MIT",
+        "role": "Public save API declarations and ABI record identities."
+      },
+      {
+        "path": "src/instance.c",
+        "sha256": "bfdd8090a9655917386decd408cf35bb3ab4ed4227c7b0ed6cbadd9f1f3a59b7",
+        "bytes": 310464,
+        "source_revision": "89ce737ffac56fcddc0511100060bf158cc0d421",
+        "license": "MIT",
+        "role": "Owned save implementation and lifecycle semantics."
+      },
+      {
+        "path": "tests/fixture/ORACLE.md",
+        "sha256": "9139c989d2e25d0121df09bfa7749a9059da68cd288fa0a2f6933276c9d2d553",
+        "bytes": 20285,
+        "source_revision": "c7e9d0e3096dee8d1492a9cf3d455ad9047884e7",
+        "license": "MIT",
+        "role": "Oracle ancestry and emulator-only save guest observation contract."
+      },
+      {
+        "path": "tests/sdk/save_host.c",
+        "sha256": "5cf5a701b05b60449fa0805252e40963e0aa5ed695763d3f5c00ff67de52c281",
+        "bytes": 22222,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "license": "MIT",
+        "role": "Darwin synchronous host writer and transition barriers."
+      },
+      {
+        "path": "tests/sdk/save_host.h",
+        "sha256": "28c2daa9309ac7fbdaa93206a72c2d765658749e47d384c5fb215461931accf0",
+        "bytes": 3720,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "license": "MIT",
+        "role": "Private host transaction state and declarations."
+      },
+      {
+        "path": "tests/sdk/save_process.c",
+        "sha256": "ec7bfb0da5d9644ad4cef07be3a0277fb3d58c07f0b9839088644226f2fb73cb",
+        "bytes": 58509,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "license": "MIT",
+        "role": "Bounded host process, interruption, failed-commit barriers and retry assertions."
+      },
+      {
+        "path": "tests/sdk/test_save.c",
+        "sha256": "5053900983373801223b2e24447d69aa949a096afe99e01a796f73faee508cbb",
+        "bytes": 56339,
+        "source_revision": "89ce737ffac56fcddc0511100060bf158cc0d421",
+        "license": "MIT",
+        "role": "Native save API, receipt and guest assertions."
+      },
+      {
+        "path": "tests/sdk/test_save_lifecycle.c",
+        "sha256": "8cc13629c37a44ff7917acd4a9ef9420c4252c0ad0f111e02eadde38b4808bde",
+        "bytes": 53594,
+        "source_revision": "46e6242b6915187f287d01d7e4c43e0cf6606fe0",
+        "license": "MIT",
+        "role": "Native save lifecycle and ownership assertions."
       },
       {
         "path": "tests/sdk/test_save_process.py",
-        "sha256": "35c4b75de9adeefe48c42ce9063f9eb3d21e00071d53a0d597fdc906397a3acb",
-        "bytes": 8846,
-        "source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+        "sha256": "9b1eabf35dcfd8624b7c5144022ad0a22f177c78999d2949d0cefaf51cb06da1",
+        "bytes": 119685,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
         "license": "MIT",
-        "role": "Bounded writer-exit/fresh-reader orchestration, exact envelope checks, shared-media identity, and causal controls."
+        "role": "Process, fault, interruption and direct documentation assertion harness."
+      },
+      {
+        "path": "tests/sdk/test_save_registration.py",
+        "sha256": "b201b96f188d283947a2086681f0774495e230b8b1736ee4249d7fa26b049962",
+        "bytes": 17630,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "license": "MIT",
+        "role": "Case denominator, manifest, portable docs and failed-control harness."
+      },
+      {
+        "path": "tools/verify_sdk.py",
+        "sha256": "07d5bfc8eecd0358d315eb3c4ad5180601a59a3c44bb7f08d8828c1eeec003da",
+        "bytes": 107627,
+        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "license": "MIT",
+        "role": "SDK route selection, measurement validation and source identity harness."
       }
     ],
     "generator": {
@@ -282,6 +370,32 @@
       "writer_values": {"A": "123456789abc", "B": "a1b2c3d4e5f6"},
       "read_offsets": [0, 1, 4660, 4661, 65534, 65535],
       "negative_controls": ["omit startup import", "import the other valid value"],
+      "disk_history_controls": [
+        "test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+        "test_false_ack_control_fails_when_published_bytes_are_readable",
+        "test_obsolete_publication_control_fails_disk_latest_branch",
+        "test_syscall_fault_matrix_preserves_authoritative_history"
+      ],
+      "host_acknowledgement_controls": [
+        "save.pending-newer",
+        "test_false_ack_control_fails_when_published_bytes_are_readable",
+        "test_obsolete_publication_control_fails_disk_latest_branch"
+      ],
+      "host_fault_matrix_cases": 18,
+      "process_interruption_cases": 20,
+      "process_interruption_stages": [
+        "temp-created", "partial-write", "write", "file-fullfsync", "file-close",
+        "rename", "directory-fsync", "directory-close", "protocol-complete", "ack"
+      ],
+      "measured_host": "macOS 26.6.2 / Darwin 25.6.0 / APFS",
+      "build_identity": "AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE",
+      "host_stage_trace": "temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack",
+      "sync_operations": ["F_FULLFSYNC", "checked file close", "atomic rename", "directory fsync", "directory close"],
+      "child_timeout_bound_seconds": 15,
+      "child_output_bound_bytes": 1048576,
+      "save_suite_critical_path_bound_seconds": 900,
+      "unsupported_host_protocol": "Linux/Windows native save subset only; host commit protocol unsupported",
+      "physical_power_loss": "not qualified",
       "ancestry": "Original source-authored guest plus Glueyneo API and process assertions; emulator implementation evidence only.",
       "hardware_truth_established": false
     }

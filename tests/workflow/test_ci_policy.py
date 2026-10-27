@@ -175,8 +175,27 @@ def main() -> int:
         "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
         "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
         "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+        "Verify native save-state continuation and rejection suite",
+        "Verify native durable MVS backup-RAM save suite",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    state_command = "run: python3 tools/verify_sdk.py --suite state"
+    save_command = "run: python3 tools/verify_sdk.py --suite save"
+    expect(workflow.count(state_command) == 1 and workflow.count(save_command) == 1,
+           "Linux Clang lane must run each native continuation/save suite exactly once")
+    state_index = workflow.index(state_command)
+    save_index = workflow.index(save_command)
+    state_step_start = workflow.rfind("      - name:", 0, state_index)
+    next_step = workflow.find("      - name:", state_index)
+    save_step_start = workflow.rfind("      - name:", 0, save_index)
+    state_step = workflow[state_step_start:next_step]
+    save_step_end = workflow.find("      - name:", save_index)
+    save_step = workflow[save_step_start:save_step_end]
+    expect(save_index > state_index and next_step == save_step_start,
+           "native save suite must run immediately after the existing state suite")
+    expect("if: matrix.lane == 'linux-clang'" in state_step and
+           "if: matrix.lane == 'linux-clang'" in save_step,
+           "native state and save suites must stay in the existing bounded Linux Clang lane")
     expect("paths:" not in workflow, "workflow-level path filters can omit the required aggregate")
     expect("pull_request_target" not in workflow and "secrets." not in workflow,
            "untrusted PR workflow must not use privileged events or secrets")
@@ -206,6 +225,8 @@ def main() -> int:
         "runner-minutes", "A new SHA requires new evidence", "rights status unknown",
         "release App", "passed the archive checks and all three downloaded consumers before publishing",
         "PROJECT-D-50", "First-time fork approval and execution remain deferred and unverified",
+        "python3 tools/verify_sdk.py --suite save", "7/7 named tests",
+        "macOS 26.6.2 / Darwin 25.6.0 / APFS", "182 direct documentation assertions",
     ):
         expect(required in testing, f"qualification documentation omitted: {required}")
     # Immutable Phase03 publication baseline; source archives need not ship the
