@@ -602,6 +602,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                        int skip_import, int false_ack_control,
                        int barrier_ordering, int obsolete_publication_control,
                        int disk_latest_branch_control,
+                       int print_immutable_export,
                        const char *stage_name, int stage_notify_fd,
                        int stage_release_fd,
                        const char *resolve_action,
@@ -616,6 +617,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
              strcmp(stage_name, "unresolved") != 0))) ||
         (obsolete_publication_control != 0 && writer == 0) ||
         (disk_latest_branch_control != 0 && writer != 0) ||
+        (print_immutable_export != 0 && writer == 0) ||
         (false_ack_control != 0 && barrier_ordering != 0) ||
         !load_guest(&instance)) {
         fputs("save.runner-setup failed\n", stderr);
@@ -793,6 +795,9 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             fputs("save.ownership-lineage failed\n", stderr);
             return 4;
         }
+        if (print_immutable_export != 0)
+            print_hex("save.immutable-export", save_bytes,
+                      GN_MVS_SAVE_ENVELOPE_V1_BYTES);
         if (!save_host_context_init(&pending_transaction, save_path, save_bytes,
                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &receipt, instance, faults)) {
             free(barrier_state);
@@ -1102,6 +1107,7 @@ int main(int argc, char **argv) {
     int barrier_ordering = 0;
     int obsolete_publication_control = 0;
     int disk_latest_branch_control = 0;
+    int print_immutable_export = 0;
     int stage_notify_fd = -1;
     int stage_release_fd = -1;
     save_host_faults faults;
@@ -1164,6 +1170,8 @@ int main(int argc, char **argv) {
             obsolete_publication_control = 1;
         } else if (strcmp(argv[index], "--test-control-disk-latest-branch") == 0) {
             disk_latest_branch_control = 1;
+        } else if (strcmp(argv[index], "--test-print-immutable-export") == 0) {
+            print_immutable_export = 1;
         } else if (strcmp(argv[index], "--resolve-uncertain") == 0 &&
                    index + 1 < argc) {
             resolve_action = argv[++index];
@@ -1185,7 +1193,8 @@ int main(int argc, char **argv) {
         (obsolete_publication_control != 0 && barrier_ordering == 0)) return 2;
     return run_process(mode, use_b, save_path, skip_import, false_ack_control,
                        barrier_ordering, obsolete_publication_control,
-                       disk_latest_branch_control, stage_name,
+                       disk_latest_branch_control, print_immutable_export,
+                       stage_name,
                        stage_notify_fd, stage_release_fd, resolve_action,
                        &faults);
 }
