@@ -192,6 +192,7 @@ class SaveProcessTests(unittest.TestCase):
         short_write_limit: int = 0, interrupted_writes: int = 0,
         false_ack_control: bool = False,
         disk_latest_branch_control: bool = False,
+        print_immutable_export: bool = False,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -214,6 +215,8 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-control-false-ack")
         if disk_latest_branch_control:
             command.append("--test-control-disk-latest-branch")
+        if print_immutable_export:
+            command.append("--test-print-immutable-export")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -484,7 +487,8 @@ class SaveProcessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-uncertain-") as directory:
             save_file = Path(directory) / "slot.gnsave"
             child = self.run_child("write", "A", save_file,
-                                   fail_after_rename=True, resolve_action="retry")
+                                   fail_after_rename=True, resolve_action="retry",
+                                   print_immutable_export=True)
             self.assertEqual(0, child.returncode, child.stdout + child.stderr)
             observation = self.observation(child)
             self.assertEqual("retry", observation["host_resolution"])
@@ -500,11 +504,39 @@ class SaveProcessTests(unittest.TestCase):
             )
             envelope = save_file.read_bytes()
             self.assertEqual(65_632, len(envelope), "save.uncertain-retained-envelope")
+            immutable_line = next((line for line in child.stdout.splitlines()
+                                    if line.startswith("save.immutable-export=")), None)
+            self.assertIsNotNone(immutable_line,
+                                 "save.retry-pre-failure-envelope-captured")
+            immutable = bytes.fromhex(immutable_line.split("=", 1)[1])
+            self.assertEqual(len(envelope), len(immutable),
+                             "save.retry-immutable-envelope-length")
+            self.assertEqual(immutable, envelope,
+                             "save.retry-exact-retained-envelope")
+            self.assertEqual(hashlib.sha256(immutable).digest(),
+                             hashlib.sha256(envelope).digest(),
+                             "save.retry-whole-envelope-digest")
+            self.assertEqual(
+                hashlib.sha256(b"Glueyneo MVS save v1" + envelope[:64] +
+                               envelope[96:]).digest(),
+                envelope[64:96], "save.retry-final-envelope-digest-valid",
+            )
             self.assertEqual(EXPECTED["A"], bytes(
                 envelope[96 + offset] for offset in (0, 1, 0x1234, 0x1235,
                                                      0xFFFE, 0xFFFF)
             ).hex(), "save.uncertain-retained-payload")
+            reader = self.run_child("read", "A", save_file)
+            self.assertEqual(0, reader.returncode, reader.stdout + reader.stderr)
+            self.assertEqual(EXPECTED["A"],
+                             reader.stdout.split("save.guest-output=")[-1].splitlines()[0],
+                             "save.retry-fresh-reader-import")
             DOC_OBSERVATIONS["uncertain_retry_observation"] = observation
+            DOC_OBSERVATIONS["uncertain_retry_envelope"] = {
+                "bytes": len(immutable),
+                "sha256": hashlib.sha256(immutable).hexdigest(),
+                "exact_after_retry": immutable == envelope,
+                "fresh_reader_value": EXPECTED["A"],
+            }
 
     def test_uncertain_retry_survives_repeated_sync_failures(self) -> None:
         failure_count = 8
