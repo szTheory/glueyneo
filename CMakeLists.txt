@@ -1700,6 +1700,12 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_retroarch_smoke.py)
   set_property(TEST qualification_frontend_smoke APPEND PROPERTY ENVIRONMENT
     "GLUEYNEO_MVS_OBSERVATION_TEST=$<TARGET_FILE:mvs_observations_test>")
+  add_test(NAME libretro_frontend_registration
+    COMMAND ${Python3_EXECUTABLE} -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_frontend_registration.py"
+            --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --mode registration)
+  set_tests_properties(libretro_frontend_registration PROPERTIES
+    LABELS "libretro;qualification-tools" TIMEOUT 120)
   add_test(NAME qualification_frontend_replay
     COMMAND ${Python3_EXECUTABLE} -B -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_frontend_replay.py)
