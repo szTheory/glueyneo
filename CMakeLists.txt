@@ -961,6 +961,7 @@ if(GLUEYNEO_BUILD_TESTS)
 
   add_executable(sdk_save_process
     tests/sdk/save_process.c
+    tests/sdk/save_host.c
     tests/fixture/public_save_guest.c
     tests/fixture/public_sound_guest.c
   )
@@ -1207,6 +1208,23 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-save;process-exchange"
     TIMEOUT 60
     PROCESSORS 1
+    RESOURCE_LOCK sdk_save_single_process
+  )
+  if(APPLE)
+    add_test(NAME sdk_save_host_faults
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_process.py
+              --mode host-faults --runner $<TARGET_FILE:sdk_save_process>)
+  else()
+    add_test(NAME sdk_save_host_faults COMMAND $<TARGET_FILE:sdk_save_process>
+             --mode host-faults)
+    set_tests_properties(sdk_save_host_faults PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+  set_tests_properties(sdk_save_host_faults PROPERTIES
+    LABELS "sdk-save;host-faults"
+    TIMEOUT 60
+    PROCESSORS 1
+    RESOURCE_LOCK sdk_save_single_process
   )
   add_test(NAME sdk_save_api COMMAND sdk_save_test api)
   set_tests_properties(sdk_save_api PROPERTIES

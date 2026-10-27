@@ -13,6 +13,7 @@ int main(int argc, char **argv) {
 #else
 
 #include "glueyneo/glueyneo.h"
+#include "save_host.h"
 #include "sdk_private.h"
 
 #include <errno.h>
@@ -32,8 +33,7 @@ enum {
     SAVE_BUNDLE_HEADER_BYTES = 16u,
     SAVE_BUNDLE_DESCRIPTOR_BYTES = 12u,
     SAVE_OUTPUT_COUNT = 6u,
-    SAVE_FIXTURE_MAX_BYTES = 67108976u,
-    SAVE_SLOT_PATH_CAPACITY = 4096u
+    SAVE_FIXTURE_MAX_BYTES = 67108976u
 };
 
 static const uint16_t values_a[SAVE_OUTPUT_COUNT] = {
@@ -135,48 +135,18 @@ static int guest_save_readback(gn_instance *instance,
     return 1;
 }
 
-typedef enum {
-    HOST_COMMIT_NOT_COMMITTED = 0,
-    HOST_COMMIT_COMMITTED,
-    HOST_COMMIT_OUTCOME_UNCERTAIN,
-    HOST_COMMIT_UNSUPPORTED
-} host_commit_outcome;
+typedef save_host_outcome host_commit_outcome;
+typedef save_host_read_outcome host_read_outcome;
+typedef save_host_context host_pending_transaction;
 
-typedef enum {
-    HOST_READ_INVALID = 0,
-    HOST_READ_MISSING,
-    HOST_READ_READY,
-    HOST_READ_NOT_APPLICABLE
-} host_read_outcome;
-
-typedef struct {
-    char slot[SAVE_SLOT_PATH_CAPACITY];
-    const uint8_t *immutable_bytes;
-    size_t bytes_length;
-    gn_mvs_save_receipt_v1 receipt;
-    gn_instance *owner;
-    int active;
-    int unresolved;
-} host_pending_transaction;
-
-static int host_pending_begin(host_pending_transaction *transaction,
-                              const char *slot, const uint8_t *immutable_bytes,
-                              size_t bytes_length,
-                              const gn_mvs_save_receipt_v1 *receipt,
-                              gn_instance *owner) {
-    if (transaction == NULL || slot == NULL || immutable_bytes == NULL ||
-        receipt == NULL || owner == NULL || bytes_length !=
-            GN_MVS_SAVE_ENVELOPE_V1_BYTES || slot[0] == '\0' ||
-        strlen(slot) >= sizeof(transaction->slot)) return 0;
-    memset(transaction, 0, sizeof(*transaction));
-    memcpy(transaction->slot, slot, strlen(slot) + 1u);
-    transaction->immutable_bytes = immutable_bytes;
-    transaction->bytes_length = bytes_length;
-    transaction->receipt = *receipt;
-    transaction->owner = owner;
-    transaction->active = 1;
-    return 1;
-}
+#define HOST_COMMIT_NOT_COMMITTED SAVE_HOST_NOT_COMMITTED
+#define HOST_COMMIT_COMMITTED SAVE_HOST_COMMITTED
+#define HOST_COMMIT_OUTCOME_UNCERTAIN SAVE_HOST_OUTCOME_UNCERTAIN
+#define HOST_COMMIT_UNSUPPORTED SAVE_HOST_UNSUPPORTED
+#define HOST_READ_INVALID SAVE_HOST_READ_INVALID
+#define HOST_READ_MISSING SAVE_HOST_READ_MISSING
+#define HOST_READ_READY SAVE_HOST_READ_READY
+#define HOST_READ_NOT_APPLICABLE SAVE_HOST_READ_NOT_APPLICABLE
 
 static int append_stage(char *stages, size_t capacity, const char *stage) {
     const size_t used = strlen(stages);
@@ -230,239 +200,6 @@ static int write_fixture_file(const char *path) {
     return 0;
 }
 
-static host_commit_outcome host_commit_darwin(
-    const char *path, const uint8_t *bytes, size_t length,
-    char *stages, size_t stages_capacity, int fail_after_rename) {
-#if defined(__APPLE__) && defined(F_FULLFSYNC)
-    char path_copy[4096];
-    char temporary[4160];
-    char directory[4096];
-    if (path == NULL || bytes == NULL || length != GN_MVS_SAVE_ENVELOPE_V1_BYTES ||
-        strlen(path) == 0u || strlen(path) >= sizeof(path_copy))
-        return HOST_COMMIT_NOT_COMMITTED;
-    memcpy(path_copy, path, strlen(path) + 1u);
-    char *slash = strrchr(path_copy, '/');
-    const char *basename = path_copy;
-    if (slash == NULL) {
-        memcpy(directory, ".", 2u);
-    } else {
-        basename = slash + 1;
-        if (slash == path_copy) {
-            memcpy(directory, "/", 2u);
-        } else {
-            *slash = '\0';
-            memcpy(directory, path_copy, strlen(path_copy) + 1u);
-        }
-    }
-    if (basename[0] == '\0') return HOST_COMMIT_NOT_COMMITTED;
-    const int temp_length = snprintf(temporary, sizeof(temporary),
-                                     "%s.tmp.%ld", path, (long)getpid());
-    if (temp_length < 0 || (size_t)temp_length >= sizeof(temporary))
-        return HOST_COMMIT_NOT_COMMITTED;
-    const int descriptor = open(temporary, O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (descriptor < 0) return HOST_COMMIT_NOT_COMMITTED;
-    if (!append_stage(stages, stages_capacity, "temp-created")) {
-        (void)close(descriptor);
-        (void)unlink(temporary);
-        return HOST_COMMIT_NOT_COMMITTED;
-    }
-    if (!write_all(descriptor, bytes, length) ||
-        !append_stage(stages, stages_capacity, "write")) {
-        (void)close(descriptor);
-        (void)unlink(temporary);
-        return HOST_COMMIT_NOT_COMMITTED;
-    }
-    if (fcntl(descriptor, F_FULLFSYNC) != 0 ||
-        !append_stage(stages, stages_capacity, "file-fullfsync")) {
-        (void)close(descriptor);
-        (void)unlink(temporary);
-        return HOST_COMMIT_NOT_COMMITTED;
-    }
-    if (close(descriptor) != 0 ||
-        !append_stage(stages, stages_capacity, "file-close")) {
-        (void)unlink(temporary);
-        return HOST_COMMIT_NOT_COMMITTED;
-    }
-    if (rename(temporary, path) != 0) {
-        (void)unlink(temporary);
-        return HOST_COMMIT_NOT_COMMITTED;
-    }
-    if (!append_stage(stages, stages_capacity, "rename"))
-        return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    if (fail_after_rename != 0) return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    const int directory_fd = open(directory, O_RDONLY);
-    if (directory_fd < 0 ||
-        !append_stage(stages, stages_capacity, "directory-open")) {
-        if (directory_fd >= 0) (void)close(directory_fd);
-        return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    }
-    if (fsync(directory_fd) != 0 ||
-        !append_stage(stages, stages_capacity, "directory-fsync")) {
-        (void)close(directory_fd);
-        return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    }
-    if (close(directory_fd) != 0 ||
-        !append_stage(stages, stages_capacity, "directory-close"))
-        return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    return HOST_COMMIT_COMMITTED;
-#else
-    (void)path;
-    (void)bytes;
-    (void)length;
-    (void)stages;
-    (void)stages_capacity;
-    (void)fail_after_rename;
-    return HOST_COMMIT_UNSUPPORTED;
-#endif
-}
-
-static int host_retry_uncertain_transaction(
-    host_pending_transaction *transaction, char *stages,
-    size_t stages_capacity, unsigned *test_fsync_failures_remaining) {
-#if defined(__APPLE__)
-    if (transaction == NULL || transaction->active == 0 ||
-        transaction->unresolved == 0 || transaction->owner == NULL ||
-        transaction->immutable_bytes == NULL || transaction->bytes_length !=
-            GN_MVS_SAVE_ENVELOPE_V1_BYTES) return 0;
-    char path_copy[SAVE_SLOT_PATH_CAPACITY];
-    char directory[SAVE_SLOT_PATH_CAPACITY];
-    memcpy(path_copy, transaction->slot, strlen(transaction->slot) + 1u);
-    char *slash = strrchr(path_copy, '/');
-    const char *basename = path_copy;
-    if (slash == NULL) {
-        memcpy(directory, ".", 2u);
-    } else {
-        basename = slash + 1;
-        if (slash == path_copy) {
-            memcpy(directory, "/", 2u);
-        } else {
-            *slash = '\0';
-            memcpy(directory, path_copy, strlen(path_copy) + 1u);
-        }
-    }
-    if (basename[0] == '\0') return 0;
-    const int directory_fd = open(directory, O_RDONLY);
-    if (directory_fd < 0) return 0;
-    (void)append_stage(stages, stages_capacity, "retry-directory-open");
-    int fsync_status;
-    if (test_fsync_failures_remaining != NULL &&
-        *test_fsync_failures_remaining != 0u) {
-        --*test_fsync_failures_remaining;
-        errno = EIO;
-        fsync_status = -1;
-    } else {
-        fsync_status = fsync(directory_fd);
-    }
-    (void)append_stage(stages, stages_capacity, "retry-directory-fsync");
-    if (fsync_status != 0) {
-        (void)close(directory_fd);
-        return 0;
-    }
-    const int close_status = close(directory_fd);
-    (void)append_stage(stages, stages_capacity, "retry-directory-close");
-    if (close_status != 0) return 0;
-
-    gn_mvs_save_detail_v1 detail;
-    memset(&detail, 0, sizeof(detail));
-    const gn_status ack_status = gn_mvs_save_ack_v1(transaction->owner,
-        &transaction->receipt, sizeof(transaction->receipt), &detail,
-        sizeof(detail));
-    (void)append_stage(stages, stages_capacity, "ack-retry");
-    if (ack_status != GN_STATUS_OK) return 0;
-    transaction->unresolved = 0;
-    return 1;
-#else
-    (void)transaction;
-    (void)stages;
-    (void)stages_capacity;
-    (void)test_fsync_failures_remaining;
-    return 0;
-#endif
-}
-
-static host_commit_outcome host_resolve_uncertain_transaction(
-    host_pending_transaction *transaction, const char *initial_action,
-    char *stages, size_t stages_capacity, char *resolution,
-    size_t resolution_capacity, unsigned *test_fsync_failures_remaining) {
-    if (transaction == NULL || transaction->unresolved == 0 ||
-        resolution == NULL || resolution_capacity < sizeof("discard"))
-        return HOST_COMMIT_OUTCOME_UNCERTAIN;
-    fputs("save.host-outcome=outcome_uncertain; type retry or discard to resolve\n",
-          stderr);
-    fflush(stderr);
-    const size_t retry_stage_base_length = strlen(stages);
-    int use_initial_action = initial_action != NULL;
-    while (transaction->unresolved != 0) {
-        char action[32] = {0};
-        if (use_initial_action != 0) {
-            const size_t action_length = strlen(initial_action);
-            if (action_length >= sizeof(action)) {
-                use_initial_action = 0;
-                continue;
-            }
-            memcpy(action, initial_action, action_length + 1u);
-            use_initial_action = 0;
-        } else if (fgets(action, (int)sizeof(action), stdin) == NULL) {
-            clearerr(stdin);
-            (void)sleep(1u);
-            continue;
-        }
-        char *newline = strchr(action, '\n');
-        if (newline != NULL) *newline = '\0';
-        if (strcmp(action, "retry") == 0) {
-            if (host_retry_uncertain_transaction(transaction, stages,
-                    stages_capacity, test_fsync_failures_remaining)) {
-                memcpy(resolution, "retry", sizeof("retry"));
-                return HOST_COMMIT_COMMITTED;
-            }
-            stages[retry_stage_base_length] = '\0';
-            fputs("save.host-retry=still_uncertain; type retry or discard\n", stderr);
-            fflush(stderr);
-        } else if (strcmp(action, "discard") == 0) {
-            transaction->unresolved = 0;
-            memcpy(resolution, "discard", sizeof("discard"));
-            return HOST_COMMIT_OUTCOME_UNCERTAIN;
-        } else {
-            fputs("save.host-resolution=invalid; type retry or discard\n", stderr);
-            fflush(stderr);
-        }
-    }
-    return HOST_COMMIT_OUTCOME_UNCERTAIN;
-}
-
-static host_read_outcome host_read_authoritative(
-    const char *path, uint8_t *bytes, size_t capacity) {
-    if (path == NULL || bytes == NULL ||
-        capacity != GN_MVS_SAVE_ENVELOPE_V1_BYTES) return HOST_READ_INVALID;
-    const int descriptor = open(path, O_RDONLY | O_NONBLOCK);
-    if (descriptor < 0)
-        return errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID;
-    struct stat file_status;
-    int ok = fstat(descriptor, &file_status) == 0 &&
-        S_ISREG(file_status.st_mode) &&
-        file_status.st_size == (off_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES;
-    size_t offset = 0u;
-    while (ok && offset < capacity) {
-        const ssize_t count = read(descriptor, bytes + offset, capacity - offset);
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) {
-            ok = 0;
-            break;
-        }
-        offset += (size_t)count;
-    }
-    uint8_t trailing = 0u;
-    if (ok) {
-        ssize_t count;
-        do {
-            count = read(descriptor, &trailing, sizeof(trailing));
-        } while (count < 0 && errno == EINTR);
-        ok = count == 0;
-    }
-    if (close(descriptor) != 0) ok = 0;
-    return ok && offset == capacity ? HOST_READ_READY : HOST_READ_INVALID;
-}
-
 static const char *host_read_outcome_name(host_read_outcome outcome) {
     switch (outcome) {
         case HOST_READ_MISSING: return "missing";
@@ -471,6 +208,54 @@ static const char *host_read_outcome_name(host_read_outcome outcome) {
         case HOST_READ_INVALID:
         default: return "invalid";
     }
+}
+
+static host_commit_outcome host_resolve_uncertain_transaction(
+    host_pending_transaction *transaction, const char *initial_action,
+    char *resolution, size_t resolution_capacity) {
+    if (transaction == NULL || transaction->unresolved == 0 ||
+        resolution == NULL || resolution_capacity < sizeof("discard"))
+        return HOST_COMMIT_OUTCOME_UNCERTAIN;
+    fputs("save.host-outcome=outcome_uncertain; type retry or discard to resolve\n",
+          stderr);
+    fflush(stderr);
+    int use_initial_action = initial_action != NULL;
+    unsigned actions = 0u;
+    while (transaction->unresolved != 0 && actions < SAVE_HOST_MAX_ATTEMPTS) {
+        char action[32] = {0};
+        if (use_initial_action != 0) {
+            const size_t action_length = strlen(initial_action);
+            if (action_length >= sizeof(action)) break;
+            memcpy(action, initial_action, action_length + 1u);
+            use_initial_action = 0;
+        } else if (fgets(action, (int)sizeof(action), stdin) == NULL) {
+            clearerr(stdin);
+            break;
+        }
+        ++actions;
+        char *newline = strchr(action, '\n');
+        if (newline != NULL) *newline = '\0';
+        if (strcmp(action, "retry") == 0) {
+            if (save_host_reconcile(transaction) == HOST_COMMIT_COMMITTED) {
+                memcpy(resolution, "retry", sizeof("retry"));
+                return HOST_COMMIT_COMMITTED;
+            }
+            fputs("save.host-retry=still_uncertain; type retry or discard\n", stderr);
+            fflush(stderr);
+        } else if (strcmp(action, "discard") == 0) {
+            transaction->unresolved = 0;
+            transaction->active = 0;
+            memcpy(resolution, "discard", sizeof("discard"));
+            return HOST_COMMIT_OUTCOME_UNCERTAIN;
+        } else {
+            fputs("save.host-resolution=invalid; type retry or discard\n", stderr);
+            fflush(stderr);
+        }
+    }
+    if (actions >= SAVE_HOST_MAX_ATTEMPTS && transaction->unresolved != 0)
+        fputs("save.host-resolution=attempt-bound; transaction remains blocked\n",
+              stderr);
+    return HOST_COMMIT_OUTCOME_UNCERTAIN;
 }
 
 static int new_scope(gn_mvs_save_scope_v1 *scope) {
@@ -647,6 +432,7 @@ static void print_observation(const char *mode,
                               int closed_import_rejected,
                               const char *host_outcome,
                               const char *host_resolution,
+                              const char *host_failed_stage,
                               const char *stages) {
     printf("SAVE_OBSERVATION {\"mode\":\"%s\",\"scope_bytes\":%zu,"
            "\"receipt_bytes\":%zu,\"info_bytes\":%zu,\"detail_bytes\":%zu,"
@@ -667,7 +453,7 @@ static void print_observation(const char *mode,
            "\"duplicate_ack_rejected\":%d,"
            "\"closed_import_rejected\":%d,\"startup_read_result\":\"%s\","
            "\"host_outcome\":\"%s\",\"host_resolution\":\"%s\","
-           "\"stages\":\"%s\"}\n",
+           "\"failed_stage\":\"%s\",\"stages\":\"%s\"}\n",
         mode, sizeof(gn_mvs_save_scope_v1), sizeof(gn_mvs_save_receipt_v1),
         sizeof(gn_mvs_save_info_v1), sizeof(gn_mvs_save_detail_v1),
         GN_MVS_SAVE_ENVELOPE_V1_BYTES, GN_MVS_SAVE_HEADER_V1_BYTES,
@@ -683,7 +469,7 @@ static void print_observation(const char *mode,
         reset_preserved_sram, restore_branched, stale_ack_preserved_dirty,
         duplicate_ack_rejected, closed_import_rejected,
         host_read_outcome_name(startup_read), host_outcome, host_resolution,
-        stages);
+        host_failed_stage, stages);
 }
 
 static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
@@ -694,9 +480,9 @@ static int expected_guest_output(int use_b, uint8_t output[SAVE_OUTPUT_COUNT]) {
 }
 
 static int run_process(const char *mode, int use_b, const char *save_path,
-                       int skip_import, int fail_after_rename,
+                       int skip_import, int false_ack_control,
                        const char *resolve_action,
-                       unsigned test_fsync_failures) {
+                       const save_host_faults *faults) {
     gn_instance *instance = NULL;
     const int writer = strcmp(mode, "write") == 0;
     if ((!writer && strcmp(mode, "read") != 0) || save_path == NULL ||
@@ -736,7 +522,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     after_guest = before;
     after_export = before;
     after_ack = before;
-    char stages[256] = {0};
+    char stages[SAVE_HOST_STAGE_CAPACITY] = {0};
     host_commit_outcome outcome = HOST_COMMIT_NOT_COMMITTED;
     gn_mvs_save_receipt_v1 receipt;
     memset(&receipt, 0, sizeof(receipt));
@@ -763,7 +549,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     }
 
     if (writer == 0) {
-        startup_read = host_read_authoritative(save_path, save_bytes,
+        startup_read = save_host_read_authoritative(save_path, save_bytes,
                                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES);
         if (startup_read == HOST_READ_INVALID) {
             free(save_bytes);
@@ -838,34 +624,33 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             fputs("save.ownership-lineage failed\n", stderr);
             return 4;
         }
-        if (!host_pending_begin(&pending_transaction, save_path, save_bytes,
-                GN_MVS_SAVE_ENVELOPE_V1_BYTES, &receipt, instance)) {
+        if (!save_host_context_init(&pending_transaction, save_path, save_bytes,
+                GN_MVS_SAVE_ENVELOPE_V1_BYTES, &receipt, instance, faults)) {
             free(save_bytes);
             gn_destroy(instance);
             fputs("save.transaction-setup failed\n", stderr);
             return 4;
         }
-        outcome = host_commit_darwin(pending_transaction.slot,
-                                     pending_transaction.immutable_bytes,
-                                     pending_transaction.bytes_length,
-                                     stages, sizeof(stages), fail_after_rename);
-        if (outcome == HOST_COMMIT_COMMITTED) {
-            if (gn_mvs_save_ack_v1(pending_transaction.owner,
-                                   &pending_transaction.receipt,
-                                   sizeof(pending_transaction.receipt),
-                                   &detail, sizeof(detail)) == GN_STATUS_OK) {
-                (void)append_stage(stages, sizeof(stages), "ack");
-            } else {
-                outcome = HOST_COMMIT_OUTCOME_UNCERTAIN;
-                pending_transaction.unresolved = 1;
+        outcome = save_host_commit(&pending_transaction);
+        if (false_ack_control != 0 && outcome != HOST_COMMIT_COMMITTED) {
+            uint8_t readable[GN_MVS_SAVE_ENVELOPE_V1_BYTES];
+            const save_host_read_outcome read_outcome =
+                save_host_read_authoritative(save_path, readable, sizeof(readable));
+            if (read_outcome == SAVE_HOST_READ_READY &&
+                gn_mvs_save_ack_v1(instance, &pending_transaction.receipt,
+                    sizeof(pending_transaction.receipt), &detail,
+                    sizeof(detail)) == GN_STATUS_OK) {
+                fputs("ASSERTION FAILED save.no-false-ack\n", stderr);
+                free(save_bytes);
+                gn_destroy(instance);
+                return 1;
             }
         }
-        if (outcome == HOST_COMMIT_OUTCOME_UNCERTAIN) {
-            pending_transaction.unresolved = 1;
+        if (false_ack_control == 0 && outcome == HOST_COMMIT_OUTCOME_UNCERTAIN) {
             outcome = host_resolve_uncertain_transaction(&pending_transaction,
-                resolve_action, stages, sizeof(stages), host_resolution,
-                sizeof(host_resolution), &test_fsync_failures);
+                resolve_action, host_resolution, sizeof(host_resolution));
         }
+        (void)snprintf(stages, sizeof(stages), "%s", pending_transaction.stages);
         if (outcome == HOST_COMMIT_COMMITTED) {
             const gn_status duplicate_status = gn_mvs_save_ack_v1(
                 pending_transaction.owner, &pending_transaction.receipt,
@@ -902,7 +687,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                       stale_ack_preserved_dirty, duplicate_ack_rejected,
                       closed_import_rejected,
                       writer != 0 ? host_outcome_name(outcome) : "not_applicable",
-                      host_resolution,
+        host_resolution,
+        writer != 0 ? pending_transaction.failed_stage : "",
                       stages);
     if (pending_transaction.unresolved != 0) {
         fputs("save.lifecycle-blocked: unresolved host transaction\n", stderr);
@@ -934,6 +720,31 @@ static int run_process(const char *mode, int use_b, const char *save_path,
     return 0;
 }
 
+static int parse_fault_stage(const char *text, save_host_fault_stage *stage) {
+    if (text == NULL || stage == NULL) return 0;
+    static const struct {
+        const char *name;
+        save_host_fault_stage value;
+    } names[] = {
+        {"create", SAVE_HOST_FAULT_CREATE},
+        {"write", SAVE_HOST_FAULT_WRITE},
+        {"file-sync", SAVE_HOST_FAULT_FILE_SYNC},
+        {"file-close", SAVE_HOST_FAULT_FILE_CLOSE},
+        {"rename", SAVE_HOST_FAULT_RENAME},
+        {"directory-open", SAVE_HOST_FAULT_DIRECTORY_OPEN},
+        {"directory-sync", SAVE_HOST_FAULT_DIRECTORY_SYNC},
+        {"directory-close", SAVE_HOST_FAULT_DIRECTORY_CLOSE},
+        {"ack", SAVE_HOST_FAULT_ACK}
+    };
+    for (size_t index = 0u; index < sizeof(names) / sizeof(names[0]); ++index) {
+        if (strcmp(text, names[index].name) == 0) {
+            *stage = names[index].value;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-fixture") == 0)
         return write_fixture_file(argv[2]);
@@ -942,8 +753,9 @@ int main(int argc, char **argv) {
     const char *resolve_action = NULL;
     int use_b = 0;
     int skip_import = 0;
-    int fail_after_rename = 0;
-    unsigned test_fsync_failures = 0u;
+    int false_ack_control = 0;
+    save_host_faults faults;
+    memset(&faults, 0, sizeof(faults));
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "--mode") == 0 && index + 1 < argc) {
             mode = argv[++index];
@@ -956,7 +768,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[index], "--no-import") == 0) {
             skip_import = 1;
         } else if (strcmp(argv[index], "--test-fail-after-rename") == 0) {
-            fail_after_rename = 1;
+            faults.fail_after_rename = 1;
         } else if (strcmp(argv[index], "--test-retry-fsync-failures") == 0 &&
                    index + 1 < argc) {
             char *end = NULL;
@@ -964,7 +776,28 @@ int main(int argc, char **argv) {
             const unsigned long parsed = strtoul(argv[++index], &end, 10);
             if (errno != 0 || end == argv[index] || *end != '\0' ||
                 parsed > UINT_MAX) return 2;
-            test_fsync_failures = (unsigned)parsed;
+            faults.retry_directory_sync_failures = (unsigned)parsed;
+        } else if (strcmp(argv[index], "--test-fail-stage") == 0 &&
+                   index + 1 < argc) {
+            if (!parse_fault_stage(argv[++index], &faults.fail_once)) return 2;
+        } else if (strcmp(argv[index], "--test-short-write-limit") == 0 &&
+                   index + 1 < argc) {
+            char *end = NULL;
+            errno = 0;
+            const unsigned long parsed = strtoul(argv[++index], &end, 10);
+            if (errno != 0 || end == argv[index] || *end != '\0' ||
+                parsed == 0u || parsed > UINT_MAX) return 2;
+            faults.short_write_limit = (unsigned)parsed;
+        } else if (strcmp(argv[index], "--test-interrupted-writes") == 0 &&
+                   index + 1 < argc) {
+            char *end = NULL;
+            errno = 0;
+            const unsigned long parsed = strtoul(argv[++index], &end, 10);
+            if (errno != 0 || end == argv[index] || *end != '\0' ||
+                parsed > SAVE_HOST_MAX_ATTEMPTS) return 2;
+            faults.interrupted_writes = (unsigned)parsed;
+        } else if (strcmp(argv[index], "--test-control-false-ack") == 0) {
+            false_ack_control = 1;
         } else if (strcmp(argv[index], "--resolve-uncertain") == 0 &&
                    index + 1 < argc) {
             resolve_action = argv[++index];
@@ -973,14 +806,16 @@ int main(int argc, char **argv) {
         } else {
             fputs("usage: sdk_save_process --mode write|read --save-file PATH "
                   "[--value A|B] [--no-import] [--test-fail-after-rename] "
-                  "[--test-retry-fsync-failures N] "
+                  "[--test-retry-fsync-failures N] [--test-fail-stage STAGE] "
+                  "[--test-short-write-limit N] [--test-interrupted-writes N] "
                   "[--resolve-uncertain retry|discard]\n", stderr);
             return 2;
         }
     }
     if (mode == NULL || save_path == NULL) return 2;
-    return run_process(mode, use_b, save_path, skip_import,
-                       fail_after_rename, resolve_action, test_fsync_failures);
+    return run_process(mode, use_b, save_path, skip_import, false_ack_control,
+                       resolve_action,
+                       &faults);
 }
 
 #endif

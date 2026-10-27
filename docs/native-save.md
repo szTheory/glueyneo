@@ -184,12 +184,17 @@ block further transitions. The core never weakens a missing host sync primitive
 into a successful commit.
 
 The same-process host transaction retains the slot, immutable exported bytes,
-receipt, and owning instance while the outcome is uncertain. Its resolution loop
-permits only an explicit retry or discard: retry synchronizes the containing
-directory again and ACKs the retained receipt only after successful sync and
-close; discard never ACKs. Guest, slot, scope, and lifecycle transitions remain
-blocked until one of those choices resolves the transaction. These values live
-in process memory; process-interruption recovery remains pending for Plan 05-03.
+receipt, and owning instance while the outcome is uncertain. Its bounded
+resolution loop permits only an explicit retry or discard: retry republishes
+the same bytes through a new exclusive temporary file, complete write,
+`F_FULLFSYNC`, checked file close, rename, directory sync, and checked directory
+close, then ACKs the retained receipt. A readable file alone never completes
+the retry. Discard never ACKs. Guest, slot, scope, and lifecycle transitions
+remain blocked until one of those choices resolves the transaction. Failed
+retry attempts reset their stage suffix; stage recording is best-effort and
+cannot gate filesystem operations. A single resolution call is limited to 32
+actions, and a single publication is limited to 32 write and temporary-name
+attempts. These values live in process memory. Process-interruption recovery remains pending for Plan 05-03.
 
 Retry stage recording is observational. Failed retry attempts reset their stage suffix.
 The host preserves the complete order for a later successful retry.
@@ -217,7 +222,7 @@ executed or that the Darwin commit protocol is supported elsewhere.
 
 | Action | Behavior | Allowed transition |
 |---|---|---|
-| `retry` | Retain the original slot, bytes, receipt, and owner; sync and close the containing directory again, then ACK that receipt; never ACK from readback; reset failed-attempt trace suffixes | Unblocks only after the retry sync, close, and exact receipt ACK succeed; otherwise remains blocked |
+| `retry` | Retain the original slot, bytes, receipt, and owner; republish those bytes through exclusive create, complete write, `F_FULLFSYNC`, checked file close, rename, directory sync and checked directory close; ACK that receipt last; never ACK from readback; reset failed-attempt trace suffixes | Unblocks only after the full publication protocol and exact receipt ACK succeed; otherwise remains blocked |
 | `discard` | Retain transaction state until the host explicitly chooses discard; do not ACK or claim the save committed | Allows deliberate shutdown after the host accepts unresolved data loss |
 
 The direct process witness verifies the table against its emitted host-stage

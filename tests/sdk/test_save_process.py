@@ -187,7 +187,9 @@ class SaveProcessTests(unittest.TestCase):
     def run_child(
         self, mode: str, value: str, save_file: Path, *, no_import: bool = False,
         fail_after_rename: bool = False, resolve_action: str | None = None,
-        test_retry_fsync_failures: int = 0,
+        test_retry_fsync_failures: int = 0, fail_stage: str | None = None,
+        short_write_limit: int = 0, interrupted_writes: int = 0,
+        false_ack_control: bool = False,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -200,6 +202,14 @@ class SaveProcessTests(unittest.TestCase):
             command.extend(("--test-retry-fsync-failures",
                             str(test_retry_fsync_failures)))
             input_bytes = b"retry\n" * test_retry_fsync_failures
+        if fail_stage is not None:
+            command.extend(("--test-fail-stage", fail_stage))
+        if short_write_limit:
+            command.extend(("--test-short-write-limit", str(short_write_limit)))
+        if interrupted_writes:
+            command.extend(("--test-interrupted-writes", str(interrupted_writes)))
+        if false_ack_control:
+            command.append("--test-control-false-ack")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -426,13 +436,109 @@ class SaveProcessTests(unittest.TestCase):
             self.assertEqual(0, observation["after_ack_dirty"])
             self.assertEqual(
                 "temp-created,write,file-fullfsync,file-close,rename,"
-                "retry-directory-open,retry-directory-fsync,retry-directory-close,ack-retry",
+                "temp-created,write,file-fullfsync,file-close,rename,"
+                "directory-open,directory-fsync,directory-close,ack",
                 observation["stages"],
                 "save.retry-final-attempt-trace-is-complete",
             )
             self.assertTrue(save_file.exists(), "save.retry-recovered-slot-published")
             DOC_OBSERVATIONS["uncertain_retry_after_repeated_failures"] = observation
             DOC_OBSERVATIONS["uncertain_retry_failure_count"] = failure_count
+
+    def test_syscall_fault_matrix_preserves_authoritative_history(self) -> None:
+        pre_rename = {"create", "write", "file-sync", "file-close", "rename"}
+        failure_names = {"create": "exclusive-create",
+                         "file-sync": "file-fullfsync",
+                         "directory-sync": "directory-fsync"}
+        cases = ("create", "write", "file-sync", "file-close", "rename",
+                 "directory-open", "directory-sync", "directory-close", "ack")
+        results = []
+        for prior_a in (False, True):
+            for stage in cases:
+                with self.subTest(prior_a=prior_a, stage=stage), \
+                        tempfile.TemporaryDirectory(prefix="glueyneo-save-fault-") as directory:
+                    save_file = Path(directory) / "slot.gnsave"
+                    if prior_a:
+                        baseline = self.run_child("write", "A", save_file)
+                        self.assertEqual(0, baseline.returncode,
+                                         baseline.stdout + baseline.stderr)
+                    post_rename = stage not in pre_rename
+                    child = self.run_child(
+                        "write", "B", save_file,
+                        fail_stage=stage,
+                        resolve_action="discard" if post_rename else None,
+                    )
+                    self.assertEqual(4, child.returncode,
+                                     child.stdout + child.stderr)
+                    observation = self.observation(child)
+                    self.assertEqual(failure_names.get(stage, stage),
+                                     observation["failed_stage"],
+                                     f"save.fault-stage-{stage}")
+                    self.assertEqual(1, observation["after_export_dirty"],
+                                     f"save.fault-dirty-before-ack-{stage}")
+                    self.assertEqual(1, observation["after_ack_dirty"],
+                                     f"save.fault-no-ack-{stage}")
+                    if post_rename:
+                        self.assertEqual("outcome_uncertain",
+                                         observation["host_outcome"],
+                                         f"save.fault-post-rename-uncertain-{stage}")
+                        self.assertEqual("discard", observation["host_resolution"])
+                        self.assertEqual("B", self._slot_value(save_file),
+                                         f"save.fault-new-bytes-may-be-visible-{stage}")
+                    else:
+                        self.assertEqual("not_committed", observation["host_outcome"],
+                                         f"save.fault-pre-rename-not-committed-{stage}")
+                        self.assertEqual("none", observation["host_resolution"])
+                        if prior_a:
+                            self.assertEqual("A", self._slot_value(save_file),
+                                             f"save.fault-preserves-A-{stage}")
+                        else:
+                            self.assertFalse(save_file.exists(),
+                                             f"save.fault-preserves-absence-{stage}")
+                    results.append({"prior_a": prior_a, "stage": stage,
+                                    "post_rename": post_rename})
+        self.assertEqual(18, len(results), "save.fault-matrix-case-denominator")
+        DOC_OBSERVATIONS["host_fault_matrix"] = results
+
+    @staticmethod
+    def _slot_value(save_file: Path) -> str:
+        envelope = save_file.read_bytes()
+        if len(envelope) != 65_632 or envelope[:4] != b"GNSV":
+            return "invalid"
+        payload = bytes(envelope[96 + offset] for offset in
+                        (0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF)).hex()
+        return next((name for name, expected in EXPECTED.items()
+                     if payload == expected), "invalid")
+
+    def test_short_writes_and_eintr_publish_exact_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-short-write-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child("write", "A", save_file,
+                                   short_write_limit=4096,
+                                   interrupted_writes=4)
+            self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+            observed = self.observation(child)
+            self.assertEqual("committed", observed["host_outcome"])
+            self.assertEqual(0, observed["after_ack_dirty"])
+            self.assertEqual("A", self._slot_value(save_file),
+                             "save.short-write-eintr-exact-envelope")
+            DOC_OBSERVATIONS["short_write_eintr_observation"] = observed
+
+    def test_false_ack_control_fails_when_published_bytes_are_readable(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-false-ack-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            child = self.run_child("write", "B", save_file,
+                                   fail_stage="directory-close",
+                                   false_ack_control=True)
+            self.assertEqual(1, child.returncode, child.stdout + child.stderr)
+            self.assertIn("ASSERTION FAILED save.no-false-ack", child.stderr)
+            self.assertEqual("B", self._slot_value(save_file),
+                             "save.no-false-ack-readable-published-bytes")
+            DOC_OBSERVATIONS["false_ack_control"] = {
+                "returncode": child.returncode,
+                "assertion": "save.no-false-ack",
+                "readable_value": self._slot_value(save_file),
+            }
 
     def test_uncertain_rename_requires_explicit_discard_to_drop_pending_work(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-discard-") as directory:
@@ -1114,13 +1220,14 @@ def _check_startup_read_outcomes(
             _docs_require(needle in row_text[outcome], "save.docs-host-order",
                           f"{path} row {outcome}: missing {needle!r}")
 
-    source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
+    source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_host.c").read_text(
         encoding="utf-8")
-    read_body = _c_function_body(source, "host_read_authoritative", "save.docs-host-order")
+    read_body = _c_function_body(source, "save_host_read_authoritative",
+                                 "save.docs-host-order")
     nonblocking_open = read_body.find("open(path, O_RDONLY | O_NONBLOCK)")
     descriptor_check = read_body.find("fstat(")
-    _docs_require("errno == ENOENT ? HOST_READ_MISSING : HOST_READ_INVALID" in read_body and
-                  "HOST_READ_READY" in read_body and "HOST_READ_INVALID" in read_body and
+    _docs_require("errno == ENOENT ? SAVE_HOST_READ_MISSING : SAVE_HOST_READ_INVALID" in read_body and
+                  "SAVE_HOST_READ_READY" in read_body and "SAVE_HOST_READ_INVALID" in read_body and
                   "S_ISREG(file_status.st_mode)" in read_body and
                   "file_status.st_size == (off_t)GN_MVS_SAVE_ENVELOPE_V1_BYTES" in read_body and
                   nonblocking_open >= 0 and descriptor_check > nonblocking_open and
@@ -1173,9 +1280,13 @@ def _check_uncertain_transaction(
 
     source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_process.c").read_text(
         encoding="utf-8")
+    host_source = (Path(__file__).resolve().parents[2] / "tests/sdk/save_host.c").read_text(
+        encoding="utf-8")
+    header = (Path(__file__).resolve().parents[2] / "tests/sdk/save_host.h").read_text(
+        encoding="utf-8")
     transaction = re.search(
-        r"typedef struct\s*\{(?P<body>.*?)\}\s*host_pending_transaction\s*;",
-        source, re.DOTALL)
+        r"typedef struct\s*\{(?P<body>.*?)\}\s*save_host_context\s*;",
+        header, re.DOTALL)
     _docs_require(transaction is not None, "save.docs-host-order",
                   "host pending transaction record is missing")
     fields = transaction.group("body") if transaction is not None else ""
@@ -1184,19 +1295,23 @@ def _check_uncertain_transaction(
                   "int unresolved;"):
         _docs_require(field in fields, "save.docs-host-order",
                       f"host pending transaction record lacks {field!r}")
-    retry_body = _c_function_body(source, "host_retry_uncertain_transaction",
+    retry_body = _c_function_body(host_source, "save_host_reconcile",
+                                  "save.docs-host-order")
+    publish_body = _c_function_body(host_source, "save_host_publish",
+                                    "save.docs-host-order")
+    write_body = _c_function_body(host_source, "save_host_write_all",
                                   "save.docs-host-order")
     resolve_body = _c_function_body(source, "host_resolve_uncertain_transaction",
                                     "save.docs-host-order")
     process_body = _c_function_body(source, "run_process", "save.docs-host-order")
-    _docs_require("fsync(directory_fd)" in retry_body and
-                  "gn_mvs_save_ack_v1" in retry_body and "read(" not in retry_body and
-                  "const int close_status" in retry_body and
-                  "const gn_status ack_status" in retry_body and
-                  "if (!append_stage(stages" not in retry_body and
-                  "if (fsync_status != 0)" in retry_body and
-                  "while (transaction->unresolved != 0)" in resolve_body and
-                  "stages[retry_stage_base_length] = '\\0';" in resolve_body and
+    _docs_require("save_host_publish(transaction, 1)" in retry_body and
+                  "transaction->stages[stage_base] = '\\0';" in retry_body and
+                  "F_FULLFSYNC" in publish_body and "write(" in write_body and
+                  "rename(temporary, transaction->slot)" in publish_body and
+                  "fsync(directory_fd)" in publish_body and
+                  "gn_mvs_save_ack_v1" in publish_body and "read(" not in publish_body and
+                  "transaction->unresolved = 1" in retry_body and
+                  "while (transaction->unresolved != 0 && actions < SAVE_HOST_MAX_ATTEMPTS)" in resolve_body and
                   'strcmp(action, "retry")' in resolve_body and
                   'strcmp(action, "discard")' in resolve_body and
                   "gn_destroy" not in resolve_body and "free(" not in resolve_body and
@@ -1212,13 +1327,16 @@ def _check_uncertain_transaction(
     observed = observations["uncertain_retry_observation"]
     discarded = observations["uncertain_discard_observation"]
     stages = observed["stages"].split(",")
+    full_protocol = ["temp-created", "write", "file-fullfsync", "file-close",
+                     "rename", "directory-open", "directory-fsync",
+                     "directory-close", "ack"]
     _docs_require(observed["host_resolution"] == "retry" and
                   observed["host_outcome"] == "committed" and
                   observed["after_ack_dirty"] == 0 and
-                  stages.index("rename") < stages.index("retry-directory-fsync") <
-                  stages.index("retry-directory-close") < stages.index("ack-retry"),
+                  stages[:5] == full_protocol[:5] and
+                  stages[5:] == full_protocol,
                   "save.docs-host-order",
-                  "forced post-rename uncertainty did not resolve by sync-before-ACK retry")
+                  "forced post-rename uncertainty did not republish through the full protocol before ACK")
     repeated = observations["uncertain_retry_after_repeated_failures"]
     _docs_require(observations["uncertain_retry_failure_count"] == 8 and
                   repeated["host_resolution"] == "retry" and
@@ -1340,10 +1458,32 @@ def check_save_docs(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runner", required=True, type=Path)
-    parser.add_argument("--mode", choices=("process", "docs"), default="process")
+    parser.add_argument("--mode", choices=("process", "host-faults", "recovery",
+                                             "docs"), default="process")
     args = parser.parse_args()
     SaveProcessTests.runner = args.runner.resolve()
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(SaveProcessTests)
+    if args.mode == "host-faults":
+        suite = unittest.TestSuite(
+            SaveProcessTests(name) for name in (
+                "test_syscall_fault_matrix_preserves_authoritative_history",
+                "test_short_writes_and_eintr_publish_exact_bytes",
+                "test_false_ack_control_fails_when_published_bytes_are_readable",
+                "test_uncertain_retry_survives_repeated_sync_failures",
+            )
+        )
+    elif args.mode == "process":
+        excluded = {
+            "test_syscall_fault_matrix_preserves_authoritative_history",
+            "test_short_writes_and_eintr_publish_exact_bytes",
+            "test_false_ack_control_fails_when_published_bytes_are_readable",
+        }
+        suite = unittest.TestSuite(
+            SaveProcessTests(name) for name in
+            unittest.defaultTestLoader.getTestCaseNames(SaveProcessTests)
+            if name not in excluded
+        )
+    else:
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(SaveProcessTests)
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         return 1
     if args.mode == "docs":
