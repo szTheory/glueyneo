@@ -183,3 +183,35 @@ Next command: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.
 - All four measured task commit hashes are ancestors of the plan metadata head.
 - New save API and lifecycle test files exist.
 - SAVE-01 through SAVE-04 remain pending in REQUIREMENTS.md; no requirement completion was applied.
+
+## Post-wave integration and review closeout
+
+The initial task evidence above remains bound to `be9b6323`. Post-wave review
+found and repaired the host-resolution discard barrier, pre-write manifest and
+nested-region alias validation, and the checked v3 version gate in `971028a1`.
+A focused repair review found the malformed-count alias edge; `46e6242b` fixes
+it and tests both output kinds against every region at normal, capacity+1 and
+SIZE_MAX counts. Final lifecycle coverage is 6 cases / 449 assertions. All
+source findings are closed by independent review; original reports remain
+unchanged under history with supersession links.
+
+The broader configured gate initially failed 5/97 checks (92 passed, exit 8).
+[Review repairs and affected reruns](05-02-REVIEW-FIX.md) preserve those failures,
+the export-contract and parser repairs, the exact source-manifest refresh and
+the stale cross-build identity correction. Debug aggregate board timeouts were
+investigated with bounded timing probes, then repaired as a six-case harness
+partition preserving all 30 original subchecks and unchanged 180-second limits.
+The runtime and identity implementation are unchanged by that harness repair.
+The [timing record](05-02-BOARD-TIMING.md) preserves measurements and uncertainty.
+
+At source `508c3de6`, final affected save/process, continuation/control/exchange
+and static/shared package checks passed **12/12** (including one sound fixture
+prerequisite); process/docs checker **10/10**, matrix/registration **12/12**,
+board partitions **6/6**, export unit tests **14/14**, owned inventory passed.
+No later full-suite green claim is made. The [current lifecycle review](05-02-REVIEW.md)
+and [board repair review](05-02-BOARD-REVIEW.md) record independent review scope.
+
+Plans 05-01 and 05-02 are executed (**2/4**). Phase 05 and SAVE-01–04 remain
+incomplete. Under the installed ready-wave gate, plans 05-03 and 05-04 were not
+ready at this invocation's discovery and were not dispatched. Next invocation:
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`, selecting 05-03.

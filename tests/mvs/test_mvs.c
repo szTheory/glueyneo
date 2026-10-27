@@ -6592,9 +6592,9 @@ static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
     free(pixels);
 }
 
-/* Each CTest partition retains the 180-second child bound. Full-media identity
- * hashing makes the comprehensive Debug aggregate exceed that bound; retain
- * every subcheck and the legacy comprehensive CLI for direct callers. */
+/* Each CTest partition retains the 180-second child bound. Repeated full-media
+ * identity hashing dominates sampled Debug load cost. Release process resources
+ * between groups while retaining every subcheck and the comprehensive CLI. */
 static void check_board_core(const uint8_t *bundle, size_t size) {
     check_mvs_pcm_public_api(bundle, size);
     check_start_input(bundle, size);

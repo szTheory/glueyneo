@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-10-26T23:33:01.539Z"
+stopped_at: Wave 2 / plan 05-02 executed and source review repaired; ready-wave boundary before 05-03
+last_updated: "2026-10-27T00:01:15.101Z"
 last_activity: 2026-10-26
-last_activity_desc: Phase 05 plan 05-02 complete; 2/4 plans executed; 05-03 next
-state_head: be9b6323a1a39e52485e7070996de83d1a56751e
+last_activity_desc: Phase 05 plan 05-02 and wave repairs complete; 2/4 plans executed; 05-03 next
+state_head: 508c3de61ec098240243324dd71116d068ed8a5f
 progress:
   total_phases: 4
   completed_phases: 1
@@ -100,7 +100,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 04]: Keep the A5 active-timer repair isolated to a dedicated state fixture variant.
 - [Phase 04]: Use a distinct one-shot SDK test-hook field to bypass only the YM IRQ cross-section relation.
 - [Phase 04]: Bind rights rows to exact project commits and keep the final inventory refresh separate from code commits.
-- [Phase 05]: D5-01–19 in 05-CONTEXT govern the save medium, host-scope ACK provenance, lifecycle and ordered commits with uncertain-outcome barriers. Research, plan check and plans 05-01–04 are complete; two scope advisories remain bounded by task. Planning covers 4/4 requirements and 19/19 decisions; spec-less assumptions and descriptorless prohibitions remain flagged. Plan 05-01 has executed; Phase 05 acceptance remains pending.
+- [Phase 05]: D5-01–19 in 05-CONTEXT govern the save medium, host-scope ACK provenance, lifecycle and ordered commits with uncertain-outcome barriers. Research, plan check and plans 05-01–04 are complete; two scope advisories remain bounded by task. Planning covers 4/4 requirements and 19/19 decisions; spec-less assumptions and descriptorless prohibitions remain flagged. Plans 05-01 and 05-02 have executed; Phase 05 acceptance remains pending.
 - [Phase 05]: Durable save ID 1 identifies only MVS MSX SRAM; diagnostic and unsupported profiles remain ID 0, independent from snapshot, replay, media and ABI identities.
 - [Phase 05]: Save lineage is nonserialized instance state; callers provide fresh nonzero 16-byte scopes, and only the latest unconsumed receipt can be ACKed.
 - [Phase 05]: On Darwin, host ACK follows checked temp write, file sync/close, rename and directory sync/close; post-rename errors remain unresolved and block transitions.
@@ -138,9 +138,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-26T23:33:01.400Z
-Stopped at: Completed 05-02-PLAN.md
-Resume file: None
+Last session: 2026-10-27T00:01:14.700Z
+Stopped at: Wave 2 / plan 05-02 executed and source review repaired; ready-wave boundary before 05-03
+Resume file: phases/05-durable-mvs-backup-ram/05-03-PLAN.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
@@ -153,3 +153,29 @@ Phase 04 is **complete**; preserve its source-bound UAT and verification. Phase 
 ## Wave 1 Repair Evidence
 
 Independent review is clean at code `f1de5bc3`; all six findings across two review iterations are repaired and both earlier reports are preserved in phase history. Final process/docs checks pass 10/10 with 150 documentation assertions. Builds and an affected integration rerun passed 8/8 at `82fd428b`; follow-up host-only fixes passed the process/docs checks at `f1de5bc3`. The original full-suite failure remains 89/94 (exit 8, 410.72 seconds); all five failed checks passed after repair/rebuild. See 05-REVIEW.md and 05-REVIEW-FIX.md for identities, commands, limitations and the final resume check. Windows/MSVC execution remains unverified; non-Darwin host tests explicitly skip. No additional human gate is required for the covered automated behaviors.
+
+## Wave 2 Review and Integration Evidence
+
+Plan 05-02 is execution-complete (2/2 tasks), with source repairs at `971028a1`
+and `46e6242b` and bounded board harness repair at `508c3de6`. The current
+[repair record](phases/05-durable-mvs-backup-ram/05-02-REVIEW-FIX.md) links all
+findings, original failed reviews, regressions and final independent reviews.
+Final affected checks pass 12/12; process/docs 10/10; matrix/registration 12/12;
+board partitions 6/6; exports 14/14; owned inventory passes. Lifecycle has six
+cases / 449 assertions; OOM denominators remain 14 candidate sites and three
+restore staging sites. Source findings are closed; no required human check
+remains for this plan. Windows/MSVC, wider platform/hardware/performance claims
+and Phase 05 acceptance remain unqualified.
+
+The initial full gate remains failed 92/97 (489.27 seconds); preserve it and all
+three Debug aggregate timeouts. The six mandatory partitions retain all 30
+original board subchecks and unchanged 180-second per-case limits. Their passing
+results establish current bounded Debug assertion coverage, not a historical
+aggregate pass or a full-suite green claim. See the timing record for the
+sampled hash cost and limits. No runtime identity or acceptance assertion was
+changed. Package export/compiled-consumer parity was pulled forward from 05-04
+for the three checked APIs; remaining 05-04 qualification work stays pending.
+
+Ready-wave gate at discovery selected only 05-02. Phase 05 remains **incomplete**,
+2/4 plans executed, SAVE-01–04 pending. Next command after user continuation:
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` (plan 05-03).
