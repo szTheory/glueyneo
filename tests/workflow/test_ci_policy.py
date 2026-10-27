@@ -226,7 +226,9 @@ def main() -> int:
         "release App", "passed the archive checks and all three downloaded consumers before publishing",
         "PROJECT-D-50", "First-time fork approval and execution remain deferred and unverified",
         "python3 tools/verify_sdk.py --suite save", "7/7 named tests",
-        "macOS 26.6.2 / Darwin 25.6.0 / APFS", "182 direct documentation assertions",
+        "2,180 reported", "881 direct documentation assertions", "226.956 seconds",
+        "1,308", "Python assertion calls",
+        "macOS 26.6.2 / Darwin", "25.6.0 / APFS",
     ):
         expect(required in testing, f"qualification documentation omitted: {required}")
     # Immutable Phase03 publication baseline; source archives need not ship the

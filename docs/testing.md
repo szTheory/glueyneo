@@ -94,6 +94,72 @@ video and PCM, guest results, and emulated time, with invalid-import atomicity
 and historical save-RAM address checks. Private inputs and their identities
 are not CI fixtures or public evidence.
 
+## Native MVS durable backup-RAM save suite (2026-10-26)
+
+Run the current focused save checks with:
+
+```sh
+python3 tools/verify_sdk.py --suite save
+```
+
+The route selects exactly `sdk_save_api`, `sdk_save_receipts`,
+`sdk_save_lifecycle`, and `sdk_save_registration` on every supported native
+build. Darwin additionally runs `sdk_save_process`, `sdk_save_host_faults`,
+and `sdk_save_recovery`. A missing, extra, duplicate, skipped-on-Darwin, or
+zero-assertion case fails. The route binds its result to the source/build
+identity, records the observed host qualification, and runs the existing
+four-document checker with measured values plus omission/contradiction
+controls. The shared portable and Darwin contract checks cover 13 table
+families; registration exercises missing, duplicate, extra, and appended
+contradiction mutations for each family (52 negative controls). It requires
+no human UAT.
+
+On this host the route passed 7/7 named tests (CTests) with 2,180 reported
+assertions and 881 direct documentation assertions; its measured critical
+path was 226.956 seconds, including a 19-test observation replay with 1,308
+Python assertion calls. The executed identity was macOS 26.6.2 / Darwin
+25.6.0 / APFS, AppleClang 21.0.0.21000101, Debug, with
+the SDK sanitizer disabled. The save source identity was
+`eda6ace7fea8dd6ccb5d45347d20c0252deadddbbf5e303f00c9a162238d3ab8`; the
+separate guest source identity was
+`af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d`. The
+measured host results cover 18 syscall-fault cases and 20 process-kill cases.
+They qualify the tested Darwin/APFS process path only. Physical power-loss
+recovery and other host commit protocols remain unqualified.
+
+`python3 tools/verify_sdk.py --suite sanitizer` passed 18/18 lane tests with
+579,704 assertions. ASan + UBSan passed 13/13 tests with 579,607 assertions
+in 75.874 seconds of CTest runtime. TSan passed 3/3 tests with 97 assertions
+in 42.650 seconds, covering state isolation and cold/isolation controls rather
+than the host filesystem writer. ASan's
+allocator quarantine does not promise exact instance-address reuse, so that
+single allocator-address assertion is compiled out there; the ASan receipt
+case still checks that a stale receipt is rejected, and the ordinary Debug
+save suite retains the address-reuse check. Peak process-tree RSS remains
+unsupported because host process inspection is denied. The sanitizer lanes
+ran serially where the TSan isolation comparison uses a bounded 60-second
+child timeout; the ASan hostile-state CTest has a 120-second outer timeout.
+To rerun the focused receipt check:
+
+```sh
+ctest --preset sdk-asan-ubsan --no-tests=error -R '^sdk_save_receipts$' --output-on-failure
+```
+
+The existing Linux Clang CI lane runs the same route after `--suite state`.
+That invocation qualifies the native save subset and reports the Darwin host
+protocol as unsupported; it does not promote Linux filesystem behavior to a
+qualified result or replace the measured Darwin row.
+
+The final review follow-up and any targeted repairs are recorded in the Phase
+05 review report. To rerun the portable evidence controls and sanitizer
+timeouts individually:
+
+```sh
+ctest --preset sdk-debug --no-tests=error -R '^sdk_save_registration$' --output-on-failure
+ctest --preset sdk-tsan --parallel 1 --no-tests=error -R '^sdk_isolation$' --output-on-failure
+ctest --preset sdk-asan-ubsan --no-tests=error -R '^sdk_state_hostile$' --output-on-failure
+```
+
 ## Bounded mutation corpus
 
 Both C harnesses use seeded xorshift64 mutation, with 1,024 iterations each.

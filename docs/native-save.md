@@ -299,10 +299,10 @@ for the original guest and its emulator-only assertion ancestry.
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
 | `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / APFS |
-| `save_source_identity_sha256` | measured | `b84195bcc9f419d8e22457b628b0b510ba2ad63d4c360c3636f0a5f90a64d633` |
+| `save_source_identity_sha256` | measured | `eda6ace7fea8dd6ccb5d45347d20c0252deadddbbf5e303f00c9a162238d3ab8` |
 | `guest_fixture_source_sha256` | measured | `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d` |
 | `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
-| `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync and close |
+| `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close |
 | `host_fault_matrix_cases` | measured | 18 (9 syscall stages × first-create and A-to-B replacement) |
 | `unsupported_host_protocol` | bound | Linux/Windows native save subset only; host commit protocol unsupported |
 | `save_suite_critical_path_bound_seconds` | bound | 900 |
