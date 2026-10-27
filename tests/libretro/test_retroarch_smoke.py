@@ -453,6 +453,57 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("sram-policies", completed.stdout)
 
+    def test_fresh_guest_readback_is_decodable_from_native_state(self):
+        readback = getattr(smoke, "public_save_guest_readback", None)
+        self.assertTrue(callable(readback),
+                        "fresh save-file consumption needs a native guest readback extractor")
+        state_a = bytearray(RetroArchStateContainerTests._mvs_state(
+            (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)))
+        state_a[244:250] = bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+        self.assertEqual(readback(bytes(state_a)), "B")
+        state_a[244:250] = bytes(6)
+        self.assertIsNone(readback(bytes(state_a)))
+
+    def test_restore_history_parser_keeps_load_and_undo_payloads_distinct(self):
+        parser = getattr(smoke, "parse_continuation_restore_states", None)
+        self.assertTrue(callable(parser),
+                        "load and undo-load need separately bound native restore payloads")
+        state_a = RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+        state_b = RetroArchStateContainerTests._mvs_state(
+            (0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6))
+
+        def records(state):
+            prefix = b"glueyneo: continuation "
+            lines = [prefix + f"R {len(state)} 2 200".encode()]
+            for offset in range(0, len(state), smoke.CONTINUATION_CHUNK_BYTES):
+                chunk = state[offset:offset + smoke.CONTINUATION_CHUNK_BYTES]
+                lines.append(prefix + f"M 0 {offset} ".encode() + chunk.hex().encode())
+            return lines
+
+        parsed = parser(b"\n".join(records(state_a) + records(state_b)) + b"\n")
+        self.assertEqual(parsed, [state_a, state_b])
+
+    def test_operation_matrix_fails_closed_for_autosave_restore_and_external_writes(self):
+        validator = getattr(smoke, "validate_continuation_operation_matrix", None)
+        self.assertTrue(callable(validator),
+                        "frontend route selection needs a fail-closed operation matrix")
+        self.assertEqual(validator("sram-policies", state_operations=True,
+                                   autosave_interval=0), "sram-policies")
+        self.assertEqual(validator("periodic-save", state_operations=False,
+                                   autosave_interval=1), "periodic-save")
+        invalid = (
+            {"route": "sram-policies", "state_operations": True,
+             "autosave_interval": 1},
+            {"route": "periodic-save", "state_operations": True,
+             "autosave_interval": 1},
+            {"route": "periodic-save", "state_operations": False,
+             "autosave_interval": 1, "external_sram_write": True},
+        )
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaises(smoke.SmokeBlocked):
+                validator(**options)
+
 
 class RetroArchSRAMPersistenceTests(unittest.TestCase):
     def test_missing_exit_writeback_is_reported_without_claiming_persistence(self):
