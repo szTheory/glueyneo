@@ -32,6 +32,11 @@ gn_status gn_private_mvs_save_ram_view(gn_instance *instance,
                                        uint8_t **out_bytes,
                                        size_t *out_size);
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+/* Adapter-local test access for the real per-instance restore/fault hooks. */
+gn_instance *gn_test_libretro_instance(void);
+#endif
+
 /* Read-only, private snapshot of guest-produced video activity for local
  * qualification diagnostics. Counts and modeled controls only; no guest bytes
  * are copied and emulated time is not advanced. */

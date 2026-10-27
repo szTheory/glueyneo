@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "glueyneo/glueyneo.h"
 #include "libretro.h"
 #include "save_fixture.h"
@@ -11,6 +14,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#include <process.h>
+#define safety_popen _popen
+#define safety_pclose _pclose
+#else
+#include <sys/wait.h>
+#define safety_popen popen
+#define safety_pclose pclose
+#endif
 
 enum {
     SAFETY_WIDTH = 320,
@@ -33,6 +46,7 @@ static unsigned video_callbacks;
 static unsigned audio_callbacks;
 static unsigned assertion_count;
 static unsigned assertion_failures;
+static const char *safety_executable_path;
 
 #define SAFETY_CHECK(condition, label) \
     safety_check((condition) ? 1 : 0, (label), (unsigned)__LINE__)
@@ -104,6 +118,48 @@ static uint32_t read_u32be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+static void write_u32be(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+static int mutate_unused_bios_byte(uint8_t *bundle, size_t bundle_size) {
+    if (bundle == NULL || bundle_size < 16u) return 0;
+    const uint32_t count = read_u32be(bundle + 12u);
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < count; ++index) {
+        if (cursor > bundle_size || bundle_size - cursor < 12u) return 0;
+        const uint32_t role = read_u32be(bundle + cursor);
+        const uint32_t reserved = read_u32be(bundle + cursor + 4u);
+        const uint32_t extent = read_u32be(bundle + cursor + 8u);
+        cursor += 12u;
+        if (reserved != 0u || (size_t)extent > bundle_size - cursor) return 0;
+        if (role == GN_MVS_REGION_BIOS) {
+            if (extent <= 0x800u) return 0;
+            bundle[cursor + 0x800u] ^= UINT8_C(0x5a);
+            return 1;
+        }
+        cursor += (size_t)extent;
+    }
+    return 0;
+}
+
+static bool load_native_from_bundle(const uint8_t *bundle, size_t bundle_size,
+                                    gn_instance **out_instance) {
+    if (bundle == NULL || out_instance == NULL) return false;
+    *out_instance = NULL;
+    gn_mvs_manifest_v3 manifest;
+    if (!save_fixture_manifest_from_bundle(bundle, bundle_size, &manifest) ||
+        gn_create(out_instance) != GN_STATUS_OK)
+        return false;
+    if (gn_load_mvs_v3(*out_instance, &manifest) == GN_STATUS_OK) return true;
+    gn_destroy(*out_instance);
+    *out_instance = NULL;
+    return false;
+}
+
 static int find_state_section(const uint8_t *state, size_t size,
                               uint32_t wanted, size_t *out_offset,
                               size_t *out_length) {
@@ -128,8 +184,10 @@ static int find_state_section(const uint8_t *state, size_t size,
     return 0;
 }
 
-static bool initialize_pair(uint8_t **out_bundle, size_t *out_bundle_size,
-                            gn_instance **out_witness) {
+static bool initialize_pair_variant(uint8_t **out_bundle,
+                                    size_t *out_bundle_size,
+                                    gn_instance **out_witness,
+                                    bool variant_b) {
     if (out_bundle == NULL || out_bundle_size == NULL || out_witness == NULL)
         return false;
     *out_bundle = NULL;
@@ -142,6 +200,10 @@ static bool initialize_pair(uint8_t **out_bundle, size_t *out_bundle_size,
         free(bundle);
         return false;
     }
+    if (variant_b && !mutate_unused_bios_byte(bundle, bundle_size)) {
+        free(bundle);
+        return false;
+    }
 
     retro_set_environment(environment_callback);
     retro_set_video_refresh(video_callback);
@@ -151,7 +213,8 @@ static bool initialize_pair(uint8_t **out_bundle, size_t *out_bundle_size,
     retro_set_input_state(input_state_callback);
     retro_init();
     const struct retro_game_info game = {NULL, bundle, bundle_size, NULL};
-    if (!retro_load_game(&game) || !save_fixture_load(out_witness)) {
+    if (!retro_load_game(&game) ||
+        !load_native_from_bundle(bundle, bundle_size, out_witness)) {
         retro_deinit();
         gn_destroy(*out_witness);
         *out_witness = NULL;
@@ -162,6 +225,12 @@ static bool initialize_pair(uint8_t **out_bundle, size_t *out_bundle_size,
     *out_bundle = bundle;
     *out_bundle_size = bundle_size;
     return true;
+}
+
+static bool initialize_pair(uint8_t **out_bundle, size_t *out_bundle_size,
+                            gn_instance **out_witness) {
+    return initialize_pair_variant(out_bundle, out_bundle_size, out_witness,
+                                    false);
 }
 
 static void destroy_pair(uint8_t *bundle, gn_instance *witness) {
@@ -405,6 +474,21 @@ static void retained_pointer_success_rejection_and_quiescence(void) {
     SAFETY_CHECK(memcmp(retained_sram, saved_sram, sram_size) == 0,
                  "successful historical restore updates the retained allocation in place");
 
+    for (unsigned repeat = 0u; repeat < 2u; ++repeat) {
+        SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                     "repeated restore trial first advances both guest instances");
+        SAFETY_CHECK(retro_unserialize(valid_state, capacity) &&
+                         gn_state_restore_v1(witness, valid_state, capacity,
+                                             NULL, 0u) == GN_STATUS_OK,
+                     "repeated callback restore reapplies the same valid state");
+        SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                         retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                         memcmp(retained_sram, saved_sram, sram_size) == 0,
+                     "repeated restore retains the original pointer and full SRAM bytes");
+        (void)state_pair_equal(witness, capacity,
+                               "repeated successful restore remains byte-identical");
+    }
+
     corrupt_state = (uint8_t *)malloc(capacity);
     SAFETY_CHECK(corrupt_state != NULL,
                  "rejection payload stays within the loaded state capacity");
@@ -446,29 +530,915 @@ cleanup:
                               "retained-memory safety assertions pass");
 }
 
+typedef struct {
+    const void *bytes;
+    size_t size;
+    bool accepted;
+} callback_restore_attempt;
+
+static int invoke_callback_restore(void *raw) {
+    callback_restore_attempt *attempt = (callback_restore_attempt *)raw;
+    attempt->accepted = retro_unserialize(attempt->bytes, attempt->size);
+    return attempt->accepted ? 1 : 0;
+}
+
+static bool restore_both_to_state(gn_instance *witness, const uint8_t *state,
+                                  size_t capacity) {
+    const bool adapter_ok = retro_unserialize(state, capacity);
+    const gn_status witness_status = gn_state_restore_v1(
+        witness, state, capacity, NULL, 0u);
+    SAFETY_CHECK(adapter_ok, "adapter returns to the exact successful baseline");
+    SAFETY_CHECK(witness_status == GN_STATUS_OK,
+                 "independent witness returns to the same successful baseline");
+    return adapter_ok && witness_status == GN_STATUS_OK;
+}
+
+static void rejected_callback_input_preserves_live_state(void) {
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    gn_instance *witness = NULL;
+    uint8_t *baseline = NULL;
+    uint8_t *mutated = NULL;
+    uint8_t *sram_before = NULL;
+    uint8_t *serialized = NULL;
+    size_t capacity = 0u;
+    size_t sram_size = 0u;
+    uint8_t *retained_sram = NULL;
+    const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
+    SAFETY_CHECK(loaded, "rejection matrix loads an adapter and witness");
+    if (!loaded) goto cleanup;
+    if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
+        goto cleanup;
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "rejection matrix starts from matched guest execution");
+    baseline = capture_adapter_state(capacity);
+    mutated = (uint8_t *)malloc(capacity + 1u);
+    sram_before = (uint8_t *)malloc(sram_size);
+    serialized = (uint8_t *)malloc(capacity + 1u);
+    SAFETY_CHECK(baseline != NULL && mutated != NULL && sram_before != NULL &&
+                     serialized != NULL,
+                 "all malformed-input buffers fit their checked bounds");
+    if (baseline == NULL || mutated == NULL || sram_before == NULL ||
+        serialized == NULL)
+        goto cleanup;
+    memcpy(sram_before, retained_sram, sram_size);
+
+    memset(serialized, 0x6du, capacity + 1u);
+    SAFETY_CHECK(retro_serialize(serialized, capacity + 1u),
+                 "capture accepts a sufficiently large valid host buffer");
+    SAFETY_CHECK(serialized[capacity] == 0x6du,
+                 "capture writes exactly the advertised cached capacity");
+    uint8_t short_buffer[16];
+    memset(short_buffer, 0x37, sizeof(short_buffer));
+    SAFETY_CHECK(!retro_serialize(NULL, capacity),
+                 "capture rejects a null callback buffer");
+    SAFETY_CHECK(!retro_serialize(short_buffer, sizeof(short_buffer)) &&
+                     short_buffer[0] == 0x37u &&
+                     short_buffer[sizeof(short_buffer) - 1u] == 0x37u,
+                 "capture rejects undersized valid host storage without writing");
+
+#define CHECK_REJECTED_INPUT(bytes_, size_, label_) do { \
+    SAFETY_CHECK(!retro_unserialize((bytes_), (size_)), (label_)); \
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram && \
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size, \
+                 "rejected callback input preserves the live SAVE_RAM view"); \
+    SAFETY_CHECK(memcmp(retained_sram, sram_before, sram_size) == 0, \
+                 "rejected callback input preserves all SRAM bytes"); \
+    (void)state_pair_equal(witness, capacity, \
+                           "rejected callback input preserves serialized guest state"); \
+} while (0)
+
+    CHECK_REJECTED_INPUT(NULL, capacity,
+                         "adapter rejects null state input before reading");
+    CHECK_REJECTED_INPUT(baseline, 0u,
+                         "adapter rejects empty state input");
+    CHECK_REJECTED_INPUT(baseline, capacity - 1u,
+                         "adapter rejects truncated exact-format input");
+    memcpy(mutated, baseline, capacity);
+    mutated[capacity] = 0xa5u;
+    CHECK_REJECTED_INPUT(mutated, capacity + 1u,
+                         "adapter rejects trailing bytes after the exact envelope");
+
+    static const struct {
+        size_t offset;
+        uint32_t value;
+        const char *label;
+    } incompatible[] = {
+        {16u, UINT32_C(0xffffffff), "adapter rejects unknown state format"},
+        {20u, UINT32_C(0xffffffff), "adapter rejects incompatible replay ID"},
+        {24u, UINT32_C(0xffffffff), "adapter rejects incompatible profile ID"},
+        {28u, UINT32_C(0xffffffff), "adapter rejects incompatible configuration ID"}
+    };
+    for (size_t index = 0u; index < sizeof(incompatible) / sizeof(incompatible[0]);
+         ++index) {
+        memcpy(mutated, baseline, capacity);
+        write_u32be(mutated + incompatible[index].offset,
+                    incompatible[index].value);
+        CHECK_REJECTED_INPUT(mutated, capacity, incompatible[index].label);
+    }
+    memcpy(mutated, baseline, capacity);
+    mutated[32u] ^= 1u;
+    CHECK_REJECTED_INPUT(mutated, capacity,
+                         "adapter rejects a foreign media identity");
+
+    SAFETY_CHECK(!retro_unserialize(retained_sram, sram_size),
+                 "adapter rejects its live SAVE_RAM view as a short state buffer");
+    SAFETY_CHECK(!retro_serialize(retained_sram, sram_size),
+                 "adapter rejects its live SAVE_RAM view as a short capture buffer");
+    SAFETY_CHECK(memcmp(retained_sram, sram_before, sram_size) == 0,
+                 "short alias callbacks leave the real retained storage untouched");
+    (void)state_pair_equal(witness, capacity,
+                           "all exact-length and compatibility rejects preserve state");
+#undef CHECK_REJECTED_INPUT
+
+cleanup:
+    destroy_pair(bundle, witness);
+    free(serialized);
+    free(sram_before);
+    free(mutated);
+    free(baseline);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "callback input rejection assertions pass");
+}
+
+static void callback_restore_rejects_each_reachable_allocation_failure(void) {
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    gn_instance *witness = NULL;
+    gn_instance *adapter_instance = NULL;
+    uint8_t *baseline = NULL;
+    uint8_t *sram_before = NULL;
+    uint8_t *retained_sram = NULL;
+    size_t capacity = 0u;
+    size_t sram_size = 0u;
+    size_t c_attempted = 0u;
+    size_t c_reached = 0u;
+    size_t ym_reached = 0u;
+    const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
+    SAFETY_CHECK(loaded, "allocation matrix loads the real adapter callback");
+    if (!loaded) goto cleanup;
+    if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
+        goto cleanup;
+    adapter_instance = gn_test_libretro_instance();
+    SAFETY_CHECK(adapter_instance != NULL,
+                 "test-only adapter handle exposes its real native instance");
+    if (adapter_instance == NULL) goto cleanup;
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "allocation matrix begins at matched guest state");
+    baseline = capture_adapter_state(capacity);
+    sram_before = (uint8_t *)malloc(sram_size);
+    SAFETY_CHECK(baseline != NULL && sram_before != NULL,
+                 "allocation matrix snapshots use bounded host buffers");
+    if (baseline == NULL || sram_before == NULL) goto cleanup;
+    memcpy(sram_before, retained_sram, sram_size);
+
+    gn_test_state_failpoint_info c_info;
+    memset(&c_info, 0, sizeof(c_info));
+    SAFETY_CHECK(gn_test_state_failpoint_arm(adapter_instance, 0u) ==
+                     GN_STATUS_OK,
+                 "C staging measurement arms the target instance");
+    callback_restore_attempt attempt = {baseline, capacity, false};
+    int operation_result = -1;
+    size_t ym_points = 0u;
+    size_t ym_high_water = 0u;
+    size_t ym_bytes = 0u;
+    int64_t ym_lifetime = 0;
+    uint32_t ym_failed_site = 0u;
+    SAFETY_CHECK(ym2610_candidate_test_invoke_with_failpoint(
+                     invoke_callback_restore, &attempt, SIZE_MAX,
+                     &operation_result, &ym_points, &ym_lifetime,
+                     &ym_bytes, &ym_high_water, &ym_failed_site) ==
+                     YM2610_CANDIDATE_OK,
+                 "allocation measurement reaches the real restore callback");
+    SAFETY_CHECK(operation_result == 1 && attempt.accepted,
+                 "measurement succeeds when no YM failure is injected");
+    SAFETY_CHECK(gn_test_state_failpoint_disarm(adapter_instance) ==
+                     GN_STATUS_OK &&
+                     gn_test_state_failpoint_read(adapter_instance, &c_info) ==
+                     GN_STATUS_OK,
+                 "C failpoint measurement disarms and reports actual attempts");
+    c_attempted = c_info.attempts;
+    SAFETY_CHECK(c_attempted > 0u && c_attempted < 64u,
+                 "restore exposes a bounded nonempty set of C allocation sites");
+    SAFETY_CHECK(ym_points > 0u && ym_points < 1024u && ym_bytes > 0u &&
+                     ym_high_water > 0u,
+                 "nested YM staging exposes bounded reached allocation points");
+    const size_t measured_ym_points = ym_points;
+    (void)restore_both_to_state(witness, baseline, capacity);
+
+    for (size_t fail_at = 1u; fail_at <= c_attempted; ++fail_at) {
+        SAFETY_CHECK(restore_both_to_state(witness, baseline, capacity),
+                     "C failure trial starts from the identical valid state");
+        SAFETY_CHECK(gn_test_state_failpoint_arm(adapter_instance, fail_at) ==
+                         GN_STATUS_OK,
+                     "C failure trial arms one measured allocation site");
+        attempt = (callback_restore_attempt){baseline, capacity, true};
+        operation_result = -1;
+        ym_points = 0u;
+        ym_lifetime = 0;
+        ym_bytes = 0u;
+        ym_high_water = 0u;
+        ym_failed_site = 0u;
+        SAFETY_CHECK(ym2610_candidate_test_invoke_with_failpoint(
+                         invoke_callback_restore, &attempt, SIZE_MAX,
+                         &operation_result, &ym_points, &ym_lifetime,
+                         &ym_bytes, &ym_high_water, &ym_failed_site) ==
+                         YM2610_CANDIDATE_OK,
+                     "C failpoint reaches the real libretro restore callback");
+        SAFETY_CHECK(!attempt.accepted && operation_result == 0,
+                     "callback rejects each injected C allocation failure");
+        SAFETY_CHECK(gn_test_state_failpoint_disarm(adapter_instance) ==
+                         GN_STATUS_OK &&
+                         gn_test_state_failpoint_read(adapter_instance,
+                                                      &c_info) == GN_STATUS_OK,
+                     "C failure trial disarms and reads actual attempts");
+        SAFETY_CHECK(c_info.attempts == fail_at &&
+                         c_info.failed_site == fail_at,
+                     "each counted C failure reaches its intended allocation");
+        SAFETY_CHECK(c_info.allocations == c_info.frees &&
+                         c_info.live_bytes == 0u,
+                     "failed C staging unwinds every temporary allocation");
+        if (c_info.failed_site == fail_at) ++c_reached;
+        SAFETY_CHECK(retro_serialize_size() == capacity &&
+                         retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) ==
+                             retained_sram &&
+                         memcmp(retained_sram, sram_before, sram_size) == 0,
+                     "C allocation rejection retains cached size and SRAM view");
+        (void)state_pair_equal(witness, capacity,
+                               "C OOM rejection leaves machine bytes unchanged");
+        SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                     "C OOM target continues against uninterrupted witness");
+        (void)state_pair_equal(witness, capacity,
+                               "C OOM continuation has identical guest timing");
+    }
+
+    for (size_t fail_at = 0u; fail_at < measured_ym_points; ++fail_at) {
+        SAFETY_CHECK(restore_both_to_state(witness, baseline, capacity),
+                     "YM failure trial starts from the identical valid state");
+        SAFETY_CHECK(gn_test_state_failpoint_arm(adapter_instance, 0u) ==
+                         GN_STATUS_OK,
+                     "YM failure trial enables C reached-attempt measurement");
+        attempt = (callback_restore_attempt){baseline, capacity, true};
+        operation_result = -1;
+        ym_points = 0u;
+        ym_lifetime = 0;
+        ym_bytes = 0u;
+        ym_high_water = 0u;
+        ym_failed_site = 0u;
+        SAFETY_CHECK(ym2610_candidate_test_invoke_with_failpoint(
+                         invoke_callback_restore, &attempt, fail_at,
+                         &operation_result, &ym_points, &ym_lifetime,
+                         &ym_bytes, &ym_high_water, &ym_failed_site) ==
+                         YM2610_CANDIDATE_OK,
+                     "YM failpoint reaches the real libretro restore callback");
+        SAFETY_CHECK(!attempt.accepted && operation_result == 0,
+                     "callback rejects each injected YM construction failure");
+        SAFETY_CHECK(ym_points == fail_at + 1u && ym_failed_site != 0u,
+                     "each counted YM failure reaches the intended constructor");
+        SAFETY_CHECK(gn_test_state_failpoint_disarm(adapter_instance) ==
+                         GN_STATUS_OK &&
+                         gn_test_state_failpoint_read(adapter_instance,
+                                                      &c_info) == GN_STATUS_OK,
+                     "YM failure trial disarms and reads C staging attempts");
+        SAFETY_CHECK(c_info.attempts > 0u && c_info.failed_site == 0u,
+                     "YM rejection also completes its C staging sites safely");
+        if (ym_points == fail_at + 1u && ym_failed_site != 0u) ++ym_reached;
+        SAFETY_CHECK(retro_serialize_size() == capacity &&
+                         retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) ==
+                             retained_sram &&
+                         memcmp(retained_sram, sram_before, sram_size) == 0,
+                     "YM allocation rejection retains cached size and SRAM view");
+        (void)state_pair_equal(witness, capacity,
+                               "YM OOM rejection leaves machine bytes unchanged");
+        SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                     "YM OOM target continues against uninterrupted witness");
+        (void)state_pair_equal(witness, capacity,
+                               "YM OOM continuation has identical guest timing");
+    }
+    SAFETY_CHECK(c_reached == c_attempted && ym_reached == measured_ym_points,
+                 "every measured C and YM allocation failpoint was reached");
+    (void)printf("LIBRETRO_MVS_OOM_COUNTS c_attempted=%zu c_reached=%zu "
+                 "ym_attempted=%zu ym_reached=%zu\n",
+                 c_attempted, c_reached, measured_ym_points, ym_reached);
+    SAFETY_CHECK(restore_both_to_state(witness, baseline, capacity),
+                 "positive callback restore still succeeds after the full sweep");
+
+cleanup:
+    if (adapter_instance != NULL)
+        (void)gn_test_state_failpoint_disarm(adapter_instance);
+    destroy_pair(bundle, witness);
+    free(sram_before);
+    free(baseline);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "callback allocation-failure assertions pass");
+}
+
+static void callback_fault_keeps_capacity_and_reset_recovers(void) {
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    gn_instance *witness = NULL;
+    uint8_t *baseline = NULL;
+    uint8_t *blocked = NULL;
+    uint8_t *sram_before = NULL;
+    uint8_t *retained_sram = NULL;
+    size_t capacity = 0u;
+    size_t sram_size = 0u;
+    const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
+    SAFETY_CHECK(loaded, "fault test loads the real adapter and native witness");
+    if (!loaded) goto cleanup;
+    if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
+        goto cleanup;
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "fault test establishes a healthy matched state");
+    baseline = capture_adapter_state(capacity);
+    blocked = (uint8_t *)malloc(capacity);
+    sram_before = (uint8_t *)malloc(sram_size);
+    SAFETY_CHECK(baseline != NULL && blocked != NULL && sram_before != NULL,
+                 "fault recovery buffers fit the cached state and SRAM bounds");
+    if (baseline == NULL || blocked == NULL || sram_before == NULL) goto cleanup;
+    memcpy(sram_before, retained_sram, sram_size);
+    gn_instance *adapter_instance = gn_test_libretro_instance();
+    SAFETY_CHECK(adapter_instance != NULL,
+                 "fault hook reaches the adapter's own native instance");
+    if (adapter_instance == NULL) goto cleanup;
+    SAFETY_CHECK(gn_test_mvs_set_failure(adapter_instance,
+                     GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT) == GN_STATUS_OK,
+                 "known sound-device fault is armed on the adapter instance");
+    sampled_input = 0u;
+    retro_run();
+    SAFETY_CHECK(retro_serialize_size() == capacity,
+                 "capture-blocking fault does not alter cached state capacity");
+    memset(blocked, 0x6du, capacity);
+    SAFETY_CHECK(!retro_serialize(blocked, capacity) && blocked[0] == 0x6du &&
+                     blocked[capacity - 1u] == 0x6du,
+                 "faulted callback capture is ineligible and leaves bytes intact");
+    SAFETY_CHECK(retro_unserialize(baseline, capacity),
+                 "valid historical restore recovers the supported guest fault");
+    SAFETY_CHECK(gn_state_restore_v1(witness, baseline, capacity, NULL, 0u) ==
+                     GN_STATUS_OK,
+                 "native witness restores the same known healthy boundary");
+    SAFETY_CHECK(retro_serialize(blocked, capacity),
+                 "eligible restore makes adapter capture available again");
+    SAFETY_CHECK(retro_serialize_size() == capacity &&
+                     retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     memcmp(retained_sram, sram_before, sram_size) == 0,
+                 "validated fault recovery keeps capacity and retained SRAM stable");
+    (void)state_pair_equal(witness, capacity,
+                           "validated restore recovers identical machine state");
+
+    SAFETY_CHECK(gn_test_mvs_set_failure(adapter_instance,
+                     GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT) == GN_STATUS_OK,
+                 "second one-shot fault is armed to check reset recovery");
+    retro_run();
+    SAFETY_CHECK(retro_serialize_size() == capacity &&
+                     !retro_serialize(blocked, capacity),
+                 "second capture-blocking fault preserves capacity and rejects capture");
+
+    retro_reset();
+    SAFETY_CHECK(gn_reset(witness) == GN_STATUS_OK,
+                 "independent witness resets to the same healthy boundary");
+    SAFETY_CHECK(retro_serialize_size() == capacity &&
+                     retro_serialize(blocked, capacity),
+                 "healthy reset restores capture eligibility at cached capacity");
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     memcmp(retained_sram, sram_before, sram_size) == 0,
+                 "reset preserves the exact retained SRAM allocation and bytes");
+    (void)state_pair_equal(witness, capacity,
+                           "reset adapter and witness have identical healthy state");
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                 "healthy reset continues with identical guest and output timing");
+    (void)state_pair_equal(witness, capacity,
+                           "post-reset callback state matches native continuation");
+
+cleanup:
+    destroy_pair(bundle, witness);
+    free(sram_before);
+    free(blocked);
+    free(baseline);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "faulted capture recovery assertions pass");
+}
+
+static void native_instance_a_b_memory_isolation(void) {
+    uint8_t *bundle_a = NULL;
+    uint8_t *bundle_b = NULL;
+    size_t size_a = public_save_guest_size();
+    size_t size_b = size_a;
+    gn_instance *instance_a = NULL;
+    gn_instance *instance_b = NULL;
+    uint8_t *state_a = NULL;
+    uint8_t *state_b = NULL;
+    size_t state_size_a = 0u;
+    size_t state_size_b = 0u;
+    uint8_t expected_a[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu
+    };
+    uint8_t expected_b[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0xa1u, 0xb2u, 0xc3u, 0xd4u, 0xe5u, 0xf6u
+    };
+    uint8_t observed_a[SAVE_FIXTURE_OUTPUT_COUNT] = {0};
+    uint8_t observed_b[SAVE_FIXTURE_OUTPUT_COUNT] = {0};
+    uint8_t *ram_a = NULL;
+    uint8_t *ram_b = NULL;
+    size_t ram_size_a = 0u;
+    size_t ram_size_b = 0u;
+    bundle_a = (uint8_t *)malloc(size_a);
+    bundle_b = (uint8_t *)malloc(size_b);
+    SAFETY_CHECK(bundle_a != NULL && bundle_b != NULL &&
+                     public_save_guest_build(bundle_a, size_a) &&
+                     public_save_guest_build(bundle_b, size_b) &&
+                     mutate_unused_bios_byte(bundle_b, size_b),
+                 "native isolation uses two valid distinguishable public bundles");
+    if (bundle_a == NULL || bundle_b == NULL) goto cleanup;
+    SAFETY_CHECK(load_native_from_bundle(bundle_a, size_a, &instance_a) &&
+                     load_native_from_bundle(bundle_b, size_b, &instance_b),
+                 "two independent native instances load successfully");
+    if (instance_a == NULL || instance_b == NULL) goto cleanup;
+    SAFETY_CHECK(save_fixture_run_guest(instance_a, GN_MVS_INPUT_P1_A) &&
+                     save_fixture_run_guest(instance_b, GN_MVS_INPUT_P1_B),
+                 "independent A/B guests execute different SRAM writes");
+    SAFETY_CHECK(gn_private_mvs_save_ram_view(instance_a, &ram_a,
+                                               &ram_size_a) == GN_STATUS_OK &&
+                     gn_private_mvs_save_ram_view(instance_b, &ram_b,
+                                               &ram_size_b) == GN_STATUS_OK &&
+                     ram_a != NULL && ram_b != NULL && ram_a != ram_b &&
+                     ram_size_a == SAFETY_SAVE_RAM_BYTES &&
+                     ram_size_b == ram_size_a,
+                 "native instances own distinct retained SRAM allocations");
+    SAFETY_CHECK(save_fixture_read_sram(instance_a, observed_a) &&
+                     save_fixture_read_sram(instance_b, observed_b) &&
+                     memcmp(observed_a, expected_a, sizeof(expected_a)) == 0 &&
+                     memcmp(observed_b, expected_b, sizeof(expected_b)) == 0,
+                 "A and B guest SRAM values remain distinguishable");
+    SAFETY_CHECK(save_fixture_capture(instance_a, &state_a, &state_size_a) &&
+                     save_fixture_capture(instance_b, &state_b, &state_size_b) &&
+                     state_size_a == state_size_b &&
+                     memcmp(state_a + 32u, state_b + 32u, 32u) != 0,
+                 "A/B state identities reflect their distinct media content");
+    const uint8_t b_before = ram_b[0];
+    ram_a[0] ^= UINT8_C(0x7f);
+    SAFETY_CHECK(ram_b[0] == b_before,
+                 "quiescent mutation of instance A does not modify instance B");
+    SAFETY_CHECK(save_fixture_read_sram(instance_b, observed_b) &&
+                     memcmp(observed_b, expected_b, sizeof(expected_b)) == 0,
+                 "instance B guest-visible SRAM survives A's external write");
+
+cleanup:
+    free(state_b);
+    free(state_a);
+    gn_destroy(instance_b);
+    gn_destroy(instance_a);
+    free(bundle_b);
+    free(bundle_a);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "native A/B instance isolation assertions pass");
+}
+
+static int adapter_read_guest_output(uint8_t output[SAVE_FIXTURE_OUTPUT_COUNT]) {
+    gn_instance *instance = gn_test_libretro_instance();
+    if (instance == NULL || output == NULL) return 0;
+    for (size_t index = 0u; index < SAVE_FIXTURE_OUTPUT_COUNT; ++index) {
+        if (gn_test_mvs_read_bus8(instance, UINT32_C(0x100000) +
+                                  (uint32_t)index, &output[index]) != GN_STATUS_OK)
+            return 0;
+    }
+    return 1;
+}
+
+static int save_ram_guest_values_match(
+    const uint8_t *ram, size_t ram_size,
+    const uint8_t expected[SAVE_FIXTURE_OUTPUT_COUNT]) {
+    static const size_t offsets[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0u, 1u, 0x1234u, 0x1235u, 0xfffeu, 0xffffu
+    };
+    if (ram == NULL || expected == NULL) return 0;
+    for (size_t index = 0u; index < SAVE_FIXTURE_OUTPUT_COUNT; ++index) {
+        if (offsets[index] >= ram_size || ram[offsets[index]] != expected[index])
+            return 0;
+    }
+    return 1;
+}
+
+static void simulate_frontend_policy_copies(unsigned preserve_current_sram) {
+    static const uint8_t expected_a[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu
+    };
+    static const uint8_t expected_b[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0xa1u, 0xb2u, 0xc3u, 0xd4u, 0xe5u, 0xf6u
+    };
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    gn_instance *witness = NULL;
+    uint8_t *state_a = NULL;
+    uint8_t *state_b = NULL;
+    uint8_t *sram_a = NULL;
+    uint8_t *sram_b = NULL;
+    uint8_t *policy_copy = NULL;
+    uint8_t *retained_sram = NULL;
+    uint8_t native_output[SAVE_FIXTURE_OUTPUT_COUNT] = {0};
+    uint8_t adapter_output[SAVE_FIXTURE_OUTPUT_COUNT] = {0};
+    size_t capacity = 0u;
+    size_t sram_size = 0u;
+    size_t state_a_size = 0u;
+    size_t state_b_size = 0u;
+    const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
+    SAFETY_CHECK(loaded,
+                 "quiescent SRAM policy scenario loads a matching adapter/witness");
+    if (!loaded) goto cleanup;
+    if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
+        goto cleanup;
+    sram_a = (uint8_t *)malloc(sram_size);
+    sram_b = (uint8_t *)malloc(sram_size);
+    policy_copy = (uint8_t *)malloc(sram_size);
+    SAFETY_CHECK(sram_a != NULL && sram_b != NULL &&
+                     policy_copy != NULL,
+                 "A/B state and policy copies allocate the full bounded SRAM size");
+    if (sram_a == NULL || sram_b == NULL || policy_copy == NULL)
+        goto cleanup;
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "guest writes SRAM A before the first policy state capture");
+    state_a = capture_adapter_state(capacity);
+    state_a_size = capacity;
+    memcpy(sram_a, retained_sram, sram_size);
+    SAFETY_CHECK(save_ram_guest_values_match(sram_a, sram_size, expected_a),
+                 "the first state retains the exact guest-written SRAM A values");
+    retro_reset();
+    SAFETY_CHECK(gn_reset(witness) == GN_STATUS_OK &&
+                     retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                     memcmp(retained_sram, sram_a, sram_size) == 0,
+                 "reset preserves SRAM A while rewinding the guest for B");
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_B),
+                 "guest changes SRAM to B before restore and undo simulation");
+    state_b = capture_adapter_state(capacity);
+    state_b_size = capacity;
+    memcpy(sram_b, retained_sram, sram_size);
+    SAFETY_CHECK(state_a != NULL && state_b != NULL &&
+                     state_a_size == state_b_size &&
+                     memcmp(sram_a, sram_b, sram_size) != 0 &&
+                     save_ram_guest_values_match(sram_b, sram_size, expected_b),
+                 "saved state A and current state B carry distinct guest SRAM");
+
+    if (preserve_current_sram != 0u)
+        memcpy(policy_copy, retained_sram, sram_size);
+    SAFETY_CHECK(retro_unserialize(state_a, state_a_size),
+                 "frontend load simulation accepts historical state A");
+    SAFETY_CHECK(gn_state_restore_v1(witness, state_a, state_a_size, NULL, 0u) ==
+                     GN_STATUS_OK,
+                 "native witness applies the same historical state A");
+    uint8_t *native_sram = NULL;
+    size_t native_sram_size = 0u;
+    SAFETY_CHECK(gn_private_mvs_save_ram_view(witness, &native_sram,
+                                               &native_sram_size) == GN_STATUS_OK &&
+                     native_sram != NULL && native_sram_size == sram_size,
+                 "native witness keeps the original A/B policy backing extent");
+    if (native_sram == NULL || native_sram_size != sram_size) goto cleanup;
+    if (preserve_current_sram != 0u) {
+        memcpy(retained_sram, policy_copy, sram_size);
+        memcpy(native_sram, policy_copy, sram_size);
+    }
+    const uint8_t *expected_after_load = preserve_current_sram != 0u
+        ? expected_b : expected_a;
+    SAFETY_CHECK(save_ram_guest_values_match(retained_sram, sram_size,
+                                              expected_after_load) &&
+                     retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram,
+                 "load policy either restores historical A or preserves current B");
+    retro_reset();
+    SAFETY_CHECK(gn_reset(witness) == GN_STATUS_OK,
+                 "load policy witness resets to re-read current SRAM");
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                 "post-load guest reads the policy-selected SRAM image");
+    SAFETY_CHECK(adapter_read_guest_output(adapter_output) &&
+                     save_fixture_read_guest_output(witness, native_output) &&
+                     memcmp(adapter_output, expected_after_load,
+                            sizeof(adapter_output)) == 0 &&
+                     memcmp(native_output, expected_after_load,
+                            sizeof(native_output)) == 0,
+                 "guest A/B output proves the selected current-SRAM policy");
+    (void)state_pair_equal(witness, capacity,
+                           "load and current-SRAM copy keep machines aligned");
+
+    if (preserve_current_sram != 0u)
+        memcpy(policy_copy, retained_sram, sram_size);
+    SAFETY_CHECK(retro_unserialize(state_b, state_b_size),
+                 "undo-load simulation accepts the distinct state B snapshot");
+    SAFETY_CHECK(gn_state_restore_v1(witness, state_b, state_b_size, NULL, 0u) ==
+                     GN_STATUS_OK,
+                 "native witness applies the same undo state B");
+    if (preserve_current_sram != 0u) {
+        memcpy(retained_sram, policy_copy, sram_size);
+        memcpy(native_sram, policy_copy, sram_size);
+    }
+    SAFETY_CHECK(save_ram_guest_values_match(retained_sram, sram_size,
+                                              expected_b) &&
+                     retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size,
+                 "undo path retains state B at the original live SRAM allocation");
+    retro_reset();
+    SAFETY_CHECK(gn_reset(witness) == GN_STATUS_OK,
+                 "undo policy witness resets to re-read B SRAM");
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                 "post-undo guest reads the restored B SRAM image");
+    SAFETY_CHECK(adapter_read_guest_output(adapter_output) &&
+                     save_fixture_read_guest_output(witness, native_output) &&
+                     memcmp(adapter_output, expected_b, sizeof(adapter_output)) == 0 &&
+                     memcmp(native_output, expected_b, sizeof(native_output)) == 0,
+                 "undo guest output reflects B under the selected SRAM policy");
+    (void)state_pair_equal(witness, capacity,
+                           "undo transition preserves exact continuation alignment");
+
+cleanup:
+    destroy_pair(bundle, witness);
+    free(policy_copy);
+    free(sram_b);
+    free(sram_a);
+    free(state_b);
+    free(state_a);
+}
+
+static void adapter_replacement_unload_reload_and_deinit(void) {
+    uint8_t *bundle_a = NULL;
+    uint8_t *bundle_b = NULL;
+    size_t bundle_a_size = 0u;
+    size_t bundle_b_size = public_save_guest_size();
+    gn_instance *witness = NULL;
+    uint8_t *baseline = NULL;
+    uint8_t *retained_sram = NULL;
+    size_t capacity = 0u;
+    size_t sram_size = 0u;
+    size_t capacity_b = 0u;
+    const bool loaded = initialize_pair(&bundle_a, &bundle_a_size, &witness);
+    SAFETY_CHECK(loaded, "lifecycle test starts from a loaded adapter/witness pair");
+    if (!loaded) goto cleanup;
+    if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
+        goto cleanup;
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "lifecycle test establishes live guest and SRAM state");
+    baseline = capture_adapter_state(capacity);
+    bundle_b = (uint8_t *)malloc(bundle_b_size);
+    SAFETY_CHECK(baseline != NULL && bundle_b != NULL &&
+                     public_save_guest_build(bundle_b, bundle_b_size) &&
+                     mutate_unused_bios_byte(bundle_b, bundle_b_size),
+                 "replacement bundle B is valid and content-distinguishable");
+    if (baseline == NULL || bundle_b == NULL) goto cleanup;
+    const struct retro_game_info replacement = {
+        NULL, bundle_b, bundle_b_size, NULL
+    };
+    SAFETY_CHECK(!retro_load_game(&replacement),
+                 "loaded adapter rejects a second simultaneous content load");
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == retained_sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     retro_serialize_size() == capacity,
+                 "failed replacement leaves the existing pointer and capacity live");
+    (void)state_pair_equal(witness, capacity,
+                           "failed replacement leaves existing machine state intact");
+
+    /* Quiescent endpoint: no saved pointer is read after this unload call. */
+    retro_unload_game();
+    retained_sram = NULL;
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u &&
+                     retro_serialize_size() == 0u,
+                 "unload ends retained-pointer access and clears adapter views");
+    gn_destroy(witness);
+    witness = NULL;
+    SAFETY_CHECK(retro_load_game(&replacement),
+                 "valid replacement content loads after quiescent unload");
+    SAFETY_CHECK(load_native_from_bundle(bundle_b, bundle_b_size, &witness),
+                 "independent witness loads the same replacement identity");
+    if (witness == NULL) goto cleanup;
+    capacity_b = retro_serialize_size();
+    retained_sram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    SAFETY_CHECK(capacity_b == capacity && retained_sram != NULL &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size,
+                 "replacement publishes a fresh view with the expected fixed extents");
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_B),
+                 "replacement guest and independent witness continue together");
+    (void)state_pair_equal(witness, capacity_b,
+                           "replacement state reflects the new media identity");
+
+    /* retro_deinit is a second explicit endpoint; stale memory is never touched. */
+    retained_sram = NULL;
+    retro_deinit();
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u &&
+                     retro_serialize_size() == 0u,
+                 "deinit clears adapter availability after all pointer users stop");
+    gn_destroy(witness);
+    witness = NULL;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    SAFETY_CHECK(retro_load_game(&replacement),
+                 "adapter reloads valid content after deinit and fresh init");
+    SAFETY_CHECK(load_native_from_bundle(bundle_b, bundle_b_size, &witness),
+                 "fresh-init witness reloads the same public media");
+    if (witness == NULL) goto cleanup;
+    retained_sram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    capacity_b = retro_serialize_size();
+    SAFETY_CHECK(retained_sram != NULL && capacity_b == capacity &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size,
+                 "fresh reload publishes a live retained pointer and cached capacity");
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u),
+                 "freshly reloaded adapter remains usable after lifecycle transitions");
+
+cleanup:
+    retained_sram = NULL;
+    destroy_pair(bundle_a, witness);
+    free(baseline);
+    free(bundle_b);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "adapter lifecycle retention assertions pass");
+}
+
+static void adapter_policy_and_isolation_matrix(void) {
+    native_instance_a_b_memory_isolation();
+    simulate_frontend_policy_copies(0u);
+    simulate_frontend_policy_copies(1u);
+    adapter_replacement_unload_reload_and_deinit();
+    SAFETY_CHECK(assertion_failures == 0u,
+                 "all quiescent policy, instance, and lifecycle assertions pass");
+}
+
+static int process_child_mode(const char *selector) {
+    if (selector == NULL || (selector[0] != 'A' && selector[0] != 'B') ||
+        selector[1] != '\0')
+        return 2;
+    const bool variant_b = selector[0] == 'B';
+    const uint32_t input = variant_b ? GN_MVS_INPUT_P1_B : GN_MVS_INPUT_P1_A;
+    static const uint8_t expected_a[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu
+    };
+    static const uint8_t expected_b[SAVE_FIXTURE_OUTPUT_COUNT] = {
+        0xa1u, 0xb2u, 0xc3u, 0xd4u, 0xe5u, 0xf6u
+    };
+    const uint8_t *expected = variant_b ? expected_b : expected_a;
+    const size_t bundle_size = public_save_guest_size();
+    uint8_t *bundle = (uint8_t *)malloc(bundle_size);
+    if (bundle == NULL || !public_save_guest_build(bundle, bundle_size) ||
+        (variant_b && !mutate_unused_bios_byte(bundle, bundle_size))) {
+        free(bundle);
+        return 3;
+    }
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    const struct retro_game_info game = {NULL, bundle, bundle_size, NULL};
+    if (!retro_load_game(&game)) {
+        retro_deinit();
+        free(bundle);
+        return 4;
+    }
+    sampled_input = input;
+    retro_run();
+    uint8_t *state = capture_adapter_state(retro_serialize_size());
+    uint8_t *ram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    if (state == NULL || !save_ram_guest_values_match(ram, ram_size, expected)) {
+        free(state);
+        retro_deinit();
+        free(bundle);
+        return 5;
+    }
+    (void)printf("SAFETY_PROCESS_RESULT=%c:", selector[0]);
+    for (size_t index = 0u; index < 32u; ++index)
+        (void)printf("%02x", (unsigned)state[32u + index]);
+    (void)putchar(':');
+    for (size_t index = 0u; index < SAVE_FIXTURE_OUTPUT_COUNT; ++index)
+        (void)printf("%02x", (unsigned)expected[index]);
+    (void)putchar('\n');
+    (void)fflush(stdout);
+    free(state);
+    retro_deinit();
+    free(bundle);
+    return 0;
+}
+
+static int run_fresh_adapter_process(const char *selector, char *line,
+                                     size_t line_capacity) {
+    if (safety_executable_path == NULL || selector == NULL || line == NULL ||
+        line_capacity == 0u)
+        return 0;
+    char command[4096];
+    const int command_size = snprintf(command, sizeof(command),
+        "\"%s\" --process-child %s", safety_executable_path, selector);
+    if (command_size <= 0 || (size_t)command_size >= sizeof(command)) return 0;
+    FILE *child = safety_popen(command, "r");
+    if (child == NULL) return 0;
+    line[0] = '\0';
+    char buffer[512];
+    while (fgets(buffer, sizeof(buffer), child) != NULL) {
+        if (strncmp(buffer, "SAFETY_PROCESS_RESULT=", 22u) == 0) {
+            const size_t length = strlen(buffer);
+            if (length >= line_capacity) {
+                (void)safety_pclose(child);
+                return 0;
+            }
+            memcpy(line, buffer, length + 1u);
+        }
+    }
+    const int child_status = safety_pclose(child);
+#if defined(_WIN32)
+    if (child_status != 0) return 0;
+#else
+    if (child_status == -1 || !WIFEXITED(child_status) ||
+        WEXITSTATUS(child_status) != 0)
+        return 0;
+#endif
+    return line[0] != '\0';
+}
+
+static int parse_process_result(const char *line, char *selector,
+                                char identity[65], char sram_values[13]) {
+    return line != NULL && selector != NULL && identity != NULL &&
+        sram_values != NULL &&
+        sscanf(line, "SAFETY_PROCESS_RESULT=%c:%64[0-9a-f]:%12[0-9a-f]",
+               selector, identity, sram_values) == 3 &&
+        strlen(identity) == 64u && strlen(sram_values) == 12u;
+}
+
+static void fresh_adapter_processes_keep_distinct_content_and_sram(void) {
+    char line_a[512];
+    char line_b[512];
+    char line_a_again[512];
+    char identity_a[65] = {0};
+    char identity_b[65] = {0};
+    char identity_a_again[65] = {0};
+    char sram_a[13] = {0};
+    char sram_b[13] = {0};
+    char sram_a_again[13] = {0};
+    char selector_a = '\0';
+    char selector_b = '\0';
+    char selector_a_again = '\0';
+    const int child_a_ok = run_fresh_adapter_process("A", line_a,
+                                                      sizeof(line_a));
+    const int child_b_ok = run_fresh_adapter_process("B", line_b,
+                                                      sizeof(line_b));
+    const int child_a_again_ok = run_fresh_adapter_process(
+        "A", line_a_again, sizeof(line_a_again));
+    SAFETY_CHECK(child_a_ok && child_b_ok && child_a_again_ok,
+                 "three fresh adapter processes complete their public guest runs");
+    if (!child_a_ok || !child_b_ok || !child_a_again_ok) goto done;
+    SAFETY_CHECK(parse_process_result(line_a, &selector_a, identity_a, sram_a) &&
+                     parse_process_result(line_b, &selector_b, identity_b, sram_b) &&
+                     parse_process_result(line_a_again, &selector_a_again,
+                                          identity_a_again, sram_a_again),
+                 "fresh process results include complete state identity and SRAM");
+    SAFETY_CHECK(selector_a == 'A' && selector_b == 'B' &&
+                     selector_a_again == 'A' && strcmp(identity_a, identity_b) != 0,
+                 "fresh processes load distinguishable media identities");
+    SAFETY_CHECK(strcmp(sram_a, "123456789abc") == 0 &&
+                     strcmp(sram_b, "a1b2c3d4e5f6") == 0 &&
+                     strcmp(sram_a, sram_b) != 0,
+                 "fresh A/B processes expose distinct guest-written SRAM values");
+    SAFETY_CHECK(strcmp(identity_a, identity_a_again) == 0 &&
+                     strcmp(sram_a, sram_a_again) == 0,
+                 "intervening process B cannot contaminate fresh process A state");
+done:
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+                              "fresh adapter process isolation assertions pass");
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--process-child") == 0)
+        return process_child_mode(argv[2]);
     if (argc != 2) {
         (void)fprintf(stderr, "usage: libretro_mvs_state_safety_test "
             "--state-rejection|--retention\n");
         return 2;
     }
+    safety_executable_path = argv[0];
     assertion_count = 0u;
     assertion_failures = 0u;
     (void)UnityBegin("libretro_mvs_state_safety_test");
     if (strcmp(argv[1], "--state-rejection") == 0) {
         RUN_TEST(state_rejection_and_continuation);
+        RUN_TEST(rejected_callback_input_preserves_live_state);
+        RUN_TEST(callback_restore_rejects_each_reachable_allocation_failure);
+        RUN_TEST(callback_fault_keeps_capacity_and_reset_recovers);
+        RUN_TEST(fresh_adapter_processes_keep_distinct_content_and_sram);
     } else if (strcmp(argv[1], "--retention") == 0) {
         RUN_TEST(retained_pointer_success_rejection_and_quiescence);
+        RUN_TEST(adapter_policy_and_isolation_matrix);
     } else {
         (void)fprintf(stderr, "unknown state-safety selection: %s\n", argv[1]);
         (void)UnityEnd();
         return 2;
     }
     const int result = UnityEnd();
-    (void)printf("LIBRETRO_MVS_SAFETY_COUNTS cases=1 assertions=%u failures=%u\n",
+    (void)printf("LIBRETRO_MVS_SAFETY_COUNTS assertions=%u failures=%u\n",
                  assertion_count, assertion_failures);
     return result;
 }

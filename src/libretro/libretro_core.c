@@ -783,6 +783,12 @@ size_t retro_get_memory_size(unsigned id) {
     return 0u;
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+gn_instance *gn_test_libretro_instance(void) {
+    return instance_is_mvs ? instance : NULL;
+}
+#endif
+
 void retro_cheat_reset(void) {}
 
 void retro_cheat_set(unsigned index, bool enabled, const char *code) {
