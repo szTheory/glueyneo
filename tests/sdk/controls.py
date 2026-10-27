@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import re
@@ -158,9 +159,9 @@ def run_control_matrix(executable: str) -> int:
     return 0
 
 
-def run_isolation_matrix(executable: str) -> int:
+def run_isolation_matrix(executable: str, timeout_seconds: float = 30.0) -> int:
     try:
-        normal = run_child([executable, "isolation"], timeout=30.0)
+        normal = run_child([executable, "isolation"], timeout=timeout_seconds)
     except subprocess.TimeoutExpired as error:
         return fail("normal isolation comparison timed out", str(error.stdout or ""))
     except OSError as error:
@@ -669,14 +670,22 @@ def diagnostic_records(runner: str, result_dir: Path) -> int:
 def main(arguments: list[str]) -> int:
     if len(arguments) == 2 and arguments[1] == "--sanitizers":
         return run_sanitizer_matrix()
-    if len(arguments) == 3 and arguments[1] == "--isolation":
+    if len(arguments) in (3, 4) and arguments[1] == "--isolation":
         self_control = supervisor_self_controls()
-        return self_control if self_control != 0 else run_isolation_matrix(arguments[2])
+        try:
+            timeout_seconds = 30.0 if len(arguments) == 3 else float(arguments[3])
+        except ValueError:
+            return fail("isolation timeout must be a positive number of seconds")
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0.0:
+            return fail("isolation timeout must be a positive number of seconds")
+        return self_control if self_control != 0 else run_isolation_matrix(
+            arguments[2], timeout_seconds)
     if len(arguments) == 3 and arguments[1] == "--cold":
         return run_cold_processes(arguments[2])
     if len(arguments) != 4 or arguments[1] != "--controls":
         return fail("usage: controls.py --controls SDK_DIAGNOSTIC PUBLIC_RUNNER | "
-                    "--isolation SDK_DIAGNOSTIC | --cold SDK_DIAGNOSTIC | --sanitizers")
+                    "--isolation SDK_DIAGNOSTIC [TIMEOUT_SECONDS] | "
+                    "--cold SDK_DIAGNOSTIC | --sanitizers")
     self_control = supervisor_self_controls()
     if self_control != 0:
         return self_control

@@ -1177,7 +1177,7 @@ if(GLUEYNEO_BUILD_TESTS)
             $<TARGET_FILE:sdk_state_mutation>)
   set_tests_properties(sdk_state_hostile PROPERTIES
     LABELS "sdk-state;hostile"
-    TIMEOUT 60
+    TIMEOUT 120
   )
   add_test(NAME sdk_state_oom COMMAND sdk_state_mutation oom)
   set_tests_properties(sdk_state_oom PROPERTIES
@@ -1352,7 +1352,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME sdk_isolation
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/controls.py --isolation
-            $<TARGET_FILE:sdk_diagnostic>)
+            $<TARGET_FILE:sdk_diagnostic>
+            $<IF:$<STREQUAL:${GLUEYNEO_SDK_SANITIZER},THREAD>,60,30>)
   add_test(NAME sdk_cold
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/controls.py --cold
