@@ -4,16 +4,16 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 06
 current_phase_name: RetroArch continuation and save policies
-status: planning
-stopped_at: "Phase 06 discussion complete; next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha"
-last_updated: "2026-10-27T12:41:22.100Z"
+status: executing
+stopped_at: "Phase 06 planning complete; plans 06-01–06-05 verified; next: $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha"
+last_updated: "2026-10-27T13:56:24.323Z"
 last_activity: 2026-10-27
-last_activity_desc: Phase 06 context gathered; ready for planning
-state_head: 08c210924f757e35df2c7e77efe90660da1b231c
+last_activity_desc: Phase 06 planning complete; five plans/eleven tasks independently checked
+state_head: 31fcd1d2217b7d4f90f39c1b70a50c8084157e79
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 15
+  total_plans: 20
   completed_plans: 15
   percent: 50
 ---
@@ -30,17 +30,17 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 
 ## Current Position
 
-Phase: 06 — RetroArch continuation and save policies
-Plan: Not started; Phase 06 discussion complete
-Status: Ready to plan
-Last activity: 2026-10-27 — Phase 06 context gathered; ready for planning
+Phase: 06 (RetroArch continuation and save policies) — READY TO EXECUTE
+Plan: 0/5 executed; plans 06-01–06-05 verified and ready
+Status: Ready to execute
+Last activity: 2026-10-27 — Phase 06 planning complete; five plans/eleven tasks independently checked
 
 Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
 ## Performance Metrics
 
 - v0.2 plans executed: 15; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P04 execution completed. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phases 06–07 plan counts remain TBD.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five verified plans / eleven tasks in five serial waves, with no execution started; Phase 07 plan count remains TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -116,12 +116,13 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 05]: Use one shared exact row/cell inventory for portable and measured save documentation routes; measured host observations remain additive.
 - [Phase 05]: Bind the lifecycle-result ABI v1 size to a compile-time assertion and derive the documentation size check from source.
 - [Phase 06]: Discussion complete: D6-01–16 in 06-CONTEXT.md govern direct GNST, stable raw SRAM, distinct historical/current policies, explicit autosave operation matrix and causal automated frontend evidence. Phase 06 implementation/plans are not started; Phase 04/05 acceptance stays closed. Next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha. — User delegated all-area primary-source and adversarial synthesis; pinned frontend lacks shared autosave locking around restore/undo. No runtime qualification or automatic advancement occurred.
+- [Phase 06]: Plans 06-01–06-05 are ready to execute: five serial waves, eleven tasks, FRONT-01–03 and D6-01–16 covered. Independent plan review passed after one targeted revision; no runtime implementation or qualification occurred. — External SRAM copy-to-GNST coverage and explicit research execution dispositions were added. Actual frontend host/binary/observer/lifetime checks remain UNKNOWN/BLOCKED until execution; no prior native acceptance or Phase 07 scope reopened. Pause before $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha.
 
 ### Pending Todos
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Next named step: `$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Phase 05 is complete: 4/4 plans, SAVE-01–04 accepted, goal verification 7/7, UAT 23/23 automated, zero required human checks. Phase 06 has not started. AUD-02/03 and the eleven-path release-wide rights inventory reconciliation remain Phase 07 delivery work; full-history scanning remains deferred at `history-total-limit`.
+Next named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Phase 05 is complete: 4/4 plans, SAVE-01–04 accepted, goal verification 7/7, UAT 23/23 automated, zero required human checks. Phase 06 discussion/planning are complete; plans 06-01–06-05 are independently checked, with zero plans executed. AUD-02/03 and the eleven-path release-wide rights inventory reconciliation remain Phase 07 delivery work; full-history scanning remains deferred at `history-total-limit`.
 
 ### Blockers/Concerns
 
@@ -146,15 +147,15 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T12:41:21.708Z
-Stopped at: Phase 06 discussion complete; next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-CONTEXT.md
+Last session: 2026-10-27T13:55:55.811Z
+Stopped at: Phase 06 planning complete; plans 06-01–06-05 verified; next: $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-01-PLAN.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-discuss-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after continuation. Pause here for the user's workflow/model checkpoint.
+`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after continuation. Plans 06-01–06-05 contain eleven tasks in five serial waves. Research and independent plan review are complete; the review's two blockers were repaired in one targeted revision and the final checker reported no blockers, warnings or advisories. Structure checks pass 5/5, failure-direction checks 11/11, requirement coverage 3/3 and decision coverage 16/16. The command-path probe returned not-applicable for all eleven forms and supplies no positive path proof; new tests/CLI modes have explicit creation/registration tasks. No runtime implementation, frontend transaction or new acceptance pass occurred. Host process/UI access, binary behavior, output observation and teardown ordering remain assigned execution checks, with unknown/blocked outcomes preserved. Phase 06 remains incomplete. Pause here for the user's workflow/model checkpoint.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 
