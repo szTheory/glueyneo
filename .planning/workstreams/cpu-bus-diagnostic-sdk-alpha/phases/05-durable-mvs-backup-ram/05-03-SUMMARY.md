@@ -241,11 +241,11 @@ These results cover process termination on this local Darwin/APFS path. They do 
 - The docs-contract run exposed three checker/document mismatches: the required six-barrier phrase was absent, a prose assertion crossed a newline, and the checker expected only the count rather than the descriptive measurement. Each run is retained in `build/sdk-debug/05-03-save-docs-contract*.log`; the final 17-test run passes.
 - Earlier Task 1/2 development logs retain the initial retry-stage, syscall-alias, and restored-state-oracle failures and their repairs. No golden, assertion threshold, or failure outcome was discarded.
 - The review repair retained three failing RED reports and three failed docs-contract runs; the final docs run passes 19/19. The failure reasons and log paths are listed in [05-03-REVIEW-FIX.md](05-03-REVIEW-FIX.md).
-- The parent’s inherited full-suite run was 102/104 (exit 8, 420.50 seconds): the owned CPU inventory digest was stale and the SDK state-exchange peers were built before the new source identity. The parent refreshed the manifest; the fresh peer-build integration rerun remains parent-owned and is not claimed here.
+- The parent’s inherited full-suite run was 102/104 (exit 8, 420.50 seconds): the owned CPU inventory digest was stale and the SDK state-exchange peers were built before the new source identity. The final integration results and both preserved failure runs are reconciled in the repair record; the inventory and fresh-peer exchange now pass their affected reruns.
 
 ## Post-Review Repair
 
-The independent review findings and their repair commits/evidence are recorded in [05-03-REVIEW-FIX.md](05-03-REVIEW-FIX.md). The machine-specific device and mount paths have been removed. The original report is preserved, independent focused re-review is pending, and Phase 05 acceptance remains pending; SAVE-01–04 were not marked accepted.
+The independent review findings and their repair commits/evidence are recorded in [05-03-REVIEW-FIX.md](05-03-REVIEW-FIX.md). The machine-specific device and mount paths have been removed. The original and focused reports are preserved under `history/`; independent re-review closes all original findings. RR-01 was corrected in `404367e6` and separately confirmed by the reviewer. The [current review](05-03-REVIEW.md) has no open findings. Phase 05 acceptance remains pending; SAVE-01–04 were not marked accepted.
 
 ## Self-Check: PASSED
 
@@ -255,3 +255,19 @@ The independent review findings and their repair commits/evidence are recorded i
 - Targeted CTest passed 4/4 and the final process/docs contract passed 19/19 with all `SAVE_DOCS` checks passing.
 - Phase 05 and SAVE-01 through SAVE-04 remain pending phase acceptance.
 
+
+
+## Final wave evidence
+
+The configured owned-debug build passed. Its initial full suite was 102/104
+(exit 8, 420.50 seconds); the stale CMake source-manifest record and peer source
+identity failures are preserved. After repairs, 10/11 affected checks passed
+(98.49 seconds), including all seven save targets and the refreshed inventory;
+exchange alone failed after an overlapping docs-checker edit. With source fixed
+and both SDK peers refreshed, exchange passed 1/1 (16.58 seconds). Final docs
+passed 19/19 (87.77 seconds), all 174 reported contract checks. This is a full
+baseline plus affected reruns, not a claim of a new full-suite green run.
+
+The installed ready-wave gate selected 05-03 at invocation start and deferred
+05-04 because it lacked predecessor completion evidence. Execution stops here
+with 3/4 plans complete. Next: `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.

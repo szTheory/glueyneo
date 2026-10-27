@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 05
 current_phase_name: Durable MVS backup RAM
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-10-27T00:57:16.583Z"
+stopped_at: Wave 3 / plan 05-03 executed and reviewed; ready boundary before 05-04
+last_updated: "2026-10-27T01:33:24.596025+00:00"
 last_activity: 2026-10-26
 last_activity_desc: Phase 05 plan 05-03 execution complete; 3/4 plans executed; 05-04 next
-state_head: d881f668852173205696ff09245a75bdc8032998
+state_head: 404367e6
 progress:
   total_phases: 4
   completed_phases: 1
@@ -39,8 +39,8 @@ Progress: [███░░░░░░░] 25% — 1/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans executed: 12; Phase 04 accepted on 2026-10-26 and Phase 05 P01 execution completed. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; P01 (3 tasks) is complete and P02–P04 remain. Phases 06–07 plan counts remain TBD.
+- v0.2 plans executed: 14; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P03 execution completed. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; P01–P03 (7 tasks) are complete and P04 remains. Phases 06–07 plan counts remain TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -143,7 +143,7 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 ## Session Continuity
 
 Last session: 2026-10-27T00:57:16.433Z
-Stopped at: Completed 05-03-PLAN.md
+Stopped at: Wave 3 / plan 05-03 executed and reviewed; ready boundary before 05-04
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
@@ -181,9 +181,31 @@ changed. Package export/compiled-consumer parity was pulled forward from 05-04
 for the three checked APIs; remaining 05-04 qualification work stays pending.
 
 Plan 05-03 is execution-complete (2/2 tasks). Required CTest host/process/recovery
-targets pass 3/3; the recovery matrix covers 20 stage/history cases and docs
-contracts pass 17/17. See [05-03-SUMMARY.md](phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md)
+targets pass 4/4 after review repairs; the recovery matrix covers 20 stage/history
+cases and final process/docs checks pass 19/19 (174 contract checks). All four
+original review findings and the wording follow-up are closed independently. See [05-03-SUMMARY.md](phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md)
 for exact commits, failed runs, local APFS capabilities and limits. Phase 05
 remains **incomplete**, 3/4 plans executed, and SAVE-01–04 remain pending phase
 acceptance. Next command after user continuation:
 `$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha` (plan 05-04).
+
+
+## Wave 3 integration and automation disposition
+
+Plan 05-03 (2/2 tasks) is complete and independently reviewed through the
+`404367e6` wording repair. All seven native/host save targets and state process,
+registration and owned inventory pass affected checks. The initial owned-debug
+full suite was 102/104 (420.50 seconds, exit 8); its stale CMake manifest and
+peer-build identity failures are preserved. Affected rerun was 10/11 (98.49
+seconds); exchange's remaining freshness failure followed an overlapping docs
+checker edit. With source fixed and both peers refreshed, exchange passes 1/1
+(16.58 seconds). Final process/docs passes 19/19 (87.77 seconds). No new full-suite
+green run is claimed. See 05-03-REVIEW-FIX.md for commands and ignored logs.
+
+Machine-observable plan claims are covered with zero required human checks;
+tested scope is local Darwin/APFS process interruptions, not power loss. Reopen
+only for relevant implementation/input/environment/criteria changes or a concrete
+regression. Phase 05 remains incomplete: 3/4 plans, SAVE-01–04 unaccepted.
+The installed ready-wave gate deferred 05-04 at invocation start because 05-03
+was incomplete; next invocation may dispatch it. Next command:
+`$gsd-execute-phase 05 --ws cpu-bus-diagnostic-sdk-alpha`.

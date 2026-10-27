@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. Phases 05–07 remain unstarted.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. Phase 05 has 3/4 plans executed; Phases 06–07 remain unstarted.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -152,9 +152,10 @@ allocator metadata, compiler frames and RSS remain outside the accepted claim.
 Phase 05 discussion, research and planning are complete: plans 05-01 through
 05-04, ten tasks, four serial waves. The revised independent plan check passed;
 all four SAVE requirements and 19 decisions are covered. Two file-scope
-advisories are accepted with bounded per-task ownership. Plans 05-01 and 05-02
-are complete; plans 05-03–04 remain, and SAVE-01–04 are pending phase
-acceptance. Pause after 05-02 before continuing to the next plan.
+advisories are accepted with bounded per-task ownership. Plans 05-01 through 05-03
+are complete; plan 05-04 remains, and SAVE-01–04 are pending phase
+acceptance. Plan 05-03 review repairs and affected checks are closed; pause at
+the installed ready-wave boundary before dispatching 05-04 on the next invocation.
 
 ## Next milestone outline
 

@@ -2,25 +2,25 @@
 phase: 05-durable-mvs-backup-ram
 plan: "03"
 type: review-fix
-review_source: 05-03-REVIEW.md
-status: repaired-awaiting-independent-rereview
+review_source: history/05-03-REVIEW-initial.md
+status: closed
 ---
 
 # Phase 05 Plan 03 Review Repair Record
 
-The original [independent review](05-03-REVIEW.md) is preserved. This record
+The original [independent review](history/05-03-REVIEW-initial.md) is preserved. This record
 maps each finding to its repair commits and fresh evidence. The fixes are
-implemented and tested; an independent focused re-review is still pending.
+implemented, tested and independently re-reviewed; the [current disposition](05-03-REVIEW.md) closes all findings.
 Phase 05 and SAVE-01 through SAVE-04 remain unaccepted.
 
 ## Finding dispositions
 
 | Finding | Disposition | Repair | Evidence |
 |---|---|---|---|
-| CR-01 | Fixed; awaiting independent re-review | Removed the block-device and mount paths from `05-03-SUMMARY.md`; retained macOS/Darwin, local APFS, and `F_FULLFSYNC` evidence. | `b06ec817`; summary privacy scan and `git diff --check` pass. |
-| WR-01 | Fixed; awaiting independent re-review | Added a pipe gate after post-rename failure has set `unresolved`; commit leaves `active=0`, `publication_in_flight=0`, and `unresolved=1`. All six transition wrappers are probed there, and destroy must preserve the owner pointer. | RED `e2090803` (`RED_EVIDENCE_OK`); GREEN `eda9b79e`; final `sdk_save_barriers` and docs suites pass. |
-| WR-02 | Fixed; awaiting independent re-review | Captured the exact 65,632-byte export before failure; after retry, compare every byte and whole-envelope SHA-256, validate the envelope digest, then import with a distinct fresh reader. | RED `5ee3b6b1` (`RED_EVIDENCE_OK`); GREEN `27d187c1`; process, docs, and fresh-reader checks pass. |
-| WR-03 | Fixed; awaiting independent re-review | Fresh readers reject truncated, trailing-byte, bad-digest, and media-incompatible authoritative files before guest output. Host-size-invalid files are distinguished from exact-size files rejected by core import. None is treated as missing or as a zero baseline. | RED `efca9c3b` (`RED_EVIDENCE_OK`); GREEN `0c729429`; all four cases pass in process and docs suites. |
+| CR-01 | Closed by independent re-review | Removed the block-device and mount paths from `05-03-SUMMARY.md`; retained macOS/Darwin, local APFS, and `F_FULLFSYNC` evidence. | `b06ec817`; summary privacy scan and `git diff --check` pass. |
+| WR-01 | Closed by independent re-review | Added a pipe gate after post-rename failure has set `unresolved`; commit leaves `active=0`, `publication_in_flight=0`, and `unresolved=1`. All six transition wrappers are probed there, and destroy must preserve the owner pointer. | RED `e2090803` (`RED_EVIDENCE_OK`); GREEN `eda9b79e`; final `sdk_save_barriers` and docs suites pass. |
+| WR-02 | Closed by independent re-review | Captured the exact 65,632-byte export before failure; after retry, compare every byte and whole-envelope SHA-256, validate the envelope digest, then import with a distinct fresh reader. | RED `5ee3b6b1` (`RED_EVIDENCE_OK`); GREEN `27d187c1`; process, docs, and fresh-reader checks pass. |
+| WR-03 | Closed by independent re-review | Fresh readers reject truncated, trailing-byte, bad-digest, and media-incompatible authoritative files before guest output. Host-size-invalid files are distinguished from exact-size files rejected by core import. None is treated as missing or as a zero baseline. | RED `efca9c3b` (`RED_EVIDENCE_OK`); GREEN `0c729429`; all four cases pass in process and docs suites. |
 
 The retry state change makes the unresolved predicate independently necessary:
 the barrier test observes an inactive transaction with no publication in flight
@@ -80,3 +80,34 @@ left to the parent owner. The original review report remains unmodified.
 | `27d187c1` | GREEN immutable-export capture |
 | `efca9c3b` | RED malformed authoritative targets |
 | `0c729429` | GREEN fresh-reader rejection and isolated barrier CTest |
+
+
+## Final independent review and integration closeout
+
+The focused independent re-review closed CR-01 and WR-01–03. Its additional
+RR-01 documentation ambiguity was corrected in `404367e6` with a corresponding
+checker assertion; the reviewer separately confirmed those two hunks introduce
+no regression or weakened gate. Both historical reports remain verbatim under
+`history/`; the current phase-root review is the disposition authority.
+
+After the repair, all seven save targets, state process/registration and the
+owned inventory passed in the 11-target integration run (10/11, 98.49 seconds).
+The remaining exchange failure was a freshness assertion after the parent
+changed the docs checker during exchange. It is preserved separately from the
+initial 102/104 full-suite baseline. After freezing the source and rebuilding
+both SDK Debug/Release peers, `ctest --preset sdk-debug --no-tests=error -R
+'^sdk_state_exchange$' --output-on-failure` passed 1/1 in 16.58 seconds. This
+closes both baseline failures without claiming a new full-suite green run.
+
+The final `python3 tests/sdk/test_save_process.py --mode docs --runner
+build/sdk-debug/sdk_save_process` run passed 19/19 in 87.77 seconds and all
+174 reported `SAVE_DOCS` checks after the last wording/checker change. The
+source manifest generator changed only the current CMake digest, and its
+CTest check passed at the repaired configuration. Drift hooks reported no
+schema drift; codebase drift was skipped because no structure map exists.
+
+Ignored evidence logs: `build/sdk-debug/05-03-post-wave-build.log`,
+`05-03-post-wave-tests.log`, `05-03-post-repair-tests.log`,
+`05-03-final-docs.log`, and `05-03-exchange-final.log`. The failed baseline and
+intermediate freshness run are retained, never rewritten as passes. Phase 05
+and SAVE-01–04 remain unaccepted; 05-04 is the next ready plan.
