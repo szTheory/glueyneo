@@ -67,6 +67,7 @@ typedef struct {
     unsigned retry_attempts;
     unsigned temp_sequence;
     int active;
+    int commit_failed;
     int unresolved;
     int publication_in_flight;
     int initial_fault_consumed;

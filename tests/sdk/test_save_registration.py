@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -25,6 +26,17 @@ DOC_SPEC.loader.exec_module(DOCS)
 
 
 class SaveRegistrationTests(unittest.TestCase):
+    assertion_count = 0
+
+    def __getattribute__(self, name: str):
+        attribute = super().__getattribute__(name)
+        if name.startswith("assert") and callable(attribute):
+            def count_assertion(*args, **kwargs):
+                type(self).assertion_count += 1
+                return attribute(*args, **kwargs)
+            return count_assertion
+        return attribute
+
     @staticmethod
     def ctest_output(*, host_supported: bool = True) -> tuple[str, dict[str, object]]:
         identity: dict[str, object] = {"source_revision": "abcdef0123456789"}
@@ -32,12 +44,14 @@ class SaveRegistrationTests(unittest.TestCase):
             ("sdk_save_api", 'SDK_RESULT {"outcome":"pass","cases":3,"assertions":12,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
             ("sdk_save_receipts", "save receipts passed: positive cases=3 assertions=25; negative control=save.pending-newer"),
             ("sdk_save_lifecycle", 'SDK_RESULT {"outcome":"pass","cases":6,"assertions":36,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
-            ("sdk_save_registration", "Ran 4 tests in 0.010s\nOK"),
+            ("sdk_save_registration", "Ran 4 tests in 0.010s\nOK\n"
+             'SAVE_PYTHON_RESULT {"tests":4,"assertions":25}'),
         ]
         host = []
         for name in sorted(VERIFY.SAVE_DARWIN_REQUIRED_CASES):
             if host_supported:
-                body = "Ran 2 tests in 0.010s\nOK"
+                body = ("Ran 2 tests in 0.010s\nOK\n"
+                        'SAVE_PYTHON_RESULT {"tests":2,"assertions":40}')
             else:
                 body = f"{len(native) + len(host) + 1}/7 Test #{len(native) + len(host) + 1}: {name} ***Skipped 0.01 sec"
             host.append((name, body))
@@ -63,6 +77,10 @@ class SaveRegistrationTests(unittest.TestCase):
         )
         missing = [name for name in required if not hasattr(VERIFY, name)]
         self.assertEqual(missing, [], f"save suite is missing required contract: {missing}")
+        for path in ("tests/sdk/test_save_process.py",
+                     "tests/sdk/test_save_registration.py", "tools/verify_sdk.py"):
+            self.assertIn(path, VERIFY.SAVE_SOURCE_PATHS,
+                          f"save evidence identity omitted harness source {path}")
 
     def test_darwin_filesystem_observation_uses_mounted_volume_type(self) -> None:
         outputs = [
@@ -73,7 +91,7 @@ class SaveRegistrationTests(unittest.TestCase):
         with mock.patch.object(VERIFY, "run", side_effect=[
             mock.Mock(stdout=outputs[0]), mock.Mock(stdout=outputs[1]),
         ]) as run:
-            self.assertEqual("apfs", VERIFY.darwin_filesystem_type(ROOT))
+            self.assertEqual("APFS", VERIFY.darwin_filesystem_type(ROOT))
         self.assertEqual(["df", "mount"], [call.args[0][0] for call in run.call_args_list])
 
         with mock.patch.object(VERIFY, "run", side_effect=[
@@ -81,6 +99,25 @@ class SaveRegistrationTests(unittest.TestCase):
         ]):
             with self.assertRaises(VERIFY.VerificationError):
                 VERIFY.darwin_filesystem_type(ROOT)
+
+    def test_save_rights_manifest_binds_current_and_immutable_sources(self) -> None:
+        document = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text())
+        self.assertGreater(VERIFY.verify_save_fixture_rights(ROOT, document), 0)
+
+        stale_source = json.loads(json.dumps(document))
+        stale_source["mvs_save_fixture"]["assertion_sources"][0]["sha256"] = "0" * 64
+        with self.assertRaises(VERIFY.VerificationError):
+            VERIFY.verify_save_fixture_rights(ROOT, stale_source)
+
+        unsupported_rights = json.loads(json.dumps(document))
+        unsupported_rights["mvs_save_fixture"]["rights"]["game_rom_or_commercial_bytes"] = True
+        with self.assertRaises(VERIFY.VerificationError):
+            VERIFY.verify_save_fixture_rights(ROOT, unsupported_rights)
+
+        overclaimed_oracle = json.loads(json.dumps(document))
+        overclaimed_oracle["mvs_save_fixture"]["oracle"]["physical_power_loss"] = "qualified"
+        with self.assertRaises(VERIFY.VerificationError):
+            VERIFY.verify_save_fixture_rights(ROOT, overclaimed_oracle)
 
     def test_exact_case_and_positive_assertion_inventory(self) -> None:
         output, identity = self.ctest_output()
@@ -102,6 +139,38 @@ class SaveRegistrationTests(unittest.TestCase):
         self.assertTrue(all(observed["per_case_assertions"][name] == 0
                             for name in VERIFY.SAVE_DARWIN_REQUIRED_CASES))
 
+    def test_portable_host_preserves_measured_darwin_rows_and_loss_limits(self) -> None:
+        path = "docs/native-save.md"
+        document = (ROOT / path).read_text(encoding="utf-8")
+        self.assertGreater(sum(VERIFY._portable_save_docs_counts(
+            {path: document}).values()), 0)
+        mutations = {
+            "omitted stage": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim",
+                "host_stage_trace", "Value", "temp-created,write,rename"),
+            "linux claimed qualified": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim",
+                "tested_host_identity", "Value", "Linux 6.x / ext4; host protocol qualified"),
+            "stale source identity": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim",
+                "save_source_identity_sha256", "Value", "0" * 64),
+            "missing physical loss boundary": DOCS._remove_table_row(
+                document, "Measurements and pending evidence", "Claim",
+                "physical_board_or_game_save_behavior"),
+        }
+        for name, candidate in mutations.items():
+            with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
+                VERIFY._portable_save_docs_counts({path: candidate})
+
+    def test_save_host_posix_headers_are_inside_the_darwin_guard(self) -> None:
+        source = (ROOT / "tests/sdk/save_host.c").read_text(encoding="utf-8")
+        guard = source.index("#if defined(__APPLE__) && defined(F_FULLFSYNC)")
+        for header in ("errno.h", "limits.h", "sys/stat.h", "unistd.h"):
+            marker = f"#include <{header}>"
+            self.assertIn(marker, source)
+            self.assertGreater(source.index(marker), guard,
+                               f"POSIX implementation header {header} is unguarded")
+
     def test_omitted_extra_duplicate_zero_control_and_source_drift_fail(self) -> None:
         output, identity = self.ctest_output()
         blocks = output.split("Start ")[1:]
@@ -112,6 +181,8 @@ class SaveRegistrationTests(unittest.TestCase):
             "extra": "".join(valid_blocks).replace(
                 "100% tests passed out of 7", "Start 8: foreign\n8: SDK_RESULT {\"outcome\":\"pass\",\"cases\":1,\"assertions\":1}\n8/8 Test #8: foreign Passed 0.01 sec\n100% tests passed out of 8"),
             "zero assertions": output.replace('"assertions":12', '"assertions":0'),
+            "zero Python assertions": output.replace(
+                '"tests":4,"assertions":25', '"tests":4,"assertions":0'),
             "missing control": output.replace("negative control=save.pending-newer", "negative control=none"),
             "source identity drift": output.replace("abcdef012345", "eeeeeeffffff"),
         }
@@ -236,4 +307,11 @@ class SaveRegistrationTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    SaveRegistrationTests.assertion_count = 0
+    result = unittest.TextTestRunner(verbosity=2).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(SaveRegistrationTests))
+    print("SAVE_PYTHON_RESULT " + json.dumps({
+        "tests": result.testsRun,
+        "assertions": SaveRegistrationTests.assertion_count,
+    }, sort_keys=True))
+    raise SystemExit(0 if result.wasSuccessful() else 1)

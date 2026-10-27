@@ -1,13 +1,18 @@
 /* SPDX-License-Identifier: MIT; private SDK persistence witness. */
 #include "save_host.h"
 
-#include <errno.h>
+#if defined(__APPLE__)
 #include <fcntl.h>
+#endif
+
+#if defined(__APPLE__) && defined(F_FULLFSYNC)
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #if defined(__APPLE__) && defined(F_FULLFSYNC)
 
@@ -338,7 +343,9 @@ save_host_outcome save_host_commit(save_host_context *transaction) {
     transaction->publication_in_flight = 0;
     transaction->unresolved =
         transaction->outcome == SAVE_HOST_OUTCOME_UNCERTAIN;
-    transaction->active = 0;
+    transaction->commit_failed =
+        transaction->outcome == SAVE_HOST_NOT_COMMITTED;
+    transaction->active = transaction->commit_failed;
     return transaction->outcome;
 }
 
@@ -358,6 +365,7 @@ save_host_outcome save_host_reconcile(save_host_context *transaction) {
     transaction->active = 0;
     if (outcome == SAVE_HOST_COMMITTED) {
         transaction->unresolved = 0;
+        transaction->commit_failed = 0;
         transaction->outcome = outcome;
         return outcome;
     }
@@ -369,6 +377,7 @@ save_host_outcome save_host_reconcile(save_host_context *transaction) {
 
 int save_host_before_transition(const save_host_context *transaction) {
     return transaction == NULL || (transaction->active == 0 &&
+        transaction->commit_failed == 0 &&
         transaction->publication_in_flight == 0 && transaction->unresolved == 0);
 }
 
@@ -420,9 +429,18 @@ gn_status save_host_unload(save_host_context *transaction,
     gn_mvs_save_detail_v1 *detail, size_t detail_size) {
     if (transaction == NULL || transaction->owner == NULL)
         return GN_STATUS_INVALID_ARGUMENT;
-    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
-    return gn_unload_checked_v1(transaction->owner, policy, 1u, result,
-                                result_size, detail, detail_size);
+    const int explicit_failed_discard = policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD &&
+        transaction->commit_failed != 0 &&
+        transaction->publication_in_flight == 0 && transaction->unresolved == 0;
+    if (!save_host_before_transition(transaction) && !explicit_failed_discard)
+        return GN_STATUS_INVALID_STATE;
+    const gn_status status = gn_unload_checked_v1(transaction->owner, policy, 1u,
+        result, result_size, detail, detail_size);
+    if (status == GN_STATUS_OK) {
+        transaction->active = 0;
+        transaction->commit_failed = 0;
+    }
+    return status;
 }
 
 gn_status save_host_destroy(save_host_context *transaction,
@@ -431,10 +449,17 @@ gn_status save_host_destroy(save_host_context *transaction,
     gn_mvs_save_detail_v1 *detail, size_t detail_size) {
     if (transaction == NULL || transaction->owner == NULL)
         return GN_STATUS_INVALID_ARGUMENT;
-    if (!save_host_before_transition(transaction)) return GN_STATUS_INVALID_STATE;
+    const int explicit_failed_discard = policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD &&
+        transaction->commit_failed != 0 &&
+        transaction->publication_in_flight == 0 && transaction->unresolved == 0;
+    if (!save_host_before_transition(transaction) && !explicit_failed_discard)
+        return GN_STATUS_INVALID_STATE;
     const gn_status status = gn_destroy_checked_v1(&transaction->owner,
         policy, 1u, result, result_size, detail, detail_size);
-    if (status == GN_STATUS_OK) transaction->active = 0;
+    if (status == GN_STATUS_OK) {
+        transaction->active = 0;
+        transaction->commit_failed = 0;
+    }
     return status;
 }
 

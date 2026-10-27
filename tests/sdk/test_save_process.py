@@ -129,6 +129,16 @@ def _run_bounded_child(
 
 class SaveProcessTests(unittest.TestCase):
     runner: Path
+    assertion_count = 0
+
+    def __getattribute__(self, name: str):
+        attribute = super().__getattribute__(name)
+        if name.startswith("assert") and callable(attribute):
+            def count_assertion(*args, **kwargs):
+                type(self).assertion_count += 1
+                return attribute(*args, **kwargs)
+            return count_assertion
+        return attribute
 
     def test_write_fixture_is_stable_and_preserves_legacy_identity(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-fixture-") as directory:
@@ -194,6 +204,8 @@ class SaveProcessTests(unittest.TestCase):
         disk_latest_branch_control: bool = False,
         print_immutable_export: bool = False,
         expect_invalid_authoritative: bool = False,
+        probe_failed_barriers: bool = False,
+        retry_failed_commit: bool = False,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -220,6 +232,10 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-print-immutable-export")
         if expect_invalid_authoritative:
             command.append("--test-control-invalid-authoritative")
+        if probe_failed_barriers:
+            command.append("--test-probe-failed-barriers")
+        if retry_failed_commit:
+            command.append("--test-retry-failed-commit")
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -638,6 +654,7 @@ class SaveProcessTests(unittest.TestCase):
                         "write", "B", save_file,
                         fail_stage=stage,
                         resolve_action="discard" if post_rename else None,
+                        probe_failed_barriers=(not prior_a and stage == "rename"),
                     )
                     self.assertEqual(4, child.returncode,
                                      child.stdout + child.stderr)
@@ -678,8 +695,10 @@ class SaveProcessTests(unittest.TestCase):
                                 "save.failed-commit-blocks-nondiscard-transitions")
                             self.assertEqual("ok", state["explicit_discard"],
                                 "save.failed-commit-allows-only-explicit-discard")
-                            self.assertEqual(0, state["after_discard_dirty"],
-                                "save.explicit-discard-clears-pending-dirty-state")
+                            self.assertEqual(1, state["discarded_pending"],
+                                "save.explicit-discard-reports-pending-data")
+                            self.assertEqual(1, state["after_discard_transition_ready"],
+                                "save.explicit-discard-clears-transition-barrier")
                             DOC_OBSERVATIONS["pre_rename_failure_barrier"] = state
                         if prior_a:
                             self.assertEqual("A", self._slot_value(save_file),
@@ -691,6 +710,37 @@ class SaveProcessTests(unittest.TestCase):
                                     "post_rename": post_rename})
         self.assertEqual(18, len(results), "save.fault-matrix-case-denominator")
         DOC_OBSERVATIONS["host_fault_matrix"] = results
+        with tempfile.TemporaryDirectory(prefix="glueyneo-save-pre-rename-retry-") as directory:
+            save_file = Path(directory) / "slot.gnsave"
+            retry = self.run_child(
+                "write", "B", save_file, fail_stage="rename",
+                probe_failed_barriers=True, retry_failed_commit=True,
+                print_immutable_export=True,
+            )
+            self.assertEqual(0, retry.returncode, retry.stdout + retry.stderr)
+            retry_state_line = next((line for line in retry.stdout.splitlines()
+                                     if line.startswith("SAVE_FAILED_RETRY_STATE ")), None)
+            self.assertIsNotNone(retry_state_line,
+                                 "save.failed-commit-retry-state-observed")
+            retry_state = json.loads(retry_state_line.removeprefix(
+                "SAVE_FAILED_RETRY_STATE "))
+            self.assertEqual("committed", retry_state["retry_outcome"])
+            self.assertEqual(0, retry_state["commit_failed"])
+            self.assertEqual(1, retry_state["transition_ready"])
+            self.assertEqual(0, retry_state["after_ack_dirty"])
+            immutable_line = next((line for line in retry.stdout.splitlines()
+                                   if line.startswith("save.immutable-export=")), None)
+            self.assertIsNotNone(immutable_line,
+                                 "save.failed-commit-retry-retains-export")
+            immutable = bytes.fromhex(immutable_line.split("=", 1)[1])
+            self.assertEqual(immutable, save_file.read_bytes(),
+                             "save.failed-commit-retry-publishes-retained-bytes")
+            fresh = self.run_child("read", "B", save_file)
+            self.assertEqual(0, fresh.returncode, fresh.stdout + fresh.stderr)
+            self.assertEqual(EXPECTED["B"],
+                             fresh.stdout.split("save.guest-output=")[-1].splitlines()[0],
+                             "save.failed-commit-retry-fresh-reader")
+            DOC_OBSERVATIONS["pre_rename_retry"] = retry_state
 
     @staticmethod
     def _slot_value(save_file: Path) -> str:
@@ -1471,6 +1521,16 @@ def _check_measurements(
     ):
         if observation_key in observations:
             expected[claim] = str(observations[observation_key])
+    optional_measurements = {
+        "tested_host_identity", "save_source_identity_sha256",
+        "guest_fixture_source_sha256", "build_identity",
+        "supported_sync_operations", "host_fault_matrix_cases",
+        "unsupported_host_protocol",
+    }
+    missing_measurements = optional_measurements - set(expected)
+    _docs_require(not require_measured or not missing_measurements,
+                  "save.docs-measurements",
+                  f"{path}: measured observations are missing {sorted(missing_measurements)}")
     expected_status = {claim: "measured" for claim in expected}
     expected_status["child_timeout_bound_seconds"] = "bound"
     expected_status["child_output_bound_bytes"] = "bound"
@@ -1491,10 +1551,17 @@ def _check_measurements(
                       f"{path} row {claim}: status must be measured, bound, or pending")
         if status == "pending":
             pending.append(claim)
-    _docs_require(set(by_claim) == set(expected) | {
+    _docs_require(set(by_claim) == set(expected) | missing_measurements | {
         "peak_restore_staging_bytes", "interrupted_commit_recovery",
         "physical_board_or_game_save_behavior",
     }, "save.docs-measurements", f"{path}: measurement inventory changed unexpectedly")
+    for claim in missing_measurements:
+        row = by_claim[claim]
+        required_status = "bound" if claim == "unsupported_host_protocol" else "measured"
+        _docs_require(row["Status"].lower() == required_status and
+                      bool(_clean_cell(row["Value"])),
+                      "save.docs-measurements",
+                      f"{path} row {claim}: expected nonempty {required_status} observation")
     for claim in ("peak_restore_staging_bytes", "interrupted_commit_recovery",
                   "physical_board_or_game_save_behavior"):
         _docs_require(by_claim[claim]["Status"].lower() == "pending",
@@ -1683,6 +1750,8 @@ def _check_uncertain_transaction(
     documents: dict[str, str], observations: dict[str, object]
 ) -> int:
     path = "docs/native-save.md"
+    normalized_recovery_docs = " ".join(
+        " ".join(content.lower().split()) for content in documents.values())
     headers, rows = _read_table(documents[path], "Uncertain outcome resolution",
                                 path, "save.docs-host-order")
     _docs_require(headers == ["Action", "Behavior", "Allowed transition"] and
@@ -1720,7 +1789,7 @@ def _check_uncertain_transaction(
     fields = transaction.group("body") if transaction is not None else ""
     for field in ("char slot[", "const uint8_t *immutable_bytes;",
                   "gn_mvs_save_receipt_v1 receipt;", "gn_instance *owner;",
-                  "int unresolved;"):
+                  "int commit_failed;", "int unresolved;"):
         _docs_require(field in fields, "save.docs-host-order",
                       f"host pending transaction record lacks {field!r}")
     retry_body = _c_function_body(host_source, "save_host_reconcile",
@@ -1734,10 +1803,28 @@ def _check_uncertain_transaction(
     process_body = _c_function_body(source, "run_process", "save.docs-host-order")
     transition_body = _c_function_body(host_source, "save_host_before_transition",
                                        "save.docs-host-order")
-    for field in ("transaction->active == 0", "transaction->publication_in_flight == 0",
+    for field in ("transaction->active == 0", "transaction->commit_failed == 0",
+                  "transaction->publication_in_flight == 0",
                   "transaction->unresolved == 0"):
         _docs_require(field in transition_body, "save.docs-host-order",
                       f"host transition barrier omits {field!r}")
+    commit_body = _c_function_body(host_source, "save_host_commit",
+                                   "save.docs-host-order")
+    unload_body = _c_function_body(host_source, "save_host_unload",
+                                   "save.docs-host-order")
+    destroy_body = _c_function_body(host_source, "save_host_destroy",
+                                    "save.docs-host-order")
+    _docs_require("transaction->commit_failed =" in commit_body and
+                  "SAVE_HOST_NOT_COMMITTED" in commit_body and
+                  "transaction->active = transaction->commit_failed" in commit_body,
+                  "save.docs-host-order",
+                  "known pre-rename failure must retain its retry/discard barrier")
+    for wrapper in (unload_body, destroy_body):
+        _docs_require("explicit_failed_discard" in wrapper and
+                      "GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD" in wrapper and
+                      "transaction->commit_failed = 0" in wrapper,
+                      "save.docs-host-order",
+                      "only successful explicit discard may release failed-commit ownership")
     for name, call in {
         "save_host_restore": "gn_state_restore_v1",
         "save_host_renew_scope": "gn_mvs_save_scope_renew_v1",
@@ -1843,13 +1930,34 @@ def _check_uncertain_transaction(
                   unresolved["destroy_owner_preserved"] == 1,
                   "save.docs-host-order",
                   "post-rename unresolved state did not independently block all six transitions")
+    failed_commit = observations["pre_rename_failure_barrier"]
+    _docs_require(failed_commit["active"] == 1 and
+                  failed_commit["commit_failed"] == 1 and
+                  failed_commit["unresolved"] == 0 and
+                  failed_commit["barrier_mask"] == (1 << 6) - 1 and
+                  failed_commit["explicit_discard"] == "ok" and
+                  failed_commit["discarded_pending"] == 1 and
+                  failed_commit["after_discard_transition_ready"] == 1,
+                  "save.docs-host-order",
+                  "known pre-rename failure must block mutation until successful explicit discard")
+    _docs_require("a known pre-rename failure keeps the pending receipt and dirty sram blocked until retry succeeds or an explicit discard"
+                  in normalized_recovery_docs,
+                  "save.docs-host-order",
+                  "native-save contract omits the known failed-commit transition boundary")
+    retry_known_failure = observations["pre_rename_retry"]
+    _docs_require(retry_known_failure["retry_outcome"] == "committed" and
+                  retry_known_failure["commit_failed"] == 0 and
+                  retry_known_failure["transition_ready"] == 1 and
+                  retry_known_failure["after_ack_dirty"] == 0,
+                  "save.docs-host-order",
+                  "known pre-rename failed commit did not retain and successfully retry the pending transfer")
     obsolete = observations["obsolete_publication_control"]
     _docs_require(obsolete["assertion"] == "save.disk-latest-branch" and
                   obsolete["stale_ack_rejected"] == 1 and
                   obsolete["final_disk_value"] == "A",
                   "save.docs-host-order",
                   "obsolete publication control failed to isolate the disk oracle from stale ACK")
-    return len(rows) + 24
+    return len(rows) + 27
 
 
 def check_save_docs(
@@ -1933,8 +2041,24 @@ def check_save_docs(
     pending_mutation[native_path] = _replace_table_row_cell(
         documents[native_path], "Measurements and pending evidence", "Claim",
         "host_stage_trace", "Status", "pending")
+    pending_observations = dict(observations)
+    _, measurement_rows = _read_table(
+        documents[native_path], "Measurements and pending evidence",
+        native_path, "save.docs-measurements")
+    row_by_claim = {_clean_cell(row["Claim"]): row for row in measurement_rows}
+    for observation_key, claim in (
+        ("host_identity", "tested_host_identity"),
+        ("save_source_identity_sha256", "save_source_identity_sha256"),
+        ("guest_fixture_source_sha256", "guest_fixture_source_sha256"),
+        ("build_identity", "build_identity"),
+        ("supported_sync_operations", "supported_sync_operations"),
+        ("host_fault_cases", "host_fault_matrix_cases"),
+        ("unsupported_host_protocol", "unsupported_host_protocol"),
+    ):
+        if observation_key not in pending_observations:
+            pending_observations[observation_key] = _clean_cell(row_by_claim[claim]["Value"])
     try:
-        check_save_docs(root, observations, True,
+        check_save_docs(root, pending_observations, True,
                         _document_overrides=pending_mutation, _run_mutations=False)
     except SaveDocsError as error:
         _docs_require(error.claim_id == "save.docs-measurements" and
@@ -1958,6 +2082,7 @@ def main() -> int:
                                              "barriers", "docs"), default="process")
     args = parser.parse_args()
     SaveProcessTests.runner = args.runner.resolve()
+    SaveProcessTests.assertion_count = 0
     if args.mode == "host-faults":
         suite = unittest.TestSuite(
             SaveProcessTests(name) for name in (
@@ -2000,7 +2125,12 @@ def main() -> int:
         )
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(SaveProcessTests)
-    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    print("SAVE_PYTHON_RESULT " + json.dumps({
+        "tests": result.testsRun,
+        "assertions": SaveProcessTests.assertion_count,
+    }, sort_keys=True))
+    if not result.wasSuccessful():
         return 1
     if args.mode == "docs":
         try:

@@ -547,6 +547,51 @@ static uint32_t probe_host_transition_barriers(save_stage_gate *gate) {
     return mask;
 }
 
+static uint32_t probe_failed_commit_transition_barriers(save_stage_gate *gate) {
+    if (gate == NULL || gate->transaction == NULL || gate->state_bytes == NULL ||
+        gate->state_length == 0u) return 0u;
+    uint32_t mask = 0u;
+    gn_state_detail_v1 state_detail;
+    memset(&state_detail, 0, sizeof(state_detail));
+    if (save_host_restore(gate->transaction, gate->state_bytes,
+            gate->state_length, &state_detail, sizeof(state_detail)) ==
+            GN_STATUS_INVALID_STATE) mask |= UINT32_C(1) << 0;
+
+    gn_mvs_save_scope_v1 scope;
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    if (new_scope(&scope) && save_host_renew_scope(gate->transaction, &scope,
+            sizeof(scope), &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE)
+        mask |= UINT32_C(1) << 1;
+    if (!save_host_change_slot(gate->transaction,
+                               "blocked-transition-slot.gnsave"))
+        mask |= UINT32_C(1) << 2;
+    if (!save_host_replace(gate->transaction,
+            gate->transaction->immutable_bytes,
+            gate->transaction->bytes_length, &gate->transaction->receipt,
+            gate->transaction->owner)) mask |= UINT32_C(1) << 3;
+
+    gn_mvs_save_lifecycle_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    memset(&detail, 0, sizeof(detail));
+    if (save_host_unload(gate->transaction,
+            GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED, &result, sizeof(result),
+            &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE)
+        mask |= UINT32_C(1) << 4;
+
+    gn_instance *const original_owner = gate->transaction->owner;
+    memset(&result, 0, sizeof(result));
+    memset(&detail, 0, sizeof(detail));
+    const gn_status destroy_status = save_host_destroy(gate->transaction,
+        GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED, &result, sizeof(result),
+        &detail, sizeof(detail));
+    gate->destroy_owner_preserved = destroy_status == GN_STATUS_INVALID_STATE &&
+        gate->transaction->owner == original_owner;
+    if (gate->destroy_owner_preserved != 0)
+        mask |= UINT32_C(1) << 5;
+    return mask;
+}
+
 static int stage_write_all(int descriptor, const char *bytes, size_t length) {
     size_t written = 0u;
     unsigned attempts = 0u;
@@ -603,6 +648,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                        int barrier_ordering, int obsolete_publication_control,
                        int disk_latest_branch_control,
                        int print_immutable_export,
+                       int probe_failed_barriers,
+                       int retry_failed_commit,
                        int expect_invalid_authoritative,
                        const char *stage_name, int stage_notify_fd,
                        int stage_release_fd,
@@ -737,7 +784,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         }
     }
 
-    if (writer != 0 && barrier_ordering != 0) {
+    if (writer != 0 && (barrier_ordering != 0 || probe_failed_barriers != 0)) {
         if (gn_state_capacity_v1(instance, &barrier_state_length) !=
                 GN_STATUS_OK || barrier_state_length == 0u) {
             free(save_bytes);
@@ -825,6 +872,45 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             gn_destroy(instance);
             fputs("save.stage-gate failed\n", stderr);
             return 5;
+        }
+        if (probe_failed_barriers != 0 &&
+            outcome == HOST_COMMIT_NOT_COMMITTED) {
+            stage_gate.observed_active = pending_transaction.active;
+            stage_gate.observed_publication_in_flight =
+                pending_transaction.publication_in_flight;
+            stage_gate.observed_unresolved = pending_transaction.unresolved;
+            const int observed_commit_failed = pending_transaction.commit_failed;
+            barrier_probe_mask = probe_failed_commit_transition_barriers(&stage_gate);
+            if (retry_failed_commit != 0) {
+                outcome = save_host_commit(&pending_transaction);
+                (void)query_save(instance, &after_ack);
+                printf("SAVE_FAILED_RETRY_STATE {\"retry_outcome\":\"%s\","
+                       "\"commit_failed\":%d,\"transition_ready\":%d,"
+                       "\"after_ack_dirty\":%u}\n",
+                       host_outcome_name(outcome), pending_transaction.commit_failed,
+                       save_host_before_transition(&pending_transaction),
+                       (unsigned)after_ack.dirty);
+            } else {
+                gn_mvs_save_lifecycle_result_v1 discard_result;
+                gn_mvs_save_detail_v1 discard_detail;
+                memset(&discard_result, 0, sizeof(discard_result));
+                memset(&discard_detail, 0, sizeof(discard_detail));
+                const gn_status discard_status = save_host_unload(
+                    &pending_transaction, GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD,
+                    &discard_result, sizeof(discard_result), &discard_detail,
+                    sizeof(discard_detail));
+                printf("SAVE_FAILED_BARRIER_STATE {\"active\":%d,"
+                       "\"commit_failed\":%d,\"unresolved\":%d,"
+                       "\"barrier_mask\":%u,\"explicit_discard\":\"%s\","
+                       "\"discarded_pending\":%u,"
+                       "\"after_discard_transition_ready\":%d}\n",
+                       stage_gate.observed_active, observed_commit_failed,
+                       stage_gate.observed_unresolved, barrier_probe_mask,
+                       discard_status == GN_STATUS_OK ? "ok" : "failed",
+                       discard_result.discarded_pending,
+                       save_host_before_transition(&pending_transaction));
+            }
+            fflush(stdout);
         }
         if (false_ack_control != 0 && outcome != HOST_COMMIT_COMMITTED) {
             uint8_t readable[GN_MVS_SAVE_ENVELOPE_V1_BYTES];
@@ -1113,6 +1199,8 @@ int main(int argc, char **argv) {
     int obsolete_publication_control = 0;
     int disk_latest_branch_control = 0;
     int print_immutable_export = 0;
+    int probe_failed_barriers = 0;
+    int retry_failed_commit = 0;
     int expect_invalid_authoritative = 0;
     int stage_notify_fd = -1;
     int stage_release_fd = -1;
@@ -1172,6 +1260,10 @@ int main(int argc, char **argv) {
             if (!parse_fd(argv[++index], &stage_release_fd)) return 2;
         } else if (strcmp(argv[index], "--test-barrier-ordering") == 0) {
             barrier_ordering = 1;
+        } else if (strcmp(argv[index], "--test-probe-failed-barriers") == 0) {
+            probe_failed_barriers = 1;
+        } else if (strcmp(argv[index], "--test-retry-failed-commit") == 0) {
+            retry_failed_commit = 1;
         } else if (strcmp(argv[index], "--test-control-obsolete-publication") == 0) {
             obsolete_publication_control = 1;
         } else if (strcmp(argv[index], "--test-control-disk-latest-branch") == 0) {
@@ -1202,6 +1294,7 @@ int main(int argc, char **argv) {
     return run_process(mode, use_b, save_path, skip_import, false_ack_control,
                        barrier_ordering, obsolete_publication_control,
                        disk_latest_branch_control, print_immutable_export,
+                       probe_failed_barriers, retry_failed_commit,
                        expect_invalid_authoritative, stage_name,
                        stage_notify_fd, stage_release_fd, resolve_action,
                        &faults);

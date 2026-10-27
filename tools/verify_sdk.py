@@ -62,6 +62,15 @@ SAVE_NATIVE_REQUIRED_CASES = {
 SAVE_DARWIN_REQUIRED_CASES = {
     "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
 }
+SAVE_SOURCE_PATHS = (
+    "CMakeLists.txt", "CMakePresets.json", "include/glueyneo/glueyneo.h", "src/instance.c",
+    "tests/sdk/save_process.c", "tests/sdk/save_host.c", "tests/sdk/save_host.h",
+    "tests/sdk/test_save.c", "tests/sdk/test_save_lifecycle.c",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
+    "tests/sdk/test_save_process.py",
+    "tests/sdk/test_save_registration.py", "tests/fixture/ORACLE.md",
+    "tools/verify_sdk.py",
+)
 SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 13, "tsan": 3}
 
 CTEST_CASES = {
@@ -463,6 +472,22 @@ def _unittest_denominator(block: str, name: str) -> int:
     return int(match.group(1))
 
 
+def _python_assertion_count(block: str, name: str) -> int:
+    """Require the Python harness to report executed assert-method calls."""
+    records = marker_records(block, "SAVE_PYTHON_RESULT")
+    if len(records) != 1:
+        raise VerificationError(f"{name} omitted or duplicated SAVE_PYTHON_RESULT")
+    row = records[0]
+    tests = row.get("tests")
+    assertions = row.get("assertions")
+    if (not isinstance(tests, int) or isinstance(tests, bool) or tests <= 0 or
+            tests != _unittest_denominator(block, name) or
+            not isinstance(assertions, int) or isinstance(assertions, bool) or
+            assertions <= 0):
+        raise VerificationError(f"{name} emitted zero or inconsistent Python assertion evidence")
+    return assertions
+
+
 def validate_save_ctest_output(
     output: str, *, host_supported: bool,
     identity: dict[str, Any] | None = None,
@@ -527,7 +552,7 @@ def validate_save_ctest_output(
             count = int(match.group(2))
         elif name in {"sdk_save_registration", "sdk_save_process",
                       "sdk_save_host_faults", "sdk_save_recovery"}:
-            count = _unittest_denominator(block, name)
+            count = _python_assertion_count(block, name)
         else:
             raise VerificationError(f"save suite contains an unrecognized test case: {name}")
         if count <= 0:
@@ -776,9 +801,143 @@ def suite_evidence() -> dict[str, Any]:
             "identity": identity, "named_cases": cases}
 
 
+def verify_save_fixture_rights(root: Path = ROOT, document: Any | None = None) -> int:
+    """Bind the public save fixture's rights, current files, and recorded Git blobs."""
+    manifest_path = root / "tests/fixture/rights-manifest.json"
+    if document is None:
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise VerificationError("save rights manifest is missing or malformed") from error
+    else:
+        manifest = document
+    if not isinstance(manifest, dict):
+        raise VerificationError("save rights manifest must be a JSON object")
+    fixture = manifest.get("mvs_save_fixture")
+    if not isinstance(fixture, dict):
+        raise VerificationError("save rights manifest omitted mvs_save_fixture")
+    checks = 0
+
+    def require(condition: bool, message: str) -> None:
+        nonlocal checks
+        checks += 1
+        if not condition:
+            raise VerificationError(f"save rights manifest: {message}")
+
+    rights = fixture.get("rights")
+    require(isinstance(rights, dict), "rights record is missing")
+    if not isinstance(rights, dict):
+        raise VerificationError("save rights manifest: rights record is malformed")
+    for key, expected in {
+        "status": "affirmative", "license": "MIT", "notice": "LICENSE",
+        "third_party_guest_bytes": False, "game_rom_or_commercial_bytes": False,
+        "production_bios_bytes": False, "private_media_or_derived_output": False,
+    }.items():
+        require(rights.get(key) == expected, f"rights.{key} must remain {expected!r}")
+
+    sources: list[dict[str, Any]] = []
+    for name in ("generator_source", "base_source"):
+        row = fixture.get(name)
+        require(isinstance(row, dict), f"{name} is missing")
+        if isinstance(row, dict):
+            sources.append(row)
+    assertion_sources = fixture.get("assertion_sources")
+    require(isinstance(assertion_sources, list) and bool(assertion_sources),
+            "assertion_sources must be a nonempty array")
+    if isinstance(assertion_sources, list):
+        require([row.get("path") for row in assertion_sources if isinstance(row, dict)] ==
+                sorted(row.get("path") for row in assertion_sources if isinstance(row, dict)),
+                "assertion_sources must be sorted by path")
+        sources.extend(row for row in assertion_sources if isinstance(row, dict))
+
+    expected_paths = set(SAVE_SOURCE_PATHS)
+    require({row.get("path") for row in sources} == expected_paths,
+            "source inventory must bind the generator, base recipe, host writer, and assertion harness")
+    for row in sources:
+        relative = row.get("path")
+        revision = row.get("source_revision")
+        digest = row.get("sha256")
+        size = row.get("bytes")
+        require(isinstance(relative, str) and not Path(relative).is_absolute() and
+                ".." not in Path(relative).parts, "source path must be repository-relative")
+        if not isinstance(relative, str):
+            continue
+        require(isinstance(revision, str) and bool(re.fullmatch(r"[0-9a-f]{40}", revision)),
+                f"{relative} must name a full immutable source revision")
+        require(isinstance(digest, str) and bool(re.fullmatch(r"[0-9a-f]{64}", digest)),
+                f"{relative} must name a SHA-256 identity")
+        current = root / relative
+        require(current.is_file() and isinstance(size, int) and not isinstance(size, bool) and
+                current.stat().st_size == size and evidence.sha256_file(current) == digest,
+                f"{relative} current size/hash differs from the rights record")
+        if isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision):
+            recorded = run(["git", "show", f"{revision}:{relative}"], timeout=10).stdout.encode("utf-8")
+            require(len(recorded) == size and evidence.sha256_bytes(recorded) == digest,
+                    f"{relative} does not match its recorded immutable Git revision")
+
+    recipe = fixture.get("recipe")
+    artifact = fixture.get("artifact")
+    require(isinstance(recipe, dict) and isinstance(artifact, dict),
+            "recipe or build-only artifact record is missing")
+    if isinstance(recipe, dict) and isinstance(artifact, dict):
+        require(recipe.get("artifact_bytes") == artifact.get("bytes") == 67_108_976,
+                "generated save fixture length is stale")
+        require(artifact.get("sha256") ==
+                "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690",
+                "generated save fixture identity is stale")
+        require(artifact.get("status") ==
+                "ignored build output; regenerated from tracked C source; not committed",
+                "generated fixture must remain build-only")
+
+    oracle = fixture.get("oracle")
+    require(isinstance(oracle, dict), "oracle record is missing")
+    if not isinstance(oracle, dict):
+        raise VerificationError("save rights manifest: oracle record is malformed")
+    require(oracle.get("writer_values") == {"A": "123456789abc", "B": "a1b2c3d4e5f6"},
+            "guest values must remain distinct and exact")
+    require(oracle.get("read_offsets") == [0, 1, 4660, 4661, 65534, 65535],
+            "guest observation offsets changed")
+    for key in ("disk_history_controls", "host_acknowledgement_controls"):
+        require(isinstance(oracle.get(key), list) and bool(oracle[key]),
+                f"{key} must remain explicit")
+    require(oracle.get("disk_history_controls") == [
+        "test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+        "test_false_ack_control_fails_when_published_bytes_are_readable",
+        "test_obsolete_publication_control_fails_disk_latest_branch",
+        "test_syscall_fault_matrix_preserves_authoritative_history",
+    ], "disk-history control inventory changed")
+    require(oracle.get("host_acknowledgement_controls") == [
+        "save.pending-newer",
+        "test_false_ack_control_fails_when_published_bytes_are_readable",
+        "test_obsolete_publication_control_fails_disk_latest_branch",
+    ], "host ACK control inventory changed")
+    require(oracle.get("process_interruption_stages") == [
+        "temp-created", "partial-write", "write", "file-fullfsync", "file-close",
+        "rename", "directory-fsync", "directory-close", "protocol-complete", "ack",
+    ], "process interruption stage inventory changed")
+    require(oracle.get("sync_operations") == [
+        "F_FULLFSYNC", "checked file close", "atomic rename", "directory fsync",
+        "directory close",
+    ], "tested host sync operations changed")
+    for key, expected in {
+        "host_fault_matrix_cases": 18, "process_interruption_cases": 20,
+        "measured_host": "macOS 26.6.2 / Darwin 25.6.0 / APFS",
+        "host_stage_trace": "temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack",
+        "build_identity": "AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE",
+        "child_timeout_bound_seconds": 15, "child_output_bound_bytes": 1_048_576,
+        "save_suite_critical_path_bound_seconds": 900,
+        "unsupported_host_protocol": "Linux/Windows native save subset only; host commit protocol unsupported",
+        "physical_power_loss": "not qualified", "hardware_truth_established": False,
+    }.items():
+        require(oracle.get(key) == expected, f"oracle.{key} must remain {expected!r}")
+    evidence.scan_public_value(manifest)
+    return checks
+
+
 def suite_provenance() -> dict[str, Any]:
     ensure_debug_build()
     manifest = evidence.verify_manifest(ROOT)
+    save_rights_assertions = verify_save_fixture_rights(ROOT)
     runner = BUILD / ("glueyneo-diagnostic.exe" if os.name == "nt"
                       else "glueyneo-diagnostic")
     verify_fixture_runner(runner, "a")
@@ -787,7 +946,9 @@ def suite_provenance() -> dict[str, Any]:
     output_hash = preserve_output("provenance", output)
     identity = evidence.current_identity(ROOT)
     return {"suite": "provenance", "outcome": "pass", "cases": count + 2,
-            "assertions": count + 2, "output_sha256": output_hash,
+            "assertions": count + 2 + save_rights_assertions,
+            "save_rights_assertions": save_rights_assertions,
+            "output_sha256": output_hash,
             "identity": identity, "manifest_id": manifest["manifest_id"],
             "fixture_checks": 2}
 
@@ -1349,7 +1510,12 @@ def suite_fuzz() -> dict[str, Any]:
 def suite_state() -> dict[str, Any]:
     """Run all named continuation, isolation, rejection, and process CTests."""
     started = time.monotonic()
-    cold_build_seconds = ensure_debug_build()
+    release_build_started = time.monotonic()
+    run(["cmake", "--preset", "sdk-release"], timeout=300)
+    run(["cmake", "--build", "--preset", "sdk-release", "--target",
+         "sdk_state_process"], timeout=900)
+    release_build_seconds = time.monotonic() - release_build_started
+    cold_build_seconds = release_build_seconds + ensure_debug_build()
     identity = evidence.current_identity(ROOT)
     result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
                   "--no-tests=error", "--parallel", str(MAX_WORKERS),
@@ -1391,26 +1557,123 @@ def _run_save_docs_observations() -> tuple[Any, int, str]:
     if not result.wasSuccessful():
         preserve_output("save-doc-observations-failed", output)
         raise VerificationError("Darwin save documentation observation rerun failed")
-    return module, result.testsRun, output
+    assertions = getattr(module.SaveProcessTests, "assertion_count", 0)
+    if not isinstance(assertions, int) or assertions <= 0:
+        raise VerificationError("save documentation observation rerun emitted no Python assertions")
+    return module, result.testsRun, assertions, output
 
 
-def _portable_save_docs_counts() -> dict[str, int]:
-    """Check that native-only hosts retain all current save contract documents."""
+def save_source_identity(root: Path = ROOT) -> str:
+    """Hash the implementation and the complete evidence harness for the save route."""
+    source_material = b"".join(
+        relative.encode("utf-8") + b"\0" +
+        evidence.sha256_file(root / relative).encode("ascii") + b"\n"
+        for relative in sorted(SAVE_SOURCE_PATHS))
+    return evidence.sha256_bytes(source_material)
+
+
+def _portable_save_docs_counts(
+    document_overrides: dict[str, str] | None = None,
+) -> dict[str, int]:
+    """Keep the separately measured Darwin row intact on native-only hosts."""
     paths = ("docs/native-save.md", "docs/native-state.md",
              "docs/state-inventory.md", "docs/ownership-and-errors.md")
+    documents = {
+        path: (document_overrides[path] if document_overrides is not None and path in document_overrides
+               else (ROOT / path).read_text(encoding="utf-8"))
+        for path in paths
+    }
     required = {
-        "docs/native-save.md": ("Measurements and pending evidence", "physical", "unqualified"),
         "docs/native-state.md": ("save",),
         "docs/state-inventory.md": ("save",),
         "docs/ownership-and-errors.md": ("save",),
     }
-    counts: dict[str, int] = {}
-    for path in paths:
-        document = (ROOT / path).read_text(encoding="utf-8").lower()
-        missing = [needle for needle in required[path] if needle.lower() not in document]
+    counts: dict[str, int] = {path: 0 for path in paths}
+    for path, needles in required.items():
+        document = documents[path].lower()
+        missing = [needle for needle in needles if needle.lower() not in document]
         if missing:
             raise VerificationError(f"{path} omitted current save contract rows: {missing}")
+
+    path = "docs/native-save.md"
+    document = documents[path]
+    section_marker = "## Measurements and pending evidence"
+    if section_marker not in document:
+        raise VerificationError(f"{path} omitted the measured Darwin support table")
+    section = document.split(section_marker, 1)[1].split("\n## ", 1)[0]
+    table_rows: dict[str, tuple[str, str]] = {}
+    for line in section.splitlines():
+        if not line.lstrip().startswith("|") or set(line.strip()) <= {"|", "-", " ", ":"}:
+            continue
+        cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 3 and cells[0] != "Claim":
+            table_rows[cells[0]] = (cells[1].lower(), cells[2].strip().strip("`"))
+
+    try:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        fixture = manifest["mvs_save_fixture"]
+        oracle = fixture["oracle"]
+        artifact = fixture["artifact"]
+        recipe = fixture["recipe"]
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        raise VerificationError("save rights evidence cannot anchor the portable Darwin rows") from error
+    measured_host = str(oracle.get("measured_host", ""))
+    unsupported_protocol = str(oracle.get("unsupported_host_protocol", ""))
+    sync_operations = oracle.get("sync_operations")
+    if not isinstance(sync_operations, list) or len(sync_operations) < 2:
+        raise VerificationError("save rights evidence omitted supported sync operations")
+    sync_text = ", ".join(str(item) for item in sync_operations[:-1]) + ", and " + str(sync_operations[-1])
+    interruption_stages = oracle.get("process_interruption_stages")
+    interruption_cases = oracle.get("process_interruption_cases")
+    if (not isinstance(interruption_stages, list) or len(interruption_stages) != 10 or
+            interruption_cases != 20):
+        raise VerificationError("save rights evidence omitted the ten-stage/twenty-case interruption matrix")
+    expected_rows = {
+        "fixture_bytes": ("measured", str(recipe["artifact_bytes"])),
+        "fixture_sha256": ("measured", str(artifact["sha256"])),
+        "shared_media_identity_a_b": ("measured", "true"),
+        "host_stage_trace": ("measured", str(oracle.get("host_stage_trace", ""))),
+        "process_interruption_stage_cases": (
+            "measured", f"{interruption_cases} ({len(interruption_stages)} publication stages × "
+                        "first-create and A-to-B replacement)"),
+        "writer_reader_process_pairs": ("measured", "2"),
+        "child_timeout_bound_seconds": ("bound", "15"),
+        "child_output_bound_bytes": ("bound", "1,048,576"),
+        "tested_host_identity": ("measured", measured_host),
+        "save_source_identity_sha256": ("measured", save_source_identity(ROOT)),
+        "guest_fixture_source_sha256": ("measured", evidence.sha256_file(
+            ROOT / "tests/fixture/public_save_guest.c")),
+        "build_identity": ("measured", str(oracle.get("build_identity", ""))),
+        "supported_sync_operations": ("measured", sync_text),
+        "host_fault_matrix_cases": (
+            "measured", "18 (9 syscall stages × first-create and A-to-B replacement)"),
+        "unsupported_host_protocol": ("bound", unsupported_protocol),
+        "save_suite_critical_path_bound_seconds": ("bound", "900"),
+        "peak_restore_staging_bytes": ("pending", "Not measured by this save-process witness"),
+        "interrupted_commit_recovery": (
+            "pending", "Process interruption is measured; physical power-loss recovery is not qualified"),
+        "physical_board_or_game_save_behavior": (
+            "pending", "Physical power loss and commercial board/game save behavior not qualified"),
+    }
+    if not measured_host or not unsupported_protocol or not expected_rows["host_stage_trace"][1]:
+        raise VerificationError("save rights evidence omitted measured host, trace, or unsupported protocol")
+    rights_assertions = verify_save_fixture_rights(ROOT)
+    for claim, expected in expected_rows.items():
+        actual = table_rows.get(claim)
+        if actual != expected:
+            raise VerificationError(
+                f"{path} row {claim!r} differs from source-bound Darwin evidence: "
+                f"expected={expected!r} observed={actual!r}")
+        counts[path] += 1
+    if "qualified" in unsupported_protocol.lower():
+        raise VerificationError("unsupported host protocol row overclaims qualification")
+    if "physical power loss" not in table_rows["physical_board_or_game_save_behavior"][1].lower():
+        raise VerificationError("physical power-loss boundary is missing from the pending row")
+    if "commercial board/game save behavior" not in table_rows["physical_board_or_game_save_behavior"][1].lower():
+        raise VerificationError("commercial board/game boundary is missing from the pending row")
+    for path in required:
         counts[path] = len(required[path])
+    counts["docs/native-save.md"] += rights_assertions
     return counts
 
 
@@ -1427,7 +1690,7 @@ def darwin_filesystem_type(path: Path) -> str:
             filesystem = attributes[:-1].split(",", 1)[0].strip()
             if not re.fullmatch(r"[A-Za-z0-9_-]+", filesystem):
                 break
-            return filesystem
+            return filesystem.upper()
     raise VerificationError("Darwin filesystem observation could not resolve the mounted volume type")
 
 
@@ -1450,24 +1713,15 @@ def suite_save() -> dict[str, Any]:
         "unsupported_host_cases": observed["unsupported_host_cases"],
     }
     if host_supported:
-        observation_module, docs_replay_tests, docs_replay_output = _run_save_docs_observations()
+        (observation_module, docs_replay_tests, docs_replay_assertions,
+         docs_replay_output) = _run_save_docs_observations()
         observations = observation_module.DOC_OBSERVATIONS
-        if docs_replay_tests <= 0:
+        if docs_replay_tests <= 0 or docs_replay_assertions <= 0:
             raise VerificationError("save documentation observation rerun selected no tests")
-        filesystem = darwin_filesystem_type(ROOT)
         compiler = identity.get("compiler", {})
         if not isinstance(compiler, dict) or not compiler.get("id") or not compiler.get("version"):
             raise VerificationError("save suite identity omitted compiler id/version")
-        source_paths = (
-            "include/glueyneo/glueyneo.h", "src/instance.c",
-            "tests/sdk/save_process.c", "tests/sdk/save_host.c", "tests/sdk/save_host.h",
-            "tests/sdk/test_save.c", "tests/sdk/test_save_lifecycle.c",
-            "tests/fixture/public_save_guest.c",
-        )
-        source_material = b"".join(
-            relative.encode("utf-8") + b"\0" +
-            evidence.sha256_file(ROOT / relative).encode("ascii") + b"\n"
-            for relative in sorted(source_paths))
+        filesystem = darwin_filesystem_type(ROOT)
         host_trace = str(observations.get("host_stage_trace", ""))
         if "file-fullfsync" not in host_trace or "directory-fsync" not in host_trace:
             raise VerificationError("save host observation omitted the tested file/directory sync stages")
@@ -1476,13 +1730,13 @@ def suite_save() -> dict[str, Any]:
             raise VerificationError("save host observation omitted the 18-case fault matrix")
         observations.update({
             "host_identity": f"macOS {platform.mac_ver()[0]} / Darwin {platform.release()} / {filesystem}",
-            "save_source_identity_sha256": evidence.sha256_bytes(source_material),
+            "save_source_identity_sha256": save_source_identity(ROOT),
             "guest_fixture_source_sha256": evidence.sha256_file(
                 ROOT / "tests/fixture/public_save_guest.c"),
             "build_identity": f"{compiler['id']} {compiler['version']}; Debug; SDK sanitizer NONE",
             "supported_sync_operations": "F_FULLFSYNC, checked file close, atomic rename, directory fsync and close",
             "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
-            "unsupported_host_protocol": "Linux/Windows: native-only; host commit protocol unsupported",
+            "unsupported_host_protocol": "Linux/Windows native save subset only; host commit protocol unsupported",
             "host_qualification": "qualified",
             "suite_critical_path_seconds": round(time.monotonic() - started, 6),
         })
@@ -1501,6 +1755,8 @@ def suite_save() -> dict[str, Any]:
             "host_fault_cases": observations["host_fault_cases"],
             "interruption_cases": len(observations["recovery_kill_cases"]),
             "host_stage_trace": observations["host_stage_trace"],
+            "docs_observation_tests": docs_replay_tests,
+            "docs_observation_assertions": docs_replay_assertions,
         })
     else:
         doc_counts = _portable_save_docs_counts()
@@ -1519,8 +1775,14 @@ def suite_save() -> dict[str, Any]:
         "host_qualification": observed["host_qualification"],
         "unsupported_host_cases": observed["unsupported_host_cases"],
         "host_measurements": host_measurements,
+        "save_source_identity_sha256": save_source_identity(ROOT),
+        "save_rights_manifest_sha256": evidence.sha256_file(
+            ROOT / "tests/fixture/rights-manifest.json"),
+        "save_source_files": list(SAVE_SOURCE_PATHS),
         "docs_assertions": doc_counts,
         "docs_assertion_count": sum(doc_counts.values()),
+        "docs_observation_tests": docs_replay_tests,
+        "docs_observation_assertions": docs_replay_assertions if host_supported else 0,
         "docs_observation_test_count": docs_replay_tests,
         "docs_observation_output_sha256": docs_output_sha256,
         "identity": identity, "cold_build_seconds": cold_build_seconds,
