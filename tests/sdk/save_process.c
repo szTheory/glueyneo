@@ -492,6 +492,10 @@ typedef struct {
     int failed;
     int probe_barriers;
     uint32_t barrier_mask;
+    int observed_active;
+    int observed_publication_in_flight;
+    int observed_unresolved;
+    int destroy_owner_preserved;
     save_host_context *transaction;
     const uint8_t *state_bytes;
     size_t state_length;
@@ -533,10 +537,12 @@ static uint32_t probe_host_transition_barriers(save_stage_gate *gate) {
     gn_instance *const original_owner = gate->transaction->owner;
     memset(&result, 0, sizeof(result));
     memset(&detail, 0, sizeof(detail));
-    if (save_host_destroy(gate->transaction,
-            GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &result, sizeof(result),
-            &detail, sizeof(detail)) == GN_STATUS_INVALID_STATE &&
-        gate->transaction->owner == original_owner)
+    const gn_status destroy_status = save_host_destroy(gate->transaction,
+        GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &result, sizeof(result),
+        &detail, sizeof(detail));
+    gate->destroy_owner_preserved = destroy_status == GN_STATUS_INVALID_STATE &&
+        gate->transaction->owner == original_owner;
+    if (gate->destroy_owner_preserved != 0)
         mask |= UINT32_C(1) << 5;
     return mask;
 }
@@ -558,8 +564,20 @@ static void save_stage_gate_callback(void *opaque, const char *stage) {
     save_stage_gate *gate = (save_stage_gate *)opaque;
     if (gate == NULL || gate->target_stage == NULL || stage == NULL ||
         strcmp(stage, gate->target_stage) != 0) return;
-    if (gate->probe_barriers != 0)
+    if (gate->probe_barriers != 0) {
+        gate->observed_active = gate->transaction->active;
+        gate->observed_publication_in_flight =
+            gate->transaction->publication_in_flight;
+        gate->observed_unresolved = gate->transaction->unresolved;
         gate->barrier_mask = probe_host_transition_barriers(gate);
+        printf("SAVE_BARRIER_STATE {\"active\":%d,\"publication_in_flight\":%d,"
+               "\"unresolved\":%d,\"barrier_mask\":%u,"
+               "\"destroy_owner_preserved\":%d}\n",
+               gate->observed_active, gate->observed_publication_in_flight,
+               gate->observed_unresolved, gate->barrier_mask,
+               gate->destroy_owner_preserved);
+        fflush(stdout);
+    }
     const size_t stage_length = strlen(stage);
     char message[64];
     if (stage_length + 1u >= sizeof(message)) {
@@ -594,7 +612,8 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         strlen(save_path) >= 4096u ||
         (stage_name != NULL && writer == 0) ||
         (barrier_ordering != 0 && (writer == 0 ||
-                                   strcmp(stage_name, "file-close") != 0)) ||
+            (strcmp(stage_name, "file-close") != 0 &&
+             strcmp(stage_name, "unresolved") != 0))) ||
         (obsolete_publication_control != 0 && writer == 0) ||
         (disk_latest_branch_control != 0 && writer != 0) ||
         (false_ack_control != 0 && barrier_ordering != 0) ||
@@ -786,6 +805,9 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             save_host_set_stage_callback(&pending_transaction,
                 save_stage_gate_callback, &stage_gate);
         outcome = save_host_commit(&pending_transaction);
+        if (outcome == HOST_COMMIT_OUTCOME_UNCERTAIN &&
+            stage_name != NULL && strcmp(stage_name, "unresolved") == 0)
+            save_stage_gate_callback(&stage_gate, "unresolved");
         barrier_probe_mask = stage_gate.barrier_mask;
         if (stage_gate.failed != 0) {
             free(barrier_state);
@@ -1049,7 +1071,7 @@ static int parse_stage_name(const char *text) {
     static const char *const names[] = {
         "temp-created", "partial-write", "write", "file-fullfsync",
         "file-close", "rename", "directory-open", "directory-fsync",
-        "directory-close", "protocol-complete", "ack"
+        "directory-close", "protocol-complete", "ack", "unresolved"
     };
     for (size_t index = 0u; index < sizeof(names) / sizeof(names[0]); ++index)
         if (text != NULL && strcmp(text, names[index]) == 0) return 1;

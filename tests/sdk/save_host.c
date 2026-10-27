@@ -338,27 +338,25 @@ save_host_outcome save_host_commit(save_host_context *transaction) {
     transaction->publication_in_flight = 0;
     transaction->unresolved =
         transaction->outcome == SAVE_HOST_OUTCOME_UNCERTAIN;
-    if (transaction->outcome == SAVE_HOST_COMMITTED)
-        transaction->active = 0;
-    else if (transaction->outcome == SAVE_HOST_NOT_COMMITTED)
-        transaction->active = 0;
+    transaction->active = 0;
     return transaction->outcome;
 }
 
 save_host_outcome save_host_reconcile(save_host_context *transaction) {
-    if (transaction == NULL || transaction->active == 0 ||
-        transaction->unresolved == 0 || transaction->owner == NULL ||
+    if (transaction == NULL || transaction->unresolved == 0 ||
+        transaction->owner == NULL ||
         transaction->immutable_bytes == NULL || transaction->bytes_length !=
             GN_MVS_SAVE_ENVELOPE_V1_BYTES) return SAVE_HOST_OUTCOME_UNCERTAIN;
     if (transaction->retry_attempts != UINT_MAX)
         ++transaction->retry_attempts;
     const size_t stage_base = strlen(transaction->stages);
     transaction->failed_stage[0] = '\0';
+    transaction->active = 1;
     transaction->publication_in_flight = 1;
     save_host_outcome outcome = save_host_publish(transaction, 1);
     transaction->publication_in_flight = 0;
+    transaction->active = 0;
     if (outcome == SAVE_HOST_COMMITTED) {
-        transaction->active = 0;
         transaction->unresolved = 0;
         transaction->outcome = outcome;
         return outcome;
