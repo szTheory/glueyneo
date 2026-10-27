@@ -77,7 +77,9 @@ class SaveRegistrationTests(unittest.TestCase):
         )
         missing = [name for name in required if not hasattr(VERIFY, name)]
         self.assertEqual(missing, [], f"save suite is missing required contract: {missing}")
-        for path in ("tests/sdk/test_save_process.py",
+        for path in ("src/sdk_private.h", "tests/sdk/save_controls.py",
+                     "tests/sdk/save_fixture.c", "tests/sdk/save_fixture.h",
+                     "tests/sdk/test_support.h", "tests/sdk/test_save_process.py",
                      "tests/sdk/test_save_registration.py", "tools/verify_sdk.py"):
             self.assertIn(path, VERIFY.SAVE_SOURCE_PATHS,
                           f"save evidence identity omitted harness source {path}")
@@ -168,6 +170,18 @@ class SaveRegistrationTests(unittest.TestCase):
                 document, "Measurements and pending evidence", "Claim",
                 "physical_board_or_game_save_behavior"),
         }
+        lines = document.splitlines()
+        identity_index = next(index for index, line in enumerate(lines)
+                              if line.startswith("| `tested_host_identity` |"))
+        duplicate_row = lines.copy()
+        duplicate_row.insert(identity_index + 1, duplicate_row[identity_index])
+        mutations["duplicate host identity row"] = "\n".join(duplicate_row) + "\n"
+        pending_index = next(index for index, line in enumerate(lines)
+                             if line.startswith("| `physical_board_or_game_save_behavior` |"))
+        extra_row = lines.copy()
+        extra_row.insert(pending_index + 1,
+                         "| `unexecuted_host_claim` | measured | Linux host protocol qualified |")
+        mutations["extra host qualification row"] = "\n".join(extra_row) + "\n"
         for name, candidate in mutations.items():
             with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
                 VERIFY._portable_save_docs_counts({path: candidate})

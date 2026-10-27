@@ -64,8 +64,11 @@ SAVE_DARWIN_REQUIRED_CASES = {
 }
 SAVE_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", "include/glueyneo/glueyneo.h", "src/instance.c",
-    "tests/sdk/save_process.c", "tests/sdk/save_host.c", "tests/sdk/save_host.h",
+    "src/sdk_private.h", "tests/sdk/save_process.c", "tests/sdk/save_host.c",
+    "tests/sdk/save_host.h", "tests/sdk/save_controls.py",
+    "tests/sdk/save_fixture.c", "tests/sdk/save_fixture.h",
     "tests/sdk/test_save.c", "tests/sdk/test_save_lifecycle.c",
+    "tests/sdk/test_support.h",
     "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/sdk/test_save_process.py",
     "tests/sdk/test_save_registration.py", "tests/fixture/ORACLE.md",
@@ -1607,6 +1610,9 @@ def _portable_save_docs_counts(
             continue
         cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
         if len(cells) == 3 and cells[0] != "Claim":
+            if cells[0] in table_rows:
+                raise VerificationError(
+                    f"{path} row {cells[0]!r} is duplicated in the measured support table")
             table_rows[cells[0]] = (cells[1].lower(), cells[2].strip().strip("`"))
 
     try:
@@ -1655,6 +1661,12 @@ def _portable_save_docs_counts(
         "physical_board_or_game_save_behavior": (
             "pending", "Physical power loss and commercial board/game save behavior not qualified"),
     }
+    if set(table_rows) != set(expected_rows):
+        missing = sorted(set(expected_rows) - set(table_rows))
+        extra = sorted(set(table_rows) - set(expected_rows))
+        raise VerificationError(
+            f"{path} measured support table claim inventory differs: "
+            f"missing={missing!r} extra={extra!r}")
     if not measured_host or not unsupported_protocol or not expected_rows["host_stage_trace"][1]:
         raise VerificationError("save rights evidence omitted measured host, trace, or unsupported protocol")
     rights_assertions = verify_save_fixture_rights(ROOT)
