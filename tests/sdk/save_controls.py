@@ -15,10 +15,11 @@ def fail(message, output=""):
     return 1
 
 
-def execute(runner, suite):
+def execute(runner, suite, timeout_seconds):
     try:
         return subprocess.run(
-            [runner, suite], capture_output=True, text=True, timeout=30, check=False
+            [runner, suite], capture_output=True, text=True,
+            timeout=timeout_seconds, check=False
         )
     except subprocess.TimeoutExpired as error:
         return error
@@ -37,9 +38,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["receipts"], required=True)
     parser.add_argument("--runner", required=True)
+    parser.add_argument("--timeout", type=float, default=30.0)
     args = parser.parse_args()
+    if not 0.0 < args.timeout <= 300.0:
+        parser.error("--timeout must be positive and no greater than 300 seconds")
 
-    positive = execute(args.runner, "receipts")
+    positive = execute(args.runner, "receipts", args.timeout)
     if isinstance(positive, subprocess.TimeoutExpired):
         return fail("positive receipt suite timed out")
     if isinstance(positive, OSError):
@@ -56,7 +60,7 @@ def main():
             positive_record.get("assertions", 0) <= 0):
         return fail("positive suite missed its case/assertion denominator", positive_output)
 
-    negative = execute(args.runner, "stale-clean")
+    negative = execute(args.runner, "stale-clean", args.timeout)
     if isinstance(negative, subprocess.TimeoutExpired):
         return fail("stale-clean negative control timed out")
     if isinstance(negative, OSError):

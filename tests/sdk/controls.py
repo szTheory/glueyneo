@@ -234,7 +234,7 @@ def run_cold_processes(executable: str) -> int:
 SANITIZER_LANES = (
     ("sdk-asan-ubsan", "asan-ubsan", "ADDRESS_UNDEFINED",
      "-fsanitize=address,undefined",
-     "^sdk_(diagnostic|lifecycle|media|faults|run|mutation_media|mutation_sequence|mutation_minimizer|state_hostile|state_oom)$"),
+     "^sdk_(diagnostic|lifecycle|media|faults|run|mutation_media|mutation_sequence|mutation_minimizer|state_hostile|state_oom|save_api|save_receipts|save_lifecycle)$"),
     ("sdk-tsan", "tsan", "THREAD", "-fsanitize=thread", "^sdk_(isolation|cold|state_isolation)$"),
 )
 
@@ -413,7 +413,7 @@ def sanitizer_lane(preset: str, probe_name: str, cache_mode: str,
         "platform": {"system": platform.system(), "release": platform.release(),
                      "machine": platform.machine()},
         "compiler": {},
-        "expected_tests": 10 if probe_name == "asan-ubsan" else 3,
+        "expected_tests": 13 if probe_name == "asan-ubsan" else 3,
         "ctest_parallel_jobs": 1 if probe_name == "tsan" else 2,
         "tests_passed": 0,
         "tests_attempted": 0,
@@ -565,7 +565,7 @@ def sanitizer_lane(preset: str, probe_name: str, cache_mode: str,
         report["error"] = (f"expected {report['expected_tests']} runtime tests, "
                             f"observed {report['tests_passed']}")
         return report
-    expected_sdk_records = 8 if probe_name == "asan-ubsan" else 1
+    expected_sdk_records = 10 if probe_name == "asan-ubsan" else 1
     expected_control_records = 0 if probe_name == "asan-ubsan" else 2
     if (len(sdk_records) != expected_sdk_records or
             sum(record.get("identity", {}).get("sanitizer") == cache_mode

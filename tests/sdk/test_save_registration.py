@@ -7,6 +7,7 @@ import importlib.util
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,9 +16,44 @@ assert SPEC is not None and SPEC.loader is not None
 VERIFY = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = VERIFY
 SPEC.loader.exec_module(VERIFY)
+DOC_SPEC = importlib.util.spec_from_file_location(
+    "save_process_docs", ROOT / "tests/sdk/test_save_process.py")
+assert DOC_SPEC is not None and DOC_SPEC.loader is not None
+DOCS = importlib.util.module_from_spec(DOC_SPEC)
+sys.modules[DOC_SPEC.name] = DOCS
+DOC_SPEC.loader.exec_module(DOCS)
 
 
 class SaveRegistrationTests(unittest.TestCase):
+    @staticmethod
+    def ctest_output(*, host_supported: bool = True) -> tuple[str, dict[str, object]]:
+        identity: dict[str, object] = {"source_revision": "abcdef0123456789"}
+        native = [
+            ("sdk_save_api", 'SDK_RESULT {"outcome":"pass","cases":3,"assertions":12,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
+            ("sdk_save_receipts", "save receipts passed: positive cases=3 assertions=25; negative control=save.pending-newer"),
+            ("sdk_save_lifecycle", 'SDK_RESULT {"outcome":"pass","cases":6,"assertions":36,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
+            ("sdk_save_registration", "Ran 4 tests in 0.010s\nOK"),
+        ]
+        host = []
+        for name in sorted(VERIFY.SAVE_DARWIN_REQUIRED_CASES):
+            if host_supported:
+                body = "Ran 2 tests in 0.010s\nOK"
+            else:
+                body = f"{len(native) + len(host) + 1}/7 Test #{len(native) + len(host) + 1}: {name} ***Skipped 0.01 sec"
+            host.append((name, body))
+        rows = native + host
+        blocks = []
+        for index, (name, body) in enumerate(rows, start=1):
+            if name not in VERIFY.SAVE_DARWIN_REQUIRED_CASES or host_supported:
+                body_lines = "\n".join(f"{index}: {line}" for line in body.splitlines())
+                outcome = "Passed"
+            else:
+                body_lines = body
+                outcome = "***Skipped"
+            blocks.append(
+                f"Start {index}: {name}\n{body_lines}\n{index}/{len(rows)} Test #{index}: {name} {outcome} 0.01 sec")
+        return "\n".join(blocks) + f"\n100% tests passed out of {len(rows)}\n", identity
+
     def test_save_suite_exposes_fail_closed_case_and_measurement_contract(self) -> None:
         required = (
             "SAVE_NATIVE_REQUIRED_CASES",
@@ -27,6 +63,145 @@ class SaveRegistrationTests(unittest.TestCase):
         )
         missing = [name for name in required if not hasattr(VERIFY, name)]
         self.assertEqual(missing, [], f"save suite is missing required contract: {missing}")
+
+    def test_exact_case_and_positive_assertion_inventory(self) -> None:
+        output, identity = self.ctest_output()
+        observed = VERIFY.validate_save_ctest_output(
+            output, host_supported=True, identity=identity)
+        self.assertEqual(set(observed["named_tests"]),
+                         VERIFY.SAVE_NATIVE_REQUIRED_CASES | VERIFY.SAVE_DARWIN_REQUIRED_CASES)
+        self.assertEqual(observed["per_case_assertions"]["sdk_save_api"], 12)
+        self.assertGreater(observed["assertions"], 0)
+        self.assertEqual(observed["host_qualification"], "qualified")
+
+    def test_unsupported_host_is_recorded_without_qualifying_darwin(self) -> None:
+        output, identity = self.ctest_output(host_supported=False)
+        observed = VERIFY.validate_save_ctest_output(
+            output, host_supported=False, identity=identity)
+        self.assertEqual(observed["host_qualification"], "unsupported")
+        self.assertEqual(set(observed["unsupported_host_cases"]),
+                         VERIFY.SAVE_DARWIN_REQUIRED_CASES)
+        self.assertTrue(all(observed["per_case_assertions"][name] == 0
+                            for name in VERIFY.SAVE_DARWIN_REQUIRED_CASES))
+
+    def test_omitted_extra_duplicate_zero_control_and_source_drift_fail(self) -> None:
+        output, identity = self.ctest_output()
+        blocks = output.split("Start ")[1:]
+        valid_blocks = ["Start " + block for block in blocks]
+        mutations = {
+            "omitted": "".join(valid_blocks[:-1]) + "100% tests passed out of 6\n",
+            "duplicate": "".join(valid_blocks + [valid_blocks[0]]) + "100% tests passed out of 8\n",
+            "extra": "".join(valid_blocks).replace(
+                "100% tests passed out of 7", "Start 8: foreign\n8: SDK_RESULT {\"outcome\":\"pass\",\"cases\":1,\"assertions\":1}\n8/8 Test #8: foreign Passed 0.01 sec\n100% tests passed out of 8"),
+            "zero assertions": output.replace('"assertions":12', '"assertions":0'),
+            "missing control": output.replace("negative control=save.pending-newer", "negative control=none"),
+            "source identity drift": output.replace("abcdef012345", "eeeeeeffffff"),
+        }
+        for name, candidate in mutations.items():
+            with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
+                VERIFY.validate_save_ctest_output(
+                    candidate, host_supported=True, identity=identity)
+
+    @staticmethod
+    def measurement_observations() -> dict[str, object]:
+        stages = ["temp-created", "partial-write", "write", "file-fullfsync",
+                  "file-close", "rename", "directory-fsync", "directory-close",
+                  "protocol-complete", "ack"]
+        return {
+            "fixture_bytes": 67_108_976,
+            "fixture_sha256": "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690",
+            "shared_media_identity": True,
+            "host_stage_trace": "temp-created,write,file-fullfsync,file-close,rename,directory-open,directory-fsync,directory-close,ack",
+            "recovery_kill_cases": [
+                {"stage": stage, "prior_a": prior_a}
+                for prior_a in (False, True) for stage in stages
+            ],
+            "writers": [{}, {}],
+            "child_timeout_seconds": 15,
+            "child_output_bound_bytes": 1_048_576,
+            "host_identity": "macOS 26.6.2 / Darwin 25.6.0 / APFS",
+            "save_source_identity_sha256": "a" * 64,
+            "guest_fixture_source_sha256": "b" * 64,
+            "build_identity": "AppleClang 18.0.0; Debug; SDK sanitizer NONE",
+            "supported_sync_operations": "F_FULLFSYNC, checked close, rename, directory fsync",
+            "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
+            "unsupported_host_protocol": "Linux/Windows host protocol unsupported; native-only tests",
+        }
+
+    @classmethod
+    def measurement_document(cls) -> str:
+        observations = cls.measurement_observations()
+        recovery_cases = observations["recovery_kill_cases"]
+        rows = {
+            "fixture_bytes": ("measured", str(observations["fixture_bytes"])),
+            "fixture_sha256": ("measured", str(observations["fixture_sha256"])),
+            "shared_media_identity_a_b": ("measured", "true"),
+            "host_stage_trace": ("measured", str(observations["host_stage_trace"])),
+            "process_interruption_stage_cases": (
+                "measured", "20 (10 publication stages × first-create and A-to-B replacement)"),
+            "writer_reader_process_pairs": ("measured", "2"),
+            "child_timeout_bound_seconds": ("bound", "15"),
+            "child_output_bound_bytes": ("bound", "1048576"),
+            "tested_host_identity": ("measured", str(observations["host_identity"])),
+            "save_source_identity_sha256": ("measured", str(observations["save_source_identity_sha256"])),
+            "guest_fixture_source_sha256": ("measured", str(observations["guest_fixture_source_sha256"])),
+            "build_identity": ("measured", str(observations["build_identity"])),
+            "supported_sync_operations": ("measured", str(observations["supported_sync_operations"])),
+            "host_fault_matrix_cases": ("measured", str(observations["host_fault_cases"])),
+            "unsupported_host_protocol": ("bound", str(observations["unsupported_host_protocol"])),
+            "peak_restore_staging_bytes": ("pending", "Not measured by this save-process witness"),
+            "interrupted_commit_recovery": ("pending", "Only local process interruption is measured"),
+            "physical_board_or_game_save_behavior": (
+                "pending", "Physical power loss and board/game-save behavior not qualified"),
+        }
+        lines = ["## Measurements and pending evidence", "",
+                 "| Claim | Status | Value |", "|-------|--------|-------|"]
+        lines.extend(f"| {claim} | {status} | {value} |"
+                     for claim, (status, value) in rows.items())
+        return "\n".join(lines) + "\n"
+
+    def test_actual_docs_helper_rejects_unobserved_measurement_mutations(self) -> None:
+        observations = self.measurement_observations()
+        document = self.measurement_document()
+        overrides = {"docs/native-save.md": document}
+        patched_checks = (
+            "_check_api_docs", "_check_envelope_docs", "_check_host_order_docs",
+            "_check_lifecycle_docs", "_check_snapshot_docs",
+        )
+
+        def check(candidate: str) -> None:
+            with mock.patch.multiple(DOCS, **{name: mock.DEFAULT for name in patched_checks}):
+                for name in patched_checks:
+                    getattr(DOCS, name).return_value = 1
+                DOCS.check_save_docs(
+                    ROOT, observations, require_measured=True,
+                    _document_overrides={"docs/native-save.md": candidate},
+                    _run_mutations=False,
+                )
+
+        check(document)
+        mutations = {
+            "omitted stage": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim", "host_stage_trace",
+                "Value", "temp-created,write,file-fullfsync,file-close,rename,directory-fsync"),
+            "unexecuted host": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim", "tested_host_identity",
+                "Value", "Linux 6.x / ext4 / protocol qualified"),
+            "changed source identity": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim", "save_source_identity_sha256",
+                "Value", "c" * 64),
+            "understated measured bound": DOCS._replace_table_row_cell(
+                document, "Measurements and pending evidence", "Claim", "child_output_bound_bytes",
+                "Value", "1024"),
+            "missing loss boundary": DOCS._remove_table_row(
+                document, "Measurements and pending evidence", "Claim",
+                "physical_board_or_game_save_behavior"),
+        }
+        for name, candidate in mutations.items():
+            with self.subTest(name=name), self.assertRaises(DOCS.SaveDocsError) as captured:
+                check(candidate)
+            self.assertEqual(captured.exception.claim_id, "save.docs-measurements")
+            self.assertIn("docs/native-save.md", str(captured.exception))
 
 
 if __name__ == "__main__":

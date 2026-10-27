@@ -1264,20 +1264,37 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
     PROCESSORS 1
   )
+  if(GLUEYNEO_SDK_SANITIZER STREQUAL "ADDRESS_UNDEFINED")
+    set(SDK_SAVE_CONTROL_TIMEOUT_SECONDS 90)
+    set(SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS 180)
+  else()
+    set(SDK_SAVE_CONTROL_TIMEOUT_SECONDS 30)
+    set(SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS 60)
+  endif()
   add_test(NAME sdk_save_receipts
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/save_controls.py
             --mode receipts --runner $<TARGET_FILE:sdk_save_test>
+            --timeout ${SDK_SAVE_CONTROL_TIMEOUT_SECONDS}
   )
   set_tests_properties(sdk_save_receipts PROPERTIES
     LABELS "sdk-save"
-    TIMEOUT 60
+    TIMEOUT ${SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS}
     PROCESSORS 1
   )
   add_test(NAME sdk_save_lifecycle
     COMMAND sdk_save_lifecycle_test lifecycle
   )
   set_tests_properties(sdk_save_lifecycle PROPERTIES
+    LABELS "sdk-save"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+  add_test(NAME sdk_save_registration
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_registration.py
+  )
+  set_tests_properties(sdk_save_registration PROPERTIES
     LABELS "sdk-save"
     TIMEOUT 60
     PROCESSORS 1

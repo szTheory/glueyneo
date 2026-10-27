@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -45,6 +46,7 @@ SUITE_LABELS = {
     "package-capabilities": "sdk-package-capabilities",
     "mvs": "mvs",
     "state": "sdk-state",
+    "save": "sdk-save",
 }
 
 STATE_REQUIRED_CASES = {
@@ -54,7 +56,13 @@ STATE_REQUIRED_CASES = {
     "sdk_state_oom", "sdk_state_process", "sdk_state_registration",
 }
 STATE_OPTIONAL_CASES = {"sdk_state_exchange"}
-SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 10, "tsan": 3}
+SAVE_NATIVE_REQUIRED_CASES = {
+    "sdk_save_api", "sdk_save_receipts", "sdk_save_lifecycle", "sdk_save_registration",
+}
+SAVE_DARWIN_REQUIRED_CASES = {
+    "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
+}
+SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 13, "tsan": 3}
 
 CTEST_CASES = {
     "contract": {"sdk_diagnostic", "sdk_lifecycle", "sdk_media", "sdk_faults", "sdk_run"},
@@ -443,6 +451,98 @@ def validate_state_ctest_output(output: str) -> dict[str, Any]:
         raise VerificationError("state suite per-case assertion inventory is incomplete")
     return {"cases": total, "assertions": sum(per_case.values()),
             "named_tests": sorted(observed_set), "per_case_assertions": per_case}
+
+
+def _unittest_denominator(block: str, name: str) -> int:
+    match = re.search(r"(?m)^\s*(?:\d+:\s*)?Ran (\d+) tests? in [\d.]+s$", block)
+    if match is None or int(match.group(1)) <= 0 or not re.search(
+            r"(?m)^\s*(?:\d+:\s*)?OK(?: \(skipped=0\))?\s*$", block):
+        raise VerificationError(f"{name} omitted positive passing unittest evidence")
+    if re.search(r"(?m)^\s*(?:\d+:\s*)?OK \(skipped=[1-9]\d*\)\s*$", block):
+        raise VerificationError(f"{name} passed with skipped tests")
+    return int(match.group(1))
+
+
+def validate_save_ctest_output(
+    output: str, *, host_supported: bool,
+    identity: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Require the exact native save inventory and honest host protocol status."""
+    total = ctest_denominator(output)
+    observed = ctest_names(output)
+    expected = SAVE_NATIVE_REQUIRED_CASES | SAVE_DARWIN_REQUIRED_CASES
+    if total is None or total <= 0:
+        raise VerificationError("save suite produced no positive CTest denominator")
+    if len(observed) != total or len(set(observed)) != total or set(observed) != expected:
+        raise VerificationError(
+            f"save suite named CTest inventory mismatch: expected {sorted(expected)}, observed {observed}")
+
+    starts = list(re.finditer(r"(?m)^\s*Start\s+(\d+):\s*(\S+)\s*$", output))
+    if len(starts) != total:
+        raise VerificationError("save suite omitted a complete named CTest output block")
+
+    per_case: dict[str, int] = {}
+    unsupported: list[str] = []
+    for index, start in enumerate(starts):
+        test_id, name = start.groups()
+        block = "\n".join(re.findall(
+            rf"(?m)^\s*{re.escape(test_id)}:\s?(.*)$", output))
+        host_case = name in SAVE_DARWIN_REQUIRED_CASES
+        summary = re.search(
+            rf"(?m)^\s*\d+/\d+\s+Test #{re.escape(test_id)}:\s*{re.escape(name)}\b([^\n]*)$",
+            output)
+        skipped = bool(summary and re.search(r"(?i)(?:\*\*\*Skipped|Test not available|exit code 77)", summary.group(1)))
+        if host_case and not host_supported:
+            if not skipped:
+                raise VerificationError(f"{name} did not report unsupported host protocol status")
+            unsupported.append(name)
+            per_case[name] = 0
+            continue
+        if host_case and skipped:
+            raise VerificationError(f"{name} was skipped on a host that must qualify the protocol")
+
+        if name in {"sdk_save_api", "sdk_save_lifecycle"}:
+            records = marker_records(block, "SDK_RESULT")
+            if len(records) != 1:
+                raise VerificationError(f"{name} omitted or duplicated its SDK_RESULT assertion record")
+            row = records[0]
+            if (row.get("outcome") != "pass" or
+                    not isinstance(row.get("cases"), int) or row["cases"] <= 0 or
+                    not isinstance(row.get("assertions"), int) or row["assertions"] <= 0):
+                raise VerificationError(f"{name} emitted a zero or non-passing SDK_RESULT")
+            result_identity = row.get("identity", {})
+            if identity is not None and (
+                    result_identity.get("source_revision") != identity.get("source_revision", "")[:12] or
+                    result_identity.get("configuration") != "Debug" or
+                    result_identity.get("sanitizer") != "NONE"):
+                raise VerificationError(f"{name} emitted a stale source/build SDK_RESULT")
+            count = row["assertions"]
+        elif name == "sdk_save_receipts":
+            match = re.search(
+                r"(?m)^(?:\d+:\s*)?save receipts passed: positive cases=(\d+) assertions=(\d+); negative control=([a-z0-9_.-]+)$",
+                block)
+            if match is None or int(match.group(1)) != 3 or int(match.group(2)) <= 0 or \
+                    match.group(3) != "save.pending-newer":
+                raise VerificationError("sdk_save_receipts omitted positive cases or stale-clean detection")
+            count = int(match.group(2))
+        elif name in {"sdk_save_registration", "sdk_save_process",
+                      "sdk_save_host_faults", "sdk_save_recovery"}:
+            count = _unittest_denominator(block, name)
+        else:
+            raise VerificationError(f"save suite contains an unrecognized test case: {name}")
+        if count <= 0:
+            raise VerificationError(f"{name} emitted zero assertions")
+        per_case[name] = count
+
+    if set(per_case) != expected:
+        raise VerificationError("save suite per-case assertion inventory is incomplete")
+    host_qualification = "qualified" if host_supported else "unsupported"
+    if not host_supported and set(unsupported) != SAVE_DARWIN_REQUIRED_CASES:
+        raise VerificationError("save suite omitted explicit unsupported host outcomes")
+    return {"cases": total, "assertions": sum(per_case.values()),
+            "named_tests": sorted(observed), "per_case_assertions": per_case,
+            "host_qualification": host_qualification,
+            "unsupported_host_cases": sorted(unsupported)}
 
 
 def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
@@ -1090,6 +1190,7 @@ def suite_all() -> dict[str, Any]:
     for name in ("contract", "diagnostic", "run", "controls", "isolation", "hostile", "capabilities"):
         focused[name], _ = collect_ctest_lane(name, identity)
     focused["state"] = suite_state()
+    focused["save"] = suite_save()
     focused["provenance"] = {
         "outcome": provenance_report["outcome"], "label": SUITE_LABELS["provenance"],
         "ctest_cases": 2, "cases": provenance_report["cases"],
@@ -1118,6 +1219,7 @@ def suite_all() -> dict[str, Any]:
     lane_assertion_count = (evidence_lane["assertions"] + provenance_report["assertions"] +
                             baseline["control_assertion_count"] +
                             sum(lane.get("assertions", 0) for lane in focused.values()) +
+                            focused["save"].get("docs_assertion_count", 0) +
                             sum(lane.get("assertions", 0) for lane in packages.values()) +
                             release_recovery["assertion_count"] +
                             sanitizers["assertions"])
@@ -1268,6 +1370,147 @@ def suite_state() -> dict[str, Any]:
     }
 
 
+def _run_save_docs_observations() -> tuple[Any, int, str]:
+    """Collect a fresh Darwin host observation set for the direct docs checks."""
+    import importlib.util
+    import io
+    import unittest
+
+    path = ROOT / "tests/sdk/test_save_process.py"
+    spec = importlib.util.spec_from_file_location("glueyneo_save_process_docs", path)
+    if spec is None or spec.loader is None:
+        raise VerificationError("could not load the save process observation suite")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    module.SaveProcessTests.runner = BUILD / "sdk_save_process"
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(module.SaveProcessTests)
+    stream = io.StringIO()
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    output = stream.getvalue()
+    if not result.wasSuccessful():
+        preserve_output("save-doc-observations-failed", output)
+        raise VerificationError("Darwin save documentation observation rerun failed")
+    return module, result.testsRun, output
+
+
+def _portable_save_docs_counts() -> dict[str, int]:
+    """Check that native-only hosts retain all current save contract documents."""
+    paths = ("docs/native-save.md", "docs/native-state.md",
+             "docs/state-inventory.md", "docs/ownership-and-errors.md")
+    required = {
+        "docs/native-save.md": ("Measurements and pending evidence", "physical", "unqualified"),
+        "docs/native-state.md": ("save",),
+        "docs/state-inventory.md": ("save",),
+        "docs/ownership-and-errors.md": ("save",),
+    }
+    counts: dict[str, int] = {}
+    for path in paths:
+        document = (ROOT / path).read_text(encoding="utf-8").lower()
+        missing = [needle for needle in required[path] if needle.lower() not in document]
+        if missing:
+            raise VerificationError(f"{path} omitted current save contract rows: {missing}")
+        counts[path] = len(required[path])
+    return counts
+
+
+def suite_save() -> dict[str, Any]:
+    """Run exact native save coverage and qualify the reference host only on Darwin."""
+    started = time.monotonic()
+    cold_build_seconds = ensure_debug_build()
+    identity = evidence.current_identity(ROOT)
+    host_supported = sys.platform == "darwin"
+    result = run([
+        "ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
+        "--no-tests=error", "--parallel", str(MAX_WORKERS),
+        "-R", "^sdk_save_(api|receipts|lifecycle|registration|process|host_faults|recovery)$",
+    ], timeout=900)
+    observed = validate_save_ctest_output(
+        result.stdout, host_supported=host_supported, identity=identity)
+
+    host_measurements: dict[str, Any] = {
+        "host_qualification": observed["host_qualification"],
+        "unsupported_host_cases": observed["unsupported_host_cases"],
+    }
+    if host_supported:
+        observation_module, docs_replay_tests, docs_replay_output = _run_save_docs_observations()
+        observations = observation_module.DOC_OBSERVATIONS
+        if docs_replay_tests <= 0:
+            raise VerificationError("save documentation observation rerun selected no tests")
+        filesystem = run(["stat", "-f", "%T", str(ROOT)], timeout=10).stdout.strip()
+        compiler = identity.get("compiler", {})
+        if not isinstance(compiler, dict) or not compiler.get("id") or not compiler.get("version"):
+            raise VerificationError("save suite identity omitted compiler id/version")
+        source_paths = (
+            "include/glueyneo/glueyneo.h", "src/instance.c",
+            "tests/sdk/save_process.c", "tests/sdk/save_host.c", "tests/sdk/save_host.h",
+            "tests/sdk/test_save.c", "tests/sdk/test_save_lifecycle.c",
+            "tests/fixture/public_save_guest.c",
+        )
+        source_material = b"".join(
+            relative.encode("utf-8") + b"\0" +
+            evidence.sha256_file(ROOT / relative).encode("ascii") + b"\n"
+            for relative in sorted(source_paths))
+        host_trace = str(observations.get("host_stage_trace", ""))
+        if "file-fullfsync" not in host_trace or "directory-fsync" not in host_trace:
+            raise VerificationError("save host observation omitted the tested file/directory sync stages")
+        fault_cases = observations.get("host_fault_matrix", [])
+        if len(fault_cases) != 18:
+            raise VerificationError("save host observation omitted the 18-case fault matrix")
+        observations.update({
+            "host_identity": f"macOS {platform.mac_ver()[0]} / Darwin {platform.release()} / {filesystem}",
+            "save_source_identity_sha256": evidence.sha256_bytes(source_material),
+            "guest_fixture_source_sha256": evidence.sha256_file(
+                ROOT / "tests/fixture/public_save_guest.c"),
+            "build_identity": f"{compiler['id']} {compiler['version']}; Debug; SDK sanitizer NONE",
+            "supported_sync_operations": "F_FULLFSYNC, checked file close, atomic rename, directory fsync and close",
+            "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
+            "unsupported_host_protocol": "Linux/Windows: native-only; host commit protocol unsupported",
+            "host_qualification": "qualified",
+        })
+        doc_counts = observation_module.check_save_docs(
+            ROOT, observations, require_measured=True)
+        if not doc_counts or any(not isinstance(count, int) or count <= 0
+                                 for count in doc_counts.values()):
+            raise VerificationError("save docs omitted a positive direct assertion count")
+        docs_output_sha256 = evidence.sha256_bytes(docs_replay_output.encode("utf-8"))
+        host_measurements.update({
+            "host_identity": observations["host_identity"],
+            "save_source_identity_sha256": observations["save_source_identity_sha256"],
+            "guest_fixture_source_sha256": observations["guest_fixture_source_sha256"],
+            "build_identity": observations["build_identity"],
+            "supported_sync_operations": observations["supported_sync_operations"],
+            "host_fault_cases": observations["host_fault_cases"],
+            "interruption_cases": len(observations["recovery_kill_cases"]),
+            "host_stage_trace": observations["host_stage_trace"],
+        })
+    else:
+        doc_counts = _portable_save_docs_counts()
+        docs_replay_tests = 0
+        docs_output_sha256 = ""
+
+    final_identity = evidence.current_identity(ROOT)
+    if any(identity.get(field) != final_identity.get(field) for field in
+           ("source_revision", "relevant_source_sha256", "working_tree_dirty")):
+        raise VerificationError("relevant source changed during the save suite")
+    return {
+        "suite": "save", "outcome": "pass", "label": SUITE_LABELS["save"],
+        "ctest_cases": observed["cases"], "cases": observed["cases"],
+        "assertions": observed["assertions"], "named_tests": observed["named_tests"],
+        "per_case_assertions": observed["per_case_assertions"],
+        "host_qualification": observed["host_qualification"],
+        "unsupported_host_cases": observed["unsupported_host_cases"],
+        "host_measurements": host_measurements,
+        "docs_assertions": doc_counts,
+        "docs_assertion_count": sum(doc_counts.values()),
+        "docs_observation_test_count": docs_replay_tests,
+        "docs_observation_output_sha256": docs_output_sha256,
+        "identity": identity, "cold_build_seconds": cold_build_seconds,
+        "critical_path_seconds": round(time.monotonic() - started, 6),
+        "output_sha256": preserve_output("save", result.stdout),
+    }
+
+
 def suite_ci_policy() -> dict[str, Any]:
     results = []
     for test in ("tests/workflow/test_ci_policy.py", "tests/sdk/test_matrix_evidence.py"):
@@ -1321,7 +1564,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("evidence", "provenance", "baseline", "matrix",
                                              "release-consumer", "release-recovery", "ci-policy", "public-content",
-                                             "fuzz", "sanitizer", "state", "all"), default="all")
+                                             "fuzz", "sanitizer", "state", "save", "all"), default="all")
     parser.add_argument("--lane", choices=evidence.REQUIRED_MATRIX_LANES)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -1358,6 +1601,8 @@ def main() -> int:
             report["native_audio_calls"] = native_calls
         elif args.suite == "state":
             report = suite_state()
+        elif args.suite == "save":
+            report = suite_save()
         else:
             report = suite_all()
         report["duration_seconds"] = round(time.monotonic() - start, 6)

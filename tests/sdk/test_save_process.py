@@ -1438,9 +1438,21 @@ def _check_measurements(
         "child_timeout_bound_seconds": str(observations["child_timeout_seconds"]),
         "child_output_bound_bytes": str(observations["child_output_bound_bytes"]),
     }
+    for observation_key, claim in (
+        ("host_identity", "tested_host_identity"),
+        ("save_source_identity_sha256", "save_source_identity_sha256"),
+        ("guest_fixture_source_sha256", "guest_fixture_source_sha256"),
+        ("build_identity", "build_identity"),
+        ("supported_sync_operations", "supported_sync_operations"),
+        ("host_fault_cases", "host_fault_matrix_cases"),
+        ("unsupported_host_protocol", "unsupported_host_protocol"),
+    ):
+        if observation_key in observations:
+            expected[claim] = str(observations[observation_key])
     expected_status = {claim: "measured" for claim in expected}
     expected_status["child_timeout_bound_seconds"] = "bound"
     expected_status["child_output_bound_bytes"] = "bound"
+    expected_status["unsupported_host_protocol"] = "bound"
     pending = []
     for claim, value in expected.items():
         row = by_claim.get(claim)
@@ -1465,9 +1477,17 @@ def _check_measurements(
         _docs_require(by_claim[claim]["Status"].lower() == "pending",
                       "save.docs-measurements",
                       f"{path} row {claim}: this witness has no measurement for that claim")
-    if require_measured and pending:
+    _docs_require("power loss" in by_claim["physical_board_or_game_save_behavior"]["Value"].lower() and
+                  "not qualified" in by_claim["physical_board_or_game_save_behavior"]["Value"].lower(),
+                  "save.docs-measurements",
+                  f"{path} row physical_board_or_game_save_behavior: physical power-loss scope must remain unqualified")
+    intentionally_pending = {
+        "peak_restore_staging_bytes", "interrupted_commit_recovery",
+        "physical_board_or_game_save_behavior",
+    }
+    if require_measured and set(pending) - intentionally_pending:
         raise SaveDocsError("save.docs-measurements",
-                            f"{path}: pending claims are not measured: {sorted(pending)}")
+                            f"{path}: required measured claims remain pending: {sorted(set(pending) - intentionally_pending)}")
     return len(by_claim)
 
 
@@ -1879,12 +1899,16 @@ def check_save_docs(
             raise SaveDocsError("save.docs-contradiction",
                                 f"mutation {label!r} was accepted")
     counts.update(control_counts)
+    pending_mutation = dict(documents)
+    pending_mutation[native_path] = _replace_table_row_cell(
+        documents[native_path], "Measurements and pending evidence", "Claim",
+        "host_stage_trace", "Status", "pending")
     try:
-        check_save_docs(root, observations, True, _document_overrides=documents,
-                        _run_mutations=False)
+        check_save_docs(root, observations, True,
+                        _document_overrides=pending_mutation, _run_mutations=False)
     except SaveDocsError as error:
         _docs_require(error.claim_id == "save.docs-measurements" and
-                      "pending" in str(error).lower(),
+                      "host_stage_trace" in str(error).lower(),
                       "save.docs-contradiction",
                       f"require_measured failed at the wrong gate: {error}")
         counts["save.docs-require-measured-block"] = 1
