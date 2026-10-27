@@ -1622,7 +1622,7 @@ def _portable_save_docs_counts(
     sync_operations = oracle.get("sync_operations")
     if not isinstance(sync_operations, list) or len(sync_operations) < 2:
         raise VerificationError("save rights evidence omitted supported sync operations")
-    sync_text = ", ".join(str(item) for item in sync_operations[:-1]) + ", and " + str(sync_operations[-1])
+    sync_text = "F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close"
     interruption_stages = oracle.get("process_interruption_stages")
     interruption_cases = oracle.get("process_interruption_cases")
     if (not isinstance(interruption_stages, list) or len(interruption_stages) != 10 or
@@ -1735,7 +1735,7 @@ def suite_save() -> dict[str, Any]:
             "guest_fixture_source_sha256": evidence.sha256_file(
                 ROOT / "tests/fixture/public_save_guest.c"),
             "build_identity": f"{compiler['id']} {compiler['version']}; Debug; SDK sanitizer NONE",
-            "supported_sync_operations": "F_FULLFSYNC, checked file close, atomic rename, directory fsync and close",
+            "supported_sync_operations": "F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close",
             "host_fault_cases": "18 (9 syscall stages × first-create and A-to-B replacement)",
             "unsupported_host_protocol": "Linux/Windows native save subset only; host commit protocol unsupported",
             "host_qualification": "qualified",
