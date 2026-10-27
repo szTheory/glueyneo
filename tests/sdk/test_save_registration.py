@@ -64,6 +64,24 @@ class SaveRegistrationTests(unittest.TestCase):
         missing = [name for name in required if not hasattr(VERIFY, name)]
         self.assertEqual(missing, [], f"save suite is missing required contract: {missing}")
 
+    def test_darwin_filesystem_observation_uses_mounted_volume_type(self) -> None:
+        outputs = [
+            "Filesystem 512-blocks Used Available Capacity Mounted on\n"
+            "/dev/diskX 100 50 50 50% /System/Volumes/Data\n",
+            "/dev/diskX on /System/Volumes/Data (apfs, local, journaled)\n",
+        ]
+        with mock.patch.object(VERIFY, "run", side_effect=[
+            mock.Mock(stdout=outputs[0]), mock.Mock(stdout=outputs[1]),
+        ]) as run:
+            self.assertEqual("apfs", VERIFY.darwin_filesystem_type(ROOT))
+        self.assertEqual(["df", "mount"], [call.args[0][0] for call in run.call_args_list])
+
+        with mock.patch.object(VERIFY, "run", side_effect=[
+            mock.Mock(stdout=outputs[0]), mock.Mock(stdout="/dev/diskX on / (apfs)\n"),
+        ]):
+            with self.assertRaises(VERIFY.VerificationError):
+                VERIFY.darwin_filesystem_type(ROOT)
+
     def test_exact_case_and_positive_assertion_inventory(self) -> None:
         output, identity = self.ctest_output()
         observed = VERIFY.validate_save_ctest_output(

@@ -1414,6 +1414,23 @@ def _portable_save_docs_counts() -> dict[str, int]:
     return counts
 
 
+def darwin_filesystem_type(path: Path) -> str:
+    """Return the filesystem type for a Darwin path without exposing its device or mount path."""
+    df_lines = [line for line in run(["df", "-P", str(path)], timeout=10).stdout.splitlines()
+                if line.strip()]
+    if len(df_lines) < 2:
+        raise VerificationError("Darwin filesystem observation omitted the mounted volume")
+    mount_path = df_lines[-1].split()[-1]
+    for line in run(["mount"], timeout=10).stdout.splitlines():
+        _, separator, attributes = line.strip().partition(f" on {mount_path} (")
+        if separator and attributes.endswith(")"):
+            filesystem = attributes[:-1].split(",", 1)[0].strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", filesystem):
+                break
+            return filesystem
+    raise VerificationError("Darwin filesystem observation could not resolve the mounted volume type")
+
+
 def suite_save() -> dict[str, Any]:
     """Run exact native save coverage and qualify the reference host only on Darwin."""
     started = time.monotonic()
@@ -1437,7 +1454,7 @@ def suite_save() -> dict[str, Any]:
         observations = observation_module.DOC_OBSERVATIONS
         if docs_replay_tests <= 0:
             raise VerificationError("save documentation observation rerun selected no tests")
-        filesystem = run(["stat", "-f", "%T", str(ROOT)], timeout=10).stdout.strip()
+        filesystem = darwin_filesystem_type(ROOT)
         compiler = identity.get("compiler", {})
         if not isinstance(compiler, dict) or not compiler.get("id") or not compiler.get("version"):
             raise VerificationError("save suite identity omitted compiler id/version")
