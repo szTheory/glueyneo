@@ -115,6 +115,21 @@ class RetroArchStateContainerTests(unittest.TestCase):
         self.assertEqual(raised.exception.diagnostic["live_sram_outcome"], "B")
         self.assertEqual(raised.exception.diagnostic["disk_sram_outcome"], "A")
 
+
+class PrivateStateContinuationTests(unittest.TestCase):
+    def test_source_bound_private_state_validator_is_exposed(self):
+        validator = getattr(smoke, "validate_private_state_identity", None)
+        self.assertTrue(callable(validator),
+                        "private continuation must bind current source, scene, and content identities")
+
+    def test_public_json_rejects_raw_private_bytes(self):
+        try:
+            encoded = smoke.public_json({"status": "pass", "payload": b"private-state-bytes"})
+        except (TypeError, ValueError):
+            encoded = None
+        self.assertEqual(json.loads(encoded) if encoded is not None else None,
+                         {"status": "fail", "reason": "private-report-serialization-failed"})
+
     def test_unclassified_frontend_mem_is_retained_only_in_private_workspace(self):
         native = self._mvs_state((0, 0, 0, 0, 0, 0))
         with tempfile.TemporaryDirectory() as temporary:
