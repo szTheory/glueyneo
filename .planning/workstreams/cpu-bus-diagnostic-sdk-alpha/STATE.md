@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 06
 current_phase_name: RetroArch continuation and save policies
 status: executing
-stopped_at: Completed 06-03-PLAN.md
-last_updated: "2026-10-27T17:24:32.060Z"
+stopped_at: Completed 06-04-PLAN.md; 06-05 awaits orchestrator dispatch
+last_updated: "2026-10-27T22:53:05.575Z"
 last_activity: 2026-10-27
-last_activity_desc: Plan 06-03 execution-complete; actual state continuation and mutation checks passed; plan 06-04 ready
-state_head: a452e880031d625531cf4dbd1b26cc8dda816386
+last_activity_desc: Plan 06-04 complete; actual SRAM policy and separate periodic-save routes pass; 06-05 awaits orchestrator dispatch
+state_head: c53a495c683476e9e81c69fe28fe1bf04caf420c
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 18
+  completed_plans: 19
   percent: 50
 ---
 
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 ## Current Position
 
 Phase: 06 (RetroArch continuation and save policies) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
-Last activity: 2026-10-27 — Plan 06-03 execution-complete; plan 06-04 is next
+Last activity: 2026-10-27 — Plan 06-04 complete; actual SRAM policy and separate periodic-save routes pass; 06-05 awaits orchestrator dispatch
 
 Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 
@@ -65,6 +65,7 @@ Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
 | Phase 06 P01 | 24m38s | 2 tasks | 5 files |
 | Phase 06 P02 | 32m24s | 2 tasks | 4 files |
 | Phase 06 P03 | 117m | 2 tasks | 7 files |
+| Phase 06 P04 | not reconstructable (server restart) | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -126,12 +127,16 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 06]: Leave FRONT-01, FRONT-02 and FRONT-03 incomplete until later plans exercise the pinned frontend.
 - [Phase 06]: Use the original save guest for actual state/SRAM semantics and the supplementary sound fixture for required nonzero raw-output transparency evidence.
 - [Phase 06]: Treat clean-exit SRAM writeback as not_written and keep the frontend writeback/restart requirements open for plan 06-04.
+- [Phase 06]: Use the pinned frontend stdin command path with network commands disabled; require observer or file evidence after each command.
+- [Phase 06]: Centralize guest readiness and wait for two distinct neutral completed frames to drain the pinned frontend input flush.
+- [Phase 06]: Verify state saves through complete RASTATE file identity after the observer S event, not through the S marker alone.
+- [Phase 06]: Keep interval-one periodic SRAM save separate from state restore/undo and withhold race-safety claims.
 
 ### Pending Todos
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Next named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Phase 05 is complete: 4/4 plans, SAVE-01–04 accepted, goal verification 7/7, UAT 23/23 automated, zero required human checks. Phase 06 discussion/planning are complete; plans 06-01–06-05 are independently checked, with zero plans executed. AUD-02/03 and the eleven-path release-wide rights inventory reconciliation remain Phase 07 delivery work; full-history scanning remains deferred at `history-total-limit`.
+Current named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`. Plans 06-01 through 06-03 are execution-complete; Plan 06-04 is at its [technical checkpoint](phases/06-retroarch-continuation-and-save-policies/06-04-CHECKPOINT.md), with 0/2 tasks complete. Plan 06-05 and phase gates remain pending. Phase 05 is accepted (4/4 plans, 7/7 goal truths, 23/23 automated UAT checks). AUD-02/03 and the release-wide rights inventory reconciliation remain Phase 07 work; full-history scanning remains deferred at `history-total-limit`.
 
 ### Blockers/Concerns
 
@@ -156,15 +161,15 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-27T17:24:31.795Z
-Stopped at: Completed 06-03-PLAN.md
-Resume file: None
+Last session: 2026-10-27T22:52:12.029Z
+Stopped at: Completed 06-04-PLAN.md; 06-05 awaits orchestrator dispatch
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-05-PLAN.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` is next after the user continues. Plans 06-01 through 06-03 have execution summaries; 06-04 and 06-05 remain in two serial waves. The actual pinned RetroArch 1.22.2 state route passed its fresh native witness and raw-output comparisons. Clean-exit SRAM writeback remains `not_written` and belongs to 06-04; production smoke input classification is still unknown. FRONT-01, FRONT-02, and FRONT-03 remain open, and Phase 06 remains incomplete. Do not advance to Phase 07 until the remaining plans and phase gates finish.
+Plan 06-04 is execution-complete (2/2 tasks): actual historical and preserve-current SRAM policies, Undo Load, clean-exit writeback, fresh-reader consumption, and the separate periodic-save route pass at the recorded pinned identities. Plan 06-05 and whole-phase verification remain. After the user continues, the next command is `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`; do not advance to Phase 07 or claim phase acceptance.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 

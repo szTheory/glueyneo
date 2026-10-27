@@ -107,7 +107,7 @@ Plans:
   3. A user can exercise full historical-SRAM restoration and the named current-SRAM-preservation setting separately, including relevant load/undo behavior. Evidence identifies which policy permits exact historical continuation, how later frontend disk writes behave, and why the conventional SAVE_RAM interface supplies neither native ACK safety nor strict malformed-save-file/crash-atomic guarantees.
   4. A consumer can distinguish native state payloads from frontend file containers and exact emitted native output from already displayed frames or queued device audio. Actual frontend evidence names its tested configuration; public fixture tests and the existing private MVS scenario remain separate and establish no broader frontend/platform claim.
 
-**Plans**: 3/5 plans executed
+**Plans**: 4/5 plans executed
 
 Plans:
 **Wave 1**
@@ -120,7 +120,7 @@ Plans:
 - [x] 06-03-PLAN.md — Actual frontend save/load with transparent observation and fresh native witness
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 06-04-PLAN.md — Historical/preserve-current SRAM, undo, fresh restart and separate periodic save
+- [x] 06-04-PLAN.md — Historical/preserve-current SRAM, undo, fresh restart and separate periodic save
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 06-05-PLAN.md — Private continuation, recurring fail-closed verification and source-bound contracts
@@ -154,10 +154,10 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
-| 06. RetroArch continuation and save policies | v0.2 | 3/5 | In Progress | - |
+| 06. RetroArch continuation and save policies | v0.2 | 4/5 | In Progress | - |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues. Plan 06-03 completed its actual state-continuation route; Phase 06 remains incomplete, 06-04 writeback/restart and SRAM-policy evidence is still required, and FRONT-01/02/03 remain open.
+**Next step:** `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues, to execute Plan 06-05. Plan 06-04's actual policy, undo, writeback, fresh-reader and separate periodic-save routes are execution-complete; Phase 06 remains incomplete and FRONT-01/02/03 remain open pending whole-phase verification.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. The phase-specific rights closure passes; the older release-wide inventory still omits eleven new source paths and must be reconciled in Phase 07 / DEL-06 before publication.
 
