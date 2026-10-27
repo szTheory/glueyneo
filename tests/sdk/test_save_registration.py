@@ -275,10 +275,13 @@ class SaveRegistrationTests(unittest.TestCase):
                     "Ownership or error effect", "Clears dirty for any receipt"),
             ),
         }
+        measured_source_identity = next(
+            line.strip().strip("|").split("|")[2].strip().strip("`")
+            for line in (ROOT / "docs/native-save.md").read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `save_source_identity_sha256` |"))
         with mock.patch.object(VERIFY, "verify_save_fixture_rights", return_value=1), \
                 mock.patch.object(
-                    VERIFY, "save_source_identity",
-                    return_value="930b709e0cb1fed8f75acba8c44e9154145d034db0e9e15babc112e97dd82bb3"):
+                    VERIFY, "save_source_identity", return_value=measured_source_identity):
             valid_counts = VERIFY._portable_save_docs_counts()
             for path in ("docs/native-state.md", "docs/state-inventory.md",
                          "docs/ownership-and-errors.md"):
