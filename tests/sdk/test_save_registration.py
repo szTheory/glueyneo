@@ -279,6 +279,10 @@ class SaveRegistrationTests(unittest.TestCase):
                 mock.patch.object(
                     VERIFY, "save_source_identity",
                     return_value="930b709e0cb1fed8f75acba8c44e9154145d034db0e9e15babc112e97dd82bb3"):
+            valid_counts = VERIFY._portable_save_docs_counts()
+            for path in ("docs/native-state.md", "docs/state-inventory.md",
+                         "docs/ownership-and-errors.md"):
+                self.assertGreater(valid_counts[path], 0, path)
             for path, (heading, key_column, row_marker, extra, contradiction) in cases.items():
                 document = (ROOT / path).read_text(encoding="utf-8")
                 missing = remove_row(document, heading, key_column, row_marker)

@@ -1586,17 +1586,7 @@ def _portable_save_docs_counts(
                else (ROOT / path).read_text(encoding="utf-8"))
         for path in paths
     }
-    required = {
-        "docs/native-state.md": ("save",),
-        "docs/state-inventory.md": ("save",),
-        "docs/ownership-and-errors.md": ("save",),
-    }
     counts: dict[str, int] = {path: 0 for path in paths}
-    for path, needles in required.items():
-        document = documents[path].lower()
-        missing = [needle for needle in needles if needle.lower() not in document]
-        if missing:
-            raise VerificationError(f"{path} omitted current save contract rows: {missing}")
 
     path = "docs/native-save.md"
     document = documents[path]
@@ -1684,8 +1674,20 @@ def _portable_save_docs_counts(
         raise VerificationError("physical power-loss boundary is missing from the pending row")
     if "commercial board/game save behavior" not in table_rows["physical_board_or_game_save_behavior"][1].lower():
         raise VerificationError("commercial board/game boundary is missing from the pending row")
-    for path in required:
-        counts[path] = len(required[path])
+    import importlib.util
+    docs_path = ROOT / "tests/sdk/test_save_process.py"
+    spec = importlib.util.spec_from_file_location("glueyneo_portable_save_docs", docs_path)
+    if spec is None or spec.loader is None:
+        raise VerificationError("could not load portable save contract checks")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    source = (ROOT / "src/instance.c").read_text(encoding="utf-8")
+    try:
+        contract_counts = module.check_portable_save_contract_docs(documents, source)
+    except module.SaveDocsError as error:
+        raise VerificationError(str(error)) from error
+    counts.update(contract_counts)
     counts["docs/native-save.md"] += rights_assertions
     return counts
 

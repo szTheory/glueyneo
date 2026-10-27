@@ -1395,6 +1395,19 @@ def _check_snapshot_docs(
         _docs_require(row["GNST snapshot bytes"] == snapshot and
                       row["GNSV durable bytes"] == durable,
                       "save.docs-ownership", f"{path} row {item}: snapshot/durable boundary differs")
+    effects = {
+        "gn_instance.mvs_save and its listed fields":
+            ("remain on the instance", "successful restore branches lineage"),
+        "gn_image.save_owner":
+            ("candidate commit binds the destination instance", "retains its destination link"),
+        "gn_image.mvs_save_ram contents":
+            ("snapshot restore may restore historical sram", "neither restore nor export is a host disk commit"),
+    }
+    for item, fragments in effects.items():
+        effect = by_item[item]["Restore or lifecycle effect"].lower()
+        for fragment in fragments:
+            _docs_require(fragment in effect, "save.docs-ownership",
+                          f"{path} row {item}: missing lifecycle statement {fragment!r}")
     _, inventory_rows = _read_table(documents[path], "Image and instance ownership (`src/instance.c`)",
                                     path, "save.docs-ownership")
     owner_rows = [row for row in inventory_rows
@@ -1436,7 +1449,95 @@ def _check_snapshot_docs(
     _docs_require("candidate->save_owner = instance" in load_mvs and
                   "gn_mvs_save_restore_committed(image)" in restore_mvs,
                   "save.docs-ownership", "non-owned owner link or post-restore hook is missing")
-    return len(expected) + 2
+    return len(expected) + len(effects) * 2 + 2
+
+
+def check_portable_save_contract_docs(
+    documents: dict[str, str], source: str
+) -> dict[str, int]:
+    """Validate the non-measurement save contract tables on every host."""
+    native_state = "docs/native-state.md"
+    scope = " ".join(documents[native_state].lower().split())
+    for claim in (
+        "the separate mvs backup-ram transfer uses `durable_save_id` and the gnsv v1 contract",
+        "gnst restore is not a disk commit",
+    ):
+        _docs_require(claim in scope, "save.docs-ownership",
+                      f"{native_state}: missing durable-save boundary {claim!r}")
+    headers, rows = _read_table(documents[native_state], "Durable save compatibility field",
+                                native_state, "save.docs-ownership")
+    _docs_require(headers == ["Loaded profile", "durable_save_id", "Meaning"],
+                  "save.docs-ownership", f"{native_state}: compatibility table headings changed")
+    by_profile = {_clean_cell(row["Loaded profile"]): row for row in rows}
+    expected_profiles = {
+        "GN_PROFILE_DIAGNOSTIC", "GN_MVS_PROFILE_MSX", "Unsupported profile",
+    }
+    _docs_require(set(by_profile) == expected_profiles and len(rows) == len(expected_profiles),
+                  "save.docs-ownership",
+                  f"{native_state}: compatibility row inventory is missing, duplicate, or extra")
+    compatibility = {
+        "GN_PROFILE_DIAGNOSTIC": ("0", ("no durable-save transfer",)),
+        "GN_MVS_PROFILE_MSX": ("1", ("GN_MVS_SAVE_ID_V1",
+                                           "bounded MVS backup-RAM transfer is available")),
+        "Unsupported profile": ("—", ("compatibility query rejects the profile",
+                                         "no save identity is issued")),
+    }
+    for profile, (save_id, fragments) in compatibility.items():
+        row = by_profile[profile]
+        meaning = row["Meaning"].lower()
+        _docs_require(_clean_cell(row["durable_save_id"]) == save_id,
+                      "save.docs-ownership",
+                      f"{native_state} row {profile}: durable_save_id differs")
+        for fragment in fragments:
+            _docs_require(fragment.lower() in meaning, "save.docs-ownership",
+                          f"{native_state} row {profile}: missing {fragment!r}")
+
+    inventory_count = _check_snapshot_docs(documents, source)
+
+    owner_path = "docs/ownership-and-errors.md"
+    headers, owner_rows = _read_table(documents[owner_path], "MVS durable save boundaries",
+                                      owner_path, "save.docs-ownership")
+    _docs_require(headers == ["Operation", "Backup-RAM effect", "Ownership or error effect"],
+                  "save.docs-ownership", f"{owner_path}: durable-save table headings changed")
+    operations = {_clean_cell(row["Operation"]): row for row in owner_rows}
+    expected_operations = {
+        "Successful MVS load", "MVS reset or watchdog reset", "First guest execution",
+        "Valid startup import", "Successful GNST continuation restore",
+        "Rejected GNST restore", "GNSV export", "Receipt ACK",
+        "Successful load replacement, unload, or destroy", "Checked lifecycle transition",
+    }
+    _docs_require(set(operations) == expected_operations and len(owner_rows) == len(expected_operations),
+                  "save.docs-ownership",
+                  f"{owner_path}: lifecycle row inventory is missing, duplicate, or extra")
+    owner_claims = {
+        "Successful MVS load": ("resets per-load lineage", "opens startup import",
+                                 "failed replacement preserves the previous image"),
+        "MVS reset or watchdog reset": ("preserves sram bytes", "does not clear dirty state",
+                                        "does not reopen a closed startup gate"),
+        "First guest execution": ("closes startup baseline import",),
+        "Valid startup import": ("establishes baseline", "can repeat before first guest execution",
+                                 "late input leaves sram unchanged"),
+        "Successful GNST continuation restore": ("marks save dirty", "advances restore branch",
+                                                 "invalidates the previous receipt"),
+        "Rejected GNST restore": ("preserves sram", "leaves save lineage unchanged"),
+        "GNSV export": ("latest receipt", "does not clear dirty state"),
+        "Receipt ACK": ("clears dirty only for the exact latest current receipt",
+                        "host has completed publication"),
+        "Successful load replacement, unload, or destroy":
+            ("resolve host pending work before transition", "legacy public signatures are unchanged"),
+        "Checked lifecycle transition": ("allow_discard", "require_resolved",
+                                         "failed replacement preserves the current image and receipt"),
+    }
+    for operation, fragments in owner_claims.items():
+        content = " ".join(operations[operation].values()).lower()
+        for fragment in fragments:
+            _docs_require(fragment.lower() in content, "save.docs-ownership",
+                          f"{owner_path} row {operation}: missing {fragment!r}")
+    return {
+        native_state: len(compatibility) + sum(len(item[1]) for item in compatibility.values()) + 2,
+        "docs/state-inventory.md": inventory_count,
+        owner_path: len(owner_claims) + sum(len(fragments) for fragments in owner_claims.values()),
+    }
 
 
 def _check_host_order_docs(
