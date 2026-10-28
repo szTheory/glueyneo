@@ -5,17 +5,17 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: executing
-stopped_at: Phase 07 planning complete; 07-01 through 07-08 checked; pause before gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha
-last_updated: "2026-10-28T14:35:32.340Z"
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-10-28T15:02:22.229Z"
 last_activity: 2026-10-28
-last_activity_desc: Phase 07 planning complete; eight plans, sixteen tasks, seven waves; independent check passed
-state_head: 8f0722d247708b4bfefc13465d19472069200d0c
+last_activity_desc: Phase 07 execution started
+state_head: b9bc13641bd232888188030dcc64b20e80f378ad
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
-  completed_plans: 20
-  percent: 71
+  completed_plans: 21
+  percent: 75
 ---
 
 # Project State
@@ -25,17 +25,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-28)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 07 — Usable source-bound SDK delivery; planning complete, ready to execute; no Phase 07 plan has executed
+**Current focus:** Phase 07 — Usable source-bound SDK delivery
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 07 (Usable source-bound SDK delivery) — READY TO EXECUTE
-Plan: 07-01 of 8 — not started
+Phase: 07 (Usable source-bound SDK delivery) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-10-28 — Phase 07 planning complete: 07-01–08, sixteen tasks in seven waves; pause before execution
+Last activity: 2026-10-28 — Phase 07 execution started
 
-Progress: [███████░░░] 71% — 3/4 v0.2 phases complete
+Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
 ## Performance Metrics
 
@@ -67,6 +67,7 @@ Progress: [███████░░░] 71% — 3/4 v0.2 phases complete
 | Phase 06 P03 | 117m | 2 tasks | 7 files |
 | Phase 06 P04 | not reconstructable (server restart) | 2 tasks | 8 files |
 | Phase 06 P05 | 53min | 3 tasks | 14 files |
+| Phase 07 P01 | 18min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -137,6 +138,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 06 historical plan/execution decision, superseded by current completion]: Leave FRONT-01, FRONT-02, and FRONT-03 open until phase-level review, security, validation, and goal reconciliation.
 - [Phase 07]: Discussion complete: D7-01–20 in phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md govern two public-only installed C examples, distinct support/compatibility matrices, sanitizer final-link usage and evidence row guards, plus current-public-source delivery through existing protected gates. — User selected all areas and delegated primary-source specialist research and adversarial synthesis. Public guest-consumption oracle, explicit scratch slots, affected writer regressions and shipped-command closure are required. No dependency, implementation or release was added; pause before planning.
 - [Phase 07 planning]: Plans 07-01–08 cover EVID-06/BUILD-05/DOC-03/DEL-06 and D7-01–20. Independent check passes after lifecycle/ownership/scope repairs; original verdicts remain in phase history. Actual protected staged/published/downloaded delivery is task 07-08-02 inside the later authorized execute step under standing PR/merge/release authorization, with current-source review/security/required checks and isolated sanitized public history. No unsupported deferred task or automatic named verify/ship invocation. Pause after execution before named verification. The structural one-way-door advisory is settled by D7-15/16/19; no repeated publication approval is added.
+- [Phase 07]: Keep host file exchange in the installed example; the native core remains filesystem-independent.
+- [Phase 07]: Prove foreign-media rejection with a valid state captured from distinct public media, not mutated state bytes.
+- [Phase 07]: Compare elapsed cycles and complete raw video and PCM across independent owners and processes.
 
 ### Pending Todos
 
@@ -167,9 +171,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T14:35:32.340Z
-Stopped at: Phase 07 planning complete; 07-01 through 07-08 checked; pause before gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-01-PLAN.md
+Last session: 2026-10-28T15:02:21.830Z
+Stopped at: Completed 07-01-PLAN.md
+Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 

@@ -58,7 +58,7 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Usable and traceable delivery
 
-- [ ] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
+- [x] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
 - [ ] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
 
 ## Acceptance interpretation
@@ -166,7 +166,7 @@ continues after archived Phase 03 within this workstream; carry
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Pending |
 | BUILD-05 | Phase 07 | Pending |
-| DOC-03 | Phase 07 | Pending |
+| DOC-03 | Phase 07 | Complete |
 | DEL-06 | Phase 07 | Pending |
 
 **Coverage:**
