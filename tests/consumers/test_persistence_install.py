@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -77,6 +79,10 @@ class PersistenceInstallTests(unittest.TestCase):
         self.assertLessEqual(len(output.encode("utf-8")), 64 * 1024)
         return child.returncode, child.pid, output
 
+    @staticmethod
+    def _scope() -> str:
+        return secrets.token_hex(16)
+
     def _record(self, output: str, role: str) -> dict[str, object]:
         records = [line.removeprefix("SDK_PERSISTENCE ")
                    for line in output.splitlines()
@@ -90,12 +96,13 @@ class PersistenceInstallTests(unittest.TestCase):
         slot = self.work / f"{suffix}.gnsave"
         producer_code, producer_pid, producer_output = self._run_process(
             "--mode", "portable", "--role", "producer", "--value", value,
-            "--slot", str(slot),
+            "--slot", str(slot), "--scope", self._scope(),
         )
         self.assertEqual(producer_code, 0, f"producer failed: {producer_output}")
         producer = self._record(producer_output, "producer")
         reader_code, reader_pid, reader_output = self._run_process(
             "--mode", "portable", "--role", "reader", "--slot", str(slot),
+            "--scope", self._scope(),
         )
         self.assertNotEqual(producer_pid, reader_pid)
         self.assertEqual(reader_code, 0, f"reader failed: {reader_output}")
@@ -111,19 +118,99 @@ class PersistenceInstallTests(unittest.TestCase):
         self.assertEqual(producer_b.get("outcome"), "pass")
         self.assertEqual(reader_a.get("outcome"), "pass")
         self.assertEqual(reader_b.get("outcome"), "pass")
+        self.assertEqual(reader_a.get("host_file_commit"), "not_claimed")
+        self.assertEqual(reader_b.get("host_file_commit"), "not_claimed")
+        self.assertEqual(reader_a.get("transfer_bytes"), 65632)
+        self.assertEqual(reader_b.get("transfer_bytes"), 65632)
+        self.assertGreater(reader_a.get("fixture_bytes", 0), 64 * 1024 * 1024)
+        self.assertLessEqual(reader_a.get("fixture_bytes", 0),
+                             64 * 1024 * 1024 + 16 + 8 * 12)
         self.assertNotEqual(reader_a.get("public_observation"),
                             reader_b.get("public_observation"))
+
+    def test_omitted_and_wrong_import_are_detected(self) -> None:
+        slot_a = self.work / "negative-a.gnsave"
+        producer_code, _, producer_output = self._run_process(
+            "--mode", "portable", "--role", "producer", "--value", "A",
+            "--slot", str(slot_a), "--scope", self._scope(),
+        )
+        self.assertEqual(producer_code, 0, f"producer failed: {producer_output}")
+        producer = self._record(producer_output, "producer")
+        self.assertEqual(producer.get("outcome"), "pass")
+        reader_a_code, _, reader_a_output = self._run_process(
+            "--mode", "portable", "--role", "reader", "--slot", str(slot_a),
+            "--scope", self._scope(),
+        )
+        self.assertEqual(reader_a_code, 0, f"reader failed: {reader_a_output}")
+        reader_a = self._record(reader_a_output, "reader")
+        omitted_code, _, omitted_output = self._run_process(
+            "--mode", "portable", "--role", "reader", "--slot", str(slot_a),
+            "--scope", self._scope(), "--no-import",
+        )
+        self.assertEqual(omitted_code, 0, f"omitted-import reader failed: {omitted_output}")
+        omitted = self._record(omitted_output, "reader")
+        self.assertNotEqual(reader_a.get("public_observation"),
+                            omitted.get("public_observation"))
+
+        slot_b = self.work / "negative-b.gnsave"
+        producer_b_code, _, producer_b_output = self._run_process(
+            "--mode", "portable", "--role", "producer", "--value", "B",
+            "--slot", str(slot_b), "--scope", self._scope(),
+        )
+        self.assertEqual(producer_b_code, 0, f"producer failed: {producer_b_output}")
+        reader_b_code, _, reader_b_output = self._run_process(
+            "--mode", "portable", "--role", "reader", "--slot", str(slot_b),
+            "--scope", self._scope(),
+        )
+        self.assertEqual(reader_b_code, 0, f"wrong-save reader failed: {reader_b_output}")
+        reader_b = self._record(reader_b_output, "reader")
+        self.assertNotEqual(reader_a.get("public_observation"),
+                            reader_b.get("public_observation"))
+
+    def test_public_example_uses_only_the_relocated_public_consumer(self) -> None:
+        source = ROOT / "examples" / "persistence.c"
+        contents = source.read_text(encoding="utf-8")
+        includes = re.findall(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]",
+                              contents, re.MULTILINE)
+        self.assertIn("glueyneo/glueyneo.h", includes)
+        self.assertEqual(len(includes), 5)
+        self.assertNotIn("gn_test_", contents)
+        self.assertNotIn("tests/fixture", contents)
+        self.assertNotIn(str(ROOT), contents)
+        self.assertEqual((self.consumer_source / "persistence.c").read_bytes(),
+                         source.read_bytes())
+        self.assertEqual((self.consumer_source / "public_persistence_guest.c").read_bytes(),
+                         (ROOT / "tests/fixture/public_persistence_guest.c").read_bytes())
+        self.assertEqual((self.consumer_source / "public_sound_guest.c").read_bytes(),
+                         (ROOT / "tests/fixture/public_sound_guest.c").read_bytes())
+        compile_commands = json.loads(
+            (self.consumer_build / "compile_commands.json").read_text(encoding="utf-8"))
+        rows = [row for row in compile_commands
+                if row.get("file", "").endswith("/persistence.c")]
+        self.assertEqual(len(rows), 1)
+        command = json.dumps(rows[0], sort_keys=True)
+        self.assertIn(str(self.relocated_prefix), command)
+        for forbidden in (str(ROOT), str(self.package_build), str(self.work / "producer")):
+            self.assertNotIn(forbidden, command)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", choices=("static", "shared"), required=True)
     parser.add_argument("--mode", choices=("portable", "host", "faults"), required=True)
-    parser.add_argument("--test", choices=("test_portable_fresh_process_consumes_save",))
+    parser.add_argument("--test", choices=(
+        "test_portable_fresh_process_consumes_save",
+        "test_omitted_and_wrong_import_are_detected",
+        "test_public_example_uses_only_the_relocated_public_consumer",
+    ))
     args = parser.parse_args()
     PersistenceInstallTests.variant = args.variant
     PersistenceInstallTests.mode = args.mode
-    names = (args.test,) if args.test else ("test_portable_fresh_process_consumes_save",)
+    names = (args.test,) if args.test else (
+        "test_portable_fresh_process_consumes_save",
+        "test_omitted_and_wrong_import_are_detected",
+        "test_public_example_uses_only_the_relocated_public_consumer",
+    )
     suite = unittest.TestSuite(
         unittest.defaultTestLoader.loadTestsFromName(
             f"PersistenceInstallTests.{name}", module=sys.modules[__name__])

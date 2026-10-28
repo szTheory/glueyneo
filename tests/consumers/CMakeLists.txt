@@ -49,7 +49,7 @@ set_target_properties(glueyneo-installed-continuation PROPERTIES
   C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 
 add_executable(glueyneo-installed-persistence
-  persistence.c public_persistence_guest.c)
+  persistence.c public_persistence_guest.c public_sound_guest.c)
 target_link_libraries(glueyneo-installed-persistence PRIVATE Glueyneo::glueyneo)
 target_compile_features(glueyneo-installed-persistence PRIVATE c_std_17)
 set_target_properties(glueyneo-installed-persistence PROPERTIES
