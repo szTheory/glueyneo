@@ -630,8 +630,12 @@ class MvsLaneTests(unittest.TestCase):
 
 
 def main() -> int:
-    result = unittest.TextTestRunner(verbosity=1).run(
-        unittest.defaultTestLoader.loadTestsFromTestCase(MvsLaneTests))
+    loader = unittest.defaultTestLoader
+    suite = unittest.TestSuite([
+        loader.loadTestsFromTestCase(CtestLabelContractTests),
+        loader.loadTestsFromTestCase(MvsLaneTests),
+    ])
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
     if not result.wasSuccessful():
         return 1
     mvs_lane_controls()
