@@ -667,6 +667,38 @@ def _github_api_json(endpoint: str) -> object:
         raise DeliveryContractError("read-only GitHub API response is malformed") from error
 
 
+def _verify_local_source_mapping(mapping: dict[str, object]) -> None:
+    """Prove each local-side digest against the recorded immutable local commit."""
+    revision = mapping["local_revision"]
+    tree_result = subprocess.run(["git", "ls-tree", "-r", "-z", str(revision)], cwd=ROOT,
+                                 capture_output=True, check=False, timeout=60)
+    require(tree_result.returncode == 0, "recorded local source revision is unavailable")
+    local_tree: dict[str, tuple[str, str]] = {}
+    for entry in tree_result.stdout.split(b"\0"):
+        if not entry:
+            continue
+        try:
+            metadata, raw_path = entry.split(b"\t", 1)
+            mode, kind, blob = metadata.decode("ascii").split(" ")
+            path = raw_path.decode("utf-8")
+        except (UnicodeDecodeError, ValueError) as error:
+            raise DeliveryContractError("recorded local Git tree is malformed") from error
+        require(kind == "blob" and path not in local_tree,
+                "recorded local source tree contains an unexpected or duplicate entry")
+        local_tree[path] = (mode, blob)
+    for row in mapping["rows"]:
+        path = row["path"]
+        observed = local_tree.get(path)
+        require(observed is not None and observed[0] == row["mode"]
+                and SHA_RE.fullmatch(observed[1]) is not None,
+                f"local Git tree differs from source-byte correspondence at {path}")
+        blob_result = subprocess.run(["git", "cat-file", "blob", observed[1]], cwd=ROOT,
+                                     capture_output=True, check=False, timeout=30)
+        require(blob_result.returncode == 0
+                and hashlib.sha256(blob_result.stdout).hexdigest() == row["local_sha256"],
+                f"local source bytes differ from source-byte correspondence at {path}")
+
+
 def _download_run_artifact(run_id: int, name: str, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(["gh", "run", "download", str(run_id), "--repo", REPOSITORY,
@@ -731,6 +763,7 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
     validate_receipt(receipt)
     require(isinstance(receipt, dict), "delivery receipt must be an object")
     source = receipt["source"]
+    _verify_local_source_mapping(receipt["local_publication"]["mapping"])
     release = receipt["release"]
     run_record = release["run"]
     run_id, attempt = run_record["run_id"], run_record["attempt"]
@@ -1164,6 +1197,25 @@ class DeliveryReceiptTests(unittest.TestCase):
         live["public_source_tree"][0]["sha"] = "f" * 40
         with self.assertRaisesRegex(DeliveryContractError, "public Git tree"):
             validate_live_observations(receipt, live)
+
+    def test_local_source_mapping_reads_immutable_revision_bytes(self) -> None:
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        path = "tests/consumers/test_delivery_contract.py"
+        entry = subprocess.run(["git", "ls-tree", "-r", revision, "--", path], cwd=ROOT,
+                               capture_output=True, text=True, check=True).stdout.strip()
+        metadata, observed_path = entry.split("\t", 1)
+        mode, kind, blob = metadata.split(" ")
+        self.assertEqual((observed_path, kind), (path, "blob"))
+        content = subprocess.run(["git", "cat-file", "blob", blob], cwd=ROOT,
+                                 capture_output=True, check=True).stdout
+        mapping = {"local_revision": revision,
+                   "rows": [{"path": path, "mode": mode,
+                             "local_sha256": hashlib.sha256(content).hexdigest()}]}
+        _verify_local_source_mapping(mapping)
+        mapping["rows"][0]["local_sha256"] = "0" * 64
+        with self.assertRaisesRegex(DeliveryContractError, "local source bytes"):
+            _verify_local_source_mapping(mapping)
 
     def test_release_manifest_prerelease_version_is_supported(self) -> None:
         receipt = _valid_receipt("0.3.0-rc.1")
