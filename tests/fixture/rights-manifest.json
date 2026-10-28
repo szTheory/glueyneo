@@ -584,8 +584,8 @@
       },
       {
         "path": "docs/frontend-continuation.md",
-        "bytes": 9474,
-        "sha256": "56703abefa36a1164abb810183c4f5e2c57c0e5d0baece83dd424958823c0521",
+        "bytes": 9798,
+        "sha256": "1665d10b675a6d357e74da070d1550a51f420318127bb4597151934cbca15d1d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -712,8 +712,8 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 140012,
-        "sha256": "367bf5b171b6c8ba5edaf85c99355cec0b3ed67b05361134271008c3834366a7",
+        "bytes": 141105,
+        "sha256": "d783a8905f0fa1a18b5d999dac23350a3722f0a7343e4baf17267ec500406f71",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."

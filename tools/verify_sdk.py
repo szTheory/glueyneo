@@ -647,7 +647,15 @@ def validate_frontend_documentation(documents: Any) -> int:
             "python3 tools/verify_sdk.py --suite frontend", "--continuation-route private-state",
             "--timeout 120", "no background watcher", "no lifetime observation counter")):
         raise VerificationError("testing guide omits the bounded public suite or local-only route")
-    return len(required_frontend) + len(owner_docs) + 5
+    build_prerequisites = (
+        "cmake --preset owned-debug",
+        "-DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON",
+        "--target glueyneo_libretro_observed sdk_state_process",
+    )
+    for key in ("frontend", "testing"):
+        if any(token not in documents[key] for token in build_prerequisites):
+            raise VerificationError(f"{key} private route omits its opt-in observer/witness build")
+    return len(required_frontend) + len(owner_docs) + 5 + 2 * len(build_prerequisites)
 
 
 def _frontend_document_inputs(root: Path) -> dict[str, str]:
@@ -693,7 +701,19 @@ def frontend_docs_checks(root: Path = ROOT) -> dict[str, int]:
             assertions += 1
         else:
             raise VerificationError(f"frontend owner-link omission passed unexpectedly: {key}")
-    return {"documents": len(documents), "mutation_controls": len(mutations) + 3,
+    for key in ("frontend", "testing"):
+        for token in ("cmake --preset owned-debug",
+                      "-DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON",
+                      "--target glueyneo_libretro_observed sdk_state_process"):
+            candidate = dict(documents)
+            candidate[key] = candidate[key].replace(token, "omitted-build-prerequisite")
+            try:
+                validate_frontend_documentation(candidate)
+            except VerificationError:
+                assertions += 1
+            else:
+                raise VerificationError(f"frontend build prerequisite omission passed unexpectedly: {key}")
+    return {"documents": len(documents), "mutation_controls": len(mutations) + 9,
             "assertions": assertions}
 
 

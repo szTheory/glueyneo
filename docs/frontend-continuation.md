@@ -124,6 +124,13 @@ It uses public fixtures only. The separate actual selected-scene command is
 local-only and uses existing authorized environment inputs:
 
 ```sh
+# Enable the local observation target (production defaults keep it off), then
+# build it and the independent native witness before running the route:
+cmake --preset owned-debug \
+  -DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON
+cmake --build --preset owned-debug \
+  --target glueyneo_libretro_observed sdk_state_process
+
 python3 tests/libretro/retroarch_smoke.py \
   --retroarch "$GLUEYNEO_RETROARCH_APP" \
   --core build/owned-debug/glueyneo_libretro.dylib \
