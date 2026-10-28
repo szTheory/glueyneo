@@ -53,7 +53,7 @@ supplied matching immutable media; it does not redistribute that media.
 ### Evidence and bounded repairs
 
 - [x] **EVID-05**: A maintainer can run automated continuation, isolation and import-safety regressions whose negative controls detect meaningful omitted state and whose hostile-input coverage reaches nested chip payloads.
-- [ ] **EVID-06**: A maintainer gets the documented evidence-validation error for null and other non-object rows, covered by boundary regressions, while invalid evidence continues to fail closed (AUD-02).
+- [x] **EVID-06**: A maintainer gets the documented evidence-validation error for null and other non-object rows, covered by boundary regressions, while invalid evidence continues to fail closed (AUD-02).
 - [ ] **BUILD-05**: An integrator can install and link an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually repairing missing sanitizer-runtime link requirements; ordinary packages remain uninstrumented (AUD-03).
 
 ### Usable and traceable delivery
@@ -164,7 +164,7 @@ continues after archived Phase 03 within this workstream; carry
 | FRONT-02 | Phase 06 | Complete |
 | FRONT-03 | Phase 06 | Complete |
 | EVID-05 | Phase 04 | Complete |
-| EVID-06 | Phase 07 | Pending |
+| EVID-06 | Phase 07 | Complete |
 | BUILD-05 | Phase 07 | Pending |
 | DOC-03 | Phase 07 | Pending |
 | DEL-06 | Phase 07 | Pending |
