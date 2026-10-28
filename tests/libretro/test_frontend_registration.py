@@ -227,6 +227,23 @@ class FrontendRegistrationTests(unittest.TestCase):
         with self.assertRaisesRegex(VERIFY.VerificationError, "sources changed"):
             VERIFY.require_frontend_evidence_identity_stable(identity, "0" * 64)
 
+    @unittest.skipIf(os.name == "nt", "the regression targets POSIX shell expansion")
+    def test_fresh_process_launcher_keeps_shell_metacharacters_literal(self) -> None:
+        executable = self.build_dir.resolve() / "libretro_mvs_state_safety_test"
+        self.assertTrue(executable.is_file(), "state-safety executable must be built")
+        with tempfile.TemporaryDirectory(prefix="glueyneo-shell-path-") as temporary:
+            root = Path(temporary)
+            marker = root / "shell-injected"
+            malicious_path = root / "safety$(touch${IFS}shell-injected)"
+            malicious_path.symlink_to(executable)
+            result = subprocess.run(
+                [str(malicious_path), "--state-rejection"], cwd=root,
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                check=False, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertFalse(marker.exists(), "executable path must never be interpreted by a shell")
+
     def test_ci_public_lane_and_cli_modes_are_wired_without_private_inputs(self) -> None:
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIsNone(VERIFY.validate_frontend_ci_contract(workflow))

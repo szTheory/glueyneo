@@ -16,13 +16,15 @@
 #include <string.h>
 
 #if defined(_WIN32)
-#include <process.h>
-#define safety_popen _popen
-#define safety_pclose _pclose
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #else
+#include <errno.h>
+#include <signal.h>
 #include <sys/wait.h>
-#define safety_popen popen
-#define safety_pclose pclose
+#include <unistd.h>
 #endif
 
 enum {
@@ -31,7 +33,8 @@ enum {
     SAFETY_SAVE_RAM_BYTES = 65536,
     SAFETY_STATE_HEADER_BYTES = 72,
     SAFETY_SECTION_HEADER_BYTES = 8,
-    SAFETY_YM_SECTION = 5
+    SAFETY_YM_SECTION = 5,
+    SAFETY_CHILD_OUTPUT_LIMIT = 65536
 };
 
 #define SAFETY_PITCH ((size_t)SAFETY_WIDTH * sizeof(uint32_t))
@@ -1265,6 +1268,227 @@ static void adapter_policy_and_isolation_matrix(void) {
                  "all quiescent policy, instance, and lifecycle assertions pass");
 }
 
+typedef struct safety_process {
+    FILE *output;
+#if defined(_WIN32)
+    HANDLE process;
+#else
+    pid_t process;
+#endif
+} safety_process_t;
+
+#if defined(_WIN32)
+static int append_command_byte(char *command, size_t capacity, size_t *used,
+                               char byte) {
+    if (*used + 1u >= capacity) return 0;
+    command[*used] = byte;
+    ++*used;
+    command[*used] = '\0';
+    return 1;
+}
+
+/* Quote one argument using the Microsoft C runtime command-line rules. */
+static int append_windows_argument(char *command, size_t capacity,
+                                   size_t *used, const char *argument) {
+    if (!append_command_byte(command, capacity, used, '"')) return 0;
+    size_t backslashes = 0u;
+    for (const char *cursor = argument;; ++cursor) {
+        if (*cursor == '\\') {
+            ++backslashes;
+            continue;
+        }
+        if (*cursor == '"' || *cursor == '\0') {
+            const size_t slash_count = backslashes *
+                ((*cursor == '"') ? 2u : 2u) +
+                ((*cursor == '"') ? 1u : 0u);
+            for (size_t index = 0u; index < slash_count; ++index) {
+                if (!append_command_byte(command, capacity, used, '\\'))
+                    return 0;
+            }
+            backslashes = 0u;
+            if (*cursor == '"') {
+                if (!append_command_byte(command, capacity, used, '"'))
+                    return 0;
+                continue;
+            }
+            return append_command_byte(command, capacity, used, '"');
+        }
+        for (size_t index = 0u; index < backslashes; ++index) {
+            if (!append_command_byte(command, capacity, used, '\\'))
+                return 0;
+        }
+        backslashes = 0u;
+        if (!append_command_byte(command, capacity, used, *cursor)) return 0;
+    }
+}
+#else
+static void exec_without_shell(const char *executable, char *const arguments[]) {
+    if (strchr(executable, '/') != NULL) {
+        execv(executable, arguments);
+        _exit(127);
+    }
+
+    const char *search_path = getenv("PATH");
+    if (search_path == NULL) search_path = "/bin:/usr/bin";
+    int last_error = ENOENT;
+    const char *entry = search_path;
+    for (;;) {
+        const char *separator = strchr(entry, ':');
+        const size_t directory_length = separator == NULL
+            ? strlen(entry) : (size_t)(separator - entry);
+        const size_t executable_length = strlen(executable);
+        if (directory_length <= SIZE_MAX - executable_length - 2u) {
+            const size_t candidate_length = directory_length == 0u
+                ? executable_length
+                : directory_length + 1u + executable_length;
+            char *candidate = (char *)malloc(candidate_length + 1u);
+            if (candidate == NULL) _exit(127);
+            if (directory_length == 0u) {
+                memcpy(candidate, executable, executable_length + 1u);
+            } else {
+                memcpy(candidate, entry, directory_length);
+                candidate[directory_length] = '/';
+                memcpy(candidate + directory_length + 1u, executable,
+                       executable_length + 1u);
+            }
+            execv(candidate, arguments);
+            if (errno != ENOENT && errno != ENOTDIR) last_error = errno;
+            free(candidate);
+        }
+        if (separator == NULL) break;
+        entry = separator + 1;
+    }
+    errno = last_error;
+    _exit(127);
+}
+#endif
+
+/* Start an executable with an argv vector and capture only its output pipe. */
+static int safety_process_start(safety_process_t *child, const char *executable,
+                                char *const arguments[]) {
+    if (child == NULL || executable == NULL || arguments == NULL) return 0;
+    child->output = NULL;
+#if defined(_WIN32)
+    child->process = NULL;
+    SECURITY_ATTRIBUTES security;
+    memset(&security, 0, sizeof(security));
+    security.nLength = sizeof(security);
+    security.bInheritHandle = TRUE;
+    HANDLE read_handle = NULL;
+    HANDLE write_handle = NULL;
+    if (!CreatePipe(&read_handle, &write_handle, &security, 0u)) return 0;
+    if (!SetHandleInformation(read_handle, HANDLE_FLAG_INHERIT, 0u)) {
+        CloseHandle(read_handle);
+        CloseHandle(write_handle);
+        return 0;
+    }
+
+    char command[4096] = {0};
+    size_t used = 0u;
+    int command_valid = append_windows_argument(command, sizeof(command),
+                                                  &used, arguments[0]);
+    for (size_t index = 1u; command_valid && arguments[index] != NULL; ++index) {
+        command_valid = append_command_byte(command, sizeof(command), &used, ' ') &&
+            append_windows_argument(command, sizeof(command), &used,
+                                    arguments[index]);
+    }
+    if (!command_valid) {
+        CloseHandle(read_handle);
+        CloseHandle(write_handle);
+        return 0;
+    }
+
+    STARTUPINFOA startup;
+    PROCESS_INFORMATION information;
+    memset(&startup, 0, sizeof(startup));
+    memset(&information, 0, sizeof(information));
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = write_handle;
+    startup.hStdError = write_handle;
+    const BOOL created = CreateProcessA(executable, command, NULL, NULL, TRUE, 0u,
+                                        NULL, NULL, &startup, &information);
+    CloseHandle(write_handle);
+    if (!created) {
+        CloseHandle(read_handle);
+        return 0;
+    }
+    CloseHandle(information.hThread);
+    const int output_fd = _open_osfhandle((intptr_t)read_handle,
+                                          _O_RDONLY | _O_BINARY);
+    if (output_fd < 0) {
+        CloseHandle(read_handle);
+        (void)TerminateProcess(information.hProcess, 127u);
+        (void)WaitForSingleObject(information.hProcess, INFINITE);
+        CloseHandle(information.hProcess);
+        return 0;
+    }
+    child->output = _fdopen(output_fd, "r");
+    if (child->output == NULL) {
+        (void)_close(output_fd);
+        (void)TerminateProcess(information.hProcess, 127u);
+        (void)WaitForSingleObject(information.hProcess, INFINITE);
+        CloseHandle(information.hProcess);
+        return 0;
+    }
+    child->process = information.hProcess;
+    return 1;
+#else
+    child->process = (pid_t)-1;
+    int descriptors[2];
+    if (pipe(descriptors) != 0) return 0;
+    const pid_t process = fork();
+    if (process < 0) {
+        (void)close(descriptors[0]);
+        (void)close(descriptors[1]);
+        return 0;
+    }
+    if (process == 0) {
+        (void)close(descriptors[0]);
+        if (dup2(descriptors[1], STDOUT_FILENO) < 0) _exit(126);
+        (void)close(descriptors[1]);
+        exec_without_shell(executable, arguments);
+    }
+    (void)close(descriptors[1]);
+    child->output = fdopen(descriptors[0], "r");
+    if (child->output == NULL) {
+        (void)close(descriptors[0]);
+        (void)kill(process, SIGTERM);
+        int status;
+        while (waitpid(process, &status, 0) < 0 && errno == EINTR) {}
+        return 0;
+    }
+    child->process = process;
+    return 1;
+#endif
+}
+
+static int safety_process_finish(safety_process_t *child) {
+    if (child == NULL || child->output == NULL) return 0;
+    int success = fclose(child->output) == 0;
+    child->output = NULL;
+#if defined(_WIN32)
+    DWORD status = 127u;
+    if (child->process == NULL ||
+        WaitForSingleObject(child->process, INFINITE) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(child->process, &status) || status != 0u)
+        success = 0;
+    if (child->process != NULL) CloseHandle(child->process);
+    child->process = NULL;
+#else
+    int status = 0;
+    pid_t result;
+    do {
+        result = waitpid(child->process, &status, 0);
+    } while (result < 0 && errno == EINTR);
+    child->process = (pid_t)-1;
+    if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        success = 0;
+#endif
+    return success;
+}
+
 static int process_child_mode(const char *selector) {
     if (selector == NULL || (selector[0] != 'A' && selector[0] != 'B') ||
         selector[1] != '\0')
@@ -1328,33 +1552,32 @@ static int run_fresh_adapter_process(const char *selector, char *line,
     if (safety_executable_path == NULL || selector == NULL || line == NULL ||
         line_capacity == 0u)
         return 0;
-    char command[4096];
-    const int command_size = snprintf(command, sizeof(command),
-        "\"%s\" --process-child %s", safety_executable_path, selector);
-    if (command_size <= 0 || (size_t)command_size >= sizeof(command)) return 0;
-    FILE *child = safety_popen(command, "r");
-    if (child == NULL) return 0;
+    char *arguments[] = {(char *)safety_executable_path, "--process-child",
+                         (char *)selector, NULL};
+    safety_process_t child;
+    if (!safety_process_start(&child, safety_executable_path, arguments)) return 0;
     line[0] = '\0';
+    size_t output_bytes = 0u;
+    int output_valid = 1;
     char buffer[512];
-    while (fgets(buffer, sizeof(buffer), child) != NULL) {
+    while (fgets(buffer, sizeof(buffer), child.output) != NULL) {
+        const size_t length = strlen(buffer);
+        if (length > SAFETY_CHILD_OUTPUT_LIMIT - output_bytes) {
+            output_valid = 0;
+            break;
+        }
+        output_bytes += length;
         if (strncmp(buffer, "SAFETY_PROCESS_RESULT=", 22u) == 0) {
-            const size_t length = strlen(buffer);
             if (length >= line_capacity) {
-                (void)safety_pclose(child);
-                return 0;
+                output_valid = 0;
+                break;
             }
             memcpy(line, buffer, length + 1u);
         }
     }
-    const int child_status = safety_pclose(child);
-#if defined(_WIN32)
-    if (child_status != 0) return 0;
-#else
-    if (child_status == -1 || !WIFEXITED(child_status) ||
-        WEXITSTATUS(child_status) != 0)
-        return 0;
-#endif
-    return line[0] != '\0';
+    if (ferror(child.output)) output_valid = 0;
+    const int child_status_ok = safety_process_finish(&child);
+    return output_valid && child_status_ok && line[0] != '\0';
 }
 
 static int parse_process_result(const char *line, char *selector,
