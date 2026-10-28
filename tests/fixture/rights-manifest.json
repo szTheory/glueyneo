@@ -608,8 +608,8 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 69905,
-        "sha256": "19751d64de1fb379553dabab34a98a4e94c73b4c7a8016b1686f8dd0f59a56c5",
+        "bytes": 70295,
+        "sha256": "166c3a87738ff4c650873d5e8b3412e00952d3d1472f3e3bbc07344199039784",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -624,8 +624,8 @@
       },
       {
         "path": "tests/libretro/test_frontend_registration.py",
-        "bytes": 20110,
-        "sha256": "d6a55f0d961a8761f1e97d8c301ca3fa4bd64411b3b0276b30c8cbd8671da3c8",
+        "bytes": 21147,
+        "sha256": "6aa6e09652321b47155cf015c5f680ae6c4fb14801c14c832b14907168931e34",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."

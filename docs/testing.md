@@ -117,6 +117,14 @@ It requires the already-authorized local content and scene contract and keeps
 state, captures, and the full report in ignored local storage. For example:
 
 ```sh
+# The observer target is deliberately opt-in and is not built by the standard
+# owned-debug preset. Enable it explicitly for this local private route, then
+# build it alongside the native process witness used below:
+cmake --preset owned-debug \
+  -DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON
+cmake --build --preset owned-debug \
+  --target glueyneo_libretro_observed sdk_state_process
+
 python3 tests/libretro/retroarch_smoke.py \
   --retroarch "$GLUEYNEO_RETROARCH_APP" \
   --core build/owned-debug/glueyneo_libretro.dylib \
