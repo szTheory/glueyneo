@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import hashlib
 import io
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 from pathlib import PurePosixPath
+from functools import lru_cache
 import re
 import subprocess
 import sys
@@ -98,6 +100,47 @@ def _security_report_verdict(report: str, *, commit: str) -> tuple[str, int]:
             and fields["threats_open"].isdigit(),
             "independent security report verdict is malformed")
     return fields["verdict"], int(fields["threats_open"])
+
+
+@lru_cache(maxsize=16)
+def _release_source_paths_at_revision(revision: str) -> tuple[str, ...]:
+    """Expand SOURCE_PATHS from the exact mapped source revision's Git tree."""
+    tree_result = subprocess.run(["git", "ls-tree", "-r", "-z", revision], cwd=ROOT,
+                                 capture_output=True, check=False, timeout=60)
+    require(tree_result.returncode == 0, "mapped source revision is unavailable for SOURCE_PATHS closure")
+    tracked_paths: list[str] = []
+    manifest_blob: str | None = None
+    for record in tree_result.stdout.split(b"\0"):
+        if not record:
+            continue
+        try:
+            metadata, raw_path = record.split(b"\t", 1)
+            mode, kind, blob = metadata.decode("ascii").split(" ")
+            path = raw_path.decode("utf-8")
+        except (UnicodeDecodeError, ValueError) as error:
+            raise DeliveryContractError("mapped source Git tree is malformed") from error
+        require(kind == "blob", "mapped source tree contains a non-file SOURCE_PATHS entry")
+        tracked_paths.append(path)
+        if path == "tools/release_manifest.py":
+            manifest_blob = blob
+    require(manifest_blob is not None, "mapped source revision has no release-manifest helper")
+    manifest_result = subprocess.run(["git", "cat-file", "blob", manifest_blob], cwd=ROOT,
+                                     capture_output=True, check=False, timeout=30)
+    require(manifest_result.returncode == 0, "mapped release-manifest helper blob is unavailable")
+    try:
+        module = ast.parse(manifest_result.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, SyntaxError) as error:
+        raise DeliveryContractError("mapped release-manifest helper is malformed") from error
+    roots: object = None
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "SOURCE_PATHS"
+                                                for target in node.targets):
+            roots = ast.literal_eval(node.value)
+            break
+    require(isinstance(roots, (list, tuple)) and roots and all(isinstance(root, str) for root in roots),
+            "mapped release-manifest helper has no literal SOURCE_PATHS closure")
+    return tuple(sorted(path for path in tracked_paths
+                        if any(path == root or path.startswith(root.rstrip("/") + "/") for root in roots)))
 
 
 def workflow_job(name: str) -> str:
@@ -403,6 +446,9 @@ def validate_receipt(receipt: object) -> dict[str, object]:
                     f"source-byte correspondence has an unapproved public transformation at {path}")
     require(mapped_paths == sorted(set(mapped_paths)),
             "source-byte correspondence paths must be unique and sorted")
+    expected_paths = _release_source_paths_at_revision(str(source_map["local_revision"]))
+    require(mapped_paths == list(expected_paths),
+            "source-byte correspondence does not cover the exact expanded SOURCE_PATHS closure")
     require(digest(source_map) == correspondence.get("mapping_sha256") == mapping,
             "source-byte correspondence digest does not bind the path rows")
 
