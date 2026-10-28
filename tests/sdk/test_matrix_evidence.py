@@ -289,8 +289,12 @@ class MvsLaneTests(unittest.TestCase):
         case = json.loads(rows[0])
         self.assertEqual(case["case_id"], "evidence.row-shape-matrix-aggregator")
         self.assertEqual(case["outcome"], "pass")
-        self.assertEqual(case["expected"], "matrix-lane-malformed")
-        self.assertEqual(case["observed"], "matrix-lane-malformed")
+        expected = {"container": "matrix-lanes-missing",
+                    "row": "matrix-lane-malformed",
+                    "empty": "matrix-revision-missing",
+                    "singleton": "matrix-missing-lane"}
+        self.assertEqual(case["expected"], expected)
+        self.assertEqual(case["observed"], expected)
 
     def test_build_matrix_report_preserves_valid_order_and_duplicate_control(self) -> None:
         original = valid_report()["lanes"]

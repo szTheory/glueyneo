@@ -334,6 +334,9 @@ def matrix_lane_from_environment(lane: str, verification: dict[str, Any],
 
 def build_matrix_report(lanes: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate per-job receipts without converting unknowns into support."""
+    require(isinstance(lanes, list), "matrix-lanes-missing", "matrix lanes must be an array")
+    require(all(isinstance(row, dict) for row in lanes), "matrix-lane-malformed",
+            "each lane must be an object")
     rows = sorted(lanes, key=lambda row: row.get("lane", ""))
     durations = [row.get("duration_seconds") for row in rows]
     report = {
@@ -553,8 +556,11 @@ def validate_mvs_importer_identity(importer: Any,
     require(isinstance(importer.get("working_tree_dirty"), bool),
             "importer-identity-malformed", "MVS importer dirty flag must be boolean")
     rows = importer.get("source_files")
-    require(isinstance(rows, list) and rows and
-            rows == sorted(rows, key=lambda row: row.get("path", "")),
+    require(isinstance(rows, list) and rows,
+            "importer-identity-order", "MVS importer source rows must be present and sorted")
+    require(all(isinstance(row, dict) for row in rows), "importer-identity-malformed",
+            "MVS importer source rows must be objects")
+    require(rows == sorted(rows, key=lambda row: row.get("path", "")),
             "importer-identity-order", "MVS importer source rows must be present and sorted")
     paths = [row.get("path") for row in rows]
     require(len(paths) == len(set(paths)), "duplicate-identity-row",
@@ -568,6 +574,10 @@ def validate_mvs_importer_identity(importer: Any,
             "importer-identity-malformed", "MVS importer source rows need positive sizes and SHA-256 digests")
     require(sha256_bytes(canonical_bytes(rows)) == importer.get("source_sha256"),
             "importer-identity-mismatch", "MVS importer source digest does not match its file inventory")
+    require(isinstance(relevant_rows, list), "identity-malformed",
+            "relevant source identity rows must be an array")
+    require(all(isinstance(row, dict) for row in relevant_rows), "identity-malformed",
+            "relevant source identity rows must be objects")
     relevant_by_path = {row.get("path"): row for row in relevant_rows}
     require(all(relevant_by_path.get(row["path"]) == row for row in rows),
             "importer-identity-mismatch",
@@ -584,12 +594,19 @@ def validate_identity(identity: Any, expected: dict[str, Any] | None = None) -> 
     require(isinstance(identity.get("working_tree_dirty"), bool), "identity-malformed", "dirty flag must be boolean")
     require(identity.get("unity_pin") == UNITY_PIN, "identity-mismatch", "Unity immutable pin differs")
     unity_files = identity.get("unity_files")
-    require(isinstance(unity_files, list) and unity_files == sorted(unity_files, key=lambda r: r.get("path", "")),
+    require(isinstance(unity_files, list), "identity-order", "Unity identity rows must be present and sorted")
+    require(all(isinstance(row, dict) for row in unity_files), "identity-malformed",
+            "Unity identity rows must be objects")
+    require(unity_files == sorted(unity_files, key=lambda r: r.get("path", "")),
             "identity-order", "Unity identity rows must be present and sorted")
     require({row.get("path"): row.get("sha256") for row in unity_files} == UNITY_FILES,
             "identity-mismatch", "Unity source or notice digest differs")
     rows = identity.get("relevant_source_files")
-    require(isinstance(rows, list) and rows and rows == sorted(rows, key=lambda r: r.get("path", "")),
+    require(isinstance(rows, list) and rows,
+            "identity-order", "relevant source identity rows must be nonempty and sorted")
+    require(all(isinstance(row, dict) for row in rows), "identity-malformed",
+            "relevant source identity rows must be objects")
+    require(rows == sorted(rows, key=lambda r: r.get("path", "")),
             "identity-order", "relevant source identity rows must be nonempty and sorted")
     paths = [row.get("path") for row in rows]
     require(len(paths) == len(set(paths)), "duplicate-identity-row", "relevant source identity contains duplicate paths")
@@ -603,7 +620,11 @@ def validate_identity(identity: Any, expected: dict[str, Any] | None = None) -> 
         require(re.fullmatch(r"[0-9a-f]{64}", str(identity.get(field, ""))) is not None,
                 "identity-malformed", f"{field} is not SHA-256")
     artifacts = identity.get("runtime_artifacts")
-    require(isinstance(artifacts, list) and artifacts and artifacts == sorted(artifacts, key=lambda r: r.get("path", "")),
+    require(isinstance(artifacts, list) and artifacts,
+            "identity-order", "runtime artifact rows must be nonempty and sorted")
+    require(all(isinstance(row, dict) for row in artifacts), "identity-malformed",
+            "runtime artifact rows must be objects")
+    require(artifacts == sorted(artifacts, key=lambda r: r.get("path", "")),
             "identity-order", "runtime artifact rows must be nonempty and sorted")
     artifact_paths = [row.get("path") for row in artifacts]
     require(len(artifact_paths) == len(set(artifact_paths)), "duplicate-identity-row", "runtime artifact identity contains duplicate paths")
