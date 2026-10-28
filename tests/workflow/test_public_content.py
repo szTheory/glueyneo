@@ -45,6 +45,16 @@ class PublicContentTests(unittest.TestCase):
         self.assertIn("release-please-config.json", content.REPOSITORY_PATHS)
         self.assertNotIn(".github/workflows", content.SOURCE_PATHS)
 
+    def test_complete_current_inventory_matches_current_candidate_paths(self) -> None:
+        paths = content._git_source_paths(ROOT)
+        actual = {
+            path for path in paths
+            if content._is_rights_candidate(path)
+        }
+        inventory = content.load_rights_inventory(ROOT)
+        declared = {item["path"] for item in inventory["items"]}
+        self.assertEqual(declared, actual)
+
     def test_public_content_cli_accepts_all_history_as_option_value(self) -> None:
         with tempfile.TemporaryDirectory(prefix="public-content-cli-") as temp:
             root = Path(temp)
