@@ -606,19 +606,21 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
                 raise AssertionError(f"source size canonical encoding changed at {size}")
             canonical_rows.append({"size": size, "sha256": evidence.sha256_bytes(encoded)})
         invalid = []
-        for size in (0, -1):
+        invalid_sizes = (("zero", 0), ("negative", -1),
+                         ("boolean", True), ("fraction", 1.5))
+        for label, size in invalid_sizes:
             manifest = copy.deepcopy(original)
             manifest["source_inputs"][0]["bytes"] = size
             invalid.append(expect_rejection(
-                f"{case_id}.{size}", lambda manifest=manifest: evidence.validate_manifest_document(manifest),
+                f"{case_id}.{label}", lambda manifest=manifest: evidence.validate_manifest_document(manifest),
                 "manifest-identity"))
         return {"case_id": case_id, "outcome": "pass",
                 "assertions": len(sizes) * 2 + sum(row["assertions"] for row in invalid),
-                "expected": {"positive_sizes": sizes, "zero": "manifest-identity",
-                             "negative": "manifest-identity"},
+                "expected": {"positive_sizes": sizes,
+                             "non_positive_or_non_integer": "manifest-identity"},
                 "observed": {"positive_sizes": [row["size"] for row in canonical_rows],
                              "canonical_digests": [row["sha256"] for row in canonical_rows],
-                             "zero": "manifest-identity", "negative": "manifest-identity"}}
+                             "non_positive_or_non_integer": "manifest-identity"}}
 
     def canonical_preservation() -> dict[str, Any]:
         manifest_path = ROOT / evidence.MANIFEST_PATH
@@ -630,7 +632,7 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
             raise AssertionError("frozen SDK receipt bytes changed")
         manifest = evidence.load_canonical_json(manifest_bytes, label="fixture manifest")
         canonical_before = evidence.canonical_bytes(manifest)
-        if canonical_before + b"\n" != manifest_bytes:
+        if canonical_before != manifest_bytes:
             raise AssertionError("valid manifest is not in its existing canonical byte representation")
         evidence.validate_manifest_document(manifest)
         if evidence.canonical_bytes(manifest) != canonical_before:
@@ -838,6 +840,8 @@ class EvidenceManifestRowShapeTests(unittest.TestCase):
         self.assertTrue(callable(validate_inventory),
                         "verify_sdk must expose its exact evidence-control inventory gate")
         validate_inventory(list(cases()), expected_cases, expected_ids)
+        actual_ids = {key: case()["case_id"] for key, case in cases().items()}
+        self.assertEqual(actual_ids, expected_ids)
         with self.assertRaises(verifier.VerificationError):
             validate_inventory(list(cases())[:-1], expected_cases, expected_ids)
         with self.assertRaises(verifier.VerificationError):
@@ -854,8 +858,12 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--case", choices=sorted(cases()))
     group.add_argument("--all", action="store_true")
+    group.add_argument("--list", action="store_true")
     args = parser.parse_args()
     selected = cases()
+    if args.list:
+        print("SDK_EVIDENCE_INVENTORY " + json.dumps(sorted(selected)))
+        return 0
     try:
         names = list(selected) if args.all else [args.case]
         results = []

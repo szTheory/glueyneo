@@ -183,6 +183,7 @@ PACKAGE_CASES = {
 EVIDENCE_CASES = {
     "legacy_identity": "sdk_evidence_legacy_identity",
     "stale_mvs_importer_source": "sdk_evidence_stale_mvs_importer_source",
+    "mvs_diagnostic_source_closure": "sdk_evidence_mvs_diagnostic_source_closure",
     "missing_identity": "sdk_evidence_missing_identity",
     "malformed": "sdk_evidence_malformed",
     "duplicate_key": "sdk_evidence_duplicate_key",
@@ -197,6 +198,18 @@ EVIDENCE_CASES = {
     "erased_failure": "sdk_evidence_erased_failure",
     "spoofed_outcome": "sdk_evidence_spoofed_outcome",
     "mixed_artifacts": "sdk_evidence_mixed_artifacts",
+    "row_shape_matrix_aggregator": "sdk_evidence_row_shape_matrix_aggregator",
+    "row_shape_identity_source": "sdk_evidence_row_shape_identity_source",
+    "row_shape_identity_unity": "sdk_evidence_row_shape_identity_unity",
+    "row_shape_identity_artifact": "sdk_evidence_row_shape_identity_artifact",
+    "row_shape_importer_source": "sdk_evidence_row_shape_importer_source",
+    "row_shape_manifest_source": "sdk_evidence_row_shape_manifest_source",
+    "row_shape_manifest_dependency": "sdk_evidence_row_shape_manifest_dependency",
+    "row_shape_manifest_dependency_file": "sdk_evidence_row_shape_manifest_dependency_file",
+    "row_shape_manifest_fixture": "sdk_evidence_row_shape_manifest_fixture",
+    "manifest_source_size_precision": "sdk_evidence_manifest_source_size_precision",
+    "canonical_preservation": "sdk_evidence_canonical_preservation",
+    "manifest_erased_failure": "sdk_evidence_manifest_erased_failure",
     "empty_manifest": "sdk_evidence_empty_manifest",
     "empty_ancestry": "sdk_evidence_empty_ancestry",
     "stale_manifest_source": "sdk_evidence_stale_manifest_source",
@@ -205,6 +218,7 @@ EVIDENCE_CASES = {
 EVIDENCE_CASE_IDS = {
     "legacy_identity": "evidence.legacy-identity-without-mvs-importer",
     "stale_mvs_importer_source": "evidence.stale-mvs-importer-source",
+    "mvs_diagnostic_source_closure": "evidence.mvs-diagnostic-source-closure",
     "missing_identity": "evidence.missing-identity",
     "malformed": "evidence.malformed-truncated",
     "duplicate_key": "evidence.duplicate-key",
@@ -219,6 +233,18 @@ EVIDENCE_CASE_IDS = {
     "erased_failure": "evidence.erased-failure",
     "spoofed_outcome": "evidence.spoofed-pass",
     "mixed_artifacts": "evidence.mixed-foreign-artifact",
+    "row_shape_matrix_aggregator": "evidence.row-shape-matrix-aggregator",
+    "row_shape_identity_source": "evidence.row-shape-identity-source",
+    "row_shape_identity_unity": "evidence.row-shape-identity-unity",
+    "row_shape_identity_artifact": "evidence.row-shape-identity-artifact",
+    "row_shape_importer_source": "evidence.row-shape-importer-source",
+    "row_shape_manifest_source": "evidence.row-shape-manifest-source",
+    "row_shape_manifest_dependency": "evidence.row-shape-manifest-dependency",
+    "row_shape_manifest_dependency_file": "evidence.row-shape-manifest-dependency-file",
+    "row_shape_manifest_fixture": "evidence.row-shape-manifest-fixture",
+    "manifest_source_size_precision": "evidence.manifest-source-size-precision",
+    "canonical_preservation": "evidence.canonical-preservation",
+    "manifest_erased_failure": "evidence.manifest-erased-failure",
     "empty_manifest": "evidence.empty-manifest",
     "empty_ancestry": "evidence.empty-oracle-ancestry",
     "stale_manifest_source": "evidence.stale-manifest-source",
@@ -242,6 +268,23 @@ BASELINE_CASE_IDS = {
     "baseline_discarded_sample": "baseline.unexplained-discard",
     "baseline_memory_unsupported": "baseline.unsupported-memory-remains-unsupported",
 }
+
+
+def validate_evidence_case_inventory(actual_keys: list[str],
+                                     expected_cases: dict[str, str],
+                                     expected_ids: dict[str, str]) -> None:
+    """Fail closed if named SDK evidence controls are missing or duplicated."""
+    if len(actual_keys) != len(set(actual_keys)):
+        raise VerificationError("evidence control inventory contains duplicate case keys")
+    case_keys = set(actual_keys)
+    if case_keys != set(expected_cases) or set(expected_cases) != set(expected_ids):
+        raise VerificationError("evidence control inventory differs from the exact expected keys")
+    test_names = list(expected_cases.values())
+    case_ids = list(expected_ids.values())
+    if len(test_names) != len(set(test_names)):
+        raise VerificationError("evidence control inventory contains duplicate CTest names")
+    if len(case_ids) != len(set(case_ids)):
+        raise VerificationError("evidence control inventory contains duplicate case IDs")
 BASELINE_FAILURE_HISTORY = [{
     "attempt": 1,
     "outcome": "fail",
@@ -431,6 +474,21 @@ def run_generated_controls(kind: str) -> tuple[int, int, list[dict[str, Any]], s
     cases = EVIDENCE_CASES if kind == "evidence" else BASELINE_CASES
     expected_ids = EVIDENCE_CASE_IDS if kind == "evidence" else BASELINE_CASE_IDS
     label = "sdk-evidence" if kind == "evidence" else "sdk-baseline-control"
+    if set(EVIDENCE_CASES) & set(BASELINE_CASES):
+        raise VerificationError("evidence and baseline control inventories overlap")
+    expected_all_cases = {**EVIDENCE_CASES, **BASELINE_CASES}
+    expected_all_ids = {**EVIDENCE_CASE_IDS, **BASELINE_CASE_IDS}
+    inventory_output = run([sys.executable, "tests/sdk/test_evidence.py", "--list"], timeout=30).stdout
+    inventory_match = re.search(r"(?m)^SDK_EVIDENCE_INVENTORY (\[.*\])$", inventory_output)
+    if inventory_match is None:
+        raise VerificationError("evidence control inventory listing is missing")
+    try:
+        actual_keys = json.loads(inventory_match.group(1))
+    except json.JSONDecodeError as error:
+        raise VerificationError("evidence control inventory listing is malformed") from error
+    if not isinstance(actual_keys, list) or not all(isinstance(key, str) for key in actual_keys):
+        raise VerificationError("evidence control inventory listing must be a string array")
+    validate_evidence_case_inventory(actual_keys, expected_all_cases, expected_all_ids)
     directory, expected_tests = write_generated_ctest_tree(kind)
     result = run(["ctest", "--test-dir", str(directory), "--verbose", "--output-on-failure",
                   "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label], timeout=120)

@@ -890,27 +890,46 @@ def validate_manifest_document(manifest: Any) -> None:
     require(oracle.get("primary_sources"), "manifest-ancestry", "fixture primary sources are empty")
     require(oracle.get("ancestry"), "manifest-ancestry", "fixture test-oracle ancestry is empty")
     sources = manifest.get("source_inputs")
-    require(isinstance(sources, list) and sources and sources == sorted(sources, key=lambda r: r.get("path", "")),
+    require(isinstance(sources, list) and sources,
+            "manifest-empty", "fixture source inputs are empty or noncanonical")
+    require(all(isinstance(row, dict) for row in sources), "manifest-identity",
+            "fixture source rows must be objects")
+    require(sources == sorted(sources, key=lambda row: row.get("path", "")),
             "manifest-empty", "fixture source inputs are empty or noncanonical")
     source_paths = [row.get("path") for row in sources]
     require(len(source_paths) == len(set(source_paths)), "manifest-identity", "manifest source identities are duplicated")
     require(set(source_paths) == {"tests/sdk/guest_fixture.c", "tests/sdk/guest_fixture.h", "tests/sdk/ORACLE.md"},
             "manifest-identity", "manifest does not bind the full original recipe, interface, and oracle")
     require(all(re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256", ""))) and
-                isinstance(row.get("bytes"), int) and row["bytes"] > 0 for row in sources),
+                isinstance(row.get("bytes"), int) and not isinstance(row.get("bytes"), bool) and
+                row["bytes"] > 0 for row in sources),
             "manifest-identity", "manifest source rows need positive size and SHA-256")
     dependencies = manifest.get("dependencies")
-    require(isinstance(dependencies, list) and len(dependencies) == 1, "manifest-dependency", "manifest must identify the pinned test-only dependency")
+    require(isinstance(dependencies, list), "manifest-dependency",
+            "manifest dependencies must be an array")
+    require(all(isinstance(row, dict) for row in dependencies), "manifest-dependency",
+            "manifest dependency rows must be objects")
+    require(len(dependencies) == 1, "manifest-dependency",
+            "manifest must identify the pinned test-only dependency")
     dependency = dependencies[0]
     require(dependency.get("name") == "Unity" and dependency.get("revision") == UNITY_PIN and
             dependency.get("license") == "MIT", "manifest-dependency", "Unity manifest pin or notice is not immutable")
     unity_records = dependency.get("files")
-    require(isinstance(unity_records, list) and unity_records == sorted(unity_records, key=lambda r: r.get("path", "")),
+    require(isinstance(unity_records, list), "manifest-order",
+            "dependency source and notice rows must be sorted")
+    require(all(isinstance(row, dict) for row in unity_records), "manifest-dependency",
+            "dependency file rows must be objects")
+    require(unity_records == sorted(unity_records, key=lambda row: row.get("path", "")),
             "manifest-order", "dependency source and notice rows must be sorted")
+    unity_paths = [row.get("path") for row in unity_records]
+    require(len(unity_paths) == len(set(unity_paths)), "manifest-dependency",
+            "Unity dependency file inventory contains duplicate paths")
     require({row.get("path"): row.get("sha256") for row in unity_records} == UNITY_FILES,
             "manifest-dependency", "Unity source/license digest inventory is incomplete")
     fixtures = manifest.get("fixtures")
     require(isinstance(fixtures, list) and fixtures, "manifest-empty", "fixture manifest contains no generated outputs")
+    require(all(isinstance(row, dict) for row in fixtures), "manifest-fixture",
+            "fixture rows must be objects")
     require(len(fixtures) == 2 and [item.get("scenario") for item in fixtures] == ["a", "b"],
             "manifest-order", "fixture scenarios must include A then B in canonical order")
     for item in fixtures:
