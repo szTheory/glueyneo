@@ -300,7 +300,7 @@
         "path": "tests/fixture/ORACLE.md",
         "sha256": "0ba1e71d438e794d3647a013ba7ff01ef6bce1351e4734dd2f5bd41741e8f871",
         "bytes": 21659,
-        "source_revision": "f8108fa9bcf588834be321ece6f81cc7610971de",
+        "source_revision": "dea230a6d84910a7f96e5a88c35bcc949a5d85c4",
         "license": "MIT",
         "role": "Oracle ancestry and emulator-only save guest observation contract."
       },
@@ -593,7 +593,7 @@
       {
         "path": "docs/native-save.md",
         "bytes": 27665,
-        "sha256": "fd076d627d7afec4e01517d2283ae9908372005992e2ba3713a65348018dcaba",
+        "sha256": "76c89f9c6e0d43a8e0bbf14e0d6e68107a91c0d2d1ff769813f9bbc7f6c7c456",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
