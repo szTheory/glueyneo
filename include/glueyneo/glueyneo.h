@@ -430,9 +430,11 @@ GN_API gn_status gn_load_mvs_v3(gn_instance *instance,
 GN_API gn_status gn_reset(gn_instance *instance);
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result);
-/* Native diagnostic continuation tracer v1. The maximum capacity is stable for
- * the lifetime of a loaded diagnostic instance and is independent of its
- * current PC/RAM. Capture writes exactly *out_written bytes and leaves the
+/* Native continuation state v1 for the supported diagnostic and source-bound
+ * MVS profiles. Capacity stays stable for the loaded image lifetime and does
+ * not depend on guest progress. Diagnostic capacity is GN_STATE_MAX_SIZE_V1;
+ * MVS capacity is derived from its loaded memory extents and checked CPU/YM
+ * state sizes. Capture writes exactly *out_written bytes and leaves the
  * remaining caller buffer untouched. On a failed capture, a non-aliased valid
  * out_written pointer is set to zero. The size_t count/capacity pointers and
  * sized records must have their natural alignment. detail may be NULL only
@@ -446,8 +448,9 @@ GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
  * cannot be validated. Insufficient capture capacity is rejected before any
  * payload byte is changed. Restore consumes the bytes during the call and
  * retains no caller buffer. Capture/restore never execute the guest, perform
- * I/O, or consult host time. This v1 codec supports only the bounded diagnostic
- * profile; it is not a durable save or MVS snapshot. */
+ * I/O, or consult host time. This is continuation state for the currently
+ * supported source-derived profiles, not a durable backup-RAM save or a
+ * general-purpose MVS game snapshot. */
 GN_API gn_status gn_state_capacity_v1(const gn_instance *instance,
                                       size_t *out_capacity);
 GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
