@@ -54,7 +54,7 @@ T-06-SC deduplicates the same dependency threat in all five plans.
 | T-06-11 | Tampering | Policy/writeback | high | mitigate | Actual A/B historical/hybrid/undo evidence, live-versus-disk equality and fresh neutral guest read-before-write | closed |
 | T-06-12 | Denial of service | Operation overlap | high | mitigate | Prelaunch matrix rejects mixed threaded autosave/state/undo/second writer; separate periodic route | closed |
 | T-06-13 | Repudiation | Periodic-save claim | medium | mitigate | Same live writer PID, changed pre-exit A→B file, fresh consumption and exit-only/missing/wrong-save controls | closed |
-| T-06-14 | Tampering | Raw-save guarantees | medium | accept | Existing D6-07/08/09 acceptance, recorded below; conventional raw interface has explicit weaker guarantees | closed — accepted |
+| T-06-14 | Tampering | Raw-save guarantees | medium | accept | Existing D6-07/08/09 acceptance, recorded below; conventional raw interface has explicit weaker guarantees | closed |
 | T-06-15 | Information disclosure | Private reporting | high | mitigate | Constant mode/validated-status-only CLI receipt in every private main branch; full private report retained; seven synthetic real-main persistence/output regressions independently pass | closed |
 | T-06-16 | Repudiation | Membership/receipts | high | mitigate | Exact CTest JSON membership and selected passing run; omission/rename/empty/source-drift/blocked controls | closed |
 | T-06-17 | Tampering | Contracts/provenance | high | mitigate | Docs mislabel controls, phase-specific source/fixture ancestry, immutable notices and explicit Phase 07 debt | closed |

@@ -173,6 +173,27 @@ twenty sources / 26 mutation controls. Windows process creation remains
 unexercised on this macOS arm64 host. These focused repairs do not change the
 core or require repeating the retained actual private-scene campaign.
 
+## Configured Cross-Phase Regression Gate
+
+The configured `ctest --preset owned-debug` run completed all 112 tests in
+334.89 seconds: 107 passed, five failed. The failed result is retained at
+`build/phase06-regression.log`; it is not relabelled green. Two failures were
+stale source identities in the process/exchange witness binaries. The save
+rights checker found four phase-changed source records needing current byte
+counts, digests and immutable revisions; the owned-CPU inventory found the
+changed CMake digest. The new security register used `closed — accepted` where
+its existing validator accepts the controlled status `closed` (the separate
+`accept` disposition and prior acceptance provenance are retained).
+
+After those metadata repairs and sequential Debug/Release witness rebuilds,
+the exact five failing CTests passed 5/5 in 20.50 seconds:
+`sdk_state_process`, `sdk_state_exchange`, `sdk_save_registration`,
+`planning_security_register_consistency`, and `owned_cpu_inventory_check`.
+The rerun is retained at `build/phase06-regression-repair.log`. No runtime code,
+test oracle, golden output or acceptance criterion was changed for this gate.
+No new 112/112 aggregate is claimed; the original full-run result and targeted
+repair are separate evidence. Phase 07's release-wide inventory debt remains.
+
 ## Validation Audit 2026-10-28
 
 | Metric | Count |

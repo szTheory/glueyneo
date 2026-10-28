@@ -50,8 +50,11 @@ coverage:
       - kind: integration
         ref: "libretro_callback and libretro_audio_contract CTests"
         status: pass
-    human_judgment: true
-    rationale: Adapter tests do not exercise the pinned actual RetroArch configuration or frontend state container.
+      - kind: e2e
+        ref: "06-03-SUMMARY.md actual pinned public-state route and 06-05-SUMMARY.md selected private-state route; reconciled in 06-VALIDATION.md"
+        status: pass
+    human_judgment: false
+    rationale: Initial adapter-only residual was closed by later actual frontend continuation evidence; it never required subjective judgment.
   - id: D2
     description: Loaded MVS SAVE_RAM exposes its retained allocation through successful, rejected, external-copy, repeated-copy, and unload paths.
     requirement: FRONT-02
@@ -59,8 +62,11 @@ coverage:
       - kind: integration
         ref: "libretro_mvs_save_ram_contract (65 TAP assertions; separate P/Q and repeated-copy denominators)"
         status: pass
-    human_judgment: true
-    rationale: Adapter tests do not establish actual frontend retention across a content restart or a real frontend save policy.
+      - kind: e2e
+        ref: "06-04-SUMMARY.md actual sram-policies and periodic-save routes with fresh frontend readers; reconciled in 06-VALIDATION.md"
+        status: pass
+    human_judgment: false
+    rationale: Initial adapter-only residual was closed by later actual frontend policy, writeback and fresh-restart evidence.
 duration: 25min
 completed: 2026-10-27
 status: complete

@@ -258,9 +258,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "3837f123c46032248f72cccb67035e2868a69d206794b9a988a50deeecbf6386",
-        "bytes": 74593,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314",
+        "sha256": "bb82fcde1bad214cd3c72509e1ad0b8187ffb933617b8d5a1a9a5be2e22bbfd8",
+        "bytes": 81710,
+        "source_revision": "513b2de74fdecaa7f5f09843cda591a411b380fc",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -282,9 +282,9 @@
       },
       {
         "path": "src/instance.c",
-        "sha256": "74621ba9f692e1c804b5ada63b5aecd603e046b695369073d568b137c3094cbe",
-        "bytes": 310597,
-        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
+        "sha256": "dc859296c90b6a6167c4b88e326355b990ce84fea7034f9d9d27c826bf11161f",
+        "bytes": 311481,
+        "source_revision": "513b2de74fdecaa7f5f09843cda591a411b380fc",
         "license": "MIT",
         "role": "Owned save implementation and lifecycle semantics."
       },
@@ -292,9 +292,9 @@
         "license": "MIT",
         "role": "Private owner and save state type definitions consumed by the native save implementation and tests.",
         "path": "src/sdk_private.h",
-        "sha256": "8687c54572ebd84abbbcdb66aadf0861560ec333cc7494a83fd01b44750673bf",
-        "bytes": 27079,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314"
+        "sha256": "a827a090eac61d9c0818dcf8f8752a64c8bc586ff251b770c787108315446ee9",
+        "bytes": 27582,
+        "source_revision": "513b2de74fdecaa7f5f09843cda591a411b380fc"
       },
       {
         "path": "tests/fixture/ORACLE.md",
@@ -394,9 +394,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "59e3eb5c2b10c17cd51325a6cf0f5f3934c5249f861514a7739cb8b571c11399",
-        "bytes": 104187,
-        "source_revision": "a1661c18ae8f0133038d74d51db5900bd839a314",
+        "sha256": "d783a8905f0fa1a18b5d999dac23350a3722f0a7343e4baf17267ec500406f71",
+        "bytes": 141105,
+        "source_revision": "513b2de74fdecaa7f5f09843cda591a411b380fc",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
