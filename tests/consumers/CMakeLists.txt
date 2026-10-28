@@ -30,6 +30,17 @@ set_target_properties(glueyneo-installed-cxx PROPERTIES
   CXX_EXTENSIONS NO
 )
 
+# The sanitizer export control uses this separate C++17 consumer to reach the
+# real loaded YM2610 path; the header-only lifecycle smoke above remains small.
+add_executable(glueyneo-installed-cxx-runtime sanitizer_runtime.cpp)
+target_link_libraries(glueyneo-installed-cxx-runtime PRIVATE Glueyneo::glueyneo)
+target_compile_features(glueyneo-installed-cxx-runtime PRIVATE cxx_std_17)
+set_target_properties(glueyneo-installed-cxx-runtime PROPERTIES
+  CXX_STANDARD 17
+  CXX_STANDARD_REQUIRED YES
+  CXX_EXTENSIONS NO
+)
+
 if(NOT DEFINED GLUEYNEO_SOUND_FIXTURE_SOURCE)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/public_sound_guest.c")
     set(GLUEYNEO_SOUND_FIXTURE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/public_sound_guest.c")

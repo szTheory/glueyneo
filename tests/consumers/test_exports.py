@@ -157,6 +157,19 @@ class WindowsRuntimeClosureTests(unittest.TestCase):
 
 
 class SharedExportTests(unittest.TestCase):
+    def test_instrumented_static_export_selects_only_the_sanitizer_runtime(self) -> None:
+        cmake_source = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        sanitizer_function = cmake_source.split(
+            "function(glueyneo_apply_sdk_sanitizer target)", 1)[1].split(
+                "endfunction()", 1)[0]
+        self.assertRegex(
+            sanitizer_function,
+            r'if\(target_type STREQUAL "STATIC_LIBRARY"\).*?'
+            r'target_link_options\(\$\{target\} INTERFACE '
+            r'\$\{GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG\}\)',
+            "instrumented static exports must select only the sanitizer runtime",
+        )
+
     def test_windows_version_is_bound_to_successful_dll_inspection(self) -> None:
         library = Path("glueyneo.dll")
         with mock.patch.object(check_package, "export_inspector",
