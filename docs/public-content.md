@@ -63,7 +63,7 @@ test path requires an affirmative inventory row, regardless of extension or
 whether its bytes look like text. Unknown and extensionless test paths therefore
 fail the exact path-set comparison. The gate also checks that required notices
 appear in source and source archives. Unknown or changed items fail. The current
-source archive contains 114 rights-candidate paths; all 114 have affirmative,
+source archive contains 115 rights-candidate paths; all 115 have affirmative,
 path-specific records. The inventory covers the original MIT diagnostic assets,
 persistence guest, test sources and metadata, plus the Unity subset pinned to upstream commit
 `b6763fbd9cedfacaa89e2ad9fd00d615a234e355`. Game ROMs, BIOS images,
@@ -121,3 +121,10 @@ delivery, refresh source and history scans against the final sanitized source
 identity after all delivery-plan edits, and scan the actual source and SDK
 archives plus any supplied logs. This intermediate source closure does not
 qualify later changes or authorize publishing private local history.
+
+The protected release workflow preserves its bounded source/history/archive
+scan report and producer outputs. After publication, its read-only named
+platform jobs download the public tag assets without credentials, compare the
+actual bytes with the staged manifest, and repeat the offline source and
+relocated SDK consumers. These post-publication observations are bound to the
+same immutable source and archive digests in the delivery receipt.

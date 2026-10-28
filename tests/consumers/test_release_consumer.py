@@ -801,16 +801,33 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
         except release_manifest.ReleaseError as error:
             raise RuntimeError(str(error)) from error
 
+    def cache_values(cache: Path) -> dict[str, str]:
+        values: dict[str, str] = {}
+        for line in cache.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("CMAKE_C_COMPILER_ID:", "CMAKE_C_COMPILER_VERSION:", "CMAKE_GENERATOR:")):
+                key, value = line.split("=", 1)
+                values[key.split(":", 1)[0]] = value
+        return values
+
     with tempfile.TemporaryDirectory(prefix="glueyneo-downloaded-consumer-") as temp_name:
         work = Path(temp_name)
         source_dir = work / "source"
         release_manifest.safe_extract(source_archive, source_dir)
         source_root = source_dir / "glueyneo-source"
         build = work / "offline-build"
+        cases: list[dict[str, str]] = [
+            {"id": "downloaded-assets", "status": "pass",
+             "detail": "all downloaded bytes matched the trusted staged manifest"},
+        ]
         run([cmake, "-S", str(source_root), "-B", str(build), "-DBUILD_TESTING=OFF",
              "-DGLUEYNEO_BUILD_TESTS=OFF", "-DCMAKE_BUILD_TYPE=Release",
              "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"], cwd=source_root)
         run([cmake, "--build", str(build), "--config", "Release", "--parallel", "2"], cwd=source_root)
+        cases.append({"id": "offline-source-build", "status": "pass",
+                      "detail": "the downloaded source archive configured and built offline"})
+        source_toolchain = cache_values(build / "CMakeCache.txt")
+        if not source_toolchain.get("CMAKE_C_COMPILER_ID") or not source_toolchain.get("CMAKE_C_COMPILER_VERSION"):
+            raise RuntimeError("offline source build did not record its C compiler identity")
         guide = run(
             [sys.executable, str(source_root / "tests/consumers/test_example_docs.py"), "--mode", "commands"],
             cwd=source_root, timeout=900,
@@ -818,10 +835,14 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
         if ('"commands_executed": 28' not in guide or '"result_records_checked": 12' not in guide
                 or '"outcome": "pass"' not in guide):
             raise RuntimeError(f"downloaded source archive guide command closure was incomplete: {guide[-4000:]}")
+        cases.append({"id": "guide-command-closure", "status": "pass",
+                      "detail": "28 documented commands and 12 result records passed"})
+        cmake_version = run([cmake, "--version"], cwd=work).splitlines()[0]
 
         sdk_dir = work / "sdk"
         release_manifest.safe_extract(sdk_archive, sdk_dir)
         sdk_root = sdk_dir / f"glueyneo-sdk-{version}"
+        toolchain_builds: list[dict[str, str]] = []
         for variant in ("static", "shared"):
             prefix = sdk_root / variant
             fixture = prefix / "share/glueyneo/diagnostic-original-a.bin"
@@ -831,6 +852,8 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
                                         check=False, timeout=30)
             if diagnostic.returncode:
                 raise RuntimeError(f"relocated {variant} diagnostic failed: {diagnostic.stdout[-4000:]}")
+            cases.append({"id": f"{variant}-diagnostic", "status": "pass",
+                          "detail": "relocated SDK diagnostic accepted the original public fixture"})
             consumer_source = sdk_root / "consumer-example/source"
             consumer_build = work / f"consumer-{variant}"
             run([cmake, "-S", str(consumer_source), "-B", str(consumer_build),
@@ -847,14 +870,36 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
                                       check=False, timeout=30, env=process_env)
             if consumer.returncode or '"outcome":"pass"' not in consumer.stdout:
                 raise RuntimeError(f"relocated {variant} SDK consumer failed: {consumer.stdout[-4000:]}")
-            run_packaged_examples(
+            cases.append({"id": f"{variant}-c-consumer", "status": "pass",
+                          "detail": "compiled installed C consumer passed"})
+            examples = run_packaged_examples(
                 consumer_build, prefix, work / f"examples-{variant}",
                 environment=process_env,
             )
+            cases.append({"id": f"{variant}-continuation", "status": "pass",
+                          "detail": str(examples["continuation"])})
+            cases.append({"id": f"{variant}-portable-persistence", "status": "pass",
+                          "detail": str(examples["portable_persistence"])})
+            host_status = "unsupported" if examples["host_persistence"] == "unsupported" else "pass"
+            cases.append({"id": f"{variant}-host-persistence", "status": host_status,
+                          "detail": "host file-commit route is unsupported on this platform" if host_status == "unsupported"
+                          else "host file persistence committed and reopened in a fresh process"})
+            cache = cache_values(consumer_build / "CMakeCache.txt")
+            if not cache.get("CMAKE_C_COMPILER_ID") or not cache.get("CMAKE_C_COMPILER_VERSION"):
+                raise RuntimeError(f"{variant} installed consumer build did not record its C compiler identity")
+            toolchain_builds.append({"linkage": variant, "compiler_id": cache["CMAKE_C_COMPILER_ID"],
+                                     "compiler_version": cache["CMAKE_C_COMPILER_VERSION"],
+                                     "generator": cache.get("CMAKE_GENERATOR", "unknown")})
         return {"outcome": "pass", "source_commit": commit, "version": version,
                 "platform": platform_name, "variants": ["static", "shared"], "downloaded_byte_verification": "pass",
+                "source_archive_sha256": hashlib.sha256(source_archive.read_bytes()).hexdigest(),
+                "sdk_archive_sha256": hashlib.sha256(sdk_archive.read_bytes()).hexdigest(),
                 "offline_source_rebuild": "pass", "guide_command_closure": "pass",
-                "relocated_consumer": "pass", "packaged_examples": "pass"}
+                "relocated_consumer": "pass", "packaged_examples": "pass", "cases": cases,
+                "toolchain": {"cmake_version": cmake_version, "configuration": "Release",
+                              "source_compiler_id": source_toolchain["CMAKE_C_COMPILER_ID"],
+                              "source_compiler_version": source_toolchain["CMAKE_C_COMPILER_VERSION"],
+                              "builds": toolchain_builds}}
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--verify-downloaded":
@@ -866,10 +911,15 @@ if __name__ == "__main__":
         parser.add_argument("--commit", required=True)
         parser.add_argument("--version", required=True)
         parser.add_argument("--platform")
+        parser.add_argument("--output", type=Path)
         args = parser.parse_args()
-        print(json.dumps(verify_downloaded_release(args.directory, args.manifest,
-                                                   commit=args.commit, version=args.version,
-                                                   platform_name=args.platform),
-                         sort_keys=True, separators=(",", ":")))
+        result = verify_downloaded_release(args.directory, args.manifest,
+                                           commit=args.commit, version=args.version,
+                                           platform_name=args.platform)
+        serialized = json.dumps(result, sort_keys=True, separators=(",", ":"))
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(serialized + "\n", encoding="utf-8")
+        print(serialized)
     else:
         unittest.main(verbosity=2)

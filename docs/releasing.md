@@ -65,9 +65,11 @@ checkout. The installed SDK bundle contains only the example sources, required
 recipes/helpers, CMake consumer project, linked guides and notices. It does not
 claim that the broad repository test tree is an offline consumer suite. These
 local archive checks are not evidence of a new hosted or public release. The
-source archive still fails the complete rights-path inventory, and publication
-remains blocked pending its 07-07 reconciliation. The published v0.2.1 package
-remains diagnostic-only. See the aggregate hosted CI
+07-06 source archive rights-path failure was reconciled in 07-07; the current
+inventory now also includes this plan's delivery-contract test source. Actual
+publication and downloaded public-release qualification remain pending until the
+protected 07-08 route completes. The published v0.2.1 package remains
+diagnostic-only. See the aggregate hosted CI
 measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
 
 For a failed staging or verification run, rerun that workflow run or dispatch
@@ -303,3 +305,28 @@ no-op without claiming a newly tested artifact source. Consumer and publication
 jobs use `!cancelled()` with explicit dependency-result gates so cancellation
 is honored and a deliberately skipped build matrix
 does not suppress verification of reused archives.
+
+## Source-bound producer evidence and final public downloads
+
+Release control records both the workflow commit and the selected versioned
+source commit. A newly created version must identify the exact workflow commit;
+the manifest, build archives, staged consumers and published consumers all bind
+to that immutable source SHA. Release Please remains the only version authority.
+
+Each staged and post-publication platform job retains a producer record with
+the exact manifest rows, observed downloaded archive digests, source and SDK
+digests, 13 named consumer cases, compiler/CMake configuration, linkage, and
+exact workflow/job URLs. The evidence job queries only its own read-only
+Actions job metadata after the consumer processes have exited. It never gives
+that token or publisher credentials to downloaded examples. A second read-only
+matrix anonymously downloads the actual public tag assets after publication,
+revalidates them against the staged manifest, then rebuilds the source offline
+and repeats the static/shared relocated examples on Linux x86_64, macOS arm64,
+and Windows x86_64. The always-run release policy requires this final matrix to
+pass whenever publication is expected.
+
+`tests/consumers/test_delivery_contract.py --mode verify --receipt PATH`
+validates the durable delivery receipt against exact source, manifest, rights,
+review, check, run, job, and positive-case evidence. Local unit controls alone
+do not establish a hosted release, an anonymous public download, or any
+platform result.
