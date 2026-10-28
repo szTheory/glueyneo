@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: planning
-stopped_at: Phase 06 automated verify-work complete; pause before Phase 07 discussion
-last_updated: "2026-10-28T12:57:15.529340Z"
+stopped_at: Phase 07 discussion complete; D7-01–20 captured; pause before gsd-plan-phase 07 --ws cpu-bus-diagnostic-sdk-alpha
+last_updated: "2026-10-28T13:17:23.238Z"
 last_activity: 2026-10-28
-last_activity_desc: Phase 06 automated UAT accepted 12/12; pause before Phase 07 discussion
-state_head: 9327e15557333aa6eb16d37681570049b5f60409
+last_activity_desc: Phase 07 discussion complete; D7-01–20 captured; pause before planning
+state_head: bedabdedd0f365060db69c4a17ce0f314fd3ad70
 progress:
   total_phases: 4
   completed_phases: 3
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-28)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 07 — Usable source-bound SDK delivery; discussion not started
+**Current focus:** Phase 07 — Usable source-bound SDK delivery; discussion complete, ready for planning
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
@@ -33,7 +33,7 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 Phase: 07 — Usable source-bound SDK delivery
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-10-28 — Phase 06 automated UAT accepted 12/12; pause before Phase 07 discussion
+Last activity: 2026-10-28 — Phase 07 discussion complete: D7-01–20 captured; pause before planning
 
 Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
@@ -135,12 +135,13 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 06]: Keep actual private-scene evidence local and source-bound, separate from public fixtures and CI.
 - [Phase 06]: Keep GNST, RASTATE, raw SAVE_RAM, and GNSV as distinct formats and claims.
 - [Phase 06 historical plan/execution decision, superseded by current completion]: Leave FRONT-01, FRONT-02, and FRONT-03 open until phase-level review, security, validation, and goal reconciliation.
+- [Phase 07]: Discussion complete: D7-01–20 in phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md govern two public-only installed C examples, distinct support/compatibility matrices, sanitizer final-link usage and evidence row guards, plus current-public-source delivery through existing protected gates. — User selected all areas and delegated primary-source specialist research and adversarial synthesis. Public guest-consumption oracle, explicit scratch slots, affected writer regressions and shipped-command closure are required. No dependency, implementation or release was added; pause before planning.
 
 ### Pending Todos
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Completed named step: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha`; final executed plan **06-05**, all five plans / eleven tasks complete. Phase 06 is complete: 27/27 goal truths, 16/16 decisions and 12/12 automated UAT deliverables pass; FRONT-01/02/03 are Complete. Validation is Nyquist compliant, all 18 security threats are closed, and independent review repairs remain accepted. Zero required human observations remain. Next named step after user continuation: `$gsd-discuss-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 discussion/planning and shipping have not begun; AUD-02/03 and release-wide inventory remain its work.
+Completed named step: `$gsd-discuss-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`; D7-01–20 capture public-only runnable examples, distinct support matrices, bounded AUD-02/03 repairs and actual public-source/package delivery. Phase 07 is not complete: no plan exists or has executed and EVID-06/BUILD-05/DOC-03/DEL-06 remain pending. Phases 04–06 retain their accepted identities; final previously executed plan is 06-05. Next named step after user continuation: `$gsd-plan-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. No implementation, runtime qualification or shipping occurred in discussion.
 
 ### Blockers/Concerns
 
@@ -165,9 +166,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T12:57:15.529340Z
-Stopped at: Phase 06 automated verify-work complete; pause before Phase 07 discussion
-Resume file: None
+Last session: 2026-10-28T13:16:58.349Z
+Stopped at: Phase 07 discussion complete; D7-01–20 captured; pause before gsd-plan-phase 07 --ws cpu-bus-diagnostic-sdk-alpha
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
