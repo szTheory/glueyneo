@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import PurePosixPath
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -266,13 +268,13 @@ def validate_receipt(receipt: object) -> dict[str, object]:
         require(type(rights.get(field)) is int and rights[field] > 0, f"rights/content evidence omitted positive {field}")
     require(rights.get("candidate_count") == rights.get("rights_rows"), "rights inventory is not complete")
     require(rights.get("report_sha256") == report_sha
-            and rights.get("candidate_count") == rights_report.get("files")
+            and rights.get("candidate_count") == rights_report.get("items")
             and rights.get("archive_count") == coverage.get("archives_supplied")
             and rights.get("log_count") == coverage.get("logs_supplied")
             and rights.get("source_file_count") == counts["source"].get("files")
             and rights.get("source_bytes") == counts["source"].get("bytes"),
             "rights/content denominators differ from the actual producer report")
-    require(type(rights_report.get("files")) is int and rights_report["files"] > 0
+    require(type(rights_report.get("items")) is int and rights_report["items"] > 0
             and isinstance(rights_report.get("inventory_sha256"), str)
             and DIGEST_RE.fullmatch(rights_report["inventory_sha256"]) is not None,
             "rights inventory report is incomplete")
@@ -469,6 +471,61 @@ def _validate_completed_job(jobs: dict[int, dict[str, object]], *, job_id: int,
             f"actual workflow job did not pass under the recorded identity: {name}")
 
 
+def _source_archive_observations(path: Path) -> list[dict[str, object]]:
+    """Hash every safe source-archive file as both SHA-256 bytes and a Git blob."""
+    file_rows: dict[str, dict[str, object]] = {}
+    total_bytes = 0
+    try:
+        archive = tarfile.open(path, mode="r:gz")
+    except (OSError, tarfile.TarError) as error:
+        raise DeliveryContractError("anonymous public source archive is malformed") from error
+    with archive:
+        members = archive.getmembers()
+        require(0 < len(members) <= 50_000, "public source archive member count is empty or excessive")
+        for member in members:
+            name = member.name[:-1] if member.isdir() and member.name.endswith("/") else member.name
+            pure = PurePosixPath(name)
+            require(name and "\\" not in name and "\x00" not in name
+                    and not pure.is_absolute()
+                    and not re.match(r"^[A-Za-z]:", name)
+                    and all(part not in {"", ".", ".."} for part in name.split("/")),
+                    "public source archive contains an unsafe path")
+            require(pure.parts and pure.parts[0] == "glueyneo-source",
+                    "public source archive member has an unexpected root")
+            if member.isdir():
+                continue
+            require(member.isfile() and not member.issym() and not member.islnk()
+                    and member.size >= 0 and member.size <= 64 * 1024 * 1024,
+                    "public source archive contains an oversized, linked or special member")
+            relative = PurePosixPath(*pure.parts[1:]).as_posix()
+            require(relative and relative not in file_rows,
+                    "public source archive contains duplicate or root-only files")
+            total_bytes += member.size
+            require(total_bytes <= 512 * 1024 * 1024,
+                    "public source archive exceeds the total byte limit")
+            stream = archive.extractfile(member)
+            require(stream is not None, "public source archive member bytes are unavailable")
+            sha256 = hashlib.sha256()
+            git_blob = hashlib.sha1(b"blob " + str(member.size).encode("ascii") + b"\0")
+            read_bytes = 0
+            with stream:
+                while block := stream.read(1024 * 1024):
+                    read_bytes += len(block)
+                    require(read_bytes <= member.size,
+                            "public source archive member exceeds its declared size")
+                    sha256.update(block)
+                    git_blob.update(block)
+            require(read_bytes == member.size,
+                    "public source archive member is truncated")
+            file_rows[relative] = {
+                "path": relative,
+                "sha256": sha256.hexdigest(),
+                "public_blob_sha1": git_blob.hexdigest(),
+                "mode": "100755" if member.mode & 0o111 else "100644",
+            }
+    return [file_rows[path] for path in sorted(file_rows)]
+
+
 def validate_live_observations(receipt: object, live: object) -> dict[str, object]:
     """Cross-check a structurally valid receipt against observed GitHub producers and public bytes."""
     result = validate_receipt(receipt)
@@ -530,6 +587,22 @@ def validate_live_observations(receipt: object, live: object) -> dict[str, objec
                 and observed.get("sha") == row["public_blob_sha1"]
                 and observed.get("mode") == row["mode"],
                 f"public Git tree differs from source-byte correspondence at {row['path']}")
+    archive_rows = live.get("public_source_archive")
+    require(isinstance(archive_rows, list), "anonymous public source archive observations are missing")
+    archive_by_path: dict[str, dict[str, object]] = {}
+    for row in archive_rows:
+        require(isinstance(row, dict) and isinstance(row.get("path"), str)
+                and row["path"] not in archive_by_path,
+                "anonymous public source archive observations are malformed or duplicated")
+        archive_by_path[row["path"]] = row
+    require(set(archive_by_path) == {row["path"] for row in mapping_rows},
+            "anonymous public source archive path coverage differs from the source-byte mapping")
+    for row in mapping_rows:
+        observed = archive_by_path[row["path"]]
+        require(observed.get("sha256") == row["public_sha256"]
+                and observed.get("public_blob_sha1") == row["public_blob_sha1"]
+                and observed.get("mode") == row["mode"],
+                f"public source archive bytes differ from source-byte correspondence at {row['path']}")
     require(live.get("current_main_sha") == commit,
             "public main no longer points at the exact delivered source commit")
     require(live.get("tag_commit") == commit,
@@ -854,6 +927,8 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
             expected_path.write_bytes(canonical_json(release["manifest"]))
             public_manifest, public_asset_rows = _download_public_release(
                 public_dir / "assets", expected_path, tag=release["tag"], version=release["version"])
+            public_source_archive_rows = _source_archive_observations(
+                public_dir / "assets" / f"glueyneo-source-{release['version']}.tar.gz")
 
     release_api = _github_api_json(f"repos/{REPOSITORY}/releases/tags/{release['tag']}")
     pr_number = source["pull_request"]["number"]
@@ -888,6 +963,7 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
             "published_manifest_artifact": published_manifest,
             "published_release_artifact": published_release_artifact,
             "anonymous_release_manifest": public_manifest, "anonymous_asset_rows": public_asset_rows,
+            "public_source_archive": public_source_archive_rows,
             "main_protection": main_protection, "ci_run": ci_run,
             "ci_policy_job": ci_policy_job, "ci_aggregate_artifact": ci_aggregate,
             "publisher_authority": {"stage-release": stage_scope, "publish-release": publish_scope}}
@@ -1044,7 +1120,7 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                    "local_source_mapping_sha256": "3" * 64,
                    "public_content_report": {"schema": 1, "outcome": "pass", "findings": [],
                                              "detector_negative_only": True,
-                                             "rights": {"files": 120, "bytes": 9000,
+                                             "rights": {"items": 120,
                                                         "inventory_sha256": "7" * 64},
                                              "coverage": {"history_mode": "selected revision",
                                                           "history_revision": "a" * 40,
@@ -1165,6 +1241,9 @@ def _valid_live_observations(receipt: dict[str, object]) -> dict[str, object]:
         "public_source_tree": [{"path": row["path"], "sha": row["public_blob_sha1"],
                                 "type": "blob", "mode": row["mode"]}
                                for row in receipt["local_publication"]["mapping"]["rows"]],
+        "public_source_archive": [{"path": row["path"], "sha256": row["public_sha256"],
+                                   "public_blob_sha1": row["public_blob_sha1"], "mode": row["mode"]}
+                                  for row in receipt["local_publication"]["mapping"]["rows"]],
     }
 
 
@@ -1197,6 +1276,32 @@ class DeliveryReceiptTests(unittest.TestCase):
         live["public_source_tree"][0]["sha"] = "f" * 40
         with self.assertRaisesRegex(DeliveryContractError, "public Git tree"):
             validate_live_observations(receipt, live)
+        live = _valid_live_observations(receipt)
+        live["public_source_archive"][0]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(DeliveryContractError, "public source archive bytes"):
+            validate_live_observations(receipt, live)
+
+    def test_source_archive_hashes_bytes_as_git_blobs(self) -> None:
+        content = b"public source bytes\n"
+        archive_bytes = io.BytesIO()
+        with tarfile.open(fileobj=archive_bytes, mode="w:gz") as archive:
+            root = tarfile.TarInfo("glueyneo-source/")
+            root.type = tarfile.DIRTYPE
+            root.mode = 0o755
+            archive.addfile(root)
+            member = tarfile.TarInfo("glueyneo-source/README.md")
+            member.mode = 0o644
+            member.size = len(content)
+            archive.addfile(member, io.BytesIO(content))
+        with tempfile.TemporaryDirectory(prefix="delivery-source-archive-") as directory:
+            path = Path(directory) / "source.tar.gz"
+            path.write_bytes(archive_bytes.getvalue())
+            rows = _source_archive_observations(path)
+        self.assertEqual(rows, [{"path": "README.md",
+                                 "sha256": hashlib.sha256(content).hexdigest(),
+                                 "public_blob_sha1": hashlib.sha1(
+                                     b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest(),
+                                 "mode": "100644"}])
 
     def test_local_source_mapping_reads_immutable_revision_bytes(self) -> None:
         revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
