@@ -109,8 +109,11 @@ FRONTEND_PHASE_SOURCE_FILES = (
     ".github/workflows/ci.yml", "CMakeLists.txt",
     "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
+    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
     "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
-    "tests/libretro/test_frontend_replay.py", "tests/libretro/test_retroarch_smoke.py",
+    "tests/libretro/state_safety.c", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
     "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
 )
 FRONTEND_DOC_PATHS = {
@@ -126,12 +129,13 @@ FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
     "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
-    "src/libretro/libretro_core.c",
+    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
     "tests/consumers/check_package.py", "tests/consumers/test_exports.py",
     "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
-    "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
-    "tests/libretro/test_frontend_replay.py", "tests/libretro/test_retroarch_smoke.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
+    "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
     "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
 )
 FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
@@ -826,9 +830,13 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
         raise VerificationError("fixture rights manifest could not be read as JSON") from error
     assertions = validate_frontend_phase_provenance(manifest, root)
     controls = []
-    missing_source = json.loads(json.dumps(manifest))
-    missing_source["frontend_continuation"]["source_files"].pop()
-    controls.append(missing_source)
+    for required_path in FRONTEND_PHASE_SOURCE_FILES:
+        missing_source = json.loads(json.dumps(manifest))
+        missing_source["frontend_continuation"]["source_files"] = [
+            row for row in missing_source["frontend_continuation"]["source_files"]
+            if row.get("path") != required_path
+        ]
+        controls.append(missing_source)
     stale_source = json.loads(json.dumps(manifest))
     stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
     controls.append(stale_source)
@@ -860,6 +868,10 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
 
 def frontend_source_identity(root: Path = ROOT) -> str:
     """Hash the frontend implementation, public harness, build wiring, and verifier sources."""
+    missing = sorted(set(FRONTEND_PHASE_SOURCE_FILES) - set(FRONTEND_SOURCE_PATHS))
+    if missing:
+        raise VerificationError(
+            "frontend source identity omitted phase source(s): " + ", ".join(missing))
     rows = []
     for relative in sorted(FRONTEND_SOURCE_PATHS):
         path = root / relative

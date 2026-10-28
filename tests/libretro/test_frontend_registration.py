@@ -226,6 +226,13 @@ class FrontendRegistrationTests(unittest.TestCase):
         VERIFY.require_frontend_evidence_identity_stable(identity, identity)
         with self.assertRaisesRegex(VERIFY.VerificationError, "sources changed"):
             VERIFY.require_frontend_evidence_identity_stable(identity, "0" * 64)
+        for required_path in VERIFY.FRONTEND_PHASE_SOURCE_FILES:
+            reduced = tuple(path for path in paths if path != required_path)
+            with self.subTest(omitted_identity_source=required_path), \
+                    mock.patch.object(VERIFY, "FRONTEND_SOURCE_PATHS", reduced), \
+                    self.assertRaisesRegex(VERIFY.VerificationError,
+                                           "omitted phase source"):
+                VERIFY.frontend_source_identity(ROOT)
 
     @unittest.skipIf(os.name == "nt", "the regression targets POSIX shell expansion")
     def test_fresh_process_launcher_keeps_shell_metacharacters_literal(self) -> None:
@@ -288,9 +295,13 @@ class FrontendRegistrationTests(unittest.TestCase):
         self.assertGreater(VERIFY.validate_frontend_phase_provenance(manifest, ROOT), 0)
         section = manifest["frontend_continuation"]
         mutations = []
-        missing_source = copy.deepcopy(manifest)
-        missing_source["frontend_continuation"]["source_files"].pop()
-        mutations.append(missing_source)
+        for required_path in VERIFY.FRONTEND_PHASE_SOURCE_FILES:
+            missing_source = copy.deepcopy(manifest)
+            missing_source["frontend_continuation"]["source_files"] = [
+                row for row in missing_source["frontend_continuation"]["source_files"]
+                if row.get("path") != required_path
+            ]
+            mutations.append(missing_source)
         stale_source = copy.deepcopy(manifest)
         stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
         mutations.append(stale_source)

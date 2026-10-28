@@ -615,6 +615,46 @@
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
       },
       {
+        "path": "src/instance.c",
+        "bytes": 311481,
+        "sha256": "dc859296c90b6a6167c4b88e326355b990ce84fea7034f9d9d27c826bf11161f",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "src/libretro/libretro_core.c",
+        "bytes": 41520,
+        "sha256": "5fe8825e12bf19140e0b2c7b28db98d3720da43e2903fc16e2d503613b8f9680",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "src/sdk_private.h",
+        "bytes": 27582,
+        "sha256": "a827a090eac61d9c0818dcf8f8752a64c8bc586ff251b770c787108315446ee9",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/callback_harness.c",
+        "bytes": 75089,
+        "sha256": "3de10d52a032078d43c7dc0cd27c155d87241c3690d20b005763094d2c67ec3d",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/frontend_observer_test.py",
+        "bytes": 7640,
+        "sha256": "eb3e6b532b7652653f34da48385a6d9d7134e9322fcada4df8a1fbeba554add7",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
         "path": "tests/libretro/retroarch_smoke.py",
         "bytes": 393599,
         "sha256": "a2ee8649681ab38113d6d1f23241119503083be395ae7f2bba687523cf374f1d",
@@ -624,8 +664,16 @@
       },
       {
         "path": "tests/libretro/test_frontend_registration.py",
-        "bytes": 21147,
-        "sha256": "6aa6e09652321b47155cf015c5f680ae6c4fb14801c14c832b14907168931e34",
+        "bytes": 21863,
+        "sha256": "abff59e691a24d4c86588d268ec10c96dad190dc891477b92873ae01ee8ff9dc",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/state_safety.c",
+        "bytes": 76618,
+        "sha256": "6d6f0e1f6270035dbfe8303b9168bd4f9645bd3dae72472b8592d9b9a30071b6",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -647,6 +695,14 @@
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
       },
       {
+        "path": "tests/sdk/state_process.c",
+        "bytes": 64804,
+        "sha256": "3ad8df8bf731e61dcdd19626ee1a56fa33e9fe93ea0e745bf124839eabeb44c8",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
         "path": "tools/mvs/frontend_replay.py",
         "bytes": 29932,
         "sha256": "5a8c6d0e0c69ee2ebc29eae091358c1253acb245486c6763d6836517393463af",
@@ -656,8 +712,8 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 139256,
-        "sha256": "c53b79752ada91dffd0962ac5ebd2ffb23257cd83cd8b2cae9fce4a1f149590b",
+        "bytes": 140012,
+        "sha256": "367bf5b171b6c8ba5edaf85c99355cec0b3ed67b05361134271008c3834366a7",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
