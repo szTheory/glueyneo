@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: executing
-stopped_at: Completed 07-06-PLAN.md
-last_updated: "2026-10-28T17:42:46.780Z"
+stopped_at: Completed 07-07-PLAN.md
+last_updated: "2026-10-28T18:20:45.792Z"
 last_activity: 2026-10-28
-last_activity_desc: Phase 07 Plan 07-05 execution complete
-state_head: 9c0fb45f78ec1164219dcf885ec887d8c3c38be2
+last_activity_desc: Phase 07 Plan 07-07 execution complete; current rights closure and provenance reconciled; final sanitized-history refresh remains for Plan 07-08
+state_head: 02840660c536a9f8c515bd90fbcf4838f3e69791
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
-  completed_plans: 26
+  completed_plans: 27
   percent: 75
 ---
 
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 ## Current Position
 
 Phase: 07 (Usable source-bound SDK delivery) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-10-28 — Phase 07 Plan 07-05 execution complete
+Last activity: 2026-10-28 — Phase 07 Plan 07-07 execution complete; current rights closure and provenance reconciled; final sanitized-history refresh remains for Plan 07-08
 
 Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
@@ -73,6 +73,7 @@ Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 | Phase 07 P04 | 37min | 2 tasks | 8 files |
 | Phase 07 P05 | 26min | 2 tasks | 11 files |
 | Phase 07 P06 | 26m | 2 tasks | 13 files |
+| Phase 07 P07 | 35min | 1 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -160,6 +161,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 07]: Keep the release rights scanner fail-closed and reconcile the current source inventory in 07-07.
 - [Phase 07]: Only known documentation file types under docs/ are docs-only; unknown paths run both required CI jobs.
 - [Phase 07]: Require exact integer types for release schema versions so booleans do not pass as version 1.
+- [Phase 07]: Keep the current rights inventory exhaustive and fail-closed at all 114 candidates; each first-party row binds current bytes to a matching HEAD ancestor and notice.
+- [Phase 07]: Keep the 512 MiB history bound and preserve local refs; qualify final history only at the isolated sanitized publication head in 07-08.
+- [Phase 07]: Treat scanner and digest results as byte and coverage evidence, not proof of legal redistribution permission.
 
 ### Pending Todos
 
@@ -190,8 +194,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T17:42:45.991Z
-Stopped at: Completed 07-06-PLAN.md
+Last session: 2026-10-28T18:19:16.378Z
+Stopped at: Completed 07-07-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.

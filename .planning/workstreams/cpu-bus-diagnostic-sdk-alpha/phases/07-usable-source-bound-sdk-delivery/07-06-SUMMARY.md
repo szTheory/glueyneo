@@ -50,9 +50,8 @@ coverage:
     verification:
       - kind: integration
         ref: tests/consumers/test_release_consumer.py#ReleaseConsumerTests.test_release_archive_rebuilds_offline_and_relocates_consumers
-        status: fail
-    human_judgment: true
-    rationale: The archive runtime and guide commands pass, but the final source archive scan still needs affirmative current rights rows for 19 paths owned by 07-07.
+        status: pass
+    human_judgment: false
   - id: D2
     description: Archive limits and release/download identity reject boundary, malformed-row, digest, commit, size, and tamper cases.
     verification:
@@ -117,6 +116,7 @@ The measured plan commit range is four commits, from `78f4f2f48c8304e5d6862619d9
 - **Pass:** exact continuation/persistence CTest lane — 5/5 named cases.
 - **Partial:** the ordinary archive integration completed the offline build, guide commands, relocated consumers, and SDK archive scan, then failed its source archive scan with `rights-path-set`.
 - **Fail, pending 07-07:** python3 tools/verify_sdk.py --suite release-consumer — 21/22 tests pass; the archive integration is the sole failure at the same source `rights-path-set` scanner check. No scanner or rights gate was moved or weakened.
+- **Pass, reconciliation 2026-10-28:** `python3 tests/consumers/test_release_consumer.py` — 22/22; the refreshed 114-path rights inventory passed the actual source archive and SDK archive checks. The original failed result above remains historical evidence.
 - **Unrelated existing failure:** python3 tools/verify_sdk.py --suite matrix stopped before the new example lane because the controls CTest expected `sdk_controls` but observed both `sdk_state_controls` and `sdk_controls`. The example lane was run and verified separately.
 
 The source archive has 114 rights-candidate paths while the current rights inventory declares 95. No declared paths are stale in this archive; the following 19 actual paths have no inventory row:
@@ -159,7 +159,7 @@ The source archive has 114 rights-candidate paths while the current rights inven
 
 ## Issues Encountered
 
-- The full release-consumer acceptance remains pending because the source archive omits rights rows for the 19 paths listed above. The owner is 07-07; reconcile its inventory, rerun the exact release-consumer command, and preserve its new source identity before delivery. Do not mark DEL-06 complete from this plan.
+- The original release-consumer failure is reconciled by the 2026-10-28 22/22 run above after 07-07 closed all 114 current rights-candidate paths. This resolves the archive path-set failure only; final sanitized-source qualification and actual protected delivery remain for 07-08. Do not mark DEL-06 complete from this plan.
 - The broader matrix command also surfaced the pre-existing controls-label mismatch recorded above. It did not prevent the separate exact example CTest lane from passing.
 
 ## User Setup Required
@@ -168,7 +168,7 @@ None.
 
 ## Next Phase Readiness
 
-Plan 07-06 implementation is complete and committed, but Phase 07 remains incomplete. DOC-03 and EVID-06 are complete; DEL-06 remains pending until the 07-07 rights reconciliation and later actual delivery checks. Resume the authorized Phase 07 execution at the next plan after the user continues: `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`.
+Plan 07-06 implementation is complete and committed. Its archive acceptance is now reconciled by 07-07, but Phase 07 remains incomplete. DOC-03 and EVID-06 are complete; DEL-06 remains pending until 07-08 completes final sanitized-source checks and actual protected delivery. After the user continues, the next plan is `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` (07-08).
 
 ---
 *Phase: 07-usable-source-bound-sdk-delivery*
