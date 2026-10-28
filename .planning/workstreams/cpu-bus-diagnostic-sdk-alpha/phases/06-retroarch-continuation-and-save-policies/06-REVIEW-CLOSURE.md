@@ -54,3 +54,20 @@ No new defects were found in the three-file closure diff. The formerly duplicate
 _Reviewed: 2026-10-28T01:06:11Z_  
 _Reviewer: the agent (gsd-code-reviewer)_  
 _Depth: standard_
+
+---
+
+## Scoped Metadata Review — 2026-10-28T01:16:23Z
+
+**Reviewed commit:** `d7e98007f45195264e6dbb6956132954b1127e45`
+**Diff:** `513b2de7..d7e98007`
+**Verdict:** clean for the scoped metadata reconciliation; the prior closure verdict above remains point-in-time and unchanged.
+
+Reviewed the two metadata files and the related Phase 06 coverage, validation, and security reconciliations. The diff contains only those metadata files and three planning artifacts; it changes no runtime, test, or validator source.
+
+- The four Phase 06 save-fixture records with immutable revision `513b2de74fdecaa7f5f09843cda591a411b380fc` (`CMakeLists.txt`, `src/instance.c`, `src/sdk_private.h`, and `tools/verify_sdk.py`) match the byte counts and SHA-256 values from `git show <revision>:<path>`. The owned-CPU inventory's `CMakeLists.txt` fingerprint matches the current file bytes.
+- D1/D2 coverage now cites the later actual frontend state, retained-SRAM policy, and periodic-save evidence. The corresponding 06-03/04/05 summaries retain the concrete routes, while 06-VALIDATION.md keeps the scope and host limits explicit.
+- T-06-14 uses the validator's controlled `closed` status while retaining its `accept` disposition and the existing R-06-01 rationale/provenance. This does not add an acceptance or broaden raw-save guarantees.
+- The original configured run remains recorded as 107 passed and 5 failed out of 112 in 334.89 seconds at `build/phase06-regression.log`. The separate repair log records exactly five passing CTests in 20.50 seconds: `sdk_state_process`, `sdk_state_exchange`, `sdk_save_registration`, `planning_security_register_consistency`, and `owned_cpu_inventory_check`. The failed aggregate remains visible; no 112/112 result is claimed. The targeted rerun follows sequential stale-witness rebuilds and changes no runtime behavior, oracle, golden, or acceptance criterion.
+
+No metadata integrity or gate-weakening issue was found in this scoped diff. This addendum does not change the earlier three-finding disposition or claim overall Phase 06 acceptance.
