@@ -320,3 +320,26 @@ through the exercised process path. They are not a reference to physical MVS
 behavior, a claim about any private game's save feature, or evidence of hardware
 truth. The guest's instructions, input mapping, and output convention are
 fixture semantics; hardware compatibility remains unknown.
+
+## Public persistence guest source provenance
+
+`tests/fixture/public_persistence_guest.c` is the original source recipe for
+the public persistence guest. It constructs the guest program in the BIOS role
+of the synthetic fixture at test time; it does not include a game ROM,
+commercial guest bytes, production firmware, private capture, or saved-state
+payload. `public_sound_guest.c` is the original synthetic base recipe. The
+`public_persistence_fixture` section of `rights-manifest.json` binds both
+source paths to their exact current Git blobs and records affirmative
+repository-MIT rights. Its oracle ancestry is the authored recipe and emulator
+consumer contract only. Passing these assertions does not establish hardware
+truth, production BIOS behavior, or commercial-game behavior.
+
+The example persistence host helper in `examples/persistence_host.[ch]` is a
+Glueyneo Maintainers-owned MIT sample copy derived from
+`tests/sdk/save_host.[ch]` at immutable revision
+`a73a9f543d8743896a5e4b7d2b28d0189f3e94c8`. The `sample_owned_helper` manifest
+section records SHA-256 and byte counts for those origin blobs and for the
+current sample files. A sample helper edit requires maintainers to review its
+drift against the pinned origin and rerun the source-bound checks. This record
+does not claim that the sample and test helper remain textually or behaviorally
+identical.

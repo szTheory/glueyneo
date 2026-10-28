@@ -91,8 +91,10 @@ def result_record(output: str, prefix: str, role: str) -> dict[str, object]:
 
 def blocked_network_environment() -> dict[str, str]:
     env = clean_environment()
+    # The unserved local port makes an accidental network request fail closed.
+    blocked_proxy = "http://localhost:9"
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
-        env[name] = "http://127.0.0.1:9"
+        env[name] = blocked_proxy
     env["NO_PROXY"] = ""
     env["no_proxy"] = ""
     return env

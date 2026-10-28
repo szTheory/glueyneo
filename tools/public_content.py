@@ -26,6 +26,7 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
 MAX_MEMBERS = 50_000
 MAX_HISTORY_OBJECTS = 50_000
+MAX_SOURCE_FILES = 50_000
 BLOCK_SIZE = 1024 * 1024
 SOURCE_PATHS = (
     ".release-please-manifest.json", "CMakeLists.txt", "CMakePresets.json",
@@ -98,9 +99,13 @@ SOURCE_FINDING_DISPOSITIONS = {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in unchanged zlib.h at da607da739fa6047df13e66a2af6b8bec7c2a498",
     },
-    ("tests/libretro/retroarch_smoke.py", "73a2b18afb5e4b29760523796aac300f4889f1831516c77284b87f75d29461e6"): {
+    ("tests/libretro/retroarch_smoke.py", "a2ee8649681ab38113d6d1f23241119503083be395ae7f2bba687523cf374f1d"): {
         "rules": {"machine-identifier"},
         "reason": "serial is a zero-initialized Carbon ProcessSerialNumber local variable, not a host identifier value",
+    },
+    ("tests/consumers/test_example_docs.py", "cf577a320bc9c9178418f112f71298644374cec4a848b55f7cfd9d19a8966450"): {
+        "rules": {"private-url"},
+        "reason": "synthetic localhost port-9 proxy blocks network access in the example-doc test; exact path and bytes are bound",
     },
 }
 # Exact immutable history objects audited as bounded false positives. These
@@ -343,6 +348,8 @@ def _read_regular(path: Path, *, reason_prefix: str = "input") -> bytes:
 
 def scan_tree(root: Path, paths: list[str]) -> dict[str, Any]:
     """Read only the explicitly proposed public tree and fail on links/specials."""
+    if len(paths) > MAX_SOURCE_FILES:
+        raise ContentError("source-count", "public source exceeds the file count limit")
     rows: list[dict[str, Any]] = []
     total = 0
     seen: set[str] = set()
@@ -432,17 +439,19 @@ def _validate_archive_inventory(rows: list[dict[str, Any]], root: Path = ROOT) -
     all_paths: set[str] = set()
     for row in rows:
         path = row["path"]
+        if not isinstance(path, str):
+            raise ContentError("archive-path", "release archive contains an unsafe member path")
         if path.startswith("glueyneo-source/"):
             path = path[len("glueyneo-source/"):]
         all_paths.add(path)
         if _is_rights_candidate(path):
+            if path in normalized:
+                raise ContentError("archive-duplicate", "release archive contains duplicate member names")
             normalized[path] = row
     if not normalized:
         return None
     inventory = load_rights_inventory(root)
-    declared = {item.get("path"): item for item in inventory.get("items", []) if isinstance(item, dict)}
-    if set(normalized) != set(declared):
-        raise ContentError("rights-path-set", "release archive contains unknown or missing fixture/dependency paths")
+    declared = _validated_inventory_items(inventory, set(normalized))
     for path, row in normalized.items():
         item = declared[path]
         if item.get("rights") != "affirmative":
@@ -513,29 +522,38 @@ def scan_archive(path: Path) -> dict[str, Any]:
             "inventory_sha256": sha256_bytes(canonical_bytes([{k: row[k] for k in ("path", "sha256", "bytes")} for row in rows]))}
 
 
-def validate_inventory(inventory: Any, actual: dict[str, bytes]) -> dict[str, Any]:
-    """Require exact path/digest coverage and affirmative item-level rights."""
-    if not isinstance(inventory, dict) or inventory.get("schema") != 1 or not isinstance(inventory.get("items"), list):
+def _validated_inventory_items(inventory: Any, actual_paths: set[str]) -> dict[str, dict[str, Any]]:
+    """Validate inventory structure before building maps or comparing source paths."""
+    if (not isinstance(inventory, dict) or type(inventory.get("schema")) is not int
+            or inventory["schema"] != 1 or not isinstance(inventory.get("items"), list)):
         raise ContentError("rights-schema", "rights inventory schema is invalid")
     declared: dict[str, dict[str, Any]] = {}
     for item in inventory["items"]:
         if not isinstance(item, dict):
             raise ContentError("rights-schema", "rights inventory item is malformed")
         path = item.get("path")
-        if not isinstance(path, str) or path in declared or PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts:
+        if (not isinstance(path, str) or not path or path.startswith("-") or "\\" in path or
+                "\x00" in path or path in declared or PurePosixPath(path).is_absolute() or
+                any(part in {"", ".", ".."} for part in path.split("/"))):
             raise ContentError("rights-path", "rights inventory contains an unsafe or duplicate path")
         declared[path] = item
         if item.get("rights") != "affirmative":
             raise ContentError("rights-unknown", "shipped item lacks affirmative redistribution evidence")
-        if not all(isinstance(item.get(key), str) and item[key] for key in
+        if not all(isinstance(item.get(key), str) and item[key].strip() for key in
                    ("kind", "license", "provenance", "source_revision", "notice")):
             raise ContentError("rights-record", "shipped item is missing its license, provenance, or notice")
         if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", item["source_revision"]) is None:
             raise ContentError("rights-record", "source revision must be an immutable Git object ID")
-        if re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))) is None:
+        if not isinstance(item.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None:
             raise ContentError("rights-record", "shipped item digest is malformed")
-    if set(declared) != set(actual):
+    if set(declared) != actual_paths:
         raise ContentError("rights-path-set", "shipped content differs from the exact rights inventory")
+    return declared
+
+
+def validate_inventory(inventory: Any, actual: dict[str, bytes]) -> dict[str, Any]:
+    """Require exact path/digest coverage and affirmative item-level rights."""
+    declared = _validated_inventory_items(inventory, set(actual))
     for path, data in actual.items():
         if sha256_bytes(data) != declared[path]["sha256"]:
             raise ContentError("rights-digest", "shipped item bytes differ from the rights inventory")
@@ -741,7 +759,9 @@ def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
                                           else "selected revision"),
                          "history_revision": history_revision if history_text is None else None,
                          "history_scope": "objects available in this checkout" if history_text is None else None},
-            "limits": {"file_bytes": MAX_FILE_BYTES, "total_bytes": MAX_TOTAL_BYTES, "archive_members": MAX_MEMBERS}}
+            "limits": {"file_bytes": MAX_FILE_BYTES, "total_bytes": MAX_TOTAL_BYTES,
+                       "archive_members": MAX_MEMBERS, "source_files": MAX_SOURCE_FILES,
+                       "history_objects": MAX_HISTORY_OBJECTS}}
 
 
 def main(argv: list[str] | None = None) -> int:

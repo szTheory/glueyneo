@@ -27,14 +27,18 @@ matched content is never included.
 
 The scanner rejects unreadable inputs, symlinks, multiply linked or non-regular
 files, unsafe/absolute/traversing/duplicate archive members, archive links and
-special files, and limits exceeded before extraction. The current limits are
-64 MiB per file/member, 512 MiB total per input class, 50,000 archive members,
-and 50,000 reachable history objects. History fails closed if a reachable blob
-exceeds these limits. Source paths and archive members are measured before
-scanning. Reports
-include file/member and byte denominators for source, history, logs, and
-archives; zero means that class was not supplied. A missing class remains an
-uncovered class and cannot support a full release-qualification claim.
+special files, and limits exceeded before extraction. Its current bounds are
+64 MiB per file or archive member; 512 MiB total for each source, history,
+captured-log, or individual archive input class; 50,000 source files; 50,000
+archive members per archive; and 50,000 reachable history objects. Git source
+listing is bounded to 30 seconds, history metadata to 60 seconds, object-list
+and object metadata queries to 120 seconds, and streamed object reading to 120
+seconds. History fails closed if a reachable object, blob, aggregate byte
+count, or subprocess limit is exceeded. Source paths and archive members are
+measured before scanning. Reports include file/member and byte denominators for
+source, history, logs, and archives; zero means that class was not supplied. A
+missing class remains an uncovered class and cannot support a full
+release-qualification claim.
 
 The configured detector covers common personal POSIX and Windows paths, email identities,
 machine/serial identifiers, credential assignments, common GitHub/AWS token
@@ -43,8 +47,13 @@ URLs. Home-directory paths are detected when they follow mentions or appear in
 Markdown and parenthesized references. It does not decode arbitrary binary
 formats, discover every credential shape, inspect remote
 services, detect all personal data, or scan unbounded history/log/archive sets.
-The synthetic test addresses, paths and credentials are constructed from pieces
-so the public test sources do not themselves contain the canary values.
+Most synthetic test addresses, paths, and credentials are constructed from
+pieces so source text does not contain complete detector canaries. The
+example-guide offline test explicitly uses `localhost` on unserved port `9` as
+its HTTP proxy so accidental network access fails locally.
+The scanner binds that one `private-url` disposition to the exact test path and
+source digest. A changed file, another source path, a log, or an archive member
+still receives ordinary detection.
 
 The separate rights gate reads the JSON record in
 [`rights-inventory.md`](rights-inventory.md), compares every tracked fixture,
@@ -53,9 +62,10 @@ source files are classified by exact repository-relative paths; every other
 test path requires an affirmative inventory row, regardless of extension or
 whether its bytes look like text. Unknown and extensionless test paths therefore
 fail the exact path-set comparison. The gate also checks that required notices
-appear in source and source archives. Unknown or changed items fail. The
-inventory covers the original MIT diagnostic assets and test metadata, plus the
-Unity subset pinned to upstream commit
+appear in source and source archives. Unknown or changed items fail. The current
+source archive contains 114 rights-candidate paths; all 114 have affirmative,
+path-specific records. The inventory covers the original MIT diagnostic assets,
+persistence guest, test sources and metadata, plus the Unity subset pinned to upstream commit
 `b6763fbd9cedfacaa89e2ad9fd00d615a234e355`. Game ROMs, BIOS images,
 save states, capture files, private corpora, and the experimental Musashi tree
 remain excluded.
@@ -81,6 +91,16 @@ as a third-party emulator dependency, not fixture authorship. The rights rows
 document ownership and source provenance; a digest is an identity record, not
 proof that rights apply or that the binary is a public source asset.
 
+The same rights manifest binds the public persistence guest to its original C
+recipe and the source-derived synthetic fixture it extends. Its expected
+outcomes are emulator-consumer assertions only; they establish neither
+hardware truth nor production BIOS or commercial-game behavior. The example's
+`persistence_host.[ch]` helper is a Glueyneo-owned MIT sample copy derived from
+the pinned `tests/sdk/save_host.[ch]` source at the revision recorded in the
+manifest. The manifest records exact current and origin bytes and requires
+maintainers to review drift against that source when the sample copy changes.
+The provenance record does not claim the two implementations remain identical.
+
 Rights are an evidence question distinct from pattern detection. A digest binds
 bytes to a record; it does not prove ownership, license scope, or permission.
 On 2026-10-06, GitHub reported secret scanning and push protection enabled for
@@ -95,3 +115,9 @@ Phase 03 publication commit map records their corresponding public history
 identities. Locally retained private refs remain outside the publication set;
 scan the explicit publication head with `--history-revision HEAD`. Hosted
 checkouts scan every fetched public ref.
+
+Scanner results describe only the supplied revision and inputs. Before public
+delivery, refresh source and history scans against the final sanitized source
+identity after all delivery-plan edits, and scan the actual source and SDK
+archives plus any supplied logs. This intermediate source closure does not
+qualify later changes or authorize publishing private local history.
