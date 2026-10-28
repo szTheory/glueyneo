@@ -12,10 +12,15 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import urllib.parse
+import urllib.request
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+import release_manifest
 WORKFLOW = ROOT / ".github/workflows/release.yml"
 REPOSITORY = "szTheory/glueyneo"
 PROFILES = ("linux-x86_64", "macos-arm64", "windows-x86_64")
@@ -182,6 +187,9 @@ def _validate_platform_evidence(item: object, *, source: dict[str, object], rele
     base = f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
     require(run.get("repository") == REPOSITORY and run.get("run_url") == base
             and run.get("job_url") == f"{base}/job/{job_id}", "platform evidence URLs are not exact GitHub producer URLs")
+    expected_job = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+    require(run.get("job_name") == f"{expected_job} ({profile})",
+            "platform evidence does not identify its unique named producer job")
     release_run = release.get("run")
     require(isinstance(release_run, dict) and run_id == release_run.get("run_id")
             and attempt == release_run.get("attempt"), "platform evidence belongs to a different workflow run")
@@ -199,7 +207,7 @@ def validate_receipt(receipt: object) -> dict[str, object]:
     require(isinstance(commit, str) and SHA_RE.fullmatch(commit) is not None,
             "source commit must be a full immutable public commit")
     require(workflow_commit == commit, "workflow revision differs from the intended public source commit")
-    require(isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version)
+    require(isinstance(version, str) and release_manifest.VERSION_RE.fullmatch(version) is not None
             and tag == f"v{version}", "source version must come from Release Please tag identity")
     require(source.get("repository") == REPOSITORY and source.get("public_ref") == "refs/heads/main",
             "receipt does not identify the public protected source")
@@ -208,6 +216,19 @@ def validate_receipt(receipt: object) -> dict[str, object]:
             "mutable planning state head cannot substitute for public source commit")
     require(source.get("private_history_included") is False,
             "private development history must be excluded from the public source")
+    pull_request = source.get("pull_request")
+    require(isinstance(pull_request, dict)
+            and type(pull_request.get("number")) is int and pull_request["number"] > 0
+            and pull_request.get("base_ref") == "main"
+            and isinstance(pull_request.get("head_commit"), str)
+            and SHA_RE.fullmatch(pull_request["head_commit"]) is not None
+            and pull_request.get("merge_commit_sha") == commit
+            and isinstance(pull_request.get("tree_sha"), str)
+            and SHA_RE.fullmatch(pull_request["tree_sha"]) is not None
+            and isinstance(pull_request.get("merged_at"), str) and pull_request["merged_at"],
+            "merged protected pull request identity is missing or malformed")
+    require(pull_request.get("url") == f"https://github.com/{REPOSITORY}/pull/{pull_request['number']}",
+            "source pull request URL does not identify this repository")
     refs = source.get("publication_refs")
     require(refs == ["refs/heads/main", f"refs/tags/{tag}"], "public source ref set is not the intended sanitized release set")
     history = source.get("history_scan")
@@ -297,16 +318,43 @@ def validate_receipt(receipt: object) -> dict[str, object]:
     require(isinstance(gates, dict), "current-head release gates are missing")
     review = gates.get("independent_review")
     require(isinstance(review, dict) and review.get("review_type") == "gsd-code-review"
-            and review.get("sha") == commit and review.get("outcome") == "pass",
-            "independent review is not bound to the exact public commit")
-    require(isinstance(review.get("url"), str) and review["url"].startswith("https://github.com/"),
-            "independent review URL is missing")
+            and review.get("sha") == pull_request["head_commit"] and review.get("outcome") == "pass",
+            "independent review is not bound to the exact merged pull request head")
+    require(isinstance(review.get("url"), str)
+            and review.get("url") == pull_request["url"],
+            "independent review URL does not identify the merged source pull request")
     require(isinstance(review.get("report_sha256"), str) and DIGEST_RE.fullmatch(review["report_sha256"]) is not None,
             "independent review report digest is missing")
+    report_text = review.get("report")
+    require(isinstance(report_text, str) and report_text.strip()
+            and hashlib.sha256(report_text.encode("utf-8")).hexdigest() == review["report_sha256"],
+            "independent review report bytes do not match the cited digest")
+    require(f"reviewed_commit: {review.get('sha')}" in report_text,
+            "independent review report does not name its exact reviewed commit")
+    security = gates.get("independent_security_review")
+    require(isinstance(security, dict) and security.get("review_type") == "gsd-security-audit"
+            and security.get("sha") == pull_request["head_commit"] and security.get("outcome") == "pass"
+            and security.get("url") == pull_request["url"],
+            "independent security review is not bound to the exact merged pull request head")
+    require(isinstance(security.get("report"), str) and security["report"].strip()
+            and hashlib.sha256(security["report"].encode("utf-8")).hexdigest() == security.get("report_sha256")
+            and f"reviewed_commit: {security.get('sha')}" in security["report"],
+            "independent security review report is missing or stale")
     findings = review.get("findings")
-    require(isinstance(findings, list) and all(isinstance(item, dict)
-            and item.get("status") in {"resolved", "dispositioned"} for item in findings),
-            "independent review contains an unresolved finding")
+    require(isinstance(findings, list), "independent review findings must be an explicit list")
+    for index, finding in enumerate(findings):
+        require(isinstance(finding, dict), f"independent review finding {index} is malformed")
+        status = finding.get("status")
+        if status == "resolved":
+            evidence = finding.get("evidence")
+            require(isinstance(evidence, str) and evidence.strip(),
+                    f"resolved independent review finding {index} lacks evidence")
+        else:
+            require(status == "dispositioned", f"independent review finding {index} is unresolved")
+            disposition, evidence = finding.get("disposition"), finding.get("evidence")
+            require(isinstance(disposition, str) and disposition.strip()
+                    and isinstance(evidence, str) and evidence.strip(),
+                    f"dispositioned independent review finding {index} lacks disposition evidence")
     checks = gates.get("required_checks")
     require(isinstance(checks, dict) and checks.get("sha") == commit and checks.get("outcome") == "pass"
             and checks.get("strict_current_head") is True,
@@ -318,6 +366,21 @@ def validate_receipt(receipt: object) -> dict[str, object]:
             and isinstance(checks.get("job_url"), str) and checks["job_url"].startswith(checks["run_url"] + "/job/"),
             "required-check run/job URLs are missing")
     require(gates.get("source_event") == "push-main", "a pull-request event cannot stand in for protected release source")
+    authority = gates.get("publisher_authority")
+    require(isinstance(authority, dict) and set(authority) == {"stage-release", "publish-release"},
+            "scoped publisher authority observations are missing")
+    for job_name, item in authority.items():
+        require(isinstance(item, dict) and item.get("schema_version") == 1
+                and item.get("outcome") == "pass"
+                and item.get("kind") == "effective-token-repository-scope"
+                and item.get("repository") == REPOSITORY and item.get("repository_count") == 1
+                and item.get("source_revision") == commit
+                and item.get("run_id") == str(release_run["run_id"])
+                and item.get("job") == job_name
+                and isinstance(item.get("installation_id"), str)
+                and item["installation_id"].isdigit()
+                and item.get("installation_wide_grant") == "not inspected",
+                f"scoped App authority producer evidence is incomplete: {job_name}")
     require(gates.get("live_fork_trial") == "not-claimed",
             "an owner pull request cannot be represented as a live first-time-fork trial")
 
@@ -337,6 +400,393 @@ def validate_receipt(receipt: object) -> dict[str, object]:
             "rights source archive digest differs from release bytes")
     return {"status": "pass", "source_commit": commit, "version": version,
             "platform_rows": len(evidence), "case_rows": len(evidence) * len(CASE_IDS)}
+
+
+def _job_id_from_url(value: object) -> int:
+    require(isinstance(value, str), "GitHub job URL is missing")
+    match = re.fullmatch(rf"https://github\.com/{re.escape(REPOSITORY)}/actions/runs/[1-9][0-9]*/job/([1-9][0-9]*)", value)
+    require(match is not None, "GitHub job URL does not identify this repository")
+    return int(match.group(1))
+
+
+def _validate_completed_job(jobs: dict[int, dict[str, object]], *, job_id: int,
+                            name: str, url: str) -> None:
+    job = jobs.get(job_id)
+    require(isinstance(job, dict), f"actual workflow job is missing: {name}")
+    require(job.get("name") == name and job.get("html_url") == url
+            and job.get("status") == "completed" and job.get("conclusion") == "success",
+            f"actual workflow job did not pass under the recorded identity: {name}")
+
+
+def validate_live_observations(receipt: object, live: object) -> dict[str, object]:
+    """Cross-check a structurally valid receipt against observed GitHub producers and public bytes."""
+    result = validate_receipt(receipt)
+    require(isinstance(live, dict), "live GitHub/release observations are missing")
+    source = receipt["source"]
+    release = receipt["release"]
+    commit = source["commit"]
+    run_identity = release["run"]
+    run_id = run_identity["run_id"]
+    run = live.get("release_run")
+    require(isinstance(run, dict) and type(run.get("id")) is int
+            and run.get("id") == run_identity.get("run_id")
+            and run.get("run_attempt") == run_identity.get("attempt")
+            and run.get("head_sha") == commit and run.get("head_branch") == "main"
+            and run.get("event") == "push" and run.get("status") == "completed"
+            and run.get("conclusion") == "success"
+            and run.get("path", "").split("@", 1)[0] == ".github/workflows/release.yml"
+            and isinstance(run.get("repository"), dict)
+            and run["repository"].get("full_name") == REPOSITORY,
+            "published producer run is not a successful current-source main push")
+    expected_run_url = f"https://github.com/{REPOSITORY}/actions/runs/{run_identity['run_id']}"
+    require(run.get("html_url") == expected_run_url and run_identity.get("run_url") == expected_run_url,
+            "release producer run URL differs from the observed workflow")
+    pull_request_identity = source["pull_request"]
+    live_pr = live.get("pull_request")
+    require(isinstance(live_pr, dict)
+            and live_pr.get("number") == pull_request_identity["number"]
+            and live_pr.get("html_url") == pull_request_identity["url"]
+            and live_pr.get("state") == "closed" and live_pr.get("merged") is True
+            and isinstance(live_pr.get("merged_at"), str)
+            and live_pr.get("merged_at") == pull_request_identity["merged_at"]
+            and isinstance(live_pr.get("base"), dict)
+            and live_pr["base"].get("ref") == "main"
+            and isinstance(live_pr.get("head"), dict)
+            and live_pr["head"].get("sha") == pull_request_identity["head_commit"]
+            and live_pr.get("merge_commit_sha") == commit,
+            "public GitHub pull request does not prove the reviewed source was merged to main")
+    head_commit = live.get("pull_request_head_commit")
+    merge_commit = live.get("pull_request_merge_commit")
+    require(isinstance(head_commit, dict) and isinstance(merge_commit, dict)
+            and isinstance(head_commit.get("commit"), dict) and isinstance(merge_commit.get("commit"), dict)
+            and isinstance(head_commit["commit"].get("tree"), dict)
+            and isinstance(merge_commit["commit"].get("tree"), dict)
+            and head_commit["commit"]["tree"].get("sha") == pull_request_identity["tree_sha"]
+            and merge_commit["commit"]["tree"].get("sha") == pull_request_identity["tree_sha"],
+            "reviewed pull request tree differs from the exact public release source tree")
+    require(live.get("current_main_sha") == commit,
+            "public main no longer points at the exact delivered source commit")
+    require(live.get("tag_commit") == commit,
+            "public release tag does not resolve to the exact delivered source commit")
+
+    jobs_value = live.get("release_jobs")
+    require(isinstance(jobs_value, list), "release workflow job observations are missing")
+    jobs: dict[int, dict[str, object]] = {}
+    for job in jobs_value:
+        require(isinstance(job, dict) and type(job.get("id")) is int and job["id"] > 0,
+                "release workflow job observation is malformed")
+        require(job["id"] not in jobs, "release workflow contains duplicate job identities")
+        jobs[job["id"]] = job
+    publisher_id = _job_id_from_url(run_identity.get("publish_job_url"))
+    _validate_completed_job(jobs, job_id=publisher_id, name="publish-release",
+                            url=run_identity["publish_job_url"])
+    platform_evidence = receipt["platform_evidence"]
+    expected_job_ids = {publisher_id}
+    observed_platforms = live.get("platform_artifacts")
+    require(isinstance(observed_platforms, dict), "downloaded platform producer artifacts are missing")
+    for item in platform_evidence:
+        distribution, profile = item["distribution"], item["platform"]
+        job = item["run"]
+        job_id = job["job_id"]
+        require(job_id not in expected_job_ids, "multiple platform records reuse one GitHub job identity")
+        expected_job_ids.add(job_id)
+        _validate_completed_job(jobs, job_id=job_id, name=job["job_name"], url=job["job_url"])
+        rows = observed_platforms.get(distribution)
+        require(isinstance(rows, dict) and rows.get(profile) == item,
+                f"receipt platform evidence differs from the uploaded {distribution} producer artifact for {profile}")
+    require(expected_job_ids.issubset(set(jobs)), "one or more recorded producer jobs were not observed")
+
+    report = source.get("public_content_report")
+    require(live.get("public_content_report_artifact") == report,
+            "receipt public-content report differs from the uploaded scanner artifact")
+    require(live.get("staged_manifest_artifact") == release.get("manifest")
+            and live.get("published_manifest_artifact") == release.get("manifest"),
+            "workflow producer manifests differ from the released manifest")
+    published_artifact = live.get("published_release_artifact")
+    release_api = live.get("release_api")
+    require(isinstance(published_artifact, dict) and isinstance(release_api, dict)
+            and published_artifact.get("tag_name") == release.get("tag")
+            and published_artifact.get("draft") is False
+            and published_artifact.get("html_url") == release.get("url")
+            and release_api.get("tag_name") == release.get("tag")
+            and release_api.get("draft") is False
+            and release_api.get("html_url") == release.get("url")
+            and release_api.get("published_at") == release.get("published_at"),
+            "published-release producer artifact differs from the public release API")
+    require(live.get("anonymous_release_manifest") == release.get("manifest"),
+            "anonymous public release-manifest bytes differ from the protected producer manifest")
+    rows = _asset_rows(release.get("manifest"), commit=commit, version=release["version"])
+    expected_asset_rows = {row["name"]: row for row in rows}
+    actual_asset_rows = live.get("anonymous_asset_rows")
+    require(isinstance(actual_asset_rows, list), "anonymous public asset byte observations are missing")
+    by_name: dict[str, object] = {}
+    for row in actual_asset_rows:
+        require(isinstance(row, dict) and isinstance(row.get("name"), str)
+                and row["name"] not in by_name, "anonymous public asset observation is malformed or duplicated")
+        by_name[row["name"]] = row
+    require(set(by_name) == set(expected_asset_rows) | {"release-manifest.json"},
+            "anonymous public asset names differ from the complete release inventory")
+    for name, expected in expected_asset_rows.items():
+        require(by_name[name] == expected, f"anonymous downloaded public asset differs from the manifest: {name}")
+    manifest_bytes = canonical_json(release.get("manifest"))
+    manifest_row = by_name["release-manifest.json"]
+    require(manifest_row == {"name": "release-manifest.json", "size": len(manifest_bytes),
+                             "sha256": hashlib.sha256(manifest_bytes).hexdigest()},
+            "anonymous downloaded release-manifest bytes differ from the actual protected manifest")
+    assets = release_api.get("assets")
+    require(isinstance(assets, list), "public release API asset inventory is missing")
+    api_assets: dict[str, object] = {}
+    for asset in assets:
+        require(isinstance(asset, dict) and isinstance(asset.get("name"), str)
+                and asset["name"] not in api_assets, "public release API asset inventory is malformed")
+        api_assets[asset["name"]] = asset
+    require(set(api_assets) == set(by_name), "public release API asset names differ from anonymous downloads")
+    for name, row in by_name.items():
+        require(api_assets[name].get("size") == row["size"],
+                f"public release API asset size differs from anonymous bytes: {name}")
+
+    protection = live.get("main_protection")
+    checks_protection = protection.get("required_status_checks") if isinstance(protection, dict) else None
+    admins = protection.get("enforce_admins") if isinstance(protection, dict) else None
+    require(isinstance(checks_protection, dict) and checks_protection.get("strict") is True
+            and "ci-policy" in checks_protection.get("contexts", [])
+            and isinstance(admins, dict) and admins.get("enabled") is True,
+            "current public main protection is not strict with enforced admins and ci-policy")
+    ci = receipt["gates"]["required_checks"]
+    gates = receipt["gates"]
+    ci_run = live.get("ci_run")
+    ci_job = live.get("ci_policy_job")
+    aggregate = live.get("ci_aggregate_artifact")
+    ci_run_id = _job_id_from_url(ci["job_url"])
+    del ci_run_id
+    ci_run_match = re.fullmatch(rf"https://github\.com/{re.escape(REPOSITORY)}/actions/runs/([1-9][0-9]*)", ci["run_url"])
+    require(ci_run_match is not None and isinstance(ci_run, dict)
+            and ci_run.get("id") == int(ci_run_match.group(1))
+            and ci_run.get("head_sha") == commit and ci_run.get("head_branch") == "main"
+            and ci_run.get("event") == "push" and ci_run.get("status") == "completed"
+            and ci_run.get("conclusion") == "success"
+            and ci_run.get("path", "").split("@", 1)[0] == ".github/workflows/ci.yml",
+            "required CI run is not successful for the exact source commit on public main")
+    require(isinstance(ci_job, dict) and ci_job.get("name") == "ci-policy"
+            and ci_job.get("html_url") == ci.get("job_url")
+            and ci_job.get("status") == "completed" and ci_job.get("conclusion") == "success",
+            "required ci-policy job is not the exact successful producer")
+    require(isinstance(aggregate, dict) and aggregate.get("source_revision") == commit
+            and aggregate.get("outcome") == "pass"
+            and aggregate.get("lane_count") == ci.get("lane_count")
+            and aggregate.get("assertion_count") == ci.get("assertion_count"),
+            "required-check counts differ from the uploaded current-source aggregate artifact")
+    authority = gates.get("publisher_authority")
+    actual_authority = live.get("publisher_authority")
+    require(isinstance(authority, dict) and isinstance(actual_authority, dict)
+            and actual_authority == authority,
+            "receipt publisher authority differs from uploaded scoped App evidence")
+    for job_name, scope in authority.items():
+        require(isinstance(scope, dict) and scope.get("run_id") == str(run_id)
+                and scope.get("source_revision") == commit and scope.get("job") == job_name
+                and scope.get("repository_count") == 1 and scope.get("repository") == REPOSITORY,
+                f"observed App token scope is not tied to the exact release producer: {job_name}")
+    return {**result, "live_status": "pass", "run_id": run_identity["run_id"],
+            "verified_public_assets": len(by_name), "verified_producer_jobs": len(expected_job_ids),
+            "verified_pull_request": pull_request_identity["number"]}
+
+
+def _github_api_json(endpoint: str) -> object:
+    result = subprocess.run(["gh", "api", endpoint], cwd=ROOT, capture_output=True,
+                           text=True, check=False, timeout=30)
+    require(result.returncode == 0, "read-only GitHub API request failed")
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise DeliveryContractError("read-only GitHub API response is malformed") from error
+
+
+def _download_run_artifact(run_id: int, name: str, destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(["gh", "run", "download", str(run_id), "--repo", REPOSITORY,
+                             "--name", name, "--dir", str(destination)], cwd=ROOT,
+                            capture_output=True, text=True, check=False, timeout=120)
+    require(result.returncode == 0, f"required GitHub producer artifact is unavailable: {name}")
+
+
+def _artifact_json(directory: Path, filename: str) -> object:
+    matches = [path for path in directory.rglob(filename) if path.is_file() and not path.is_symlink()]
+    require(len(matches) == 1, f"producer artifact is missing or duplicates {filename}")
+    path = matches[0]
+    require(path.stat().st_size <= 16 * 1024 * 1024,
+            f"producer artifact JSON exceeds the evidence size limit: {filename}")
+    return _read_json(path)
+
+
+def _download_public_release(directory: Path, manifest_path: Path, *, tag: str,
+                             version: str) -> tuple[dict[str, object], list[dict[str, object]]]:
+    require(release_manifest.VERSION_RE.fullmatch(version) is not None and tag == f"v{version}",
+            "public release tag/version is malformed or inconsistent")
+    import release_state
+    manifest = _read_json(manifest_path)
+    rows = _asset_rows(manifest, commit=str(manifest.get("source_commit")), version=version)
+    directory.mkdir(parents=True, exist_ok=True)
+    urls = [f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
+            for name in ("release-manifest.json", *(row["name"] for row in rows))]
+    asset_rows: list[dict[str, object]] = []
+    for url, name in zip(urls, ["release-manifest.json", *(str(row["name"]) for row in rows)], strict=True):
+        destination = directory / name
+        maximum = 2 * 1024 * 1024 if name == "release-manifest.json" else next(
+            int(row["size"]) for row in rows if row["name"] == name)
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "Glueyneo-release-verifier"})
+            with urllib.request.urlopen(request, timeout=120) as response, destination.open("xb") as output:
+                host = urllib.parse.urlparse(response.geturl()).hostname or ""
+                require(host == "github.com" or host.endswith(".githubusercontent.com"),
+                        "anonymous release download followed an unexpected host redirect")
+                total = 0
+                digest_value = hashlib.sha256()
+                while True:
+                    block = response.read(1024 * 1024)
+                    if not block:
+                        break
+                    total += len(block)
+                    require(total <= maximum, f"anonymous release asset exceeds its expected size: {name}")
+                    output.write(block)
+                    digest_value.update(block)
+        except (OSError, urllib.error.URLError, TimeoutError) as error:
+            raise DeliveryContractError(f"anonymous public release download failed: {name}") from error
+        asset_rows.append({"name": name, "size": total, "sha256": digest_value.hexdigest()})
+    identity = release_state.validate_downloaded_assets(directory, manifest_path)
+    require(identity.get("outcome") == "pass" and identity.get("source_commit") == manifest.get("source_commit")
+            and identity.get("version") == version, "anonymous public release bytes failed exact manifest verification")
+    public_manifest = _read_json(directory / "release-manifest.json")
+    require(public_manifest == manifest, "anonymous public manifest differs from the staged producer manifest")
+    return public_manifest, asset_rows
+
+
+def verify_receipt_live(receipt: object) -> dict[str, object]:
+    """Verify a receipt against current read-only GitHub APIs, uploaded producers, and anonymous assets."""
+    validate_receipt(receipt)
+    require(isinstance(receipt, dict), "delivery receipt must be an object")
+    source = receipt["source"]
+    release = receipt["release"]
+    run_record = release["run"]
+    run_id, attempt = run_record["run_id"], run_record["attempt"]
+    run = _github_api_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
+    require(isinstance(run, dict), "release workflow run API response is malformed")
+    jobs_payload = _github_api_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    artifacts_payload = _github_api_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100")
+    require(isinstance(jobs_payload, dict) and isinstance(jobs_payload.get("jobs"), list),
+            "release workflow job API response is malformed")
+    require(isinstance(artifacts_payload, dict) and isinstance(artifacts_payload.get("artifacts"), list),
+            "release workflow artifact API response is malformed")
+    artifact_rows = artifacts_payload["artifacts"]
+    artifact_by_name: dict[str, dict[str, object]] = {}
+    for artifact in artifact_rows:
+        require(isinstance(artifact, dict) and isinstance(artifact.get("name"), str),
+                "release workflow artifact API row is malformed")
+        if artifact["name"] in artifact_by_name:
+            raise DeliveryContractError("release workflow artifact names are ambiguous across attempts")
+        artifact_by_name[artifact["name"]] = artifact
+
+    expected_names = [f"delivery-evidence-staged-{profile}-attempt-{attempt}" for profile in PROFILES]
+    expected_names += [f"delivery-evidence-published-{profile}-attempt-{attempt}" for profile in PROFILES]
+    expected_names += [f"delivery-evidence-public-content-attempt-{attempt}",
+                       f"delivery-evidence-published-release-attempt-{attempt}",
+                       f"release-app-authority-stage-release-attempt-{attempt}",
+                       f"release-identity-manifest-attempt-{attempt}"]
+    downloaded: dict[str, Path] = {}
+    with tempfile.TemporaryDirectory(prefix="glueyneo-live-receipt-") as temp_name:
+        root = Path(temp_name)
+        for name in expected_names:
+            artifact = artifact_by_name.get(name)
+            require(isinstance(artifact, dict) and artifact.get("expired") is False,
+                    f"required workflow producer artifact is missing or expired: {name}")
+            path = root / name
+            _download_run_artifact(run_id, name, path)
+            downloaded[name] = path
+
+        platform_artifacts: dict[str, dict[str, object]] = {"staged": {}, "published": {}}
+        for distribution in ("staged", "published"):
+            for profile in PROFILES:
+                name = f"delivery-evidence-{distribution}-{profile}-attempt-{attempt}"
+                path = downloaded[name]
+                platform = _artifact_json(path, "platform.json")
+                consumer = _artifact_json(path, "consumer-result.json")
+                require(isinstance(platform, dict) and platform.get("consumer_result") == consumer,
+                        "platform producer artifact does not bind its consumer result")
+                expected = _artifact_json(path, "expected-release-manifest.json")
+                manifest = _artifact_json(path, "release-manifest.json")
+                require(expected == release["manifest"] and manifest == release["manifest"],
+                        "platform producer artifact manifest differs from the receipt")
+                if distribution == "staged":
+                    verification = _artifact_json(path, "download-verification.json")
+                    require(isinstance(verification, dict) and verification.get("outcome") == "pass"
+                            and verification.get("source_commit") == source["commit"]
+                            and verification.get("version") == source["version"],
+                            "staged platform download verification artifact did not pass")
+                platform_artifacts[distribution][profile] = platform
+        public_content = _artifact_json(downloaded[f"delivery-evidence-public-content-attempt-{attempt}"],
+                                        "public-content.json")
+        published_dir = downloaded[f"delivery-evidence-published-release-attempt-{attempt}"]
+        published_release_artifact = _artifact_json(published_dir, "published-release.json")
+        published_manifest = _artifact_json(published_dir, "expected-release-manifest.json")
+        publish_scope = _artifact_json(published_dir, "app-authority.json")
+        stage_scope_dir = downloaded[f"release-app-authority-stage-release-attempt-{attempt}"]
+        stage_scope = _artifact_json(stage_scope_dir, "app-authority.json")
+        staged_manifest = _artifact_json(downloaded[f"release-identity-manifest-attempt-{attempt}"],
+                                         "expected-release-manifest.json")
+
+        ci = receipt["gates"]["required_checks"]
+        ci_run_match = re.fullmatch(rf"https://github\.com/{re.escape(REPOSITORY)}/actions/runs/([1-9][0-9]*)", ci["run_url"])
+        require(ci_run_match is not None, "required CI run URL is malformed")
+        ci_run_id = int(ci_run_match.group(1))
+        ci_run = _github_api_json(f"repos/{REPOSITORY}/actions/runs/{ci_run_id}")
+        ci_jobs_payload = _github_api_json(f"repos/{REPOSITORY}/actions/runs/{ci_run_id}/jobs?per_page=100")
+        require(isinstance(ci_jobs_payload, dict) and isinstance(ci_jobs_payload.get("jobs"), list),
+                "required CI job API response is malformed")
+        ci_job_id = _job_id_from_url(ci.get("job_url"))
+        ci_matches = [job for job in ci_jobs_payload["jobs"] if isinstance(job, dict) and job.get("id") == ci_job_id]
+        require(len(ci_matches) == 1, "required ci-policy job is absent or ambiguous")
+        ci_policy_job = ci_matches[0]
+        ci_dir = root / "ci-aggregate-receipt"
+        _download_run_artifact(ci_run_id, "ci-aggregate-receipt", ci_dir)
+        ci_aggregate = _artifact_json(ci_dir, "ci-aggregate.json")
+
+        with tempfile.TemporaryDirectory(prefix="glueyneo-anonymous-release-") as public_temp:
+            public_dir = Path(public_temp)
+            expected_path = public_dir / "expected-release-manifest.json"
+            expected_path.write_bytes(canonical_json(release["manifest"]))
+            public_manifest, public_asset_rows = _download_public_release(
+                public_dir / "assets", expected_path, tag=release["tag"], version=release["version"])
+
+    release_api = _github_api_json(f"repos/{REPOSITORY}/releases/tags/{release['tag']}")
+    pr_number = source["pull_request"]["number"]
+    pull_request = _github_api_json(f"repos/{REPOSITORY}/pulls/{pr_number}")
+    pr_head_commit = _github_api_json(f"repos/{REPOSITORY}/commits/{source['pull_request']['head_commit']}")
+    pr_merge_commit = _github_api_json(f"repos/{REPOSITORY}/commits/{commit}")
+    tag_ref = _github_api_json(f"repos/{REPOSITORY}/git/ref/tags/{release['tag']}")
+    tag_obj = tag_ref.get("object") if isinstance(tag_ref, dict) else None
+    require(isinstance(tag_obj, dict), "public release tag ref response is malformed")
+    if tag_obj.get("type") == "tag":
+        annotated = _github_api_json(f"repos/{REPOSITORY}/git/tags/{tag_obj.get('sha')}")
+        tag_obj = annotated.get("object") if isinstance(annotated, dict) else None
+    require(isinstance(tag_obj, dict) and tag_obj.get("type") == "commit", "public release tag is not a commit")
+    main_ref = _github_api_json(f"repos/{REPOSITORY}/git/ref/heads/main")
+    main_obj = main_ref.get("object") if isinstance(main_ref, dict) else None
+    require(isinstance(main_obj, dict) and isinstance(main_obj.get("sha"), str), "public main ref is unavailable")
+    main_protection = _github_api_json(f"repos/{REPOSITORY}/branches/main/protection")
+
+    live = {"release_run": run, "release_jobs": jobs_payload["jobs"],
+            "current_main_sha": main_obj["sha"], "tag_commit": tag_obj.get("sha"),
+            "release_api": release_api, "platform_artifacts": platform_artifacts,
+            "pull_request": pull_request, "pull_request_head_commit": pr_head_commit,
+            "pull_request_merge_commit": pr_merge_commit,
+            "public_content_report_artifact": public_content,
+            "staged_manifest_artifact": staged_manifest,
+            "published_manifest_artifact": published_manifest,
+            "published_release_artifact": published_release_artifact,
+            "anonymous_release_manifest": public_manifest, "anonymous_asset_rows": public_asset_rows,
+            "main_protection": main_protection, "ci_run": ci_run,
+            "ci_policy_job": ci_policy_job, "ci_aggregate_artifact": ci_aggregate,
+            "publisher_authority": {"stage-release": stage_scope, "publish-release": publish_scope}}
+    return validate_live_observations(receipt, live)
 
 
 def _find_current_job(profile: str) -> dict[str, object]:
@@ -419,10 +869,10 @@ def create_platform_evidence(*, directory: Path, manifest_path: Path, consumer_p
     return evidence
 
 
-def _valid_platform_result() -> dict[str, object]:
+def _valid_platform_result(version: str = "1.2.3") -> dict[str, object]:
     cases = [{"id": case_id, "status": "unsupported" if case_id.endswith("host-persistence") else "pass"}
              for case_id in CASE_IDS]
-    return {"outcome": "pass", "source_commit": "a" * 40, "version": "1.2.3",
+    return {"outcome": "pass", "source_commit": "a" * 40, "version": version,
             "platform": "linux-x86_64", "variants": ["static", "shared"],
             "downloaded_byte_verification": "pass", "source_archive_sha256": "1" * 64,
             "sdk_archive_sha256": "2" * 64, "offline_source_rebuild": "pass",
@@ -433,48 +883,57 @@ def _valid_platform_result() -> dict[str, object]:
                                      {"linkage": "shared", "compiler_id": "Clang", "compiler_version": "19.1"}]}}
 
 
-def _valid_manifest() -> dict[str, object]:
-    names = ["glueyneo-source-1.2.3.tar.gz",
-             *(f"glueyneo-sdk-1.2.3-{profile}.tar.gz" for profile in PROFILES)]
-    return {"schema_version": 1, "tag": "v1.2.3", "source_commit": "a" * 40,
-            "version": "1.2.3", "assets": [{"name": name, "size": 12, "sha256": hashlib.sha256(name.encode()).hexdigest()}
+def _valid_manifest(version: str = "1.2.3") -> dict[str, object]:
+    names = [f"glueyneo-source-{version}.tar.gz",
+             *(f"glueyneo-sdk-{version}-{profile}.tar.gz" for profile in PROFILES)]
+    return {"schema_version": 1, "tag": f"v{version}", "source_commit": "a" * 40,
+            "version": version, "assets": [{"name": name, "size": 12, "sha256": hashlib.sha256(name.encode()).hexdigest()}
                                                for name in names]}
 
 
-def _valid_evidence(profile: str, distribution: str) -> dict[str, object]:
-    manifest = _valid_manifest()
+def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> dict[str, object]:
+    manifest = _valid_manifest(version)
     rows = manifest["assets"]
     source_sha = next(row["sha256"] for row in rows if row["name"].startswith("glueyneo-source-"))
     sdk_sha = next(row["sha256"] for row in rows if f"-{profile}.tar.gz" in row["name"])
-    consumer = _valid_platform_result()
+    consumer = _valid_platform_result(version)
     consumer.update(platform=profile, source_archive_sha256=source_sha, sdk_archive_sha256=sdk_sha)
     if profile == "macos-arm64":
         for row in consumer["cases"]:
             if row["id"].endswith("host-persistence"):
                 row["status"] = "pass"
+    profile_index = PROFILES.index(profile)
+    distribution_index = ("staged", "published").index(distribution)
+    job_id = 1000 + distribution_index * len(PROFILES) + profile_index
+    job_name = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
     base = {"distribution": distribution, "platform": profile, "source_commit": "a" * 40,
-            "workflow_commit": "a" * 40, "version": "1.2.3", "manifest": manifest,
+            "workflow_commit": "a" * 40, "version": version, "manifest": manifest,
             "manifest_sha256": digest(manifest),
             "downloaded_assets": copy.deepcopy(rows), "consumer_result": consumer,
             "consumer_result_sha256": digest(consumer),
             "run": {"repository": REPOSITORY, "run_id": 123, "attempt": 1,
                     "run_url": f"https://github.com/{REPOSITORY}/actions/runs/123",
-                    "job_id": 987, "job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/987"}}
+                    "job_id": job_id, "job_name": f"{job_name} ({profile})",
+                    "job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/{job_id}"}}
     base["evidence_sha256"] = digest(base)
     return base
 
 
-def _valid_receipt() -> dict[str, object]:
-    manifest = _valid_manifest()
+def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
+    manifest = _valid_manifest(version)
     source_sha = manifest["assets"][0]["sha256"]
-    refs = ["refs/heads/main", "refs/tags/v1.2.3"]
+    refs = ["refs/heads/main", f"refs/tags/v{version}"]
     run = {"repository": REPOSITORY, "run_id": 123, "attempt": 1,
            "run_url": f"https://github.com/{REPOSITORY}/actions/runs/123",
-           "publish_job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/987"}
+           "publish_job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/999"}
     receipt = {
         "schema_version": 1, "status": "published",
         "source": {"repository": REPOSITORY, "commit": "a" * 40, "workflow_commit": "a" * 40,
-                   "planning_state_head": "b" * 40, "version": "1.2.3", "tag": "v1.2.3",
+                   "pull_request": {"number": 10, "url": f"https://github.com/{REPOSITORY}/pull/10",
+                                    "base_ref": "main", "head_commit": "c" * 40,
+                                    "merge_commit_sha": "a" * 40, "tree_sha": "d" * 40,
+                                    "merged_at": "2026-10-28T11:00:00Z"},
+                   "planning_state_head": "b" * 40, "version": version, "tag": f"v{version}",
                    "public_ref": "refs/heads/main", "publication_refs": refs, "private_history_included": False,
                    "source_tree_clean": True, "source_archive_sha256": source_sha,
                    "local_source_mapping_sha256": "3" * 64,
@@ -496,22 +955,35 @@ def _valid_receipt() -> dict[str, object]:
                    "rights_scan": {"status": "pass", "revision": "a" * 40, "candidate_count": 120,
                                    "rights_rows": 120, "archive_count": 4, "log_count": 2,
                                    "source_file_count": 250, "source_bytes": 900000, "report_sha256": ""}},
-        "release": {"status": "published", "tag": "v1.2.3", "version": "1.2.3",
-                    "source_commit": "a" * 40, "url": f"https://github.com/{REPOSITORY}/releases/tag/v1.2.3",
+        "release": {"status": "published", "tag": f"v{version}", "version": version,
+                    "source_commit": "a" * 40, "url": f"https://github.com/{REPOSITORY}/releases/tag/v{version}",
                     "published_at": "2026-10-28T12:00:00Z", "run": run, "manifest": manifest,
                     "manifest_sha256": digest(manifest), "anonymous_download": True},
         "local_publication": {"status": "pass", "source_commit": "a" * 40, "clean_checkout": True,
                               "private_refs_pushed": False, "path_count": 200,
                               "mapping_sha256": "3" * 64},
-        "gates": {"independent_review": {"review_type": "gsd-code-review", "sha": "a" * 40,
-                                          "outcome": "pass", "url": "https://github.com/szTheory/glueyneo/pull/10",
-                                          "report_sha256": "6" * 64, "findings": []},
+        "gates": {"independent_review": {"review_type": "gsd-code-review", "sha": "c" * 40,
+                                          "outcome": "pass", "url": f"https://github.com/{REPOSITORY}/pull/10",
+                                          "report": "reviewed_commit: " + "c" * 40 + "\nstatus: clean\n",
+                                          "report_sha256": hashlib.sha256(("reviewed_commit: " + "c" * 40 + "\nstatus: clean\n").encode()).hexdigest(),
+                                          "findings": []},
+                  "independent_security_review": {"review_type": "gsd-security-audit", "sha": "c" * 40,
+                                                   "outcome": "pass", "url": f"https://github.com/{REPOSITORY}/pull/10",
+                                                   "report": "reviewed_commit: " + "c" * 40 + "\nstatus: secured\n",
+                                                   "report_sha256": hashlib.sha256(("reviewed_commit: " + "c" * 40 + "\nstatus: secured\n").encode()).hexdigest()},
+                  "publisher_authority": {job: {"schema_version": 1, "outcome": "pass",
+                                                 "kind": "effective-token-repository-scope",
+                                                 "repository": REPOSITORY, "repository_count": 1,
+                                                 "source_revision": "a" * 40, "run_id": "123", "job": job,
+                                                 "installation_id": "42",
+                                                 "installation_wide_grant": "not inspected"}
+                                           for job in ("stage-release", "publish-release")},
                   "required_checks": {"sha": "a" * 40, "outcome": "pass", "strict_current_head": True,
                                       "lane_count": 3, "assertion_count": 1000,
                                       "run_url": f"https://github.com/{REPOSITORY}/actions/runs/124",
                                       "job_url": f"https://github.com/{REPOSITORY}/actions/runs/124/job/988"},
                   "source_event": "push-main", "live_fork_trial": "not-claimed"},
-        "platform_evidence": [_valid_evidence(profile, distribution)
+        "platform_evidence": [_valid_evidence(profile, distribution, version)
                               for distribution in ("staged", "published") for profile in PROFILES],
     }
     return _seal_receipt_reports(receipt)
@@ -527,9 +999,97 @@ def _seal_receipt_reports(receipt: dict[str, object]) -> dict[str, object]:
     return receipt
 
 
+def _valid_live_observations(receipt: dict[str, object]) -> dict[str, object]:
+    source, release = receipt["source"], receipt["release"]
+    run_id, attempt = release["run"]["run_id"], release["run"]["attempt"]
+    jobs = [{"id": 999, "name": "publish-release", "html_url": release["run"]["publish_job_url"],
+             "status": "completed", "conclusion": "success"}]
+    platform_artifacts = {"staged": {}, "published": {}}
+    for item in receipt["platform_evidence"]:
+        run = item["run"]
+        jobs.append({"id": run["job_id"], "name": run["job_name"], "html_url": run["job_url"],
+                     "status": "completed", "conclusion": "success"})
+        platform_artifacts[item["distribution"]][item["platform"]] = item
+    manifest = release["manifest"]
+    manifest_bytes = canonical_json(manifest)
+    manifest_row = {"name": "release-manifest.json", "size": len(manifest_bytes),
+                    "sha256": hashlib.sha256(manifest_bytes).hexdigest()}
+    assets = [*manifest["assets"], manifest_row]
+    authority = copy.deepcopy(receipt["gates"]["publisher_authority"])
+    pr = source["pull_request"]
+    ci = receipt["gates"]["required_checks"]
+    return {
+        "release_run": {"id": run_id, "run_attempt": attempt, "head_sha": source["commit"],
+                        "head_branch": "main", "event": "push", "status": "completed",
+                        "conclusion": "success", "path": ".github/workflows/release.yml@refs/heads/main",
+                        "repository": {"full_name": REPOSITORY},
+                        "html_url": release["run"]["run_url"]},
+        "pull_request": {"number": pr["number"], "html_url": pr["url"], "state": "closed",
+                         "merged": True, "merged_at": pr["merged_at"],
+                         "base": {"ref": "main"}, "head": {"sha": pr["head_commit"]},
+                         "merge_commit_sha": source["commit"]},
+        "pull_request_head_commit": {"commit": {"tree": {"sha": pr["tree_sha"]}}},
+        "pull_request_merge_commit": {"commit": {"tree": {"sha": pr["tree_sha"]}}},
+        "current_main_sha": source["commit"], "tag_commit": source["commit"],
+        "release_jobs": jobs, "platform_artifacts": platform_artifacts,
+        "public_content_report_artifact": source["public_content_report"],
+        "staged_manifest_artifact": manifest, "published_manifest_artifact": manifest,
+        "published_release_artifact": {"tag_name": release["tag"], "draft": False, "html_url": release["url"]},
+        "release_api": {"tag_name": release["tag"], "draft": False, "html_url": release["url"],
+                        "published_at": release["published_at"], "assets": assets},
+        "anonymous_release_manifest": manifest, "anonymous_asset_rows": assets,
+        "main_protection": {"required_status_checks": {"strict": True, "contexts": ["ci-policy"]},
+                            "enforce_admins": {"enabled": True}},
+        "ci_run": {"id": int(ci["run_url"].rsplit("/", 1)[1]), "head_sha": source["commit"],
+                   "head_branch": "main", "event": "push", "status": "completed",
+                   "conclusion": "success", "path": ".github/workflows/ci.yml@refs/heads/main"},
+        "ci_policy_job": {"name": "ci-policy", "html_url": ci["job_url"],
+                          "status": "completed", "conclusion": "success"},
+        "ci_aggregate_artifact": {"source_revision": source["commit"], "outcome": "pass",
+                                  "lane_count": ci["lane_count"], "assertion_count": ci["assertion_count"]},
+        "publisher_authority": authority,
+    }
+
+
 class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
+
+    def test_live_receipt_requires_observed_producer_and_exact_merged_tree(self) -> None:
+        receipt = _valid_receipt()
+        live = _valid_live_observations(receipt)
+        self.assertEqual(validate_live_observations(receipt, live)["live_status"], "pass")
+        live["pull_request_merge_commit"]["commit"]["tree"]["sha"] = "e" * 40
+        with self.assertRaisesRegex(DeliveryContractError, "tree differs"):
+            validate_live_observations(receipt, live)
+        live = _valid_live_observations(receipt)
+        live["publisher_authority"]["publish-release"]["installation_id"] = "84"
+        with self.assertRaisesRegex(DeliveryContractError, "authority differs"):
+            validate_live_observations(receipt, live)
+
+    def test_release_manifest_prerelease_version_is_supported(self) -> None:
+        receipt = _valid_receipt("0.3.0-rc.1")
+        self.assertEqual(validate_receipt(receipt)["version"], "0.3.0-rc.1")
+
+    def test_review_findings_require_resolution_or_disposition_evidence(self) -> None:
+        receipt = _valid_receipt()
+        receipt["gates"]["independent_review"]["findings"] = [{"status": "dispositioned"}]
+        with self.assertRaisesRegex(DeliveryContractError, "lacks disposition evidence"):
+            validate_receipt(receipt)
+        receipt = _valid_receipt()
+        receipt["gates"]["independent_review"]["findings"] = [{"status": "resolved"}]
+        with self.assertRaisesRegex(DeliveryContractError, "lacks evidence"):
+            validate_receipt(receipt)
+
+    def test_review_report_digest_and_pull_request_are_bound(self) -> None:
+        receipt = _valid_receipt()
+        receipt["gates"]["independent_review"]["url"] = "https://github.com/other/repo/pull/10"
+        with self.assertRaisesRegex(DeliveryContractError, "merged source pull request"):
+            validate_receipt(receipt)
+        receipt = _valid_receipt()
+        receipt["gates"]["independent_review"]["report"] += "edited\n"
+        with self.assertRaisesRegex(DeliveryContractError, "report bytes do not match"):
+            validate_receipt(receipt)
 
     def test_stale_source_and_state_head_substitution_are_rejected(self) -> None:
         receipt = _valid_receipt()
@@ -622,7 +1182,7 @@ class DeliveryWorkflowTests(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", verify)
         published = workflow_job("verify-published-release")
         self.assertIn("--mode public-download", published)
-        self.assertIn("urlretrieve", (ROOT / "tests/consumers/test_delivery_contract.py").read_text(encoding="utf-8"))
+        self.assertIn("_download_public_release(", (ROOT / "tests/consumers/test_delivery_contract.py").read_text(encoding="utf-8"))
         self.assertIn("--distribution published", published)
 
     def test_untrusted_job_has_no_publish_authority(self) -> None:
@@ -634,6 +1194,10 @@ class DeliveryWorkflowTests(unittest.TestCase):
         self.assertNotIn("permission-contents: write", published)
         self.assertNotIn("secrets.", published)
         self.assertNotIn("steps.app-token.outputs.token", published)
+
+    def test_verify_mode_requires_live_git_hub_observations(self) -> None:
+        self.assertIn("result = verify_receipt_live(_read_json(args.receipt))",
+                      (ROOT / "tests/consumers/test_delivery_contract.py").read_text(encoding="utf-8"))
 
 
 def _read_json(path: Path) -> object:
@@ -663,7 +1227,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result.wasSuccessful() else 1
         if args.mode == "verify":
             require(args.receipt is not None, "--receipt is required")
-            result = validate_receipt(_read_json(args.receipt))
+            result = verify_receipt_live(_read_json(args.receipt))
             result["receipt_sha256"] = hashlib.sha256(args.receipt.read_bytes()).hexdigest()
             print(json.dumps(result, sort_keys=True, separators=(",", ":")))
             return 0
@@ -671,23 +1235,13 @@ def main(argv: list[str] | None = None) -> int:
             require(args.directory is not None and args.manifest is not None
                     and args.tag is not None and args.version is not None,
                     "public-download requires --directory, --manifest, --tag and --version")
-            require(re.fullmatch(r"\d+\.\d+\.\d+", args.version) is not None
+            require(release_manifest.VERSION_RE.fullmatch(args.version) is not None
                     and args.tag == f"v{args.version}", "public release tag/version is malformed or inconsistent")
-            args.directory.mkdir(parents=True, exist_ok=True)
-            names = ["release-manifest.json", f"glueyneo-source-{args.version}.tar.gz",
-                     *(f"glueyneo-sdk-{args.version}-{profile}.tar.gz" for profile in PROFILES)]
-            base = f"https://github.com/{REPOSITORY}/releases/download/{args.tag}"
-            for name in names:
-                request = subprocess.run([sys.executable, "-c",
-                    "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1],sys.argv[2])",
-                    f"{base}/{name}", str(args.directory / name)], capture_output=True, text=True, check=False, timeout=120)
-                require(request.returncode == 0, f"anonymous public download failed for {name}")
-            import release_state
-            release_state.validate_downloaded_assets(args.directory, args.manifest)
-            expected = _read_json(args.manifest)
-            observed = _read_json(args.directory / "release-manifest.json")
-            require(observed == expected, "anonymous release manifest differs from protected staged manifest")
-            print(json.dumps({"outcome": "pass", "tag": args.tag, "asset_count": len(names)}, sort_keys=True))
+            manifest, assets = _download_public_release(args.directory, args.manifest,
+                                                        tag=args.tag, version=args.version)
+            print(json.dumps({"outcome": "pass", "tag": args.tag,
+                              "source_commit": manifest["source_commit"],
+                              "asset_count": len(assets)}, sort_keys=True))
             return 0
         require(args.directory is not None and args.manifest is not None and args.consumer_result is not None
                 and args.platform is not None and args.distribution is not None and args.output is not None,
