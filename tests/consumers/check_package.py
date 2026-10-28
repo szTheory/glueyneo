@@ -1066,6 +1066,7 @@ def stage_documentation_project(destination: Path) -> None:
     ):
         shutil.copytree(ROOT / directory, destination / directory)
     for relative in (
+        "docs/sdk-examples.md",
         "tools/diagnostic/main.c",
         "tests/sdk/guest_fixture.c",
         "tests/sdk/guest_fixture.h",
@@ -1074,6 +1075,11 @@ def stage_documentation_project(destination: Path) -> None:
         "tests/consumers/sound_consumer.c",
         "tests/fixture/public_sound_guest.c",
         "examples/diagnostic.c",
+        "examples/continuation.c",
+        "examples/persistence.c",
+        "examples/persistence_host.c",
+        "examples/persistence_host.h",
+        "tests/fixture/public_persistence_guest.c",
     ):
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1126,7 +1132,22 @@ def check_readme_links_and_contracts() -> int:
     for phrase in stale_phrases:
         if phrase in readme:
             raise CheckError(f"README retains stale scope text: {phrase}")
-    return local_links + len(required_contracts) + len(stale_phrases) + check_ownership_error_guide()
+    guide_path = ROOT / "docs" / "sdk-examples.md"
+    guide = guide_path.read_text(encoding="utf-8")
+    if "[runnable SDK examples](docs/sdk-examples.md)" not in readme:
+        raise CheckError("README does not route first-run users to the SDK example guide")
+    for phrase in (
+        "glueyneo-installed-continuation", "glueyneo-installed-persistence",
+        "SDK_CONTINUATION", "SDK_PERSISTENCE", "--reopen", "--discard",
+        "host_file_commit=not_claimed", "outcome=unsupported",
+    ):
+        if phrase not in guide:
+            raise CheckError(f"SDK example guide omits its expected target/result contract: {phrase}")
+    for variant in ("static", "shared"):
+        if f"<!-- sdk-examples:{variant}-commands:start -->" not in guide:
+            raise CheckError(f"SDK example guide omits the {variant} installed target commands")
+    return (local_links + len(required_contracts) + len(stale_phrases)
+            + 11 + check_ownership_error_guide())
 
 
 def check_capability_contract() -> None:

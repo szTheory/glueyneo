@@ -13,6 +13,12 @@ later source was released or qualified by those artifacts.
 
 ## Build and consume the installed SDK
 
+For the source-bound first run, including the fresh-process continuation and
+portable/host persistence examples, start with the
+[runnable SDK examples](docs/sdk-examples.md). That guide owns the exact
+example commands and links to their separate state, save, frontend, and testing
+contracts.
+
 The package exports `Glueyneo::glueyneo` and version `0.1.0`. The commands
 below build and install separate static and shared packages, then compile C
 and C++ consumers against the installed package. The C example reads the

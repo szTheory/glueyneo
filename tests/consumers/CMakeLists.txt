@@ -55,26 +55,44 @@ target_link_libraries(glueyneo-installed-sound PRIVATE Glueyneo::glueyneo)
 set_target_properties(glueyneo-installed-sound PROPERTIES
   C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/continuation.c")
-  add_executable(glueyneo-installed-continuation continuation.c)
+set(_continuation_source "${CMAKE_CURRENT_SOURCE_DIR}/continuation.c")
+if(NOT EXISTS "${_continuation_source}")
+  set(_continuation_source "${CMAKE_CURRENT_LIST_DIR}/../../examples/continuation.c")
+endif()
+if(EXISTS "${_continuation_source}")
+  add_executable(glueyneo-installed-continuation "${_continuation_source}")
   target_link_libraries(glueyneo-installed-continuation PRIVATE Glueyneo::glueyneo)
   target_compile_features(glueyneo-installed-continuation PRIVATE c_std_17)
   set_target_properties(glueyneo-installed-continuation PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/persistence.c" AND
-   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/persistence_host.c" AND
-   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/public_persistence_guest.c")
+set(_persistence_source "${CMAKE_CURRENT_SOURCE_DIR}/persistence.c")
+set(_persistence_host_source "${CMAKE_CURRENT_SOURCE_DIR}/persistence_host.c")
+set(_persistence_guest_source "${CMAKE_CURRENT_SOURCE_DIR}/public_persistence_guest.c")
+if(NOT EXISTS "${_persistence_source}")
+  set(_persistence_source "${CMAKE_CURRENT_LIST_DIR}/../../examples/persistence.c")
+endif()
+if(NOT EXISTS "${_persistence_host_source}")
+  set(_persistence_host_source "${CMAKE_CURRENT_LIST_DIR}/../../examples/persistence_host.c")
+endif()
+if(NOT EXISTS "${_persistence_guest_source}")
+  set(_persistence_guest_source "${CMAKE_CURRENT_LIST_DIR}/../fixture/public_persistence_guest.c")
+endif()
+if(EXISTS "${_persistence_source}" AND
+   EXISTS "${_persistence_host_source}" AND
+   EXISTS "${_persistence_guest_source}")
   add_executable(glueyneo-installed-persistence
-    persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
+    "${_persistence_source}" "${_persistence_host_source}"
+    "${_persistence_guest_source}" "${GLUEYNEO_SOUND_FIXTURE_SOURCE}")
   target_link_libraries(glueyneo-installed-persistence PRIVATE Glueyneo::glueyneo)
   target_compile_features(glueyneo-installed-persistence PRIVATE c_std_17)
   set_target_properties(glueyneo-installed-persistence PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 
   add_executable(glueyneo-installed-persistence-faults
-    persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
+    "${_persistence_source}" "${_persistence_host_source}"
+    "${_persistence_guest_source}" "${GLUEYNEO_SOUND_FIXTURE_SOURCE}")
   target_link_libraries(glueyneo-installed-persistence-faults PRIVATE Glueyneo::glueyneo)
   target_compile_features(glueyneo-installed-persistence-faults PRIVATE c_std_17)
   target_compile_definitions(glueyneo-installed-persistence-faults PRIVATE
