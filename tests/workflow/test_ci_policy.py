@@ -22,23 +22,34 @@ import verify_sdk  # noqa: E402
 class ExampleRoutingTests(TestCase):
     def test_example_helper_change_routes_runtime(self):
         runtime_paths = (
+            "CMakeLists.txt",
             "examples/continuation.c",
             "examples/persistence.c",
             "examples/persistence_host.c",
             "examples/persistence_host.h",
-            "tests/consumers/continuation.c",
-            "tests/consumers/persistence.c",
-            "tests/consumers/persistence_host.c",
-            "tests/consumers/persistence_host.h",
-            "tests/consumers/public_persistence_guest.c",
             "tests/fixture/public_persistence_guest.c",
             "tests/consumers/test_example_docs.py",
+            "tests/consumers/test_continuation_install.py",
+            "tests/consumers/test_persistence_install.py",
+            "tests/consumers/test_release_consumer.py",
+            "tests/consumers/test_check_package.py",
             "tools/release_manifest.py",
             "tools/release_state.py",
+            "tools/sdk_evidence.py",
+            "tools/verify_sdk.py",
+            "tools/workflow/ci_policy.py",
         )
         for path in runtime_paths:
             with self.subTest(path=path):
                 self.assertEqual(policy.classify_paths([path]), set(policy.REQUIRED_JOBS))
+        self.assertEqual(policy.classify_paths(["docs/sdk-examples.md"]), {policy.DOCS_JOB})
+        self.assertEqual(policy.classify_paths(["docs/new-helper.py"]), set(policy.REQUIRED_JOBS))
+        expected_sources = set(runtime_paths) | {
+            "docs/sdk-examples.md", "docs/native-state.md", "docs/native-save.md",
+            "docs/testing.md", "docs/frontend-continuation.md", "docs/releasing.md",
+            "docs/ownership-and-errors.md", "tests/fixture/public_save_guest.c",
+        }
+        self.assertTrue(expected_sources <= set(evidence.RELEVANT_FILES))
 
     def test_exact_example_inventory(self):
         expected = {

@@ -153,7 +153,23 @@ RELEVANT_FILES = (
     "third_party/unity/src/unity_internals.h", "third_party/unity/LICENSE.txt",
     "third_party/unity/PROVENANCE.md",
 )
-RELEVANT_FILES = tuple(sorted(set(RELEVANT_FILES) | set(MVS_IMPORTER_SOURCE_FILES)))
+EXAMPLE_SOURCE_FILES = (
+    "CMakeLists.txt",
+    "docs/frontend-continuation.md", "docs/native-save.md", "docs/native-state.md",
+    "docs/ownership-and-errors.md", "docs/public-content.md", "docs/releasing.md",
+    "docs/sdk-examples.md", "docs/testing.md",
+    "examples/continuation.c", "examples/diagnostic.c", "examples/persistence.c",
+    "examples/persistence_host.c", "examples/persistence_host.h",
+    "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
+    "tests/consumers/test_check_package.py", "tests/consumers/test_continuation_install.py",
+    "tests/consumers/test_example_docs.py", "tests/consumers/test_persistence_install.py",
+    "tests/consumers/test_release_consumer.py",
+    "tests/fixture/public_persistence_guest.c", "tests/fixture/public_save_guest.c",
+    "tools/release_manifest.py",
+    "tools/release_state.py", "tools/verify_sdk.py",
+)
+RELEVANT_FILES = tuple(sorted(set(RELEVANT_FILES) | set(MVS_IMPORTER_SOURCE_FILES)
+                              | set(EXAMPLE_SOURCE_FILES)))
 
 PRIVACY_PATTERNS = (
     re.compile(r"(?i)(?:^|[\s\"'=])/(?:Users|home|private/var|var/folders)/[^\s\"']+"),

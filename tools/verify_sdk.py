@@ -47,6 +47,7 @@ SUITE_LABELS = {
     "mvs": "mvs",
     "state": "sdk-state",
     "save": "sdk-save",
+    "examples": "sdk-example-continuation|sdk-example-persistence",
 }
 
 STATE_REQUIRED_CASES = {
@@ -153,6 +154,11 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "ym2610_admission_test", "z80_admission_test",
 })
 SANITIZER_EXPECTED_TESTS = {"asan-ubsan": 13, "tsan": 3}
+EXAMPLE_CTEST_CASES = frozenset({
+    "sdk_example_continuation_static", "sdk_example_continuation_shared",
+    "sdk_example_persistence_static", "sdk_example_persistence_shared",
+    "sdk_example_persistence_faults",
+})
 
 CTEST_CASES = {
     "contract": {"sdk_diagnostic", "sdk_lifecycle", "sdk_media", "sdk_faults", "sdk_run"},
@@ -171,12 +177,14 @@ CTEST_CASES = {
             "mvs_import_fuzz_corpus", "mvs_failure_diagnostics", "mvs_import_max_horizon",
             "mvs_input_observations", "public_sound_fixture", "sdk_sound_reference",
             "libretro_audio_contract", "mvs_audio_call_corpus"},
+    "examples": set(EXAMPLE_CTEST_CASES),
 }
 
 PACKAGE_CASES = {
     "build": {"sdk_package_build_static", "sdk_package_build_shared"},
     "consumers": {"sdk_sound_reference", "sdk_package_consumers_static", "sdk_package_consumers_shared"},
-    "docs": {"sdk_package_docs_static", "sdk_package_docs_shared", "sdk_package_docs_readme"},
+    "docs": {"sdk_package_docs_static", "sdk_package_docs_shared", "sdk_package_docs_readme",
+             "sdk_example_docs"},
     "capabilities": {"sdk_package_capabilities"},
 }
 
@@ -519,6 +527,19 @@ def run_generated_evidence_controls() -> tuple[int, int, list[dict[str, Any]], s
 
 def ctest_names(output: str) -> list[str]:
     return re.findall(r"(?m)^\s*Start\s+\d+:\s*(\S+)\s*$", output)
+
+
+def validate_example_inventory(denominator: int | None, observed: list[str]) -> int:
+    """Require every continuation/persistence CTest exactly once with a positive denominator."""
+    expected = CTEST_CASES["examples"]
+    if (not isinstance(denominator, int) or isinstance(denominator, bool) or denominator <= 0
+            or len(observed) != denominator or len(set(observed)) != len(observed)
+            or set(observed) != expected):
+        raise VerificationError(
+            f"example CTest inventory mismatch: expected {sorted(expected)}, "
+            f"denominator {denominator}, observed {observed}"
+        )
+    return denominator
 
 
 def validate_frontend_ctest_registration(document: Any) -> dict[str, Any]:
@@ -1274,6 +1295,8 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
         raise VerificationError(f"{lane} CTest result was not all passing with a positive denominator")
     expected = CTEST_CASES.get(lane)
     observed = ctest_names(output)
+    if lane == "examples":
+        validate_example_inventory(total, observed)
     if expected is None or total != len(expected) or len(observed) != total or set(observed) != expected:
         raise VerificationError(
             f"{lane} named CTest inventory mismatch: expected {sorted(expected or ())}, observed {observed}")
@@ -1787,6 +1810,26 @@ def suite_package(name: str) -> tuple[dict[str, Any], str]:
                     row.get("c_lanes") != 2 or row.get("cpp_lanes") != 1 or
                     row.get("malformed_manifest_recovery", "").split(";")[0] != "pass"):
                 raise VerificationError("compiled docs lane omitted C/C++ use or malformed-media recovery")
+        example_rows = marker_records(output, "SDK_EXAMPLE_DOCS")
+        if (len(example_rows) != 1 or example_rows[0].get("case_id") != "sdk.docs.runnable-entry-guide"
+                or example_rows[0].get("outcome") != "pass"
+                or type(example_rows[0].get("assertions")) is not int
+                or example_rows[0]["assertions"] <= 0
+                or type(example_rows[0].get("commands_executed")) is not int
+                or example_rows[0]["commands_executed"] != 28
+                or type(example_rows[0].get("result_records_checked")) is not int
+                or example_rows[0]["result_records_checked"] != 12
+                or type(example_rows[0].get("missing_helper_controls")) is not int
+                or example_rows[0]["missing_helper_controls"] != 2):
+            raise VerificationError("documented example command inventory is empty, incomplete or duplicated")
+        variants = example_rows[0].get("variants")
+        if (not isinstance(variants, dict) or set(variants) != {"static", "shared"}
+                or any(not isinstance(variants[variant], dict)
+                       or type(variants[variant].get("commands")) is not int
+                       or variants[variant]["commands"] != 14
+                       or variants[variant].get("host_outcome") not in {"pass", "unsupported"}
+                       for variant in ("static", "shared"))):
+            raise VerificationError("documented static/shared example command inventory is incomplete")
     else:
         records = marker_records(output, "SDK_CAPABILITIES")
         expected_unknowns = {"original-silicon saved PC", "CMake 3.20 floor", "other platforms"}
@@ -2101,7 +2144,8 @@ def suite_all() -> dict[str, Any]:
         raise VerificationError("debug and Release baseline identities do not bind the same current source and input")
 
     focused = {}
-    for name in ("contract", "diagnostic", "run", "controls", "isolation", "hostile", "capabilities"):
+    for name in ("contract", "diagnostic", "run", "controls", "isolation", "hostile",
+                 "capabilities", "examples"):
         focused[name], _ = collect_ctest_lane(name, identity)
     focused["state"] = suite_state()
     focused["save"] = suite_save()
@@ -2208,7 +2252,8 @@ def suite_matrix() -> dict[str, Any]:
     cold_build_seconds = ensure_debug_build()
     identity = evidence.current_identity(ROOT)
     focused = {}
-    for name in ("contract", "diagnostic", "run", "controls", "isolation", "provenance", "capabilities", "mvs"):
+    for name in ("contract", "diagnostic", "run", "controls", "isolation", "provenance",
+                 "capabilities", "mvs", "examples"):
         focused[name], _ = collect_ctest_lane(name, identity)
     consumers, _ = suite_package("consumers")
     final_identity = evidence.current_identity(ROOT)
