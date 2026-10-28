@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
+import unittest
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -141,6 +143,25 @@ def expect_rejections(name: str, actions: list[tuple[str, Callable[[], Any]]],
             "expected": expected_reason, "observed": expected_reason}
 
 
+def row_shape_actions(name: str, invoke: Callable[[list[Any]], Any],
+                      valid_rows: list[dict[str, Any]]) -> list[tuple[str, Callable[[], Any]]]:
+    non_objects = [("null", None), ("array", []), ("string", "row"),
+                   ("integer", 1), ("fraction", 1.5), ("boolean", True)]
+    actions: list[tuple[str, Callable[[], Any]]] = []
+    for kind, value in non_objects:
+        actions.append((f"singleton-{kind}",
+                        lambda value=value: invoke([value])))
+        actions.append((f"homogeneous-{kind}",
+                        lambda value=value: invoke([value, value])))
+        for position, label in ((0, "first"), (1, "middle"), (2, "last")):
+            def invoke_mixed(position: int = position, value: Any = value) -> Any:
+                rows = [dict(row) for row in valid_rows]
+                rows[position] = value
+                return invoke(rows)
+            actions.append((f"mixed-{kind}-{label}", invoke_mixed))
+    return actions
+
+
 def cases() -> dict[str, Callable[[], dict[str, Any]]]:
     def legacy_identity_without_importer() -> dict[str, Any]:
         record = valid_record()
@@ -265,25 +286,164 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         return expect_rejection("evidence.mixed-foreign-artifact", lambda: evidence.validate_case_record(record, valid_identity()), "identity-mismatch")
 
     def row_shape_matrix_aggregator() -> dict[str, Any]:
-        non_objects = [("null", None), ("array", []), ("string", "row"),
-                       ("integer", 1), ("fraction", 1.5), ("boolean", True)]
         valid_rows = [{"lane": f"lane-{index}", "source_revision": "a" * 40,
                        "duration_seconds": 1.0, "runner_minutes": 1.0 / 60,
                        "cold_build_seconds": 1.0} for index in range(3)]
-        actions: list[tuple[str, Callable[[], Any]]] = []
-        for name, value in non_objects:
-            actions.append((f"singleton-{name}",
-                            lambda value=value: evidence.build_matrix_report([value])))
-            actions.append((f"homogeneous-{name}",
-                            lambda value=value: evidence.build_matrix_report([value, value])))
-            for position, label in ((0, "first"), (1, "middle"), (2, "last")):
-                def build_with_invalid(position: int = position, value: Any = value) -> Any:
-                    rows = [dict(row) for row in valid_rows]
-                    rows[position] = value
-                    return evidence.build_matrix_report(rows)
-                actions.append((f"mixed-{name}-{label}", build_with_invalid))
-        return expect_rejections("evidence.row-shape-matrix-aggregator", actions,
-                                 "matrix-lane-malformed")
+        case_id = "evidence.row-shape-matrix-aggregator"
+        container_values = [("null", None), ("object", {}), ("string", "rows"),
+                            ("integer", 1), ("fraction", 1.5), ("boolean", True)]
+        container_actions = [(name, lambda value=value: evidence.build_matrix_report(value))
+                             for name, value in container_values]
+        containers = expect_rejections(f"{case_id}.containers", container_actions,
+                                       "matrix-lanes-missing")
+        row_actions = row_shape_actions(
+            case_id, evidence.build_matrix_report,
+            [{"lane": f"lane-{index}", "source_revision": "a" * 40,
+              "duration_seconds": 1.0, "runner_minutes": 1.0 / 60,
+              "cold_build_seconds": 1.0} for index in range(3)])
+        rows = expect_rejections(f"{case_id}.rows", row_actions, "matrix-lane-malformed")
+        empty = expect_rejection(f"{case_id}.empty-list", lambda: evidence.build_matrix_report([]),
+                                 "matrix-revision-missing")
+        one_lane = {"lane": evidence.REQUIRED_MATRIX_LANES[0],
+                    "source_revision": "a" * 40, "duration_seconds": 1.0,
+                    "runner_minutes": 1.0 / 60, "cold_build_seconds": 1.0}
+        singleton = expect_rejection(f"{case_id}.singleton-list",
+                                     lambda: evidence.build_matrix_report([one_lane]),
+                                     "matrix-missing-lane")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": containers["assertions"] + rows["assertions"] +
+                              empty["assertions"] + singleton["assertions"],
+                "expected": {"container": "matrix-lanes-missing",
+                             "row": "matrix-lane-malformed",
+                             "empty": "matrix-revision-missing",
+                             "singleton": "matrix-missing-lane"},
+                "observed": {"container": "matrix-lanes-missing",
+                             "row": "matrix-lane-malformed",
+                             "empty": "matrix-revision-missing",
+                             "singleton": "matrix-missing-lane"}}
+
+    def row_shape_identity_source() -> dict[str, Any]:
+        case_id = "evidence.row-shape-identity-source"
+        valid_rows = [{"path": f"src/source-{index}.c", "sha256": str(index) * 64,
+                       "bytes": index + 1} for index in range(3)]
+        def validate_rows(rows: list[Any]) -> None:
+            identity = valid_identity()
+            identity["relevant_source_files"] = rows
+            evidence.validate_identity(identity)
+        result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows, valid_rows), "identity-malformed")
+        evidence.validate_identity(valid_identity())
+        empty = expect_rejection(f"{case_id}.empty-list", lambda: validate_rows([]), "identity-order")
+        unsorted = expect_rejection(f"{case_id}.unsorted-list",
+                                    lambda: validate_rows(list(reversed(valid_rows))), "identity-order")
+        duplicate_rows = [dict(valid_rows[0]), dict(valid_rows[0])]
+        duplicate = expect_rejection(f"{case_id}.duplicate-list",
+                                     lambda: validate_rows(duplicate_rows), "duplicate-identity-row")
+        result["case_id"] = case_id
+        result["assertions"] += 2 + empty["assertions"] + unsorted["assertions"] + duplicate["assertions"]
+        result["expected"] = {"row": "identity-malformed", "empty": "identity-order",
+                              "unsorted": "identity-order", "duplicate": "duplicate-identity-row"}
+        result["observed"] = dict(result["expected"])
+        return result
+
+    def row_shape_identity_unity() -> dict[str, Any]:
+        case_id = "evidence.row-shape-identity-unity"
+        valid_rows = [{"path": f"unity-{index}.c", "sha256": str(index) * 64}
+                      for index in range(3)]
+        def validate_rows(rows: list[Any]) -> None:
+            identity = valid_identity()
+            identity["unity_files"] = rows
+            evidence.validate_identity(identity)
+        result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows, valid_rows), "identity-malformed")
+        evidence.validate_identity(valid_identity())
+        empty = expect_rejection(f"{case_id}.empty-list", lambda: validate_rows([]), "identity-mismatch")
+        unsorted = expect_rejection(f"{case_id}.unsorted-list",
+                                    lambda: validate_rows([valid_rows[2], valid_rows[0]]),
+                                    "identity-order")
+        result["case_id"] = case_id
+        result["assertions"] += 2 + empty["assertions"] + unsorted["assertions"]
+        result["expected"] = {"row": "identity-malformed", "empty": "identity-mismatch",
+                              "unsorted": "identity-order"}
+        result["observed"] = dict(result["expected"])
+        return result
+
+    def row_shape_identity_artifact() -> dict[str, Any]:
+        case_id = "evidence.row-shape-identity-artifact"
+        valid_rows = [{"path": f"libsample-{index}.a", "sha256": str(index) * 64}
+                      for index in range(3)]
+        def validate_rows(rows: list[Any]) -> None:
+            identity = valid_identity()
+            identity["runtime_artifacts"] = rows
+            evidence.validate_identity(identity)
+        result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows, valid_rows), "identity-malformed")
+        evidence.validate_identity(valid_identity())
+        empty = expect_rejection(f"{case_id}.empty-list", lambda: validate_rows([]), "identity-order")
+        unsorted = expect_rejection(f"{case_id}.unsorted-list",
+                                    lambda: validate_rows([valid_rows[2], valid_rows[0]]),
+                                    "identity-order")
+        duplicate_rows = [dict(valid_rows[0]), dict(valid_rows[0])]
+        duplicate = expect_rejection(f"{case_id}.duplicate-list",
+                                     lambda: validate_rows(duplicate_rows), "duplicate-identity-row")
+        result["case_id"] = case_id
+        result["assertions"] += 2 + empty["assertions"] + unsorted["assertions"] + duplicate["assertions"]
+        result["expected"] = {"row": "identity-malformed", "empty": "identity-order",
+                              "unsorted": "identity-order", "duplicate": "duplicate-identity-row"}
+        result["observed"] = dict(result["expected"])
+        return result
+
+    def row_shape_importer_source() -> dict[str, Any]:
+        case_id = "evidence.row-shape-importer-source"
+        valid_rows = [{"path": path, "sha256": f"{index + 1:064x}", "bytes": index + 1}
+                      for index, path in enumerate(evidence.MVS_IMPORTER_SOURCE_FILES)]
+        importer = {"basename": "mvs_importer", "sha256": "b" * 64,
+                    "source_files": valid_rows,
+                    "source_sha256": evidence.sha256_bytes(evidence.canonical_bytes(valid_rows)),
+                    "working_tree_dirty": False}
+        source_result = expect_rejections(
+            f"{case_id}.source-files",
+            row_shape_actions(case_id, lambda rows: evidence.validate_mvs_importer_identity(
+                {**importer, "source_files": rows}, valid_rows),
+                [{"path": f"source-{index}.c", "sha256": "c" * 64, "bytes": 1}
+                 for index in range(3)]),
+            "importer-identity-malformed")
+        relevant_result = expect_rejections(
+            f"{case_id}.relevant-rows",
+            row_shape_actions(case_id, lambda rows: evidence.validate_mvs_importer_identity(
+                importer, rows),
+                [{"path": f"relevant-{index}.c", "sha256": "d" * 64, "bytes": 1}
+                 for index in range(3)]),
+            "identity-malformed")
+        evidence.validate_mvs_importer_identity(importer, valid_rows)
+        empty = expect_rejection(f"{case_id}.empty-source-files",
+                                 lambda: evidence.validate_mvs_importer_identity(
+                                     {**importer, "source_files": []}, valid_rows),
+                                 "importer-identity-order")
+        unsorted_rows = list(reversed(valid_rows))
+        unsorted = expect_rejection(f"{case_id}.unsorted-source-files",
+                                    lambda: evidence.validate_mvs_importer_identity(
+                                        {**importer, "source_files": unsorted_rows}, valid_rows),
+                                    "importer-identity-order")
+        duplicate_rows = sorted([*valid_rows, dict(valid_rows[0])], key=lambda row: row["path"])
+        duplicate = expect_rejection(f"{case_id}.duplicate-source-files",
+                                     lambda: evidence.validate_mvs_importer_identity(
+                                         {**importer, "source_files": duplicate_rows}, valid_rows),
+                                     "duplicate-identity-row")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": source_result["assertions"] + relevant_result["assertions"] +
+                              2 + empty["assertions"] + unsorted["assertions"] +
+                              duplicate["assertions"],
+                "expected": {"source_files": "importer-identity-malformed",
+                             "relevant_rows": "identity-malformed",
+                             "empty": "importer-identity-order",
+                             "unsorted": "importer-identity-order",
+                             "duplicate": "duplicate-identity-row"},
+                "observed": {"source_files": "importer-identity-malformed",
+                             "relevant_rows": "identity-malformed",
+                             "empty": "importer-identity-order",
+                             "unsorted": "importer-identity-order",
+                             "duplicate": "duplicate-identity-row"}}
 
     def empty_manifest() -> dict[str, Any]:
         manifest = json.loads((ROOT / evidence.MANIFEST_PATH).read_text(encoding="utf-8"))
@@ -377,6 +537,10 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         "spoofed_outcome": spoofed_outcome,
         "mixed_artifacts": mixed_artifacts,
         "row_shape_matrix_aggregator": row_shape_matrix_aggregator,
+        "row_shape_identity_source": row_shape_identity_source,
+        "row_shape_identity_unity": row_shape_identity_unity,
+        "row_shape_identity_artifact": row_shape_identity_artifact,
+        "row_shape_importer_source": row_shape_importer_source,
         "empty_manifest": empty_manifest,
         "empty_ancestry": empty_ancestry,
         "stale_manifest_source": stale_manifest_source,
@@ -389,6 +553,30 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         "baseline_discarded_sample": baseline_discarded_sample,
         "baseline_memory_unsupported": baseline_memory_unsupported,
     }
+
+
+class EvidenceIdentityRowShapeTests(unittest.TestCase):
+    def test_identity_and_importer_rows_reject_nonobjects(self) -> None:
+        expected_cases = {
+            "row_shape_identity_source": "evidence.row-shape-identity-source",
+            "row_shape_identity_unity": "evidence.row-shape-identity-unity",
+            "row_shape_identity_artifact": "evidence.row-shape-identity-artifact",
+            "row_shape_importer_source": "evidence.row-shape-importer-source",
+        }
+        for case_name, expected_id in expected_cases.items():
+            with self.subTest(case=case_name):
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).resolve()), "--case", case_name],
+                    cwd=ROOT, capture_output=True, text=True, check=False)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                rows = [line.removeprefix("SDK_EVIDENCE_CASE ")
+                        for line in output.splitlines()
+                        if line.startswith("SDK_EVIDENCE_CASE ")]
+                self.assertEqual(len(rows), 1, output)
+                record = json.loads(rows[0])
+                self.assertEqual(record["case_id"], expected_id)
+                self.assertEqual(record["outcome"], "pass")
 
 
 def main() -> int:
