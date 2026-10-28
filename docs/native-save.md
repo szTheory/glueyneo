@@ -18,6 +18,11 @@ configuration, and public ABI identities. The normalized media digest
 associates bytes with the loaded image; it is not authentication or proof of
 rights.
 
+The tested RetroArch state-file, raw `SAVE_RAM` pointer, and SRAM policy
+boundaries are collected in [frontend-continuation.md](frontend-continuation.md).
+The frontend raw SRAM file and its historical/hybrid restore policies do not
+change the separate native `GNSV` v1 envelope or host receipt protocol.
+
 ## Public records and operations
 
 Every record is sized, fixed-width, caller-owned, and initialized by the API

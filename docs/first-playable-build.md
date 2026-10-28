@@ -45,6 +45,11 @@ separate local procedure; no private media enters these public commands.
 
 The build generates `public-playable.bin` through the `glueyneo-public-fixture` target. Its expected SHA-256 is `59ed3645b156db15e20599ab71f40d416f870472078e8f6751d2174afe7a5cf0` (602 bytes). The generator and assets are original Glueyneo work under MIT; the fixture has no external guest bytes, game ROM, BIOS, private media, or derived capture. The source, rights and oracle limits are recorded in `tests/fixture/rights-manifest.json` and `tests/fixture/ORACLE.md`.
 
+The GNFX v1 public tracer smoke exercises startup and frontend input. It is
+not the saved MVS continuation route; see
+[frontend-continuation.md](frontend-continuation.md) for the tested native
+state payload, RetroArch container, SRAM policies, and local-only acceptance.
+
 Native `public_guest_*` CTests run the generated fixture through the guest's ordinary frame and input path, including no-input, wrong-direction and right-direction observations. The installed-package C consumer separately loads the installed original diagnostic fixture to prove package relocation and C linkage. The Libretro smoke loads the same generated GNFX fixture used by the native tracer, requests frontend screenshots, checks its guest marker, verifies mapped and wrong input, then quits RetroArch to check unload.
 
 To run the frontend smoke directly after a build, pass the exact `.app` bundle, installed `glueyneo_libretro.dylib`, and generated fixture paths:

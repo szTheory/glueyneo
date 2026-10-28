@@ -245,6 +245,7 @@ class FrontendRegistrationTests(unittest.TestCase):
                      for key, path in FRONTEND_DOC_PATHS.items()}
         self.assertGreater(VERIFY.validate_frontend_documentation(documents), 0)
         mutations = (
+            ("frontend", "`GNST`", "`NOT-STATE`"),
             ("frontend", "`RASTATE`", "`UNRELATED-CONTAINER`"),
             ("frontend", "`GNSV`", "`GNST`"),
             ("frontend", "block_sram_overwrite=false", "block_sram_overwrite=true"),
@@ -258,6 +259,8 @@ class FrontendRegistrationTests(unittest.TestCase):
         for key, expected, replacement in mutations:
             candidate = dict(documents)
             candidate[key] = candidate[key].replace(expected, replacement)
+            if expected in {"`GNST`", "`RASTATE`", "`GNSV`", "Undo Load State", "65,536-byte"}:
+                candidate[key] = candidate[key].replace(expected, replacement)
             with self.subTest(document=key, mutation=expected), self.assertRaises(VERIFY.VerificationError):
                 VERIFY.validate_frontend_documentation(candidate)
 

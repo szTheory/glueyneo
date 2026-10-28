@@ -129,8 +129,8 @@ python3 tests/libretro/retroarch_smoke.py \
   --timeout 120
 ```
 
-The route has a per-invocation timeout capped at 120 seconds. It does not keep
-a background watcher or lifetime observation counter. Run it sequentially with
+The route has a per-invocation timeout capped at 120 seconds. There is no
+background watcher and no lifetime observation counter. Run it sequentially with
 other work that rebuilds or uses the same adapter artifacts. A missing local
 input or unsupported host is reported as a narrow blocked/unknown outcome; it
 does not substitute a public fixture or turn the private route into CI

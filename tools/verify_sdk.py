@@ -105,9 +105,28 @@ FRONTEND_CTEST_REGEX = (
     r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration)$|"
     r"^qualification_frontend_smoke$"
 )
+FRONTEND_PHASE_SOURCE_FILES = (
+    ".github/workflows/ci.yml", "CMakeLists.txt",
+    "docs/first-playable-build.md", "docs/frontend-continuation.md",
+    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
+    "tests/libretro/test_frontend_replay.py", "tests/libretro/test_retroarch_smoke.py",
+    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+)
+FRONTEND_DOC_PATHS = {
+    "frontend": "docs/frontend-continuation.md",
+    "first_playable": "docs/first-playable-build.md",
+    "native_state": "docs/native-state.md",
+    "native_save": "docs/native-save.md",
+    "testing": "docs/testing.md",
+}
+RETROARCH_PINNED_SOURCE_REVISION = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
+RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65"
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
-    "docs/testing.md", "src/libretro/libretro_core.c",
+    "docs/first-playable-build.md", "docs/frontend-continuation.md",
+    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
+    "src/libretro/libretro_core.c",
     "tests/consumers/check_package.py", "tests/consumers/test_exports.py",
     "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
@@ -582,6 +601,261 @@ def validate_frontend_ci_contract(workflow_source: str) -> None:
            ("GLUEYNEO_FRONTEND_WORK", "--private-contract", "--continuation-route", "local/qualification/")):
         raise VerificationError("private scene, media, or GUI inputs reached public CI")
     return None
+
+
+def validate_frontend_documentation(documents: Any) -> int:
+    """Keep the frontend, native state, durable save, and testing contracts distinct."""
+    if not isinstance(documents, dict) or set(documents) != set(FRONTEND_DOC_PATHS):
+        raise VerificationError("frontend documentation input set is incomplete or widened")
+    if any(not isinstance(value, str) or not value.strip() for value in documents.values()):
+        raise VerificationError("frontend documentation contains a missing or empty current contract")
+    frontend = " ".join(documents["frontend"].split()).casefold()
+    required_frontend = (
+        "GN_PROFILE_DIAGNOSTIC", "MVS MSX only", "GNFX v1 public tracer",
+        "not the MVS continuation route", "GNST", "RASTATE", "GNSV",
+        "one complete uncompressed `MEM` block", "They have no `GNSV` header",
+        "224,113 bytes", "fixed for that loaded image", "exact capacity",
+        "normal `STOP` boundary", "do not run the guest", "poll input",
+        "call video or", "audio callbacks", "perform file I/O", "read host time",
+        "RETRO_MEMORY_SAVE_RAM", "direct pointer", "retained 65,536-byte backup-RAM allocation",
+        "external frontend write", "no longer valid after unload",
+        "`block_sram_overwrite=false`", "`block_sram_overwrite=true`",
+        "Historical continuation", "hybrid", "out-of-memory limit", "does not abort state loading",
+        "Undo Load State", "Undo Save State", "CMD_EVENT_RESUME", "does not use it",
+        "startup SRAM import", "clean-exit writeback", "autosave_interval=1",
+        "autosave_interval=0", "combined threaded-autosave and state-operation case is unsupported",
+        "emitted core callbacks", "raw video callback pixels", "delivered core PCM",
+        "emulated cycles", "sampled MVS input transitions", "display compositor",
+        "audio device queue", "frontend replay position", "c045d4805a14983b5222e71d4ec6b560b7e4ee0e",
+        RETROARCH_PINNED_EXECUTABLE_SHA256, RETROARCH_PINNED_SOURCE_REVISION,
+        "--continuation-route private-state", "--timeout 120", "no background",
+        "no lifetime observation counter", "no human UAT", "blocked/unknown",
+        "screenshots are not acceptance evidence", "physical hardware truth",
+    )
+    missing = [token for token in required_frontend if token.casefold() not in frontend]
+    if missing:
+        raise VerificationError(f"frontend continuation document omitted required distinctions: {missing}")
+    owner_docs = ("first_playable", "native_state", "native_save")
+    if any("frontend-continuation.md" not in documents[name] for name in owner_docs):
+        raise VerificationError("an owning first-playable/native contract omits the frontend contract link")
+    testing = " ".join(documents["testing"].split()).casefold()
+    if any(token not in testing for token in (
+            "python3 tools/verify_sdk.py --suite frontend", "--continuation-route private-state",
+            "--timeout 120", "no background watcher", "no lifetime observation counter")):
+        raise VerificationError("testing guide omits the bounded public suite or local-only route")
+    return len(required_frontend) + len(owner_docs) + 5
+
+
+def _frontend_document_inputs(root: Path) -> dict[str, str]:
+    documents = {}
+    for key, relative in FRONTEND_DOC_PATHS.items():
+        path = root / relative
+        if not path.is_file():
+            raise VerificationError(f"frontend documentation input is missing: {relative}")
+        documents[key] = path.read_text(encoding="utf-8")
+    return documents
+
+
+def frontend_docs_checks(root: Path = ROOT) -> dict[str, int]:
+    """Run positive and mislabel/omission controls for the current docs contract."""
+    documents = _frontend_document_inputs(root)
+    assertions = validate_frontend_documentation(documents)
+    mutations = (
+        ("GNST/RASTATE", "GNST", "NOT-STATE"),
+        ("GNST/RASTATE", "RASTATE", "OTHER-CONTAINER"),
+        ("SRAM/GNSV", "GNSV", "OTHER-SAVE-ENVELOPE"),
+        ("historical policy", "block_sram_overwrite=false", "block_sram_overwrite=true"),
+        ("undo distinction", "Undo Save State", "Undo Load State"),
+        ("exact retained SRAM", "65,536-byte", "64-byte"),
+        ("callback outputs", "emitted core callbacks", "displayed device output"),
+    )
+    for label, token, replacement in mutations:
+        candidate = dict(documents)
+        candidate["frontend"] = candidate["frontend"].replace(token, replacement)
+        if token in {"GNST", "GNSV", "RASTATE", "Undo Save State", "65,536-byte"}:
+            candidate["frontend"] = candidate["frontend"].replace(token, replacement)
+        try:
+            validate_frontend_documentation(candidate)
+        except VerificationError:
+            assertions += 1
+        else:
+            raise VerificationError(f"frontend documentation mutation passed unexpectedly: {label}")
+    for key in ("first_playable", "native_state", "native_save"):
+        candidate = dict(documents)
+        candidate[key] = candidate[key].replace("frontend-continuation.md", "missing-contract.md")
+        try:
+            validate_frontend_documentation(candidate)
+        except VerificationError:
+            assertions += 1
+        else:
+            raise VerificationError(f"frontend owner-link omission passed unexpectedly: {key}")
+    return {"documents": len(documents), "mutation_controls": len(mutations) + 3,
+            "assertions": assertions}
+
+
+def _frontend_private_manifest_safe(section: dict[str, Any]) -> bool:
+    encoded = json.dumps(section, sort_keys=True)
+    if re.search(r"(?i)(?:/Users/|/private/|/home/|[A-Za-z]:\\\\|local/qualification/)", encoded):
+        return False
+    def has_digest_key(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(("sha256" in str(key).lower() or "media_hash" in str(key).lower() or
+                        "scene_hash" in str(key).lower() or has_digest_key(item))
+                       for key, item in value.items())
+        if isinstance(value, list):
+            return any(has_digest_key(item) for item in value)
+        return False
+    return not has_digest_key(section)
+
+
+def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
+    """Bind phase-owned sources and first-party rights without publishing private inputs."""
+    if not isinstance(manifest, dict):
+        raise VerificationError("fixture rights manifest is not an object")
+    section = manifest.get("frontend_continuation")
+    if not isinstance(section, dict):
+        raise VerificationError("phase-specific frontend continuation provenance is missing")
+    required = {
+        "scope": "Phase 06 frontend continuation tooling and source contracts",
+        "license": "MIT", "notice": "LICENSE",
+    }
+    if any(section.get(key) != value for key, value in required.items()):
+        raise VerificationError("frontend phase scope or first-party notice changed")
+    rights = section.get("rights")
+    if (not isinstance(rights, dict) or rights.get("status") != "first-party-sources-only" or
+            rights.get("license") != "MIT" or rights.get("notice") != "LICENSE" or
+            rights.get("private_content_included") is not False or
+            rights.get("commercial_media_included") is not False or
+            rights.get("hashes_establish_redistribution_rights") is not False):
+        raise VerificationError("frontend phase rights do not isolate original sources from private media")
+    private_scene = section.get("selected_private_scene")
+    if (not isinstance(private_scene, dict) or private_scene.get("status") != "local-only" or
+            private_scene.get("content_bytes_committed") is not False or
+            private_scene.get("state_captures_committed") is not False or
+            private_scene.get("identity_hashes_published") is not False or
+            private_scene.get("public_ci_inputs") is not False or
+            not _frontend_private_manifest_safe(private_scene)):
+        raise VerificationError("private scene bytes, paths, or content identities escaped local storage")
+    pinned = section.get("pinned_frontend")
+    if (not isinstance(pinned, dict) or pinned.get("product") != "RetroArch" or
+            pinned.get("version") != "1.22.2" or
+            pinned.get("source_revision") != RETROARCH_PINNED_SOURCE_REVISION or
+            pinned.get("executable_sha256") != RETROARCH_PINNED_EXECUTABLE_SHA256):
+        raise VerificationError("frontend provenance no longer identifies the measured RetroArch pin")
+
+    source_rows = section.get("source_files")
+    expected_paths = set(FRONTEND_PHASE_SOURCE_FILES)
+    if (not isinstance(source_rows, list) or
+            any(not isinstance(row, dict) for row in source_rows)):
+        raise VerificationError("frontend source inventory is missing or malformed")
+    names = [row.get("path") for row in source_rows]
+    if len(names) != len(set(names)) or set(names) != expected_paths:
+        raise VerificationError("frontend source inventory omitted, duplicated, or widened phase files")
+    for row in source_rows:
+        relative = row.get("path")
+        if (not isinstance(relative, str) or Path(relative).is_absolute() or
+                ".." in Path(relative).parts or "\\" in relative or
+                row.get("license") != "MIT" or row.get("notice") != "LICENSE" or
+                not isinstance(row.get("provenance"), str) or
+                "Glueyneo" not in row["provenance"] or
+                not isinstance(row.get("sha256"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is None or
+                type(row.get("bytes")) is not int or row["bytes"] <= 0):
+            raise VerificationError(f"frontend source provenance row is invalid: {relative}")
+        path = root / relative
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(root.resolve(strict=True))
+            if path.is_symlink() or not path.is_file():
+                raise OSError("source path is not a regular tracked file")
+            size = path.stat().st_size
+            digest = evidence.sha256_file(path)
+        except (OSError, ValueError) as error:
+            raise VerificationError(f"frontend source file is missing or outside the project: {relative}") from error
+        if row["bytes"] != size or row["sha256"] != digest:
+            raise VerificationError(f"frontend source fingerprint is stale: {relative}")
+
+    ancestry = section.get("public_fixture_ancestry")
+    save_fixture = manifest.get("mvs_save_fixture")
+    sound_fixture = manifest.get("sound_fixture")
+    if not isinstance(save_fixture, dict) or not isinstance(sound_fixture, dict):
+        raise VerificationError("public native witness fixture ancestry is missing")
+    generator = save_fixture.get("generator_source", {})
+    origin = save_fixture.get("recipe_origin", {})
+    sound_generator = sound_fixture.get("generator_source", {})
+    if (not isinstance(ancestry, dict) or ancestry.get("save_fixture_manifest_path") != "mvs_save_fixture" or
+            ancestry.get("save_guest_source_revision") != generator.get("source_revision") or
+            ancestry.get("recipe_origin_revision") != origin.get("source_revision") or
+            ancestry.get("sound_fixture_source_path") != sound_generator.get("path") or
+            ancestry.get("sound_fixture_source_sha256") != sound_generator.get("sha256") or
+            ancestry.get("hardware_truth_established") is not False):
+        raise VerificationError("public fixture ancestry was changed, misattributed, or promoted to hardware truth")
+    source_refs = ((generator.get("source_revision"), generator.get("path")),
+                   (origin.get("source_revision"), origin.get("path")))
+    if any(not isinstance(revision, str) or re.fullmatch(r"[0-9a-f]{40}", revision) is None or
+               not isinstance(relative, str) or Path(relative).is_absolute() or
+               ".." in Path(relative).parts for revision, relative in source_refs):
+        raise VerificationError("frontend public fixture ancestry is not recorded as immutable Git refs")
+    shallow = run(["git", "rev-parse", "--is-shallow-repository"], cwd=root, check=False)
+    if shallow.returncode != 0 or shallow.stdout.strip() not in {"true", "false"}:
+        raise VerificationError("frontend fixture ancestry checkout state could not be determined")
+    if shallow.stdout.strip() == "false":
+        for revision, relative in source_refs:
+            if (run(["git", "cat-file", "-e", f"{revision}^{{commit}}"], cwd=root, check=False).returncode != 0 or
+                    run(["git", "cat-file", "-e", f"{revision}:{relative}"], cwd=root, check=False).returncode != 0):
+                raise VerificationError("frontend public fixture ancestry does not resolve to immutable source")
+    history = section.get("historical_results")
+    if (not isinstance(history, dict) or history.get("phase04_accepted_results") != "preserved" or
+            history.get("phase05_original_regression") != {
+                "label": "Phase 05 original 105/106 regression", "status": "preserved"} or
+            history.get("phase05_targeted_manifest_repair") != {
+                "label": "affected targeted manifest repair 2/2", "status": "preserved"} or
+            history.get("relabelled_as_phase06") is not False):
+        raise VerificationError("Phase 04/05 historical frontend results were merged or relabelled")
+    if section.get("phase07_global_rights_inventory_closed") is not False:
+        raise VerificationError("Phase 06 provenance may not close Phase 07 global rights inventory debt")
+    return len(source_rows) + 12
+
+
+def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
+    """Run positive and source/private/history mutation controls on the phase manifest."""
+    path = root / "tests/fixture/rights-manifest.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise VerificationError("fixture rights manifest could not be read as JSON") from error
+    assertions = validate_frontend_phase_provenance(manifest, root)
+    controls = []
+    missing_source = json.loads(json.dumps(manifest))
+    missing_source["frontend_continuation"]["source_files"].pop()
+    controls.append(missing_source)
+    stale_source = json.loads(json.dumps(manifest))
+    stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
+    controls.append(stale_source)
+    private_bytes = json.loads(json.dumps(manifest))
+    private_bytes["frontend_continuation"]["selected_private_scene"]["content_bytes_committed"] = True
+    controls.append(private_bytes)
+    private_hash = json.loads(json.dumps(manifest))
+    private_hash["frontend_continuation"]["selected_private_scene"]["media_sha256"] = "a" * 64
+    controls.append(private_hash)
+    closed_global_debt = json.loads(json.dumps(manifest))
+    closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
+    controls.append(closed_global_debt)
+    bad_ancestry = json.loads(json.dumps(manifest))
+    bad_ancestry["frontend_continuation"]["public_fixture_ancestry"]["recipe_origin_revision"] = "unknown"
+    controls.append(bad_ancestry)
+    mislabelled_history = json.loads(json.dumps(manifest))
+    mislabelled_history["frontend_continuation"]["historical_results"]["phase05_original_regression"] = "passed"
+    controls.append(mislabelled_history)
+    for candidate in controls:
+        try:
+            validate_frontend_phase_provenance(candidate, root)
+        except VerificationError:
+            assertions += 1
+        else:
+            raise VerificationError("frontend provenance mutation passed unexpectedly")
+    return {"source_files": len(FRONTEND_PHASE_SOURCE_FILES),
+            "mutation_controls": len(controls), "assertions": assertions}
 
 
 def frontend_source_identity(root: Path = ROOT) -> str:

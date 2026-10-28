@@ -507,5 +507,161 @@
       "ancestry": "Original source-authored guest plus Glueyneo API and process assertions; emulator implementation evidence only.",
       "hardware_truth_established": false
     }
+  },
+  "frontend_continuation": {
+    "scope": "Phase 06 frontend continuation tooling and source contracts",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "rights": {
+      "status": "first-party-sources-only",
+      "license": "MIT",
+      "notice": "LICENSE",
+      "private_content_included": false,
+      "commercial_media_included": false,
+      "hashes_establish_redistribution_rights": false
+    },
+    "selected_private_scene": {
+      "status": "local-only",
+      "rights_basis": "Existing authorized local scene contract; this manifest covers first-party Glueyneo tooling only.",
+      "content_bytes_committed": false,
+      "state_captures_committed": false,
+      "identity_hashes_published": false,
+      "public_ci_inputs": false
+    },
+    "pinned_frontend": {
+      "product": "RetroArch",
+      "version": "1.22.2",
+      "source_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
+      "executable_sha256": "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65",
+      "host_scope": "local macOS arm64",
+      "status": "measured"
+    },
+    "public_fixture_ancestry": {
+      "save_fixture_manifest_path": "mvs_save_fixture",
+      "save_guest_source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
+      "recipe_origin_revision": "988572fd4f4fd2b191d173cd4f9ba477b1e3366e",
+      "sound_fixture_source_path": "tests/fixture/public_sound_guest.c",
+      "sound_fixture_source_sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
+      "hardware_truth_established": false
+    },
+    "historical_results": {
+      "phase04_accepted_results": "preserved",
+      "phase05_original_regression": {
+        "label": "Phase 05 original 105/106 regression",
+        "status": "preserved"
+      },
+      "phase05_targeted_manifest_repair": {
+        "label": "affected targeted manifest repair 2/2",
+        "status": "preserved"
+      },
+      "relabelled_as_phase06": false
+    },
+    "phase07_global_rights_inventory_closed": false,
+    "source_files": [
+      {
+        "path": ".github/workflows/ci.yml",
+        "bytes": 10714,
+        "sha256": "bd1719796384a56e5b25fde8ae5bfb34f2ca7f53eb85cded30bee18bf284847e",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "CMakeLists.txt",
+        "bytes": 81710,
+        "sha256": "bb82fcde1bad214cd3c72509e1ad0b8187ffb933617b8d5a1a9a5be2e22bbfd8",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "docs/first-playable-build.md",
+        "bytes": 17020,
+        "sha256": "5c13bd6f326a9da9f1e327cc11135748024bdcb00f94c660cb1957c58bd11a88",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "docs/frontend-continuation.md",
+        "bytes": 9017,
+        "sha256": "a43f7b6b2678bb1bb91f150a948010707ce0144d47ec675f486ced5dc07fd4cf",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "docs/native-save.md",
+        "bytes": 24828,
+        "sha256": "1c6af23e534c73a469a7db20d17284432e1b247da75a4bbe50728086d4d6d618",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "docs/native-state.md",
+        "bytes": 33451,
+        "sha256": "ed620900710eabceacd60692d7fe0b767b5c7560b8431f5944443360d57ee80f",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "docs/testing.md",
+        "bytes": 69905,
+        "sha256": "19751d64de1fb379553dabab34a98a4e94c73b4c7a8016b1686f8dd0f59a56c5",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/retroarch_smoke.py",
+        "bytes": 392521,
+        "sha256": "b64a1c4269df70708fdb53c25f0591e5fff66b4bc437c5bb0157f1d99eb87309",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/test_frontend_registration.py",
+        "bytes": 20110,
+        "sha256": "d6a55f0d961a8761f1e97d8c301ca3fa4bd64411b3b0276b30c8cbd8671da3c8",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/test_frontend_replay.py",
+        "bytes": 27405,
+        "sha256": "24a07b08e16b525974252a03c54c505a43ad84931a5f29bbc7aa9697b6908de6",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/libretro/test_retroarch_smoke.py",
+        "bytes": 275390,
+        "sha256": "dfdb5cd3595dee1ef44729add4ff9d55f1c7f86a1ef85e7b171a7cca961e56db",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tools/mvs/frontend_replay.py",
+        "bytes": 29932,
+        "sha256": "5a8c6d0e0c69ee2ebc29eae091358c1253acb245486c6763d6836517393463af",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tools/verify_sdk.py",
+        "bytes": 139256,
+        "sha256": "c53b79752ada91dffd0962ac5ebd2ffb23257cd83cd8b2cae9fce4a1f149590b",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      }
+    ]
   }
 }

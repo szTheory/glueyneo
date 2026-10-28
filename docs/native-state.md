@@ -12,6 +12,11 @@ normalized media identity. These schemas are not durable saves or replay
 files. Their current tests do not establish cross-build compatibility or
 broad hardware fidelity.
 
+The Libretro frontend's actual state-file and selected MVS continuation
+behavior is documented in [frontend-continuation.md](frontend-continuation.md).
+That contract separates the native `GNST` payload from RetroArch's outer
+`RASTATE` file and from durable SRAM saves.
+
 The separate MVS backup-RAM transfer uses `durable_save_id` and the GNSV v1
 contract in [`native-save.md`](native-save.md). It has its own owner, host
 publication protocol, and narrower measured host limits; GNST restore is not a
