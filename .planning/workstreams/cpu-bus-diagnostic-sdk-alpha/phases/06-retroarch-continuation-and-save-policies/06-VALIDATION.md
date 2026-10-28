@@ -160,6 +160,19 @@ This is validation coverage only; the phase itself remains unaccepted until the
 orchestrator completes the separate review, security, regression and goal
 verification gates.
 
+## Code Review Repair Coverage
+
+The original independent review and first focused rereview are preserved in
+`06-REVIEW.md` and `06-REVIEW-REPAIR.md`. All three findings are repaired and
+independently closed by `06-REVIEW-CLOSURE.md` at `61bfea85`. The shell-free
+child launcher has a real executable-path regression; the frontend registration
+run passes sixteen tests / 148 assertions and fourteen export tests. The final
+documentation checks pass 88 assertions / sixteen omission controls, including
+both observed-core build recipes. Provenance checks pass 58 assertions across
+twenty sources / 26 mutation controls. Windows process creation remains
+unexercised on this macOS arm64 host. These focused repairs do not change the
+core or require repeating the retained actual private-scene campaign.
+
 ## Validation Audit 2026-10-28
 
 | Metric | Count |

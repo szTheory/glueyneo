@@ -14,10 +14,10 @@ findings:
   - id: WR-02
     severity: warning
     disposition: fixed
-    title: "Phase provenance and frontend identity omit implementation and witness sources"
+    title: "Phase provenance and frontend identity omit changed implementation and witness sources"
 open: 0
 total: 3
-unparsed: 3
+unparsed: 0
 recorded: 2026-10-28T01:07:05.108Z
 ---
 
@@ -25,9 +25,14 @@ recorded: 2026-10-28T01:07:05.108Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
-| WR-01 | warning | fixed | 06-REVIEW-FIX.md (not in the current review) |
-| WR-02 | warning | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-01 | critical | fixed | `89252154`; independently closed in `06-REVIEW-REPAIR.md` and `06-REVIEW-CLOSURE.md` |
+| WR-01 | warning | fixed | `54781ab7` plus duplicate-command repair `61bfea85`; independently closed in `06-REVIEW-CLOSURE.md` |
+| WR-02 | warning | fixed | `b3ddb9f2`; independently closed in `06-REVIEW-REPAIR.md` and `06-REVIEW-CLOSURE.md` |
+
+The installed record-builder initially did not recognize the original report's
+fourth-level finding headings. These three rows were reconciled explicitly
+against the unchanged original report, the fix report and the independent
+closure review. No finding is omitted or accepted without repair.
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

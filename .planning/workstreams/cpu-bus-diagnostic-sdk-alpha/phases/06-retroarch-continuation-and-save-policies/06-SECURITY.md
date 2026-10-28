@@ -123,6 +123,18 @@ reconciled native witnesses; those campaigns were not repeated by this audit.
 
 **Approval:** security gate verified 2026-10-28; phase goal acceptance remains pending.
 
+## Subsequent Code Review Hardening
+
+Code review identified a separate shell-expansion defect in the fresh-process
+test launcher (CR-01). Commit `89252154` replaces the shell with direct process
+creation, bounded pipe output and checked child status. The actual executable
+path regression containing literal shell metacharacters passes on macOS arm64;
+the Windows branch was inspected but not run. Independent focused repair review
+closes CR-01. Commits `b3ddb9f2` and `61bfea85` also extend phase provenance and
+identity coverage to all twenty contributing sources and enforce both local
+build recipes. `06-REVIEW-CLOSURE.md` is clean, with zero open review findings.
+These changes add no native runtime behavior or private-data output.
+
 ## Security Audit 2026-10-28
 
 | Metric | Count |
