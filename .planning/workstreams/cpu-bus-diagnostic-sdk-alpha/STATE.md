@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: executing
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-10-28T15:02:22.229Z"
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-10-28T15:42:46.706Z"
 last_activity: 2026-10-28
 last_activity_desc: Phase 07 execution started
-state_head: b9bc13641bd232888188030dcc64b20e80f378ad
+state_head: 0db8a58286b412c3fb7f523238a69fad30ecffd4
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
-  completed_plans: 21
+  completed_plans: 22
   percent: 75
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 ## Current Position
 
 Phase: 07 (Usable source-bound SDK delivery) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-10-28 — Phase 07 execution started
 
@@ -68,6 +68,7 @@ Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 | Phase 06 P04 | not reconstructable (server restart) | 2 tasks | 8 files |
 | Phase 06 P05 | 53min | 3 tasks | 14 files |
 | Phase 07 P01 | 18min | 2 tasks | 6 files |
+| Phase 07 P02 | 39min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -141,6 +142,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 07]: Keep host file exchange in the installed example; the native core remains filesystem-independent.
 - [Phase 07]: Prove foreign-media rejection with a valid state captured from distinct public media, not mutated state bytes.
 - [Phase 07]: Compare elapsed cycles and complete raw video and PCM across independent owners and processes.
+- [Phase 07]: Keep the accepted shared writer unchanged; maintain a provenance-tracked sample-owned copy.
+- [Phase 07]: Separate portable native-save result rows from measured Darwin/APFS host-file commits.
+- [Phase 07]: Keep DOC-03 Pending until full documentation and all-example coverage is complete.
 
 ### Pending Todos
 
@@ -171,15 +175,15 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T15:02:21.830Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-10-28T15:42:46.178Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-Run `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation; begin 07-01 and follow the seven checked waves through 07-08. Phase 07 has not executed and is not complete. Phase 06 is closed by [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md), 12/12 automated, and its unchanged passing goal report. Reopen only affected source/input/environment/criteria changes or a concrete regression; administrative planning edits do not justify another GUI/private-scene campaign. Dated acceptance sections below preserve their original routing statements; this operator command supersedes them.
+Run `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation; continue at 07-03 (Plan 3 of 8) and follow the remaining checked plans. Plans 07-01 and 07-02 are complete; Phase 07 remains in progress and is not complete. DOC-03 remains Pending until its full documentation and all-example coverage is complete. Phase 06 is closed by [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md), 12/12 automated, and its unchanged passing goal report. Reopen only affected source/input/environment/criteria changes or a concrete regression; administrative planning edits do not justify another GUI/private-scene campaign. Dated acceptance sections below preserve their original routing statements; this operator command supersedes them.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 

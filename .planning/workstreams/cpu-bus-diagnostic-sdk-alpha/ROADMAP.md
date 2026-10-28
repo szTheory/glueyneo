@@ -136,14 +136,14 @@ Plans:
   3. An integrator builds and runs native continuation and persistence examples and can inspect supported boundaries, separate compatibility identities/matrix, lifecycle/full-rollback policy, one-writer save-slot ownership and tested host durability/loss-window limits. Examples exercise prior phase capabilities instead of merely compiling unused API calls.
   4. An integrator obtains and consumes the actual intended public-source distributable with current-source static/shared consumer evidence, explicit platform/frontend limits and retained dependency notices, including the approved private-interface ymfm C++ exception. Existing protected release/package gates bind tested source and artifacts; published diagnostic SDK v0.2.1 does not qualify the later local playable tree, and private gameplay history/media/states/captures are not published.
 
-**Plans**: 1/8 plans executed / 16 tasks in 7 waves; actual protected automated release qualification runs within the later user-authorized execute-phase, followed by the named verification pause.
+**Plans**: 2/8 plans executed / 16 tasks in 7 waves; actual protected automated release qualification runs within the later user-authorized execute-phase, followed by the named verification pause.
 
 Plans:
 **Wave 1**
 - [x] 07-01-PLAN.md — Installed continuation tracer, fresh-process behavioral equality and usable rejection (Wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 07-02-PLAN.md — Public persistence guest, sample-owned writer and relocated fresh-reader controls (Wave 2)
+- [x] 07-02-PLAN.md — Public persistence guest, sample-owned writer and relocated fresh-reader controls (Wave 2)
 - [ ] 07-03-PLAN.md — Complete non-object evidence/manifest row guards and exact named cases (Wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
@@ -178,9 +178,9 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
-| 07. Usable source-bound SDK delivery | v0.2 | 1/8 | Ready to execute | - |
+| 07. Usable source-bound SDK delivery | v0.2 | 2/8 | In Progress | - |
 
-**Next step:** `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Completed named step: **plan-phase 07**; final planned plan: **07-08**; final executed plan: **06-05**. Phase 07 has eight checked plans / sixteen tasks in seven waves; independent plan review, 4/4 requirement coverage and 20/20 decision coverage pass. No Phase 07 plan has executed, its four requirements remain pending, and the phase is not complete. Phase 06 remains complete: 5/5 plans, 27/27 truths, 12/12 automated UAT deliverables, FRONT-01/02/03 Complete. Reuse settled evidence, reopening only affected source/input/environment/criteria changes or concrete regressions. Its recorded full regression remains 107/112 with a separate exact 5/5 repair rerun, not a new 112/112 aggregate; planning ran no runtime campaign.
+**Next step:** `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation; resume at 07-03 (Plan 3 of 8). Completed named step: **plan-phase 07**; final planned plan: **07-08**; final executed plan: **06-05**. Phase 07 has eight checked plans / sixteen tasks in seven waves; independent plan review, 4/4 requirement coverage and 20/20 decision coverage pass. Plans 07-01 and 07-02 have execution summaries; the remaining six plans are pending. All four Phase 07 requirements remain pending, including DOC-03, which is only partially covered by 07-02. Phase 07 is not complete. Phase 06 remains complete: 5/5 plans, 27/27 truths, 12/12 automated UAT deliverables, FRONT-01/02/03 Complete. Reuse settled evidence, reopening only affected source/input/environment/criteria changes or concrete regressions. Its recorded full regression remains 107/112 with a separate exact 5/5 repair rerun, not a new 112/112 aggregate; planning ran no runtime campaign.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. The phase-specific rights closure passes; the older release-wide inventory still omits eleven new source paths and must be reconciled in Phase 07 / DEL-06 before publication.
 
