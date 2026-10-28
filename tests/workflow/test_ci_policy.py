@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from unittest import mock
+from unittest import TestCase, mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "workflow"))
@@ -17,6 +17,49 @@ import ci_policy as policy  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools"))
 import sdk_evidence as evidence  # noqa: E402
 import verify_sdk  # noqa: E402
+
+
+class ExampleRoutingTests(TestCase):
+    def test_example_helper_change_routes_runtime(self):
+        runtime_paths = (
+            "examples/continuation.c",
+            "examples/persistence.c",
+            "examples/persistence_host.c",
+            "examples/persistence_host.h",
+            "tests/consumers/continuation.c",
+            "tests/consumers/persistence.c",
+            "tests/consumers/persistence_host.c",
+            "tests/consumers/persistence_host.h",
+            "tests/consumers/public_persistence_guest.c",
+            "tests/fixture/public_persistence_guest.c",
+            "tests/consumers/test_example_docs.py",
+            "tools/release_manifest.py",
+            "tools/release_state.py",
+        )
+        for path in runtime_paths:
+            with self.subTest(path=path):
+                self.assertEqual(policy.classify_paths([path]), set(policy.REQUIRED_JOBS))
+
+    def test_exact_example_inventory(self):
+        expected = {
+            "sdk_example_continuation_static",
+            "sdk_example_continuation_shared",
+            "sdk_example_persistence_static",
+            "sdk_example_persistence_shared",
+            "sdk_example_persistence_faults",
+        }
+        self.assertEqual(verify_sdk.EXAMPLE_CTEST_CASES, expected)
+        self.assertEqual(verify_sdk.validate_example_inventory(len(expected), sorted(expected)), len(expected))
+        missing = sorted(expected - {"sdk_example_persistence_faults"})
+        duplicate = sorted(expected) + ["sdk_example_persistence_static"]
+        for denominator, names in (
+            (len(missing), missing),
+            (len(duplicate), duplicate),
+            (0, []),
+        ):
+            with self.subTest(denominator=denominator, names=names), self.assertRaises(
+                    verify_sdk.VerificationError):
+                verify_sdk.validate_example_inventory(denominator, names)
 
 
 def expect(value: bool, message: str) -> None:
