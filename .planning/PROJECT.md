@@ -28,9 +28,9 @@ requirements and sixteen decisions pass at the covered identity in its
 Actual state continuation and distinct SRAM policies are qualified only for the
 tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
 [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
-passes 12/12 with zero required human checks. Phase 07 discussion is next.
-Source-bound SDK delivery with AUD-02/03 repairs remains Phase 07 work and has
-not begun. No new release is qualified by this frontend evidence.
+passes 12/12 with zero required human checks. Phase 07 planning is complete; execution is next.
+Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked
+plans in seven waves; no Phase 07 implementation or release has begun. No new release is qualified by this frontend evidence.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or
@@ -66,7 +66,7 @@ do not recreate them as pending work.
 
 The approved v0.2 milestone has 16 requirements: Phases 04–06 satisfy twelve;
 four remain pending for evidence/sanitizer-package repairs and usable delivery
-in Phase 07. Phase 06 automated UAT is complete; Phase 07 discussion is next. The
+in Phase 07. Phase 06 automated UAT is complete; Phase 07 planning is complete; execution is next. The
 active workstream requirements and roadmap own this scope. v0.1 remains
 archived with its explicit identity/debt override; its 27 obligations retain
 their recorded acceptance identities.
@@ -160,4 +160,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-28 after Phase 06 automated UAT acceptance (12/12); pause before Phase 07 discussion. v0.1 archive and public release identities remain unchanged.*
+*Last updated: 2026-10-28 after Phase 07 planning (07-01–08, sixteen tasks, seven waves; independent check passed). Pause before `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 is incomplete; v0.1 archive and public release identities remain unchanged.*
