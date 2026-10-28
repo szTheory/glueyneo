@@ -22,12 +22,13 @@ Phase 05 is accepted on 2026-10-27 for durable MVS backup RAM: 4/4 plans,
 7/7 goal truths and 23/23 automated UAT checks, with zero required human
 verification. Native receipt/lifecycle, host fault/recovery and recurring
 verification qualify the tested local Darwin/APFS process protocol only.
-Phase 06 execution is complete: all five plans, 27/27 goal truths, three FRONT
+Phase 06 is accepted after automated UAT on 2026-10-28: all five plans, 27/27 goal truths, three FRONT
 requirements and sixteen decisions pass at the covered identity in its
 [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md).
 Actual state continuation and distinct SRAM policies are qualified only for the
-tested pinned RetroArch 1.22.2 macOS arm64 configuration. Automated UAT closeout
-is the next named step; no required human observation is identified.
+tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
+[automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
+passes 12/12 with zero required human checks. Phase 07 discussion is next.
 Source-bound SDK delivery with AUD-02/03 repairs remains Phase 07 work and has
 not begun. No new release is qualified by this frontend evidence.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
@@ -41,7 +42,7 @@ do not recreate them as pending work.
 
 ### Validated
 
-- ✓ v0.2 FRONT-01..03: bounded actual frontend save/load continuation, retained raw SRAM, historical/preserve-current policies, undo, writeback and separate periodic-save/fresh-reader routes. Phase 06 goal verification passes 27/27 at `318e314a` with current-source frontend checks, Nyquist validation, security closure and independent review repairs. The [report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md) fingerprints covered bytes and limits the claim to the tested pinned macOS arm64 configuration. Automated UAT closeout follows as a separate named workflow step. This establishes no simultaneous threaded autosave/restore, native ACK or crash-atomic raw-save guarantee.
+- ✓ v0.2 FRONT-01..03: bounded actual frontend save/load continuation, retained raw SRAM, historical/preserve-current policies, undo, writeback and separate periodic-save/fresh-reader routes. Phase 06 goal verification passes 27/27 at `318e314a` with current-source frontend checks, Nyquist validation, security closure and independent review repairs. The [report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md) fingerprints covered bytes and limits the claim to the tested pinned macOS arm64 configuration. Automated [UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. This establishes no simultaneous threaded autosave/restore, native ACK or crash-atomic raw-save guarantee.
 
 - ✓ v0.2 SAVE-01..04: original public guest consumption of reopened SRAM, nonrewinding receipt ownership, checked lifecycle and one ordered native host history. Phase 05 accepted 2026-10-27 at source `56c639f2e2fa4165809f8844df72f6fa68fe3a7f` plus a single-entry provenance-manifest repair; the [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) fingerprints covered bytes and passes 7/7, and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md) passes 23/23. Tested host scope is local Darwin/APFS process recovery, not physical power loss, other host protocols or frontend SAVE_RAM policies. New source/package publication remains gated on Phase 07 delivery and global rights inventory reconciliation.
 
@@ -65,7 +66,7 @@ do not recreate them as pending work.
 
 The approved v0.2 milestone has 16 requirements: Phases 04–06 satisfy twelve;
 four remain pending for evidence/sanitizer-package repairs and usable delivery
-in Phase 07. Phase 06 automated UAT disposition is the next named step. The
+in Phase 07. Phase 06 automated UAT is complete; Phase 07 discussion is next. The
 active workstream requirements and roadmap own this scope. v0.1 remains
 archived with its explicit identity/debt override; its 27 obligations retain
 their recorded acceptance identities.
@@ -159,4 +160,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-27 after Phase 06 execution and passing goal verification; automated UAT closeout is next. v0.1 archive and public release identities remain unchanged.*
+*Last updated: 2026-10-28 after Phase 06 automated UAT acceptance (12/12); pause before Phase 07 discussion. v0.1 archive and public release identities remain unchanged.*

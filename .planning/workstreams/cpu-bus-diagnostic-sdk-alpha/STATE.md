@@ -5,11 +5,11 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: planning
-stopped_at: Phase 06 execute complete; pause before automated verify-work 06
-last_updated: "2026-10-28T01:28:02.118Z"
-last_activity: 2026-10-27
-last_activity_desc: Phase 06 goal passed and marked complete; automated UAT closeout is next
-state_head: 318e314a87d11fc755229ed76b14db5ebf075c78
+stopped_at: Phase 06 automated verify-work complete; pause before Phase 07 discussion
+last_updated: "2026-10-28T12:57:15.529340Z"
+last_activity: 2026-10-28
+last_activity_desc: Phase 06 automated UAT accepted 12/12; pause before Phase 07 discussion
+state_head: 9327e15557333aa6eb16d37681570049b5f60409
 progress:
   total_phases: 4
   completed_phases: 3
@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-27)
+See: .planning/PROJECT.md (updated 2026-10-28)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 06 automated UAT closeout; Phase 07 remains unstarted
+**Current focus:** Phase 07 — Usable source-bound SDK delivery; discussion not started
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
@@ -33,7 +33,7 @@ See: .planning/PROJECT.md (updated 2026-10-27)
 Phase: 07 — Usable source-bound SDK delivery
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-10-27 — Phase 06 goal passed and marked complete; automated UAT closeout is next
+Last activity: 2026-10-28 — Phase 06 automated UAT accepted 12/12; pause before Phase 07 discussion
 
 Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
@@ -140,7 +140,7 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Completed named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`, final plan **06-05**, all five plans / eleven tasks complete. Phase 06 is marked complete by the installed owner after 27/27 goal truths and 16/16 decisions pass; FRONT-01/02/03 are Complete. Validation is Nyquist compliant; all 18 security threats are closed and the three code-review findings are independently repaired. Next named step, after user continuation: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` to persist the automated UAT disposition. No required human observation is identified. Phase 07 discussion/planning and shipping have not begun. AUD-02/03 and release-wide inventory remain Phase 07 work.
+Completed named step: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha`; final executed plan **06-05**, all five plans / eleven tasks complete. Phase 06 is complete: 27/27 goal truths, 16/16 decisions and 12/12 automated UAT deliverables pass; FRONT-01/02/03 are Complete. Validation is Nyquist compliant, all 18 security threats are closed, and independent review repairs remain accepted. Zero required human observations remain. Next named step after user continuation: `$gsd-discuss-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 discussion/planning and shipping have not begun; AUD-02/03 and release-wide inventory remain its work.
 
 ### Blockers/Concerns
 
@@ -165,17 +165,27 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T01:28:02Z
-Stopped at: Phase 06 execute complete; pause before automated verify-work 06
+Last session: 2026-10-28T12:57:15.529340Z
+Stopped at: Phase 06 automated verify-work complete; pause before Phase 07 discussion
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-Run `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Reuse the current goal report and automated coverage; do not repeat unchanged actual GUI/private-scene campaigns. All machine claims are covered at the fingerprint in `06-VERIFICATION.md`. Reopen only affected source/input/environment/criteria changes or a concrete regression. After UAT closeout, Phase 07 has no CONTEXT or plans, so its next development step is discussion.
+Run `$gsd-discuss-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Phase 06 is closed by [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md), 12/12 automated, and its unchanged passing goal report. Reopen only affected source/input/environment/criteria changes or a concrete regression; administrative edits do not justify another GUI/private-scene campaign. Phase 07 has no CONTEXT or plans and remains unstarted.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
+
+## Phase 06 acceptance and automation disposition — 2026-10-28
+
+[Automated UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md) passes **12/12**, zero issues/pending/skipped/blocked and **zero required human checks**. Evidence source is `f5d29693dd29332a157ce29a609a01f55e91452c`; canonical verification remains fresh for its covered digest at `318e314a`. The five installed classifier results are all-auto-covered with no errors. The installed UAT-plus-verification predicate passes all twelve rows with no blockers. Existing source-bound actual frontend routes and current-witness reconciliation were reused; unchanged GUI/private-scene campaigns were not repeated.
+
+Fresh `python3 tools/verify_sdk.py --suite frontend` passes 9/9 required CTests, registration 16 tests / 148 assertions and exports 14 tests in 52.522 seconds (CTest 38.887 seconds). Fresh docs pass 88 assertions / 16 mutations and provenance 58 assertions / 26 mutations across twenty sources. Ignored logs are `build/phase06-uat-frontend.log` and `build/phase06-uat-docs.log`. The historical aggregate remains 107/112 with a distinct 5/5 repair rerun; no fresh full-suite or sanitizer result is claimed.
+
+PROJECT-D-45 closes the machine claims without summary approval. Remaining required observation: none. Scope stays the pinned RetroArch 1.22.2 macOS arm64 configuration, bounded public/private inputs and emitted callback boundaries. Threaded autosave/restore, native ACK/crash-atomic raw saves, physical devices, hardware fidelity, other platforms and private production-control classification remain unqualified. No release occurred. Reopen only changed implementation/assertion bytes, relevant input/frontend/configuration/environment or acceptance criteria, or a concrete regression; rerun affected checks only. Administrative edits alone leave settled UAT closed. Next named step: `$gsd-discuss-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`, not started.
+
+The following execution-boundary disposition is dated history; its automation counts retain their original identities.
 
 ## Phase 06 execution and automation disposition — 2026-10-27
 
