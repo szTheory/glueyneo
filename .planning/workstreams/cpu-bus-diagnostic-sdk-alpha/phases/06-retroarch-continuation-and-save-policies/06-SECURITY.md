@@ -122,3 +122,11 @@ reconciled native witnesses; those campaigns were not repeated by this audit.
 - [x] `threats_open: 0` confirmed and `status: verified` set.
 
 **Approval:** security gate verified 2026-10-28; phase goal acceptance remains pending.
+
+## Security Audit 2026-10-28
+
+| Metric | Count |
+|---|---|
+| Threats found | 18 |
+| Closed | 18 |
+| Open | 0 |
