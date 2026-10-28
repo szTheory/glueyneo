@@ -41,3 +41,9 @@ add_executable(glueyneo-installed-sound sound_consumer.c "${GLUEYNEO_SOUND_FIXTU
 target_link_libraries(glueyneo-installed-sound PRIVATE Glueyneo::glueyneo)
 set_target_properties(glueyneo-installed-sound PROPERTIES
   C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+
+add_executable(glueyneo-installed-continuation continuation.c)
+target_link_libraries(glueyneo-installed-continuation PRIVATE Glueyneo::glueyneo)
+target_compile_features(glueyneo-installed-continuation PRIVATE c_std_17)
+set_target_properties(glueyneo-installed-continuation PROPERTIES
+  C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

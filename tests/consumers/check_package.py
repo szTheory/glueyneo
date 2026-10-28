@@ -592,6 +592,7 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "examples" / "diagnostic.c", destination / "diagnostic.c")
     shutil.copy2(ROOT / "tests/consumers/sound_consumer.c", destination / "sound_consumer.c")
     shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
+    shutil.copy2(ROOT / "examples/continuation.c", destination / "continuation.c")
     (destination / "save_api_consumer.c").write_text(
         SAVE_API_CONSUMER_SOURCE, encoding="utf-8")
 
