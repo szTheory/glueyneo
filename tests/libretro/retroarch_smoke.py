@@ -1978,6 +1978,18 @@ def public_json(result: dict[str, object]) -> str:
     return text
 
 
+def private_state_public_receipt(status: object) -> dict[str, str]:
+    """Publish only fixed route/status values; identities and diagnostics stay local.
+
+    Do not add fields from the private result here: even serializable hashes,
+    nested witness fields, exception names and diagnostic text can identify
+    private media, state or captures. The full report is persisted separately.
+    """
+    if type(status) is not str or status not in ("pass", "fail", "blocked_or_unknown"):
+        status = "fail"
+    return {"mode": "private-state", "status": status}
+
+
 PRIVATE_STATE_IDENTITY_FIELDS = frozenset({
     "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
     "media_identity_sha256", "importer_sha256", "content_sha256",
@@ -7453,6 +7465,7 @@ def main() -> int:
             result = run_public_state(args)
         elif args.continuation_route == "private-state":
             result = run_private_state(args)
+            result = private_state_public_receipt(result.get("status"))
         elif args.continuation_route == "sram-policies":
             result = run_sram_policies(args)
         elif args.continuation_route == "periodic-save":
@@ -7466,6 +7479,11 @@ def main() -> int:
         print(public_json(result))
         return 0 if result.get("status") == "pass" else 1
     except SmokeBlocked as error:
+        if args.continuation_route == "private-state":
+            status = "blocked_or_unknown" if error.stage in {
+                "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"
+            print(public_json(private_state_public_receipt(status)))
+            return 1
         identity: dict[str, str] = {}
         try:
             _, _, _, identity = validate_inputs(args)
@@ -7484,6 +7502,9 @@ def main() -> int:
         print(public_json(result))
         return 1
     except Exception as error:  # A decode or parser failure must not print an unscanned traceback.
+        if args.continuation_route == "private-state":
+            print(public_json(private_state_public_receipt("fail")))
+            return 1
         print(public_json({"status": "blocked_or_unknown", "stage": "internal",
                            "reason": type(error).__name__}))
         return 1

@@ -23,6 +23,13 @@ the exact core, observed-core, private content, scene-configuration, build,
 and input identities. Private content and configuration hashes remain in
 that report only; this document does not publish them.
 
+The `private-state` CLI prints only a fixed receipt containing its route and
+`pass`, `fail`, or `blocked_or_unknown` status. The owner-only local report
+retains the full private result, including source bindings, media, scene,
+state and capture identities and nested witness evidence. The receipt omits
+those fields, failure diagnostic text and exception identities from stdout
+and stderr. It is a reporting boundary, not additional continuation evidence.
+
 ## Four distinct byte formats
 
 | Bytes | Owner and meaning | Boundary |

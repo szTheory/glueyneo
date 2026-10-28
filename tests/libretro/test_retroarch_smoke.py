@@ -213,6 +213,132 @@ class RetroArchStateContainerTests(unittest.TestCase):
 
 
 class PrivateStateContinuationTests(unittest.TestCase):
+    @staticmethod
+    def _synthetic_private_result():
+        identifiers = {
+            name: hashlib.sha256(f"synthetic-only-private-{name}".encode()).hexdigest()
+            for name in (*sorted(smoke.PRIVATE_STATE_IDENTITY_FIELDS),
+                         "saved_mem_sha256", "restored_mem_sha256", "video_sha256",
+                         "audio_sha256", "unexpected_nested_identifier")
+        }
+        result = {
+            "status": "pass", "mode": "private-state",
+            "identity": {name: value for name, value in identifiers.items()
+                         if name in smoke.PRIVATE_STATE_IDENTITY_FIELDS},
+            "private_continuation": {
+                "saved_mem_sha256": identifiers["saved_mem_sha256"],
+                "restored_mem_sha256": identifiers["restored_mem_sha256"],
+                "saved_and_restored_mem_equal": True,
+                "frames": [{name: identifiers[name]
+                            for name in ("video_sha256", "audio_sha256")}],
+                "native_witness": {"unexpected": [{"identifier": identifiers[
+                    "unexpected_nested_identifier"]}]},
+            },
+            "unexpected": {"nested": list(identifiers.values())},
+        }
+        return result, identifiers
+
+    def _private_main(self, transaction):
+        with tempfile.TemporaryDirectory(prefix="glueyneo-private-receipt-") as temporary:
+            root = Path(temporary)
+            report = root / "private.json"
+            argv = ["retroarch_smoke.py", "--retroarch", "synthetic-app",
+                    "--core", "synthetic-core", "--content", "synthetic-content",
+                    "--observed-core", "synthetic-observed", "--witness", "synthetic-witness",
+                    "--continuation-route", "private-state",
+                    "--private-contract", "synthetic-contract", "--report", str(report)]
+            with (mock.patch.object(sys, "argv", argv),
+                  mock.patch.dict(os.environ, {"GLUEYNEO_FRONTEND_WORK": str(root)}),
+                  mock.patch.object(smoke, "install_signal_cleanup"),
+                  mock.patch.object(smoke, "_run_private_state_transaction", side_effect=transaction),
+                  mock.patch.object(smoke, "validate_inputs", return_value=(
+                      Path("synthetic-app"), Path("synthetic-core"), Path("synthetic-content"),
+                      {"unexpected": "synthetic-private-input-identity"})),
+                  contextlib.redirect_stdout(io.StringIO()) as stdout,
+                  contextlib.redirect_stderr(io.StringIO()) as stderr):
+                code = smoke.main()
+            lines = stdout.getvalue().splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(stderr.getvalue(), "")
+            self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+            persisted = json.loads(report.read_text(encoding="utf-8"))
+        return code, json.loads(lines[0]), stdout.getvalue() + stderr.getvalue(), persisted
+
+    def test_private_main_success_only_publishes_receipt_and_preserves_full_report(self):
+        result, identifiers = self._synthetic_private_result()
+        original = json.loads(json.dumps(result))
+
+        def transaction(_args, _root, attempt):
+            attempt["identity"] = dict(result["identity"])
+            return result
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 0)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "pass"})
+        for identifier in identifiers.values():
+            self.assertNotIn(identifier, output)
+        self.assertEqual(result, original, "publication must not mutate the private result")
+        self.assertEqual(persisted["result"], original)
+        self.assertEqual(persisted["identity"], original["identity"])
+        self.assertEqual(persisted["status"], "pass")
+
+    def test_private_main_blocked_and_failed_diagnostics_stay_private(self):
+        result, identifiers = self._synthetic_private_result()
+        for stage, status in (("preflight", "blocked_or_unknown"),
+                              ("continuation-observations", "fail"),
+                              (identifiers["unexpected_nested_identifier"], "fail")):
+            with self.subTest(stage=stage):
+                def transaction(_args, _root, attempt):
+                    attempt["identity"] = dict(result["identity"])
+                    attempt["unexpected"] = result["unexpected"]
+                    error = smoke.SmokeBlocked(stage, identifiers["saved_mem_sha256"],
+                                               diagnostic=result)
+                    error.availability = identifiers["audio_sha256"]
+                    raise error
+
+                code, receipt, output, persisted = self._private_main(transaction)
+                self.assertEqual(code, 1)
+                self.assertEqual(receipt, {"mode": "private-state", "status": status})
+                for identifier in identifiers.values():
+                    self.assertNotIn(identifier, output)
+                self.assertNotIn("synthetic-private-input-identity", output)
+                self.assertEqual(persisted["status"], status)
+                self.assertEqual(persisted["identity"], result["identity"])
+                self.assertEqual(persisted["unexpected"], result["unexpected"])
+                self.assertEqual(persisted["stage"], stage)
+                self.assertEqual(persisted["reason"], identifiers["saved_mem_sha256"])
+
+    def test_private_main_internal_failure_does_not_publish_exception_identity(self):
+        result, identifiers = self._synthetic_private_result()
+        private_error = type("SyntheticPrivateError_" + identifiers["video_sha256"],
+                             (RuntimeError,), {})
+
+        def transaction(_args, _root, attempt):
+            attempt["identity"] = dict(result["identity"])
+            raise private_error(identifiers["audio_sha256"])
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+        for identifier in identifiers.values():
+            self.assertNotIn(identifier, output)
+        self.assertEqual(persisted["status"], "fail")
+        self.assertEqual(persisted["internal_error"], private_error.__name__)
+        self.assertEqual(persisted["identity"], result["identity"])
+
+    def test_private_main_rejects_untrusted_status_values(self):
+        result, identifiers = self._synthetic_private_result()
+        for status in (identifiers["content_sha256"], {"nested": identifiers["video_sha256"]}):
+            with self.subTest(status=status):
+                candidate = dict(result, status=status)
+                code, receipt, output, persisted = self._private_main(
+                    lambda _args, _root, _attempt: candidate)
+                self.assertEqual(code, 1)
+                self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+                for identifier in identifiers.values():
+                    self.assertNotIn(identifier, output)
+                self.assertEqual(persisted["result"], candidate)
+
     def test_source_bound_private_state_validator_is_exposed(self):
         validator = getattr(smoke, "validate_private_state_identity", None)
         self.assertTrue(callable(validator),
