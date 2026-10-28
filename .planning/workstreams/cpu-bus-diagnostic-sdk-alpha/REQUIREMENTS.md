@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–05 accepted on 2026-10-26/27 (9/16 requirements complete).
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 (12/16 requirements complete); Phase 06 automated UAT closeout is next.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -46,9 +46,9 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### RetroArch consumer
 
-- [ ] **FRONT-01**: A user of the pinned actual RetroArch configuration can save and restore the existing bounded playable machine through libretro serialization, with continuation and buffer-size behavior matching the supported native contract.
-- [ ] **FRONT-02**: A user of that frontend can retain supported backup RAM across content restart, while the exposed save-memory buffer remains valid for the frontend's retention period across successful and rejected state loads.
-- [ ] **FRONT-03**: A frontend user can identify and exercise full historical-SRAM restoration and the frontend's explicit current-SRAM-preservation setting as distinct policies, with exact-continuation and disk-write guarantees stated separately.
+- [x] **FRONT-01**: A user of the pinned actual RetroArch configuration can save and restore the existing bounded playable machine through libretro serialization, with continuation and buffer-size behavior matching the supported native contract.
+- [x] **FRONT-02**: A user of that frontend can retain supported backup RAM across content restart, while the exposed save-memory buffer remains valid for the frontend's retention period across successful and rejected state loads.
+- [x] **FRONT-03**: A frontend user can identify and exercise full historical-SRAM restoration and the frontend's explicit current-SRAM-preservation setting as distinct policies, with exact-continuation and disk-write guarantees stated separately.
 
 ### Evidence and bounded repairs
 
@@ -146,7 +146,7 @@ override, not a repair obligation or fresh-HEAD qualification.
 Requirements and roadmap confirmed; all 16 requirements map exactly
 once to approved phases. Phase 04 completed all 11 plans and accepted
 STATE-01..04/EVID-05 through 5/5 goal verification and 31/31 automated UAT;
-the other 11 requirements remain pending. Numbering
+Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements; four Phase 07 requirements remain pending. Numbering
 continues after archived Phase 03 within this workstream; carry
 `--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
@@ -160,9 +160,9 @@ continues after archived Phase 03 within this workstream; carry
 | SAVE-02 | Phase 05 | Complete |
 | SAVE-03 | Phase 05 | Complete |
 | SAVE-04 | Phase 05 | Complete |
-| FRONT-01 | Phase 06 | Pending |
-| FRONT-02 | Phase 06 | Pending |
-| FRONT-03 | Phase 06 | Pending |
+| FRONT-01 | Phase 06 | Complete |
+| FRONT-02 | Phase 06 | Complete |
+| FRONT-03 | Phase 06 | Complete |
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Pending |
 | BUILD-05 | Phase 07 | Pending |
@@ -177,4 +177,4 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-27 after Phase 05 automated acceptance; requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-27 after Phase 06 execution and passing goal verification; automated UAT closeout is next. Requirement text and acceptance interpretation unchanged.*

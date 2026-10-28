@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.2
 milestone_name: Playable continuation and durable saves
-current_phase: 06
-current_phase_name: RetroArch continuation and save policies
-status: verifying
-stopped_at: Completed 06-05-PLAN.md; Phase 06 review, security, validation, and goal reconciliation pending
-last_updated: "2026-10-28T00:04:58.146Z"
+current_phase: 07
+current_phase_name: Usable source-bound SDK delivery
+status: planning
+stopped_at: Phase 06 execute complete; pause before automated verify-work 06
+last_updated: "2026-10-28T01:28:02.118Z"
 last_activity: 2026-10-27
-last_activity_desc: Plan 06-05 complete; Phase 06 is ready for verification with FRONT-01/02/03 open pending phase review, security, validation, and goal reconciliation.
-state_head: 6574ee7b32be02c2ec8ffa6d5b134e8d06f928d9
+last_activity_desc: Phase 06 goal passed and marked complete; automated UAT closeout is next
+state_head: 318e314a87d11fc755229ed76b14db5ebf075c78
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 20
   completed_plans: 20
-  percent: 50
+  percent: 75
 ---
 
 # Project State
@@ -25,22 +25,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-27)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 06 — RetroArch continuation and save policies
+**Current focus:** Phase 06 automated UAT closeout; Phase 07 remains unstarted
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 06 (RetroArch continuation and save policies) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-10-27 — Plan 06-05 complete; Phase 06 is ready for verification with FRONT-01/02/03 open pending phase review, security, validation, and goal reconciliation.
+Phase: 07 — Usable source-bound SDK delivery
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-10-27 — Phase 06 goal passed and marked complete; automated UAT closeout is next
 
-Progress: [█████░░░░░] 50% — 2/4 v0.2 phases complete
+Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans executed: 18; Phase 04 accepted on 2026-10-26 and Phase 05 P01–P04 execution completed. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; Plans 06-01 through 06-03 are execution-complete and two plans remain. Phase 07 plan count remains TBD.
+- v0.2 plans executed: 20; Phases 04–06 have execution summaries and passing goal verdicts. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; All five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 plan count remains TBD.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -120,34 +120,34 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 05]: Scope interruption evidence to the tested local Darwin/APFS syscall stages; process kills do not establish power-loss survival.
 - [Phase 05]: Use one shared exact row/cell inventory for portable and measured save documentation routes; measured host observations remain additive.
 - [Phase 05]: Bind the lifecycle-result ABI v1 size to a compile-time assertion and derive the documentation size check from source.
-- [Phase 06]: Discussion complete: D6-01–16 in 06-CONTEXT.md govern direct GNST, stable raw SRAM, distinct historical/current policies, explicit autosave operation matrix and causal automated frontend evidence. Phase 06 implementation/plans are not started; Phase 04/05 acceptance stays closed. Next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha. — User delegated all-area primary-source and adversarial synthesis; pinned frontend lacks shared autosave locking around restore/undo. No runtime qualification or automatic advancement occurred.
-- [Phase 06]: Plans 06-01–06-05 are ready to execute: five serial waves, eleven tasks, FRONT-01–03 and D6-01–16 covered. Independent plan review passed after one targeted revision; no runtime implementation or qualification occurred. — External SRAM copy-to-GNST coverage and explicit research execution dispositions were added. Actual frontend host/binary/observer/lifetime checks remain UNKNOWN/BLOCKED until execution; no prior native acceptance or Phase 07 scope reopened. Pause before $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha.
-- [Phase 06]: Keep FRONT-01/02 pending until the pinned actual RetroArch continuation and retention behavior is exercised; Plan 06-01 proves the adapter seam only.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Discussion complete: D6-01–16 in 06-CONTEXT.md govern direct GNST, stable raw SRAM, distinct historical/current policies, explicit autosave operation matrix and causal automated frontend evidence. Phase 06 implementation/plans are not started; Phase 04/05 acceptance stays closed. Next: $gsd-plan-phase 06 --ws cpu-bus-diagnostic-sdk-alpha. — User delegated all-area primary-source and adversarial synthesis; pinned frontend lacks shared autosave locking around restore/undo. No runtime qualification or automatic advancement occurred.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Plans 06-01–06-05 are ready to execute: five serial waves, eleven tasks, FRONT-01–03 and D6-01–16 covered. Independent plan review passed after one targeted revision; no runtime implementation or qualification occurred. — External SRAM copy-to-GNST coverage and explicit research execution dispositions were added. Actual frontend host/binary/observer/lifetime checks remain UNKNOWN/BLOCKED until execution; no prior native acceptance or Phase 07 scope reopened. Pause before $gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Keep FRONT-01/02 pending until the pinned actual RetroArch continuation and retention behavior is exercised; Plan 06-01 proves the adapter seam only.
 - [Phase 06]: Expose the adapter instance only under GLUEYNEO_SDK_TEST_HOOKS to exercise per-instance failpoints through real callbacks.
 - [Phase 06]: Treat policy-copy cases as quiescent seam simulations; they do not establish threaded autosave/restore safety or actual RetroArch behavior.
-- [Phase 06]: Leave FRONT-01, FRONT-02 and FRONT-03 incomplete until later plans exercise the pinned frontend.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Leave FRONT-01, FRONT-02 and FRONT-03 incomplete until later plans exercise the pinned frontend.
 - [Phase 06]: Use the original save guest for actual state/SRAM semantics and the supplementary sound fixture for required nonzero raw-output transparency evidence.
-- [Phase 06]: Treat clean-exit SRAM writeback as not_written and keep the frontend writeback/restart requirements open for plan 06-04.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Treat clean-exit SRAM writeback as not_written and keep the frontend writeback/restart requirements open for plan 06-04.
 - [Phase 06]: Use the pinned frontend stdin command path with network commands disabled; require observer or file evidence after each command.
 - [Phase 06]: Centralize guest readiness and wait for two distinct neutral completed frames to drain the pinned frontend input flush.
 - [Phase 06]: Verify state saves through complete RASTATE file identity after the observer S event, not through the S marker alone.
 - [Phase 06]: Keep interval-one periodic SRAM save separate from state restore/undo and withhold race-safety claims.
 - [Phase 06]: Keep actual private-scene evidence local and source-bound, separate from public fixtures and CI.
 - [Phase 06]: Keep GNST, RASTATE, raw SAVE_RAM, and GNSV as distinct formats and claims.
-- [Phase 06]: Leave FRONT-01, FRONT-02, and FRONT-03 open until phase-level review, security, validation, and goal reconciliation.
+- [Phase 06 historical plan/execution decision, superseded by current completion]: Leave FRONT-01, FRONT-02, and FRONT-03 open until phase-level review, security, validation, and goal reconciliation.
 
 ### Pending Todos
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Current named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`. Plans 06-01 through 06-03 are execution-complete; Plan 06-04 is at its [technical checkpoint](phases/06-retroarch-continuation-and-save-policies/06-04-CHECKPOINT.md), with 0/2 tasks complete. Plan 06-05 and phase gates remain pending. Phase 05 is accepted (4/4 plans, 7/7 goal truths, 23/23 automated UAT checks). AUD-02/03 and the release-wide rights inventory reconciliation remain Phase 07 work; full-history scanning remains deferred at `history-total-limit`.
+Completed named step: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`, final plan **06-05**, all five plans / eleven tasks complete. Phase 06 is marked complete by the installed owner after 27/27 goal truths and 16/16 decisions pass; FRONT-01/02/03 are Complete. Validation is Nyquist compliant; all 18 security threats are closed and the three code-review findings are independently repaired. Next named step, after user continuation: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` to persist the automated UAT disposition. No required human observation is identified. Phase 07 discussion/planning and shipping have not begun. AUD-02/03 and release-wide inventory remain Phase 07 work.
 
 ### Blockers/Concerns
 
 - The released unsigned SDK is v0.2.1 at `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; the local v0.1 planning tag and later private gameplay/audio tree are distinct identities.
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
-- Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Phase 04 native state is accepted at its recorded identity; Phase 05 native persistence is accepted only for the tested local Darwin/APFS protocol. Actual frontend policy, broader host protocols, physical power loss, broad compatibility and gameplay performance remain unqualified.
-- Complete native chip restoration and safe nested import pass the bounded Phase 04 checks; actual frontend retained-buffer lifetime still needs Phase 06 evidence. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Reconcile old PR #2 against intended public source during shipping rather than carrying private history forward.
+- Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Phase 04 native state is accepted at its recorded identity; Phase 05 native persistence is accepted only for the tested local Darwin/APFS protocol. Phase 06 qualifies only its pinned actual macOS arm64 frontend policies; broader host protocols, physical power loss, broad compatibility and gameplay performance remain unqualified.
+- Complete native chip restoration and safe nested import pass the bounded Phase 04 checks; Phase 06 now verifies actual frontend retained-buffer lifetime for the pinned configuration. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Reconcile old PR #2 against intended public source during shipping rather than carrying private history forward.
 - Guest staging-object/work-charge bounds cover the fixed diagnostic and MVS schemas. Allocator metadata, compiler-generated frames and RSS remain outside the claim. The selected local scene passed current continuation; wider profiles remain unqualified.
 
 ## Deferred Items
@@ -165,17 +165,27 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T00:03:15.429Z
-Stopped at: Completed 06-05-PLAN.md; Phase 06 review, security, validation, and goal reconciliation pending
+Last session: 2026-10-28T01:28:02Z
+Stopped at: Phase 06 execute complete; pause before automated verify-work 06
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-Plan 06-04 is execution-complete (2/2 tasks): actual historical and preserve-current SRAM policies, Undo Load, clean-exit writeback, fresh-reader consumption, and the separate periodic-save route pass at the recorded pinned identities. Plan 06-05 and whole-phase verification remain. After the user continues, the next command is `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`; do not advance to Phase 07 or claim phase acceptance.
+Run `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Reuse the current goal report and automated coverage; do not repeat unchanged actual GUI/private-scene campaigns. All machine claims are covered at the fingerprint in `06-VERIFICATION.md`. Reopen only affected source/input/environment/criteria changes or a concrete regression. After UAT closeout, Phase 07 has no CONTEXT or plans, so its next development step is discussion.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
+
+## Phase 06 execution and automation disposition — 2026-10-27
+
+Goal verification at `318e314a` passes 27/27 truths, all three FRONT requirements and 16/16 decisions; its covered digest is owned by the verifier. Current frontend suite passes 9/9 CTests, registration sixteen tests / 148 assertions, exports fourteen tests; docs 88 assertions / sixteen mutations and phase provenance 58 assertions / 26 mutations. The full configured regression remains 107/112 (334.89 seconds), with the exact five metadata/freshness failures repaired and rerun 5/5 (20.50 seconds). Original failures and both independent repair reviews are preserved. No new 112/112 aggregate is claimed.
+
+Use the shared frontend controller: pinned CLI launch/configuration, stdin VERSION handshake, two distinct completed neutral frames, witnessed controls and owned QUIT/reap cleanup. Keep actual Undo Load in the minimal RGUI path because the pin has no corresponding stdin command. Focused control/writeback measured about 2 seconds and A/B load/undo/save about 3.3 seconds; recurring frontend checks are about 31 seconds. Reuse builds and the smallest affected route, with fresh processes where restart/isolation is the assertion.
+
+Actual frontend claims are limited to the tested RetroArch 1.22.2 macOS arm64 configuration and bounded inputs. Private production-control classification stays unknown; emitted callback continuity does not qualify display/audio devices or hardware fidelity. Threaded autosave plus restore/undo, native ACK safety and crash-atomic raw saves are not claimed. Windows process creation was inspected but not exercised. Private evidence remains outside Git.
+
+The installed completion command emitted one nonblocking false-positive path warning: it parsed the documented command `python3 tests/consumers/test_exports.py` as a filename. The actual test file exists and fourteen export checks pass; no source or required test is missing. Preserve the valid command and original warning rather than changing evidence to satisfy that parser.
 
 ## Phase 05 acceptance and automation disposition — 2026-10-27
 

@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is in progress: Plans 06-01 through 06-03 are execution-complete, with actual pinned state-continuation evidence recorded; Plans 06-04 and 06-05 remain. Phase 07 is not started.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is complete: all five plans / eleven tasks and three FRONT requirements are satisfied by 27/27 goal verification, Nyquist validation, security closure and independent review repairs. Automated UAT closeout is the next named step; no required human observation is identified. Phase 07 is not started.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -19,7 +19,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
 
 - [x] **Phase 04: Native playable continuation** - Resume the complete supported machine safely in fresh instances and processes. (completed 2026-10-26)
 - [x] **Phase 05: Durable MVS backup RAM** - Reopen guest-consumed saves with nonrewinding ownership and ordered host commits. (completed 2026-10-27)
-- [ ] **Phase 06: RetroArch continuation and save policies** - Exercise actual frontend state/restart behavior and distinct SRAM policies.
+- [x] **Phase 06: RetroArch continuation and save policies** - Exercise actual frontend state/restart behavior and distinct SRAM policies. (completed 2026-10-27)
 - [ ] **Phase 07: Usable source-bound SDK delivery** - Ship runnable examples and qualified packages with the two bounded audit repairs.
 
 ## Phase Details
@@ -107,7 +107,7 @@ Plans:
   3. A user can exercise full historical-SRAM restoration and the named current-SRAM-preservation setting separately, including relevant load/undo behavior. Evidence identifies which policy permits exact historical continuation, how later frontend disk writes behave, and why the conventional SAVE_RAM interface supplies neither native ACK safety nor strict malformed-save-file/crash-atomic guarantees.
   4. A consumer can distinguish native state payloads from frontend file containers and exact emitted native output from already displayed frames or queued device audio. Actual frontend evidence names its tested configuration; public fixture tests and the existing private MVS scenario remain separate and establish no broader frontend/platform claim.
 
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 
 Plans:
 **Wave 1**
@@ -154,10 +154,10 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 |-------|-----------|----------------|--------|-----------|
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
-| 06. RetroArch continuation and save policies | v0.2 | 5/5 | In Progress | - |
+| 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
 | 07. Usable source-bound SDK delivery | v0.2 | 0/TBD | Not started | - |
 
-**Next step:** `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues, to execute Plan 06-05. Plan 06-04's actual policy, undo, writeback, fresh-reader and separate periodic-save routes are execution-complete; Phase 06 remains incomplete and FRONT-01/02/03 remain open pending whole-phase verification.
+**Next step:** `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` after the user continues, to persist automated UAT disposition from the current passing goal report and coverage. Final executed plan: **06-05**; Phase 06 is marked complete (5/5 plans, 27/27 truths, FRONT-01/02/03 Complete). Phase 07 has no context or plans and remains unstarted; discussion follows the UAT boundary. Reuse settled actual frontend evidence, reopening only affected source/input/environment/criteria changes or concrete regressions. The full regression result remains 107/112 with a separate exact 5/5 repair rerun; no new 112/112 aggregate is claimed.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. The phase-specific rights closure passes; the older release-wide inventory still omits eleven new source paths and must be reconciled in Phase 07 / DEL-06 before publication.
 
