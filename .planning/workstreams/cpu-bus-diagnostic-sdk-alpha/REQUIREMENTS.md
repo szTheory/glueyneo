@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 (12/16 requirements complete); Phase 06 automated UAT accepted 12/12 on 2026-10-28; Phase 07 planning is complete (eight plans, independent check passed); execution is next and all four Phase 07 requirements remain pending.
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 and Phase 06 automated UAT accepted 12/12 on 2026-10-28; 13/16 requirements are complete. Phase 07 planning is complete and execution is underway: EVID-06 and DOC-03 are complete; BUILD-05 and DEL-06 remain pending.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -58,7 +58,7 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Usable and traceable delivery
 
-- [ ] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
+- [x] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
 - [ ] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
 
 ## Acceptance interpretation
@@ -146,7 +146,7 @@ override, not a repair obligation or fresh-HEAD qualification.
 Requirements and roadmap confirmed; all 16 requirements map exactly
 once to approved phases. Phase 04 completed all 11 plans and accepted
 STATE-01..04/EVID-05 through 5/5 goal verification and 31/31 automated UAT;
-Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements; four Phase 07 requirements remain pending. Numbering
+Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements; EVID-06 and DOC-03 are complete in Phase 07, while BUILD-05 and DEL-06 remain pending. Numbering
 continues after archived Phase 03 within this workstream; carry
 `--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
@@ -166,7 +166,7 @@ continues after archived Phase 03 within this workstream; carry
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Complete |
 | BUILD-05 | Phase 07 | Pending |
-| DOC-03 | Phase 07 | Pending |
+| DOC-03 | Phase 07 | Complete |
 | DEL-06 | Phase 07 | Pending |
 
 **Coverage:**
