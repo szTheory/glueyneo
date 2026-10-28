@@ -561,7 +561,7 @@
       {
         "path": ".github/workflows/ci.yml",
         "bytes": 10971,
-        "sha256": "f8aa67edd95814c6bddd62a3be5a99f4a109420b812d239858f70905b08e27e5",
+        "sha256": "26cd20507d81a345a301247e6d7e0010be28f8099d0487f97bc7897d3994b078",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."

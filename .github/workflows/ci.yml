@@ -86,7 +86,7 @@ jobs:
             suite: sanitizer
             cc: clang
             cxx: clang++
-            fetch_depth: 1
+            fetch_depth: 0
           - lane: linux-clang-fuzz
             runner: ubuntu-24.04
             suite: fuzz
