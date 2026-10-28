@@ -205,27 +205,32 @@ class ArchiveMemberBoundaryTests(unittest.TestCase):
         return result
 
     def test_member_count_limit_accepts_limit_minus_one_and_limit(self) -> None:
-        with mock.patch.object(release_manifest, "MAX_MEMBERS", 3):
-            release_manifest.validate_member_info([self.member("a"), self.member("b")])
-            release_manifest.validate_member_info([self.member("a"), self.member("b"), self.member("c")])
-            with self.assertRaisesRegex(release_manifest.ReleaseError, "member count"):
-                release_manifest.validate_member_info(
-                    [self.member("a"), self.member("b"), self.member("c"), self.member("d")])
+        release_manifest.validate_member_info(
+            [self.member("a"), self.member("b")], max_members=3)
+        release_manifest.validate_member_info(
+            [self.member("a"), self.member("b"), self.member("c")], max_members=3)
+        with self.assertRaisesRegex(release_manifest.ReleaseError, "member count"):
+            release_manifest.validate_member_info(
+                [self.member("a"), self.member("b"), self.member("c"), self.member("d")],
+                max_members=3)
 
     def test_member_extent_limit_accepts_limit_minus_one_and_limit(self) -> None:
-        with mock.patch.object(release_manifest, "MAX_MEMBER_BYTES", 8):
-            release_manifest.validate_member_info([self.member("below", 7)])
-            release_manifest.validate_member_info([self.member("at", 8)])
-            with self.assertRaisesRegex(release_manifest.ReleaseError, "per-file size limit"):
-                release_manifest.validate_member_info([self.member("above", 9)])
+        release_manifest.validate_member_info([self.member("below", 7)], max_member_bytes=8)
+        release_manifest.validate_member_info([self.member("at", 8)], max_member_bytes=8)
+        with self.assertRaisesRegex(release_manifest.ReleaseError, "per-file size limit"):
+            release_manifest.validate_member_info([self.member("above", 9)], max_member_bytes=8)
 
     def test_expanded_total_limit_accepts_limit_minus_one_and_limit(self) -> None:
-        with mock.patch.object(release_manifest, "MAX_MEMBER_BYTES", 8), \
-                mock.patch.object(release_manifest, "MAX_ARCHIVE_BYTES", 8):
-            release_manifest.validate_member_info([self.member("a", 3), self.member("b", 4)])
-            release_manifest.validate_member_info([self.member("a", 3), self.member("b", 5)])
-            with self.assertRaisesRegex(release_manifest.ReleaseError, "total uncompressed size"):
-                release_manifest.validate_member_info([self.member("a", 4), self.member("b", 5)])
+        release_manifest.validate_member_info(
+            [self.member("a", 3), self.member("b", 4)],
+            max_member_bytes=8, max_archive_bytes=8)
+        release_manifest.validate_member_info(
+            [self.member("a", 3), self.member("b", 5)],
+            max_member_bytes=8, max_archive_bytes=8)
+        with self.assertRaisesRegex(release_manifest.ReleaseError, "total uncompressed size"):
+            release_manifest.validate_member_info(
+                [self.member("a", 4), self.member("b", 5)],
+                max_member_bytes=8, max_archive_bytes=8)
 
 
 class ReleaseManifestBoundaryTests(unittest.TestCase):
@@ -307,6 +312,140 @@ class ReleaseManifestBoundaryTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(release_state.ReleaseStateError, "identity is malformed"):
                 release_state.validate_downloaded_assets(root, manifest_path)
+            with self.assertRaisesRegex(release_state.ReleaseStateError, "identity is malformed"):
+                release_state.expected_api_assets(manifest_path)
+
+
+def packaged_record(output: str, marker: str, *, role: str | None = None) -> dict[str, object]:
+    rows = [line[len(marker):] for line in output.splitlines() if line.startswith(marker)]
+    if len(rows) != 1:
+        raise release_manifest.ReleaseError(f"expected one {marker.strip()} result record, found {len(rows)}")
+    try:
+        record = json.loads(rows[0])
+    except json.JSONDecodeError as error:
+        raise release_manifest.ReleaseError(f"malformed {marker.strip()} result record") from error
+    if (not isinstance(record, dict) or type(record.get("schema_version")) is not int
+            or record["schema_version"] != 1):
+        raise release_manifest.ReleaseError(f"invalid {marker.strip()} result record")
+    if role is not None and record.get("role") != role:
+        raise release_manifest.ReleaseError(f"unexpected role in {marker.strip()} result record")
+    return record
+
+
+def run_packaged_examples(
+    consumer_build: Path, prefix: Path, run_root: Path, *,
+    environment: dict[str, str] | None = None,
+) -> dict[str, object]:
+    """Run the packaged continuation and persistence examples against a relocated SDK."""
+    cache = (consumer_build / "CMakeCache.txt").read_text(encoding="utf-8")
+    multi_config = any(line.startswith("CMAKE_CONFIGURATION_TYPES:") for line in cache.splitlines())
+    executable_dir = consumer_build / "Release" if multi_config else consumer_build
+    suffix = ".exe" if os.name == "nt" else ""
+    env = dict(os.environ if environment is None else environment)
+    env["PATH"] = str(prefix / "bin") + os.pathsep + env.get("PATH", "")
+    run_root.mkdir(parents=True)
+
+    def invoke(name: str, arguments: list[str], *, timeout: int = 120) -> str:
+        executable = executable_dir / f"{name}{suffix}"
+        if not executable.is_file():
+            raise release_manifest.ReleaseError(f"packaged SDK omitted example executable: {name}")
+        result = subprocess.run(
+            [str(executable), *arguments], cwd=run_root, env=env,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            check=False, timeout=timeout,
+        )
+        if result.returncode:
+            raise release_manifest.ReleaseError(
+                f"packaged SDK example failed ({name}, {result.returncode}): {result.stdout[-4000:]}"
+            )
+        return result.stdout
+
+    media = run_root / "public-sound-mvs.bin"
+    invoke("glueyneo-installed-sound", ["--write-fixture", str(media)])
+    trace = run_root / "sound.trace"
+    sound_output = invoke("glueyneo-installed-sound", [str(media), "--trace", str(trace)])
+    if (not any(line.startswith('SDK_SOUND {"outcome":"pass"') for line in sound_output.splitlines())
+            or not media.is_file() or media.stat().st_size <= 0
+            or not trace.is_file() or trace.stat().st_size <= 0):
+        raise release_manifest.ReleaseError("packaged sound recipe did not produce its public fixture")
+
+    state, expected, observed = (run_root / name for name in ("position.gnst", "expected.gnct", "observed.gnct"))
+    producer = packaged_record(invoke("glueyneo-installed-continuation", [
+        "--produce", str(media), str(state), str(expected),
+    ]), "SDK_CONTINUATION ", role="producer")
+    reader = packaged_record(invoke("glueyneo-installed-continuation", [
+        "--consume", str(media), str(state), str(expected), str(observed),
+    ]), "SDK_CONTINUATION ", role="reader")
+    for record, fields in (
+        (producer, ("frames", "elapsed_cycles", "audio_frames", "nonzero_audio_samples")),
+        (reader, ("frames", "elapsed_cycles", "audio_frames")),
+    ):
+        if (record.get("outcome") != "pass" or record.get("case_id") != "sdk.continuation.process"
+                or not all(type(record.get(field)) is int and record[field] > 0 for field in fields)):
+            raise release_manifest.ReleaseError("packaged continuation did not prove guest/time/video/PCM progress")
+    if (producer.get("frames") != reader.get("frames")
+            or producer.get("elapsed_cycles") != reader.get("elapsed_cycles")
+            or producer.get("audio_frames") != reader.get("audio_frames")
+            or not expected.is_file() or not observed.is_file()
+            or expected.read_bytes() != observed.read_bytes()
+            or reader.get("control") != "pass"):
+        raise release_manifest.ReleaseError("packaged continuation trace, including video and PCM, did not match")
+
+    portable_slot = run_root / "portable.gnsave"
+    portable_producer = packaged_record(invoke("glueyneo-installed-persistence", [
+        "--mode", "portable", "--role", "producer", "--value", "A",
+        "--slot", str(portable_slot), "--scope", "00000000000000000000000000000021",
+    ]), "SDK_PERSISTENCE ", role="producer")
+    portable_reader = packaged_record(invoke("glueyneo-installed-persistence", [
+        "--mode", "portable", "--role", "reader", "--slot", str(portable_slot),
+        "--scope", "00000000000000000000000000000022",
+    ]), "SDK_PERSISTENCE ", role="reader")
+    portable_omitted = packaged_record(invoke("glueyneo-installed-persistence", [
+        "--mode", "portable", "--role", "reader", "--slot", str(portable_slot),
+        "--scope", "00000000000000000000000000000025", "--no-import",
+    ]), "SDK_PERSISTENCE ", role="reader")
+    for record in (portable_producer, portable_reader, portable_omitted):
+        if (record.get("case_id") != "sdk.persistence.portable" or record.get("outcome") != "pass"
+                or record.get("host_file_commit") != "not_claimed"
+                or type(record.get("assertions")) is not int or record["assertions"] <= 0):
+            raise release_manifest.ReleaseError("packaged portable persistence did not report guest consumption")
+    if (portable_reader.get("public_observation") == portable_omitted.get("public_observation")
+            or not isinstance(portable_reader.get("public_observation"), dict)
+            or type(portable_reader["public_observation"].get("instructions")) is not int
+            or portable_reader["public_observation"]["instructions"] <= 0
+            or portable_reader.get("transfer_bytes") != 65632):
+        raise release_manifest.ReleaseError("packaged portable persistence did not prove the imported guest state was consumed")
+
+    host_dir = run_root / "host"
+    host_dir.mkdir()
+    host_slot = host_dir / "slot.gnsave"
+    host_producer = packaged_record(invoke("glueyneo-installed-persistence", [
+        "--mode", "host", "--role", "producer", "--value", "A", "--slot", str(host_slot),
+        "--scratch-dir", str(host_dir), "--scope", "00000000000000000000000000000023",
+    ]), "SDK_PERSISTENCE ", role="producer")
+    host_reader = packaged_record(invoke("glueyneo-installed-persistence", [
+        "--mode", "host", "--role", "reader", "--reopen", "--slot", str(host_slot),
+        "--scratch-dir", str(host_dir), "--scope", "00000000000000000000000000000024",
+    ]), "SDK_PERSISTENCE ", role="reader")
+    if (host_producer.get("case_id") != "sdk.persistence.host"
+            or host_reader.get("case_id") != "sdk.persistence.host"):
+        raise release_manifest.ReleaseError("packaged host persistence result was mislabeled")
+    if host_producer.get("outcome") == "unsupported":
+        if (host_reader.get("outcome") != "unsupported"
+                or host_producer.get("host_file_commit") != "unsupported"
+                or host_reader.get("host_file_commit") != "unsupported"
+                or not host_producer.get("reason") or not host_reader.get("reason")):
+            raise release_manifest.ReleaseError("packaged unsupported host persistence result was incomplete")
+        host_outcome = "unsupported"
+    elif (host_producer.get("outcome") == "pass" and host_reader.get("outcome") == "pass"
+          and host_producer.get("host_file_commit") == "committed_darwin_apfs"
+          and host_reader.get("host_file_commit") == "read_only_reopen"
+          and host_producer.get("receipt_acked") == 1 and host_reader.get("receipt_acked") == 0):
+        host_outcome = "committed-and-reopened"
+    else:
+        raise release_manifest.ReleaseError("packaged host persistence result did not match its platform contract")
+    return {"continuation": "guest/time/video/PCM pass", "portable_persistence": "guest-consumed",
+            "host_persistence": host_outcome}
 
 
 class ReleaseManifestCompilerIdentityTests(unittest.TestCase):
@@ -426,9 +565,6 @@ class ReleaseConsumerTests(unittest.TestCase):
         self.assertEqual(record["version"], "9.8.7")
         self.assertEqual(hashlib.sha256(source_archive.read_bytes()).hexdigest(), record["source_sha256"])
         self.assertEqual(hashlib.sha256(sdk_archive.read_bytes()).hexdigest(), record["sdk_sha256"])
-        self.assertEqual(public_content.scan_archive(source_archive)["findings"], [])
-        self.assertEqual(public_content.scan_archive(sdk_archive)["findings"], [])
-
         source_extract = Path(self.temp.name) / "source-extracted"
         release_manifest.safe_extract(source_archive, source_extract)
         source_root = source_extract / "glueyneo-source"
@@ -454,7 +590,7 @@ class ReleaseConsumerTests(unittest.TestCase):
             check=False, timeout=900,
         )
         self.assertEqual(guide.returncode, 0, guide.stdout)
-        self.assertIn("28 commands", guide.stdout)
+        self.assertIn('"commands_executed": 28', guide.stdout)
 
         sdk_extract = Path(self.temp.name) / "sdk-extracted"
         release_manifest.safe_extract(sdk_archive, sdk_extract)
@@ -565,12 +701,27 @@ class ReleaseConsumerTests(unittest.TestCase):
             )
             self.assertEqual(consumer.returncode, 0, consumer.stdout)
             self.assertIn('"outcome":"pass"', consumer.stdout)
+            examples = run_packaged_examples(
+                consumer_build, prefix, Path(self.temp.name) / f"examples-{variant}",
+            )
+            self.assertEqual(examples["continuation"], "guest/time/video/PCM pass")
+            self.assertEqual(examples["portable_persistence"], "guest-consumed")
+            self.assertIn(examples["host_persistence"], {"unsupported", "committed-and-reopened"})
         self.assertFalse(repo.exists())
         self.assertFalse(source_root.exists())
         self.assertFalse(source_build.exists())
         self.assertTrue(disabled_repo.exists())
         self.assertTrue(disabled_source.exists())
         self.assertTrue(disabled_build.exists())
+        content_errors = []
+        for label, archive in (("source", source_archive), ("SDK", sdk_archive)):
+            try:
+                report = public_content.scan_archive(archive)
+            except public_content.ContentError as error:
+                content_errors.append(f"{label}: {error}")
+            else:
+                self.assertEqual(report["findings"], [], label)
+        self.assertEqual(content_errors, [], "; ".join(content_errors))
 
     def test_archive_extraction_rejects_traversal_and_links(self) -> None:
         for member in (
@@ -614,11 +765,11 @@ class ReleaseConsumerTests(unittest.TestCase):
         self.assertEqual(result["outcome"], "pass")
         self.assertEqual(result["source_commit"], source_commit)
 
-        (download / "glueyneo-sdk-0.1.0-linux-x86_64.tar.gz").write_bytes(b"replaced")
+        linux_archive = download / "glueyneo-sdk-0.1.0-linux-x86_64.tar.gz"
+        linux_archive.write_bytes(b"x" + contents[linux_archive.name][1:])
         with self.assertRaises(release_state.ReleaseStateError):
             release_state.validate_downloaded_assets(download, staged_manifest)
-        (download / "glueyneo-sdk-0.1.0-linux-x86_64.tar.gz").write_bytes(
-            contents["glueyneo-sdk-0.1.0-linux-x86_64.tar.gz"])
+        linux_archive.write_bytes(contents[linux_archive.name])
         (download / "unexpected.zip").write_bytes(b"extra")
         with self.assertRaises(release_state.ReleaseStateError):
             release_state.validate_downloaded_assets(download, staged_manifest)
@@ -660,6 +811,13 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
              "-DGLUEYNEO_BUILD_TESTS=OFF", "-DCMAKE_BUILD_TYPE=Release",
              "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"], cwd=source_root)
         run([cmake, "--build", str(build), "--config", "Release", "--parallel", "2"], cwd=source_root)
+        guide = run(
+            [sys.executable, str(source_root / "tests/consumers/test_example_docs.py"), "--mode", "commands"],
+            cwd=source_root, timeout=900,
+        )
+        if ('"commands_executed": 28' not in guide or '"result_records_checked": 12' not in guide
+                or '"outcome": "pass"' not in guide):
+            raise RuntimeError(f"downloaded source archive guide command closure was incomplete: {guide[-4000:]}")
 
         sdk_dir = work / "sdk"
         release_manifest.safe_extract(sdk_archive, sdk_dir)
@@ -689,9 +847,14 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
                                       check=False, timeout=30, env=process_env)
             if consumer.returncode or '"outcome":"pass"' not in consumer.stdout:
                 raise RuntimeError(f"relocated {variant} SDK consumer failed: {consumer.stdout[-4000:]}")
+            run_packaged_examples(
+                consumer_build, prefix, work / f"examples-{variant}",
+                environment=process_env,
+            )
         return {"outcome": "pass", "source_commit": commit, "version": version,
                 "platform": platform_name, "variants": ["static", "shared"], "downloaded_byte_verification": "pass",
-                "offline_source_rebuild": "pass", "relocated_consumer": "pass"}
+                "offline_source_rebuild": "pass", "guide_command_closure": "pass",
+                "relocated_consumer": "pass", "packaged_examples": "pass"}
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--verify-downloaded":

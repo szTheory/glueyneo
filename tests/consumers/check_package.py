@@ -1056,17 +1056,50 @@ def README_commands() -> list[str]:
     return commands
 
 
-def stage_documentation_project(destination: Path) -> None:
+def stage_documentation_project(destination: Path, source_root: Path | None = None) -> None:
+    source_root = ROOT if source_root is None else source_root
+    required_closure = {
+        "example helper": (
+            "examples/continuation.c", "examples/persistence.c",
+            "examples/persistence_host.c", "examples/persistence_host.h",
+        ),
+        "recipe": (
+            "tests/fixture/public_sound_guest.c", "tests/fixture/public_save_guest.c",
+            "tests/fixture/public_persistence_guest.c",
+        ),
+        "notice": (
+            "third_party/libretro/NOTICE.md", "third_party/zlib/LICENSE",
+            "third_party/chips/NOTICE.md", "third_party/ymfm/LICENSE",
+            "third_party/ymfm/NOTICE.md", "third_party/unity/LICENSE.txt",
+        ),
+        "guide": (
+            "docs/sdk-examples.md", "docs/native-state.md", "docs/native-save.md",
+            "docs/frontend-continuation.md", "docs/testing.md", "docs/ownership-and-errors.md",
+        ),
+    }
+    for kind, paths in required_closure.items():
+        for relative in paths:
+            if not (source_root / relative).is_file():
+                raise CheckError(f"missing {kind}: {relative}")
+
     destination.mkdir(parents=True, exist_ok=True)
     for file in ("CMakeLists.txt", "LICENSE", ".release-please-manifest.json"):
-        shutil.copy2(ROOT / file, destination / file)
+        shutil.copy2(source_root / file, destination / file)
     for directory in (
         "cmake", "include", "src", "experiments/owned_cpu",
         "third_party/libretro", "third_party/zlib", "third_party/chips", "third_party/ymfm",
     ):
-        shutil.copytree(ROOT / directory, destination / directory)
+        shutil.copytree(source_root / directory, destination / directory)
+    licenses = destination / "licenses"
+    licenses.mkdir()
+    shutil.copy2(source_root / "third_party/unity/LICENSE.txt", licenses / "Unity-LICENSE.txt")
     for relative in (
         "docs/sdk-examples.md",
+        "docs/native-state.md",
+        "docs/native-save.md",
+        "docs/frontend-continuation.md",
+        "docs/testing.md",
+        "docs/ownership-and-errors.md",
         "tools/diagnostic/main.c",
         "tests/sdk/guest_fixture.c",
         "tests/sdk/guest_fixture.h",
@@ -1080,10 +1113,11 @@ def stage_documentation_project(destination: Path) -> None:
         "examples/persistence_host.c",
         "examples/persistence_host.h",
         "tests/fixture/public_persistence_guest.c",
+        "tests/fixture/public_save_guest.c",
     ):
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / relative, target)
+        shutil.copy2(source_root / relative, target)
 
 
 def command_argv(command: str, cwd: Path) -> list[str]:

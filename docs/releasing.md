@@ -49,11 +49,26 @@ relocates its static/shared SDK consumers at a synthetic `9.8.7` release
 version. The example carries the root manifest and keeps exact package-version
 matching, so a version bump does not rely on rewriting consumer source. The
 source archive includes the pinned runtime dependencies; installed SDKs retain
-their applicable dependency notices. The newer local source closure also carries
-its public sound fixture sources; that later gameplay/audio tree is separate
-from the published diagnostic source and is not qualified by v0.2.1. This regression does not report a separate
-runtime measurement; see the aggregate hosted CI measurements in
-[the testing guide](testing.md#current-platform-and-cost-evidence).
+their applicable dependency notices. The current package builder stages the
+complete public continuation and persistence examples, their original guest
+recipes and host helper, the CMake consumer source, and the guides linked by
+those examples. The per-platform bundle keeps these source files under
+`consumer-example/source`, with separate static and shared installs beneath
+the same bundle. Its `artifact-manifest.json` hashes every shipped file.
+
+Run `docs/sdk-examples.md` from the extracted source archive root to build and
+execute both static and shared example routes. The repository verification
+command `python3 tools/verify_sdk.py --suite release-consumer` and the focused
+guide regression `python3 tests/consumers/test_example_docs.py --mode commands`
+are development tools; they require the extracted source archive or a full
+checkout. The installed SDK bundle contains only the example sources, required
+recipes/helpers, CMake consumer project, linked guides and notices. It does not
+claim that the broad repository test tree is an offline consumer suite. These
+local archive checks are not evidence of a new hosted or public release. The
+source archive still fails the complete rights-path inventory, and publication
+remains blocked pending its 07-07 reconciliation. The published v0.2.1 package
+remains diagnostic-only. See the aggregate hosted CI
+measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
 
 For a failed staging or verification run, rerun that workflow run or dispatch
 the workflow with the existing tag. Recovery still reads the root manifest and

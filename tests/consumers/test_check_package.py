@@ -79,11 +79,14 @@ class ConsumerVersionTest(unittest.TestCase):
             source = work / "source"
             source.mkdir()
             (source / ".release-please-manifest.json").write_text('{".":"9.8.7"}\n')
-            for name in ("CMakeLists.txt", "header.cpp", "sound_consumer.c"):
-                target = source / "tests/consumers" / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / "tests/consumers" / name, target)
-            for name in ("examples/diagnostic.c", "tests/fixture/public_sound_guest.c"):
+            for name in (
+                "tests/consumers/CMakeLists.txt", "tests/consumers/header.cpp",
+                "tests/consumers/sound_consumer.c", "examples/diagnostic.c",
+                "examples/continuation.c", "examples/persistence.c",
+                "examples/persistence_host.c", "examples/persistence_host.h",
+                "tests/fixture/public_sound_guest.c",
+                "tests/fixture/public_persistence_guest.c",
+            ):
                 target = source / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / name, target)
@@ -122,21 +125,24 @@ class DocumentationClosureTest(unittest.TestCase):
         for relative in (
             "cmake", "include", "src", "experiments/owned_cpu",
             "third_party/libretro", "third_party/zlib", "third_party/chips",
-            "third_party/ymfm",
+            "third_party/ymfm", "third_party/unity",
         ):
             (source / relative).mkdir(parents=True, exist_ok=True)
         files = (
             "CMakeLists.txt", "LICENSE", ".release-please-manifest.json",
             "docs/sdk-examples.md", "tools/diagnostic/main.c",
+            "docs/native-state.md", "docs/native-save.md", "docs/frontend-continuation.md",
+            "docs/testing.md", "docs/ownership-and-errors.md",
             "tests/sdk/guest_fixture.c", "tests/sdk/guest_fixture.h",
             "tests/consumers/CMakeLists.txt", "tests/consumers/header.cpp",
             "tests/consumers/sound_consumer.c", "tests/fixture/public_sound_guest.c",
+            "tests/fixture/public_save_guest.c",
             "examples/diagnostic.c", "examples/continuation.c",
             "examples/persistence.c", "examples/persistence_host.c",
             "examples/persistence_host.h", "tests/fixture/public_persistence_guest.c",
             "third_party/libretro/NOTICE.md", "third_party/zlib/LICENSE",
             "third_party/chips/NOTICE.md", "third_party/ymfm/LICENSE",
-            "third_party/ymfm/NOTICE.md",
+            "third_party/ymfm/NOTICE.md", "third_party/unity/LICENSE.txt",
         )
         for relative in files:
             if relative == omitted:
