@@ -154,6 +154,20 @@ Plan 06-05 is complete, while Phase 06 remains pending the orchestrator-owned re
 *Phase: 06-retroarch-continuation-and-save-policies*
 *Plan completed: 2026-10-27*
 
+## Phase-boundary security repair
+
+Independent security review found that private-state CLI stdout retained
+serializable private identifiers despite path/raw-byte checks. Repair
+`5a986979` projects only constant mode/validated status in every real-main
+branch while preserving full owner-only reports. Seven synthetic red cases
+were captured, then pass independently after repair. The current smoke suite
+runs 232 tests with one existing skip; the frontend suite, docs and provenance
+checks pass. Only reporting, tests, its contract note and three phase-specific
+fingerprints changed; no native/controller/persistence behavior or private
+scene replay was needed. The initial finding and focused closure remain in
+`06-SECURITY.md` and its history. This is an additional gate repair, outside
+the original six-task-commit accounting above.
+
 ## Self-Check: PASSED
 
 The summary exists and all six task commits are ancestors of the current branch head.

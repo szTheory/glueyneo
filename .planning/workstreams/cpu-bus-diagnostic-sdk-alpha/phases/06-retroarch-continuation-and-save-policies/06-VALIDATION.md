@@ -10,6 +10,20 @@ validated: "2026-10-28"
 
 # Phase 06 — Validation Strategy
 
+## Security follow-up correction
+
+The initial coverage audit did not exercise serializable private identifiers
+at the CLI output boundary. Independent security review subsequently found
+T-06-15; that original finding is preserved in `06-SECURITY.md` history.
+Repair `5a986979` adds seven synthetic real-main cases for success, blocked/
+failure, internal exceptions and untrusted statuses, checking public output
+and intact owner-only reports. Independent focused re-verification passes
+7/7; the post-repair smoke suite runs 232 tests with one existing skip, and
+the frontend suite passes 9/9 CTests plus registration/export controls.
+Docs/provenance controls pass at the repaired bytes. This supplies the missing
+output-boundary evidence without retrospectively claiming it was present in
+the initial audit or rerunning unrelated frontend/native campaigns.
+
 This is the executed validation map for Phase 06. It establishes automated
 coverage for all eleven plan tasks and the three owned requirements; it does
 not accept the phase or close FRONT-01–03. Phase-level review, security, and

@@ -1,22 +1,26 @@
 ---
 phase: "06"
 slug: "retroarch-continuation-and-save-policies"
-status: draft
-threats_open: 1
+status: verified
+threats_open: 0
 threats_total: 18
-threats_closed: 17
+threats_closed: 18
 asvs_level: 1
 block_on: high
 register_authored_at_plan_time: true
 created: "2026-10-28"
-audited_source: 7b9338f0f787b69edbc62b68ac60286ee6a86492
+initial_audited_source: 7b9338f0f787b69edbc62b68ac60286ee6a86492
+audited_source: cc391358630674145ec3f5316ae0abf9618703a1
+repair_commit: 5a986979ad546ddda3053100862c65a82e50aa36
+verified: "2026-10-28"
 ---
 
 # Phase 06 — Security
 
-The initial independent audit found one blocking implementation gap. This
-report does not accept the phase. Existing accepted limits are recorded below;
-no new risk acceptance is inferred from a missing mitigation.
+The initial independent audit found one blocking implementation gap. A focused
+repair and independent re-verification close it; all eighteen planned threats
+are now closed. This report does not accept the phase. Existing accepted limits
+retain their original provenance; no new risk acceptance was inferred.
 
 ## Trust Boundaries
 
@@ -51,7 +55,7 @@ T-06-SC deduplicates the same dependency threat in all five plans.
 | T-06-12 | Denial of service | Operation overlap | high | mitigate | Prelaunch matrix rejects mixed threaded autosave/state/undo/second writer; separate periodic route | closed |
 | T-06-13 | Repudiation | Periodic-save claim | medium | mitigate | Same live writer PID, changed pre-exit A→B file, fresh consumption and exit-only/missing/wrong-save controls | closed |
 | T-06-14 | Tampering | Raw-save guarantees | medium | accept | Existing D6-07/08/09 acceptance, recorded below; conventional raw interface has explicit weaker guarantees | closed — accepted |
-| T-06-15 | Information disclosure | Private reporting | high | mitigate | Private filesystem protection exists, but successful CLI stdout serializes private identity/state/capture hashes; repair pending | open |
+| T-06-15 | Information disclosure | Private reporting | high | mitigate | Constant mode/validated-status-only CLI receipt in every private main branch; full private report retained; seven synthetic real-main persistence/output regressions independently pass | closed |
 | T-06-16 | Repudiation | Membership/receipts | high | mitigate | Exact CTest JSON membership and selected passing run; omission/rename/empty/source-drift/blocked controls | closed |
 | T-06-17 | Tampering | Contracts/provenance | high | mitigate | Docs mislabel controls, phase-specific source/fixture ancestry, immutable notices and explicit Phase 07 debt | closed |
 | T-06-SC | Tampering | Packages/dependencies | high | mitigate | No new package/serializer/writer framework; retained pins, unchanged third-party diff, acquisition/link/export mutation checks | closed |
@@ -68,7 +72,7 @@ T-06-SC ancestry: `06-01-PLAN.md:100`, `06-02-PLAN.md:95`,
 This records the original accepted disposition; it is not a new acceptance of
 the private-reporting implementation gap.
 
-## Open Blocking Finding — T-06-15
+## Initial Blocking Finding — T-06-15 (Repaired)
 
 At the audited source, `run_private_state` persists the full owner-only
 report, then returns the same private result to `main`, which prints it via
@@ -83,17 +87,26 @@ Evidence locations at the audited source: `retroarch_smoke.py:1966`,
 `test_retroarch_smoke.py:232` and `:240` do not test serializable private
 identifiers. No real private data was used in the reproducer.
 
-Required repair: preserve the full private report, emit an explicit
-public-safe stdout receipt, and add synthetic main-level success and
-blocked/failure regressions covering nested and unexpected private fields.
-Recheck affected provenance and reporting controls. This reporting repair
-does not require replaying the private scene or weakening continuation checks.
+Repair `5a986979` preserves the full private report and emits a new constant
+mode/validated-status-only public receipt. Synthetic real-main tests cover
+success, blocked/failure, internal exceptions, untrusted status values and
+nested/unexpected private fields, while checking private report persistence
+and mode 0600. No native behavior, controller, parser, transport, dependency
+or private persistence logic changed.
+
+Independent focused re-verification at `cc391358` passed 7/7 tests in 0.012 s,
+docs 76 assertions/10 mutation controls and provenance 32 assertions/7
+controls. Receipt construction is at `retroarch_smoke.py:1981`, main branches
+at `:7466`, `:7481` and `:7504`; private persistence remains at `:7352`.
+The four repaired files match the reviewed repair commit. No real private
+data, GUI run or scene replay was required for this reporting-only repair.
 
 ## Security Audit Trail
 
 | Audit Date | Threats Total | Closed | Open blocking | Run By |
 |---|---|---|---|---|
 | 2026-10-28 | 18 | 17, including existing accepted T-06-14 | 1 | Independent GSD security auditor; accepted-risk log recorded by orchestrator |
+| 2026-10-28 | 18 | 18 | 0 | Same independent auditor, focused re-verification of `5a986979` at `cc391358` |
 
 Audit checks: registration 15 tests/106 assertions; docs 76 assertions/10
 mutation controls; provenance 32 assertions/7 controls; exports 14 tests;
@@ -105,7 +118,7 @@ reconciled native witnesses; those campaigns were not repeated by this audit.
 
 - [x] All threats retain their planned dispositions.
 - [x] Existing accepted risk has provenance in the log.
-- [ ] T-06-15 repaired and independently reverified.
-- [ ] `threats_open: 0` confirmed and `status: verified` set.
+- [x] T-06-15 repaired and independently reverified.
+- [x] `threats_open: 0` confirmed and `status: verified` set.
 
-**Approval:** pending implementation repair; phase advancement blocked.
+**Approval:** security gate verified 2026-10-28; phase goal acceptance remains pending.
