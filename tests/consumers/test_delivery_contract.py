@@ -454,32 +454,38 @@ def validate_receipt(receipt: object) -> dict[str, object]:
 
     gates = receipt.get("gates")
     require(isinstance(gates, dict), "current-head release gates are missing")
-    review = gates.get("independent_review")
+    review = gates.get("review_content_check")
     require(isinstance(review, dict) and review.get("review_type") == "gsd-code-review"
-            and review.get("sha") == pull_request["head_commit"] and review.get("outcome") == "pass",
-            "independent review is not bound to the exact merged pull request head")
+            and review.get("sha") == pull_request["head_commit"] and review.get("content_outcome") == "pass"
+            and review.get("report_origin") == "executor-observed-agent-output"
+            and review.get("origin_authenticated") is False
+            and review.get("verification_scope") == "content-only",
+            "review report content-only check is not explicitly scoped to the exact observed PR-head report")
     require(isinstance(review.get("url"), str)
             and review.get("url") == pull_request["url"],
-            "independent review URL does not identify the merged source pull request")
+            "review content record URL does not identify the merged source pull request")
     require(isinstance(review.get("report_sha256"), str) and DIGEST_RE.fullmatch(review["report_sha256"]) is not None,
-            "independent review report digest is missing")
+            "review content report digest is missing")
     report_text = review.get("report")
     require(isinstance(report_text, str) and report_text.strip()
             and hashlib.sha256(report_text.encode("utf-8")).hexdigest() == review["report_sha256"],
-            "independent review report bytes do not match the cited digest")
+            "review content report bytes do not match the cited digest")
     _review_frontmatter(report_text, commit=str(review["sha"]))
-    security = gates.get("independent_security_review")
+    security = gates.get("security_review_content_check")
     require(isinstance(security, dict) and security.get("review_type") == "gsd-security-audit"
-            and security.get("sha") == pull_request["head_commit"] and security.get("outcome") == "pass"
+            and security.get("sha") == pull_request["head_commit"] and security.get("content_outcome") == "pass"
+            and security.get("report_origin") == "executor-observed-agent-output"
+            and security.get("origin_authenticated") is False
+            and security.get("verification_scope") == "content-only"
             and security.get("url") == pull_request["url"],
-            "independent security review is not bound to the exact merged pull request head")
+            "security-review report content check is not explicitly scoped to the exact observed PR-head report")
     security_report = security.get("report")
     require(isinstance(security_report, str) and security_report.strip()
             and hashlib.sha256(security_report.encode("utf-8")).hexdigest() == security.get("report_sha256"),
-            "independent security review report is missing or stale")
+            "security-review content report is missing or stale")
     security_verdict, open_threats = _security_report_verdict(security_report, commit=str(security["sha"]))
     require(security_verdict == "SECURED" and open_threats == 0,
-            "independent security review has open threats or did not secure the exact source")
+            "security-review content report has open threats or did not secure the exact source")
     findings = review.get("findings")
     require(isinstance(findings, list), "independent review findings must be an explicit list")
     require(findings == [], "independent review receipt must contain the report's clean zero-finding result")
@@ -541,7 +547,8 @@ def validate_receipt(receipt: object) -> dict[str, object]:
     require(next(row for row in rows if row["name"] == f"glueyneo-source-{version}.tar.gz")["sha256"] == source_sha,
             "rights source archive digest differs from release bytes")
     return {"status": "pass", "source_commit": commit, "version": version,
-            "platform_rows": len(evidence), "case_rows": len(evidence) * len(CASE_IDS)}
+            "platform_rows": len(evidence), "case_rows": len(evidence) * len(CASE_IDS),
+            "review_evidence_scope": "content-only", "review_origin_authenticated": False}
 
 
 def _job_id_from_url(value: object) -> int:
@@ -833,7 +840,8 @@ def validate_live_observations(receipt: object, live: object) -> dict[str, objec
                 and scope.get("source_revision") == commit and scope.get("job") == job_name
                 and scope.get("repository_count") == 1 and scope.get("repository") == REPOSITORY,
                 f"observed App token scope is not tied to the exact release producer: {job_name}")
-    return {**result, "live_status": "pass", "run_id": run_identity["run_id"],
+    return {**result, "live_status": "pass", "review_evidence_scope": "content-only",
+            "review_origin_authenticated": False, "run_id": run_identity["run_id"],
             "verified_public_assets": len(by_name), "verified_producer_jobs": len(expected_job_ids),
             "verified_pull_request": pull_request_identity["number"]}
 
@@ -1253,13 +1261,17 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
         "local_publication": {"status": "pass", "source_commit": "a" * 40, "clean_checkout": True,
                               "private_refs_pushed": False, "path_count": 0,
                               "mapping_sha256": "", "mapping": {}},
-        "gates": {"independent_review": {"review_type": "gsd-code-review", "sha": "c" * 40,
-                                          "outcome": "pass", "url": f"https://github.com/{REPOSITORY}/pull/10",
+        "gates": {"review_content_check": {"review_type": "gsd-code-review", "sha": "c" * 40,
+                                          "content_outcome": "pass", "report_origin": "executor-observed-agent-output",
+                                          "origin_authenticated": False, "verification_scope": "content-only",
+                                          "url": f"https://github.com/{REPOSITORY}/pull/10",
                                           "report": "---\nreviewed_commit: " + "c" * 40 + "\nfindings:\n  critical: 0\n  warning: 0\n  info: 0\n  total: 0\nstatus: clean\n---\n",
                                           "report_sha256": hashlib.sha256(("---\nreviewed_commit: " + "c" * 40 + "\nfindings:\n  critical: 0\n  warning: 0\n  info: 0\n  total: 0\nstatus: clean\n---\n").encode()).hexdigest(),
                                           "findings": []},
-                  "independent_security_review": {"review_type": "gsd-security-audit", "sha": "c" * 40,
-                                                   "outcome": "pass", "url": f"https://github.com/{REPOSITORY}/pull/10",
+                  "security_review_content_check": {"review_type": "gsd-security-audit", "sha": "c" * 40,
+                                                   "content_outcome": "pass", "report_origin": "executor-observed-agent-output",
+                                                   "origin_authenticated": False, "verification_scope": "content-only",
+                                                   "url": f"https://github.com/{REPOSITORY}/pull/10",
                                                    "report": "reviewed_commit: " + "c" * 40 + "\nverdict: SECURED\nthreats_open: 0\n",
                                                    "report_sha256": hashlib.sha256(("reviewed_commit: " + "c" * 40 + "\nverdict: SECURED\nthreats_open: 0\n").encode()).hexdigest()},
                   "publisher_authority": {job: {"schema_version": 1, "outcome": "pass",
@@ -1485,37 +1497,45 @@ class DeliveryReceiptTests(unittest.TestCase):
 
     def test_review_findings_require_resolution_or_disposition_evidence(self) -> None:
         receipt = _valid_receipt()
-        receipt["gates"]["independent_review"]["findings"] = [{"status": "dispositioned"}]
+        receipt["gates"]["review_content_check"]["findings"] = [{"status": "dispositioned"}]
         with self.assertRaisesRegex(DeliveryContractError, "clean zero-finding"):
             validate_receipt(receipt)
 
     def test_review_report_digest_and_pull_request_are_bound(self) -> None:
         receipt = _valid_receipt()
-        receipt["gates"]["independent_review"]["url"] = "https://github.com/other/repo/pull/10"
+        content_result = validate_receipt(receipt)
+        self.assertEqual(content_result["review_evidence_scope"], "content-only")
+        self.assertIs(content_result["review_origin_authenticated"], False)
+        receipt = _valid_receipt()
+        receipt["gates"]["review_content_check"]["origin_authenticated"] = True
+        with self.assertRaisesRegex(DeliveryContractError, "content-only"):
+            validate_receipt(receipt)
+        receipt = _valid_receipt()
+        receipt["gates"]["review_content_check"]["url"] = "https://github.com/other/repo/pull/10"
         with self.assertRaisesRegex(DeliveryContractError, "merged source pull request"):
             validate_receipt(receipt)
         receipt = _valid_receipt()
-        receipt["gates"]["independent_review"]["report"] += "edited\n"
+        receipt["gates"]["review_content_check"]["report"] += "edited\n"
         with self.assertRaisesRegex(DeliveryContractError, "report bytes do not match"):
             validate_receipt(receipt)
 
     def test_failing_review_verdicts_cannot_be_attested_as_passing(self) -> None:
         receipt = _valid_receipt()
-        review = receipt["gates"]["independent_review"]
+        review = receipt["gates"]["review_content_check"]
         review["report"] = review["report"].replace("status: clean", "status: issues_found")
         review["report_sha256"] = hashlib.sha256(review["report"].encode()).hexdigest()
         with self.assertRaisesRegex(DeliveryContractError, "report is not clean"):
             validate_receipt(receipt)
 
         receipt = _valid_receipt()
-        security = receipt["gates"]["independent_security_review"]
+        security = receipt["gates"]["security_review_content_check"]
         security["report"] = security["report"].replace("threats_open: 0", "threats_open: 1")
         security["report_sha256"] = hashlib.sha256(security["report"].encode()).hexdigest()
         with self.assertRaisesRegex(DeliveryContractError, "open threats"):
             validate_receipt(receipt)
 
         receipt = _valid_receipt()
-        review = receipt["gates"]["independent_review"]
+        review = receipt["gates"]["review_content_check"]
         review["report"] = review["report"].replace(
             "status: clean\n---\n", "status: clean\nstatus: issues_found\n---\n")
         review["report_sha256"] = hashlib.sha256(review["report"].encode()).hexdigest()
@@ -1523,7 +1543,7 @@ class DeliveryReceiptTests(unittest.TestCase):
             validate_receipt(receipt)
 
         receipt = _valid_receipt()
-        security = receipt["gates"]["independent_security_review"]
+        security = receipt["gates"]["security_review_content_check"]
         security["report"] += "verdict: OPEN_THREATS\nthreats_open: 1\n"
         security["report_sha256"] = hashlib.sha256(security["report"].encode()).hexdigest()
         with self.assertRaisesRegex(DeliveryContractError, "duplicate verdict"):
