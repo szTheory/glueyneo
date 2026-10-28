@@ -193,6 +193,23 @@ class PersistenceInstallTests(unittest.TestCase):
         for forbidden in (str(ROOT), str(self.package_build), str(self.work / "producer")):
             self.assertNotIn(forbidden, command)
 
+    def test_publish_before_ack(self) -> None:
+        with self.subTest(mode="host"):
+            slot = self.work / "host-first" / "slot.gnsave"
+            slot.parent.mkdir()
+            code, _, output = self._run_process(
+                "--mode", "host", "--role", "producer", "--value", "A",
+                "--slot", str(slot), "--scope", self._scope(),
+            )
+            self.assertEqual(0, code, output)
+            record = self._record(output, "producer")
+            self.assertEqual(record.get("host_file_commit"), "committed_darwin_apfs")
+            self.assertTrue(slot.is_file())
+            self.assertEqual(record.get("stages"),
+                             "temp-created,write,file-fullfsync,file-close,rename,"
+                             "directory-open,directory-fsync,directory-close,ack")
+            self.assertEqual(record.get("ack_after_publication"), True)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -202,6 +219,7 @@ def main() -> int:
         "test_portable_fresh_process_consumes_save",
         "test_omitted_and_wrong_import_are_detected",
         "test_public_example_uses_only_the_relocated_public_consumer",
+        "test_publish_before_ack",
     ))
     args = parser.parse_args()
     PersistenceInstallTests.variant = args.variant
@@ -210,6 +228,7 @@ def main() -> int:
         "test_portable_fresh_process_consumes_save",
         "test_omitted_and_wrong_import_are_detected",
         "test_public_example_uses_only_the_relocated_public_consumer",
+        "test_publish_before_ack",
     )
     suite = unittest.TestSuite(
         unittest.defaultTestLoader.loadTestsFromName(
