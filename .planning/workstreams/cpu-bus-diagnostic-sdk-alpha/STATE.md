@@ -5,16 +5,16 @@ milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
 status: executing
-stopped_at: Completed 07-03-PLAN.md
-last_updated: "2026-10-28T16:04:42.746Z"
+stopped_at: Completed 07-04-PLAN.md
+last_updated: "2026-10-28T16:41:51.261Z"
 last_activity: 2026-10-28
 last_activity_desc: Phase 07 execution started
-state_head: 7e05283eb1b4e55ad70ac5fbdc92e215f865965c
+state_head: 239bbf40d4ec79954801bdff53a7d305795e0610
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
-  completed_plans: 23
+  completed_plans: 24
   percent: 75
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 ## Current Position
 
 Phase: 07 (Usable source-bound SDK delivery) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-10-28 — Phase 07 Plan 07-03 execution complete
 
@@ -70,6 +70,7 @@ Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 | Phase 07 P01 | 18min | 2 tasks | 6 files |
 | Phase 07 P02 | 39min | 3 tasks | 8 files |
 | Phase 07 P03 | 21min | 2 tasks | 5 files |
+| Phase 07 P04 | 37min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -148,6 +149,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 07]: Keep DOC-03 Pending until full documentation and all-example coverage is complete.
 - [Phase 07]: Evidence collection rows are validated before row operations while preserving collection-specific error reasons.
 - [Phase 07]: The verifier requires the exact unique named evidence control inventory; DOC-03 stays pending until later full documentation and example coverage.
+- [Phase 07]: Instrumented static SDK exports select only their sanitizer runtime; NONE packages remain uninstrumented.
+- [Phase 07]: The named Linux Clang sanitizer lane is required for BUILD-05; local AppleClang evidence does not substitute.
+- [Phase 07]: Instrumented shared package behavior is outside this plan scope.
 
 ### Pending Todos
 
@@ -178,8 +182,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-28T16:04:42.061Z
-Stopped at: Completed 07-03-PLAN.md
+Last session: 2026-10-28T16:41:50.293Z
+Stopped at: Completed 07-04-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
